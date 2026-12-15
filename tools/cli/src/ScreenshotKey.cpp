@@ -17,7 +17,6 @@ namespace plana::cli {
 
 namespace {
 
-// Local wall-clock time as yyyyMMdd_HHmmss, so screenshot names sort by when they were taken.
 std::string MakeLocalTimeStamp() {
     const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm Local{};
@@ -37,7 +36,6 @@ std::string MakeLocalTimeStamp() {
     );
 }
 
-// captures/screenshot_<stamp>.png, or with _2, _3, ... when several shots land in the same second.
 std::string MakeScreenshotPath(const runtime::Runtime& Engine, std::string& OutLogicalPath) {
     const std::string Stamp = MakeLocalTimeStamp();
     for (i32 Suffix = 1; Suffix < 100; ++Suffix) {
@@ -59,7 +57,6 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
         return;
     }
 
-    // WaitForAssets = false: the shot shows the frame as it is on screen (no forced asset loads or exposure snap).
     render::ImageRgba8 Image{};
     if (!Engine.RenderAndCaptureOffscreen(Image, false) || !Image.IsValid()) {
         PLANA_LOG_ERROR(Cli, "Failed to render the screenshot");

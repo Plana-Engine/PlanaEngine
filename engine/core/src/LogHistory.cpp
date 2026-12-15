@@ -83,7 +83,6 @@ LogHistoryReadResult LogHistory::Read(u64 AfterSequence, LogLevel MinLevel, usiz
     if (OldestKept > AfterSequence + 1u) {
         Result.DroppedCount = OldestKept - (AfterSequence + 1u);
     }
-    // Walk back from the newest line so Limit keeps the most recent matches.
     for (auto Iterator = Entries.rbegin(); Iterator != Entries.rend() && Iterator->Sequence > AfterSequence;
          ++Iterator) {
         if (Iterator->Level < MinLevel) {

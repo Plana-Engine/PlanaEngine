@@ -25,8 +25,6 @@ using CameraFocusWorld = world::SystemWorld<
         ToonComponent>,
     world::Writes<world::DepthOfFieldRuntimeComponent>>;
 
-// Runs every rendered frame (also while the simulation is paused), so render_extract.extract stays a read-only
-// snapshot. A DepthOfFieldRuntime comes and goes with its DepthOfField (World::RuntimeOf).
 void UpdateCameraFocus(CameraFocusWorld& World) {
     const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FrameTime>().DeltaSec);
     const f32 FaceCenterHeightM = FindSceneToon(World).Shading.FaceCenterHeightM;

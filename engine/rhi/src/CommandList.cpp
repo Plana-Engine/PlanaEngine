@@ -64,7 +64,6 @@ void CommandList::PipelineBarriers(
         SyncAccessInfo Source = MapResourceState(Barrier.Before, IsDepth, true);
         SyncAccessInfo Destination = MapResourceState(Barrier.After, IsDepth, false);
         if (HasStencilAspect(Slot->Description.PixelFormat)) {
-            // Combined depth/stencil images transition both aspects together.
             const auto ToCombinedLayout = [](VkImageLayout Layout) noexcept {
                 if (Layout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL) {
                     return VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;

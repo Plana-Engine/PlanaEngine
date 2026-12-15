@@ -9,8 +9,6 @@
 
 namespace plana::platform {
 
-// A process to start: absolute or working-directory-relative executable path plus its arguments
-// (without argv[0]).
 struct ProcessLaunchRequest {
     std::string ExecutablePath;
     std::vector<std::string> Arguments;
@@ -21,11 +19,8 @@ struct ProcessLaunchRequest {
 // Full Windows command line: quoted executable path followed by every quoted argument.
 [[nodiscard]] std::string BuildWindowsCommandLine(const ProcessLaunchRequest& Request);
 
-// Id of this process (GetCurrentProcessId / getpid).
 [[nodiscard]] std::uint32_t GetCurrentProcessIdentifier() noexcept;
-// Absolute path of this process's executable (UTF-8).
 [[nodiscard]] std::string GetCurrentExecutablePath();
-// Arguments this process was started with, without argv[0] (UTF-8).
 [[nodiscard]] std::vector<std::string> GetCurrentProcessArguments();
 // Value of an environment variable, or empty when it is not set (_dupenv_s on Windows, getenv elsewhere).
 [[nodiscard]] std::string ReadEnvironmentVariable(std::string_view Name);

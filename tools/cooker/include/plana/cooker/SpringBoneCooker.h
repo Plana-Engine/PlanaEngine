@@ -75,10 +75,6 @@ struct VrmRawSpringBoneData {
 // JSON path.
 [[nodiscard]] core::Result<VrmRawSpringBoneData> ExtractVrmSpringBones(const core::Json& RawGltfJson);
 
-// Resolves raw node indices against the cooked unified skeleton and produces the normalized
-// `.avatar.json` SpringBone description (joints referenced by skeleton joint name). When the cooker turns the model
-// to face the engine's forward (TurnedToEngineForward, 180 degrees around +Y), model-space gravity directions turn
-// with it; joint-local collider offsets are invariant under that turn.
 [[nodiscard]] asset::SpringBoneSetDescription BuildCookedSpringBones(
     const VrmRawSpringBoneData& Raw,
     const asset::SkeletonAssetData& UnifiedSkeleton,

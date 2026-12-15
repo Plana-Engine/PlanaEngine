@@ -8,9 +8,6 @@
 
 namespace plana::platform {
 
-// Physical keyboard, mouse and gamepad buttons. The only kind of button input there is: every game meaning
-// (jump, sprint, move) comes from binding KeyCodes to named actions, axes and the move vector in InputActionMap
-// (content/config/input_bindings.json).
 enum class KeyCode : u8 {
     KeyA = 0,
     KeyB = 1,
@@ -136,41 +133,29 @@ enum class KeyCode : u8 {
 inline constexpr usize KeyBitWordCount = 2;
 static_assert(static_cast<usize>(KeyCode::Count) <= KeyBitWordCount * 64u);
 
-// Key names (bindings, agent inputs) are the enumerator names: core::EnumName / core::EnumFromName<KeyCode>.
-
-// Tick-level deterministic input snapshot consumed by gameplay, replay, AI agents, and netcode.
 struct InputFrame {
     u64 Tick = 0;
     f32 DeltaSec = 0.0f;
 
-    // Unshaped analog move input in [-1, 1] (agents, tests, replay), read with the left stick by the move vector of
-    // the active input context. Keys reach the move vector through that context's "move" bindings.
     core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
     core::Vec2 PointerPosition{0.0f, 0.0f};
     f32 ScrollDelta = 0.0f;
 
-    // Optional normalized analog trigger channels [0, 1] usable from keyboard/synthetic tests
-    // without requiring HasGamepadAnalog deadzone shaping.
     f32 LeftTrigger = 0.0f;
     f32 RightTrigger = 0.0f;
 
-    // Optional unshaped normalized gamepad analog channels (sticks in [-1, 1], triggers in [0, 1])
-    // shaped deterministically by InputActionMap deadzone and response curves.
     core::Vec2 RawLeftStick{0.0f, 0.0f};
     core::Vec2 RawRightStick{0.0f, 0.0f};
     f32 RawLeftTrigger = 0.0f;
     f32 RawRightTrigger = 0.0f;
     bool HasGamepadAnalog = false;
 
-    // Physical KeyCode bitsets (keyboard, mouse, gamepad).
     std::array<u64, KeyBitWordCount> KeysDownMask{};
     std::array<u64, KeyBitWordCount> KeysPressedMask{};
     std::array<u64, KeyBitWordCount> KeysReleasedMask{};
 
     bool QuitRequested = false;
-    // Queued by Platform::InjectInput (AI agent, tests, scripted input) instead of read from the OS. Injected input
-    // always reaches the game: DevTools viewport focus only gates what the person types and clicks.
     bool Injected = false;
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
@@ -185,9 +170,6 @@ struct InputFrame {
         return HasKeyBit(KeysReleasedMask, Key);
     }
 
-    // Adds the keys that went down or up since PreviousKeysDownMask to this frame's transitions. Presses and releases
-    // already recorded (RecordKeyEvent, or set on an injected frame) stay: a key pressed and released between two
-    // polls is down in neither mask yet still shows its press and its release.
     constexpr void AddKeyDownChanges(const std::array<u64, KeyBitWordCount>& PreviousKeysDownMask) noexcept {
         for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
             KeysPressedMask[Word] |= KeysDownMask[Word] & ~PreviousKeysDownMask[Word];
@@ -195,8 +177,6 @@ struct InputFrame {
         }
     }
 
-    // Records one key or button event read from the OS (key repeats are not presses): the press or release shows in
-    // this frame even when the key is back where it was by the end of the poll.
     constexpr void RecordKeyEvent(KeyCode Key, bool Down) noexcept {
         SetKeyBit(Down ? KeysPressedMask : KeysReleasedMask, Key, true);
     }
@@ -205,19 +185,15 @@ struct InputFrame {
         SetKeyBit(KeysDownMask, Key, Down);
     }
 
-    // Drops this frame's press of Key, so a press the engine already handled (the click that locks the mouse) does
-    // not also reach gameplay.
     constexpr void ConsumeKeyPress(KeyCode Key) noexcept {
         SetKeyBit(KeysPressedMask, Key, false);
     }
 
-    // Drops this frame's pressed and released transitions; which keys are down stays.
     constexpr void ClearKeyTransitions() noexcept {
         KeysPressedMask = {};
         KeysReleasedMask = {};
     }
 
-    // Adds Other's pressed and released transitions to this frame's (presses latched across rendered frames).
     constexpr void AddKeyTransitions(const InputFrame& Other) noexcept {
         for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
             KeysPressedMask[Word] |= Other.KeysPressedMask[Word];

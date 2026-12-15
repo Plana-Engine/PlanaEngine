@@ -106,8 +106,6 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         VolumetricFog.FogHistoryDepthParams == DepthParams;
     bool HistoryValid =
         VolumetricFog.FogHistoryValid && SameLayout && CameraHistory.HasPreviousCamera && Fog.TemporalBlend > 0.0f;
-    // A light switched, flashed or dimmed this frame (a stage cue) drops the history outright.
-    // The neighborhood clamp alone leaves a tail where the beam's spatial gradient widens the clamp box.
     const f32 LightChange = FogLightChange(Fog);
     if (LightChange > FogLightResetThreshold) {
         HistoryValid = false;
@@ -170,8 +168,6 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
     RenderGraphTextureHandle& RenderGraphLocalShadowAtlas = F.RenderGraphLocalShadowAtlas;
 
-    // Optional: Volumetric fog. Froxel in-scatter -> front-to-back integration -> blended over the
-    // HDR color with ray-marched spot beams. Runs before TAA so the temporal resolve also smooths the march noise.
     const u32 FogDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     if (VolumetricFog.FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
         const u32 CurrentIndex = VolumetricFog.FogCurrentIndex;
@@ -225,7 +221,6 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
                 PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
             }
         );
-        // Blend the reprojected history, clamped to the raw neighborhood, into the current froxels.
         Graph.AddPass(
             "FogTemporalPass",
             [&](RenderGraph::PassBuilder& Builder) {

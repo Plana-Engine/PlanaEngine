@@ -16,12 +16,9 @@ namespace plana::agent {
 class AgentDispatcher;
 
 struct AgentIpcServerConfig {
-    // 0 selects an OS-assigned ephemeral loopback port (ideal for multi-instance & parallel tests).
     u16 Port = 0;
     bool AutoAttachFrameHook = true;
-    // Connection token (AgentAuth.h). Empty generates a fresh random token on every Start.
     std::string AuthToken{};
-    // Directory for the `<port>.token` file clients read; empty uses GetDefaultAgentTokenDirectory().
     std::string TokenDirectory{};
     bool WriteTokenFile = true;
 };
@@ -38,15 +35,12 @@ public:
     AgentIpcServer(const AgentIpcServer&) = delete;
     AgentIpcServer& operator=(const AgentIpcServer&) = delete;
 
-    // Listens on 127.0.0.1 and writes the token file; the error says which step failed. Starting a running server
-    // does nothing.
     [[nodiscard]] core::Result<void> Start(const AgentIpcServerConfig& Config = {});
     void Stop();
 
     [[nodiscard]] bool IsRunning() const noexcept;
     [[nodiscard]] u16 GetBoundPort() const noexcept;
     [[nodiscard]] const std::string& GetAuthToken() const noexcept;
-    // Physical path of the written token file; empty when WriteTokenFile is off or the server is stopped.
     [[nodiscard]] std::string GetTokenFilePath() const;
 
     // Executes all currently queued JSON-RPC requests on the calling (Runtime owner) thread.

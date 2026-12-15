@@ -61,20 +61,16 @@ function Add-StepResult([string]$Step, [string]$Status, [TimeSpan]$Time, [string
     Write-Host ("pre_pr_check: {0} {1} ({2:mm\:ss}) {3}" -f $Status, $Step, $Time, $Detail)
 }
 
-# Runs $Body (which sets $global:LASTEXITCODE) and records PASS/FAIL with its time.
 function Invoke-Step([string]$Step, [scriptblock]$Body) {
     Write-Host "pre_pr_check: --- $Step ---"
     $Timer = [Diagnostics.Stopwatch]::StartNew()
     $global:LASTEXITCODE = 0
-    # Out-Host: the step's output is shown, never returned with the result.
     & $Body | Out-Host
     $Status = if ($LASTEXITCODE -eq 0) { "PASS" } else { "FAIL" }
     Add-StepResult $Step $Status $Timer.Elapsed
     return $Status -eq "PASS"
 }
 
-# The modules the branch changes, which are also Catch2 tags (runtime, world), or none when a changed file belongs to no
-# module (build files, scripts, content, games, docs): then the full suite runs.
 function Get-ChangedModules {
     $Tags = [System.Collections.Generic.SortedSet[string]]::new()
     foreach ($Path in @(git diff --name-only origin/main...HEAD)) {
@@ -111,8 +107,6 @@ function Write-Summary {
 
 Push-Location $RepoRoot
 try {
-    # 1. The stacked pull requests, before the merge: a branch still carrying a merged pull request's commits must be
-    # rebased first, or merging origin/main conflicts.
     Write-Host "pre_pr_check: --- stack ---"
     $Timer = [Diagnostics.Stopwatch]::StartNew()
     python -B scripts/check_pr_stack.py | Out-Host
@@ -120,7 +114,6 @@ try {
     Add-StepResult "stack" $Status $Timer.Elapsed $(if ($Status -eq "SKIP") { "gh unavailable" } else { "" })
     if ($Status -eq "FAIL") { exit (Write-Summary) }
 
-    # 2. Merge the latest main, so the checks below see what the merge queue will build.
     $Merged = Invoke-Step "merge" {
         git fetch origin main
         if ($LASTEXITCODE -ne 0) { return }
@@ -131,17 +124,14 @@ try {
     }
     if (-not $Merged) { exit (Write-Summary) }
 
-    # 3. The other open pull requests: a conflict between two of them drops one from the merge queue.
     Write-Host "pre_pr_check: --- open-prs ---"
     $Timer = [Diagnostics.Stopwatch]::StartNew()
     python -B scripts/check_open_pr_conflicts.py | Out-Host
     $Status = switch ($LASTEXITCODE) { 0 { "PASS" } 2 { "SKIP" } default { "FAIL" } }
     Add-StepResult "open-prs" $Status $Timer.Elapsed $(if ($Status -eq "SKIP") { "gh unavailable" } else { "" })
 
-    # 4. Formatting of the changed files.
     $null = Invoke-Step "format" { python -B scripts/check_changed_files.py --step format }
 
-    # A docs-only change builds and tests nothing, as in CI (see the header).
     $Changed = @(git diff --name-only origin/main...HEAD)
     if ($Changed.Count -gt 0 -and -not ($Changed | Where-Object { $_ -notmatch '^docs/|\.md$' })) {
         $null = Invoke-Step "checks" {
@@ -162,15 +152,12 @@ try {
     # 6. clang-tidy on the changed files with CI's pinned version (headers and files the build did not recompile).
     $null = Invoke-Step "tidy" { python -B scripts/check_changed_files.py --step tidy --build-directory $BuildDirectory }
 
-    # 7. The changed modules' tests, or the full suite with the CI's parallelism; skipped tests are listed so a skip is
-    # never silent.
     $Modules = if ($FullTests) { @() } else { @(Get-ChangedModules) }
     if ($Built) {
         $TestLog = Join-Path $BuildDirectory "pre_pr_check_ctest.log"
         $Timer = [Diagnostics.Stopwatch]::StartNew()
         Write-Host "pre_pr_check: --- tests ---"
         $Parallel = if ($env:CTEST_PARALLEL_LEVEL) { $env:CTEST_PARALLEL_LEVEL } else { "4" }
-        # CTest labels are the Catch2 tags (catch_discover_tests ADD_TAGS_AS_LABELS).
         $LabelArguments = @()
         if ($Modules.Count -gt 0) {
             Write-Host "pre_pr_check: tests tagged $($Modules -join ', ') (changed modules; -FullTests runs the whole suite)"
@@ -235,7 +222,6 @@ try {
         $Timer = [Diagnostics.Stopwatch]::StartNew()
         wsl.exe -d $PlanaWslDistros.coverage.Name -u root -- bash $WslScript coverage $GitDirectory $Head $Base | Out-Host
         $CoverageExit = $LASTEXITCODE
-        # wsl_checks.sh exits 3 when the build or a test fails; coverage is then not measured.
         if ($CoverageExit -eq 3) {
             Add-StepResult "linux" "FAIL" $Timer.Elapsed $Uncommitted
             Add-StepResult "coverage" "SKIP" ([TimeSpan]::Zero) "Linux build or tests failed"

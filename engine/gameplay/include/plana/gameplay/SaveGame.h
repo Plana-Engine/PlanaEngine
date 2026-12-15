@@ -52,109 +52,77 @@ class World;
 
 namespace plana::gameplay {
 
-// Writes the game as the tick leaves it into Slot's save file once the tick ends. Taken by runtime.save_game; the
-// last one of a tick wins.
 struct SaveGameRequest {
     core::StringId Slot;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Loads Slot's save file once the tick ends (after a SaveGameRequest of the same tick), in place of any
-// SceneLoadRequest of that tick. Taken by runtime.save_game; the last one of a tick wins.
 struct LoadGameRequest {
     core::StringId Slot;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Marks an entity, with its children, for saving (above). Put it on scene entities in the scene file or prefab, or on
-// what the game spawns.
 struct SavedComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The schema_version save files are written with.
 [[nodiscard]] i32 GetSaveSchemaVersion() noexcept;
 
-// 'saves://<Slot>.save.json'; a slot name is 1 to 64 of a-z, 0-9, '_' and '-' (InvalidData otherwise), so it is a
-// file name on every platform.
 [[nodiscard]] core::Result<std::string> GetSaveSlotPath(core::StringId Slot);
 
-// What a save holds (above).
 enum class SaveScope : u8 {
-    // A player's save: the entities the game marked Saved and their saved fields; read strictly.
     Game,
-    // Fast Restart: everything a tick leaves, read by a build that may have changed since.
     FastRestart,
 };
 
-// What a FastRestart save keeps of the runtime besides the world.
 struct FastRestartRun {
-    // RuntimeStats::SimTicksExecuted: the next tick's number, so MakeTickRandom goes on with the same values.
     u64 Tick = 0;
-    // Runtime::IsSimulationPaused.
     bool Paused = false;
-    // Runtime::GetSceneEdits (world::SceneEditSet::ToJson), so scene_save still writes them.
     core::Json SceneEdits;
 };
 
-// The save of Source in the scene Scene (a content path: InvalidData for anything else).
 [[nodiscard]] core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene);
-// The FastRestart save of Source in the scene Scene, with Run.
 [[nodiscard]] core::Result<core::Json> SaveGameToJson(
     const world::World& Source,
     std::string_view Scene,
     const FastRestartRun& Run
 );
 
-// A save file read and checked against the game that loads it, not yet applied.
 struct SaveGameContents {
     SaveScope Scope = SaveScope::Game;
     core::ScenePath Scene;
-    // Game: the flow state to enter. FastRestart: the state the game is in. Empty when the save has none.
     core::StringId GameState;
-    // The saved game resources, put in after the scene loads.
     std::vector<world::GameResourceSetter> GameResources;
 
-    // A saved entity: its serialized components (World::SerializeEntity), checked against the game's components.
     struct Entity {
         core::Uuid Id;
         std::string Name;
         core::Json Components;
-        // FastRestart: its engine state (write-owned components), put back by the runtime after Components.
         core::Json EngineState;
         bool SpawnedAtRuntime = false;
     };
     std::vector<Entity> Entities;
 
-    // A player that comes back steering a saved entity.
     struct Player {
         u32 Slot = 0;
         core::Uuid Controlled;
     };
     std::vector<Player> Players;
 
-    // World::GetUuidCounter when saved, so later spawns get the Uuids they got in the saved run.
     u64 UuidCounter = 0;
 
-    // FastRestart only.
     FastRestartRun Run;
-    // FastRestart only: what this build could not take, one line each, sorted.
     std::vector<std::string> Dropped;
 };
 
-// Brings Root up to the current schema version and reads it against Target (the game that loads it), as a save of
-// Scope (a file of another scope is InvalidData). Game: a state or a game resource Target does not register is
-// InvalidData, a file from a newer build Unsupported. FastRestart: what Target no longer has is left out and listed in
-// Dropped first. Nothing of Target changes.
 [[nodiscard]] core::Result<SaveGameContents> SaveGameFromJson(
     core::Json Root,
     const world::World& Target,
     SaveScope Scope
 );
 
-// Registers SavedComponent, SaveGameRequest and LoadGameRequest (Runtime::Initialize).
 void RegisterSaveGameTypes(world::World& TargetWorld);
 
 }  // namespace plana::gameplay

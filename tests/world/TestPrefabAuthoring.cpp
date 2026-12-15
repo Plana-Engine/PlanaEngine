@@ -8,8 +8,6 @@
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/World.h"
 
-// "Save as prefab": the prefab file content built from a live entity and its children.
-
 namespace {
 
 using Catch::Matchers::ContainsSubstring;
@@ -28,7 +26,6 @@ struct Tower {
         Target.AddOrReplace<plana::world::TransformComponent>(Lens).Position =
             plana::core::WorldPosition64{0.0, 3.0, 0.0};
         Target.AddOrReplace<plana::world::ChildOfComponent>(Lens).Parent = Target.MakeRef(Root);
-        // The lens keeps the tower in focus: a link inside the selection.
         Target.AddOrReplace<plana::world::DepthOfFieldComponent>(Lens).FocusTarget = Target.MakeRef(Root);
     }
 };
@@ -46,7 +43,6 @@ TEST_CASE("Save as prefab writes the selection with new uuids and links inside i
     const plana::core::Json& LensEntry = Prefab["entities"][1];
     CHECK(RootEntry["name"] == "Tower");
     CHECK(RootEntry["uuid"] != Scene.Target.GetUuid(Scene.Root).ToString());
-    // The root's placement belongs to each instance.
     CHECK(RootEntry["components"]["Transform"].IsEmpty());
     CHECK_FALSE(RootEntry["components"].Contains("ChildOf"));
     CHECK(LensEntry["components"]["ChildOf"]["parent"] == RootEntry["uuid"]);

@@ -23,8 +23,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// Engine character and camera-rig physics, run without any game rules.
-
 namespace {
 
 constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
@@ -36,7 +34,6 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showc
     return Config;
 }
 
-// On-foot input for the 1,000-tick replay.
 [[nodiscard]] std::vector<plana::platform::InputFrame> BuildDeterministic1000FrameScript() {
     using namespace plana;
 
@@ -47,20 +44,16 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showc
         Frame.DeltaSec = 1.0f / 60.0f;
 
         if (Index < 35u) {
-            // Settle, look slightly right and jump on tick 10.
             Frame.LookDelta = core::Vec2{0.6f, -0.1f};
             if (Index == 10u) {
                 Frame.SetKeyDown(platform::KeyCode::Space, true);
             }
         } else if (Index >= 120u && Index < 300u) {
-            // Walk forward with a slight curve.
             Frame.MoveAxis = core::Vec2{0.2f, 1.0f};
         } else if (Index >= 795u && Index < 940u) {
-            // Sprint and curve.
             Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
             Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
         } else if (Index >= 940u) {
-            // Crouch to rest.
             Frame.SetKeyDown(platform::KeyCode::LeftControl, true);
         }
     }
@@ -101,7 +94,6 @@ TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 e
     const std::vector<world::EntityId> EntitiesB = WorldB.GetAliveEntitiesSorted();
     REQUIRE(EntitiesA.size() == EntitiesB.size());
 
-    // Sanity check that the scenario actually walked the player.
     const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
     REQUIRE(HeroA.IsValid());
     CHECK(
@@ -186,7 +178,6 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // Enable physics debug draw live and verify debug lines submit cleanly without validation errors.
     REQUIRE(Engine.PatchTuning(
         "debug_draw",
         core::Json{
@@ -221,7 +212,6 @@ TEST_CASE(
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    // 1. PhysicsWorld Initialize -> Shutdown -> Initialize cycle safety.
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs, &Assets));
     Physics.Shutdown();
@@ -230,19 +220,15 @@ TEST_CASE(
     world::World World;
     physics::PhysicsWorld::RegisterComponents(World);
 
-    // Static ground floor.
     const world::EntityId Floor = World.Spawn("Floor");
     World.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = World.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
 
-    // A Character that ALSO carries a redundant ColliderComponent (mutual-exclusion test).
     const world::EntityId Driver = World.Spawn("TestDriver");
     World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPosition64{-1.6, 0.95, 0.0};
     World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
-    // Redundant ColliderComponent on a CharacterController entity must NOT spawn a duplicate static
-    // body or leak when external control toggles.
     auto& RedundantCollider = World.AddOrReplace<physics::ColliderComponent>(Driver);
     RedundantCollider.Shape = physics::ColliderShapeKind::Capsule;
 
@@ -263,7 +249,6 @@ TEST_CASE(
     CharacterRay.LayerMask = physics::LayerBit(physics::PhysicsLayer::Character);
     CHECK(Physics.RaycastClosest(CharacterRay).Entity == Driver);
 
-    // A static sensor around the character holds it: a character's inner body comes into sensors.
     const world::EntityId ZoneTrigger = World.Spawn("ZoneTrigger");
     World.AddOrReplace<world::TransformComponent>(ZoneTrigger).Position =
         OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, 0.0f});
@@ -284,15 +269,11 @@ TEST_CASE(
     CHECK(SawCharacterTrigger);
     REQUIRE(World.Despawn(ZoneTrigger));
 
-    // Verify Inspect() reports live character state ("Grounded"), never "Unknown".
     const core::Json PhysicsInspect = Physics.Inspect();
     REQUIRE(PhysicsInspect["tracked_characters"].AsU64().value_or(0) == 1u);
     REQUIRE(PhysicsInspect["characters"].Size() == 1u);
     CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");
 
-    // 2. While CharacterExternalControl is on the character (e.g. a cutscene or a seat), native inner body
-    // switches to EmptyShape so Character-layer raycasts pass cleanly through without hitting
-    // the hidden occupant.
     World.AddOrReplace<physics::CharacterExternalControlComponent>(Driver);
     plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
     plana::test::StepPhysics(Physics, World, 1.0 / 60.0);

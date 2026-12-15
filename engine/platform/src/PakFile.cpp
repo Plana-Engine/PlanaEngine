@@ -24,7 +24,6 @@ struct PakHeader {
 };
 static_assert(sizeof(PakHeader) == 24);
 
-// Followed by PathBytes bytes of the UTF-8 'alias://path'.
 struct PakIndexRecord {
     u64 OffsetBytes = 0;
     u64 SizeBytes = 0;
@@ -32,7 +31,6 @@ struct PakIndexRecord {
 };
 static_assert(sizeof(PakIndexRecord) == 24);
 
-// Every regular file under Source.Directory as 'Alias://path' -> its physical path, added to OutFiles.
 core::Result<void> CollectSourceFiles(
     const PakSource& Source,
     std::map<std::string, std::filesystem::path, std::less<>>& OutFiles
@@ -151,7 +149,6 @@ core::Result<PakIndex> ReadPakIndex(std::string_view PakPath) {
         if (!Record || Record->PathBytes > IndexBytes.size() - std::min(Cursor, IndexBytes.size())) {
             return Malformed("index ends early");
         }
-        // Data lies between the header and the index.
         if (Record->OffsetBytes < sizeof(PakHeader) || Record->OffsetBytes > Header->IndexOffsetBytes ||
             Record->SizeBytes > Header->IndexOffsetBytes - Record->OffsetBytes) {
             return Malformed("a file lies outside the data area");

@@ -18,8 +18,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// AgentDispatcher tools that tune and play a running game: live tuning across domains and direct gameplay.
-
 TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsystem inspect", "[agent][tuning]") {
     using namespace plana;
 
@@ -33,7 +31,6 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     REQUIRE(Engine.Initialize(Config));
     agent::AgentDispatcher Dispatcher(Engine);
 
-    // 1. Inspect the physics, animation, input and camera rig subsystems.
     for (const char* Subsystem : {"physics", "anim", "input", "camera_rig"}) {
         const core::Json Response = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -44,7 +41,6 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         REQUIRE(Response.Contains("result"));
     }
 
-    // 2. Every tuning domain (world_query include_resources), tuning_patch + transactional rollback.
     const core::Json AllTuning = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
@@ -73,8 +69,6 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     REQUIRE(GoodPatch.Contains("result"));
     CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
 
-    // A patch holds fields only: the file format, fields next to 'patch', and a key the tool does not have
-    // (a profile) are refused.
     for (const core::Json& RefusedParams : {
              core::Json{{"domain", "animation"}, {"lod_half_rate_distance_m", 47.0f}},
              core::Json{{"domain", "animation"}, {"patch", {{"values", {{"lod_half_rate_distance_m", 47.0f}}}}}},
@@ -89,7 +83,6 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         INFO(core::ToCompactJsonText(RefusedParams));
         CHECK(Refused.Contains("error"));
     }
-    // Every domain takes its fields the same way.
     for (const core::Json& AcceptedParams : {
              core::Json{{"domain", "surface_materials"}, {"patch", {{"ice_friction", 0.05f}}}},
              core::Json{{"domain", "input_bindings"}, {"patch", {{"active_context", "Default"}}}},
@@ -105,7 +98,6 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     }
     CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
 
-    // 3. Scripted sim_step with 'repeat': the player walks forward after a short wait.
     const world::EntityId Hero = Engine.GetWorld().FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
     const core::WorldPosition64 StartPosition = Engine.GetWorld().Get<world::TransformComponent>(Hero).Position;
@@ -156,7 +148,6 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
         });
     };
 
-    // Game-rule state is visible before playing.
     const auto WorldQuery = [&Call](const core::Json& Params) {
         return Call("world_query", Params)["result"];
     };
@@ -172,7 +163,6 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     const core::WorldPosition64 StartPosition = Engine.GetWorld().Get<world::TransformComponent>(Player).Position;
     const u64 FramesBefore = Engine.GetStats().FramesExecuted;
 
-    // Bad requests fail before any frame runs.
     const core::Json UnknownAction =
         Call("sim_step", {{"frames", 10}, {"inputs", core::Json::MakeArray({{{"actions", {"teleport"}}}})}});
     REQUIRE(UnknownAction.Contains("error"));
@@ -181,7 +171,6 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     CHECK(BadObserve.Contains("error"));
     CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
 
-    // Jump by action name and walk, observing the result in the same call.
     const core::Json Step = Call(
         "sim_step",
         {

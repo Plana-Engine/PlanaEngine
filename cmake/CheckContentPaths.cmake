@@ -16,7 +16,6 @@ endif()
 
 set(CONTENT_PATH_ERRORS "")
 
-# Relative paths of the committed files under one content root.
 function(_plana_list_content_files ROOT OUT_VAR)
     file(GLOB_RECURSE ROOT_FILES LIST_DIRECTORIES false RELATIVE "${ROOT}" "${ROOT}/*")
     list(FILTER ROOT_FILES EXCLUDE REGEX "^(local|cooked|external)/")
@@ -25,7 +24,6 @@ endfunction()
 
 _plana_list_content_files("${SOURCE_ROOT}/content" ENGINE_FILES)
 
-# 1. Shadowing between the root content/ and each game's content/.
 file(GLOB GAME_CONTENT_ROOTS LIST_DIRECTORIES true "${SOURCE_ROOT}/games/*/content")
 foreach(GAME_ROOT IN LISTS GAME_CONTENT_ROOTS)
     if(NOT IS_DIRECTORY "${GAME_ROOT}")
@@ -41,8 +39,6 @@ foreach(GAME_ROOT IN LISTS GAME_CONTENT_ROOTS)
     endforeach()
 endforeach()
 
-# Data files scanned for rules 2 and 3.
-# Paths are relative to SOURCE_ROOT, so the filters below never read the checkout's own path as a regex.
 file(GLOB_RECURSE CONTENT_DATA_FILES
     LIST_DIRECTORIES false
     RELATIVE "${SOURCE_ROOT}"
@@ -55,8 +51,6 @@ file(GLOB_RECURSE CONTENT_DATA_FILES
 list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^content/(local|cooked|external)/")
 list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^games/[^/]+/content/(local|cooked)/")
 
-# A quoted value that starts with a content folder name and ends in a file extension, with no root prefix.
-# Cooked asset keys ("engine://models/pbr_test_kit/mesh_0") carry the prefix too; AssetManager refuses bare keys.
 set(BARE_PATH_REGEX "\"(animation_graphs|config|models|motions|music|particles|prefabs|scenes|ui|local)/[^\"]*\\.[A-Za-z0-9]+\"")
 
 foreach(DATA_REL IN LISTS CONTENT_DATA_FILES)

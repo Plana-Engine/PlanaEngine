@@ -27,11 +27,9 @@ struct VolumetricPushConstants {
     uint RawBindless;
 };
 
-// Beam methods (render::SpotBeamMethod).
 static const uint BeamMethodRaymarch = 0u;
 static const uint BeamMethodAnalytic = 1u;
 static const uint FogFlagXyJitter = 1u << 2u;
-// History clamp box: raw neighborhood mean +/- HistoryClampSigma standard deviations (within its min / max).
 static const float HistoryClampSigma = 1.25;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -69,7 +67,6 @@ float PhaseHenyeyGreenstein(float CosTheta, float G) {
     return (1.0 - G2) / (4.0 * Pi * Denom * sqrt(Denom));
 }
 
-// View-space direction (not normalized, z = -1) of a pixel position.
 float3 PixelViewDirection(GpuSceneGlobals Globals, float2 PixelPosition) {
     float2 Uv = PixelPosition * Globals.ViewportSizeAndInverse.zw;
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0);
@@ -89,8 +86,6 @@ float HaltonValue(uint Index, uint Base) {
     return Result;
 }
 
-// Sub-tile XY sample position in [0, 1)^2: Halton (3, 5) over the same 16-frame cycle as the slice jitter (base 2,
-// host side), so the three axes stay stratified together.
 float2 FroxelJitterXy(GpuFogParams Fog) {
     if ((Fog.Flags & FogFlagXyJitter) == 0u) {
         return float2(0.5, 0.5);
@@ -99,7 +94,6 @@ float2 FroxelJitterXy(GpuFogParams Fog) {
     return float2(HaltonValue(Index, 3u), HaltonValue(Index, 5u));
 }
 
-// Previous frame's froxel coordinate of a camera-relative position; false when it was off screen or beyond the grid.
 bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out float3 PreviousCoordinate) {
     PreviousCoordinate = float3(0.0, 0.0, 0.0);
     float4 PreviousClip = mul(Fog.PreviousViewProjFromCurrent, float4(P, 1.0));
@@ -136,7 +130,6 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float Density = FogDensityAt(Fog, P);
     float3 Lighting = Fog.AmbientAndJitter.rgb;
 
-    // Sun.
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
     if (SunScale > 0.0) {
@@ -145,7 +138,6 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
             SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDirection), G) * SampleSunShadowAtPoint(Globals, P);
     }
 
-    // Clustered local lights (spot lights drawn as ray-marched beams are skipped here).
     if (Globals.LocalLightCount > 0u && Fog.LightScales.y > 0.0) {
         uint Cluster = ComputeLocalLightCluster(Globals, PixelPosition, Depth);
         uint OffsetSlot = Cluster * 2u;
@@ -171,12 +163,9 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
     }
 
-    // TemporalFroxels blends the history once every raw neighbor exists.
     FroxelWriteBuffers[NonUniformResourceIndex(Push.RawBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] = Current;
 }
 
-// Temporal pass: raw froxel + reprojected history clamped to the raw neighborhood (the cell and its
-// six face neighbors), so history that no longer matches the lighting is pulled to it at once.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
@@ -190,7 +179,6 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
     float Blend = Fog.LightScales.z;
     if (Fog.LightScales.w > 0.5 && Blend > 0.0) {
         GpuSceneGlobals Globals = LoadGlobals();
-        // History lives at cell centers (the jitter averages out over the cycle).
         float2 PixelPosition =
             min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
         float Depth = SliceToDepth(Fog, float(Id.z) + 0.5);
@@ -273,9 +261,6 @@ float InterleavedGradientNoise(float2 Pixel, uint Frame) {
     return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));
 }
 
-// Per-pixel dither for the analytic beam shadow taps: a PCG integer hash of the pixel (white noise, so no lattice or
-// IGN diagonal stripes where a beam covers much of the screen), shifted by the golden ratio each frame so TAA averages
-// the taps over a few frames.
 float BeamShadowDither(float2 Pixel, uint Frame) {
     uint2 P = uint2(Pixel);
     uint State = P.x * 747796405u + P.y * 2891336453u + 2246822519u;
@@ -284,7 +269,6 @@ float BeamShadowDither(float2 Pixel, uint Frame) {
     return frac(float(Word) * (1.0 / 4294967296.0) + 0.6180339887 * float(Frame % 64u));
 }
 
-// Ray-marched in-scatter of one spot light along the view ray (0, MaxT], through its range sphere.
 float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDirection, float MaxT,
                      uint Steps, float Noise) {
     float3 Center = Light.PositionAndRange.xyz;
@@ -321,7 +305,6 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     return Sum * (StepLength * Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
-// View depth (meters) of the depth buffer at Uv, limited to the fog range.
 float LoadViewDepth(GpuSceneGlobals Globals, GpuFogParams Fog, float2 Uv) {
     float Near = Globals.CameraParams.x;
     float Far = Globals.CameraParams.y;
@@ -330,7 +313,6 @@ float LoadViewDepth(GpuSceneGlobals Globals, GpuFogParams Fog, float2 Uv) {
     return min(ViewDepth, Fog.DepthParams.y);
 }
 
-// Camera-relative unit ray of a pixel and the distance along it to the pixel's (fog-limited) depth.
 void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, float ViewDepth, out float3 RayDirection,
               out float MaxT) {
     float3 ViewDirection = PixelViewDirection(Globals, PixelPosition);
@@ -338,7 +320,6 @@ void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, f
     RayDirection = normalize(mul(Fog.ViewToCameraRelative, float4(ViewDirection, 0.0)).xyz);
 }
 
-// Ray-marched in-scatter of every beam light along one pixel ray.
 float3 MarchAllBeams(
     GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float MaxT, uint Steps, float Noise) {
     float3 Scatter = float3(0.0, 0.0, 0.0);
@@ -352,9 +333,6 @@ float3 MarchAllBeams(
     return Scatter;
 }
 
-// Interval [T0, T1] of the ray t * Direction (camera at the origin, unit Direction) inside the light's spot cone
-// truncated at Range along its axis (the volume the light's range sphere can reach). The truncated cone is convex, so
-// the interval is a single one.
 bool SpotConeChord(GpuLocalLight Light, float3 Direction, out float T0, out float T1) {
     T0 = 0.0;
     T1 = 0.0;
@@ -366,7 +344,6 @@ bool SpotConeChord(GpuLocalLight Light, float3 Direction, out float T0, out floa
     float3 Co = -Apex;
     float Dv = dot(Direction, Axis);
     float Cov = dot(Co, Axis);
-    // Axial slab 0 <= Cov + t * Dv <= Range.
     float Low = -1e30;
     float High = 1e30;
     if (abs(Dv) > 1e-6) {
@@ -377,7 +354,6 @@ bool SpotConeChord(GpuLocalLight Light, float3 Direction, out float T0, out floa
     } else if (Cov < 0.0 || Cov > Range) {
         return false;
     }
-    // Double cone: g(t) = Qa t^2 + Qb t + Qc >= 0; the slab keeps only the forward nappe.
     float Qa = Dv * Dv - Cos2;
     float Qb = 2.0 * (Dv * Cov - dot(Direction, Co) * Cos2);
     float Qc = Cov * Cov - dot(Co, Co) * Cos2;
@@ -407,7 +383,6 @@ bool SpotConeChord(GpuLocalLight Light, float3 Direction, out float T0, out floa
                 Low = max(Low, RLow);
                 High = min(High, RHigh);
             } else if (min(High, RLow) - Low >= High - max(Low, RHigh)) {
-                // Inside for t <= RLow or t >= RHigh: one piece is the backward nappe, which the slab empties.
                 High = min(High, RLow);
             } else {
                 Low = max(Low, RHigh);
@@ -419,18 +394,12 @@ bool SpotConeChord(GpuLocalLight Light, float3 Direction, out float T0, out floa
     return T1 > T0;
 }
 
-// Integral of 1 / |t Direction - Apex|^2 over [Ta, Tb] (unit Direction).
 float InverseSquareIntegral(float3 Direction, float3 Apex, float Ta, float Tb) {
     float Tc = dot(Direction, Apex);
     float H = max(sqrt(max(dot(Apex, Apex) - Tc * Tc, 0.0)), 0.02);
     return (atan((Tb - Tc) / H) - atan((Ta - Tc) / H)) / H;
 }
 
-// Closed-form in-scatter of one spot light over [T0, T1] of the view ray: per segment the inverse-square falloff is
-// integrated exactly and the rest (range window, cone, density, extinction, phase, optional shadow tap) is taken at
-// one point of the segment (its middle). When shadowed, the shadow alone is averaged over AnalyticShadowTaps
-// stratified points of the segment, shifted by a dither (Noise, decorrelated per segment by the golden ratio), so lit
-// beam stays noise-free and only shadow edges carry a little residual dither.
 static const uint AnalyticShadowTaps = 4u;
 float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDirection, float T0,
                      float T1, uint Segments, bool UseShadow, float Noise) {
@@ -451,9 +420,6 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
         float Density = FogDensityAt(Fog, P);
         float Shadow = 1.0;
         if (UseShadow) {
-            // AnalyticShadowTaps stratified taps across the segment, offset together by the dither: the shaft's
-            // edge is a smooth gradient after one frame instead of salt-and-pepper that TAA has to average out
-            // (and cannot, on a moving performer).
             float Offset = frac(Noise + 0.6180339887 * float(Segment));
             Shadow = 0.0;
             for (uint Tap = 0u; Tap < AnalyticShadowTaps; ++Tap) {
@@ -469,9 +435,6 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     return Sum * (Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
-// Analytic beams: closed-form in-scatter of every beam light along one pixel ray. Spots with a shadow atlas tile
-// split the chord into AnalyticShadowSegments and average AnalyticShadowTaps dithered shadow taps per segment, so a
-// performer or the truss cuts a dark shaft into the beam; the other beams keep the noise-free three-segment form.
 static const uint AnalyticShadowSegments = 8u;
 float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float MaxT, float Noise) {
     float3 Scatter = float3(0.0, 0.0, 0.0);

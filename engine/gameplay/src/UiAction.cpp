@@ -66,7 +66,6 @@ using UiActionWorld = world::SystemWorld<
     world::Takes<UiActionRequest>>;
 
 void RelayUiActions(UiActionWorld& World) {
-    // The game systems that read the message do not run while tools pause the game; the requests wait for them.
     if (World.GetResource<world::FixedTime>().IsPausedByTools()) {
         return;
     }

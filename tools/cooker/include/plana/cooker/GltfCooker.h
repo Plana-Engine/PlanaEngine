@@ -26,7 +26,6 @@ struct RawMeshCookInput {
     std::vector<asset::SkinnedVertexBinary> SkinVertices;
     std::vector<std::string> MorphTargetNames;
     std::vector<f32> DefaultMorphWeights;
-    // Target-major layout: MorphDeltas[TargetIndex * Vertices.size() + VertexIndex].
     std::vector<asset::MorphDeltaVertexBinary> MorphDeltas;
     u32 VertexFlags = asset::MeshVertexFlags::None;
     std::vector<u32> Indices;
@@ -60,9 +59,7 @@ struct GltfCookOptions {
     bool GenerateLods = true;
     bool GenerateMipmaps = true;
     bool ForceRecook = false;
-    // BC7/BC5 textures (CookDecodedTexture's CompressBlocks): shipping cooks only.
     bool CompressTextures = false;
-    // Key prefix of the model's assets ("engine://models/<name>"); empty: "engine://models/<file stem>".
     std::string LogicalPrefix;
 };
 
@@ -86,8 +83,6 @@ struct GltfCookSummary {
     std::string ManifestPath;
 };
 
-// Runs meshoptimizer vertex deduplication, cache/overdraw/fetch optimization, optional LOD1..LOD3
-// simplification, bounding sphere/AABB calculation, and serializes a Mesh .passet container.
 [[nodiscard]] core::Result<CookedMesh> CookMeshData(
     const RawMeshCookInput& Input,
     const core::Uuid& SourceHash,
@@ -113,8 +108,6 @@ struct GltfCookSummary {
 // `_EYE` / `_FACE` / `_CLOTH` suffix convention plus generic lower-case keywords).
 [[nodiscard]] asset::MaterialPartRole InferMaterialPartRole(std::string_view MaterialName);
 
-// Computes position-welded, angle-weighted smoothed normals for inverted-hull outlines and stores
-// them octahedral-encoded in ExtraMeshVertex::CustomFlags (sets HasExtraStream | HasOutlineNormal).
 void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn);
 
 [[nodiscard]] u32 EncodeOctahedralNormal(const core::Vec3& Normal) noexcept;

@@ -54,7 +54,6 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
 
     for (std::size_t Index = 0; Index < Args.size(); ++Index) {
         const std::string_view Arg = Args[Index];
-        // The value after a flag that takes one; std::nullopt when the flag is the last argument.
         const auto TakeValue = [&]() -> std::optional<std::string> {
             if (Index + 1 >= Args.size()) {
                 return std::nullopt;
@@ -118,7 +117,6 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
 
 namespace {
 
-// --input <image>: one color texture.
 i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
     const core::Result<ImageCookSummary> Cooked = CookImageFile(
         PathToUtf8(InPath),
@@ -205,7 +203,6 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
         return 0;
     }
 
-    // A single audio source becomes a .paudio stream keyed by --prefix (default engine://music/<stem>).
     if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {
         AudioCookOptions AudioOptions{};
         AudioOptions.ForceRecook = Options.ForceRecook;
@@ -241,11 +238,9 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
         }
         return 0;
     }
-    // A single image becomes a color texture keyed by --prefix (default engine://textures/<stem>).
     if (!IsInputDirectory && IsImageSourceExtension(PathToUtf8(InPath.extension()))) {
         return RunImageCook(Options, InPath);
     }
-    // A .vmd motion is baked onto the converted model given by --model.
     if (!IsInputDirectory && IsVmdExtension(PathToUtf8(InPath.extension()))) {
         if (Options.ModelPath.empty()) {
             std::cerr << "Error: --model <GLTF> is required for .vmd input\n";

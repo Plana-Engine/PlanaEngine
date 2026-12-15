@@ -26,14 +26,9 @@
 
 namespace plana::core {
 
-// What a field is besides a normal field. No flags = saved in scene / prefab / save files and editable by tools,
-// agents, DevTools and tuning patches. Every reflected field is visible. Fields of a MarkRuntimeOnly() type take no
-// flags: TypeBuilder::Build() makes each Transient | ReadOnly.
 enum class FieldFlags : u32 {
     None = 0,
-    // Not written to scene, prefab or save files (commands, values tuned while running).
     Transient = 1u << 0,
-    // Tools, agents, DevTools and tuning patches cannot edit it; only valid together with Transient (FieldFlagSet).
     ReadOnly = 1u << 1,
 };
 
@@ -49,15 +44,10 @@ enum class FieldFlags : u32 {
     return (static_cast<u32>(Flags) & static_cast<u32>(Bit)) != 0;
 }
 
-// Reached only while a FieldFlagSet is built at compile time from ReadOnly without Transient: not constexpr, so that
-// combination does not compile.
 inline void ReadOnlyFieldMustBeTransient() {}
 
-// The flags argument of TypeBuilder fields: built at compile time, so a read-only field that would be saved in files
-// (ReadOnly without Transient) is a compile error.
 class FieldFlagSet {
 public:
-    // Implicit, so a field declaration writes core::FieldFlags::Transient directly.
     consteval FieldFlagSet(FieldFlags InFlags)
         : Flags(InFlags) {
         if (HasFieldFlag(InFlags, FieldFlags::ReadOnly) && !HasFieldFlag(InFlags, FieldFlags::Transient)) {
@@ -73,14 +63,9 @@ private:
     FieldFlags Flags;
 };
 
-// Which fields a reader or writer of reflected values takes, by purpose.
 enum class FieldFilter : u8 {
-    // Every field (inspection, in-memory copies).
     All,
-    // Fields written to scene, prefab and save files: not Transient. Readers of whole entities also skip
-    // MarkRuntimeOnly() components.
     Saved,
-    // Fields tools, agents, DevTools and tuning patches may write: not ReadOnly.
     Editable,
 };
 
@@ -100,12 +85,8 @@ enum class FieldKind : u8 {
     WorldPosition64 = 12,
     Uuid = 13,
     Enum = 14,
-    // A list (std::vector) of one of the kinds above; FieldDescriptor::ElementKind names which.
     Array = 15,
-    // A JSON object: named values (the arguments of a UI text, a map keyed by name) or the fields of a nested
-    // reflected struct. Its codec's Schema() describes what it holds.
     Object = 16,
-    // A name compared or looked up by value (core::StringId), written as its text.
     StringId = 17,
 };
 
@@ -116,13 +97,10 @@ struct EnumEntry {
 
 enum class NumberArrayRead : u8 {
     Ok,
-    // Not an array of Out.size() numbers.
     WrongShape,
-    // The right shape, but a number does not stay finite in the target type.
     NotFinite,
 };
 
-// Reads an array of exactly Out.size() numbers into Out (the field codecs of vector types).
 [[nodiscard]] NumberArrayRead ReadNumberArray(const Json& Value, std::span<f32> Out);
 [[nodiscard]] NumberArrayRead ReadNumberArray(const Json& Value, std::span<f64> Out);
 
@@ -226,7 +204,6 @@ struct FieldCodec<u64> {
     }
 };
 
-// Angles are plain JSON numbers in their own unit (degrees for `Degrees`, radians for `Radians`).
 template <typename AngleType>
 [[nodiscard]] Result<AngleType> AngleFromJson(const Json& Value) {
     if (!Value.IsNumber()) {
@@ -410,7 +387,6 @@ struct FieldCodec<Quat> {
     static constexpr FieldKind Kind = FieldKind::Quaternion;
 
     [[nodiscard]] static Json ToJson(const Quat& Value) {
-        // Canonical [w, x, y, z] quaternion representation matching glm::quat(w, x, y, z).
         return Json::MakeArray({Value.w, Value.x, Value.y, Value.z});
     }
 
@@ -426,8 +402,6 @@ struct FieldCodec<Quat> {
         }
         const Quat Raw{Parsed[0], Parsed[1], Parsed[2], Parsed[3]};
         const f32 LengthSquared = glm::dot(Raw, Raw);
-        // A quaternion already unit to float precision stays as written: normalizing it again can move it by an ulp
-        // each time, so a value written and read back would not come back the same.
         constexpr f32 UnitLengthSquaredTolerance = 4.0f * std::numeric_limits<f32>::epsilon();
         if (std::abs(LengthSquared - 1.0f) <= UnitLengthSquaredTolerance) {
             return Raw;
@@ -479,13 +453,8 @@ struct FieldCodec<Uuid> {
     }
 };
 
-// The JSON key of a reflected field, derived from its C++ name so the two can never disagree: snake_case of the
-// member name, with a nested member path "Outer.Inner" flattened to "outer_inner" ("ChassisMassKg" ->
-// "chassis_mass_kg", "RampSkin.ShadowTint" -> "ramp_skin_shadow_tint").
 [[nodiscard]] std::string JsonKeyFromCppName(std::string_view CppName);
 
-// A list field: std::vector of a type that has a FieldCodec (not of another list), written as a JSON array. Reading
-// is all or nothing: one bad element leaves the field as it was and names the element's index.
 template <typename ElementType>
 struct FieldCodec<std::vector<ElementType>> {
     static constexpr FieldKind Kind = FieldKind::Array;
@@ -518,8 +487,6 @@ struct FieldCodec<std::vector<ElementType>> {
     }
 };
 
-// The JSON schema of one value of a simple Kind (ElementKind and EnumOptions only where Kind needs them). A codec
-// whose values are richer (an object of fields, a map, a value that may be null) has a static Schema() instead.
 [[nodiscard]] Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions);
 
 template <typename ValueType>
@@ -527,7 +494,6 @@ concept HasFieldSchema = requires {
     { FieldCodec<ValueType>::Schema() } -> std::same_as<Json>;
 };
 
-// The JSON schema of one value of ValueType: its codec's Schema(), else the schema of its kind.
 template <typename ValueType>
 [[nodiscard]] Json FieldValueSchema() {
     if constexpr (HasFieldSchema<ValueType>) {
@@ -539,14 +505,11 @@ template <typename ValueType>
 
 class TypeDescriptor;
 
-// A type described by a static DescribeType() (TypeBuilder below).
 template <typename ValueType>
 concept ReflectedType = requires {
     { ValueType::DescribeType() } -> std::same_as<const TypeDescriptor&>;
 };
 
-// A nested reflected struct, written as the JSON object of its fields. Reading builds the value from its defaults and
-// the fields the object names, all or nothing, with every field's own checks.
 template <ReflectedType ValueType>
 struct FieldCodec<ValueType> {
     static constexpr FieldKind Kind = FieldKind::Object;
@@ -556,8 +519,6 @@ struct FieldCodec<ValueType> {
     [[nodiscard]] static Json Schema();
 };
 
-// Values by name (core::StringId keys), written as a JSON object keyed by the names' text. Reading is all or nothing
-// and names the entry that failed; an empty name is refused.
 template <typename ValueType>
 struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
     static constexpr FieldKind Kind = FieldKind::Object;
@@ -594,7 +555,6 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
     }
 };
 
-// A value that may be absent, written as JSON null when it is.
 template <typename ValueType>
 struct FieldCodec<std::optional<ValueType>> {
     static constexpr FieldKind Kind = FieldCodec<ValueType>::Kind;
@@ -624,38 +584,26 @@ struct FieldCodec<std::optional<ValueType>> {
 };
 
 struct FieldDescriptor {
-    // Derived from CppName by JsonKeyFromCppName.
     std::string JsonKey;
-    // The member name, or "Outer.Inner" for a nested member; cmake/CheckArchitecture.cmake checks it against the
-    // member pointer.
     std::string CppName;
     std::string Description;
     FieldKind Kind = FieldKind::Int32;
-    // The kind of each element when Kind is Array (unused otherwise).
     FieldKind ElementKind = FieldKind::Int32;
     FieldFlags Flags = FieldFlags::None;
     std::vector<EnumEntry> EnumOptions;
-    // Allowed values of a number field, or of every component of a vector field (TypeBuilder::Range / AtLeast).
-    // WriteJson rejects a value outside them, so agents, DevTools and files all get the same check.
     std::optional<f64> Minimum;
     std::optional<f64> Maximum;
-    // Editor drag step for one unit of mouse movement (TypeBuilder::Step); 0 = the editor's default.
     f64 Step = 0.0;
-    // The schema of the value when its codec has a Schema() (objects, maps, nullable values); else Kind says it.
     std::function<Json()> ValueSchema;
     std::function<Json(const void*)> ReadJson;
-    // Writes Value into the field of Instance; a value the field cannot take is InvalidData and leaves it unchanged.
     std::function<Result<void>(void*, const Json&)> WriteJson;
 
-    // Whether readers and writers asking for Filter take this field.
     [[nodiscard]] bool PassesFilter(FieldFilter Filter) const noexcept;
 
     [[nodiscard]] bool HasRange() const noexcept {
         return Minimum.has_value() || Maximum.has_value();
     }
     [[nodiscard]] bool SupportsRange() const noexcept;
-    // Checks a number, or every number of an array, against Min/Max; InvalidData with a message naming the allowed
-    // range.
     [[nodiscard]] static Result<void> CheckLimits(std::optional<f64> Min, std::optional<f64> Max, const Json& Value);
 
     [[nodiscard]] Json BuildJsonSchema() const;
@@ -667,19 +615,9 @@ public:
     std::string Description;
     u64 TypeHash = 0;
     usize SizeBytes = 0;
-    // Runtime-only component (carried simulation state): never written to scene files and kept when a scene
-    // hot reload omits it; its fields are all Transient | ReadOnly, visible to Inspect / agents but not editable.
     bool RuntimeOnly = false;
-    // Root-only component: its systems write the entity's world pose into TransformComponent (physics bodies, bone
-    // sockets), so an entity holding it may not have a parent. Scene load and agent edits refuse that.
     bool RootOnly = false;
-    // Components this one does nothing without (TypeBuilder::Requires), by type name. Nothing adds them for you: scene
-    // and prefab loads, agent / DevTools edits and spawns refuse an entity that holds this component without them
-    // (World::FindComponentRuleErrors), and removing one of them while this stays is refused the same way.
     std::vector<std::string> RequiredComponents;
-    // Components an entity holding this one may not also hold (TypeBuilder::ConflictsWith), by type name: two ways to
-    // do the same job (AnimationClipPlayer, AnimationGraphPlayer). Every edit path refuses an entity holding both, the
-    // same way as a missing required component.
     std::vector<std::string> ConflictingComponents;
     std::vector<FieldDescriptor> Fields;
     std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;
@@ -688,8 +626,6 @@ public:
 
     [[nodiscard]] Json ToJson(const void* Instance, FieldFilter Filter = FieldFilter::Saved) const;
 
-    // Writes every field PatchJson names, all or nothing; a field the type lacks or a value a field rejects is
-    // InvalidData, a field Filter leaves out is Refused.
     [[nodiscard]] Result<void> PatchFromJson(
         void* Instance,
         const Json& PatchJson,
@@ -730,15 +666,12 @@ public:
         return *this;
     }
 
-    // The components an entity holding this one must also hold (see TypeDescriptor::RequiredComponents).
     template <typename... RequiredTypes>
     TypeBuilder& Requires() {
         (Descriptor.RequiredComponents.push_back(RequiredTypes::DescribeType().Name), ...);
         return *this;
     }
 
-    // The components an entity holding this one may not also hold (see TypeDescriptor::ConflictingComponents). Declare
-    // a pair on one of its two types only: each DescribeType() would otherwise wait for the other's.
     template <typename... ConflictingTypes>
     TypeBuilder& ConflictsWith() {
         (Descriptor.ConflictingComponents.push_back(ConflictingTypes::DescribeType().Name), ...);
@@ -769,9 +702,6 @@ public:
         return *this;
     }
 
-    // A field of a nested struct member (Instance.*NestedPtr.*MemberPtr), listed under a flat key like the class's
-    // own fields: lets two structs share one block of fields and defaults without inheritance (AGENTS.md rule
-    // `interface-only-inheritance`).
     template <typename NestedType, typename MemberType>
     TypeBuilder& Field(
         std::string_view CppName,
@@ -797,7 +727,6 @@ public:
         return *this;
     }
 
-    // The JSON spelling of each value is its enumerator name (core::EnumName); integers are not accepted.
     template <typename EnumType>
         requires std::is_enum_v<EnumType>
     TypeBuilder& EnumField(
@@ -839,26 +768,19 @@ public:
         return *this;
     }
 
-    // Limits the last added field to [Min, Max] (every component of a vector field). Writes outside it fail with
-    // the allowed range in the error. Use it for limits a value can never sensibly cross (a negative mass, a cone
-    // wider than 90 degrees), not for taste. This declaration is the only place the bound lives: code that reads the
-    // field uses it as is (no std::max / std::clamp again), and a tuning Validate checks only relations between fields.
     TypeBuilder& Range(f64 Min, f64 Max) {
         PLANA_ASSERT(Min <= Max, "Range({}, {}): minimum above maximum", Min, Max);
         return SetLimits(Min, Max);
     }
 
-    // Limits the last added field to values >= Min (every component of a vector field).
     TypeBuilder& AtLeast(f64 Min) {
         return SetLimits(Min, std::nullopt);
     }
 
-    // Limits the last added field to values <= Max (every component of a vector field).
     TypeBuilder& AtMost(f64 Max) {
         return SetLimits(std::nullopt, Max);
     }
 
-    // DevTools drag step of the last added number or vector field.
     TypeBuilder& Step(f64 DragStep) {
         PLANA_ASSERT(!Descriptor.Fields.empty() && DragStep > 0.0, "Step() needs a field before it and a step > 0");
         if (!Descriptor.Fields.empty()) {
@@ -867,7 +789,6 @@ public:
         return *this;
     }
 
-    // A MarkRuntimeOnly() type's fields take no flags and become Transient | ReadOnly here.
     [[nodiscard]] TypeDescriptor Build() {
         if (Descriptor.RuntimeOnly) {
             for (FieldDescriptor& Field : Descriptor.Fields) {

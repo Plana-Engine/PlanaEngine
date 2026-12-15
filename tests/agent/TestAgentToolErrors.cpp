@@ -14,8 +14,6 @@
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
-// Agent tools refuse a request the tool schema lets through, and name why.
-
 namespace {
 
 using namespace plana;
@@ -178,7 +176,6 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
 }
 
 TEST_CASE("A tool that fails inside the engine answers a JSON-RPC internal error", "[agent][errors]") {
-    // An engine failure is not an unknown method (-32601) nor bad params (-32602).
     STATIC_CHECK(agent::RpcCodeForToolFailure("prefab_spawn", core::ErrorCode::Internal) == -32603);
     STATIC_CHECK(agent::RpcCodeForToolFailure("prefab_spawn", core::ErrorCode::InvalidData) == -32602);
     STATIC_CHECK(agent::RpcCodeForToolFailure("prefab_spawn", core::ErrorCode::NotFound) == -32602);

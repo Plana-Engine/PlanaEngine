@@ -31,11 +31,8 @@ constexpr u32 Ankle = 3;
 constexpr u32 LegIk = 4;
 constexpr u32 HipTwist = 5;
 constexpr u32 RootFollower = 6;
-// The leg's one IK chain switched on.
 constexpr std::array<u8, 1> IkOn{1u};
 
-// Root at the origin, a 0.45 m thigh and 0.40 m shin hanging from a hip at 0.9 m, the leg IK bone (child of the
-// root) at the ankle, a half-strength rotation follower of the hip and a full translation follower of the root.
 [[nodiscard]] asset::SkeletonAssetData MakeLeg() {
     asset::SkeletonAssetData Skeleton{};
     const auto Joint = [](const char* Name, i32 Parent, core::Vec3 Offset) {
@@ -61,7 +58,6 @@ constexpr std::array<u8, 1> IkOn{1u};
     Chain.EffectorJoint = Ankle;
     Chain.LoopCount = 40;
     Chain.LimitAngle = 1.0f;
-    // Knee: hinge about X only (0.5 .. 180 degrees), hip free.
     Chain.Links = {
         asset::MmdIkLinkDescription{
             .Joint = Knee,
@@ -111,7 +107,6 @@ constexpr std::array<u8, 1> IkOn{1u};
 TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending inside its hinge", "[cooker][anim][ik]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     std::vector<anim::JointLocalTransform> Poses = BindPose(Skeleton);
-    // Raise and push the foot forward: reachable only with a bent knee.
     const core::Vec3 Goal{0.05f, 0.3f, 0.12f};
     Poses[LegIk].Translation = Goal;
 
@@ -124,7 +119,6 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
     CHECK(Stats.MaxIkErrorM < 1e-3f);
     CHECK(glm::distance(ModelPosition(Skeleton, Poses, Ankle), Goal) < 1e-3f);
 
-    // The knee only turned about X, by an angle inside its limit.
     const core::Quat KneeRotation = Poses[Knee].Rotation;
     const f32 KneeAngle = 2.0f * std::atan2(KneeRotation.x, KneeRotation.w);
     CHECK(std::abs(KneeRotation.y) < 1e-5f);
@@ -169,12 +163,9 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
     CHECK(Stats.IkChainsSolved == 0u);
     CHECK(Stats.IkChainsDisabled == 1u);
     CHECK(Stats.AppendsApplied == 2u);
-    // IK off: the leg keeps its animated pose.
     CHECK(Poses[Knee].Rotation == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
-    // Half of the hip's 0.8 rad turn.
     const core::Quat Expected = glm::angleAxis(0.4f, core::Vec3{1.0f, 0.0f, 0.0f});
     CHECK(std::abs(glm::dot(Poses[HipTwist].Rotation, Expected)) > 1.0f - 1e-6f);
-    // The root's move from bind, added to the follower's own position.
     CHECK(glm::distance(Poses[RootFollower].Translation, core::Vec3{0.1f, 0.0f, 0.3f}) < 1e-6f);
 
     SECTION("a clip's IK keys are sampled stepwise per chain") {
@@ -230,7 +221,6 @@ TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") 
         asset::MmdRigFromJsonText(R"({"version":1,"order":[0],"ik":[{"joint":0,"effector":"x"}]})", 7u).has_value()
     );
     CHECK_FALSE(asset::MmdRigFromJsonText("not json", 7u).has_value());
-    // A key the parser does not know is an error that names it, not a silently ignored setting.
     const core::Result<asset::MmdRigData> Misspelled =
         asset::MmdRigFromJsonText(R"({"version":1,"order":[0],"append":[{"joint":0,"source":1,"ratoi":0.5}]})", 7u);
     REQUIRE_FALSE(Misspelled.has_value());
@@ -266,7 +256,6 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     })");
     core::Result<asset::MmdRigData> Rig = cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint);
     REQUIRE(Rig);
-    // Layer 0 before layer 1, after-physics last; node 20 left out.
     CHECK(Rig->EvaluationOrder == std::vector<u32>{0u, 3u, 1u, 2u});
     REQUIRE(Rig->IkChains.size() == 1u);
     CHECK(Rig->IkChains[0].IkJoint == 3u);
@@ -277,12 +266,10 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     REQUIRE(Rig->Appends.size() == 1u);
     CHECK(Rig->Appends[0].Ratio == -0.5f);
 
-    // No extras.mmd: no rig, no error.
     Rig = cooker::BuildMmdRigFromGltfExtras(plana::test::ParseJsonText(R"({"asset":{}})"), NodeToJoint);
     REQUIRE(Rig);
     CHECK(Rig->IsEmpty());
 
-    // extras.mmd is read strictly: a wrong type or an unknown key fails with its JSON path.
     Rig = cooker::BuildMmdRigFromGltfExtras(
         plana::test::ParseJsonText(R"({"extras": {"mmd": {"ik": [{"node": 13, "loop_count": "many"}]}}})"),
         NodeToJoint
@@ -312,7 +299,6 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     CHECK(Rig->IkChains[1].LoopCount == 1024u);
     CHECK(Rig->IkChains[2].LimitAngle == 0.25f);
     CHECK(Rig->IkChains[2].LoopCount == 40u);
-    // Other tools' extras are left alone.
     Rig = cooker::BuildMmdRigFromGltfExtras(
         plana::test::ParseJsonText(R"({"extras": {"author": "someone", "mmd": {"bones": [{"node": 10}]}}})"),
         NodeToJoint
@@ -322,7 +308,6 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
 }
 
 TEST_CASE("Cooker reads every key the PMX converter writes into extras.mmd", "[cooker]") {
-    // Shaped exactly like build_mmd_rig in scripts/convert_pmx_to_gltf.py writes it, one entry of each table.
     const std::unordered_map<usize, u32> NodeToJoint{{10, 0u}, {11, 1u}, {12, 2u}, {13, 3u}};
     core::Json Gltf = plana::test::ParseJsonText(R"({
         "asset": {"version": "2.0"},
@@ -367,7 +352,6 @@ TEST_CASE("Cooker reads every key the PMX converter writes into extras.mmd", "[c
     REQUIRE(Rig->Appends.size() == 1u);
     CHECK(Rig->Appends[0].Ratio == 0.5f);
 
-    // The keys the rig skips are named one by one: a misspelled one still fails with its path.
     Gltf["extras"]["mmd"]["bones"][0]["nmae"] = "typo";
     Rig = cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint);
     REQUIRE_FALSE(Rig);

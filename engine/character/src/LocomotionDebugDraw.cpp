@@ -11,8 +11,6 @@ void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld) {
     if (!ActiveWorld.GetResource<world::DebugDrawParams>().Locomotion) {
         return;
     }
-    // Lines float this far above the capsule's base so the floor does not hide them; the arrow is this long at a full
-    // stick, its head this long.
     constexpr f64 AboveFloorM = 0.03;
     constexpr f32 InputArrowM = 1.0f;
     constexpr f32 ArrowHeadM = 0.15f;

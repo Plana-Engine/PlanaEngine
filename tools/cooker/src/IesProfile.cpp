@@ -12,14 +12,12 @@ namespace {
 
 constexpr u32 BakedVerticalTexels = 128;
 constexpr u32 BakedHorizontalTexels = 64;
-// Photometric type 1 in the file: vertical angles from the fixture's aim axis, horizontal angles around it.
 constexpr i32 PhotometricTypeC = 1;
 
 bool IsNumberSeparator(char Character) {
     return Character == ' ' || Character == '\t' || Character == '\r' || Character == '\n' || Character == ',';
 }
 
-// The numbers after the TILT line, read one at a time.
 class NumberReader final {
 public:
     explicit NumberReader(std::string_view InText)
@@ -65,7 +63,6 @@ core::Error IesError(std::string Message) {
     return core::Error{.Code = core::ErrorCode::InvalidData, .Message = "IES profile: " + std::move(Message)};
 }
 
-// Index of the last angle at or below Value and the blend toward the next one; Angles is ascending.
 std::pair<usize, f32> FindAngleSpan(const std::vector<f32>& Angles, f32 Value) {
     if (Angles.size() == 1 || Value <= Angles.front()) {
         return {0, 0.0f};
@@ -79,8 +76,6 @@ std::pair<usize, f32> FindAngleSpan(const std::vector<f32>& Angles, f32 Value) {
     return {Index, Span > 0.0f ? (Value - Angles[Index]) / Span : 0.0f};
 }
 
-// Folds a horizontal angle in 0..360 onto the part of the circle the file lists: one angle (same all around),
-// 0..90 (mirrored in both planes), 0..180 (mirrored across 0-180) or the whole circle.
 f32 FoldHorizontalAngle(const IesProfile& Profile, f32 HorizontalDeg) {
     const f32 Last = Profile.HorizontalAnglesDeg.back();
     f32 Angle = HorizontalDeg - 360.0f * std::floor(HorizontalDeg / 360.0f);
@@ -119,7 +114,6 @@ core::Result<IesProfile> ParseIesProfile(std::string_view Text) {
     NumberReader Numbers{Text.substr(TiltLineEnd + 1)};
     std::vector<f32> Values;
     if (Tilt == "INCLUDE") {
-        // Lamp-to-luminaire geometry, pair count, tilt angles, multipliers: lamp tilt is not modeled.
         const std::optional<f32> Geometry = Numbers.Next();
         const std::optional<f32> PairCount = Numbers.Next();
         if (!Geometry || !PairCount || *PairCount < 0.0f ||
@@ -130,8 +124,6 @@ core::Result<IesProfile> ParseIesProfile(std::string_view Text) {
         return core::Fail(IesError("TILT=" + std::string(Tilt) + " names a separate tilt file, which is not read"));
     }
 
-    // Lamp count, lumens per lamp, candela multiplier, vertical and horizontal angle counts, photometric type, unit
-    // type, width, length, height, ballast factor, a reserved factor and input watts.
     if (!Numbers.ReadInto(Values, 13)) {
         return core::Fail(IesError("the header numbers after TILT are cut short"));
     }

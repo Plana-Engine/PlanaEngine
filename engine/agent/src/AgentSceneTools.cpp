@@ -49,7 +49,6 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Para
     }
     const usize EditedEntities = TargetRuntime.GetSceneEdits().GetEntityCount();
     if (UndoJournal != nullptr) {
-        // Prefab files the save will write (edits inside instances) can be put back by undo; the scene file cannot.
         world::SceneEditSet Preview = TargetRuntime.GetSceneEdits();
         if (const core::Result<std::vector<world::PrefabPatchBack>> Planned =
                 world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Preview)) {
@@ -83,7 +82,6 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Para
 }
 
 core::Result<core::Json> AgentDispatcher::HandleSceneReload(const core::Json& /*Params*/) {
-    // Copy: LoadScene replaces the loaded path it is read from.
     const std::string Path = TargetRuntime.GetLoadedScenePath();
     if (Path.empty()) {
         return core::Fail(
@@ -120,15 +118,12 @@ core::Result<core::Json> AgentDispatcher::HandleSceneClear(const core::Json& Par
 }
 
 core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Params) {
-    // The tool schema already refused other keys, a non-string 'domain' and a missing 'domain' or a missing
-    // or non-object 'patch'.
     const std::string Domain = *Params["domain"].AsString();
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
     core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params["patch"]);
     if (!Patched) {
-        // Every refusal reads as bad input to the agent, an unknown domain included.
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
     return Patched;

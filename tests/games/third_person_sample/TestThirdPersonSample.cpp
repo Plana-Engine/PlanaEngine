@@ -33,8 +33,6 @@
 
 namespace {
 
-// Holds "forward" and presses jump on every other tick, so a fresh press is always inside the jump buffer when the
-// character lands (a held button is only one press).
 [[nodiscard]] plana::core::Json BuildForwardHopInputs(plana::i32 Ticks) {
     plana::core::Json Inputs = plana::core::Json::MakeArray();
     for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
@@ -86,7 +84,6 @@ TEST_CASE(
         });
     };
 
-    // Before playing: the player stands at the start and has not finished.
     const plana::core::Json Start = Call("engine_state", {{"subsystem", "game"}});
     REQUIRE(Start.Contains("result"));
     CHECK(Start["result"]["active"] == "third_person_sample");
@@ -102,14 +99,12 @@ TEST_CASE(
     REQUIRE(StartState["goals"].Size() == 1u);
     CHECK(StartState["goals"][0] == "CourseGoal");
 
-    // The player is the mannequin prefab: the scene names only its path and placement.
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     const auto* PlayerPrefab = Engine.GetWorld().TryGet<world::PrefabComponent>(Player);
     REQUIRE(PlayerPrefab != nullptr);
     CHECK(PlayerPrefab->Path == games::third_person_sample::prefabs::PlayerMannequin());
     CHECK(Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player) != nullptr);
 
-    // Settle on the ground, then walk forward (-Z) while jumping up four 0.6 m risers.
     const plana::core::Json Settle = Call("sim_step", {{"frames", 30}});
     REQUIRE(Settle.Contains("result"));
 
@@ -129,7 +124,6 @@ TEST_CASE(
     CHECK(Runner["finished"] == true);
     CHECK(Runner["finished_goal"] == "CourseGoal");
     CHECK(Runner["finished_sim_tick"].IsInteger());
-    // Moving forward with the yaw-0 camera means -Z; the player ended past the first riser.
     CHECK(Runner["position"][2].AsF64().value_or(0.0) < -4.0);
 
     Engine.Shutdown();
@@ -148,7 +142,6 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
 
-    // A second runner (not player-controlled) waits at the start next to the player.
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
     const world::EntityId Rival = World.Spawn("RivalRunner");
@@ -157,12 +150,10 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
     REQUIRE(Engine.StepFrames(5) == 5);
 
-    // Moves the player like game code does: a TeleportRequest, taken on the next tick.
     const auto MovePlayer = [&World, Player](const plana::core::WorldPosition64& Position) {
         World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Player), .Position = Position});
     };
 
-    // Put only the player on the goal platform (top 2.4 m, centered at z = -12 m).
     MovePlayer(plana::core::WorldPosition64{0.0, 2.45, -12.0});
     REQUIRE(Engine.StepFrames(5) == 5);
 
@@ -174,7 +165,6 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     CHECK(PlayerRunner->FinishedGoal.Id == World.GetUuid(World.FindEntityByName("CourseGoal")));
     CHECK_FALSE(RivalRunner->Finished);
 
-    // The result is kept: leaving the goal does not clear it, and the first finishing tick stays.
     const u64 FinishedTick = PlayerRunner->FinishedSimTick;
     MovePlayer(plana::core::WorldPosition64{0.0, 0.0, 0.0});
     REQUIRE(Engine.StepFrames(5) == 5);
@@ -232,7 +222,6 @@ TEST_CASE(
         return World.Get<world::TransformComponent>(Player).Position;
     };
 
-    // Up the stairs: the feet rise before they reach the edge of the next tread.
     const auto DeepestToeM = [&](const plana::core::Json& Actions) {
         PlacePlayer(plana::core::WorldPosition64{-7.0, 0.0, -1.5});
         f64 DeepestM = 0.0;
@@ -244,7 +233,6 @@ TEST_CASE(
                  {asset::HumanoidBoneId::LeftToes, asset::HumanoidBoneId::RightToes}) {
                 const plana::core::Vec3 Ball{Model[static_cast<usize>(Avatar->FindJointIndex(Bone))][3]};
                 const f64 ToeZ = PlayerPosition().Z + static_cast<f64>(Ball.z);
-                // Six treads of 0.2 m by 0.45 m from z = -3.
                 const f64 TreadM = std::clamp(std::floor((-3.0 - ToeZ) / 0.45) + 1.0, 0.0, 6.0) * 0.2;
                 DeepestM = std::max(DeepestM, TreadM - PlayerPosition().Y - static_cast<f64>(Ball.y));
             }
@@ -258,7 +246,6 @@ TEST_CASE(
     CAPTURE(WalkingM, CrouchedM, SprintingM);
     CHECK(std::max({WalkingM, CrouchedM, SprintingM}) < 0.04);
 
-    // Down the stairs: every tick looks like walking, and the hips never jerk from tread to tread.
     PlacePlayer(plana::core::WorldPosition64{-7.0, 1.2, -8.0});
     const f64 TopM = PlayerPosition().Y;
     REQUIRE(TopM > 1.0);
@@ -282,16 +269,13 @@ TEST_CASE(
     }
     CHECK(LargestMps2 < 100.0);
 
-    // Standing on the ramp does not creep downhill.
     PlacePlayer(plana::core::WorldPosition64{-7.0, 0.62, -10.35});
     const f64 StandingZ = PlayerPosition().Z;
     Step(120, 0.0f);
     CHECK(PlayerPosition().Y > 0.3);
     CHECK(std::abs(PlayerPosition().Z - StandingZ) < 0.005);
 
-    // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
     PlacePlayer(plana::core::WorldPosition64{0.0, 0.0, -3.0});
-    // Long enough for the capsule to reach its walk speed (its acceleration is the prefab's), then a few ticks more.
     const auto& Controller = World.Get<physics::CharacterControllerComponent>(Player);
     const f64 TickSec = std::as_const(World).TryGetResource<world::FixedTime>()->DeltaSec;
     Step(
@@ -308,7 +292,6 @@ TEST_CASE(
     CHECK(HighestFootM < 0.1f);
     CHECK(World.Get<anim::LocomotionInputRuntimeComponent>(Player).LocomotionSpeedMps < 0.05f);
 
-    // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
     PlacePlayer(plana::core::WorldPosition64{0.0, 2.4, -13.0});
     plana::i32 Tick = 0;
     for (; Tick < 180 && PlayerState() != anim::LocomotionAnimationState::Jumping; ++Tick) {
@@ -317,7 +300,6 @@ TEST_CASE(
     REQUIRE(Tick < 180);
     CHECK(PlayerPosition().Y > 2.1);
     Step(1, 1.0f);
-    // The jump state starts where its clips fall (the graph's fall_start_sec), past the take-off.
     const std::shared_ptr<const anim::AnimationGraph> Graph = Engine.GetAnimationEngine().GetAnimationGraphs().Get(
         World.Get<anim::AnimationGraphPlayerComponent>(Player).Graph.GetPath()
     );
@@ -353,7 +335,6 @@ TEST_CASE(
     const core::WorldPosition64 StartPosition = World.Get<world::TransformComponent>(Joined).Position;
     REQUIRE(Engine.StepFrames(5) == 5u);
 
-    // Below the course's kill height: the next ticks replace the character with a new one at the PlayerStart.
     World.SendRequest(
         physics::TeleportRequest{
             .Target = World.MakeRef(Joined),
@@ -368,7 +349,6 @@ TEST_CASE(
     REQUIRE(Respawned.IsValid());
     CHECK(Respawned != Joined);
     CHECK(World.Get<world::TransformComponent>(Respawned).Position.DistanceTo(StartPosition) < 0.5);
-    // The player and its camera took the same new character, and the camera jumped to it.
     CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraComponent>(Camera).Target) == Respawned);
     CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).Followed) == Respawned);
     CHECK(World.Get<world::TransformComponent>(Camera).TeleportSerial > CameraSerial);
@@ -397,8 +377,6 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(5) == 5u);
     const core::WorldPosition64 StandingPosition = World.Get<world::TransformComponent>(Joined).Position;
 
-    // The character counts as fallen where it stands, right on the scene's only start: the despawn system removes it
-    // at the Input stage's sync point, so the respawn system of a later stage finds that start free.
     World.Get<games::third_person_sample::FallRespawnComponent>(Joined).MinHeightM = 100.0;
     REQUIRE(Engine.StepFrames(1) == 1u);
 
@@ -425,8 +403,6 @@ TEST_CASE(
     plana::core::Logger::SetConsoleEnabled(false);
 
     {
-        // A scene with no PlayerStart (a stage to watch, like a dance scene): it loads, and the joined player gets
-        // no character and no assert.
         games::third_person_sample::ThirdPersonSampleModule Module;
         runtime::RuntimeConfig Config = MakeSampleConfig(Module);
         Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
@@ -441,7 +417,6 @@ TEST_CASE(
         Engine.Shutdown();
     }
 
-    // The sample scene with its start removed after the join: a fallen character is despawned and not replaced.
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));

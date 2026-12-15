@@ -18,8 +18,6 @@
 
 namespace plana::test {
 
-// Reads engine:// paths from the repository's content/ folder, as the runtime's file system does, for UI worlds made
-// without a Runtime.
 inline ui::UiFileReader MakeContentFileReader() {
     return [](std::string_view Path) -> core::Result<std::vector<u8>> {
         constexpr std::string_view Prefix = "engine://";
@@ -34,7 +32,6 @@ inline ui::UiFileReader MakeContentFileReader() {
     };
 }
 
-// Adds (or replaces) a panel style, for tests that draw boxes in exact colors, and returns its name.
 inline core::StringId AddPanelStyle(
     ui::UiWorld& Ui,
     std::string_view Name,
@@ -49,7 +46,6 @@ inline core::StringId AddPanelStyle(
     return Id;
 }
 
-// Adds (or replaces) a text style and returns its name.
 inline core::StringId AddTextStyle(ui::UiWorld& Ui, std::string_view Name, const ui::UiTextStyle& Style) {
     const core::StringId Id = core::StringId::FromText(Name);
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->TextStyles.insert_or_assign(Id, Style);

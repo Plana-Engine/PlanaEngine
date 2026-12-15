@@ -16,9 +16,6 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_helpers.ps1")
 Enter-VsDevShellIfNeeded
 
-# On an interactive console, Ninja's "[N/M] <step>" lines collapse into one updating line
-# ("빌드 중  42% (123/290) foo.cpp.obj"). Every other line (warnings, errors, test output) is
-# printed in full. Redirected output (CI, agents, logs) passes through unchanged.
 $Script:ShowProgress = -not [Console]::IsOutputRedirected
 $Script:ProgressShown = $false
 
@@ -28,7 +25,6 @@ function Get-DisplayWidth([string]$Text) {
     return $Width
 }
 
-# Ends the progress line with a newline so the last percentage stays visible.
 function Complete-ProgressLine {
     if ($Script:ProgressShown) { [Console]::WriteLine() }
     $Script:ProgressShown = $false
@@ -85,8 +81,6 @@ try {
         Complete-ProgressLine
         if ($Code -ne 0) { exit $Code }
     }
-    # CI never sees the gitignored local scenes, so check them against the new executable here. A scene that does not
-    # load is reported (and shown in the launcher menu) but does not fail the build.
     if (Test-Path (Join-Path $RepoRoot "content\local\scenes")) {
         Write-Host "로컬 씬 점검 중..."
         powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "smoke_scenes.ps1") -Preset $Preset -AfterBuild

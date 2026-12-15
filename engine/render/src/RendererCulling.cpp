@@ -2,9 +2,6 @@
 
 namespace plana::render {
 
-// Reads the counters of the frame that last used this ring slot, sizes the visibility and depth pyramid buffers, lays
-// out the depth pyramid levels for this viewport and uploads this frame's culling params. Turns occlusion culling off
-// for the frame when a buffer cannot be created.
 void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
     if (!F.RunOcclusionCulling) {
         return;
@@ -44,7 +41,6 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
         State.VisibilityNeedsReset = true;
     }
 
-    // Lay out the depth pyramid levels in one float buffer, from half the view size down to 1 x 1.
     std::array<u32, 2> Size{std::max(1u, (F.ViewW + 1u) / 2u), std::max(1u, (F.ViewH + 1u) / 2u)};
     usize TotalFloats = 0;
     State.LevelCount = 0;
@@ -106,7 +102,6 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
     std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
     bool& GpuCullOn = F.GpuCullOn;
 
-    // Clear GPU indirect draw count buffer (and indirect commands if fallback path)
     const bool NeedsZeroIndirect = !RhiDevice.GetProperties().SupportsDrawIndirectCount;
     Graph.AddPass(
         "ResetIndirectCountsPass",
@@ -131,7 +126,6 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
         }
     );
 
-    // GPU Frustum Culling Compute Pass (CSM Cascades + Main Camera Views + local light shadow tiles)
     IndirectSliceCapacity = std::max(1u, PbrInstanceCount);
     FrameLocalShadowViews = Shadows.LocalShadowViews;
     GpuCullOn = ActiveScene.PostProcess.GpuCullingEnabled;
@@ -164,7 +158,6 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
             PassCommand.BindComputePipeline(Pipelines.CullPipeline);
             const u32 GroupCountX = (PbrInstanceCount + 63u) / 64u;
 
-            // Reflection probe capture faces: static geometry only, slots IndirectViewProbeFace0 + face.
             for (u32 Face = 0; ProbeCapture.Active && Face < interop::ProbeFaceViewCount; ++Face) {
                 const u32 Slot = interop::IndirectViewProbeFace0 + Face;
                 CullPushConstants Push{};
@@ -184,8 +177,6 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
             for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
                 CullPushConstants Push{};
                 Push.FrustumPlanes = ExtractFrustumPlanesZo(CascadeMatrices[CascadeIndex]);
-                // Disable ortho near plane because CsmShadowPipeline uses DepthClampEnable=true
-                // to clamp tall/distant sunward shadow casters to z=0.0.
                 Push.FrustumPlanes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
                 Push.InstanceCount = PbrInstanceCount;
                 Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
@@ -199,7 +190,6 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
 
-            // Local shadow tiles: slots IndirectViewLocalShadow0 + tile index (shadow casters only).
             for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
                 const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
                 CullPushConstants Push{};
@@ -216,8 +206,6 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
 
-            // Main View Slots 4 / 5 (single / double sided): filled by OcclusionCullEarlyPass instead when occlusion
-            // culling runs.
             CullPushConstants MainPush{};
             MainPush.FrustumPlanes = ExtractFrustumPlanesZo(UnjitteredViewProj);
             MainPush.InstanceCount = PbrInstanceCount;
@@ -241,7 +229,6 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
 
-            // Main View Slot 6: Toon instances drawn again as inverted-hull outlines
             if (OutlineInstanceCount > 0u) {
                 MainPush.CountElementIndex = interop::IndirectViewOutline;
                 MainPush.IndirectBaseOffset = interop::IndirectViewOutline * IndirectSliceCapacity;
@@ -250,7 +237,6 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
 
-            // Main View Slot 7: Toon hair instances re-drawn to tag the prepass stencil
             if (RunSeeThrough) {
                 MainPush.CountElementIndex = interop::IndirectViewHairStencil;
                 MainPush.IndirectBaseOffset = interop::IndirectViewHairStencil * IndirectSliceCapacity;
@@ -265,11 +251,9 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
     }
 }
 
-// Early occlusion phase: main view instances in the frustum that were visible last frame (OcclusionCulling.slang).
 void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
     F.RenderGraphOcclusionVisibility =
         Graph.ImportBuffer("OcclusionVisibility", Occlusion.Visibility, rhi::ResourceState::StorageReadWrite);
-    // Each frame ends with the late phase reading the depth pyramid and writing the visibility words.
     F.RenderGraphDepthPyramid =
         Graph.ImportBuffer("DepthPyramid", Occlusion.DepthPyramid, rhi::ResourceState::ShaderRead);
     LastStats.OcclusionCullingRan = true;
@@ -277,7 +261,6 @@ void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
     LastStats.OcclusionLateInstances = Occlusion.LastLateDrawn;
 
     if (Occlusion.VisibilityNeedsReset) {
-        // New buffer: count everything as visible so the early phase draws it (the late phase then corrects).
         Occlusion.VisibilityNeedsReset = false;
         const u64 Bytes = static_cast<u64>(Occlusion.VisibilityCapacity) * sizeof(u32);
         Graph.AddPass(
@@ -317,9 +300,6 @@ void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
     );
 }
 
-// After the early prepass: reduce its depth into the depth pyramid levels, test every main view instance against them
-// (late phase: draws the newly visible ones into late slots and stores next frame's visibility), then add the late
-// instances (and the hair stencil, which needs every hair's depth) to the prepass.
 void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     for (u32 Level = 0; Level < Occlusion.LevelCount; ++Level) {
         DepthPyramidBuildPushConstants Push{};
@@ -426,7 +406,6 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
                 DrawView(PrepassPipelines.DoubleSided, interop::IndirectViewMainLateDoubleSided);
             }
             if (RunSeeThrough) {
-                // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most.
                 DrawView(PrepassPipelines.HairStencil, interop::IndirectViewHairStencil);
             }
         }
@@ -451,9 +430,6 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
-    // Optional: Depth / Stencil Prepass for Toon screen-space effects. Rendered into
-    // a dedicated D32FloatS8Uint target (the forward pass keeps its own depth buffer) with the
-    // same jittered view-projection, so rim-light / bangs-shadow lookups align per pixel.
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
     if (RunDepthPrepass || RunOcclusionCulling) {
         RenderGraphPrepassDepth =
@@ -472,7 +448,6 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteDepth(RenderGraphPrepassDepth, true, 1.0f);
                 if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
-                    // Sky pixels keep roughness 1: no reflection.
                     Builder.WriteColor(F.RenderGraphPrepassNormalRoughness, true, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
                 }
                 DeclarePbrGeometryReads(F, Builder);
@@ -519,8 +494,6 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
                     DrawView(PrepassPipelines.DoubleSided, interop::IndirectViewMainDoubleSided);
                 }
                 if (RunSeeThrough && !RunOcclusionCulling) {
-                    // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most (after the
-                    // late occlusion phase instead when occlusion culling runs).
                     DrawView(PrepassPipelines.HairStencil, interop::IndirectViewHairStencil);
                 }
             }
@@ -530,8 +503,6 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         }
     }
 
-    // Optional: Screen-space AO + sun contact shadows from the prepass depth (ScreenOcclusion.slang),
-    // then a depth-aware 4x4 denoise. The forward passes read the result at each pixel's own position.
     if (RunScreenOcclusion) {
         const RenderAmbientOcclusionSettings& AoConfig = ActiveScene.PostProcess.AmbientOcclusion;
         const f32 ContactLengthM = ActiveScene.Environment.ContactShadowLengthM;
@@ -549,7 +520,6 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         OcclusionPush.SourceBindless = Targets.ScreenOcclusionBindless[0];
         OcclusionPush.Flags =
             (AoConfig.Enabled ? ScreenOcclusionFlagAo : 0u) | (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
-        // A moving sample pattern only helps when TAA averages frames; otherwise it would flicker.
         OcclusionPush.NoiseFrame = (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
             ? static_cast<u32>(TemporalFrame() % 64ULL)
             : 0u;
@@ -565,7 +535,6 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         OcclusionPush.AoSliceCount = std::clamp(AoConfig.SliceCount, 1u, 4u);
         OcclusionPush.AoStepsPerSlice = std::clamp(AoConfig.StepsPerSlice, 1u, 8u);
         OcclusionPush.ContactLengthM = ContactLengthM;
-        // The shader's view space looks down +Z (engine view space negated along z).
         const core::Vec3 SunView = core::Vec3{Camera.ComputeCameraRelativeView() * core::Vec4{SafeSun, 0.0f}};
         OcclusionPush.SunDirectionView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
         OcclusionPush.JitterNdc = ScreenJitterNdc;

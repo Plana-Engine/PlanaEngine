@@ -23,7 +23,6 @@ using TransitionWorld = world::SystemWorld<
         UiTime>,
     world::Writes<UiTransitionRuntimeComponent>>;
 
-// A missing color eases from or to the other end's color with alpha 0, so it fades instead of turning black.
 void MatchMissingColor(core::Vec4& Color, const core::Vec4& Other, bool Has) {
     if (!Has) {
         Color = core::Vec4(core::Vec3(Other), 0.0f);
@@ -56,7 +55,6 @@ UiTransitionValues Blend(const UiTransitionValues& From, const UiTransitionValue
     };
 }
 
-// What the Node's components and styles ask for now. Has* say which colors its styles give.
 struct TargetValues {
     UiTransitionValues Values;
     bool HasFill = false;
@@ -105,7 +103,6 @@ void TransitionSystem(TransitionWorld& World) {
         MatchMissingColor(Target.Values.BorderColor, State->Shown.BorderColor, Target.HasBorder);
         MatchMissingColor(Target.Values.TextColor, State->Shown.TextColor, Target.HasText);
         if (!State->Started) {
-            // The first frame shows the values at once: a screen opens as its file says.
             State->Started = true;
             State->From = Target.Values;
             State->To = Target.Values;
@@ -114,7 +111,6 @@ void TransitionSystem(TransitionWorld& World) {
             return;
         }
         if (!(Target.Values == State->To)) {
-            // A new target eases on from what shows now, also when the last change had not finished.
             State->From = State->Shown;
             State->To = Target.Values;
             State->StartSec = Now;

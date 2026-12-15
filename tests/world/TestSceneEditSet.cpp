@@ -12,7 +12,6 @@ namespace {
 
 using namespace plana;
 
-// A scene file with one entity, Statue.
 [[nodiscard]] core::Json MakeStatueScene(const core::Uuid& StatueUuid) {
     return core::Json{
         {"schema_version", 5},
@@ -31,7 +30,6 @@ TEST_CASE("An entity replaced under its own uuid and then removed leaves the sce
     const core::Uuid StatueUuid = core::Uuid::NewRandom();
     world::World World;
 
-    // prefab_create replaces the entity with a prefab instance that keeps its uuid; the instance is then removed.
     world::SceneEditSet Edits;
     Edits.RecordDestroyed(StatueUuid);
     const world::EntityId Replacement = World.SpawnWithUuid("Statue", StatueUuid);

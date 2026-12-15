@@ -9,8 +9,6 @@
 namespace plana::platform {
 
 struct CrashHandlerConfig {
-    // Folder for crash reports. Empty: '<repo>/scratch/crashes' when the executable runs from a source checkout,
-    // else 'crashes' next to the executable.
     std::string ReportDirectory;
 };
 
@@ -21,10 +19,8 @@ struct CrashHandlerConfig {
 // A second call only changes the report folder. Does nothing in sanitizer builds (see IsCrashHandlerAvailable).
 void InstallCrashHandler(const CrashHandlerConfig& Config = {});
 
-// False in AddressSanitizer/ThreadSanitizer builds, whose own signal handlers report crashes instead.
 [[nodiscard]] bool IsCrashHandlerAvailable() noexcept;
 
-// The report folder in use; empty before InstallCrashHandler.
 [[nodiscard]] std::string GetCrashReportDirectory();
 
 // Callstack of the calling thread, one frame per line, innermost first, without this function and SkipFrames more

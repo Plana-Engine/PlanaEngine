@@ -28,14 +28,12 @@ namespace plana::ui {
 
 namespace {
 
-// A language code names the string table files, so only lowercase letters, digits and '-' ("ko", "en-us").
 bool IsLanguageCode(std::string_view Code) {
     return !Code.empty() && Code.size() <= 16 && std::ranges::all_of(Code, [](char Character) {
         return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '-';
     });
 }
 
-// One language's strings: its engine table, then its game table over it. NotFound when neither file exists.
 core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::string_view Language) {
     UiStrings Strings;
     bool AnyTable = false;
@@ -73,10 +71,8 @@ core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::s
     return Strings;
 }
 
-// One checked screen file.
 struct ScreenFile {
     std::string Path;
-    // The file as the scene loader reads it: its "screen" name as "scene_name".
     core::Json Scene;
     UiInputMode InputMode = UiInputMode::Game;
     core::StringId CancelAction;
@@ -102,27 +98,19 @@ struct UiWorld::Impl {
     UiTextService Text;
     UiImageService Images;
     core::UiDrawList NoDrawList;
-    // Components a screen file may hold: the UI's own and the hierarchy and visibility the game World shares.
     std::set<std::string, std::less<>> ScreenComponents;
-    // The open screens, bottom first, as UiScreens lists them.
     std::vector<ScreenFile> Screens;
-    // The scene the open screens were loaded as (all their entities), for the next load to compare with.
     core::Json StackScene;
     const world::World* Game = nullptr;
-    // The UiList templates the open screens name.
     UiListTemplates Templates;
-    // The UI actions the game handles (SetActionNames), sorted.
     std::vector<core::StringId> ActionNames;
 
-    // Reads and checks a screen file for OpenScreen and the others.
     [[nodiscard]] core::Result<ScreenFile> ReadScreen(std::string_view Path, const core::Json& Screen) const;
-    // Loads Next as the open screens: the UI world's entities, UiScreens and the focus.
     [[nodiscard]] core::Result<void> ShowScreens(std::vector<ScreenFile> Next);
 };
 
 namespace {
 
-// That the style a screen component names (its "style" field) exists in Styles.
 core::Result<void> CheckStyleName(
     const core::Json& Fields,
     std::string_view Component,
@@ -145,7 +133,6 @@ core::Result<void> CheckStyleName(
     return {};
 }
 
-// That a Slider's range is not empty: its Max is above its Min.
 core::Result<void> CheckSliderRange(const core::Json& Fields) {
     const f64 Min = Fields["min"].AsF64().value_or(0.0);
     const f64 Max = Fields["max"].AsF64().value_or(1.0);
@@ -158,7 +145,6 @@ core::Result<void> CheckSliderRange(const core::Json& Fields) {
     return {};
 }
 
-// That every style a screen's components name exists, and that every Slider's range is not empty.
 core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& Styles) {
     for (const core::Json& Entity : Screen["entities"].Elements()) {
         for (const auto& [Component, Fields] : Entity["components"].Members()) {
@@ -195,7 +181,6 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
     return {};
 }
 
-// That every DropdownPopup is the child of a Dropdown, and every Dropdown has one DropdownPopup child.
 core::Result<void> CheckDropdownPopups(const core::Json& Screen) {
     const std::string_view Dropdown = DropdownComponent::DescribeType().Name;
     const std::string_view Popup = DropdownPopupComponent::DescribeType().Name;
@@ -228,8 +213,6 @@ core::Result<void> CheckDropdownPopups(const core::Json& Screen) {
     return {};
 }
 
-// A screen file's header, that every component of every entity is one a screen may hold, and that every style it
-// names exists.
 core::Result<void> CheckScreenFile(
     const core::Json& Screen,
     const std::set<std::string, std::less<>>& Allowed,
@@ -266,7 +249,6 @@ core::Result<void> CheckScreenFile(
     return CheckScreenStyles(Screen, Styles);
 }
 
-// That every UiAction of a screen (or template) names an action the game handles.
 core::Result<void> CheckScreenActions(const core::Json& Screen, std::span<const core::StringId> ActionNames) {
     for (const core::Json& Entity : Screen["entities"].Elements()) {
         const core::Json& Action = Entity["components"][UiActionComponent::DescribeType().Name];
@@ -290,7 +272,6 @@ core::Result<void> CheckScreenActions(const core::Json& Screen, std::span<const 
     return {};
 }
 
-// Reads every style file that exists; the engine's must.
 core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile) {
     std::vector<core::Json> Files;
     for (const std::string_view Path : UiStyleFiles) {
@@ -329,7 +310,6 @@ core::Result<core::Json> ReadTemplate(const UiFileReader& ReadFile, std::string_
     return std::move(*Parsed);
 }
 
-// The kind of a template's preview_item: what its "item" sources read when the template is shown alone.
 core::Result<UiListItemKind> ReadPreviewItemKind(const core::Json& Value) {
     if (Value.IsObject()) {
         return UiListItemKind{.ElementKind = core::FieldKind::Object};
@@ -349,7 +329,6 @@ core::Result<UiListItemKind> ReadPreviewItemKind(const core::Json& Value) {
     );
 }
 
-// A screen's "input_mode": "game" when it has none.
 core::Result<UiInputMode> ReadInputMode(const core::Json& Screen) {
     const core::Json& Mode = Screen[UiInputModeKey];
     if (Mode.IsNull() || (Mode.AsString() != nullptr && *Mode.AsString() == "game")) {
@@ -361,7 +340,6 @@ core::Result<UiInputMode> ReadInputMode(const core::Json& Screen) {
     return core::Fail(core::ErrorCode::InvalidData, R"(input_mode is "game" (the default) or "menu")");
 }
 
-// Checks the bindings of a screen's entities and reads and checks every UiList template it names.
 core::Result<UiListTemplates> ReadListTemplates(
     const core::Json& Screen,
     const world::World* Game,
@@ -483,7 +461,6 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
     SyncListItems(Entities, Self->Templates, Self->Game);
     Self->Systems.RunFrameStartSyncPoint(Entities);
     for (const UiStage Stage : world::StagesOf<UiStage>) {
-        // HandleInput runs Focus before the game's ticks.
         if (Stage == UiStage::Focus) {
             continue;
         }
@@ -586,7 +563,6 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
         }
         Read.CancelAction = core::StringId::FromText(*Name);
     }
-    // A list template opened alone (a designer's preview) shows its preview_item where a list shows each item.
     std::optional<UiListItemKind> PreviewKind;
     if (Screen.Contains(UiPreviewItemKey)) {
         core::Result<UiListItemKind> Kind = ReadPreviewItemKind(Screen[UiPreviewItemKey]);
@@ -619,14 +595,11 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
         }
     }
     Read.Templates = std::move(*ListTemplates);
-    // The scene loader reads the screen's name as the world's scene name.
     Read.Scene = Screen;
     Read.Scene["scene_name"] = Screen["screen"];
     for (const std::string_view ScreenOnly : {UiPreviewItemKey, UiInputModeKey, UiCancelActionKey}) {
         (void)Read.Scene.Erase(ScreenOnly);
     }
-    // The open screens load as one scene and are told apart by uuid: an entity the file gives none gets one from the
-    // file's path and its place in the file.
     usize Index = 0;
     for (core::Json& Entity : Read.Scene["entities"].Elements()) {
         if (!Entity.Contains("uuid")) {
@@ -643,8 +616,6 @@ core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
         }) > 1) {
         return core::Fail(core::ErrorCode::Refused, "only one open screen at a time shows a preview_item");
     }
-    // All open screens load as one scene, so a screen staying open keeps its entities (and the focus and scroll on
-    // them) by uuid while others open and close.
     core::Json Scene = core::Json::MakeObject();
     core::Json SceneEntities = core::Json::MakeArray();
     if (!Next.empty()) {
@@ -693,7 +664,6 @@ core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
             PreviewItem = Open.PreviewItem;
         }
     }
-    // The focus belongs to the top screen: a screen opening over it keeps where it was, a closing one gives it back.
     const std::string_view OldTop = Shown.Layers.empty() ? std::string_view() : Shown.Layers.back().Path;
     const std::string_view NewTop = Layers.empty() ? std::string_view() : Layers.back().Path;
     if (OldTop != NewTop) {
@@ -836,7 +806,6 @@ core::Json UiWorld::Inspect() const {
     Result["fonts"] = static_cast<u64>(Self->Text.GetFontCount());
     Result["atlas_glyphs"] = static_cast<u64>(Self->Text.GetAtlasGlyphCount());
     Result["images"] = static_cast<u64>(Self->Images.GetImageCount());
-    // The open screens, bottom first, and the Button with the focus (uuid and name; null when none has it).
     core::Json Screens = core::Json::MakeArray();
     if (const UiScreens* Open = Self->Entities.TryGetResource<UiScreens>(); Open != nullptr) {
         for (const UiScreenLayer& Layer : Open->Layers) {

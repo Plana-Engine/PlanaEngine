@@ -40,9 +40,7 @@
 
 namespace plana::test {
 
-// The file name ending that marks a variant file; the rest of the name is the variant's id.
 inline constexpr std::string_view MotionVariantFileSuffix = ".variant.json";
-// A night's run measures this many variants at most (each takes minutes).
 inline constexpr usize MaxMotionVariantsPerRun = 10;
 
 struct MotionTuningPatch {
@@ -51,20 +49,14 @@ struct MotionTuningPatch {
 };
 
 struct MotionVariant {
-    // The file name without MotionVariantFileSuffix: names the result and baseline files.
     std::string Id;
     std::string Title;
-    // Component name -> fields, applied to the player first (empty: the scene's own).
     core::Json PlayerComponents = core::Json::MakeObject();
-    // Stairs and slopes are measured only when false.
     bool FlatOnly = false;
     std::vector<MotionTuningPatch> TuningPatches;
-    // Fields merged over the graph file the player plays (after PlayerComponents); empty: the file as it is.
     core::Json GraphPatch = core::Json::MakeObject();
 };
 
-// Reads one variant from its file's JSON. Unknown keys, a patch without a domain and fields that are not an object
-// are errors.
 [[nodiscard]] inline bool ParseMotionVariant(
     const core::Json& Root,
     std::string Id,
@@ -136,7 +128,6 @@ struct MotionVariant {
     return Variant;
 }
 
-// Every variant file in Directory, sorted by name.
 [[nodiscard]] inline std::vector<std::filesystem::path> ListMotionVariantFiles(const std::filesystem::path& Directory) {
     std::vector<std::filesystem::path> Paths;
     std::error_code Error;
@@ -149,9 +140,6 @@ struct MotionVariant {
     return Paths;
 }
 
-// Patches the player's components like the agent's entity_patch, merges the graph patch over the player's graph file,
-// then applies the tuning patches through the tuning registry like the agent's tuning_patch. The first failure stops
-// and names the patch.
 [[nodiscard]] inline bool ApplyMotionVariant(
     runtime::Runtime& Engine,
     world::EntityId Player,

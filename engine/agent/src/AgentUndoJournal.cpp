@@ -31,32 +31,25 @@ namespace plana::agent {
 
 namespace {
 
-// One component of one entity as it was before the turn.
 struct ComponentBefore {
     bool Existed = false;
-    // Field key -> value before the turn, for every field the turn set.
     core::Json Fields = core::Json::MakeObject();
-    // The whole component when the turn removed it (live-tunable fields), so undo can add it back.
     core::Json Removed;
 };
 
 struct EntityBefore {
     core::Uuid Id{};
     bool Existed = true;
-    // The name before the turn, when the turn changed it.
     std::optional<std::string> Name;
-    // The whole entity when the turn destroyed it (as the scene file would keep it, plus live-tunable fields).
     core::Json Destroyed;
     std::map<std::string, ComponentBefore, std::less<>> Components;
 };
 
-// Everything one turn changed, as it was before the turn.
 struct TurnRecord {
     world::SceneEditSet SceneEditsBefore;
     std::vector<EntityBefore> Entities;  // first touch order
     std::map<std::string, core::Json, std::less<>> TuningBefore;  // domain -> snapshot (null: no snapshot)
     std::optional<core::Json> MaterialsBefore;
-    // Physical path -> file content before the turn (nullopt: the file did not exist).
     std::map<std::string, std::optional<std::string>, std::less<>> PrefabFilesBefore;
     bool SceneReplaced = false;
 
@@ -80,7 +73,6 @@ struct TurnRecord {
     return Value;
 }
 
-// The whole file, or nullopt when it cannot be opened (it does not exist).
 std::optional<std::string> ReadWholeFile(const std::string& Path) {
     std::ifstream Stream(platform::Utf8ToPath(Path), std::ios::binary);
     if (!Stream) {
@@ -89,7 +81,6 @@ std::optional<std::string> ReadWholeFile(const std::string& Path) {
     return std::string(std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>());
 }
 
-// Puts Path back as it was: the old content, or no file.
 core::Result<void> RestoreFile(const std::string& Path, const std::optional<std::string>& Before) {
     const std::filesystem::path Physical = platform::Utf8ToPath(Path);
     if (Before.has_value()) {
@@ -117,7 +108,6 @@ struct AgentUndoJournal::ImplState {
         return (Found != Current->Entities.end()) ? &*Found : nullptr;
     }
 
-    // The record of an entity that existed before the turn (added on first touch).
     [[nodiscard]] EntityBefore* Touch(const world::World& SourceWorld, world::EntityId Entity) {
         if (!Current.has_value() || !SourceWorld.IsAlive(Entity)) {
             return nullptr;
@@ -177,7 +167,6 @@ void AgentUndoJournal::BeforeComponentFields(
     if (!Before.Existed || !Before.Removed.IsNull()) {
         return;  // undo removes it, or puts the whole removed component back
     }
-    // A component's serialized fields: only the ones this change touches are kept.
     core::JsonObjectReader Reader(Value, std::string(Component), core::JsonObjectReader::UnknownKeys::Allow);
     for (const std::string& Field : Fields) {
         if (Reader.Has(Field) && !Before.Fields.Contains(Field)) {
@@ -300,7 +289,6 @@ AgentUndoTurnSummary AgentUndoJournal::GetLastTurnSummary() const {
 
 namespace {
 
-// Puts one entity back as it was before the turn. Adds a problem sentence for anything it cannot put back.
 void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, AgentUndoResult& Result) {
     world::World& TargetWorld = TargetRuntime.GetWorld();
     world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
@@ -404,15 +392,12 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     Impl->Turns.pop_back();
 
     world::World& TargetWorld = TargetRuntime.GetWorld();
-    // An entity the turn destroyed and brought back under the same uuid (prefab_create turns the selection into an
-    // instance) goes first, with what came with it, so its old self and children can come back.
     for (const EntityBefore& Before : Turn.Entities) {
         const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);
         if (Before.Existed && !Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
             (void)TargetWorld.Despawn(Replacement);
         }
     }
-    // Newest first: each record holds the values from before the turn, so the order only matters for messages.
     for (const EntityBefore& Before : std::views::reverse(Turn.Entities)) {
         RestoreEntity(TargetRuntime, Before, Result);
     }
@@ -453,7 +438,6 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
         }
     }
     if (!Turn.PrefabFilesBefore.empty()) {
-        // Spawns read the files again as they are now.
         TargetWorld.GetPrefabs().Clear();
     }
     return Result;

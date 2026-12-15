@@ -17,7 +17,6 @@ namespace plana::core {
         (Character >= '0' && Character <= '9');
 }
 
-// Lower-case copy of Text.
 [[nodiscard]] inline std::string ToLowerAscii(std::string_view Text) {
     std::string Lower;
     Lower.reserve(Text.size());
@@ -27,8 +26,6 @@ namespace plana::core {
     return Lower;
 }
 
-// Lower-case copy of Text with everything but ASCII letters and digits dropped ("Left_Upper-Arm" -> "leftupperarm"),
-// for matching names that differ only in case and separators.
 [[nodiscard]] inline std::string ToLowerAsciiLettersAndDigits(std::string_view Text) {
     std::string Lower;
     Lower.reserve(Text.size());

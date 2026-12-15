@@ -19,26 +19,15 @@ struct GameplayWriteKey;
 
 namespace plana::world {
 
-// The active camera as this frame draws it: written only by gameplay.drawn_camera, first in the Extract stage (a
-// rig's look turned ahead of the ticks, a free-fly camera where it is, any other camera blended between ticks), read
-// by the systems after it.
 struct DrawnCamera {
     static constexpr std::string_view ResourceName = "DrawnCamera";
-    // Only gameplay.drawn_camera writes it (AGENTS.md rule `write-owner`).
     using WriteKey = gameplay::GameplayWriteKey;
 
-    // Invalid without an active camera.
     EntityId Entity{};
     GlobalTransformComponent Pose{};
-    // Pose is not the camera's blend between ticks (a rig's look turned ahead of the ticks): its ChildOf descendants
-    // hang on it as drawn (ResolveDrawTransform).
     bool AheadOfTicks = false;
 };
 
-// Entity's GlobalTransform blended from where it was when the latest tick started (GlobalTransformRuntimeComponent) by
-// FrameTime::InterpolationAlpha, so a screen faster than the tick rate moves evenly. The tick pose as is when the
-// frame shows the latest tick, when the entity has no record from right before that tick (spawned by it, restored
-// world), or when it jumped (TeleportSerial) or its camera cut (CutSerial) during the tick.
 template <typename SourceType>
 [[nodiscard]] GlobalTransformComponent BlendBetweenTicks(
     const SourceType& Source,
@@ -66,9 +55,6 @@ template <typename SourceType>
     return Drawn;
 }
 
-// The pose Entity is drawn at: its blend between ticks (BlendBetweenTicks), hung on its ChildOf parent as the parent is
-// drawn. A child keeps the pose it has relative to its parent, so a camera drawn ahead of the ticks (Camera, when
-// AheadOfTicks) carries every descendant with it. Camera may be null (no drawn camera yet).
 template <typename SourceType>
 [[nodiscard]] GlobalTransformComponent ResolveDrawTransform(
     const SourceType& Source,

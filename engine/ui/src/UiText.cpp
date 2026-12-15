@@ -26,14 +26,10 @@ namespace plana::ui {
 
 namespace {
 
-// Glyph fields are rasterized at this em size, with this many pixels of distance on each side of the outline: enough
-// to stay sharp from small HUD numbers to titles several times larger.
 constexpr u32 BakeEmPixels = 48;
 constexpr i32 SdfSpreadPixels = 8;
-// Empty pixels between atlas glyphs, so linear filtering never reads a neighbor.
 constexpr u32 AtlasPaddingPixels = 1;
 
-// The code point of the UTF-8 sequence at Text[Offset], and its length in bytes (one for a malformed byte).
 std::pair<u32, u32> DecodeUtf8(std::string_view Text, usize Offset) {
     const auto Lead = static_cast<u8>(Text[Offset]);
     if (Lead < 0x80u) {
@@ -70,7 +66,6 @@ bool IsSpace(u32 CodePoint) {
     return CodePoint == 0x20u || CodePoint == 0x09u || CodePoint == 0x3000u;
 }
 
-// Hangul, kana and CJK ideographs: a line may break between any two of them.
 bool BreaksBetweenCharacters(u32 CodePoint) {
     return (CodePoint >= 0x1100u && CodePoint <= 0x11FFu) || (CodePoint >= 0x3040u && CodePoint <= 0x30FFu) ||
         (CodePoint >= 0x3130u && CodePoint <= 0x318Fu) || (CodePoint >= 0x3400u && CodePoint <= 0x4DBFu) ||
@@ -78,7 +73,6 @@ bool BreaksBetweenCharacters(u32 CodePoint) {
         (CodePoint >= 0xF900u && CodePoint <= 0xFAFFu);
 }
 
-// Punctuation that stays on the line of the character before it.
 bool ClosesLine(u32 CodePoint) {
     switch (CodePoint) {
         case '.':
@@ -112,7 +106,6 @@ struct LoadedFont {
     f32 UnitsPerEm = 1000.0f;
     f32 AscenderEm = 0.8f;
     f32 DescenderEm = 0.2f;
-    // The file was missing or unreadable: it shapes nothing.
     bool Failed = false;
 };
 
@@ -140,7 +133,6 @@ struct UiTextService::Impl {
     u64 AtlasGeneration = 1;
     u32 AtlasTexture = core::UiNoTexture;
 
-    // The index of Path in Fonts, loading it on first use.
     u32 FindOrLoadFont(std::string_view Path) {
         for (usize Index = 0; Index < Fonts.size(); ++Index) {
             if (Fonts[Index].Path == Path) {
@@ -211,8 +203,6 @@ struct UiTextService::Impl {
         return !Font.Failed && hb_font_get_nominal_glyph(Font.HbFont, CodePoint, &Glyph) != 0;
     }
 
-    // Shapes Paragraph (bytes [Begin, End) of String) font run by font: each character takes the first font of Chain
-    // that has it; spaces and characters no font has stay in the run before them.
     void ShapeParagraph(
         std::string_view String,
         usize Begin,
@@ -263,7 +253,6 @@ struct UiTextService::Impl {
     ) {
         const LoadedFont& Font = Fonts[FontIndex];
         hb_buffer_clear_contents(Buffer);
-        // The whole paragraph is context, so shaping at the run's edges sees its neighbors.
         hb_buffer_add_utf8(
             Buffer,
             String.data() + ParagraphBegin,
@@ -323,7 +312,6 @@ struct UiTextService::Impl {
         while (true) {
             const usize End = std::min(String.find('\n', Begin), String.size());
             Item.Shaped.ParagraphStarts.push_back(static_cast<u32>(Item.Shaped.Glyphs.size()));
-            // A "\r\n" line break ends the paragraph before its '\r'.
             const usize TextEnd = End > Begin && String[End - 1] == '\r' ? End - 1 : End;
             ShapeParagraph(String, Begin, TextEnd, Chain, Item.Shaped);
             if (End >= String.size()) {
@@ -334,7 +322,6 @@ struct UiTextService::Impl {
         ++Item.ShapeRevision;
     }
 
-    // Space for a Width x Height image in the atlas, top-left corner; false when it is full.
     bool Allocate(u32 Width, u32 Height, u32& OutX, u32& OutY) {
         const u32 PaddedWidth = Width + AtlasPaddingPixels;
         const u32 PaddedHeight = Height + AtlasPaddingPixels;
@@ -359,7 +346,6 @@ struct UiTextService::Impl {
         return true;
     }
 
-    // Rasterizes one glyph's field; false when the atlas has no room for it.
     bool Rasterize(u32 FontIndex, u32 GlyphIndex, UiAtlasGlyph& Out) {
         Out = UiAtlasGlyph{};
         const LoadedFont& Font = Fonts[FontIndex];
@@ -516,7 +502,6 @@ std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm,
         }
         return false;
     };
-    // Width of [First, End) without its trailing spaces.
     const auto TrimmedWidth = [&](u32 First, u32 End) {
         f32 Width = 0.0f;
         f32 Trimmed = 0.0f;
@@ -533,7 +518,6 @@ std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm,
         const u32 End = Paragraph + 1 < Text.ParagraphStarts.size() ? Text.ParagraphStarts[Paragraph + 1]
                                                                     : static_cast<u32>(Glyphs.size());
         u32 LineStart = Begin;
-        // The last place in this line a break may go (LineStart: none yet).
         u32 LastBreak = Begin;
         f32 Width = 0.0f;
         for (u32 Index = Begin; Index < End; ++Index) {
@@ -544,14 +528,11 @@ std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm,
             if (Width <= MaxWidthEm || Glyphs[Index].Space || Index == LineStart) {
                 continue;
             }
-            // A character overflows: break at the last opportunity, or before it when a word fills the line (a
-            // character never leaves the line it starts unless it was the first).
             u32 BreakAt = LastBreak > LineStart ? LastBreak : Index;
             if (Mode == UiLineBreak::NoWrap) {
                 continue;
             }
             if (BreakAt == Index && !Glyphs[Index].CharacterBreakBefore) {
-                // Inside a cluster: keep it whole.
                 continue;
             }
             Lines.push_back(
@@ -575,8 +556,6 @@ using TextResolveWorld = world::SystemWorld<
     world::Reads<TextComponent, UiStringTable, UiLocale>,
     world::Writes<TextRuntimeComponent, UiTextService>>;
 
-// Key's string in the shown language, else in the default language (a warning, once per language and key), else
-// nullptr (an error, once per key: every key needs a string in the default language). Quiet before any language is set.
 const std::string* FindKeyString(
     core::StringId Key,
     const UiStringTable& Table,
@@ -609,7 +588,6 @@ const std::string* FindKeyString(
     return nullptr;
 }
 
-// Pattern with each "{name}" of Args replaced by its value.
 void SubstituteArgs(std::string_view Pattern, const UiTextArgs& Args, std::string& Out) {
     usize Offset = 0;
     while (Offset < Pattern.size()) {
@@ -630,7 +608,6 @@ void SubstituteArgs(std::string_view Pattern, const UiTextArgs& Args, std::strin
     }
 }
 
-// Pseudo-localization: Text between [ ] and padded with '~' to 40% more characters than it had.
 void PseudoLocalize(std::string& Text) {
     const auto Characters = static_cast<usize>(std::ranges::count_if(Text, [](char Byte) {
         return (static_cast<u8>(Byte) & 0xC0u) != 0x80u;
@@ -670,8 +647,6 @@ using TextLayoutWorld = world::SystemWorld<
     world::Reads<NodeRuntimeComponent, TextLayoutComponent>,
     world::Writes<TextRuntimeComponent, UiTextService>>;
 
-// Lays the glyphs of one text out in Width display pixels. False when the atlas filled up: then it stops, or with
-// SkipMissing leaves out the glyphs that did not fit.
 bool PlaceGlyphs(
     UiTextService& Service,
     const UiTextService::Entry& Item,
@@ -683,11 +658,9 @@ bool PlaceGlyphs(
     bool AllFit = true;
     Out.Glyphs.clear();
     const f32 Em = Item.EmPixels;
-    // One pixel of slack: layout rounds the box the measured text asked for to whole pixels.
     const f32 MaxWidthEm = Em > 0.0f ? (WidthPixels + 1.0f) / Em : 0.0f;
     const std::vector<UiTextLine> Lines = BreakTextLines(Item.Shaped, MaxWidthEm, Item.LineBreak);
     const f32 LineHeight = Item.LineHeightPixels;
-    // Half the space a line has beyond the font's own height goes above it (CSS half-leading).
     const f32 FirstBaseline =
         (LineHeight - (Item.Shaped.AscenderEm + Item.Shaped.DescenderEm) * Em) * 0.5f + Item.Shaped.AscenderEm * Em;
     f32 WidestPixels = 0.0f;

@@ -20,7 +20,6 @@
 
 namespace {
 
-// A message the scheduler tests write and read.
 struct BumpMessage {
     using IsMessage = std::true_type;
 
@@ -35,7 +34,6 @@ struct BumpMessage {
     }
 };
 
-// A World resource the scheduler tests declare in Reads/Writes.
 struct StepClock {
     static constexpr std::string_view ResourceName = "StepClock";
     plana::u64 Ticks = 0;
@@ -48,7 +46,6 @@ struct StepClock {
 // unused members as unused internal functions (GCC -Wunused-function).
 namespace scheduler_test {
 
-// The stages of another kind of World (the UI world's shape): every stage runs per frame and may change structure.
 enum class PanelStage : plana::u8 {
     Layout = 0,
     Draw = 1,
@@ -125,13 +122,11 @@ TEST_CASE("SystemScheduler orders systems by After/Before with registration-orde
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.b", SystemStage::PrePhysics, Log)));
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.a", SystemStage::PrePhysics, Log)));
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.d", SystemStage::PrePhysics, Log, {}, {"game.b"})));
-    // Cross-stage constraints that agree with the stage order are already satisfied.
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.input", SystemStage::Input, Log, {}, {"game.c"})));
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.anim", SystemStage::Animation, Log, {"game.d"})));
 
     REQUIRE(Scheduler.Build());
     CHECK(Scheduler.IsBuilt());
-    // Ties go to the earliest registered ready system: a (c waits on a), then c, then d (b waits on d), then b.
     CHECK(
         Scheduler.GetStageOrder(SystemStage::PrePhysics) ==
         std::vector<std::string>{"game.a", "game.c", "game.d", "game.b"}
@@ -278,7 +273,6 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
             Transform.Position.X = static_cast<plana::f64>(ClockState->Ticks);
         });
     };
-    // Registered in reverse dependency order on purpose.
     const bool MoveAdded = Scheduler.AddSystem(std::move(Move)).has_value();
     const bool ClockAdded = Scheduler.AddSystem(std::move(Clock)).has_value();
     REQUIRE(MoveAdded);
@@ -296,7 +290,6 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(Stored.Ticks == 3);
     CHECK(Stored.ElapsedSec == 1.5);
 
-    // Setting an existing resource assigns in place; resources survive Clear().
     const StepClock* Before = &Stored;
     TargetWorld.SetResource(StepClock{.Ticks = 10, .ElapsedSec = 0.0});
     CHECK(TargetWorld.TryGetResource<StepClock>() == Before);
@@ -364,10 +357,8 @@ TEST_CASE("World requests are sent by type name and dropped when no system took 
     CHECK(BadField.error().Code == plana::core::ErrorCode::InvalidData);
     TargetWorld.SendRequest(PlayOnce{.Value = 5});
 
-    // Sent this tick: kept for a consumer that runs before the sender, i.e. on the next tick.
     CHECK(TargetWorld.EndRequestTick().empty());
     TargetWorld.SendRequest(PlayOnce{.Value = 6});
-    // Untaken for a whole tick: dropped; the one sent this tick stays.
     const auto Dropped = TargetWorld.EndRequestTick();
     REQUIRE(Dropped.size() == 1);
     CHECK(Dropped[0].TypeName == "PlayOnce");
@@ -386,7 +377,6 @@ TEST_CASE("World messages are read by type name", "[world][ecs]") {
     const auto Types = TargetWorld.GetMessageTypes();
     REQUIRE(Types.size() == 1);
     CHECK(Types[0]->Name == "BumpMessage");
-    // A message is not a request.
     CHECK(std::ranges::none_of(TargetWorld.GetRequestTypes(), [](const plana::core::TypeDescriptor* Type) {
         return Type->Name == "BumpMessage";
     }));
@@ -397,7 +387,6 @@ TEST_CASE("World messages are read by type name", "[world][ecs]") {
     REQUIRE(ThisTick->Size() == 1);
     CHECK((*ThisTick)[plana::usize{0}]["strength"].AsI64() == 2);
 
-    // The next tick starts empty.
     TargetWorld.ClearMessages();
     CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
 }
@@ -408,7 +397,6 @@ TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[wo
     for (const std::string& Name : Free) {
         REQUIRE(Scheduler.AddSystem(MakeLoggingSystem(Name, SystemStage::PrePhysics, Log)));
     }
-    // game.last must stay after game.a, game.first before game.g, whatever the seed.
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.last", SystemStage::PrePhysics, Log, {"game.a"})));
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.first", SystemStage::PrePhysics, Log, {}, {"game.g"})));
     REQUIRE(Scheduler.Build());
@@ -429,7 +417,6 @@ TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[wo
         CHECK(IndexIn(Shuffled, "game.first") < IndexIn(Shuffled, "game.g"));
         AnyReordered = AnyReordered || Shuffled != Registered;
 
-        // The same seed always gives the same order.
         Scheduler.SetTieOrderSeed(std::nullopt);
         Scheduler.SetTieOrderSeed(Seed);
         REQUIRE(Scheduler.Build());
@@ -498,7 +485,6 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
     Writer.Run = [](SystemContext& Context) {
         Context.TargetWorld->WriteMessage(BumpMessage{.Strength = 2});
     };
-    // The reader is registered first: the message alone puts the writer ahead of it.
     const bool ReaderAdded = Scheduler.AddSystem(std::move(Reader)).has_value();
     const bool WriterAdded = Scheduler.AddSystem(std::move(Writer)).has_value();
     REQUIRE(ReaderAdded);
@@ -514,10 +500,8 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
         TargetWorld.ClearMessages();
         REQUIRE(Scheduler.RunStage(SystemStage::PostPhysics, Context));
     }
-    // Each tick's reader sees exactly that tick's message.
     CHECK(SeenCounts == std::vector<plana::usize>{1, 1});
 
-    // A reader in an earlier stage than the writer would see nothing: the schedule does not build.
     SystemDescription EarlyReader{};
     EarlyReader.Name = "game.early_reader";
     EarlyReader.Stage = SystemStage::PrePhysics;
@@ -569,7 +553,6 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
 
     plana::world::SystemContext Context{.TargetWorld = &World};
     REQUIRE(Scheduler.RunStage(plana::world::SystemStage::PrePhysics, Context));
-    // The named sync point applies what ran before it; the stage's end applies the rest.
     CHECK(EarlyGoneBeforeReader);
     CHECK(LateAliveInReader);
     CHECK_FALSE(World.IsAlive(Late));
@@ -610,7 +593,6 @@ TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][
     std::string Error;
     SystemScheduler Scheduler;
 
-    // Registered taker first: without the request edge it would run before the sender.
     SystemDescription Taker = MakeLoggingSystem("engine.take", SystemStage::PrePhysics, Log);
     Taker.Takes = plana::world::Access<PlayOnce>();
     std::vector<plana::i32> Taken;
@@ -626,7 +608,6 @@ TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][
         Log.emplace_back("game.send");
         Context.TargetWorld->SendRequest(PlayOnce{.Value = 1});
     };
-    // A sender in a later stage: its request waits for the next tick.
     SystemDescription LateSender = MakeLoggingSystem("game.late_send", SystemStage::PostPhysics, Log);
     LateSender.Sends = plana::world::Access<PlayOnce>();
     LateSender.Run = [&](SystemContext& Context) {
@@ -653,7 +634,6 @@ TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][
     CHECK(Error.find("taken by both 'engine.take' and 'engine.take_too'") != std::string::npos);
 }
 
-// A second World kind's scheduler is the same class over its own stage enum (plana::ui does this for its stages).
 template class plana::world::BasicSystemScheduler<scheduler_test::PanelStage>;
 
 TEST_CASE("SystemScheduler runs another World kind's stages by their own rules", "[world][ecs][scheduler]") {
@@ -671,7 +651,6 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
     REQUIRE(Scheduler.AddSystem(
         plana::world::MakeSystem<PanelStage>({.Name = "panel.count", .Stage = PanelStage::Layout}, &CountPanels)
     ));
-    // A per-frame stage of this World changes structure: it may spawn, and its end applies queued commands.
     REQUIRE(Scheduler.AddSyncPoint("panel.flush", PanelStage::Draw));
     PanelScheduler::DescriptionType Spawner{
         .Name = "panel.spawn",

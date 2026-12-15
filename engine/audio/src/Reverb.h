@@ -12,7 +12,6 @@ class Reverb {
 public:
     Reverb(u32 InSampleRate, u32 InChannels);
 
-    // DecaySec: how long the tail takes to fall by 60 dB. WetGain: how loud the tail plays next to the dry sound.
     void SetParams(f32 DecaySec, f32 WetGain);
     [[nodiscard]] f32 GetDecaySec() const noexcept {
         return DecaySec;
@@ -21,8 +20,6 @@ public:
         return WetGain;
     }
 
-    // Out = In + the tail, interleaved frames of the channel count it was made with. In and Out may be the same; a null
-    // In is silence (the tail still rings out).
     void Process(const f32* In, f32* Out, u32 FrameCount);
 
 private:

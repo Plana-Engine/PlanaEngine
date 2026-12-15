@@ -8,7 +8,6 @@ namespace plana::render {
 
 namespace {
 
-// A unit axis divided by the box's half size along it (dot(P - Center, axis) is in [-1, 1] inside the box).
 core::Vec4 ScaledAxis(const core::Vec3& Axis, f32 HalfExtent) {
     return core::Vec4{Axis / std::max(HalfExtent, 1.0e-4f), 0.0f};
 }
@@ -33,7 +32,6 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
         if (!Decal.BaseColorTexturePath.empty() && Assets != nullptr) {
             Texture = AssetCache.ResolveTexture(*Assets, Decal.BaseColorTexturePath, true);
         }
-        // Index + 1 as a float (exact below 2^24 slots), so 0 means no texture.
         const f32 TextureSlot = Texture == rhi::Device::InvalidBindlessIndex ? 0.0f : static_cast<f32>(Texture + 1u);
         core::Vec4 Right = ScaledAxis(Decal.Right, Decal.HalfExtentsM.x);
         Right.w = TextureSlot;
@@ -61,7 +59,6 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
         .NearPlane = Camera.NearPlane,
         .FarPlane = Camera.FarPlane,
     };
-    // Each cluster lists its decals in ascending input order, which is the draw order.
     BuildLightClusters(LightClusters.ClusterGrid, ClusterView, Decals.CpuSpheres, Decals.ClusterScratch);
     const usize DecalBytes = Decals.CpuDecals.size() * sizeof(GpuDecal);
     const usize GridBytes = Decals.ClusterScratch.ClusterOffsetCount.size() * sizeof(u32);

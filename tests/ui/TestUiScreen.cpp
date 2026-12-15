@@ -23,7 +23,6 @@ using namespace plana;
 
 namespace {
 
-// A panel with a title bar: the root column and two colored children.
 constexpr const char* PauseMenu = R"({
   "schema_version": 5,
   "screen": "pause_menu",
@@ -95,33 +94,21 @@ TEST_CASE("A broken screen file is refused and the loaded screen stays", "[ui][s
     const world::EntityId Title = Test.Find(TitleUuid);
 
     const char* Broken = GENERATE(
-        // Not an object.
         R"([1, 2])",
-        // No screen name.
         R"({"schema_version": 5, "entities": []})",
-        // A scene header.
         R"({"schema_version": 5, "screen": "a", "scene_name": "a", "entities": []})",
-        // A game component.
         R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}, "Mesh": {}}}]})",
-        // A field Node does not have.
         R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {"colour": 1}}}]})",
-        // Panel without the Node it needs.
         R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Panel": {"style": "panel"}}}]})",
-        // A color on the node instead of a style.
         R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}, "BackgroundColor": {}}}]})",
-        // A style that does not exist.
         R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}, "Panel": {"style": "x"}}}]})",
-        // A text without a style.
         R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}, "Text": {"key": "a"}}}]})",
-        // Two entities with one uuid.
         R"({"schema_version": 5, "screen": "a", "entities": [
             {"uuid": "6f6b0c64-0000-4000-8000-0000000000aa", "components": {"Node": {}}},
             {"uuid": "6f6b0c64-0000-4000-8000-0000000000aa", "components": {"Node": {}}}]})",
-        // An older scene format.
         R"({"schema_version": 4, "screen": "a", "entities": []})"
     );
     INFO(Broken);
-    // Both a new screen and a reload of the loaded one.
     const char* Path = GENERATE("game://ui/other.ui.json", "game://ui/pause_menu.ui.json");
     const core::Result<void> Loaded = Test.Ui.LoadScreen(Path, ParseScreen(Broken));
     REQUIRE_FALSE(Loaded);
@@ -137,7 +124,6 @@ TEST_CASE("Reloading the loaded screen keeps its entities and applies the change
     Test.Update();
     const world::EntityId Title = Test.Find(TitleUuid);
 
-    // The title turns red and grows, the body goes, a footer comes.
     constexpr const char* Edited = R"({
       "schema_version": 5,
       "screen": "pause_menu",
@@ -162,7 +148,6 @@ TEST_CASE("Reloading the loaded screen keeps its entities and applies the change
     CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
     CHECK(Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Title).SizePixels.y == 200.0f);
 
-    // Another screen replaces the whole world.
     constexpr const char* Other =
         R"({"schema_version": 5, "screen": "hud", "entities": [{"components": {"Node": {}}}]})";
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", ParseScreen(Other)));
@@ -178,7 +163,6 @@ TEST_CASE(
     const test::ScopedTemporaryDirectory Content("plana-ui-screen");
     std::error_code Ignored;
     std::filesystem::create_directories(Content.Path / "ui", Ignored);
-    // The engine's styles, which the screen names; the test changes them below.
     REQUIRE(
         std::filesystem::copy_file(
             test::GetContentDirectory() / "ui" / "default_styles.json",
@@ -192,7 +176,6 @@ TEST_CASE(
         Screen << PauseMenu;
     }
 
-    // The screen a designer previews (--ui-screen) shows from the start and reloads like any other.
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-screen", "", 320, 180);
     Config.ContentRootDirectory = Content.Path.generic_string();
     Config.EnableHotReload = true;
@@ -223,7 +206,6 @@ TEST_CASE(
     CHECK(Ui.GetWorld().GetAliveEntityCount() == 3u);
     CHECK(Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
 
-    // A style file change restyles the screen; one that drops a style the screen names keeps the old styles.
     const auto PanelColor = [&Ui] {
         return Ui.GetWorld().TryGetResource<ui::UiStyles>()->FindPanel("panel"_id)->BackgroundColor;
     };
@@ -246,7 +228,6 @@ TEST_CASE(
 
 TEST_CASE("A UI screen given at start that does not load stops the start", "[ui][screen]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    // Without graphics there is no UI to show it on, which fails the same way as a missing or broken file.
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-ui-screen-missing");
     Config.InitialUiScreenPath = "engine://ui/missing.ui.json";
     runtime::Runtime Engine;

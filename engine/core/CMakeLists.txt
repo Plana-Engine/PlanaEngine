@@ -33,7 +33,6 @@ target_link_libraries(plana_core
         glm::glm
         magic_enum::magic_enum
     PRIVATE
-        # Hidden behind core::Json (Json.cpp parses, CanonicalJson.cpp formats numbers and strings).
         nlohmann_json::nlohmann_json
 )
 
@@ -44,7 +43,6 @@ if(PLANA_ENABLE_TRACY)
     )
 endif()
 
-# Build commit for core::GetBuildInfo (cmake/WriteBuildCommit.cmake): written now and refreshed before every build.
 set(PLANA_BUILD_COMMIT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/BuildCommitGenerated.h")
 execute_process(
     COMMAND "${CMAKE_COMMAND}"

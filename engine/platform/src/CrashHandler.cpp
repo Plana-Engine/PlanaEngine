@@ -51,8 +51,6 @@ namespace plana::platform {
 
 namespace {
 
-// Process-wide crash state (AGENTS.md rule `no-singletons`: process-global infrastructure). Paths are prepared at
-// install time so the handler builds as little as possible after the crash.
 struct CrashHandlerGlobals {
     std::mutex Mutex;
     std::filesystem::path ReportDirectory;
@@ -66,7 +64,6 @@ CrashHandlerGlobals& GetGlobals() {
     return Globals;
 }
 
-// '<repo>/scratch/crashes' when the executable sits inside a source checkout, else '<exe dir>/crashes'.
 std::filesystem::path DefaultReportDirectory(const std::filesystem::path& ExecutableDirectory) {
     std::error_code Error;
     for (std::filesystem::path Probe = ExecutableDirectory; !Probe.empty(); Probe = Probe.parent_path()) {
@@ -81,7 +78,6 @@ std::filesystem::path DefaultReportDirectory(const std::filesystem::path& Execut
     return ExecutableDirectory / "crashes";
 }
 
-// '<ReportDirectory>/<executable>_<yyyymmdd_hhmmss>_<pid>' without extension; creates the folder.
 std::filesystem::path MakeReportBasePath() {
     CrashHandlerGlobals& Globals = GetGlobals();
     std::filesystem::path Directory;
@@ -97,8 +93,6 @@ std::filesystem::path MakeReportBasePath() {
     return Directory / std::format("{}_{:%Y%m%d_%H%M%S}_{}", Stem, Now, GetCurrentProcessIdentifier());
 }
 
-// Engine code is built without exceptions, so it cannot rethrow the active one to read its message: a standard-library
-// or third-party throw is reported by kind only.
 std::string DescribeCurrentException() {
     return std::current_exception() ? "uncaught C++ exception" : "std::terminate called without an active exception";
 }
@@ -133,7 +127,6 @@ std::mutex& GetSymbolMutex() {
     return Mutex;
 }
 
-// DbgHelp is single-threaded; callers hold GetSymbolMutex.
 bool EnsureSymbolsLoadedLocked() {
     static const bool Loaded = [] {
         SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES | SYMOPT_FAIL_CRITICAL_ERRORS);
@@ -316,7 +309,6 @@ std::string DescribeException(const EXCEPTION_RECORD& Record) {
     }
 }
 
-// Prints and stores the report; Exception is null for abort and invalid-parameter crashes.
 void ReportCrash(const std::string& Reason, const std::vector<DWORD64>& Frames, EXCEPTION_POINTERS* Exception) {
     const std::filesystem::path BasePath = MakeReportBasePath();
     std::filesystem::path DumpPath = BasePath;
@@ -350,9 +342,7 @@ void OnAbortSignal(i32 /*Signal*/) {
     }
     const std::string& Pending = PendingTerminateReason();
     const std::string Reason = Pending.empty() ? std::string("abort() called") : Pending;
-    // Skip this handler and the CRT's raise/abort frames.
     ReportCrash(Reason, CaptureFrames(1), nullptr);
-    // The CRT ends the process with exit code 3 when this returns.
 }
 
 void OnInvalidParameter(
@@ -380,7 +370,6 @@ void InstallOsHandlers() {
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #if defined(_DEBUG)
     if (IsDebuggerPresent() == FALSE) {
-        // Debug CRT/STL assertion dialogs ("Debug Assertion Failed") go to stderr instead and then crash here.
         _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
         _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
         _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
@@ -428,7 +417,6 @@ void WriteCallstack(i32 FileDescriptor, i32 SkipFrames) {
     backtrace_symbols_fd(Frames.data() + Skip, Count - Skip, FileDescriptor);
 }
 
-// Best effort: the process is already broken, so this formats with the heap and hopes it still works.
 void OnFatalSignal(i32 Signal) {
     if (!GetGlobals().Handling.exchange(true)) {
         const std::string& Pending = PendingTerminateReason();
@@ -448,7 +436,6 @@ void OnFatalSignal(i32 Signal) {
                 continue;
             }
             WriteAll(FileDescriptor, Header);
-            // Skip this handler and the kernel's signal trampoline.
             WriteCallstack(FileDescriptor, 2);
             WriteAll(FileDescriptor, Footer);
             if (FileDescriptor != STDERR_FILENO) {
@@ -459,7 +446,6 @@ void OnFatalSignal(i32 Signal) {
         __gcov_dump();
 #endif
     }
-    // SA_RESETHAND restored the default action: raising again ends the process the usual way (core dump if enabled).
     std::signal(Signal, SIG_DFL);
     std::raise(Signal);
 }
@@ -521,7 +507,6 @@ std::string GetCrashReportDirectory() {
 
 std::string CaptureCallstack(std::uint32_t SkipFrames) {
 #if defined(_WIN32)
-    // Skip this function too.
     return FormatFrames(CaptureFrames(SkipFrames + 1));
 #else
     std::array<void*, 64> Frames{};

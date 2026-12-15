@@ -35,12 +35,8 @@ namespace {
 constexpr f32 VmdFramesPerSecond = 30.0f;
 constexpr usize VmdBoneNameBytes = 15;
 constexpr usize VmdIkNameBytes = 20;
-// Longest stretch of dropped samples, which bounds the key reduction cost on long, nearly linear stretches.
 constexpr usize MaxReducedSpan = 120;
-// Tick times and cut times both come from integer frames; this only absorbs float rounding.
 constexpr f32 CutTimeEpsilon = 1e-5f;
-
-// ------------------------------------------------------------------------------------------------ VMD parsing
 
 struct VmdBoneKey {
     std::string Name;
@@ -97,7 +93,6 @@ public:
         return Offset >= Bytes.size();
     }
 
-    // Past the end reads as zero; callers check Has() or the section count first.
     template <core::PodType T>
     [[nodiscard]] T Read() {
         const T Value = core::ReadPod<T>(Bytes, Offset).value_or(T{});
@@ -117,7 +112,6 @@ public:
         Out = Read<std::array<u8, N>>();
     }
 
-    // Fixed-size name field: the bytes before the first NUL.
     [[nodiscard]] std::string ReadName(usize FieldBytes) {
         std::string Name;
         if (Has(FieldBytes)) {
@@ -141,7 +135,6 @@ private:
     usize Offset = 0;
 };
 
-// Reads a section count and checks that Count records of RecordBytes fit (a section may be missing at the end).
 [[nodiscard]] core::Result<u32> ReadSectionCount(ByteReader& Reader, usize RecordBytes) {
     if (Reader.AtEnd()) {
         return 0u;
@@ -252,8 +245,6 @@ private:
     return Out;
 }
 
-// ------------------------------------------------------------------------------------------------ curves
-
 // MMD interpolation curve: cubic bezier from (0, 0) to (1, 1) with control points (X1, Y1), (X2, Y2) in 0..127.
 // Returns the curve's y at x = T.
 [[nodiscard]] f32 EvaluateBezier(u8 X1, u8 Y1, u8 X2, u8 Y2, f32 T) noexcept {
@@ -268,7 +259,6 @@ private:
         const f64 Inverse = 1.0 - S;
         return (3.0 * Inverse * Inverse * S * P1) + (3.0 * Inverse * S * S * P2) + (S * S * S);
     };
-    // x(s) is monotonic for control points inside the unit square: bisection is exact enough and deterministic.
     f64 Low = 0.0;
     f64 High = 1.0;
     const f64 Target = std::clamp(static_cast<f64>(T), 0.0, 1.0);
@@ -283,13 +273,10 @@ private:
     return static_cast<f32>(Curve(Ay, By, 0.5 * (Low + High)));
 }
 
-// Bone interpolation block: curve C (0 = X, 1 = Y, 2 = Z, 3 = rotation) has x1 = [C], y1 = [C + 4], x2 = [C + 8],
-// y2 = [C + 12].
 [[nodiscard]] f32 BoneCurve(const std::array<u8, 64>& Interp, usize Curve, f32 T) noexcept {
     return EvaluateBezier(Interp[Curve], Interp[Curve + 4u], Interp[Curve + 8u], Interp[Curve + 12u], T);
 }
 
-// Camera interpolation block: curve C (X, Y, Z, rotation, distance, FOV) is [x1, x2, y1, y2] at C * 4.
 [[nodiscard]] f32 CameraCurve(const std::array<u8, 24>& Interp, usize Curve, f32 T) noexcept {
     const usize Base = Curve * 4u;
     return EvaluateBezier(Interp[Base], Interp[Base + 2u], Interp[Base + 1u], Interp[Base + 3u], T);
@@ -299,7 +286,6 @@ private:
     return core::Quat{Xyzw[3], Xyzw[0], Xyzw[1], Xyzw[2]};
 }
 
-// Finds the keys around Frame in keys sorted by frame: returns (first, second, fraction).
 template <typename KeyT>
 [[nodiscard]] std::tuple<const KeyT*, const KeyT*, f32> FindSegment(const std::vector<const KeyT*>& Keys, f32 Frame) {
     if (Frame <= static_cast<f32>(Keys.front()->Frame)) {
@@ -317,7 +303,6 @@ template <typename KeyT>
     return {Previous, Next, (Span > 0.0f) ? (Frame - static_cast<f32>(Previous->Frame)) / Span : 0.0f};
 }
 
-// Sorts keys by frame; for duplicate frames the later key in the file wins.
 template <typename KeyT>
 [[nodiscard]] std::vector<const KeyT*> SortedUniqueKeys(const std::vector<const KeyT*>& Keys) {
     std::vector<const KeyT*> Sorted = Keys;
@@ -335,8 +320,6 @@ template <typename KeyT>
     return Unique;
 }
 
-// ------------------------------------------------------------------------------------------------ key reduction
-
 enum class SampleMetric : u8 {
     MaxAbsolute,
     QuatAngle,
@@ -346,7 +329,6 @@ struct BakedTrack {
     u32 Stride = 1;
     std::vector<f32> Times;
     std::vector<f32> Values;
-    // Samples that must survive reduction (both sides of a cut).
     std::vector<u8> Protected;
 
     void Push(f32 Time, std::span<const f32> Sample, bool Keep = false) {
@@ -384,8 +366,6 @@ struct BakedTrack {
     return Worst;
 }
 
-// Drops samples that linear interpolation between the kept neighbors reproduces within Tolerance. A track whose
-// every sample matches the first collapses to one key.
 [[nodiscard]] BakedTrack ReduceTrack(const BakedTrack& Track, SampleMetric Metric, f32 Tolerance) {
     const usize Count = Track.Count();
     if (Count <= 2u) {
@@ -428,8 +408,6 @@ struct BakedTrack {
     }
     return Out;
 }
-
-// ------------------------------------------------------------------------------------------------ model binding
 
 struct BoundBone {
     u32 JointIndex = 0;
@@ -589,7 +567,6 @@ struct BindModelSource {
     std::vector<std::vector<usize>> SkinJoints;
     SkinJoints.reserve(Source.SkinJoints.size());
     for (const std::vector<u32>& Joints : Source.SkinJoints) {
-        // Out-of-range entries keep their slot so skins[0] positions still line up.
         SkinJoints.emplace_back(Joints.begin(), Joints.end());
     }
     const core::Result<VrmExtractedMetadata> VrmMeta = ExtractVrmAndMorphMetadata(Gltf);
@@ -657,8 +634,6 @@ struct BindModelSource {
     return Out;
 }
 
-// ------------------------------------------------------------------------------------------------ clip assembly
-
 class ClipBuilder final {
 public:
     explicit ClipBuilder(asset::AnimationAssetData& InClip)
@@ -701,7 +676,6 @@ private:
     asset::AnimationAssetData& Clip;
 };
 
-// Sample times of the bake: every tick from 0 through the last key.
 [[nodiscard]] std::vector<f32> TickTimes(u32 LastFrame, f32 RateHz) {
     const f64 Duration = static_cast<f64>(LastFrame) / VmdFramesPerSecond;
     const auto Ticks = static_cast<u64>(std::ceil((Duration * static_cast<f64>(RateHz)) - 1e-6));
@@ -881,7 +855,6 @@ void BakeCamera(
     const auto KeyValues = [](const VmdCameraKey& Key) {
         return CameraValues(Key.Target, Key.Rotation, Key.Distance, static_cast<f32>(Key.FovDegrees));
     };
-    // Keys one frame apart are cuts: the view holds the first key until the second key's time, then jumps.
     std::vector<f32> Cuts;
     for (usize Index = 1; Index < Keys.size(); ++Index) {
         if (Keys[Index]->Frame == Keys[Index - 1u]->Frame + 1u) {
@@ -895,7 +868,6 @@ void BakeCamera(
         const f32 Frame = Time * VmdFramesPerSecond;
         const auto [Previous, Next, Alpha] = FindSegment(Keys, Frame);
         if (NextCut < Cuts.size() && Time >= Cuts[NextCut] - CutTimeEpsilon) {
-            // The sample right at a cut is written twice: the old view, then the new one.
             const f32 CutTime = Cuts[NextCut];
             const auto CutFrame = static_cast<u32>(std::lround(CutTime * VmdFramesPerSecond));
             const auto After = std::ranges::find_if(Keys, [&](const VmdCameraKey* Key) {
@@ -959,7 +931,6 @@ void BakeLights(const VmdMotion& Motion, ClipBuilder& Builder, VmdCookStats& Sta
         const f32 Time = static_cast<f32>(Key->Frame) / VmdFramesPerSecond;
         Color.Push(Time, Key->Color);
         core::Quat LightRotation = conventions::MmdLightTravelToLightRotation(Key->Direction);
-        // Each key in the previous one's hemisphere, so the runtime's linear blend takes the short way.
         if (glm::dot(LightRotation, Previous) < 0.0f) {
             LightRotation = -LightRotation;
         }
@@ -1109,7 +1080,6 @@ core::Result<VmdCookSummary> CookVmdFile(
     }
     Baked->Clip.ClipName = PathToUtf8(VmdPath.stem());
 
-    // The clip depends on the motion, the model binding, and the bake settings.
     std::string HashInput = VmdText;
     HashInput += ModelText;
     HashInput += Resolved.ModelPrefix;

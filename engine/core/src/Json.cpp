@@ -29,7 +29,6 @@ template <typename IntegerType>
     return std::nullopt;
 }
 
-// Builds a Json from nlohmann's SAX events, so parsing needs no exceptions and keeps the error message.
 class JsonBuilder final {
 public:
     bool null() {  // NOLINT(readability-identifier-naming): nlohmann's SAX interface

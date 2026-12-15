@@ -102,8 +102,6 @@ enum class AuthOutcome : u8 {
     Rejected,
 };
 
-// Checks the first message of a connection: it must be a JSON-RPC `agent.auth` request carrying the token.
-// Fills OutResponse with the reply to send (also on rejection, when the request was valid JSON-RPC).
 AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view ExpectedToken, std::string& OutResponse) {
     std::optional<core::Json> ParsedRequest = core::Json::Parse(Payload);
     if (!ParsedRequest.has_value() || !ParsedRequest->IsObject()) {
@@ -149,7 +147,6 @@ struct QueuedRpcItem {
 struct AgentIpcServer::ImplState {
     runtime::Runtime& OwnerRuntime;
     AgentDispatcher Dispatcher;
-    // Answers MCP methods on every connection (scripts/plana_mcp.py relays to them); agent RPCs pass to Dispatcher.
     McpServerBridge Mcp{Dispatcher};
     AgentIpcServerConfig Config{};
 
@@ -203,7 +200,6 @@ struct AgentIpcServer::ImplState {
             }
             ReceiveBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
 
-            // A web page can POST to 127.0.0.1; drop HTTP before any line of it reaches the parser.
             if (!Authenticated && LooksLikeHttpRequest(ReceiveBuffer)) {
                 RejectedConnections.fetch_add(1, std::memory_order_relaxed);
                 break;
@@ -343,7 +339,6 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     Impl->Config = Config;
 
     const u16 RequestedPort = Config.Port;
-    // Undoes the steps above on a failure, which it returns.
     const auto FailStart = [this](core::ErrorCode Code, std::string Message) {
         ShutdownAndCloseSocket(Impl->ListenSocket);
         ReleaseSocketSubsystem();
@@ -389,7 +384,6 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 
     Impl->AuthToken = Config.AuthToken.empty() ? GenerateAgentAuthToken() : Config.AuthToken;
     Impl->TokenFilePath.clear();
-    // Written once the socket listens: a client that finds the file and cannot connect may treat it as stale.
     if (Config.WriteTokenFile) {
         const std::filesystem::path TokenDirectory = Config.TokenDirectory.empty()
             ? GetDefaultAgentTokenDirectory()
@@ -402,7 +396,6 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
             );
         }
         Impl->TokenFilePath = TokenPath;
-        // A relay started while no engine runs still lists the tools; failing to write it only costs that.
         const std::string Catalog = core::ToCanonicalJsonText(Impl->Mcp.DescribeServer());
         if (const core::Result<void> Written =
                 platform::WriteFileAtomic(GetAgentToolCatalogFilePath(TokenDirectory), core::TextBytes(Catalog));
@@ -446,7 +439,6 @@ void AgentIpcServer::Stop() {
     }
 
 #if defined(_WIN32)
-    // Winsock wakes a blocked accept() only when the socket is closed.
     ShutdownAndCloseSocket(Impl->ListenSocket);
 #else
     // shutdown() wakes the accept thread; the socket is closed below, once that thread has left accept().
@@ -493,7 +485,6 @@ void AgentIpcServer::Stop() {
     }
 
     if (!Impl->TokenFilePath.empty()) {
-        // Only remove the file if it still holds this server's token (another instance may own the port now).
         if (ReadAgentTokenFile(Impl->TokenFilePath) == Impl->AuthToken) {
             std::error_code Ec;
             std::filesystem::remove(Impl->TokenFilePath, Ec);

@@ -17,7 +17,6 @@
 
 namespace plana::render {
 
-// The file a recipe is cooked to, below the cooked shader folder ('<shader folder>/cooked/').
 [[nodiscard]] inline std::string CookedShaderFileName(const ShaderRecipe& Recipe) {
     return std::format("{}.{}.{}.spv", Recipe.ModuleName, Recipe.EntryPoint, core::EnumName(Recipe.Stage));
 }
@@ -30,7 +29,6 @@ public:
     ShaderLoader(const ShaderLoader&) = delete;
     ShaderLoader& operator=(const ShaderLoader&) = delete;
 
-    // ConfiguredDirectory: RendererConfig::ShaderSearchDirectory; empty finds the engine's own shader folder.
     [[nodiscard]] bool Initialize(const std::string& ConfiguredDirectory);
     void Shutdown();
 

@@ -28,9 +28,7 @@ import PbrCommon;
 
 #include "LocalLighting.slang"
 
-// Texture mip a GI hit reads: rays from a probe land far apart, so fine texture detail would only add noise.
 static const float GiTextureLod = 3.0;
-// Words of one asset::PbrStaticVertex (position 3, normal 3, tangent 4, uv 2).
 static const uint StaticVertexWords = 12u;
 
 uint LoadVertexWord(uint Vertex, uint Word) {
@@ -50,7 +48,6 @@ uint LoadIndex(uint Index) {
     return GiUintBuffers[NonUniformResourceIndex(Push.IndexBufferBindless)][Index];
 }
 
-// True when something blocks the segment from Origin along Direction up to Distance.
 bool IsOccluded(float3 Origin, float3 Direction, float Distance) {
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
     RayDesc Ray;
@@ -64,7 +61,6 @@ bool IsOccluded(float3 Origin, float3 Direction, float Distance) {
     return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 }
 
-// Sky radiance toward Direction (scene units), for rays that leave the scene.
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
     float IblIntensity = Globals.SunColorAndIblIntensity.w;
     if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
@@ -75,8 +71,6 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
     return Globals.SkyHorizonColor.rgb * (0.5 * IblIntensity);
 }
 
-// Diffuse irradiance (E / Pi) arriving at a hit point from everything but the direct lights: the stored probe GI
-// where volumes cover it, the IBL irradiance elsewhere.
 float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V) {
     float Coverage;
     float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, Coverage);
@@ -90,7 +84,6 @@ float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, flo
     return Irradiance;
 }
 
-// Irradiance (not divided by Pi) the sun and the local lights put on a point with normal N.
 float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
     const float ShadowRayBias = 0.02;
     float3 Origin = P + N * ShadowRayBias;
@@ -119,7 +112,6 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
     return Sum;
 }
 
-// Radiance leaving a front-face hit toward the probe; OutBackFace when the ray hit the back of a one-sided surface.
 float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance, uint InstanceIndex,
                 uint PrimitiveIndex, float2 Barycentrics, out bool OutBackFace) {
     GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
@@ -137,7 +129,6 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     float3 ObjectNormal = LoadVertexFloat3(Vertices.x, 3u) * Weights.x + LoadVertexFloat3(Vertices.y, 3u) * Weights.y +
                           LoadVertexFloat3(Vertices.z, 3u) * Weights.z;
     float3 N = normalize(mul(Instance.CameraRelativeModel, float4(ObjectNormal, 0.0)).xyz);
-    // The geometric normal, turned to the side the vertex normals point to (independent of the winding order).
     float3 GeomN = cross(P1 - P0, P2 - P0);
     GeomN = dot(GeomN, GeomN) > 1e-20 ? normalize(GeomN) : N;
     if (dot(GeomN, N) < 0.0) {
@@ -170,7 +161,6 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     }
     float3 DiffuseAlbedo = BaseColor * (1.0 - saturate(Material.PbrFactors.x));
 
-    // Light the side the ray arrived from with its own normal (the shading normal can face away at grazing hits).
     float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
     float3 V = -RayDirection;
     float3 Direct = EvaluateDirectIrradiance(Globals, HitP, GeomN);
@@ -211,8 +201,6 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
             float3 Radiance = ShadeHit(Globals, Direction, HitDistance, Query.CommittedInstanceID(),
                                        Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(),
                                        BackFace);
-            // A back face records a fifth of its distance, negated: short enough that the probe's visibility
-            // test treats the wall as close, and marked so the relocation can count it.
             Result = BackFace ? float4(0.0, 0.0, 0.0, -0.2 * HitDistance) : float4(Radiance, HitDistance);
         } else {
             Result = float4(SampleSkyRadiance(Globals, Direction), GiMissDistance);

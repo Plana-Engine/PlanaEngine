@@ -31,11 +31,8 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     REQUIRE(Physics.Initialize(Jobs));
     REQUIRE(plana::physics::PhysicsWorld::IsDoublePrecision());
 
-    // Anchor test arena at 50 km open-world coordinates where float32 loses sub-centimeter
-    // precision.
     const plana::core::WorldPosition64 BaseAnchor{50000.0, 100.0, -50000.0};
 
-    // Static asphalt ground slab (top surface at Y = 100.0).
     const plana::world::EntityId Ground = SimWorld.Spawn("AsphaltFloor");
     {
         auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Ground);
@@ -46,7 +43,6 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
         Column.Surface = plana::physics::SurfaceType::Asphalt;
     }
 
-    // Dynamic metal crate dropped from Y = 104.0 (half-height 0.5 -> should settle near Y = 100.5).
     const plana::world::EntityId Crate = SimWorld.Spawn("DroppedCrate");
     {
         auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Crate);
@@ -87,7 +83,6 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     CHECK(CrateTransform->Position.Y == Catch::Approx(BaseAnchor.Y + 0.5).margin(0.02));
     CHECK(CrateTransform->Position.Z == Catch::Approx(BaseAnchor.Z).margin(0.01));
 
-    // Downward raycast from Y = 110 hits top of crate first (Metal) at Y ~= 101.0.
     plana::physics::RaycastQuery RayQ{};
     RayQ.Origin = plana::core::WorldPosition64{BaseAnchor.X, BaseAnchor.Y + 10.0, BaseAnchor.Z};
     RayQ.Direction = plana::core::Vec3{0.0f, -1.0f, 0.0f};
@@ -99,7 +94,6 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     CHECK(HitCrate.Surface == plana::physics::SurfaceType::Metal);
     CHECK(HitCrate.Position.Y == Catch::Approx(BaseAnchor.Y + 1.0).margin(0.03));
 
-    // Ignoring the crate hits the Asphalt floor at Y = 100.0.
     RayQ.IgnoreEntity1 = Crate;
     const plana::physics::RaycastHit HitFloor = Physics.RaycastClosest(RayQ);
     REQUIRE(HitFloor.Hit);
@@ -107,7 +101,6 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     CHECK(HitFloor.Surface == plana::physics::SurfaceType::Asphalt);
     CHECK(HitFloor.Position.Y == Catch::Approx(BaseAnchor.Y).margin(0.01));
 
-    // Sphere sweep toward the crate detects collision prior to full travel.
     plana::physics::SphereSweepQuery SweepQ{};
     SweepQ.Start = plana::core::WorldPosition64{BaseAnchor.X - 3.0, BaseAnchor.Y + 0.5, BaseAnchor.Z};
     SweepQ.End = plana::core::WorldPosition64{BaseAnchor.X + 3.0, BaseAnchor.Y + 0.5, BaseAnchor.Z};
@@ -117,7 +110,6 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     CHECK(SweepResult.Entity == Crate);
     CHECK(SweepResult.Fraction < 0.5);
 
-    // Emit debug draw lines into DebugDrawBuffer and verify non-empty output.
     plana::physics::PhysicsDebugDrawSettings DebugSettings{};
     DebugSettings.DrawColliders = true;
     DebugSettings.DrawVelocities = true;
@@ -129,7 +121,6 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     );
     CHECK(SimWorld.GetDebugDraw().GetLineCount() >= 24);
 
-    // Live patch the surface_materials tuning resource and Inspect JSON telemetry.
     REQUIRE(SimWorld.PatchTuning("surface_materials", plana::core::Json{{"asphalt_traction_scale", 1.25f}}));
     CHECK(
         SimWorld.GetTuning<plana::physics::SurfaceMaterialsTuningParams>()
@@ -232,8 +223,6 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     };
     StepTicks(30);
 
-    // Reference yaw 0 is -Z (plana::core::Axis::Forward); +60 deg turns left, toward -X. Forward input must walk along
-    // that heading, the body must turn to face it, and GetForward() must report the same direction.
     const f32 Yaw = glm::radians(60.0f);
     const core::Vec3 ExpectedForward{-std::sin(Yaw), 0.0f, -std::cos(Yaw)};
     CHECK(glm::dot(core::YawForward(Yaw), ExpectedForward) > 0.9999f);
@@ -251,7 +240,6 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     REQUIRE(Transform != nullptr);
     CHECK(glm::dot(Transform->GetForward(), ExpectedForward) > 0.99f);
 
-    // MoveInput.x = +1 walks to the character's right (+X at yaw 0), which is TransformComponent::GetRight().
     const plana::core::Vec3 ExpectedRight{std::cos(Yaw), 0.0f, -std::sin(Yaw)};
     CHECK(glm::dot(plana::core::YawRight(Yaw), ExpectedRight) > 0.9999f);
     CHECK(glm::dot(Transform->GetRight(), ExpectedRight) > 0.99f);
@@ -265,7 +253,6 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     REQUIRE(glm::length(StrafeHorizontal) > 0.1f);
     CHECK(glm::dot(glm::normalize(StrafeHorizontal), ExpectedRight) > 0.95f);
 
-    // A full reversal turns the body at the tuned speed at most, and still finishes facing the new direction.
     SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
     StepTicks(120);
     SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, -1.0f};
@@ -291,8 +278,6 @@ TEST_CASE(
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    // Walks forward at full speed, then the input turns 90 degrees: returns the lowest horizontal speed during the
-    // turn.
     const auto SlowestTurnSpeed = [](f32 TurnFrictionPerSec) {
         plana::core::JobSystem Jobs;
         Jobs.Initialize(2);
@@ -338,12 +323,10 @@ TEST_CASE(
         return Slowest;
     };
 
-    // Accelerating straight at the new velocity cuts the corner: the speed dips to about 1/sqrt(2) of the walk.
     const f32 Plain = SlowestTurnSpeed(0.0f);
     const f32 Swung = SlowestTurnSpeed(8.0f);
     INFO("slowest speed without friction " << Plain << ", with " << Swung);
     CHECK(Plain < 1.5f * 0.8f);
-    // Turning the velocity keeps all of it.
     CHECK(Swung > 1.5f * 0.98f);
 }
 
@@ -392,7 +375,6 @@ TEST_CASE(
     StepTicks(45);
     REQUIRE(CharacterRunOf().IsGrounded);
 
-    // Crouching blocks a jump, so the jump press stays buffered (JumpBufferTimerSec).
     CharacterOf().Crouch = true;
     StepTicks(3);
     REQUIRE(CharacterRunOf().UsingCrouchShape);
@@ -425,7 +407,6 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
     Jobs.Initialize(2);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
-    // Sweep the take-off point, so some running jumps brush the top edge of the 0.6 m ledge while still moving up.
     for (plana::i32 TakeOffStep = 0; TakeOffStep < 25; ++TakeOffStep) {
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -472,7 +453,6 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         f32 PreviousRiseMps = CharacterRunOf().VelocityMps.y;
         REQUIRE(PreviousRiseMps > 2.0f);
 
-        // Until the top of the jump, gravity alone changes the vertical speed, however often jump is pressed.
         INFO("take-off z " << TakeOffZ);
         for (plana::i32 Tick = 0; Tick < 60 && PreviousRiseMps > 0.3f; ++Tick) {
             CharacterOf().MoveInput = plana::core::Vec2{0.0f, 1.0f};
@@ -520,7 +500,6 @@ TEST_CASE("A changed character field reaches that character only, while it runs"
             plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
-    // The top of the capsule of the character at X: a ray straight down from well above it.
     const auto CapsuleTopM = [&](f64 X) {
         const physics::RaycastHit Hit = Physics.RaycastClosest(
             physics::RaycastQuery{
@@ -536,7 +515,6 @@ TEST_CASE("A changed character field reaches that character only, while it runs"
     const f64 TopBefore = CapsuleTopM(-3.0);
     CHECK(TopBefore == Catch::Approx(1.8).margin(0.05));
 
-    // 0.2 m less half height is 0.4 m less capsule; the jump speed is read from the same component.
     auto* const Controller = SimWorld.TryGet<physics::CharacterControllerComponent>(Changed);
     Controller->StandingCapsuleHalfHeightM -= 0.2f;
     Controller->JumpVelocityMps = 3.0f;
@@ -589,8 +567,6 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     }
     REQUIRE(CharacterRunOf().IsGrounded);
 
-    // 0.13 s is 8 ticks (7.8 rounded up): the character stays on the ground through the first 7, pressing again
-    // changes nothing, and it rises on the 8th.
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
     for (plana::i32 Tick = 1; Tick <= 7; ++Tick) {
         if (Tick == 3) {
@@ -614,8 +590,6 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    // Walks forward, then the input turns 90 degrees right while the animation reports a slow turn of AnimationDeg
-    // per tick: returns how far the body turned in the first ten ticks (degrees).
     static constexpr f64 TickSec = 1.0 / 60.0;
     const auto TurnAfterTenTicks = [](f32 Blend, f32 AnimationDeg) {
         plana::core::JobSystem Jobs;
@@ -656,7 +630,6 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
         StepTicks(60, 0.0f, true);
         const plana::core::Vec3 Before = SimWorld.Get<world::TransformComponent>(Walker).GetForward();
-        // Right is -X at yaw 0: the animation turns that way (negative yaw).
         SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{1.0f, 0.0f};
         StepTicks(10, -AnimationDeg, true);
         const plana::core::Vec3 After = SimWorld.Get<world::TransformComponent>(Walker).GetForward();
@@ -665,18 +638,13 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         return glm::degrees(std::acos(std::clamp(glm::dot(Before, After), -1.0f, 1.0f)));
     };
 
-    // Blend 0: the capsule turns itself at its own pace whatever the animation reports (the same as no report).
     const f32 OwnDeg = TurnAfterTenTicks(0.0f, 1.0f);
     CHECK(OwnDeg > 45.0f);
     CHECK(TurnAfterTenTicks(0.0f, 0.0f) == Catch::Approx(OwnDeg).margin(0.01f));
-    // Blend 1: exactly the animation's 1 degree per tick.
     CHECK(TurnAfterTenTicks(1.0f, 1.0f) == Catch::Approx(10.0f).margin(0.5f));
-    // Halfway: between the two.
     const f32 HalfDeg = TurnAfterTenTicks(0.5f, 1.0f);
     CHECK(HalfDeg > 12.0f);
     CHECK(HalfDeg < OwnDeg - 2.0f);
-    // The animation never carries the body past the input direction; an animation turning the other way (or not at
-    // all) leaves only a slow turn toward the input, a tenth of the capsule's own pace.
     CHECK(TurnAfterTenTicks(1.0f, 20.0f) == Catch::Approx(90.0f).margin(1.0f));
     const f32 AwayDeg = TurnAfterTenTicks(1.0f, -5.0f);
     CHECK(AwayDeg > 0.5f);
@@ -733,18 +701,15 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     };
     StepTicks(30);
 
-    // The ball starts with its initial velocity; RigidBodyRuntime reports it, the authored value stays.
     const auto* BallRun = SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Ball);
     REQUIRE(BallRun != nullptr);
     CHECK(BallRun->LinearVelocityMps.z == Catch::Approx(2.0f).margin(1e-3));
     CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.Z == Catch::Approx(1.0).margin(0.05));
 
-    // Writing a dynamic body's Transform does not move it: physics writes it back.
     SimWorld.Get<world::TransformComponent>(Ball).Position = plana::core::WorldPosition64{50.0, 5.0, 0.0};
     StepTicks(1);
     CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.X == Catch::Approx(0.0).margin(1e-3));
 
-    // A TeleportRequest moves it and stops it.
     SimWorld.SendRequest(
         physics::TeleportRequest{
             .Target = SimWorld.MakeRef(Ball),
@@ -757,7 +722,6 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.Z == Catch::Approx(0.0).margin(1e-3));
     CHECK(BallRun->LinearVelocityMps.z == Catch::Approx(0.0f).margin(1e-3));
 
-    // A SetVelocityRequest sets the velocity; the last one of a tick wins.
     SimWorld.SendRequest(
         physics::SetVelocityRequest{
             .Target = SimWorld.MakeRef(Ball),
@@ -774,12 +738,10 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(BallRun->LinearVelocityMps.x == Catch::Approx(0.0f).margin(1e-3));
     CHECK(BallRun->LinearVelocityMps.y == Catch::Approx(4.0f).margin(1e-3));
 
-    // A kinematic body follows the Transform its owner writes; physics does not write it back.
     SimWorld.Get<world::TransformComponent>(Platform).Position = plana::core::WorldPosition64{10.0, 5.0, 1.0};
     StepTicks(1);
     CHECK(SimWorld.Get<world::TransformComponent>(Platform).Position.Z == Catch::Approx(1.0));
     CHECK(SimWorld.Get<physics::RigidBodyRuntimeComponent>(Platform).LinearVelocityMps.z > 1.0f);
-    // Neither request applies to it.
     SimWorld.SendRequest(
         physics::TeleportRequest{
             .Target = SimWorld.MakeRef(Platform),
@@ -796,7 +758,6 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(SimWorld.Get<world::TransformComponent>(Platform).Position.X == Catch::Approx(10.0));
     CHECK(SimWorld.Get<physics::RigidBodyRuntimeComponent>(Platform).LinearVelocityMps.y < 1.0f);
 
-    // A character: a Transform write is overwritten, a TeleportRequest moves it.
     const plana::core::WorldPosition64 WalkerStart = SimWorld.Get<world::TransformComponent>(Walker).Position;
     SimWorld.Get<world::TransformComponent>(Walker).Position = plana::core::WorldPosition64{-20.0, 0.0, 0.0};
     StepTicks(1);
@@ -811,7 +772,6 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     StepTicks(1);
     CHECK(SimWorld.Get<world::TransformComponent>(Walker).Position.X == Catch::Approx(-20.0).margin(1e-3));
 
-    // An editing tool's Transform write is followed through FollowEditedTransform.
     SimWorld.Get<world::TransformComponent>(Ball).Position = plana::core::WorldPosition64{6.0, 5.0, 0.0};
     physics::FollowEditedTransform(SimWorld, Ball);
     StepTicks(1);
@@ -864,15 +824,12 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
     };
     StepTicks(30);
 
-    // Without LockedAxes the ball falls and spins; with Y locked it stays at its height and does not turn about Y,
-    // while it still moves along the free Z axis.
     CHECK(SimWorld.Get<world::TransformComponent>(Free).Position.Y < 9.0);
     CHECK(SimWorld.Get<physics::RigidBodyRuntimeComponent>(Free).AngularVelocityRadPerSec.y > 1.0f);
     CHECK(SimWorld.Get<world::TransformComponent>(Locked).Position.Y == Catch::Approx(10.0).margin(1e-3));
     CHECK(SimWorld.Get<physics::RigidBodyRuntimeComponent>(Locked).AngularVelocityRadPerSec.y == Catch::Approx(0.0f));
     CHECK(SimWorld.Get<world::TransformComponent>(Locked).Position.Z == Catch::Approx(1.0).margin(0.05));
 
-    // Adding LockedAxes to a live body locks it from the next step on.
     SimWorld.AddOrReplace<physics::LockedAxesComponent>(Free).LockTranslationY = true;
     StepTicks(1);
     const f64 HeldY = SimWorld.Get<world::TransformComponent>(Free).Position.Y;
@@ -897,7 +854,6 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
 
-    // Y translation and X rotation locked, so the balls float and differ from a body built without LockedAxes.
     const auto SpawnBall = [&](const char* Name, const core::WorldPosition64& Position, physics::PhysicsLayer Layer) {
         const world::EntityId Ball = SimWorld.Spawn(Name);
         SimWorld.AddOrReplace<world::TransformComponent>(Ball).Position = Position;
@@ -935,7 +891,6 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     StepTicks(1);
     CHECK(RuntimeOf(Rebuilt).LinearVelocityMps.z > 1.9f);
 
-    // A velocity other than the initial one, then a layer change, which rebuilds the body.
     SimWorld.SendRequest(
         physics::SetVelocityRequest{
             .Target = SimWorld.MakeRef(Rebuilt),
@@ -949,7 +904,6 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     REQUIRE(VelocityBefore.LinearVelocityMps.z < -2.5f);
     SimWorld.TryGet<physics::RigidBodyComponent>(Rebuilt)->Layer = physics::PhysicsLayer::Debris;
 
-    // The same body built fresh on the new layer, 5 m to the side, starting at the velocity the rebuilt one had.
     const core::WorldPosition64 RebuiltStart = SimWorld.TryGet<world::TransformComponent>(Rebuilt)->Position;
     const core::WorldPosition64 FreshStart{RebuiltStart.X + 5.0, RebuiltStart.Y, RebuiltStart.Z};
     const world::EntityId Fresh = SpawnBall("Fresh", FreshStart, physics::PhysicsLayer::Debris);
@@ -961,7 +915,6 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     CHECK(BodyIdOf(Rebuilt) != BodyIdBefore);
     StepTicks(19);
 
-    // Damping and locked axes act on both alike, so the two still move and turn the same.
     const physics::RigidBodyRuntimeComponent RebuiltRun = RuntimeOf(Rebuilt);
     const physics::RigidBodyRuntimeComponent FreshRun = RuntimeOf(Fresh);
     for (i32 Axis = 0; Axis < 3; ++Axis) {

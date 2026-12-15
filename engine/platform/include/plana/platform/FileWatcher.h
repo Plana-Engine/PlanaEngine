@@ -19,8 +19,6 @@ struct WatchedFileEvent {
     u64 Revision = 0;
 };
 
-// Frame-synchronous deterministic file change detector for Hot Reload (declarative .scene.json,
-// Tuning JSON, shaders, etc.). Verifies content hash stability before emitting reload events.
 class FileWatcher {
 public:
     FileWatcher();
@@ -35,8 +33,6 @@ public:
 
     [[nodiscard]] usize GetWatchedCount() const noexcept;
 
-    // Polls watched files and returns entries whose content hash changed since baseline/last
-    // reload. Set ForceContentRead=true in unit tests on coarse-timestamp filesystems.
     [[nodiscard]] std::vector<WatchedFileEvent> PollChanges(bool ForceContentRead = false);
 
     [[nodiscard]] core::Json Inspect() const;

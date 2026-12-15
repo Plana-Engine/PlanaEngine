@@ -20,9 +20,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// Local light shadow atlas: tile allocation on the CPU, a shadowed spot (spot_shadow) and a shadowed point light
-// (point_shadow).
-
 namespace {
 
 using namespace plana;
@@ -52,7 +49,6 @@ TEST_CASE("Local shadow atlas tiles follow priority and never overlap", "[render
     std::vector<render::LocalShadowTile> Tiles;
     render::AllocateLocalShadowTiles(Candidates, 8u, 32u, 2048u, Tiles);
     REQUIRE(Tiles.size() == 8u);
-    // Highest priority first, ties keep input order; the lowest-priority light is left out.
     CHECK(Tiles[0].LightIndex == 5u);
     CHECK(Tiles[1].LightIndex == 1u);
     CHECK(Tiles[2].LightIndex == 3u);
@@ -83,7 +79,6 @@ TEST_CASE("Local shadow atlas tiles follow priority and never overlap", "[render
 TEST_CASE("Point lights get six cube face tiles at half the spot tile edge", "[render][lights][shadow]") {
     const render::LocalShadowCandidate Point{.LightIndex = 0, .Priority = 2.0f, .IsPoint = true};
     CHECK(render::ChooseLocalShadowCandidateTileSize(Point, 2048u) == 256u);
-    // A low-priority point light stays at the minimum tile (a sixteenth of the atlas edge).
     CHECK(
         render::ChooseLocalShadowCandidateTileSize({.LightIndex = 0, .Priority = 0.1f, .IsPoint = true}, 2048u) == 128u
     );
@@ -95,7 +90,6 @@ TEST_CASE("Point lights get six cube face tiles at half the spot tile edge", "[r
     };
     std::vector<render::LocalShadowTile> Tiles;
     render::AllocateLocalShadowTiles(Candidates, 8u, 32u, 2048u, Tiles);
-    // The spot's 512 tile comes first (larger tiles first), then each point light's six faces in order.
     REQUIRE(Tiles.size() == 13u);
     CHECK(Tiles[0].LightIndex == 1u);
     for (u32 Face = 0; Face < render::LocalShadowPointFaceCount; ++Face) {
@@ -115,11 +109,9 @@ TEST_CASE("Point lights get six cube face tiles at half the spot tile edge", "[r
         }
     }
 
-    // A light gets all of its faces or none: with 10 tiles left after the spot, only the first point light fits.
     render::AllocateLocalShadowTiles(Candidates, 8u, 10u, 2048u, Tiles);
     REQUIRE(Tiles.size() == 7u);
     CHECK(Tiles[6].LightIndex == 0u);
-    // MaxLights counts lights, not tiles.
     render::AllocateLocalShadowTiles(Candidates, 2u, 32u, 2048u, Tiles);
     CHECK(Tiles.size() == 7u);
 }
@@ -154,8 +146,6 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     (void)test::SaveTestImage("point_shadow_before", Unshadowed);
     (void)test::SaveTestImage("point_shadow_after", Shadowed);
 
-    // Same framing and occluder as spot_shadow; the point light hangs left of the box, so the floor right of the
-    // box falls in its shadow (one cube face), and the floor in front of it stays lit (another face).
     const double InShadow = plana::test::MeanLuma(Shadowed, 174, 130, 214, 137);
     const double Lit = plana::test::MeanLuma(Unshadowed, 174, 130, 214, 137);
     INFO("shadow region luma shadowed=" << InShadow << " unshadowed=" << Lit);
@@ -184,8 +174,6 @@ TEST_CASE("Point light shadows keep a wall that reaches past the light", "[rende
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
 
-    // The box becomes a wall taller than the light, just left of it: the downward cube face sees the wall's
-    // triangles cross the light's own height, and they must still block the floor behind the wall.
     world::World& SimWorld = Engine.GetWorld();
     const world::EntityId Wall = SimWorld.FindEntityByName("Occluder");
     const world::EntityId Light = SimWorld.FindEntityByName("ShadowPoint");
@@ -213,7 +201,6 @@ TEST_CASE("Point light shadows keep a wall that reaches past the light", "[rende
     (void)test::SaveTestImage("point_shadow_wall_before", Unshadowed);
     (void)test::SaveTestImage("point_shadow_wall_after", Shadowed);
 
-    // The floor just behind the wall (screen right of its foot), lit through the wall when the downward face lost it.
     constexpr u32 BehindX0 = 120;
     constexpr u32 BehindY0 = 130;
     constexpr u32 BehindX1 = 165;
@@ -264,7 +251,6 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(SunResolution() == 4096u);
 
-    // No shadowed local lights draws no tile.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"local_shadow_max_lights", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
@@ -302,12 +288,10 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     render::ImageRgba8 Unshadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unshadowed, true));
 
-    // Floor on the far side of the box from the spot (x 0.3..1.8 m, z -0.4..0.4 m in the scene).
     const double InShadow = plana::test::MeanLuma(Shadowed, 174, 130, 214, 137);
     const double Lit = plana::test::MeanLuma(Unshadowed, 174, 130, 214, 137);
     INFO("shadow region luma shadowed=" << InShadow << " unshadowed=" << Lit);
     CHECK(InShadow < Lit * 0.7);
-    // The lit floor in front of the box is not darkened by the shadow map (no acne / misplaced tiles).
     const double LitFront = plana::test::MeanLuma(Shadowed, 120, 150, 200, 175);
     const double LitFrontRef = plana::test::MeanLuma(Unshadowed, 120, 150, 200, 175);
     INFO("front floor luma shadowed=" << LitFront << " unshadowed=" << LitFrontRef);

@@ -23,14 +23,12 @@ import struct
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "lookdev_kit")
 
-# Sized to read in the 320 x 240 look-dev goldens: balls at chest height, chart patches 5 cm.
 PEDESTAL_SIZE = (0.42, 1.0, 0.26)
 BALL_RADIUS = 0.1
 CHART_CENTER_Y = 0.7
 PATCH_SIZE = 0.05
 PATCH_GAP = 0.006
 
-# Color checker patches, row-major from the top-left (sRGB 8-bit, the commonly published D65 values).
 CHART_SRGB = [
     ("DarkSkin", (115, 82, 68)),
     ("LightSkin", (194, 150, 130)),
@@ -100,7 +98,6 @@ def add_box(mesh, center, size):
         for sign in (-1.0, 1.0):
             normal = [0.0, 0.0, 0.0]
             normal[axis] = sign
-            # Two tangent axes so that (u x v) points along the normal.
             u_axis, v_axis = (axis + 1) % 3, (axis + 2) % 3
             half = (hx, hy, hz)
             corners = []

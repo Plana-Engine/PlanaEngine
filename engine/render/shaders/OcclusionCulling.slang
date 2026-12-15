@@ -32,7 +32,6 @@ struct DepthPyramidBuildPushConstants {
     uint TargetOffset;
     uint2 SourceSize;
     uint2 TargetSize;
-    // 0 = read the prepass depth texture, 1 = read the previous depth pyramid level.
     uint Mode;
     uint Reserved0;
     uint Reserved1;
@@ -41,7 +40,6 @@ struct DepthPyramidBuildPushConstants {
 
 static const uint OcclusionPhaseEarly = 0u;
 static const uint OcclusionPhaseLate = 1u;
-// Stats buffer words: instances in the frustum hidden by the depth pyramid, and instances the late phase drew.
 static const uint OcclusionStatOccluded = 0u;
 static const uint OcclusionStatLateDrawn = 1u;
 
@@ -122,12 +120,10 @@ bool IsSphereOccluded(GpuOcclusionCullParams Params, float4 Sphere) {
         return false;
     }
 
-    // Screen box in prepass pixels, padded by one pixel for the TAA jitter of the prepass.
     float2 MaxPixel = Params.DepthSize - 1.0;
     float2 MinPx = clamp(saturate(MinUv) * Params.DepthSize - 1.0, float2(0.0, 0.0), MaxPixel);
     float2 MaxPx = clamp(saturate(MaxUv) * Params.DepthSize + 1.0, float2(0.0, 0.0), MaxPixel);
     float ExtentPx = max(MaxPx.x - MinPx.x, MaxPx.y - MinPx.y);
-    // A level-L texel covers 2^(L + 1) pixels, so the box spans at most two texels per axis on the level picked.
     uint Level = (ExtentPx <= 2.0) ? 0u : uint(ceil(log2(ExtentPx))) - 1u;
     Level = min(Level, Params.DepthPyramidLevelCount - 1u);
     uint2 LevelSize = (Params.DepthPyramidBaseSize + ((1u << Level) - 1u)) >> Level;

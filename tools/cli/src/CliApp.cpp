@@ -78,7 +78,6 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
             Item["result"]["golden_diff"].IsObject()) {
             return Item["result"]["golden_diff"]["passed"].AsBool().value_or(true);
         }
-        // A result that reports "passed" (playtest_run) fails the batch when it did not pass.
         return Item.Contains("result") ? Item["result"]["passed"].AsBool().value_or(true) : true;
     };
 
@@ -93,7 +92,6 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
     return CheckSingle(Response);
 }
 
-// --write-movie: steps the frames itself instead of Runtime::Run.
 i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& Options) {
     const MovieWriteResult Movie = WriteMovie(
         EngineRuntime,
@@ -161,7 +159,6 @@ i32 RunCli(
         }
     }
 
-    // Silence stdout logging when structured JSON/MCP owns stdout, before any subsystem starts and logs.
     const bool StructuredStdout = Parsed->PrintInspectJson || Parsed->RunMcpStdio || !BatchCommands.empty();
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     if (StructuredStdout) {
@@ -174,17 +171,13 @@ i32 RunCli(
         return 1;
     }
 
-    // DevTools' AI chat can rebuild and restart this process; every agent dispatcher made here shares its switch, so
-    // engine_rebuild_restart works from any connection while DevTools is open (null without DevTools: refused).
     std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart;
 #if !defined(PLANA_HEADLESS_ONLY)
     std::unique_ptr<devtools::DevToolsSession> ActiveDevTools;
     if (Parsed->LaunchDevTools) {
         ActiveDevTools = std::make_unique<devtools::DevToolsSession>();
         devtools::DevToolsConfig ToolsConfig{};
-        // DevTools always opens a window, so a person is there: the AI chat connects right away.
         ToolsConfig.ConnectAiChatAtStart = true;
-        // Opens like an editor: the scene waits for Play (F5).
         ToolsConfig.StartPaused = true;
         if (!ActiveDevTools->Initialize(EngineRuntime, ToolsConfig)) {
             EngineRuntime.Shutdown();
@@ -195,7 +188,6 @@ i32 RunCli(
     }
 #endif
 
-    // PrtScr in a window saves a screenshot with capture metadata and copies it to the clipboard.
     u64 ScreenshotHookId = 0;
     if (Parsed->Mode == runtime::RuntimeMode::Window && EngineRuntime.IsGraphicsActive()) {
         ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&EngineRuntime] {
@@ -225,7 +217,6 @@ i32 RunCli(
         IpcServer->GetDispatcher().SetRebuildRestartSwitch(RebuildRestart);
     }
 
-    // Execute inline/script JSON-RPC commands deterministically before/around frame loop.
     if (!BatchCommands.empty()) {
         agent::AgentDispatcher Dispatcher(EngineRuntime);
         Dispatcher.SetRebuildRestartSwitch(RebuildRestart);
@@ -341,8 +332,6 @@ i32 RunCli(
         IpcServer.reset();
     }
     EngineRuntime.UnregisterFrameBoundaryHook(ScreenshotHookId);
-    // DevTools scene handoff: the successor executable starts only after this process released its agent
-    // port, window and GPU device.
     std::optional<platform::ProcessLaunchRequest> Handoff;
 #if !defined(PLANA_HEADLESS_ONLY)
     if (ActiveDevTools != nullptr) {

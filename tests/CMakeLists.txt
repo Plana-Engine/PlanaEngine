@@ -1,10 +1,8 @@
 include(Catch)
 
-# Stand-in for the Claude Code CLI used by agent/TestAiChat.cpp (no Claude login on CI).
 add_executable(plana_test_fake_acp_agent support/FakeAcpAgent.cpp)
 target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options plana::core)
 
-# Crashes on purpose for platform/TestCrashHandler.cpp.
 add_executable(plana_test_crash_probe support/CrashProbe.cpp)
 target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
 plana_enable_exceptions(plana_test_crash_probe)
@@ -22,11 +20,6 @@ add_executable(plana_tests)
 target_link_libraries(plana_tests PRIVATE plana_tests_objects)
 plana_add_windows_exe_resources(plana_tests)
 
-# Shared test helpers live in support/ and are included by bare name (#include "TestGpu.h").
-# render/TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h), and
-# agent/TestAgentParams.cpp the agent tools' param reader (AgentToolParams.h).
-# engine/<module>/src for anim, physics, particles, character, gameplay, render_extract and runtime: their <Module>WriteKey.h, so tests can set engine runtime
-# state directly (AGENTS.md rule `write-owner`).
 target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/support"
     "${CMAKE_SOURCE_DIR}/engine/render/src"
@@ -53,7 +46,6 @@ target_compile_definitions(plana_tests_objects
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
-# PUBLIC: plana_tests links what its objects use.
 target_link_libraries(plana_tests_objects
     PUBLIC
         plana::compiler_options
@@ -90,10 +82,6 @@ if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)
 endif()
 
-# CTest may run tests in parallel (CI sets CTEST_PARALLEL_LEVEL). Wall-clock timing tests, tagged [perf], run alone
-# so other processes cannot stall their measured frames.
-# Each test's Catch2 tags are its CTest labels (scripts/pre_pr_check.ps1 runs the changed modules' tests by label).
-# Tests that take minutes under the sanitizers are tagged [slow]: CI deals them to the sanitizer test shards in turn.
 catch_discover_tests(plana_tests TEST_SPEC "~[perf]" ADD_TAGS_AS_LABELS)
 catch_discover_tests(plana_tests TEST_SPEC "[perf]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)
 
@@ -102,7 +90,6 @@ add_test(
     COMMAND plana_cli --frames 10 --inspect
 )
 
-# Python script tests (standard library only). -B keeps the run from leaving __pycache__ next to the scripts.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     # Every script test runs with a Korean Windows console encoding (cp949) on all platforms, so a script that prints
@@ -115,8 +102,6 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME plana_${SCRIPT_NAME}_test COMMAND "${Python3_EXECUTABLE}" -B "${SCRIPT_PATH}")
         set_tests_properties(plana_${SCRIPT_NAME}_test PROPERTIES ENVIRONMENT "PYTHONIOENCODING=cp949;PYTHONUTF8=0")
     endforeach()
-    # UI string tables (scripts/check_localization.py): every key a screen shows and every other language's key is in
-    # the default language.
     add_test(
         NAME plana_localization_check
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check_localization.py" --quiet
@@ -131,8 +116,6 @@ add_test(
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckLocalContentRefs.cmake"
 )
 
-# Content root rules (AGENTS.md rule `game-projects`): no engine/game shadowing, no game:// or required_game_module in
-# engine content, prefixed paths.
 add_test(
     NAME plana_content_paths_check
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckContentPaths.cmake"
@@ -155,14 +138,11 @@ if(PLANA_ENFORCE_STYLE)
     )
 endif()
 
-# Repository paths named in Markdown documents exist (AGENTS.md rule `doc-paths-exist`).
 add_test(
     NAME plana_doc_paths_check
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckDocPaths.cmake"
 )
 
-# Architecture rules (AGENTS.md rules `names`, `header-isolation`, `interface-only-inheritance`), independent of
-# PLANA_ENFORCE_STYLE.
 add_test(
     NAME plana_architecture_check
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckArchitecture.cmake"

@@ -18,19 +18,13 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
-// AGENTS.md rule `names`: every reflected floating-point or vector field names its unit at the end of its
-// name (`ArmLengthM`, `BlendDurationSec`, `MaxSteerAngleDeg`), or ends in a word that is unitless by definition
-// (`Scale`, `Ratio`, `Weight`, ...). Agents and files only see the name, so the name is where the unit has to be.
-
 namespace {
 
-// Units, in the one spelling allowed for new fields (`Sec` and `Deg`, never the spelled-out unit).
 constexpr std::array<std::string_view, 28> UnitSuffixes{
     "M",   "Mm", "Kg",    "Sec", "Ms", "Deg",  "Rad",    "Mps",    "Mps2",  "Kmh",    "Hz",   "Nm",     "N",     "Ns",
     "Rpm", "Ev", "Ev100", "Lux", "Lm", "Nits", "Pixels", "Frames", "Ticks", "PerSec", "PerM", "PerMps", "FStop", "Db",
 };
 
-// Words that are unitless by definition.
 constexpr std::array<std::string_view, 28> UnitlessSuffixes{
     "Scale",    "Ratio",    "Strength",    "Factor",   "Multiplier", "Coefficient", "Weight",
     "Fraction", "Blend",    "Alpha",       "Exponent", "Saturation", "Tint",        "Color",
@@ -38,8 +32,6 @@ constexpr std::array<std::string_view, 28> UnitlessSuffixes{
     "Contrast", "Friction", "Restitution", "Deadzone", "Pivot",      "Split",       "Roughness",
 };
 
-// Fields named before this rule. Rename one (and the keys in content files) when you next change it, then delete
-// its line here; never add a line. Spelled-out units (`Degrees`) are listed too.
 constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Toon.RampDefault.ShadowThreshold",
     "Toon.RampDefault.ShadowSoftness",
@@ -115,7 +107,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Expression.Oh",
 });
 
-// "MaxSteerAngleDeg" -> {"Max", "Steer", "Angle", "Deg"}; digits stay on their word ("Mps2", "Ev100").
 std::vector<std::string> SplitWords(std::string_view Name) {
     const plana::usize Dot = Name.rfind('.');
     if (Dot != std::string_view::npos) {
@@ -166,7 +157,6 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    // A game module adds its own components; the first person sample's carry measured fields.
     games::first_person_sample::FirstPersonSampleModule GameModule;
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
@@ -242,7 +232,6 @@ TEST_CASE("Angle types convert only through ToRadians / ToDegrees", "[core][unit
 
     CHECK(plana::core::ToRadians(Degrees{180.0f}).Value == Catch::Approx(3.14159265f));
     CHECK(plana::core::ToDegrees(Radians{3.14159265f}).Value == Catch::Approx(180.0f));
-    // Same arithmetic as glm::radians, so replacing one with the other keeps results bit-identical.
     CHECK(plana::core::ToRadians(Degrees{37.5f}).Value == glm::radians(37.5f));
     CHECK(plana::core::Lerp(Degrees{10.0f}, Degrees{30.0f}, 0.25f).Value == glm::mix(10.0f, 30.0f, 0.25f));
     CHECK(std::clamp(Degrees{200.0f}, Degrees{-90.0f}, Degrees{90.0f}) == Degrees{90.0f});

@@ -66,7 +66,6 @@ void InitializeBindPose(const asset::SkeletonAssetData& Skeleton, std::vector<Jo
     if (CurrentPhase > PreviousPhase) {
         return PreviousPhase < TriggerPhase && TriggerPhase <= CurrentPhase;
     }
-    // Wrapped across 1.0 -> 0.0
     return TriggerPhase > PreviousPhase || TriggerPhase <= CurrentPhase;
 }
 
@@ -101,10 +100,6 @@ void AccumulateMorphWeight(
 
 namespace {
 
-// Linear keys spaced like captured motion (20 to 45 per second, motion capture is often 30) are sampled on a
-// Catmull-Rom curve through the neighbouring keys: straight lines between them change velocity at every key, which
-// shows as a fine shake at 60 Hz. Denser keys are already smooth; sparser keys are hand-set poses that a curve would
-// overshoot.
 constexpr f32 MinCurveKeySpacingSec = 1.0f / 45.0f;
 constexpr f32 MaxCurveKeySpacingSec = 1.0f / 20.0f;
 
@@ -353,8 +348,6 @@ core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton
     return Position;
 }
 
-// Extracts pitch-invariant horizontal yaw (rad) of Hips in canonical character space using the
-// lateral (core::Axis::Right) axis so full 360-degree forward/backward somersaults never trigger 180-deg yaw flips.
 f32 ExtractHipsYawFromPose(
     const asset::SkeletonAssetData& Skeleton,
     i32 HipsJointIndex,
@@ -373,7 +366,6 @@ f32 ExtractHipsYawFromPose(
     EvaluateJointParentChain(Skeleton, TargetIndex, Pose, ParentRotation, UnusedScale);
     const core::Quat HipsModelRotation = glm::normalize(ParentRotation * Pose[TargetIndex].Rotation);
     const core::Quat CanonicalRotation = glm::normalize(HipsModelRotation * glm::inverse(HipsTPoseModelRotation));
-    // The yaw about +Y that turns Axis::Right to CanonicalRight (core::YawForward convention).
     const core::Vec3 CanonicalRight = CanonicalRotation * core::Axis::Right;
     const f32 HorizontalSquared = CanonicalRight.x * CanonicalRight.x + CanonicalRight.z * CanonicalRight.z;
     if (HorizontalSquared <= 1e-6f) {

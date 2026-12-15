@@ -43,7 +43,6 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    // Shared samplers come BEFORE target creation so bindless target registrations succeed.
     Impl->CreateSharedSamplers();
 
     const u32 InitialWidth = (Config.EnableSwapchain && Impl->RhiDevice.GetSwapchainWidth() > 0)
@@ -191,7 +190,6 @@ void Renderer::Shutdown() {
     Impl->VolumetricFog.FogVolumeCells = 0;
     Impl->VolumetricFog.FogActive = false;
     Impl->VolumetricFog.FogHistoryValid = false;
-    // The device shutdown above destroyed the probe and occlusion culling resources; forget their handles.
     Impl->Probes = ImplState::ReflectionProbeState{};
     Impl->Occlusion = ImplState::OcclusionCullState{};
     Impl->Particles = ImplState::ParticleGpuState{};
@@ -252,7 +250,6 @@ u32 Renderer::CreateUiTexture(u32 Width, u32 Height) {
     if (!Texture.IsValid()) {
         return core::UiNoTexture;
     }
-    // Cleared once so the texture is readable before its first upload.
     const std::vector<u8> Blank(static_cast<usize>(Width) * Height, u8{0});
     if (!Device.UploadTextureData(Texture, Blank.data(), Blank.size(), rhi::ResourceState::ShaderRead)) {
         Device.DestroyTexture(Texture);
@@ -266,7 +263,6 @@ u32 Renderer::CreateUiTexture(u32 Width, u32 Height) {
 bool Renderer::UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pixels) {
     for (const ImplState::OverlayState::UiTexture& Entry : Impl->Overlay.UiTextures) {
         if (Entry.BindlessIndex == BindlessTextureIndex) {
-            // An immediate submit waits for the frames before it, so no frame in flight reads the texture meanwhile.
             return Pixels.size() == Entry.SizeBytes &&
                 Impl->RhiDevice
                     .UploadTextureData(Entry.Texture, Pixels.data(), Pixels.size(), rhi::ResourceState::ShaderRead);
@@ -292,7 +288,6 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
         PLANA_LOG_WARN(Render, "UI image '{}' does not draw: {}", CookedTextureKey, Reason);
         return std::nullopt;
     };
-    // UI images are small and few, so the first frame that shows one waits for it.
     if (!Entry.Lease.IsValid()) {
         Entry.Lease = Impl->Assets->LoadTextureSync(Found->first);
     }
@@ -303,8 +298,6 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
     const auto Top = std::ranges::find_if(Cpu->Mips, [](const asset::TextureMipPayload& Mip) {
         return Mip.MipLevel == 0 && Mip.ArrayLayer == 0;
     });
-    // Sampled as stored (the Unorm view of an sRGB image): the overlay blends colors as written, like the vertex
-    // colors it draws.
     rhi::Format StoredFormat = rhi::Format::Undefined;
     switch (Cpu->Header.PixelFormat) {
         case asset::CookedPixelFormat::RGBA8Unorm:
@@ -412,7 +405,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     ImplState::FrameState F{};
     F.DoCapture = CaptureFrame || Impl->Config.EnableReadback;
 
-    // Swapchain and DevTools docked viewport resizes happen BEFORE BeginFrame.
     Impl->ResizeSwapchainTargetsIfNeeded();
     Impl->ResizeViewportTargetsIfNeeded();
     Impl->ApplyCameraCutIfNeeded();
@@ -421,7 +413,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         return false;
     }
 
-    // PBR assets, IBL and the CPU instance list are prepared BEFORE BeginFrame (they use ImmediateSubmit).
     F.SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
         ? glm::normalize(Impl->ActiveScene.SunDirection)
         : core::Vec3{0.0f, 1.0f, 0.0f};
@@ -430,12 +421,10 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         return false;
     }
 
-    // BeginFrame waits on the in-flight fence of the current frame slot.
     rhi::CommandList Command;
     if (!Impl->RhiDevice.BeginFrame(Command)) {
         return !F.DoCapture && Impl->Config.EnableSwapchain;
     }
-    // BeginFrame may have recreated the swapchain.
     Impl->ResizeSwapchainTargetsIfNeeded();
 
     PLANA_PROFILE_SCOPE("Renderer::RecordFrame");
@@ -570,8 +559,6 @@ core::Json Renderer::Inspect() const {
         {"csm_splits_view_z", Impl->Shadows.LastCascadeSplits},
         {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
         {"ibl_baked", !Impl->Ibl.IblDirty && Impl->Ibl.BrdfLutBaked},
-        // Physical light units (ARCHITECTURE 3.3): lights arrive pre-exposed by camera_ev100; auto-exposure then
-        // adjusts within [min, max] compensation stops on top of it (+ = brighter).
         {"exposure",
          {
              {"camera_ev100", Impl->ActiveScene.PostProcess.CameraExposureEv100},

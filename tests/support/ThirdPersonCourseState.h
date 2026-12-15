@@ -14,9 +14,6 @@
 
 namespace plana::test {
 
-// WorldQuery runs world_query with the given params and returns its result. Runners: name, player_controlled,
-// position, movement_state and grounded (null without a CharacterControllerRuntime), finished, finished_sim_tick (null
-// until finished), finished_goal (a name).
 [[nodiscard]] inline core::Json ReadCourseState(const std::function<core::Json(const core::Json&)>& WorldQuery) {
     using core::Json;
     const WorldQueryNames Names(WorldQuery({{"include_components", false}})["entities"]);

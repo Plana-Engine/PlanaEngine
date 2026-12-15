@@ -11,7 +11,6 @@ namespace plana::cooker {
 
 namespace {
 
-// One cook.json material rule: matching keys, texture keys, and the look fields (applied per material).
 void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule& Rule) {
     Reader.Read("name", Rule.Name);
     Reader.Read("match", Rule.Match);

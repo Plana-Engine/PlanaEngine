@@ -28,8 +28,6 @@ using SearchWorld = gameplay::GameWorld<
         DoorComponent>,
     world::Writes<HidingSpotComponent, ChaserComponent, DoorBlocksChaserMessage>>;
 
-// Each spot with someone the chaser hunts inside remembers the chaser (its controller) whose body sees them there;
-// that chaser hunts at the spot (a door heard shutting does not lead it off) and, within reach, opens the spot's door.
 void SearchHidingSpots(SearchWorld& WorldRef) {
     WorldRef.Each<HidingSpotComponent, physics::SensorRuntimeComponent, world::TransformComponent>(
         [&](world::EntityId /*Entity*/,
@@ -41,7 +39,6 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
                     return WorldRef.Resolve(Inside) == Entity;
                 });
             };
-            // Someone the chaser hunts (a Perceivable entity) is inside the spot.
             const bool Occupied = std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
                 return WorldRef.Has<ai::PerceivableComponent>(WorldRef.Resolve(Inside));
             });
@@ -55,7 +52,6 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
                                                                           const ChaserComponent& /*Chaser*/) {
                 const auto* Senses =
                     WorldRef.TryGet<ai::PerceptionRuntimeComponent>(WorldRef.Resolve(Steers.Controlled));
-                // Perception only sees Perceivable entities, so whom it sees inside is someone hiding there.
                 if (Senses != nullptr && IsInside(WorldRef.Resolve(Senses->Seen))) {
                     Spot.SeenInsideBy = WorldRef.MakeRef(Controller);
                     InSight = true;
@@ -73,8 +69,6 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
             if (Hunter == nullptr || ChaserPlace == nullptr || Behavior == nullptr || DoorState == nullptr) {
                 return;
             }
-            // In sight, it walks to the player it sees (horror_sample.steer_chaser). Out of sight, it walks to the
-            // front while the door is shut, and into the spot (turning to look inside) once it is open.
             if (!InSight) {
                 Hunter->LastKnownPosition = DoorState->Open
                     ? Place.Position
@@ -123,7 +117,6 @@ void RegisterHidingComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 core::Result<void> RegisterHidingSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PrePhysics, with what the chaser saw last tick; horror_sample.use_doors opens the door in PostPhysics.
     return Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.search_hiding_spots", .Stage = world::SystemStage::PrePhysics},

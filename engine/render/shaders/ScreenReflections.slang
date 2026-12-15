@@ -35,11 +35,8 @@ struct ScreenReflectionPushConstants {
     float4 CameraOriginDelta;     // xyz = this frame's camera origin minus last frame's
 };
 
-// Bisection steps after the march finds the first sample behind the depth buffer.
 static const uint RefineSteps = 5u;
-// Hits closer than this to the screen border (fraction of the screen) fade out: the ray may continue off screen.
 static const float ScreenEdgeFade = 0.08;
-// The thickness grows with view depth like the depth buffer's precision.
 static const float ThicknessPerM = 0.02;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -82,19 +79,15 @@ float2 UvFromViewPosition(float3 P) {
     return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
 }
 
-// World (camera-relative) direction to this file's view space. CameraRelativeView is a pure rotation.
 float3 ViewFromWorldDirection(GpuSceneGlobals Globals, float3 Direction) {
     float3 EngineView = mul(Globals.CameraRelativeView, float4(Direction, 0.0)).xyz;
     return float3(EngineView.x, EngineView.y, -EngineView.z);
 }
 
 float3 CameraRelativeFromViewPosition(GpuSceneGlobals Globals, float3 P) {
-    // Inverse of a rotation = its transpose: the row-vector product applies the transpose.
     return mul(float4(P.x, P.y, -P.z, 0.0), Globals.CameraRelativeView).xyz;
 }
 
-// Two values in [0, 1) per pixel and frame: the R2 sequence over a 4x4 Bayer index, shifted each frame so TAA
-// averages different ray directions and march offsets.
 static const uint Bayer4x4[16] = { 0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u };
 
 float2 SpatialNoise(uint2 Pixel) {
@@ -106,7 +99,6 @@ float2 SpatialNoise(uint2 Pixel) {
 // sampled half vector.
 float3 SampleGgxVisibleNormal(float3 N, float3 V, float Roughness, float2 Xi) {
     float Alpha = Roughness * Roughness;
-    // Tangent frame around N.
     float3 Up = (abs(N.y) < 0.999) ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
     float3 T1 = normalize(cross(Up, N));
     float3 T2 = cross(N, T1);
@@ -131,7 +123,6 @@ float ThicknessAt(float ViewZ) {
     return Push.ThicknessM + ViewZ * ThicknessPerM;
 }
 
-// How far the scene surface at Uv lies in front of the ray point at depth RayZ (> 0 = the ray is behind it).
 float DepthBehindScene(float2 Uv, float RayZ) {
     return RayZ - ViewDepthFromDevice(SampleDeviceDepth(Uv));
 }
@@ -142,7 +133,6 @@ struct RayHit {
     float T; // fraction of the ray length
 };
 
-// Marches from P along R (view space) for MaxDistanceM, stepping evenly in screen space.
 RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
     RayHit Result;
     Result.Hit = false;
@@ -151,7 +141,6 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
 
     float3 End = P + R * Push.MaxDistanceM;
     if (End.z <= Push.NearPlane) {
-        // The ray leaves through the near plane: shorten it to stay in front of the camera.
         float T = (P.z - Push.NearPlane * 1.01) / max(P.z - End.z, 1e-6);
         End = P + (End - P) * saturate(T);
     }
@@ -161,17 +150,14 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
     if (RayPixels < 1.0) {
         return Result;
     }
-    // Perspective-correct depth: 1 / z is linear in screen space.
     float StartInverseZ = 1.0 / P.z;
     float EndInverseZ = 1.0 / End.z;
 
     uint StepCount = max(Push.StepCount, 1u);
     float PreviousT = 0.0;
     for (uint Step = 0u; Step < StepCount; ++Step) {
-        // Steps grow toward the far end: near hits need the precision, far ones are faded anyway.
         float Linear = (float(Step) + Noise) / float(StepCount);
         float T = Linear * Linear;
-        // Skip the first pixel: it is the surface itself.
         if (T * RayPixels < 1.5) {
             PreviousT = T;
             continue;
@@ -184,11 +170,9 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
         float Behind = DepthBehindScene(Uv, RayZ);
         if (Behind > 0.0) {
             if (Behind > ThicknessAt(RayZ)) {
-                // Passed behind a thin object (or under the depth buffer's view): not this surface. Keep marching.
                 PreviousT = T;
                 continue;
             }
-            // Bisect between the last sample in front and this one.
             float Low = PreviousT;
             float High = T;
             for (uint Refine = 0u; Refine < RefineSteps; ++Refine) {
@@ -236,23 +220,19 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
     float3 H = SampleGgxVisibleNormal(N, V, Roughness, Noise);
     float3 R = reflect(-V, H);
     if (dot(R, N) <= 0.0) {
-        // The sample went below the surface: fall back to the mirror direction.
         R = reflect(-V, N);
     }
-    // A slight push along the normal so the march does not start inside its own depth sample.
     float3 Start = P + N * (0.002 * P.z);
     RayHit Hit = TraceScreenRay(Start, R, frac(Noise.x + Noise.y));
     if (!Hit.Hit) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
 
-    // Rays that hit the back of a surface (inside a wall) see something the history does not show.
     float3 HitNormal = ViewFromWorldDirection(Globals, normalize(SampleNormalRoughness(Hit.Uv).xyz));
     if (dot(HitNormal, R) > 0.2) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
 
-    // Reproject the hit into last frame's TAA output.
     float3 HitView = ViewPositionFromUv(Hit.Uv, ViewDepthFromDevice(SampleDeviceDepth(Hit.Uv)));
     float3 HitPrevious = CameraRelativeFromViewPosition(Globals, HitView) + Push.CameraOriginDelta.xyz;
     float4 PreviousClip = mul(Globals.PreviousUnjitteredViewProj, float4(HitPrevious, 1.0));
@@ -277,9 +257,6 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
     return float4(max(Color, float3(0.0, 0.0, 0.0)), Confidence);
 }
 
-// 3x3 blur of the raw trace, wider and stronger with roughness: a mirror keeps its sharp per-pixel result, a glossy
-// surface averages neighbors on the same surface (similar depth and normal). The confidence is averaged the same way,
-// so a reflection fades out softly where neighbors missed.
 [shader("fragment")]
 float4 ResolveMain(FullscreenOutput Input) : SV_Target0 {
     int2 Pixel = int2(Input.Position.xy);

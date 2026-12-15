@@ -88,7 +88,6 @@ class EngineConnection:
     def __init__(self, port):
         """Opens the connection; OSError when nothing listens on port."""
         self.socket = socket.create_connection(("127.0.0.1", port), timeout=CONNECT_TIMEOUT_SEC)
-        # Tool calls may run long (stepping, captures); only connecting is timed.
         self.socket.settimeout(None)
         self.reader = self.socket.makefile("rb")
 

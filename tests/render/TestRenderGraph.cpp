@@ -85,7 +85,6 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     REQUIRE(GraphJson["culled_pass_count"] == 1);
     REQUIRE(GraphJson["culled_passes"][0] == "DeadUnusedPass");
 
-    // Verify cycle rejection
     RenderGraph CyclicGraph;
     const auto TextureA = CyclicGraph.ImportTexture(
         "TextureA",
@@ -126,7 +125,6 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     const plana::rhi::TextureHandle DummyArrayTexture{.Index = 1, .Generation = 1};
     const plana::rhi::BufferHandle DummyBuffer{.Index = 2, .Generation = 1};
 
-    // Import a 4-layer shadow array where only layers 0 and 1 are written before whole-array read.
     const auto RenderGraphArray =
         Graph.ImportTexture("ShadowArray", DummyArrayTexture, plana::rhi::ResourceState::Undefined, 1u, 4u);
     const auto RenderGraphBuffer =
@@ -152,7 +150,6 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
         "ReadWholeArrayAndDoubleTouchBuffer",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
             Builder.ReadTexture(RenderGraphArray, plana::rhi::ResourceState::ShaderRead);
-            // Declare two state transitions on the same buffer in one pass -> must coalesce to 1!
             Builder.ReadBuffer(RenderGraphBuffer, plana::rhi::ResourceState::ShaderRead);
             Builder.WriteBuffer(RenderGraphBuffer, plana::rhi::ResourceState::StorageReadWrite);
             Builder.MarkSideEffect();
@@ -167,17 +164,11 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     const plana::core::Json Inspected = Graph.Inspect();
     const auto& Scheduled = Inspected["scheduled_passes"];
     REQUIRE(Scheduled.Size() == 3u);
-    // WriteLayer0 and WriteLayer1 each emit 1 subresource barrier (Undefined ->
-    // DepthAttachmentWrite)
     REQUIRE(Scheduled[0]["barriers"].Size() == 1u);
     REQUIRE(Scheduled[1]["barriers"].Size() == 1u);
     REQUIRE(Scheduled[1]["barriers"][0]["before"] == "Undefined");
-    // ReadWholeArray reconciles layers 0..1 (DepthAttachmentWrite -> ShaderRead), layers 2..3
-    // (Undefined -> ShaderRead), plus 1 coalesced buffer barrier (preserving StorageReadWrite!)
     REQUIRE(Scheduled[2]["barriers"].Size() == 3u);
 
-    // Verify WriteBuffer followed by ReadBuffer in same pass preserves StorageReadWrite state for
-    // downstream passes!
     plana::render::RenderGraph OrderGraph;
     const auto RenderGraphReadWriteBuffer =
         OrderGraph.ImportBuffer("ReadWriteBuffer", DummyBuffer, plana::rhi::ResourceState::ShaderRead);

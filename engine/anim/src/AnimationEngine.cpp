@@ -21,7 +21,6 @@ namespace {
                                             : static_cast<AnimationStage>(static_cast<u32>(Stage) - 1u);
 }
 
-// This tick's animation requests, the last one per entity.
 struct TickRequests {
     std::map<world::EntityId, AnimationExternalDriveRequest> Drives;
     std::map<world::EntityId, std::string> Actions;
@@ -36,7 +35,6 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
         const world::EntityId Key = TargetWorld.Resolve(Drive.Target);
         Out.Drives.insert_or_assign(Key, std::move(Drive));
     }
-    // One-shot actions of this tick, the last one per entity.
     for (AnimationActionRequest& Action : TargetWorld.TakeRequests<AnimationActionRequest>()) {
         Out.Actions.insert_or_assign(TargetWorld.Resolve(Action.Target), std::move(Action.StateName));
     }
@@ -47,7 +45,6 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
     return Out;
 }
 
-// Applies the entity's requests of this tick to its carried state; returns whether an external clock drives it.
 bool ApplyTickRequests(
     TickRequests& Requests,
     world::EntityId Entity,
@@ -95,14 +92,9 @@ bool ApplyTickRequests(
 }  // namespace
 
 struct AnimationEngine::ImplState {
-    // Rebuildable per-entity caches (asset leases, joint indices, rigs, scratch), keyed by the SkinnedMesh entity they
-    // were made for. The prepare stage drops the entries whose entity or SkinnedMesh is gone (no despawn hook), and
-    // dropping them all never changes the result: what the next tick reads back is in AnimatorRuntimeComponent, what
-    // other modules read is in SkinnedMeshRuntimeComponent.
     std::map<world::EntityId, EntityAnimationCache> CachesByEntity;
     std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
     AnimationGraphLibrary Graphs;
-    // The spring_bone tuning resource as the last prepare read it, shared read-only by that tick's worker jobs.
     SpringBoneTuningParams SpringTuningSnapshot{};
     u64 SpringTuningRevision = 0;
     f64 SpringSimTimeSec = 0.0;
@@ -110,8 +102,6 @@ struct AnimationEngine::ImplState {
     u32 LastSpringJoints = 0;
     u32 LastSpringJointsOverBudget = 0;
     std::vector<EvaluationWorkItem> WorkItems;
-    // Motion matching databases by skeleton, avatar and graph path (rebuildable cache); built again when the graph
-    // file is reloaded (another Graph).
     struct CachedMotionDatabase {
         std::shared_ptr<const AnimationGraph> Graph;
         std::shared_ptr<const MotionDatabase> Database;
@@ -122,10 +112,8 @@ struct AnimationEngine::ImplState {
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
     AnimationLodThrottleConfig ThrottleConfig{};
 
-    // Stages run since the last prepare stage (bit per AnimationStage) and the delta that stage was given.
     u32 StagesRun = 0;
     f32 StepDeltaSec = 0.0f;
-    // Counted by the prepare stage, published by the finish stage.
     u32 ThrottledEntities = 0;
     u32 SpringEntities = 0;
     u32 SpringJoints = 0;
@@ -171,7 +159,6 @@ struct AnimationEngine::ImplState {
             return Out;
         }
 
-        // Cache SourceAvatar per ClipLeaseSlot (only re-querying if unresolved while skeleton loads).
         bool AvatarUnresolved = false;
         if (Slot.CachedSourceAvatar) {
             for (const asset::HumanoidBoneMapping& Bone : Slot.CachedSourceAvatar->Bones) {
@@ -211,12 +198,9 @@ struct AnimationEngine::ImplState {
             Out.SourceSkeleton = Assets.GetSkeleton(Slot.SourceSkeletonLease);
         }
         if (!Out.SourceSkeleton) {
-            // A clip of another skeleton plays only through its retarget: sampled onto this skeleton as it is, its
-            // joint values bend the body into the source's pose (the hips on the floor while the skeleton loads).
             return {};
         }
 
-        // Re-resolve SourceAvatar once its SourceSkeleton finishes async loading.
         if (AvatarUnresolved) {
             Slot.CachedSourceAvatar = Assets.FindOrLoadAvatar(Out.Clip->SourceAvatarPath);
             Slot.CachedRigPair.reset();
@@ -274,7 +258,6 @@ struct AnimationEngine::ImplState {
         }
     }
 
-    // Resolves the graph's motion matching clips and finds (or builds, once every clip is loaded) the database.
     void ResolveMotionMatching(
         asset::AssetManager& Assets,
         EntityAnimationCache& State,
@@ -345,8 +328,6 @@ struct AnimationEngine::ImplState {
         Item.MotionDatabasePtr = std::move(Built);
     }
 
-    // Entities whose pose another entity reads this tick (a LeaderPose follower, a bone socket): evaluated even when
-    // hidden. Sorted.
     void CollectRequiredPoseEntities(AnimationPrepareWorld TargetWorld) {
         RequiredPoseEntities.clear();
         TargetWorld.Each<LeaderPoseComponent>([&](world::EntityId Entity, const LeaderPoseComponent& Follower) {
@@ -413,14 +394,11 @@ struct AnimationEngine::ImplState {
             SpringJoints += static_cast<u32>(State.SpringRig.SimJoints.size());
             SpringJointsOverBudget += State.SpringRig.JointsOverBudget;
         } else if (SpringRun != nullptr && SpringRun->Simulation.SimInitialized) {
-            // Disabled at runtime: forget the swing so re-enabling restarts from the animated pose.
             ResetSpringBoneSimulation(SpringRun->Simulation);
         }
         return SpringActive;
     }
 
-    // Distant crowd animation update throttling (never throttles RootMotion or Ragdoll): true when the entity skips
-    // this tick (its time adds up for the tick it runs); OutEffectiveDeltaSec is the time it advances by when it runs.
     bool SkipThrottled(
         world::EntityId Entity,
         AnimatorRuntimeComponent& Run,
@@ -467,8 +445,6 @@ struct AnimationEngine::ImplState {
         return false;
     }
 
-    // The clips the Animator plays this tick: its single clip, or the graph's blend space, motion matching,
-    // turn-around and state clips, and the upper-body layer.
     void ResolveAnimatorClips(
         asset::AssetManager& Assets,
         EntityAnimationCache& State,
@@ -509,8 +485,6 @@ struct AnimationEngine::ImplState {
             }
             ResolveMotionMatching(Assets, State, Item, *SkeletonPtr, WaitForAssets);
             ResolveTurnAround(Assets, State, Item, *SkeletonPtr, WaitForAssets);
-            // Landing clips: every state's are loaded ahead, so the first touchdown finds them; kept are those of the
-            // landing that plays, else of the state shown.
             const std::string_view LandingKey = Run.LandingTimeSec >= 0.0f
                 ? std::string_view{Run.LandingStateKey}
                 : GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
@@ -611,7 +585,6 @@ struct AnimationEngine::ImplState {
             }
         }
 
-        // Resolve optional Upper-Body layer clip (from the graph or a direct clip path).
         if (!Run.TargetUpperBodyAction.empty() && Run.TargetUpperBodyWeight > 1e-3f) {
             std::string LayerClipPath;
             if (Item.Graph != nullptr) {
@@ -635,9 +608,6 @@ struct AnimationEngine::ImplState {
         }
     }
 
-    // Starts the clip clock of every new AnimatorRuntimeComponent (it comes with its SkinnedMesh, World::RuntimeOf)
-    // at its Animator's start time, keeping what a ragdoll wrote before this tick; drops the caches of entities without
-    // a SkinnedMesh.
     void StartAnimatorClocks(AnimationPrepareWorld TargetWorld) {
         TargetWorld.Each<AnimatorRuntimeComponent>([&](world::EntityId Entity, AnimatorRuntimeComponent& Carried) {
             if (!Carried.ClockStarted) {
@@ -646,14 +616,11 @@ struct AnimationEngine::ImplState {
                 Carried.ClockStarted = true;
             }
         });
-        // Caches of entities that are gone or lost their SkinnedMesh.
         std::erase_if(CachesByEntity, [&](const auto& Entry) {
             return !TargetWorld.Has<SkinnedMeshComponent>(Entry.first);
         });
     }
 
-    // Points the work item at its entity's components again (a system between two stages may have added or removed
-    // components, moving them); marks it Gone when the entity or its animation components are no longer there.
     void BindWorkItem(AnimationStageWorld TargetWorld, EvaluationWorkItem& Item) {
         if (Item.Gone) {
             return;
@@ -676,7 +643,6 @@ struct AnimationEngine::ImplState {
                 GraphPlayer = TargetWorld.TryGet<AnimationGraphPlayerComponent>(Entity);
             }
         }
-        // A player taken off between two stages: the clips this tick resolved for it are no longer what it plays.
         const bool PlayerGone = (Item.ClipPlayer != nullptr && ClipPlayer == nullptr) ||
             (Item.GraphPlayer != nullptr && GraphPlayer == nullptr);
         if (Carried == nullptr || MeshRun == nullptr || StateIt == CachesByEntity.end() ||
@@ -743,8 +709,6 @@ AnimationEngine::~AnimationEngine() {
 
 namespace {
 
-// Where the socket (or joint) named SocketName sits in the host's model space this tick; Found false while the host has
-// no pose or no such socket or joint. An avatar socket adds its own offset, rotation and scale to its joint.
 [[nodiscard]] world::BoneSocketRuntimeComponent PlaceBoneSocket(
     const EntityAnimationCache* HostState,
     std::span<const core::Mat4> HostModelMatrices,
@@ -868,9 +832,6 @@ void AnimationEngine::RunStage(AnimationStage Stage, AnimationStageWorld TargetW
 }
 
 bool AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) {
-    // Each stage continues the work of the one before it this tick; a disabled stage stops the ones after it, except
-    // the adjust and spring_bone stages: without them the pose is shown as sampled (the stages after them still build
-    // its matrices).
     const bool AfterPose = Stage == AnimationStage::SpringBone || Stage == AnimationStage::Finish;
     const AnimationStage Needed = AfterPose ? AnimationStage::Pose : PreviousStage(Stage);
     if ((Impl->StagesRun & StageBit(Needed)) == 0u) {
@@ -938,7 +899,6 @@ void AnimationEngine::Prepare(
 
     Impl->StartAnimatorClocks(TargetWorld);
 
-    // SpringBone wind is a pure function of accumulated simulation time (no wall clock / RNG).
     if (std::isfinite(DeltaSec) && DeltaSec > 0.0f) {
         Impl->SpringSimTimeSec += static_cast<f64>(DeltaSec);
     }
@@ -970,8 +930,6 @@ void AnimationEngine::Prepare(
             ApplyTickRequests(Requests, Entity, Animator, GraphPlayer, Posture, Advancing, Run, SpringRun);
         auto& MeshRun = TargetWorld.Get<SkinnedMeshRuntimeComponent>(Entity);
 
-        // Zero-copy LeaderPose followers reuse their leader's evaluated pose when the skeletons are content-hash
-        // compatible.
         if (const auto* Follower = TargetWorld.TryGet<LeaderPoseComponent>(Entity);
             Follower != nullptr && Follower->Leader.IsSet()) {
             const world::EntityId LeaderEntity = TargetWorld.Resolve(Follower->Leader);
@@ -1034,12 +992,10 @@ void AnimationEngine::Prepare(
         MeshRun.Avatar = State.Avatar;
         if (!State.Joints.Resolved) {
             CacheHumanoidJointIndices(*SkeletonPtr, State.Avatar.get(), State.Joints);
-            // The cached clip-start yaw was measured against the previous Hips joint / T-pose.
             State.RootYawBaseValid = false;
         }
 
         auto* TransformComponent = TargetWorld.TryGet<world::TransformComponent>(Entity);
-        // An external drive evaluates on copies played as a clip player, so the authored components stay as they are.
         if (ExternalDrive) {
             State.DrivenAnimator = *Animator;
             State.DrivenAnimator.Playing = false;
@@ -1116,8 +1072,6 @@ void AnimationEngine::Prepare(
     });
 
     Impl->ThrottledEntities = ThrottledCount;
-    // Only advancing steps move the throttle phase, so zero-dt refreshes (paused ticks, frames without a tick)
-    // never change which entities a later tick evaluates.
     if (Advancing) {
         ++Impl->StepsExecuted;
     }
@@ -1125,7 +1079,6 @@ void AnimationEngine::Prepare(
     Impl->StagesRun = StageBit(AnimationStage::Prepare);
 }
 
-// The per-entity finish stage, then (Evaluated: it ran this tick) notifies, bone sockets and the step statistics.
 void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs) {
     core::Timer StageTimer;
     const bool Evaluated = RunItems(AnimationStage::Finish, TargetWorld, Jobs);
@@ -1141,9 +1094,6 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
         }
     }
 
-    // Bone sockets: where each BoneSocket child's bone is in its parent's own space, for world.sync_animated_transforms
-    // to put between the parent and the child's Transform. Each child reads only its parent's pose, so the order is
-    // free.
     TargetWorld.Each<world::BoneSocketComponent, world::ChildOfComponent>([&](world::EntityId AttachEntity,
                                                                               const world::BoneSocketComponent& Socket,
                                                                               const world::ChildOfComponent& ChildOf) {
@@ -1217,7 +1167,6 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     MeshRun.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
     MeshRun.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
 
-    // Map WorldPosition64 ragdoll limb poses into character model space relative to Transform.
     const core::Quat InverseEntityRotation = glm::inverse(Transform->Rotation);
     const core::Vec3 InverseScale{
         (std::abs(Transform->Scale.x) > 1e-4f) ? (1.0f / Transform->Scale.x) : 1.0f,
@@ -1246,9 +1195,6 @@ void AnimationEngine::ApplyRagdollWorldPoses(
             glm::mat4_cast(ModelRotation) * glm::scale(core::Mat4{1.0f}, SkeletonPtr->Joints[JIndex].BindScale);
     }
 
-    // Propagate parent-to-child so both overridden ragdoll bones AND non-ragdoll child bones
-    // (fingers, jaw, twist bones) update their LocalPoses, ModelSpaceMatrices, and
-    // SkinningMatrices!
     std::vector<u8> Visited(JointCount, 0u);
     auto EvaluateRagdollJoint = [&](auto&& Self, usize JIndex) -> void {
         if (Visited[JIndex] == 2u) {
@@ -1316,7 +1262,6 @@ core::Json AnimationEngine::Inspect() const {
 
 namespace {
 
-// What anim.pose handed the locomotion adjustments this tick and the adjustments' own state.
 void AdjustmentsToJson(const AnimatorRuntimeComponent& Run, core::Json& Out) {
     Out["locomotion"] = {
         {"left_foot_locked", Run.Locomotion.LeftFoot.Locked},
@@ -1339,8 +1284,6 @@ void AdjustmentsToJson(const AnimatorRuntimeComponent& Run, core::Json& Out) {
     };
 }
 
-// Cost parts of one motion matching frame; null when the frame was not available (infinite cost).
-// Predicted points [x, z] and facing directions of a trajectory (character frame), past points when it has them.
 core::Json TrajectoryToJson(const MotionTrajectoryQuery& Trajectory) {
     const auto Points = [](std::span<const core::Vec2> Values) {
         core::Json Out = core::Json::MakeArray();
@@ -1392,7 +1335,6 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         DirectState = &It->second;
     }
     const EntityAnimationCache* EffectiveState = Impl->FindResolvedState(Entity);
-    // LeaderPose followers report the leader's carried state, like their evaluated pose.
     const world::EntityId StateEntity =
         (DirectState != nullptr && DirectState->LeaderEntity.IsValid() && EffectiveState != DirectState)
         ? DirectState->LeaderEntity

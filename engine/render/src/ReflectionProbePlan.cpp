@@ -11,7 +11,6 @@ namespace plana::render {
 namespace {
 
 [[nodiscard]] u64 MixHash(u64 Hash, u64 Value) noexcept {
-    // hash_combine-style mix, then an FNV prime multiply.
     Hash ^= Value + 0x9E3779B97F4A7C15ULL + (Hash << 6u) + (Hash >> 2u);
     return Hash * 0x100000001B3ULL;
 }
@@ -55,8 +54,6 @@ std::vector<u32> AssignReflectionProbeSlots(
             Found = std::ranges::find(SlotEntityIds, 0ULL);
         }
         if (Found == SlotEntityIds.end()) {
-            // More probes than slots: Order is already capped at MaxReflectionProbes, so this only happens when the
-            // caller passes fewer slots. Reuse the last slot.
             Found = SlotEntityIds.end() - 1;
         }
         *Found = (EntityId == 0) ? ~0ULL : EntityId;
@@ -72,7 +69,6 @@ u64 ComputeReflectionProbeCaptureKey(const RenderReflectionProbe& Probe, u64 Con
     Hash = MixHash(Hash, std::bit_cast<u64>(Probe.WorldPosition.Z));
     Hash = MixHash(Hash, Probe.RecaptureSerial);
     Hash = MixHash(Hash, ContentRevision);
-    // 0 means "never captured" in the renderer.
     return (Hash == 0) ? 1ULL : Hash;
 }
 

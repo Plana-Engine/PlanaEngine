@@ -53,7 +53,6 @@ TEST_CASE("ReadPodArray reads whole elements only", "[core][bytes]") {
     CHECK_FALSE(core::ReadPodArray(Bytes.first(7), Unchanged));
     CHECK(Unchanged == std::vector<u32>{5u});
 
-    // Counted read at an offset: exactly fitting, one element too many, offset past the end.
     REQUIRE(core::ReadPodArray(Bytes, 4u, 2u, Read));
     CHECK(Read == std::vector<u32>{2u, 0xFFFFFFFFu});
     CHECK_FALSE(core::ReadPodArray(Bytes, 4u, 3u, Unchanged));

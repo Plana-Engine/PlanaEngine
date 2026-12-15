@@ -321,10 +321,8 @@ def collect(bucket: str, count: int, with_duplicates: bool) -> list[Period]:
     pulls = gh_pages(f"repos/{repo}/pulls?state=all&sort=created&direction=desc")
     by_number = {p["number"]: p for p in pulls}
     runs: list[dict] = []
-    # The run filter uses UTC dates; a KST period starts nine hours earlier, on the previous UTC day.
     day = first_day - datetime.timedelta(days=1)
     while day <= today + period_length(bucket):
-        # One query per day: a filtered run list stops at 1000 results.
         runs += gh_pages(f"repos/{repo}/actions/workflows/{CI_WORKFLOW}/runs?created={day.isoformat()}")
         day += datetime.timedelta(days=1)
 

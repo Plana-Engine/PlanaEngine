@@ -9,7 +9,6 @@
 
 namespace plana::character {
 
-// What character.locomotion_debug_draw reads: shown characters, their animation, foot targets and move input.
 using LocomotionDebugDrawWorld = world::SystemWorld<
     world::Reads<
         world::DebugDrawParams,
@@ -20,10 +19,6 @@ using LocomotionDebugDrawWorld = world::SystemWorld<
         physics::CharacterMoveInputComponent>,
     world::Writes<world::DebugDrawBuffer>>;
 
-// character.locomotion_debug_draw (Extract), with world::DebugDrawParams::Locomotion on: per character, for tuning
-// locomotion by eye, the move input (blue arrow from the capsule), motion matching's predicted path (green) and the
-// playing clip's own path (orange), the line from the capsule to the shown body root (white), pinned feet (red) and
-// foot IK targets (yellow).
 void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld);
 
 }  // namespace plana::character

@@ -27,7 +27,6 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
         return core::Fail(std::move(Read).error());
     }
 
-    // The tool schema has checked 'observe' before stepping: the step itself cannot be rolled back.
     const core::Json* Observe =
         (Params.Contains("observe") && !Params["observe"].IsNull()) ? &Params["observe"] : nullptr;
 
@@ -95,7 +94,6 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
             }
             if (InObject.Contains("keys") && !InObject["keys"].IsNull()) {
                 for (const auto& KeyName : InObject["keys"].Elements()) {
-                    // The tool schema already refuses non-string entries.
                     const std::optional<platform::KeyCode> Key =
                         core::EnumFromName<platform::KeyCode>(*KeyName.AsString());
                     if (!Key) {
@@ -160,16 +158,12 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
         TargetRuntime.GetPlatform().InjectInput(Frame);
     }
 
-    // While the simulation is paused (DevTools F9), each requested frame advances one fixed tick at normal speed,
-    // the same as DevTools F10, instead of running zero-dt ticks that change nothing.
     const bool Paused = TargetRuntime.IsSimulationPaused();
     if (Paused) {
         TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
     }
     u64 Executed = TargetRuntime.StepFrames(Frames);
     if (Paused) {
-        // A windowed runtime measures real time, so a frame can run no tick: keep stepping (bounded) until every
-        // queued tick has run. Headless deterministic runs one tick per frame and never enters this loop.
         const u64 MaxExtraFrames = (Frames * 64ULL) + 64ULL;
         for (u64 Extra = 0; Extra < MaxExtraFrames && TargetRuntime.GetPendingSimulationSteps() > 0u; ++Extra) {
             if (!TargetRuntime.StepFrame()) {
@@ -191,7 +185,6 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
         Response["paused_ticks_stepped"] = Frames - TargetRuntime.GetPendingSimulationSteps();
     }
     if (!ActionContexts.IsEmpty() || !AxisContexts.IsEmpty()) {
-        // Which input context's binding each name resolved to (lets the agent spot a wrong-context guess).
         Response["resolved_inputs"] = {{"actions", std::move(ActionContexts)}, {"axes", std::move(AxisContexts)}};
     }
     if (Observe != nullptr) {
@@ -201,7 +194,6 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
 }
 
 core::Json AgentDispatcher::BuildObservation(const core::Json& Specification) {
-    // Errors here are reported per item instead of failing the call, because the frames already ran.
     core::Json Out = core::Json::MakeObject();
     if (Specification.Contains("entities")) {
         core::Json Entities = core::Json::MakeArray();
@@ -228,7 +220,6 @@ core::Json AgentDispatcher::BuildObservation(const core::Json& Specification) {
         Out["engine_state"] = std::move(Parts);
     }
     if (Specification.Contains("query")) {
-        // Through InvokeMethod, so the nested params meet world_query's schema like a direct call.
         core::Result<core::Json> Queried = InvokeMethod("world_query", Specification["query"], nullptr);
         Out["query"] = Queried ? std::move(Queried).value() : core::Json{{"error", Queried.error().Message}};
     }
@@ -250,7 +241,6 @@ core::Json AgentDispatcher::BuildObservation(const core::Json& Specification) {
 }
 
 core::Result<core::Json> AgentDispatcher::HandleSimSetSpeed(const core::Json& Params) {
-    // The tool schema requires speed and holds it to MinPlaySpeed..MaxPlaySpeed.
     AgentParamsReader Reader(Params);
     const f64 Speed = Reader.ReadF64("speed", 1.0);
     if (core::Result<void> Read = Reader.Finish(); !Read) {

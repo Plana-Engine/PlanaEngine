@@ -31,7 +31,6 @@ public:
         return WriteCount.load(std::memory_order_acquire) - ReadCount.load(std::memory_order_acquire);
     }
 
-    // Producer: copies up to Frames frames; returns how many fit.
     u64 Write(std::span<const f32> Interleaved, u64 Frames) {
         const u64 Written = WriteCount.load(std::memory_order_relaxed);
         const u64 Free = Capacity - (Written - ReadCount.load(std::memory_order_acquire));
@@ -48,7 +47,6 @@ public:
         return Count;
     }
 
-    // Consumer: copies up to Frames frames into Out; returns how many were available.
     u64 Read(std::span<f32> Out, u64 Frames) {
         const u64 Consumed = ReadCount.load(std::memory_order_relaxed);
         const u64 Available = WriteCount.load(std::memory_order_acquire) - Consumed;

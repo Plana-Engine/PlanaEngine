@@ -10,8 +10,6 @@
 #include "plana/world/Prefab.h"
 #include "plana/world/World.h"
 
-// Prefab hot reload: a changed prefab file patches its live instances field by field.
-
 namespace {
 
 using Catch::Matchers::ContainsSubstring;
@@ -46,7 +44,6 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
     );
 }
 
-// Version 1: a lamp with a sphere mesh and a shade above it.
 [[nodiscard]] plana::core::Json MakeLampV1() {
     return {
         {"schema_version", 5},
@@ -66,7 +63,6 @@ struct LampWorld {
 
     LampWorld() {
         plana::runtime::Runtime::RegisterEngineComponents(Target);
-        // The first reload of a prefab not read yet just caches it.
         REQUIRE(Target.GetPrefabs().Reload(Target, LampPrefab(), MakeLampV1()));
     }
 
@@ -100,17 +96,13 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     LampWorld Lamps;
     const EntityId First = Lamps.Spawn(LampUuid, "LampA", {1.0, 0.0, 0.0});
     const EntityId Second = Lamps.Spawn(OtherRootUuid, "LampB", {5.0, 0.0, 0.0});
-    // A value the file never names, changed while the game ran.
     Lamps.Target.GetOrAdd<plana::world::MaterialOverrideComponent>(Lamps.Part(First, ShadeUuid))
         .TintColor = {0.2f, 0.4f, 0.6f, 1.0f};
 
     plana::core::Json Version2 = MakeLampV1();
-    // The root moves in the file and its mesh changes; only the mesh reaches the instances.
     Version2["entities"][0]["components"]["Transform"]["position"] = {9.0, 9.0, 9.0};
     Version2["entities"][0]["components"]["Mesh"]["mesh_asset_path"] = "engine://primitives/box";
-    // The shade is renamed and drops cast_shadows (back to the default, true).
     Version2["entities"][1] = MakeShade("Glass", {{"mesh_asset_path", "engine://primitives/box"}});
-    // A switch is added under the root.
     Version2["entities"].PushBack(MakeEntity(
         SwitchUuid,
         "Switch",
@@ -127,14 +119,12 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
         REQUIRE(Switch.IsValid());
         CHECK(Lamps.Read<plana::world::ChildOfComponent>(Switch).Parent.Id == Lamps.Target.GetUuid(Root));
     }
-    // Each root keeps its own placement and name; runtime values the file does not name stay.
     CHECK(Lamps.Read<plana::world::TransformComponent>(First).Position.X == 1.0);
     CHECK(Lamps.Read<plana::world::TransformComponent>(Second).Position.X == 5.0);
     CHECK(Lamps.Read<plana::world::NameComponent>(Second).Name == "LampB");
     CHECK(Lamps.Read<plana::world::MaterialOverrideComponent>(Lamps.Part(First, ShadeUuid)).TintColor.x == 0.2f);
     CHECK(Lamps.Target.GetAliveEntityCount() == 6u);
 
-    // Version 3 drops the switch and the root's mesh.
     plana::core::Json Version3 = Version2;
     REQUIRE(Version3["entities"].EraseElement(2));
     REQUIRE(Version3["entities"][0]["components"].Erase("Mesh"));

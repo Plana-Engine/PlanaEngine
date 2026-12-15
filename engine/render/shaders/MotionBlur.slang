@@ -13,7 +13,6 @@ struct MotionBlurPushConstants {
     float2 InverseResolution;
     float NearPlane;
     float FarPlane;
-    // Fraction of the frame interval the shutter stays open (shutter angle / 360 degrees).
     float ShutterFraction;
     float MaxBlurRadiusPixels;
     uint FrameIndex;
@@ -39,7 +38,6 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     return Out;
 }
 
-// Depth band (meters) over which one sample counts as partly in front of another.
 static const float SoftDepthExtentM = 0.15;
 
 float SampleViewDepth(float2 Uv) {
@@ -49,8 +47,6 @@ float SampleViewDepth(float2 Uv) {
            max(Push.FarPlane - DeviceDepth * (Push.FarPlane - Push.NearPlane), 1e-6);
 }
 
-// Shutter-scaled screen motion in pixels, clamped to MaxBlurRadiusPixels. The velocity buffer stores the UV delta
-// since the previous frame, with (2, 2) where no motion is known (sky without history, cleared pixels).
 float2 SampleBlurVectorPixels(float2 Uv) {
     float2 VelocityUv = BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].SampleLevel(Uv, 0.0).xy;
     if (any(abs(VelocityUv) > 1.0)) {
@@ -72,7 +68,6 @@ float Cylinder(float DistancePixels, float BlurLengthPixels) {
     return 1.0 - smoothstep(0.95 * BlurLengthPixels, 1.05 * BlurLengthPixels + 1e-3, DistancePixels);
 }
 
-// 1 when depth A is in front of depth B by more than the soft band, 0 when behind.
 float SoftDepthCompare(float DepthA, float DepthB) {
     return saturate(1.0 - (DepthA - DepthB) / SoftDepthExtentM);
 }
@@ -88,7 +83,6 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float2 Uv = Input.Uv;
     float4 Center = BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(Uv, 0.0);
 
-    // Dominant motion: the longest blur vector at the center and on two rings around it.
     float2 CenterBlur = SampleBlurVectorPixels(Uv);
     float2 DominantBlur = CenterBlur;
     float DominantLength = length(CenterBlur);
@@ -120,7 +114,6 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     uint SampleCount = clamp(Push.SampleCount, 2u, 32u);
     float Jitter = InterleavedGradientNoise(Input.Position.xy, Push.FrameIndex) - 0.5;
     for (uint SampleIndex = 0u; SampleIndex < SampleCount; ++SampleIndex) {
-        // Samples spread over [-0.5, 0.5] of the dominant blur vector (the shutter is centered on the frame).
         float T = lerp(-0.5, 0.5, (float(SampleIndex) + 0.5 + Jitter) / float(SampleCount));
         if (abs(T) < 1e-4) {
             continue;

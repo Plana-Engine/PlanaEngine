@@ -38,22 +38,15 @@ struct RagdollLimbPose {
     core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
-// Culling sphere radius around the entity while the ragdoll is not simulating (standing pose).
 inline constexpr f32 RagdollDefaultBoundsRadiusM = 1.25f;
-// Smallest culling sphere radius while the character gets up (limbs swing out of the standing bounds).
 inline constexpr f32 RagdollRecoveringBoundsRadiusM = 1.85f;
 
 struct PhysicsWriteKey;
 
-// A character's ragdoll setup (AGENTS.md rule `write-owner`: others write it, physics reads it). Turning it on and
-// ending it early are RagdollActivateRequest / RagdollRecoverRequest; its simulation is RagdollRuntimeComponent.
 struct RagdollComponent {
     bool Enabled = true;
     bool AutoRecoverWhenSettled = true;
 
-    // The body (masses, capsule radii), its SwingTwist / Hinge joint limits, the impact share and the settle and get-up
-    // timing. A change while the ragdoll simulates takes effect on its friction, damping and mass at once; the rest at
-    // the next activation.
     f32 TotalMassKg = 75.0f;
     f32 LinearDamping = 0.28f;
     f32 AngularDamping = 0.90f;
@@ -95,7 +88,6 @@ struct RagdollComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The ragdoll simulation of a RagdollComponent entity (runtime only, never saved). Physics adds it; others read it.
 struct RagdollRuntimeComponent {
     using WriteKey = PhysicsWriteKey;
     using RuntimeOf = RagdollComponent;
@@ -115,9 +107,6 @@ struct RagdollRuntimeComponent {
         return State == RagdollState::RecoveringFront || State == RagdollState::RecoveringBack;
     }
 
-    // The culling sphere radius the drawn mesh needs while the ragdoll moves it out of its standing bounds: the limbs'
-    // reach while simulating, at least RagdollRecoveringBoundsRadiusM while getting up, 0 (the mesh's own bounds)
-    // otherwise.
     [[nodiscard]] f32 GetDrawBoundsRadiusM() const noexcept {
         if (IsPhysicsActive()) {
             return CurrentBoundsRadiusM;

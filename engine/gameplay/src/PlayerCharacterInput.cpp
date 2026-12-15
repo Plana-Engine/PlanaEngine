@@ -10,7 +10,6 @@
 namespace plana::gameplay {
 
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
-    // Character -> look yaw of the rig that follows it (the rigs' state from the last tick's gameplay.camera_rig).
     std::vector<std::pair<world::EntityId, core::Radians>> LookYaws;
     World.Each<ThirdPersonCameraComponent>([&](world::EntityId Camera, const ThirdPersonCameraComponent& Rig) {
         const auto* RigRun = World.TryGet<ThirdPersonCameraRuntimeComponent>(Camera);
@@ -24,7 +23,6 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
             LookYaws.emplace_back(World.Resolve(Rig.Target), core::ToRadians(Look->YawDeg));
         }
     });
-    // Each player steers the character it controls with its own slot's input.
     World.Each<PlayerComponent>([&](world::EntityId /*PlayerEntity*/, const PlayerComponent& Player) {
         const world::EntityId Entity = World.Resolve(Player.Controlled);
         const auto* const Character = World.TryGet<physics::CharacterControllerComponent>(Entity);
@@ -41,7 +39,6 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
         }
         MoveIntent->MoveInput = Input.MoveVector;
         MoveIntent->Crouch = Input.IsActionDown("crouch"_id);
-        // The capsule in use is last tick's (physics switches it after this system).
         const auto* CharacterRun = World.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
         if (CharacterRun != nullptr && CharacterRun->UsingCrouchShape) {
             MoveIntent->MoveSpeedMps = Character->CrouchSpeedMps;

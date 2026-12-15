@@ -16,7 +16,6 @@ using Catch::Matchers::ContainsSubstring;
 
 namespace {
 
-// The message the graph document Text is refused with.
 [[nodiscard]] std::string GraphRefusal(std::string_view Text) {
     const plana::core::Result<plana::anim::AnimationGraph> Loaded =
         plana::anim::ParseAnimationGraph(plana::test::ParseJsonText(Text));
@@ -25,7 +24,6 @@ namespace {
     return Loaded.error().Message;
 }
 
-// Patches a fresh spring_bone tuning resource and returns the message it is refused with.
 [[nodiscard]] std::string SpringBoneRefusal(const plana::core::Json& Patch) {
     plana::world::World Tunings;
     Tunings.RegisterTuning<plana::anim::SpringBoneTuningParams>();
@@ -57,7 +55,6 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
     CHECK_THAT(Inspected[1].StringOr("error"), ContainsSubstring("file not found"));
     CHECK_THAT(Inspected[2].StringOr("error"), ContainsSubstring("malformed JSON"));
 
-    // A fixed document takes the failed one's place; a bad one after it leaves the graph as it was.
     const plana::core::Json Fixed{{"blend_weight_half_life_sec", 0.1}};
     REQUIRE(Graphs.FromJson("engine://bad.animgraph.json", Fixed));
     const plana::core::Result<void> Refused =

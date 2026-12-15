@@ -18,7 +18,6 @@ namespace plana::platform {
 
 namespace {
 
-// Names sorted by their text, so files and messages list them the same way in every run.
 void SortByText(std::vector<core::StringId>& Names) {
     std::ranges::sort(Names, {}, &core::StringId::GetText);
 }
@@ -42,7 +41,6 @@ void SortByText(std::vector<core::StringId>& Names) {
     return core::Vec2{Held(Move.Right) - Held(Move.Left), Held(Move.Forward) - Held(Move.Backward)};
 }
 
-// Analog move (synthetic MoveAxis or the shaped left stick, the larger one), else the move keys; length <= 1.
 [[nodiscard]] core::Vec2 CombineMoveVector(
     const InputMoveBinding& Move,
     const InputFrame& Frame,
@@ -70,8 +68,6 @@ void SortByText(std::vector<core::StringId>& Names) {
     );
 }
 
-// Mouse look plus the shaped right stick scaled to Frame.DeltaSec, Y flipped by InvertLookY; zero when Bindings does
-// not turn the camera.
 [[nodiscard]] core::Vec2 CombineLook(
     const GamepadCurveParams& Curve,
     const InputContextBindings& Bindings,
@@ -81,7 +77,6 @@ void SortByText(std::vector<core::StringId>& Names) {
     if (!Bindings.CameraLook) {
         return core::Vec2{0.0f, 0.0f};
     }
-    // GamepadLookSensitivity is the look a full stick gives per 1/LookReferenceHz s, so it turns as fast at any rate.
     constexpr f32 LookReferenceHz = 60.0f;
     const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * LookReferenceHz) : 1.0f;
     core::Vec2 CombinedLook = Frame.LookDelta + ShapedRightStick * (Curve.GamepadLookSensitivity * 12.0f * DeltaScale);
@@ -91,7 +86,6 @@ void SortByText(std::vector<core::StringId>& Names) {
     return CombinedLook;
 }
 
-// The active context of Bindings, else "Default" (OutName says which); null when neither exists.
 [[nodiscard]] const InputContextBindings* FindActiveContext(
     const InputBindingsParams& Bindings,
     core::StringId& OutName
@@ -104,7 +98,6 @@ void SortByText(std::vector<core::StringId>& Names) {
     return Bindings.FindContext(OutName);
 }
 
-// Context names in synthetic-input lookup order: the active context, "Default", then the rest by name.
 [[nodiscard]] std::vector<core::StringId> ContextsInLookupOrder(const InputBindingsParams& Bindings) {
     std::vector<core::StringId> Names{Bindings.ActiveContext};
     if (Bindings.ActiveContext != DefaultInputContext) {
@@ -282,14 +275,12 @@ InputNameMap<InputContextBindings> InputBindingsParams::MakeEngineInputContexts(
     InputContextBindings& FreeCameraContext = Contexts[FreeCameraInputContext];
     FreeCameraContext.Move = WasdMove;
     FreeCameraContext.Actions["sprint"_id] = SprintKeys;
-    // Unreal-style viewport fly: the camera moves and turns only while "look" is held.
     FreeCameraContext.Actions["look"_id] = {{KeyCode::MouseRight}};
     FreeCameraContext.Actions["fly_up"_id] = {{KeyCode::KeyE}};
     FreeCameraContext.Actions["fly_down"_id] = {{KeyCode::KeyQ}};
 
     InputContextBindings& UiContext = Contexts[UiInputContext];
     UiContext.CameraLook = false;
-    // The mouse is the UI pointer (ui::UiInput), not a confirm key.
     UiContext.Actions[UiConfirmAction] = {{KeyCode::Enter, KeyCode::Space, KeyCode::GamepadSouth}};
     UiContext.Actions[UiCancelAction] = {
         {KeyCode::Backspace, KeyCode::Escape, KeyCode::GamepadEast, KeyCode::GamepadStart}
@@ -640,7 +631,6 @@ core::Result<core::StringId> InputActionMap::ApplyAxisToFrame(
         if (std::abs(Clamped) < 1e-6f) {
             return ContextName;
         }
-        // Prefer an analog channel so fractional values survive; fall back to the digital buttons.
         if (Clamped > 0.0f && Axis.UseRightTrigger) {
             Frame.RightTrigger = Clamped;
             return ContextName;

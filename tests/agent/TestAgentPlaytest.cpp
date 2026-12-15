@@ -21,11 +21,8 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 
-// playtest_run: scenario files played through the agent tools, and the report they give.
-
 namespace {
 
-// A sample game running headless with its player joined, and a dispatcher for its tools.
 class PlaytestSession final {
 public:
     PlaytestSession(plana::gameplay::IGameModule& Module, std::string_view Scene) {
@@ -43,7 +40,6 @@ public:
     PlaytestSession(const PlaytestSession&) = delete;
     PlaytestSession& operator=(const PlaytestSession&) = delete;
 
-    // The JSON-RPC response of playtest_run on Path.
     [[nodiscard]] plana::core::Json Run(std::string_view Path) {
         plana::agent::AgentDispatcher Dispatcher(Engine);
         return Dispatcher.ExecuteRequest({
@@ -54,7 +50,6 @@ public:
         });
     }
 
-    // Writes Scenario to captures/playtest_tests/<Name>.playtest.json and plays it.
     [[nodiscard]] plana::core::Json RunWritten(std::string_view Name, const plana::core::Json& Scenario) {
         const std::string Path = std::string("captures/playtest_tests/") + std::string(Name) + ".playtest.json";
         REQUIRE(Engine.GetVfs().WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(Scenario)));
@@ -170,7 +165,6 @@ TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report wi
         CHECK(Report["passed"] == false);
         CHECK(Report["failure"]["step"] == 0);
         CHECK(Report["failure"]["reason"].AsString()->starts_with("fail_if[0] is true"));
-        // The second step never ran.
         CHECK(Report["steps"].Size() == 1u);
     }
 
@@ -263,7 +257,6 @@ TEST_CASE("playtest_run: LookAt then interact opens only the entity the player l
             {"equals", Open},
         };
     };
-    // The title waits for "interact"; then run to the lobby door.
     const Json Start = Json::MakeArray({
         {{"do", "Step"}, {"duration_sec", 0.1}, {"press", Json::MakeArray({"interact"})}},
         {{"do", "Check"}, {"check", StateIs("equals", "Playing")}},
@@ -271,7 +264,6 @@ TEST_CASE("playtest_run: LookAt then interact opens only the entity the player l
          {"position", Json::MakeArray({0.0, 0.0, 7.5})},
          {"input", {{"keys", Json::MakeArray({"KeyW", "LeftShift"})}}}},
     });
-    // Look at Point, then press interact once (a held action is one press) and let it play out.
     const auto LookAndInteract = [](Json& Steps, const Json& Point) {
         Steps.PushBack({{"do", "LookAt"}, {"position", Point}});
         Steps.PushBack(
@@ -351,7 +343,6 @@ TEST_CASE("playtest_run: LookAt then interact opens only the entity the player l
             R"(engine_state /game_state is "Title", wanted not_equals "Title")"
         );
 
-        // On the title the character does not move.
         const Json MoveResponse = Session.RunWritten(
             "move_blocked",
             {
@@ -418,7 +409,6 @@ TEST_CASE(
 ) {
     using namespace plana;
     using core::Json;
-    // Each run starts a fresh game, so the same inputs walk the same path.
     struct MoveRun {
         Json Report;
         f64 FrameSec = 0.0;
@@ -471,7 +461,6 @@ TEST_CASE(
     INFO(core::ToCompactJsonText(Free.Report));
     REQUIRE(Free.Report["steps"][1]["ok"] == true);
     const u64 ArrivalFrames = MoveFrames(Free);
-    // Arrival is seen between intervals; a run this short would leave no interval to take away.
     const u64 Interval = static_cast<u64>(std::ceil(0.1 / Free.FrameSec - 1e-9));
     REQUIRE(ArrivalFrames >= 2u * Interval);
 
@@ -499,7 +488,6 @@ TEST_CASE("playtest_run: WaitUntil never runs past max_sec and judges its last f
     REQUIRE(Session.Initialized);
     REQUIRE(Session.Engine.GetConfig().GetDeterministicFrameSec() == Catch::Approx(1.0 / 60.0));
     const u64 FramesBefore = Session.Engine.GetStats().FramesExecuted;
-    // 0.05 s at 60 Hz is 3 frames, half the 6-frame interval the step holds its input for.
     const auto WaitForFrame = [&](u64 Frame) {
         return Json{
             {"schema_version", 1},
@@ -553,7 +541,6 @@ TEST_CASE("playtest_run: a check whose path names nothing is an error, not null"
         {"path", "/entities/0/components/CourseRunner/finishd"},
     };
 
-    // Before, the missing value read as null: not_equals true passed and equals null held.
     const std::vector<std::pair<const char*, Json>> Compares = {{"not_equals", true}, {"equals", Json{}}};
     for (const auto& [Compare, Value] : Compares) {
         Json Check = Typo;
@@ -568,7 +555,6 @@ TEST_CASE("playtest_run: a check whose path names nothing is an error, not null"
         );
     }
 
-    // A field that is there and null compares as null: this game keeps no game states.
     const Json Response = Session.RunWritten(
         "null_field",
         CheckStep(

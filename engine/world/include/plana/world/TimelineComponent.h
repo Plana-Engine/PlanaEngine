@@ -25,42 +25,25 @@ struct TimelineComponent {
     // empty (MMD scenes often ship the camera as a separate .vmd).
     core::AnimationClipPath ClipPath;
     core::AnimationClipPath CameraClipPath;
-    // Music: a cooked .paudio by its manifest key ("engine://music/<name>") or a file path (.paudio, WAV, FLAC, MP3);
-    // empty = silent timeline that still runs on the audio clock.
     core::SoundPath AudioPath;
-    // Audio time that maps to timeline time 0 (positive = the music starts before the motion; negative = the music
-    // starts that many seconds after the motion, sample-exact).
     f32 AudioOffsetSec = 0.0f;
 
-    // Entity with the Animator / SkinnedMesh the clip's joint channels drive (played as a clip player, clock-driven
-    // time).
     EntityRef Performer{};
-    // Entity with Transform + Camera the CameraOrbit channel drives (position, rotation, FOV).
     EntityRef Camera{};
-    // Entity with a DirectionalLight the DirectionalLight.color and Transform.rotation channels key (its
-    // DirectionalLightRuntimeComponent).
     EntityRef Light{};
 
-    // Playing advances with the audio clock, paused holds the current time. Playback holds at DurationSec by itself
-    // (TimelineRuntimeComponent::AtEnd; seek to play again with a TimelineSeekRequest).
     bool Playing = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// What runtime.timeline computes for a TimelineComponent entity (runtime only, never saved). The timeline needs the
-// audio clock, clips and the performer at once, so engine/runtime adds it and is its only writer (AGENTS.md rule
-// `write-owner`).
 struct TimelineRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = TimelineComponent;
 
     f32 TimeSec = 0.0f;
-    // Longest of the clips and the music's end in timeline time (music length minus AudioOffsetSec).
     f32 DurationSec = 0.0f;
-    // Reached DurationSec while playing: holds there until the next seek.
     bool AtEnd = false;
-    // Timeline time and audio clock frame at the last play / seek; TimeSec derives from these each tick.
     f64 AnchorTimeSec = 0.0;
     u64 AnchorClockFrames = 0;
     bool Anchored = false;
@@ -72,8 +55,6 @@ struct TimelineRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Request (World::SendRequest): jump Target's timeline to TimeSec (a cut: the performer and camera do not blend). Taken
-// by runtime.timeline at the start of the tick; the last one per timeline wins.
 struct TimelineSeekRequest {
     EntityRef Target{};
     f32 TimeSec = 0.0f;

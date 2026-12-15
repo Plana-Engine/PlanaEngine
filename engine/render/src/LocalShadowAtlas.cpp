@@ -6,7 +6,6 @@ namespace plana::render {
 
 namespace {
 
-// Every tile is at least AtlasResolution / MinTileDivisor texels; tiles are packed in Z-order of that grid.
 constexpr u32 MinTileDivisor = 16u;
 
 [[nodiscard]] u32 CompactEvenBits(u32 Value) noexcept {
@@ -67,8 +66,6 @@ void AllocateLocalShadowTiles(
         return Lhs.Candidate.Priority > Rhs.Candidate.Priority;
     });
 
-    // Sizes only shrink along the order, so the used area (in minimum-tile units) is always a multiple of the
-    // next tile's area and the next tile starts at the next Z-order block of its own size.
     const u32 MinTile = AtlasResolution / MinTileDivisor;
     const u32 TotalUnits = MinTileDivisor * MinTileDivisor;
     u32 UsedUnits = 0;

@@ -19,7 +19,6 @@ namespace plana::runtime {
 
 namespace {
 
-// Component reflection names whose serialized fields describe the view a camera renders.
 constexpr std::array<std::string_view, 5>
     CameraViewComponents{"Transform", "Camera", "Projection", "Exposure", "DepthOfField"};
 
@@ -59,7 +58,6 @@ core::Json Runtime::BuildCaptureMetadata() {
     });
 
     const gameplay::IGameModule* Game = Self->Config.GameModule;
-    // Every world tuning resource ("render", "animation"), so a capture names the values it was drawn with.
     core::Json Tuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         Tuning[std::string(Slot.Name)] = Self->ActiveWorld.TuningToJson(Slot.Name, core::FieldFilter::Editable);
@@ -74,7 +72,6 @@ core::Json Runtime::BuildCaptureMetadata() {
          }},
         {"game_module", Game != nullptr ? std::string{Game->GetName()} : std::string{}},
         {"scene", GetLoadedScenePath()},
-        // Live changes the scene file and the commit do not hold; a restore cannot bring them back.
         {"unsaved_scene_edit_entities", Self->SceneEdits.GetEntityCount()},
         {"material_overrides", Self->MaterialOverrides ? Self->MaterialOverrides->size() : 0U},
         {"frame", Self->Stats.FramesExecuted},

@@ -29,7 +29,6 @@ if(NOT PLANA_HEADLESS_ONLY)
 endif()
 
 if(WIN32)
-    # CommandLineToArgvW (GetCurrentProcessArguments); symbols, callstacks and minidumps (CrashHandler).
     target_link_libraries(plana_platform
         PRIVATE
             shell32

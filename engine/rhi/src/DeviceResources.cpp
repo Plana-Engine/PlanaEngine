@@ -328,7 +328,6 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
         return {};
     }
 
-    // Combined depth/stencil images must be sampled through a single-aspect (depth-only) view.
     VkImageView DepthOnlySampleView = VK_NULL_HANDLE;
     if (HasStencilAspect(Description.PixelFormat) && HasTextureUsage(Description.Usage, TextureUsage::Sampled)) {
         VkImageViewCreateInfo DepthViewInfo = ViewInfo;

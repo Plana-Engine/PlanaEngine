@@ -16,7 +16,6 @@ using plana::core::ErrorCode;
 using plana::core::Fail;
 using plana::core::Result;
 
-// core::Fail is the only way to make a failure.
 static_assert(std::is_constructible_v<Result<i32>, decltype(Fail(Error{}))>);
 static_assert(!std::is_constructible_v<Result<i32>, std::unexpected<Error>>);
 static_assert(!std::is_constructible_v<Result<i32>, Error>);
@@ -82,7 +81,6 @@ TEST_CASE("Passing an error up puts each caller's context in front and keeps the
     const Error Outer = Loaded.error().WithContext("scene 'lobby'");
     REQUIRE(Outer.Code == ErrorCode::InvalidData);
     REQUIRE(Outer.Message == "scene 'lobby': load 'door': negative");
-    // The const overload copies: the original keeps its message.
     REQUIRE(Loaded.error().Message == "load 'door': negative");
 
     const Result<std::string> Found = LoadNamed(4);

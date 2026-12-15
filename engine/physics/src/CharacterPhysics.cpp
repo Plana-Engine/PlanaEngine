@@ -135,7 +135,6 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
-    // Asked anew every tick by the game or an AI, so never saved.
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterMoveInputComponent>(
             "CharacterMoveInput",
@@ -194,10 +193,6 @@ namespace {
         Character.GetLinearVelocity().GetY() - Character.GetGroundVelocity().GetY() < MaxSeparationSpeedMps;
 }
 
-// Facing step of a character whose facing follows the animation by Blend: the animation's own turn mixed with the
-// capsule's own step. The animation never carries the facing past the target, and turns away from it only in a
-// near reversal (either way round is then fair); whatever the animation does, the facing keeps turning toward the
-// target at MinOwnTurnShare of its own pace, so a clip that never turns cannot hold the character facing the wrong way.
 [[nodiscard]] f32 FacingStepFollowingAnimation(f32 RemainingRad, f32 OwnStepRad, f32 AnimationTurnRad, f32 Blend) {
     constexpr f32 MinOwnTurnShare = 0.1f;
     constexpr f32 ReversalRad = std::numbers::pi_v<f32> * 0.75f;
@@ -215,9 +210,6 @@ namespace {
     return StepRad;
 }
 
-// Where a character whose facing follows the animation by Blend heads: it walks where its body faces (Blend 1) or
-// where the input points (0). A reversal (input more than a right angle off the facing) keeps the input, so the
-// character brakes into the turn instead of walking off the wrong way.
 [[nodiscard]] core::Vec3 MoveDirectionFollowingFacing(
     const core::Vec3& MoveDirection,
     const core::Quat& Rotation,
@@ -259,8 +251,6 @@ namespace {
         glm::dot(MoveDirection, HorizontalToContact) > 0.0f) {
         return false;
     }
-    // Ground under the axis counts when it is within the gap the round bottom leaves over the steepest walkable slope
-    // (0.145 m for a 0.35 m radius on 45 degrees), plus a margin.
     constexpr f32 GapMarginM = 0.05f;
     const f32 RadiusM = Tuning.CapsuleRadiusM;
     const f32 MaxGroundGapM = RadiusM * (1.0f / std::cos(MaxSlopeAngleRad(Tuning)) - 1.0f) + GapMarginM;
@@ -371,8 +361,6 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
 
             auto ExistingIt = Sim.CharactersByEntity.find(Entity);
             if (ExistingIt == Sim.CharactersByEntity.end()) {
-                // CharacterInner takes authoritative ownership over any StandaloneCollider on this
-                // entity.
                 if (const auto OldBodyIt = Sim.BodiesByEntity.find(Entity); OldBodyIt != Sim.BodiesByEntity.end()) {
                     if (OldBodyIt->second.Owner == BodyOwnerKind::StandaloneCollider &&
                         !OldBodyIt->second.BodyId.IsInvalid()) {
@@ -394,7 +382,6 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
                 Record->CachedState = CharacterRun.State;
                 Record->CachedGrounded = CharacterRun.IsGrounded;
 
-                // A rebuilt record resumes from the carried component state (stance, velocity).
                 Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
                 const JPH::RefConst<JPH::Shape> InitialShape =
                     Record->AppliedCrouchShape ? Record->CrouchingShape : Record->StandingShape;
@@ -508,8 +495,6 @@ void StepCharacters(
     CharacterStepWorld TargetWorld,
     f64 FixedDeltaSec
 ) {
-    // This step's jumps and animation motion, per entity (several in one tick add up). Taken first so a character
-    // that is disabled, ragdolling or externally controlled simply drops them.
     std::set<world::EntityId> Jumps;
     for (const CharacterJumpRequest& Jump : TargetWorld.TakeRequests<CharacterJumpRequest>()) {
         Jumps.insert(TargetWorld.Resolve(Jump.Target));
@@ -559,8 +544,6 @@ void StepCharacters(
             continue;
         }
 
-        // 0b. RecoveringFromRagdoll stand-up window (suppresses player input until get-up
-        // finishes).
         const bool IsRecoveringRagdoll = (CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll);
         if (IsRecoveringRagdoll) {
             CharacterRun->StateTimerSec += DeltaSec;
@@ -576,8 +559,6 @@ void StepCharacters(
             }
         }
 
-        // 1. External gameplay ownership (mounting, cutscenes, ladders, etc.): suspend
-        // CharacterVirtual stepping and mirror ECS transform into the dormant virtual character.
         if (TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity)) {
             CharacterRun->State = CharacterMovementState::ExternalControl;
             CharacterRun->HorizontalSpeedMps = 0.0f;
@@ -606,13 +587,10 @@ void StepCharacters(
             }
         }
 
-        // 2. On-Foot JPH::CharacterVirtual locomotion, stance, coyote/jump, and stair climb.
         SyncCharacterPresence(Sim, Record, true);
         const QueryBodyExclusionFilter
             BodyFilter(Record.Character->GetInnerBodyID(), JPH::BodyID{}, true, &Sim.JoltSystem.GetBodyLockInterface());
 
-        // Camera-relative XZ movement basis (core::YawForward / core::YawRight of the camera's yaw).
-        // No CharacterMoveInput: no intent, so the character stands still.
         static const CharacterMoveInputComponent NoMoveInput{};
         const auto* AskedMoveInput = TargetWorld.TryGet<CharacterMoveInputComponent>(Record.Entity);
         const CharacterMoveInputComponent& MoveIntent = AskedMoveInput != nullptr ? *AskedMoveInput : NoMoveInput;
@@ -641,8 +619,6 @@ void StepCharacters(
             CharacterRun->CoyoteTimerSec = std::max(0.0f, CharacterRun->CoyoteTimerSec - DeltaSec);
         }
 
-        // A jump sent while getting up from a ragdoll is ignored. On the ground with a takeoff delay a press starts the
-        // push-off, and the jump is buffered when it ends; in the air a press is buffered at once (for coyote time).
         const bool Pressed = Jumps.contains(Entity) && !IsRecoveringRagdoll;
         const bool StartsPushOff = Pressed && OnSupportedGround && Tuning.JumpTakeoffDelaySec > 0.0f &&
             CharacterRun->JumpTakeoffTimerSec <= 0.0f;
@@ -651,7 +627,6 @@ void StepCharacters(
             CharacterRun->JumpTakeoffTimerSec = Tuning.JumpTakeoffDelaySec;
         }
         if (CharacterRun->JumpTakeoffTimerSec > 0.0f) {
-            // The press tick counts; within a rounding error of the tick that ends it, the push-off is over.
             constexpr f32 TickRoundingSec = 1e-4f;
             CharacterRun->JumpTakeoffTimerSec -= DeltaSec;
             if (CharacterRun->JumpTakeoffTimerSec <= TickRoundingSec) {
@@ -665,7 +640,6 @@ void StepCharacters(
             CharacterRun->JumpBufferTimerSec = std::max(0.0f, CharacterRun->JumpBufferTimerSec - DeltaSec);
         }
 
-        // Stance shape switch (Standing <-> Crouching) with overhead clearance check on stand-up.
         const bool WantsCrouch = MoveIntent.Crouch && OnSupportedGround;
         if (WantsCrouch != CharacterRun->UsingCrouchShape) {
             const JPH::Shape* DesiredShape =
@@ -754,7 +728,6 @@ void StepCharacters(
             CharacterRun->CoyoteTimerSec = 0.0f;
             DidJump = true;
         } else if (!OnSupportedGround || glm::length(RelativeHorizontal) > 1e-3f) {
-            // Standing still needs no push into the ground: on a slope it would creep downhill.
             NextVerticalVelocity += EffectiveGravity.y * DeltaSec;
         }
 
@@ -787,7 +760,6 @@ void StepCharacters(
             *Sim.TempAllocator
         );
 
-        // Smooth character facing rotation toward horizontal movement direction.
         if (ClampedMagnitude > 0.05f) {
             const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
             const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;

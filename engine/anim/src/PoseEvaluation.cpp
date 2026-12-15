@@ -5,9 +5,6 @@ namespace plana::anim {
 
 namespace {
 
-// Root follow shows the body YawLagRad off the capsule's facing: the spine chain turns a share of it back (the torso
-// leads a fast capsule turn while the legs keep the clip's steps), split evenly over its joints about the model up
-// axis.
 void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     const MotionMatchingDescription* Settings = Item.MotionSettings;
     if (Settings == nullptr || Settings->TorsoLeadRatio <= 0.0f) {
@@ -35,8 +32,6 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
         Item.MeshRun->SkinningMatrices,
         Scratch.VisitState
     );
-    // A model-space turn about +Y at each joint: Local' = inverse(Parent) * Twist * Parent * Local. Turns about the
-    // same axis commute, so the parents' rotations from before the twist give the summed turn down the chain.
     for (const i32 Joint : Chain) {
         if (Joint < 0 || std::cmp_greater_equal(Joint, Poses.size())) {
             continue;
@@ -54,10 +49,6 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     }
 }
 
-// Starts the transition decided this tick and fades its offset (inertialization): a state change goes from the pose
-// last shown (FrozenTransitionPose) to the new state's pose; a clip switch (EvaluationWorkItem::PendingClipTransition)
-// from the pose last shown to this tick's pose, with the destination clip's own motion. Both reach the pose below the
-// transition complete, so layers sampled in it (the landing clip) are on both sides.
 void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const AnimatorComponent& Animation = *Item.Animator;
@@ -104,7 +95,6 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     JointHalfLifeSec.clear();
     if (Run.Inertialization.Active && !Run.TurnAround.OwnsTransition && Run.MotionMatching.OwnsTransition &&
         Item.MotionSettings != nullptr && Item.MotionSettings->UpperBodyJumpHalfLifeSec > 0.0f) {
-        // A motion matching jump: the upper body (by the upper-body layer's feathering) settles more slowly.
         BuildUpperBodyBoneMask(
             *Item.Skeleton,
             Item.State->Avatar.get(),
@@ -132,7 +122,6 @@ void EvaluateAnimatedPose(
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const AnimatorComponent& Animation = *Item.Animator;
-    // The sources below fill in what they know about their clips' steps.
     Run.PoseOutput.ClipSpeedMps = 0.0f;
     Run.PoseOutput.ClipDirection = core::Vec2{0.0f, 0.0f};
     Run.PoseOutput.ClipContacts = {false, false};
@@ -185,7 +174,6 @@ void EvaluateAnimatedPose(
         );
         BlendLandPose(Item, SafeDeltaSec);
     } else {
-        // No animation graph loaded: hold the bind pose (the library reported the missing file).
         InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
     }
 
@@ -200,8 +188,6 @@ void EvaluateAnimatedPose(
         );
     }
 
-    // A one-shot action whose clip has ended goes on to its on_finish state, or ends (the next tick plays what it
-    // leads to).
     if (CheckActionFinish && Item.ActiveStateClip.Clip && SafeDeltaSec > 0.0f) {
         const f32 ClipDuration = std::max(0.0f, Item.ActiveStateClip.Clip->DurationSec);
         if (ClipDuration > 1e-4f && Run.StateLocalTimeSec >= ClipDuration) {
@@ -218,10 +204,8 @@ void EvaluateAnimatedPose(
     }
 
     BlendStateTransition(Item, SafeDeltaSec);
-    // Transitions start from the pose before the root follow offset (motion matching samples its clips without it).
     Run.BasePoses = Item.MeshRun->LocalPoses;
     if (Item.HasRootOffset && State.Joints.Hips >= 0) {
-        // Motion matching root follow: the whole pose moves to where the clip's own root motion put it.
         ComputeModelAndSkinningMatrices(
             Skeleton,
             Item.MeshRun->LocalPoses,
@@ -231,8 +215,6 @@ void EvaluateAnimatedPose(
         );
         const f32 Yaw = Item.RootYawOffsetRad;
         const core::Vec3 Offset = Item.RootOffsetModelM;
-        // RemoveMotionRoot(root) maps P to R(-root yaw) (P - root position): pick the root that gives R(Yaw) P +
-        // Offset.
         const MotionRoot Shift{
             .PositionM = glm::angleAxis(-Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) * -Offset,
             .YawRad = -Yaw,
@@ -257,8 +239,6 @@ void EvaluateAnimatedPose(
     Run.PoseOutput.CapturedTurnLean = Run.MotionMatching.Active;
 }
 
-// Advances the animator clock and tracks locomotion state changes (snapshotting the pose the transition starts from):
-// the state stage of an entity with an Animator.
 void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -290,8 +270,6 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     }
     const f32 PreviousNormalizedPhase = Run.NormalizedPhase;
 
-    // Snapshot the shown pose whenever the target state changes: the transition fades from it (also out of a settled
-    // ragdoll into GetUpFront / GetUpBack).
     if (!Run.StateInitialized) {
         Run.ActiveState = Run.TargetState;
         Run.ActiveCustomStateName = Run.TargetCustomStateName;
@@ -328,7 +306,6 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         }
     }
     if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
-        // Physics drives the pose: nothing to fade into; the get-up transition starts from the ragdoll pose.
         Run.PendingInertialization = false;
         Run.Inertialization.Active = false;
         ResetLocomotionAdjustment(Run.Locomotion);
@@ -337,8 +314,6 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     }
     UpdateGroundedSource(Item, SafeDeltaSec);
     UpdateTurnAround(Item, SafeDeltaSec);
-    // History for the source velocity of the next transition (kept as is on the transition tick itself, where
-    // BlendStateTransition still needs the pose before FrozenTransitionPose).
     if (SafeDeltaSec > 0.0f && !Run.PendingInertialization) {
         Run.PreviousLocalPoses = TransitionSourcePose(Run, *Item.MeshRun);
     }
@@ -348,7 +323,6 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     Item.AnimatedPose = Run.ActiveState != LocomotionAnimationState::Ragdoll;
 }
 
-// The joint matrices of this tick's pose, when no stage since the pose stage built them (adjust turned off).
 void MakeMatricesCurrent(EvaluationWorkItem& Item) {
     if (Item.HoldRagdollPose || Item.MatricesCurrent) {
         return;
@@ -405,7 +379,6 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
     }
 }
 
-// Merges animated MorphWeights channels with ExpressionComponent preset weights (and auto-blink).
 void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -500,7 +473,6 @@ void RunStateStage(EvaluationWorkItem& Item) {
     Item.AnimatedPose = false;
     Item.MatricesCurrent = false;
 
-    // A settled ragdoll keeps its joint matrices; the finish stage still evaluates expressions and auto blink.
     Item.HoldRagdollPose =
         Run.RagdollDriven && (Item.Animator == nullptr || Run.TargetState == LocomotionAnimationState::Ragdoll);
     if (!Item.HoldRagdollPose) {
@@ -519,7 +491,6 @@ void RunPoseStage(EvaluationWorkItem& Item) {
         EvaluateAnimatedPose(Item, Item.SafeDeltaSec, Item.PreviousGlobalTime, Item.PreviousNormalizedPhase);
         return;
     }
-    // No Animator (bind pose), or the Ragdoll state before physics hands over its pose (the held pose stays).
     SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     if (Item.Animator == nullptr || Shown.LocalPoses.size() != Skeleton.Joints.size()) {
@@ -544,7 +515,6 @@ void RunAdjustStage(EvaluationWorkItem& Item) {
     Item.MatricesCurrent = true;
 }
 
-// SpringBone secondary physics after the pose and its adjustments, before the palette is consumed.
 void RunSpringBoneStage(EvaluationWorkItem& Item) {
     MakeMatricesCurrent(Item);
     StepItemSpringBones(Item, Item.HoldRagdollPose);
@@ -607,7 +577,6 @@ void CacheHumanoidJointIndices(
         Out.RightHand = Avatar->FindJointIndex(asset::HumanoidBoneId::RightHand);
     }
 
-    // Fall back to plain joint names ("Hips", ...) for any core limb the avatar left unmapped.
     if (Out.Hips < 0) {
         Out.Hips = Skeleton.FindJointIndexByName("Hips");
     }

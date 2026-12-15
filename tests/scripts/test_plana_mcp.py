@@ -48,7 +48,6 @@ class FakeEngine:
         try:
             self.answer_lines(connection)
         except OSError:
-            # The connection was dropped (close()), as when an engine stops.
             pass
 
     def answer_lines(self, connection):
@@ -160,14 +159,12 @@ class PlanaMcpTest(unittest.TestCase):
         relay = plana_mcp.Relay(self.directory)
         self.assertEqual(json.loads(relay.handle(tool_call(1)))["result"], {"engine": "newer"})
         self.assertFalse(os.path.exists(crashed))
-        # A notification gets no answer and still reaches the engine.
         self.assertIsNone(relay.handle(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"})))
         self.assertEqual(json.loads(relay.handle(tool_call(2)))["result"], {"engine": "newer"})
         self.assertEqual(
             [message.get("method") for message in newer.received][-2:], ["notifications/initialized", "tools/call"]
         )
 
-        # The newer engine closes (a restart looks the same): the next call reaches the one still running.
         newer.close()
         os.remove(newer.token_path)
         self.assertEqual(json.loads(relay.handle(tool_call(3)))["result"], {"engine": "older"})

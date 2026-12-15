@@ -15,8 +15,6 @@ struct InputBindingsParams;
 
 namespace plana::devtools {
 
-// A key plus the modifiers that must be held with it. The menu labels and the Shortcuts window spell it with
-// KeyChordLabel, so a key changed here changes everywhere it is shown.
 struct KeyChord {
     ImGuiKey Key = ImGuiKey_None;
     bool Ctrl = false;
@@ -24,7 +22,6 @@ struct KeyChord {
     bool Alt = false;
 };
 
-// "Ctrl+S", "Alt+4", "F5", "Ctrl+-", "Escape".
 [[nodiscard]] std::string KeyChordLabel(KeyChord Chord);
 // True on the frame the chord is pressed (and on key repeat when Repeat). Exact modifiers: F5 does not fire while
 // Ctrl is held. Call between ImGui::NewFrame and the end of the frame, outside text input.
@@ -56,13 +53,8 @@ enum class DevToolsCommand : u8 {
 struct DevToolsShortcut {
     DevToolsCommand Command = DevToolsCommand::ShowShortcuts;
     KeyChord Chord;
-    // Fires again while the key is held (Step 1 Tick).
     bool Repeat = false;
-    // Key held for a command that does not exist yet: listed (with "(planned)") and checked for collisions, but
-    // pressing it does nothing and its menu item is disabled.
     bool Planned = false;
-    // Also fires while a text box has the keyboard (typing in the AI chat). Off for every key a text box uses itself
-    // (letters, Delete, Ctrl+Z / Ctrl+Y), so typing never runs a command.
     bool InTextInput = false;
     const char* Action = "";
 };
@@ -95,7 +87,6 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ReloadAll,
      .Chord = {.Key = ImGuiKey_F5},
      .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
-    // The second binding, as in most editors and browsers (the menus show the first row of a command).
     {.Command = DevToolsCommand::ReloadAll,
      .Chord = {.Key = ImGuiKey_R, .Ctrl = true},
      .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
@@ -107,10 +98,7 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Repeat = true,
      .Planned = true,
      .Action = "Step back 1 tick (needs tick snapshots)"},
-    // F8 freezes the scene where it is to look around it; F8 again plays on.
     {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F8}, .Action = "Play / pause simulation"},
-    // Esc stops play as in Unreal's Play In Editor; while the scene is not played it only takes the input back from
-    // the game. Shipping games keep Esc.
     {.Command = DevToolsCommand::StopPlay,
      .Chord = {.Key = ImGuiKey_Escape},
      .Action = "Stop: reopen the scene from its file, paused (also takes the input back from the game)"},
@@ -118,7 +106,6 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_F9},
      .Repeat = true,
      .Action = "Step 1 tick (pauses first; hold to repeat)"},
-    // Unreal's Play key, as a second binding (the menus show the first row of a command).
     {.Command = DevToolsCommand::TogglePause,
      .Chord = {.Key = ImGuiKey_P, .Alt = true},
      .Action = "Play / pause simulation"},
@@ -127,8 +114,6 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Action = "Play / pause simulation (Pause/Break key)"},
     {.Command = DevToolsCommand::PlaySlower, .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true}, .Action = "Play slower"},
     {.Command = DevToolsCommand::PlayFaster, .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true}, .Action = "Play faster"},
-    // Planned with the edit command layer (one command for people and the AI, one undo history) and a
-    // viewer camera DevTools can move.
     {.Command = DevToolsCommand::FocusSelection,
      .Chord = {.Key = ImGuiKey_F},
      .Planned = true,
@@ -147,20 +132,15 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
      .InTextInput = true,
      .Action = "New AI chat (ends the current conversation)"},
-    // Takes the input back from the game view without stopping, as Unreal's Shift+F1.
     {.Command = DevToolsCommand::ReleaseViewportFocus,
      .Chord = {.Key = ImGuiKey_F1, .Shift = true},
      .Action = "Return input from the game to DevTools (click the 3D Viewport to give it back)"},
-    // Unreal's Immersive mode: the game view fills the screen, every DevTools panel hides and the window goes full
-    // screen; pressed again, both come back. DevTools takes F11 from the engine window, which toggles full screen
-    // only (Platform::SetFullScreenKeyEnabled).
     {.Command = DevToolsCommand::ToggleImmersive,
      .Chord = {.Key = ImGuiKey_F11},
      .InTextInput = true,
      .Action = "Immersive: game view only, full screen (again: DevTools back)"},
 }};
 
-// One key runs one DevTools command: a second row on the same chord does not compile.
 [[nodiscard]] consteval bool ShortcutChordsAreUnique() {
     for (usize First = 0; First < DevToolsShortcuts.size(); ++First) {
         for (usize Second = First + 1; Second < DevToolsShortcuts.size(); ++Second) {
@@ -175,16 +155,11 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
 }
 static_assert(ShortcutChordsAreUnique(), "two DevToolsShortcuts rows share a key");
 
-// The command's first row: what its menu item and tooltips show.
 [[nodiscard]] const DevToolsShortcut& FindShortcut(DevToolsCommand Command);
-// Menu label of the command's keys ("Ctrl+S").
 [[nodiscard]] std::string ShortcutLabel(DevToolsCommand Command);
 
-// Everything the Shortcuts window lists, in order: DevTools keys, View keys, engine window keys, then the live game
-// input bindings (every context of Inputs, so a binding edited in input_bindings.json shows after Hot Reload).
 [[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& Inputs);
 
-// The Shortcuts window (F1, Help > Shortcuts). Draws nothing while Open is false; the close button clears it.
 void DrawShortcutsWindow(bool& Open, const platform::InputBindingsParams& Inputs);
 
 }  // namespace plana::devtools

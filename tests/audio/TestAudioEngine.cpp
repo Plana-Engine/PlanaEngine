@@ -10,9 +10,6 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Json.h"
 
-// Plana::audio offline engine. Everything here runs without a sound card: the engine only produces frames
-// when ReadFrames pulls them.
-
 namespace {
 
 using namespace plana;
@@ -22,8 +19,6 @@ constexpr u32 Channels = audio::DefaultChannels;
 constexpr u32 TickFrames = 800;  // One 60 Hz tick at 48 kHz.
 constexpr u64 TickFrames64 = TickFrames;
 
-// A stereo test signal whose every frame is distinct: a 440 Hz sine on the left, a 3 kHz sine on the right,
-// both with a slow ramp so no two frames repeat.
 [[nodiscard]] std::vector<f32> MakeSignal(u32 Frames) {
     std::vector<f32> Samples(static_cast<usize>(Frames) * Channels);
     for (u32 Frame = 0; Frame < Frames; ++Frame) {
@@ -37,7 +32,6 @@ constexpr u64 TickFrames64 = TickFrames;
     return Samples;
 }
 
-// 16-bit PCM WAV bytes of Samples (stereo, 48 kHz).
 [[nodiscard]] std::vector<u8> EncodeWav16(std::span<const f32> Samples) {
     std::vector<u8> Bytes;
     const auto Put32 = [&](u32 Value) {
@@ -82,7 +76,6 @@ constexpr u64 TickFrames64 = TickFrames;
     return Max;
 }
 
-// Reads Ticks ticks of audio and returns them interleaved.
 [[nodiscard]] std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
     std::vector<f32> All;
     std::vector<f32> Tick(static_cast<usize>(TickFrames) * Channels);
@@ -110,7 +103,6 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames64 * 20u);
     CHECK_FALSE(Engine.IsPlaying(Music));
 
-    // Paused streams are silent but the clock still advances.
     const std::vector<f32> Silent = ReadTicks(Engine, 2u);
     CHECK(MaxAbsoluteDiff(Silent, std::vector<f32>(Silent.size(), 0.0f)) == 0.0f);
     CHECK(Engine.GetClockFrames() == TickFrames64 * 2u);
@@ -148,7 +140,6 @@ TEST_CASE("Audio seeks give the same samples whatever the previous position", "[
     const std::vector<f32> Signal = MakeSignal(TickFrames * 30u);
     constexpr u64 Target = (TickFrames64 * 12u) + 123u;
 
-    // Seeks to Target after first playing PlayFirstTicks ticks from StartFrame, then reads 3 ticks.
     const auto ReadAfterSeek = [&](u64 StartFrame, u32 PlayFirstTicks) {
         audio::AudioEngine Engine;
         REQUIRE(Engine.Initialize({}));
@@ -188,7 +179,6 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
     REQUIRE(Music.IsValid());
     (void)ReadTicks(Engine, 1u);
 
-    // Not a tick multiple, so the start lands inside a mixed block.
     constexpr u64 Delay = TickFrames64 + 123u;
     REQUIRE(Engine.Play(Music, Delay));
     const std::vector<f32> Out = ReadTicks(Engine, 3u);
@@ -200,7 +190,6 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
     CHECK(MaxAbsoluteDiff(std::span(Out).subspan(DelayIndex), Expected) <= 1.0e-6f);
     CHECK(Engine.GetStreamCursorFrames(Music) == (TickFrames64 * 3u) - Delay);
 
-    // A later Play without a delay starts at once: the earlier start time does not linger.
     REQUIRE(Engine.Pause(Music));
     REQUIRE(Engine.SeekToFrame(Music, 0u));
     REQUIRE(Engine.Play(Music));
@@ -224,7 +213,6 @@ TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[au
         CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames64 * 6u);
         REQUIRE(Engine.Play(Music));
         std::vector<f32> Out = ReadTicks(Engine, 6u);
-        // Past the end the mix is silent and the stream stops.
         const std::vector<f32> After = ReadTicks(Engine, 2u);
         CHECK(MaxAbsoluteDiff(After, std::vector<f32>(After.size(), 0.0f)) == 0.0f);
         CHECK_FALSE(Engine.IsPlaying(Music));
@@ -245,7 +233,6 @@ TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[au
     REQUIRE_FALSE(Odd);
     CHECK(Odd.error().Code == core::ErrorCode::InvalidData);
 
-    // A stream needs an initialized engine.
     audio::AudioEngine Stopped;
     const core::Result<audio::AudioStreamHandle> Early = Stopped.OpenStreamFromPcm({0.0f, 0.0f}, 2u, "early");
     REQUIRE_FALSE(Early);

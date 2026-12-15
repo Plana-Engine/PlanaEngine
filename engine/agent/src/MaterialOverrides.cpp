@@ -18,7 +18,6 @@ namespace plana::agent {
 
 namespace {
 
-// Cooked values and source name of one material, or false when it does not exist.
 [[nodiscard]] bool LoadCookedMaterial(
     asset::AssetManager& Assets,
     std::string_view MaterialPath,
@@ -34,7 +33,6 @@ namespace {
     return Material != nullptr;
 }
 
-// Material paths a target names: a cooked model's materials (in first-use order) or the target itself.
 [[nodiscard]] std::vector<std::string> ResolveMaterialTargets(asset::AssetManager& Assets, std::string_view Target) {
     std::vector<std::string> Paths;
     const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Target);
@@ -58,7 +56,6 @@ namespace {
     return Paths;
 }
 
-// The `.cook.json` rule that turns the cooked values into the current ones: only the fields that differ.
 [[nodiscard]] core::Json MakeCookJsonRule(
     std::string_view SourceName,
     const core::Json& Cooked,
@@ -202,7 +199,6 @@ core::Result<void> RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, con
     if (!Overrides.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "material overrides must be a JSON object");
     }
-    // Restores every material it can and reports all that failed.
     std::string Failures;
     core::ErrorCode FirstCode = core::ErrorCode::Internal;
     for (const auto& [Path, Values] : Overrides.Members()) {

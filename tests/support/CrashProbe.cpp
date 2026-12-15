@@ -21,7 +21,6 @@
 
 namespace {
 
-// Separate, never-inlined functions so the reported callstack has a known name in it.
 PLANA_TEST_NO_INLINE void CrashProbeWriteThroughNull() {
     plana::i32* volatile Target = nullptr;
     // The crash is the point of this function.
@@ -39,7 +38,6 @@ PLANA_TEST_NO_INLINE void CrashProbeThrow() {
 
 }  // namespace
 
-// The exception mode throws out of main on purpose.
 int main(int Argc, char** Argv) {
     if (Argc != 3) {
         std::fputs("usage: plana_test_crash_probe <report directory> <mode>\n", stderr);

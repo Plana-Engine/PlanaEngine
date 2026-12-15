@@ -20,7 +20,6 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor", "materials")
-# render::VisualizationMode names (engine/render/include/plana/render/RenderSettings.h).
 VIEWS = (
     "Lit",
     "WorldNormal",
@@ -128,8 +127,6 @@ def build_commands(args, content_root):
         if preset_index > 0:
             rpc("scene_load", {"path": logical})
         rpc("sim_step", {"frames": args.warmup_ticks})
-        # Every Shot_* camera of the scene, or those of them --shots names (the character presets share
-        # medium/full/face/feet/kit; the materials scene has its own).
         shots = [shot for shot in cameras if not args.shots or shot in args.shots]
         if not shots:
             print(f"[lookdev_capture] {preset}: none of the shots {', '.join(args.shots)}, skipped", file=sys.stderr)

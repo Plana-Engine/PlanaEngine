@@ -103,12 +103,6 @@ public:
     [[nodiscard]] ComputePipelineHandle CreateComputePipeline(const ComputePipelineDescription& Description);
     void DestroyComputePipeline(ComputePipelineHandle Handle);
 
-    // Bindless descriptor registration & Timeline-deferred slot reclamation (Set 0):
-    // Binding 0 = Sampler2D[]
-    // Binding 1 = StorageBuffer[]
-    // Binding 2 = SamplerCube[]
-    // Binding 3 = Sampler2DArrayShadow[]
-    // Binding 4 = RaytracingAccelerationStructure (only with ray query support; see SetSceneAccelerationStructure)
     [[nodiscard]] u32 RegisterBindlessTexture(TextureHandle Texture, SamplerHandle Sampler);
     void UpdateBindlessTexture(u32 BindlessIndex, TextureHandle Texture, SamplerHandle Sampler);
     void UnregisterBindlessTexture(u32 BindlessIndex);
@@ -122,9 +116,6 @@ public:
     [[nodiscard]] u32 RegisterBindlessShadowArray(TextureHandle DepthArrayTexture, SamplerHandle ComparisonSampler);
     void UnregisterBindlessShadowArray(u32 BindlessIndex);
 
-    // Ray queries (only when GetProperties().SupportsRayQuery; otherwise these return invalid handles and do nothing).
-    // A bottom-level structure is built once with CommandList::BuildBottomLevelAccelerationStructure; a top-level one
-    // is rebuilt each frame with CommandList::BuildTopLevelAccelerationStructure.
     [[nodiscard]] AccelerationStructureHandle CreateBottomLevelAccelerationStructure(
         const BottomLevelGeometryDescription& Description
     );
@@ -133,20 +124,14 @@ public:
         std::string_view DebugName = {}
     );
     void DestroyAccelerationStructure(AccelerationStructureHandle Handle);
-    // The top-level structure shaders trace against: set 0 binding 4 (`RaytracingAccelerationStructure`).
     void SetSceneAccelerationStructure(AccelerationStructureHandle TopLevel);
 
-    // Reclaims retired GPU handles and Bindless descriptor slots whose Timeline Semaphore value
-    // has completed on the GPU. Called automatically at BeginFrame(), ImmediateSubmit(),
-    // WaitIdle().
     u32 CollectGarbage();
     [[nodiscard]] u32 GetPendingDeletionCount() const noexcept;
     [[nodiscard]] u32 GetFreeBindlessTextureSlotCount() const noexcept;
 
-    // Synchronous one-shot command buffer execution with fence & timeline semaphore tracking.
     [[nodiscard]] bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction);
 
-    // Frame-in-flight command recording and presentation.
     [[nodiscard]] bool BeginFrame(CommandList& OutCommand);
     [[nodiscard]] bool EndFrame(CommandList& Command);
     void CancelFrame() noexcept;

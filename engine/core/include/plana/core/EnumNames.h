@@ -19,7 +19,6 @@ namespace plana::core {
 namespace detail {
 
 inline constexpr std::string_view EnumCountSentinelName = "Count";
-// "" from a literal: a default std::string_view has a null data() pointer, which breaks the null-terminated contract.
 inline constexpr std::string_view EmptyEnumName = "";
 
 template <typename EnumType>
@@ -48,13 +47,10 @@ consteval auto BuildNamedEnumValues() {
 
 }  // namespace detail
 
-// Every named value of EnumType in declaration order (without a Count sentinel).
 template <typename EnumType>
     requires std::is_enum_v<EnumType>
 inline constexpr auto EnumValues = detail::BuildNamedEnumValues<EnumType>();
 
-// The enumerator name of Value; empty when Value is not a named enumerator or is the Count sentinel. The view is
-// always a static, null-terminated string, never a null pointer.
 template <typename EnumType>
     requires std::is_enum_v<EnumType>
 [[nodiscard]] constexpr std::string_view EnumName(EnumType Value) noexcept {
@@ -62,7 +58,6 @@ template <typename EnumType>
     return Name.empty() || Name == detail::EnumCountSentinelName ? detail::EmptyEnumName : Name;
 }
 
-// The value whose enumerator name is exactly Name (case-sensitive); nullopt for any other text and for "Count".
 template <typename EnumType>
     requires std::is_enum_v<EnumType>
 [[nodiscard]] constexpr std::optional<EnumType> EnumFromName(std::string_view Name) noexcept {

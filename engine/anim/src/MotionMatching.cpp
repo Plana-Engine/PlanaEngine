@@ -18,7 +18,6 @@ core::Vec3 MatrixPosition(const core::Mat4& Matrix) noexcept {
     return core::Vec3{Matrix[3]};
 }
 
-// Model-space vector -> character frame of Root (yaw only).
 core::Vec3 ToRootFrame(const MotionRoot& Root, const core::Vec3& ModelVector) noexcept {
     const f32 Cos = std::cos(-Root.YawRad);
     const f32 Sin = std::sin(-Root.YawRad);
@@ -29,9 +28,6 @@ core::Vec3 ToRootFrame(const MotionRoot& Root, const core::Vec3& ModelVector) no
     };
 }
 
-// Root path of a clip with the gait wobble filtered out: the hips sway sideways and turn back and forth every step,
-// and a root that followed them would swing the whole body (and the planted foot) around the capsule. Centered
-// Gaussian over SigmaSec (edges repeat the end sample), so the path keeps its timing.
 std::vector<MotionRoot> SmoothRoots(const std::vector<MotionRoot>& Roots, f32 SampleRateHz) {
     constexpr f32 PositionSigmaSec = 0.2f;
     constexpr f32 YawSigmaSec = 0.25f;
@@ -83,7 +79,6 @@ std::vector<MotionRoot> SmoothRoots(const std::vector<MotionRoot>& Roots, f32 Sa
     return Smoothed;
 }
 
-// Model-space joint positions and roots of one clip at the database rate (plus one trailing sample for velocity).
 struct SampledClip {
     std::vector<core::Vec3> Hips;
     std::vector<core::Vec3> LeftFoot;
@@ -122,7 +117,6 @@ SampledClip SampleClipTrack(
     return Track;
 }
 
-// Track resampled for a variant: sample k sits at source sample k * TimeScale (positions and facing interpolated).
 SampledClip ResampleTrack(const SampledClip& Source, f32 TimeScale) {
     const usize SourceCount = Source.Hips.size();
     if (SourceCount < 2 || TimeScale == 1.0f) {
@@ -151,8 +145,6 @@ SampledClip ResampleTrack(const SampledClip& Source, f32 TimeScale) {
     return Track;
 }
 
-// Running gait per sample: both ankles clear of their planted height (5 cm above the clip's lowest) at once
-// somewhere within a quarter second. Walking always keeps one foot down.
 std::vector<u8> LabelRunning(const SampledClip& Track, f32 SampleRateHz) {
     const usize Count = Track.Hips.size();
     std::vector<u8> Running(Count, 0);
@@ -190,8 +182,6 @@ std::vector<u8> LabelRunning(const SampledClip& Track, f32 SampleRateHz) {
     return Running;
 }
 
-// Raw feature row of one sample. StrideScale stretches the horizontal travel (feet and hips velocities, future
-// positions) the way stride warping will when the variant plays.
 void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, f32 StrideScale, f32* Out) noexcept {
     const MotionRoot& Root = Track.Roots[Sample];
     const usize Next = std::min(Sample + 1, Track.Hips.size() - 1);
@@ -237,7 +227,6 @@ void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, 
         Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 0] = Direction.x;
         Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 1] = Direction.y;
     }
-    // Past points before the clip start read its first sample (the take starts standing there).
     for (usize Point = 0; Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
         const auto Back = static_cast<usize>(std::lround(MotionTrajectoryPastTimesSec[Point] * SampleRateHz));
         const usize Past = Sample > Back ? Sample - Back : 0;
@@ -251,8 +240,6 @@ void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, 
     }
 }
 
-// Each feature group shares one scale (its average standard deviation) so no single axis dominates, then the
-// group weight divides it: a heavier group counts more in the distance.
 void NormalizeFeatures(MotionDatabase& Database, const MotionFeatureWeights& Weights) {
     const usize RowCount = Database.Frames.size();
     std::array<f64, MotionFeatureCount> Mean{};
@@ -333,12 +320,10 @@ void NormalizeFeatures(MotionDatabase& Database, const MotionFeatureWeights& Wei
     }
 }
 
-// Position after Time of a point whose velocity springs from V0 to Goal (critically damped, exact).
 core::Vec2 SpringPosition(const core::Vec2& V0, const core::Vec2& Goal, f32 HalfLifeSec, f32 TimeSec) noexcept {
     const f32 HalfDamping = HalfLifeToDamping(HalfLifeSec) * 0.5f;
     const core::Vec2 J0 = V0 - Goal;
     const f32 Decay = std::exp(-HalfDamping * TimeSec);
-    // Integral of Goal + (J0 + J0 * y * t) e^{-y t} from 0 to t.
     const f32 Y = HalfDamping;
     const f32 IntegralE = (1.0f - Decay) / Y;
     const f32 IntegralTE = (1.0f - Decay * (1.0f + Y * TimeSec)) / (Y * Y);
@@ -487,7 +472,6 @@ std::vector<MotionPhase> LabelMotionPhases(
         Standing[Sample] = SpeedMps < Rules.StandingSpeedMps ? 1 : 0;
     }
     const auto Window = static_cast<usize>(std::lround(Rules.WindowSec * SampleRateHz));
-    // Samples since the last standing sample (forward pass) and until the next one (backward pass).
     constexpr usize Never = std::numeric_limits<usize>::max();
     std::vector<usize> SinceStanding(Count, Never);
     std::vector<usize> UntilStanding(Count, Never);
@@ -541,13 +525,11 @@ bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad, const
         return *Phase == MotionPhase::Idle;
     }
     const f32 MinCos = std::cos(MaxTurnRad);
-    // Facing: the character faces forward (core::YawForwardXz(0)) now.
     for (const core::Vec2& Direction : Trajectory.Directions) {
         if (glm::dot(Direction, core::YawForwardXz(0.0f)) < MinCos * glm::length(Direction)) {
             return false;
         }
     }
-    // Travel: the first segment against the last.
     const core::Vec2 FirstM = Trajectory.PositionsM[0];
     const core::Vec2 LastM = Trajectory.PositionsM[Last] - Trajectory.PositionsM[Last - 1];
     return glm::dot(FirstM, LastM) >= MinCos * glm::length(FirstM) * glm::length(LastM);
@@ -564,7 +546,6 @@ MotionTrajectoryQuery PredictMotionTrajectory(
     const f32 TurnDecay = HalfLifeToDamping(TurnHalfLifeSec) * 0.5f;
     for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
         const f32 TimeSec = MotionTrajectoryTimesSec[Point];
-        // Yaw rate decays to zero with a critically damped spring; integrate its angle.
         const f32 Decay = std::exp(-TurnDecay * TimeSec);
         const f32 IntegralE = (1.0f - Decay) / TurnDecay;
         const f32 IntegralTE = (1.0f - Decay * (1.0f + TurnDecay * TimeSec)) / (TurnDecay * TurnDecay);
@@ -581,7 +562,6 @@ MotionTrajectoryQuery PredictGroundTrajectory(
     f32 GoalSpeedMps,
     const core::GroundMoveLimits& Limits
 ) {
-    // Integration resolution of the prediction, fixed so the path is the same whatever the tick rate.
     constexpr f32 PredictionRateHz = 60.0f;
     constexpr f32 StepSec = 1.0f / PredictionRateHz;
     MotionTrajectoryQuery Query;
@@ -618,7 +598,6 @@ void BuildMotionQuery(
 ) {
     OutQuery.fill(0.0f);
     if (CurrentFrameIndex >= Database.Frames.size() && Shown != nullptr && Shown->DeltaSec > 0.0f) {
-        // The shown pose as a two-sample track, measured like a database clip.
         const MotionRoot Root = ComputeMotionRoot(Shown->HipsModel, Database.HipsBindModelRotation);
         const SampledClip Track{
             .Hips = {Shown->PreviousHipsM, MatrixPosition(Shown->HipsModel)},
@@ -689,7 +668,6 @@ void RecordMotionRootHistory(
     constexpr f32 SpacingSec = 1.0f / MotionRootHistory::SampleRateHz;
     History.NowSec += std::max(0.0f, DeltaSec);
     if (History.Count > 1) {
-        // Too soon after the sample before the newest: move the newest one instead of adding one.
         const usize Previous = (History.Newest + MotionRootHistory::Capacity - 1) % MotionRootHistory::Capacity;
         if (History.NowSec - History.Samples[Previous].TimeSec < SpacingSec) {
             History.Samples[History.Newest] =
@@ -720,7 +698,6 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
     };
     for (usize Point = 0; Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
         const f32 WantedSec = Newest.TimeSec - MotionTrajectoryPastTimesSec[Point];
-        // Walk back to the first sample at or before WantedSec and interpolate toward the one after it.
         MotionRootHistory::Sample Found = At(History.Count - 1);
         for (usize Age = 1; Age < History.Count; ++Age) {
             const MotionRootHistory::Sample& Older = At(Age);
@@ -833,10 +810,6 @@ MotionSearchResult SearchMotionDatabase(
     f32 ExcludeWindowSec,
     const MotionGaitQuery& Gait
 ) {
-    // A frame wins only when it is cheaper than the best so far by more than this share of its cost, so frames that
-    // tie keep the first one. A query that is its own mirror image (standing still, or before any pose was shown)
-    // costs a clip and its mirror the same; rounding that differs between machines (libm, FMA) must not pick
-    // between them, or one machine shows the left foot forward and another the right.
     constexpr f32 TieCostRatio = 1.0e-4f;
     MotionSearchResult Best{.FrameIndex = -1, .Cost = std::numeric_limits<f32>::infinity()};
     if (Query.size() != MotionFeatureCount) {
@@ -855,7 +828,6 @@ MotionSearchResult SearchMotionDatabase(
             Gait.ExcludedSources[Database.Clips[static_cast<usize>(Candidate.ClipIndex)].SourceIndex] != 0) {
             continue;
         }
-        // Stop summing once this frame cannot win (the result is the same; most frames end early).
         const f32* Row = Database.Features.data() + Frame * MotionFeatureCount;
         const f32 WinsBelow = Best.Cost * (1.0f - TieCostRatio);
         f32 Cost = GaitCost(Database, Frame, Gait);

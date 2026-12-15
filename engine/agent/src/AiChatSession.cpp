@@ -20,19 +20,13 @@ namespace plana::agent {
 
 namespace {
 
-// Tool inputs and results are shown folded in a small panel; longer text is cut.
 constexpr std::size_t MaxDetailCharacters = 600;
-// Agents log to stderr; the last lines are shown only when the agent exits.
 constexpr std::size_t MaxStderrLines = 12;
-// ACP version this client speaks.
 constexpr i32 AcpProtocolVersion = 1;
-// JSON-RPC error codes: the agent needs a login (ACP auth_required) / the method is not offered by this client.
 constexpr i32 AuthRequiredErrorCode = -32000;
 constexpr i32 MethodNotFoundErrorCode = -32601;
-// Put before every line the chat adds to a message, so a replayed conversation can hide them again.
 constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
 
-// Cuts Text to at most MaxCharacters bytes without splitting a UTF-8 sequence.
 [[nodiscard]] std::string Shorten(std::string Text, std::size_t MaxCharacters = MaxDetailCharacters) {
     if (Text.size() <= MaxCharacters) {
         return Text;
@@ -46,7 +40,6 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     return Text;
 }
 
-// `mcp__plana__entity_patch` -> `engine: entity_patch`; other titles stay as the agent wrote them.
 [[nodiscard]] std::string DisplayToolTitle(std::string_view Title) {
     constexpr std::string_view EnginePrefix = "mcp__plana__";
     if (Title.starts_with(EnginePrefix)) {
@@ -72,7 +65,6 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     return (Found != nullptr && Found->IsString()) ? *Found->AsString() : std::string{};
 }
 
-// Text of one ACP content block; non-text blocks become a short marker.
 [[nodiscard]] std::string ContentBlockText(const core::Json& Block) {
     const std::string Type = StringField(Block, "type");
     if (Type == "text") {
@@ -84,7 +76,6 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     return Type.empty() ? std::string{} : std::format("[{}]", Type);
 }
 
-// What a finished tool call returned: its content list (text, diffs, terminals), else its raw output.
 [[nodiscard]] std::string ToolOutputText(const core::Json& Update) {
     std::string Text;
     const auto Content = Update.Find("content");
@@ -111,7 +102,6 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     return Text;
 }
 
-// A tool call's input shown to the person: the command or file it touches when it names one.
 [[nodiscard]] std::string ToolInputText(const core::Json& ToolCall) {
     const auto RawInput = ToolCall.Find("rawInput");
     if (RawInput == nullptr || RawInput->IsNull()) {
@@ -138,7 +128,6 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     return AiChatPermissionKind::RejectOnce;
 }
 
-// First command whose executable is found (bare names are searched on PATH); empty when none is.
 [[nodiscard]] std::optional<platform::ProcessLaunchRequest> ResolveAgentCommand(const AiChatAgentConfig& Agent) {
     for (const std::vector<std::string>& Command : Agent.Commands) {
         if (Command.empty()) {
@@ -203,7 +192,6 @@ std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents() {
             .Id = "claude",
             .DisplayName = "Claude Code",
             .Commands = {{"claude-agent-acp"}, {"npx", "-y", "@agentclientprotocol/claude-agent-acp"}},
-            // "Auto" (Claude decides permissions) when the account offers it, else accept file edits.
             .PreferredModeIds = {"auto", "acceptEdits"},
             .SetupHint =
                 "Install Node.js and Claude Code (https://claude.com/claude-code), run 'claude' once to log in, then "
@@ -284,7 +272,6 @@ std::string StripAiChatContextLines(std::string_view Text) {
 }
 
 struct AiChatSession::ImplState {
-    // What a request this client sent is waiting for.
     enum class PendingKind : u8 { Initialize, Authenticate, NewSession, LoadSession, ResumeSession, Prompt, SetMode };
     struct PendingRequest {
         PendingKind Kind = PendingKind::Initialize;
@@ -300,34 +287,24 @@ struct AiChatSession::ImplState {
     std::string CurrentModeId;
     std::unordered_map<i64, PendingRequest> Pending;
     i64 NextRequestId = 1;
-    // Agent capabilities from initialize.
     bool CanLoadSession = false;
     bool CanResumeSession = false;
     std::vector<std::string> LoginMethodIds;
     bool LoginTried = false;
-    // The conversation is open and accepts prompts.
     bool Ready = false;
-    // A new conversation (not continued): the first prompt carries Config.Instructions.
     bool InstructionsPending = false;
-    // A turn waiting for the agent: the prompt sent, and the person's own text when they typed it (empty for an engine
-    // notice).
     struct QueuedTurn {
         core::Json Prompt;
         std::string PersonText;
     };
-    // Turns waiting for the agent: ACP runs one turn at a time.
     std::deque<QueuedTurn> PromptQueue;
     bool PromptInFlight = false;
-    // Queued turns wait even when no turn runs (SetHoldQueuedTurns).
     bool HoldQueuedTurns = false;
     bool InterruptRequested = false;
-    // Assistant entry receiving streamed text; reset when a tool call or another message starts.
     std::optional<std::size_t> StreamingEntry;
-    // User entry receiving replayed chunks while session/load replays the conversation.
     std::optional<std::size_t> ReplayUserEntry;
     std::unordered_map<std::string, std::string> ToolTitles;
     std::unordered_set<std::string> FinishedTools;
-    // Unanswered permission requests: entry index -> JSON-RPC id of the agent's request.
     std::unordered_map<std::size_t, core::Json> PermissionRequestIds;
     std::deque<std::string> StderrTail;
     bool Running = false;
@@ -419,7 +396,6 @@ struct AiChatSession::ImplState {
         CurrentModeId = StringField(*ModeState, "currentModeId");
     }
 
-    // The conversation is open: pick the preferred mode and send what waited for it.
     void BecomeReady(bool ChooseMode) {
         Ready = true;
         ReplayUserEntry.reset();
@@ -464,8 +440,6 @@ struct AiChatSession::ImplState {
         );
     }
 
-    // The conversation could not be opened: explain, drop what waited, and stop the agent so the next message
-    // starts it again.
     void FailOpening(const std::string& Message) {
         Push(AiChatEntryKind::Error, Message, {}, true);
         if (!Config.Agent.SetupHint.empty()) {
@@ -504,7 +478,6 @@ struct AiChatSession::ImplState {
         LoginMethodIds.clear();
         if (Result.Contains("authMethods") && Result["authMethods"].IsArray()) {
             for (const core::Json& Method : Result["authMethods"].Elements()) {
-                // Terminal logins run as their own interactive process; the setup hint covers them.
                 if (StringField(Method, "type").empty() || StringField(Method, "type") == "agent") {
                     LoginMethodIds.push_back(StringField(Method, "id"));
                 }
@@ -607,7 +580,6 @@ struct AiChatSession::ImplState {
         SendNextPrompt();
     }
 
-    // Answers every open permission request with "cancelled" (the turn ended or was stopped).
     void CancelUnansweredPermissions(bool Reply) {
         for (auto& [EntryIndex, RequestId] : PermissionRequestIds) {
             if (EntryIndex < Entries.size()) {
@@ -624,7 +596,6 @@ struct AiChatSession::ImplState {
     void ApplyMessageChunk(const core::Json& Update, bool FromUser) {
         const std::string Text = Update.Contains("content") ? ContentBlockText(Update["content"]) : std::string{};
         if (FromUser) {
-            // Only a continued conversation sends the person's own messages back (session/load replay).
             StreamingEntry.reset();
             const std::string Shown = StripAiChatContextLines(Text);
             if (ReplayUserEntry.has_value() && *ReplayUserEntry + 1u == Entries.size()) {
@@ -725,7 +696,6 @@ struct AiChatSession::ImplState {
             ApplyPermissionRequest(Message["id"], Params);
             return;
         }
-        // File and terminal access stay inside the agent: this client advertises neither capability.
         Write(
             {{"jsonrpc", "2.0"},
              {"id", Message["id"]},
@@ -738,7 +708,6 @@ AiChatSession::AiChatSession()
     : Impl(std::make_unique<ImplState>()) {}
 
 AiChatSession::~AiChatSession() {
-    // The agent keeps the conversation; killing the process is all that is left to do.
     if (Impl) {
         Impl->Process.Terminate();
     }

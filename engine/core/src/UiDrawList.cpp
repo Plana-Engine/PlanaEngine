@@ -8,8 +8,6 @@ namespace plana::core {
 
 namespace {
 
-// A UiDrawTransform with its sine and cosine worked out once for all the vertices of one shape; the untransformed
-// shapes (nearly all) skip the arithmetic.
 class VertexPlacer {
 public:
     explicit VertexPlacer(const UiDrawTransform& InTransform)
@@ -92,7 +90,6 @@ void UiDrawList::AddNineSlice(const UiNineSliceDrawOptions& Options) {
         Options.ImageSizePixels.y <= 0.0f) {
         return;
     }
-    // Corner sizes in display pixels; when two corners do not fit side by side, both shrink by the same factor.
     Vec4 Corners = Options.SliceImagePixels * Options.Scale;
     const f32 FitX = Corners.x + Corners.z > Options.Size.x ? Options.Size.x / (Corners.x + Corners.z) : 1.0f;
     const f32 FitY = Corners.y + Corners.w > Options.Size.y ? Options.Size.y / (Corners.y + Corners.w) : 1.0f;
@@ -129,7 +126,6 @@ void UiDrawList::AddNineSlice(const UiNineSliceDrawOptions& Options) {
 
     const auto FirstVertex = static_cast<i32>(Vertices.size());
     const auto FirstIndex = static_cast<u32>(Indices.size());
-    // A 4x4 grid of vertices, row by row.
     for (usize Row = 0; Row < 4; ++Row) {
         for (usize Column = 0; Column < 4; ++Column) {
             Vertices.push_back(

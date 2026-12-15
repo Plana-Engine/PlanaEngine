@@ -20,7 +20,6 @@ constexpr u32 MaxIkLoops = 1024;
     return core::Json::MakeArray({Value.x, Value.y, Value.z});
 }
 
-// Reads Key as a joint index below JointCount; records an error on the reader otherwise.
 void ReadJoint(core::JsonObjectReader& Reader, std::string_view Key, u32 JointCount, u32& Out) {
     u32 Joint = JointCount;
     Reader.ReadRequired(Key, Joint);

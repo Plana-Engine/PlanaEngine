@@ -4,8 +4,6 @@
 
 namespace plana::test {
 
-// Turns console logging off for its scope and restores the previous setting when the scope ends, also when a
-// REQUIRE or SKIP leaves the test early.
 class ScopedConsoleSilence {
 public:
     ScopedConsoleSilence()

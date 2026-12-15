@@ -33,7 +33,6 @@ from retarget_humanoid_clips import (  # noqa: E402
     q_slerp,
 )
 
-# Each track is (time in seconds, value) keys; angles in degrees, forward, up and toes-down positive.
 Track = list[tuple[float, float]]
 
 # fmt: off
@@ -65,8 +64,6 @@ RUNNING: dict[str, Track] = {
     "arm_out":     [(0.0, 18.0), (0.26, 28.0), (0.50, 36.0), (0.90, 26.0)],
     "elbow":       [(0.0, 84.0), (0.26, 66.0), (0.50, 56.0), (0.90, 72.0)],
 }
-# The crouch held at the press of a jump from standing (arms as at takeoff), and what a running jump adds to its
-# takeoff pose.
 STANDING_CROUCH = {
     "hips_up": -0.14, "lean": 20.4, "lead_thigh": 58.0, "lead_knee": 105.0, "lead_pitch": 0.0, "trail_thigh": 58.0,
     "trail_knee": 105.0, "trail_pitch": 0.0, "lead_arm": 24.0, "trail_arm": 20.0, "arm_out": 14.0, "elbow": 32.0,

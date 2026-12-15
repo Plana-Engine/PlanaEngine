@@ -31,7 +31,6 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "content", "particles", "textures")
 
 
-# ----------------------------------------------------------------------------- noise
 def _lattice(seed, x, y):
     value = (x * 374761393 + y * 668265263 + seed * 2147483647) & 0xFFFFFFFF
     value = ((value ^ (value >> 13)) * 1274126177) & 0xFFFFFFFF
@@ -74,7 +73,6 @@ def put(pixels, width, x, y, red, green, blue, alpha):
     pixels[index + 3] = to_byte(alpha)
 
 
-# ----------------------------------------------------------------------------- textures
 def smoke_puff_flipbook(cell=128, columns=4, rows=4):
     width = cell * columns
     height = cell * rows
@@ -97,7 +95,6 @@ def smoke_puff_flipbook(cell=128, columns=4, rows=4):
                 mask = 1.0 - smoothstep(edge * 0.5, edge, distance)
                 detail = fbm(19, u * 3.0 + drift, v * 3.0 - drift * 0.5, octaves=3)
                 alpha = 0.9 * mask * smoothstep(thinning - 0.35, thinning + 0.45, detail + 0.4 * (1.0 - distance))
-                # Lighter on top, darker underneath (baked self-shadowing; the particle's light tints it).
                 shade = 0.62 + 0.38 * smoothstep(0.8, -0.8, v) * (0.75 + 0.25 * detail)
                 put(pixels, width, origin_x + x, origin_y + y, shade, shade, shade, alpha)
     return width, height, pixels
@@ -156,7 +153,6 @@ def debris_chunk(size=64, corners=7, seed=5):
         v = (y + 0.5) / size * 2.0 - 1.0
         for x in range(size):
             u = (x + 0.5) / size * 2.0 - 1.0
-            # Signed distance to the convex polygon's edges (negative inside).
             inside = -1e9
             facet = 0
             for index in range(corners):
@@ -197,7 +193,6 @@ def flame_flipbook(cell=128, columns=4, rows=4):
     pixels = new_image(width, height)
     frames = columns * rows
     for frame in range(frames):
-        # The noise scrolls up by one period over the loop, so the last frame flows into the first.
         phase = frame / frames
         origin_x = (frame % columns) * cell
         origin_y = (frame // columns) * cell
@@ -208,7 +203,6 @@ def flame_flipbook(cell=128, columns=4, rows=4):
                 angle = phase * math.tau
                 wobble = (fbm(31, across * 1.5 + math.cos(angle) * 0.6, up * 2.5 - phase * 2.5, octaves=3) - 0.5) * 0.5
                 bent = across + wobble * up
-                # Teardrop: round base, widest a quarter of the way up, narrowing to a tip at the top.
                 if up < 0.25:
                     half_width = 0.5 * math.sqrt(max(0.0, 1.0 - ((0.25 - up) / 0.25) ** 2))
                 else:
@@ -253,13 +247,11 @@ def metal_shard(width=32, height=64, seed=11):
         v = (y + 0.5) / height  # 0 = point (top), 1 = broken base
         for x in range(width):
             u = (x + 0.5) / width * 2.0 - 1.0
-            # A thin wedge from the point to a slanted broken base.
             center = tip_offset * (1.0 - v)
             half_width = 0.85 * v
             base = 0.92 - 0.12 * u
             edge_px = 2.0 / width
             alpha = smoothstep(0.0, edge_px, half_width - abs(u - center)) * smoothstep(0.0, 2.0 / height, base - v)
-            # Two facets (lighter left), with a bright glint along the ridge.
             facet = 0.75 if u < center else 0.45
             glint = math.exp(-(((u - center) / 0.12) ** 2)) * (1.0 - v)
             shade = min(1.0, facet + 0.6 * glint)

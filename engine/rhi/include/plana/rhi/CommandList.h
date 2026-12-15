@@ -33,7 +33,6 @@ public:
 
     void SetViewportAndScissor(u32 Width, u32 Height, bool FlipViewportY = true);
     void SetScissorRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height);
-    // Viewport + scissor covering one rectangle of the render target (shadow atlas tiles).
     void SetViewportRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height, bool FlipViewportY = true);
 
     void BindGraphicsPipeline(GraphicsPipelineHandle Pipeline);
@@ -69,11 +68,7 @@ public:
         u32 StrideBytes = sizeof(DrawIndexedIndirectCommand)
     );
 
-    // Builds a bottom-level acceleration structure from its geometry, after every earlier write to that geometry.
     void BuildBottomLevelAccelerationStructure(AccelerationStructureHandle BottomLevel);
-    // Rebuilds a top-level acceleration structure from Instances (at most its MaxInstances; instances whose
-    // bottom-level structure is gone are left out). Waits for earlier builds and for the ray queries of earlier
-    // frames, and makes the result visible to later compute and fragment shaders.
     void BuildTopLevelAccelerationStructure(
         AccelerationStructureHandle TopLevel,
         std::span<const AccelerationStructureInstance> Instances
@@ -98,8 +93,6 @@ public:
     );
     void CopyTextureToBuffer(TextureHandle SourceTexture, BufferHandle DestinationBuffer);
 
-    // Blits an offscreen color target (must be in TransferSource state) into the active swapchain
-    // image and transitions the swapchain image to Present state.
     void BlitToSwapchain(TextureHandle SourceTexture);
 
     // Records Vulkan 1.3 Synchronization2 GPU timestamp scope outside render pass instances.

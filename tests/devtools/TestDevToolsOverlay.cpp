@@ -27,7 +27,6 @@
 
 namespace {
 
-// tests/CMakeLists.txt passes the built fake agent's path; the fallback only serves tools that parse this file alone.
 #if !defined(PLANA_TEST_FAKE_ACP_AGENT_PATH)
 #define PLANA_TEST_FAKE_ACP_AGENT_PATH "plana_test_fake_acp_agent"
 #endif
@@ -57,12 +56,10 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Session.Initialize(Engine));
     REQUIRE(Engine.GetRenderer()->IsViewportCompositionMode());
 
-    // Step 3 frames so Docking layout settles, font texture uploads, and 3D PBR viewport renders
     REQUIRE(Engine.StepFrames(3) == 3);
     REQUIRE(Session.GetBuiltFrames() == 3);
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
-    // Select a Mesh entity and verify SelectionMaskPass + SelectionOutlinePass execute
     const plana::world::EntityId MeshEntity = Engine.GetWorld().Find<plana::world::MeshComponent>();
     REQUIRE(MeshEntity.IsValid());
     Session.SelectEntity(MeshEntity);
@@ -83,14 +80,11 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     }
     REQUIRE(FoundSelectionOutlinePass);
 
-    // Resizing docked 3D viewport must preserve ViewportBindlessTextureIndex without validation
-    // errors
     const plana::u32 InitialViewBindless = Engine.GetRenderer()->GetViewportBindlessTextureIndex();
     Engine.GetRenderer()->SetViewportSize(640, 360);
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
-    // Pausing simulation via Runtime must not overwrite the play speed
     Engine.SetPlaySpeed(1.25);
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(1) == 1);
@@ -125,7 +119,6 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Value.ErrorCount == 0);
     REQUIRE(Value.WarningCount == 0);
 
-    // Verify Ctrl+S shortcut saves the active scene JSON atomically into VFS content root
     {
         const std::filesystem::path TemporaryDirectory =
             plana::test::MakeUniqueTemporaryPath("plana_devtools_ctrl_s_test");
@@ -196,8 +189,6 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
-    // The function keys run what the owner picked (F5 reload, F6 debug drawing, F7 / F9 step back / forward, F8 play /
-    // pause).
     const auto RowStartsWith = [&](std::string_view Keys, std::string_view ActionStart) {
         return std::ranges::any_of(Rows, [&](const plana::devtools::ShortcutInfo& Row) {
             return Row.Group == "DevTools" && Row.Keys == Keys && Row.Action.starts_with(ActionStart);
@@ -214,12 +205,10 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         REQUIRE(HasRow("View", Keys));
     }
     REQUIRE(HasRow("Window", "F12 / PrintScreen"));
-    // Game input comes from the live bindings (content/config/input_bindings.json).
     REQUIRE(HasRow("Input: Default", "KeyW"));
     REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));
     REQUIRE(HasRow("Input: FreeCamera", "KeyQ"));
 
-    // One key runs one engine command: DevTools and View keys never collide.
     std::vector<std::string> EngineKeys;
     for (const plana::devtools::ShortcutInfo& Row : Rows) {
         if (Row.Group == "DevTools" || Row.Group == "View" || Row.Group == "Window") {
@@ -269,10 +258,8 @@ TEST_CASE("plana::devtools viewport focus: game input only after a viewport clic
     plana::devtools::DevToolsSession Session;
     REQUIRE(Session.Initialize(Engine));
     REQUIRE(Engine.StepFrames(2) == 2);
-    // DevTools opens with the input in DevTools, like an editor before the first click on the game view.
     REQUIRE_FALSE(Session.IsViewportFocused());
 
-    // A headless platform never locks the mouse, so the UI keeps it even while the game has the focus.
     REQUIRE_FALSE(Engine.GetPlatform().IsMouseLocked());
     REQUIRE(Session.IsUiMouseEnabled());
 
@@ -313,7 +300,6 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsImmersive());
     const plana::render::Renderer& TargetRenderer = *Engine.GetRenderer();
-    // Docked between the panels and under the menu bar, the game view is smaller than the window.
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
     REQUIRE(TargetRenderer.GetViewportHeight() < Config.Window.Height);
 
@@ -389,7 +375,6 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(Session.GetScenePath() == "engine://scenes/untitled.scene.json");
     REQUIRE(Engine.StepFrames(1) == 1);
 
-    // Committed scenes come first (sorted), then gitignored local-only scenes under engine://local/scenes/ (sorted).
     const std::vector<std::string> Scenes = Session.ListLoadableScenes();
     const auto IsLocal = [](const std::string& Path) {
         return Path.starts_with("engine://local/scenes/");
@@ -416,7 +401,6 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     });
     REQUIRE(MeshCount > 0u);
 
-    // A failed load keeps the current scene and save path
     const plana::core::Result<void> Missing = Session.LoadScene("engine://scenes/does_not_exist.scene.json");
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == plana::core::ErrorCode::InvalidData);
@@ -446,7 +430,6 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     }
 
     {
-        // Without StartPaused (tests, tools) the world keeps running.
         plana::devtools::DevToolsSession Session;
         REQUIRE(Session.Initialize(Engine));
         CHECK_FALSE(Engine.IsSimulationPaused());
@@ -463,13 +446,11 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
 
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
 
-    // An entity selected while editing stays selected until Play, which clears it.
     const plana::world::EntityId Selected = Engine.GetWorld().GetAliveEntitiesSorted().front();
     Session.SelectEntity(Selected);
     REQUIRE(Engine.StepFrames(1) == 1);
     CHECK(Session.GetSelectedEntity() == Selected);
 
-    // Play, then load another scene: it opens paused again, not yet played.
     Engine.SetSimulationPaused(false);
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Playing);
     REQUIRE(Engine.StepFrames(1) == 1);
@@ -478,7 +459,6 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
 
-    // Stop (Esc) while playing: the scene file reopens, paused, and the state is Editing again.
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
     Session.InjectStopKey();
@@ -487,7 +467,6 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
     CHECK(Engine.GetLoadedScenePath() == "engine://scenes/default_sandbox.scene.json");
 
-    // Closing DevTools leaves the runtime running.
     Session.Shutdown();
     CHECK_FALSE(Engine.IsSimulationPaused());
     Engine.Shutdown();
@@ -512,17 +491,14 @@ TEST_CASE("plana::devtools draws from the viewer camera until Play and again aft
     plana::devtools::DevToolsSession Session;
     REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
-    // Editing: the viewer camera is drawn, placed where the scene's camera is.
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.GetViewerCameraInfo().Enabled);
     CHECK(Engine.GetViewerCameraInfo().Placed);
 
-    // Playing: the game camera.
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
 
-    // Stop: back to the viewer camera; closing DevTools turns it off.
     Session.InjectStopKey();
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
@@ -534,8 +510,6 @@ TEST_CASE("plana::devtools draws from the viewer camera until Play and again aft
 
 namespace {
 
-// A chat state folder whose agents.json replaces the first built-in agent (the one DevTools starts) with Command,
-// so these tests never launch a real AI agent.
 std::filesystem::path MakeAiChatStateDirectory(std::string_view Stem, const std::vector<std::string>& Command) {
     const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath(Stem);
     std::filesystem::remove_all(Directory);
@@ -582,7 +556,6 @@ TEST_CASE("plana::devtools AI chat connects as soon as DevTools opens", "[devtoo
         plana::devtools::DevToolsSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
-        // No message is typed: the window starts the agent and opens a conversation by itself.
         bool Connected = false;
         for (plana::i32 Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
             REQUIRE(Engine.StepFrames(1) == 1);
@@ -592,7 +565,6 @@ TEST_CASE("plana::devtools AI chat connects as soon as DevTools opens", "[devtoo
             }
         }
         REQUIRE(Connected);
-        // The conversation id is kept so the next DevTools run continues it.
         REQUIRE(Engine.StepFrames(1) == 1);
         CHECK(std::filesystem::is_regular_file(StateDirectory / "session.json"));
 
@@ -607,7 +579,6 @@ TEST_CASE("plana::devtools AI chat connects as soon as DevTools opens", "[devtoo
 
 namespace {
 
-// Writes the conversation an earlier DevTools run saved in StateDirectory.
 void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_view SessionId) {
     std::ofstream(StateDirectory / "session.json")
         << plana::core::ToCompactJsonText(plana::core::Json{{"agent", "claude"}, {"session_id", SessionId}});
@@ -619,7 +590,6 @@ void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_v
     return plana::core::Json::Parse(Text).value_or(plana::core::Json()).StringOr("session_id");
 }
 
-// Opens DevTools with the AI chat connecting at start, waits for the conversation and returns its saved id.
 [[nodiscard]] std::string ConnectAiChatAndReadSessionId(
     plana::runtime::Runtime& Engine,
     const std::filesystem::path& StateDirectory
@@ -656,7 +626,6 @@ TEST_CASE("plana::devtools AI chat starts a new conversation on a normal launch"
     std::filesystem::create_directories(StateDirectory / "undo");
     std::ofstream(StateDirectory / "undo" / "checkpoints.json") << "{}";
 
-    // The fake agent names every new conversation fake-session-1; continuing would keep earlier-session.
     CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "fake-session-1");
     CHECK_FALSE(std::filesystem::exists(StateDirectory / "undo"));
     Engine.Shutdown();
@@ -671,7 +640,6 @@ TEST_CASE("plana::devtools AI chat continues the conversation after a rebuild an
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_devtools_ai_chat_restart", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
-    // What the restart script leaves for the restarted engine.
     std::ofstream(StateDirectory / "restart_plan.json") << plana::core::ToCompactJsonText(
         plana::core::Json{
             {"result_path", (StateDirectory / "restart_result.json").string()},
@@ -757,7 +725,6 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
         plana::devtools::DevToolsSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
-        // A headless plana renders the thumbnail in the background while DevTools keeps drawing frames.
         const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
         while (Session.CountShownPrefabThumbnails() == 0u && std::chrono::steady_clock::now() < Deadline) {
             REQUIRE(Engine.StepFrames(1) == 1);
@@ -765,7 +732,6 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
         }
         REQUIRE(Session.CountShownPrefabThumbnails() == 1u);
 
-        // The cached thumbnail: named by prefab and content hash, and not just sky.
         std::filesystem::path Thumbnail;
         for (const auto& Entry : std::filesystem::directory_iterator(GameRoot.Path / "captures" / "thumbnails")) {
             Thumbnail = Entry.path();
@@ -777,8 +743,6 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
         CHECK(plana::test::MeanLuma(Image, 48u, 48u, 80u, 80u) != plana::test::MeanLuma(Image, 0u, 0u, 8u, 8u));
         (void)plana::test::SaveTestImage("devtools_prefab_thumbnail", Image);
 
-        // The Content Browser is docked as a tab behind Diagnostics: bring it to the front so the capture shows the
-        // tiles, not Diagnostics.
         Session.BringContentBrowserToFront();
         REQUIRE(Engine.StepFrames(2) == 2);
         REQUIRE(Session.IsContentBrowserShown());

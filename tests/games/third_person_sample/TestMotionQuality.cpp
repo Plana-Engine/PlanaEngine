@@ -52,20 +52,12 @@ using Bone = asset::HumanoidBoneId;
 using namespace test::motion_scenarios;
 
 constexpr f64 TickSec = 1.0 / 60.0;
-// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps, is on
-// the ground; a contact shorter than MinContactTicks is a touch, not a step. How fast it moves along the ground does
-// not decide it: a planted foot dragged faster than the run is the largest slide there is, not a swing.
 constexpr f64 ContactHeightM = 0.025;
 constexpr f64 ContactVerticalMps = 0.8;
 constexpr i32 MinContactTicks = 3;
-// A knee bent less than this away from the hip-ankle line points nowhere in particular: its direction is not measured.
 constexpr f64 MinKneeBendM = 0.02;
-// A foot shorter than this seen from above (pointing at the ground) has no direction worth measuring.
 constexpr f64 MinFootLengthM = 0.04;
-// Nor has a foot pitched steeper than about 45 degrees (pushing off on its toes, seen from above less than this share
-// of its length): its heading flips as it passes upright, which is no twist of the leg.
 constexpr f64 MinFootFlatShare = 0.7;
-// The body faces the new way once the pelvis is within this angle of it.
 constexpr f64 FacingToleranceDeg = 15.0;
 constexpr f64 StoppedSpeedMps = 0.05;
 
@@ -79,7 +71,6 @@ constexpr std::array<std::string_view, 2> SideNames = {"left", "right"};
     return {Vector.x, 0.0, Vector.z};
 }
 
-// Angle in degrees from A to B seen from above, positive for a left turn (-Z toward -X, counterclockwise from above).
 [[nodiscard]] f64 SignedYawDeg(const glm::dvec3& A, const glm::dvec3& B) {
     const f64 Cross = A.z * B.x - A.x * B.z;
     return glm::degrees(std::atan2(Cross, A.x * B.x + A.z * B.z));
@@ -98,8 +89,6 @@ struct LegPoints {
     glm::dvec3 Knee{0.0};
     glm::dvec3 Ankle{0.0};
     glm::dvec3 Toes{0.0};
-    // Heights above the ground right under the ankle (the higher of the ground under ankle and toes, as a foot rests
-    // on the highest ground under it) and under the toes.
     f64 AnkleAboveGroundM = 0.0;
     f64 ToesAboveGroundM = 0.0;
 };
@@ -111,7 +100,6 @@ struct PalmPoints {
     glm::dvec3 LittleProximal{0.0};
 };
 
-// The player's bones in world space after animation and IK, one tick.
 struct BodyFrame {
     glm::dvec3 Hips{0.0};
     glm::dvec3 Head{0.0};
@@ -119,16 +107,11 @@ struct BodyFrame {
     std::array<LegPoints, 2> Legs{};
     std::array<std::optional<PalmPoints>, 2> Palms{};
     glm::dvec3 CapsuleVelocityMps{0.0};
-    // Where the character's capsule (its Transform) stands.
     glm::dvec3 CapsuleM{0.0};
     bool Grounded = false;
-    // The animation playing: "<state>: <clip>" (DescribeAnimation).
     std::string Animation;
-    // Trace column (PLANA_MOTION_JUMP_TRACE): the motion matching search state of this tick, empty while off.
     std::string Search;
 
-    // Pelvis facing seen from above, from the line between the hip joints (the left hip is on the -X side of a body
-    // facing -Z).
     [[nodiscard]] glm::dvec3 PelvisForward() const {
         const glm::dvec3 ToLeft = Flat(Legs[0].UpperLeg - Legs[1].UpperLeg);
         return glm::normalize(glm::cross(ToLeft, glm::dvec3{0.0, 1.0, 0.0}));
@@ -243,22 +226,17 @@ struct BodyFrame {
     return Body;
 }
 
-// Palm normal pointing out of the palm. In a T-pose the left fingers point -X with the index finger in front (-Z),
-// so (fingers x index-to-little) points down out of the palm; the right hand is the mirror image, so the order flips.
 [[nodiscard]] glm::dvec3 PalmNormal(const PalmPoints& Palm, usize Side) {
     const glm::dvec3 Fingers = Palm.MiddleProximal - Palm.Hand;
     const glm::dvec3 Across = Palm.IndexProximal - Palm.LittleProximal;
     return Side == 0 ? glm::cross(Fingers, Across) : glm::cross(Across, Fingers);
 }
 
-// How far each foot rests above the ground (ankle and toes) while standing still on flat ground; foot heights in
-// every scenario are measured from these.
 struct RestHeights {
     std::array<f64, 2> AnkleM{};
     std::array<f64, 2> ToesM{};
 };
 
-// Height of a foot's lowest point (ankle or ball) above where it rests, and how deep it is below that.
 struct FootContact {
     f64 HeightM = 0.0;
     f64 SinkM = 0.0;
@@ -273,8 +251,6 @@ struct FootContact {
     return Contact;
 }
 
-// When a largest-value number happened: the tick from the scenario's start (after standing), the extra standing ticks
-// of the run it happened in, and the animation playing then.
 struct WorstMoment {
     f64 Value = 0.0;
     i32 StartStandTicks = 0;
@@ -282,21 +258,16 @@ struct WorstMoment {
     std::string Animation;
 };
 
-// One setup's numbers ("<scenario>.<name>_<unit>") and the worst moment of each largest-value number.
 struct MotionResults {
     std::map<std::string, f64> Values;
     std::map<std::string, WorstMoment> Worst;
 };
 
-// What a scenario measures beyond the common numbers.
 struct ScenarioOptions {
-    // Both feet leave the ground in a running stride, so a floating support foot is only measured without flight.
     bool MeasureFloat = true;
-    // Palms and left/right symmetry are measured standing still.
     bool MeasureStandingPose = false;
 };
 
-// Accumulates the per-tick numbers of one scenario.
 class MotionMeasure final {
 public:
     MotionMeasure(const RestHeights& FootRest, ScenarioOptions MeasureOptions)
@@ -308,7 +279,6 @@ public:
         AddFeet(Body);
         AddJerk(Body);
         AddOrientation(Body);
-        // How far the hips moved against the capsule in one tick: a snap of the shown body (a teleport) is a spike.
         const glm::dvec3 HipsOffsetM = Body.Hips - Body.CapsuleM;
         if (Ticks > 0) {
             RaiseMax(MaxBodyPopM, glm::length(HipsOffsetM - PreviousHipsOffsetM), "body_pop_max_cm");
@@ -317,7 +287,6 @@ public:
         ++Ticks;
     }
 
-    // Writes the scenario's numbers as "<Scenario>.<name>_<unit>", and the worst moment of each largest-value one.
     void Report(std::string_view Scenario, MotionResults& Results, i32 StartStandTicks = 0) {
         const auto Put = [&](std::string_view Name, f64 Value) {
             const std::string Key = std::format("{}.{}", Scenario, Name);
@@ -376,7 +345,6 @@ private:
         bool Active = false;
         i32 Ticks = 0;
         f64 SlideM = 0.0;
-        // The tick the foot touched down.
         WorstMoment Start;
     };
 
@@ -385,7 +353,6 @@ private:
         WorstMoment Start;
     };
 
-    // Raises Max to Value, remembering this tick as the worst moment of Metric.
     void RaiseMax(f64& Max, f64 Value, std::string_view Metric) {
         if (Value > Max) {
             Max = Value;
@@ -393,10 +360,6 @@ private:
         }
     }
 
-    // Foot slide follows the definition the animation work has used on the PC: a foot is in contact while its ball
-    // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps;
-    // each tick of contact slides by the smaller of the ankle's and the ball's ground travel (a heel or toe pivot is
-    // not a slide); a step is a contact of at least MinContactTicks ticks, and its slide is the sum over its ticks.
     void AddFeet(const BodyFrame& Body) {
         f64 LowestM = 1.0e9;
         for (usize Side = 0; Side < 2; ++Side) {
@@ -438,7 +401,6 @@ private:
         Span = ContactSpan{};
     }
 
-    // Jerk (third derivative of position) of the hips, head, hands and feet in world space: pops and shakes.
     void AddJerk(const BodyFrame& Body) {
         const std::array<glm::dvec3, 6> Points = {
             Body.Hips,
@@ -466,8 +428,6 @@ private:
         }
     }
 
-    // Knees of planted feet bend toward the toes, planted feet point roughly where the pelvis faces, and palms face the
-    // thighs.
     void AddOrientation(const BodyFrame& Body) {
         const glm::dvec3 Forward = Body.PelvisForward();
         for (usize Side = 0; Side < 2; ++Side) {
@@ -480,11 +440,9 @@ private:
             const glm::dvec3 HipToAnkle = Leg.Ankle - Leg.UpperLeg;
             const f64 Along = glm::dot(Leg.Knee - Leg.UpperLeg, HipToAnkle) / glm::dot(HipToAnkle, HipToAnkle);
             const glm::dvec3 KneeBend = Flat(Leg.Knee - (Leg.UpperLeg + Along * HipToAnkle));
-            // Only on the ground: a swinging leg kicked back points its toes backward behind a forward knee.
             if (Contacts[Side].Active && glm::length(KneeBend) >= MinKneeBendM) {
                 RaiseMax(MaxKneeOffToeDeg, AngleBetweenDeg(KneeBend, FootForward), "knee_off_toe_direction_max_deg");
             }
-            // Toe-out turns the left foot toward its outside (-X when facing -Z) and the right foot toward +X.
             const f64 YawDeg = SignedYawDeg(Forward, FootForward);
             const f64 ToeOutDeg = Side == 0 ? YawDeg : -YawDeg;
             ToeOutSumDeg[Side] += ToeOutDeg;
@@ -508,7 +466,6 @@ private:
     std::array<ContactSpan, 2> Contacts{};
     std::array<LegPoints, 2> PreviousLegs{};
     std::vector<StepSlide> StepSlides;
-    // This tick (Add), and the worst moment of each largest-value number by its name without the scenario.
     WorstMoment Now;
     std::map<std::string, WorstMoment> Worst;
     f64 MaxSinkM = 0.0;
@@ -527,19 +484,14 @@ private:
     i32 PalmTicks = 0;
 };
 
-// Extra standing ticks before each flat scenario starts, one measured run each; the numbers are their means. Motion
-// matching picks its clips from the pose it stands in, so a single start time measures one path of clips by chance.
 constexpr std::array<i32, 3> StartStandTicks{0, 10, 20};
 
-// Drives the sample through one scenario and keeps every tick's body.
 class ScenarioRun final {
 public:
     explicit ScenarioRun(ThirdPersonSampleSession& Sample, i32 InStandTicks = 0)
         : Session(Sample)
         , StandTicks(InStandTicks) {}
 
-    // Puts the player at Position facing YawDeg with the camera behind it, and lets it stand still for a second plus
-    // StandTicks. The animation starts over, so no scenario depends on the clips the one before it ended in.
     void Start(const glm::dvec3& Position, f32 YawDeg) {
         auto* Runtime =
             Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Session.Player);
@@ -553,7 +505,6 @@ public:
         Bodies.push_back(ReadBody(Session, AnimationNames));
     }
 
-    // Holds the stick; returns the index of the first body recorded under this input.
     usize Hold(const StickHold& Input) {
         const usize First = Bodies.size();
         for (i32 Tick = 0; Tick < Input.Ticks; ++Tick) {
@@ -563,7 +514,6 @@ public:
         return First;
     }
 
-    // Holds the stick until the player reaches TargetZM (going +Z when Increasing, else -Z), at most MaxTicks.
     void HoldUntilZ(const StickHold& Input, f64 TargetZM, bool Increasing, i32 MaxTicks) {
         for (i32 Tick = 0; Tick < MaxTicks; ++Tick) {
             const f64 ZM = Session.PlayerTransform().Position.Z;
@@ -576,7 +526,6 @@ public:
         FAIL(std::format("the player did not reach z = {} m in {} ticks", TargetZM, MaxTicks));
     }
 
-    // Measures the bodies from index First on.
     [[nodiscard]] MotionMeasure Measure(usize First, const RestHeights& Rest, ScenarioOptions Options) const {
         MotionMeasure Result(Rest, Options);
         for (usize Index = First; Index < Bodies.size(); ++Index) {
@@ -593,7 +542,6 @@ private:
     i32 StandTicks = 0;
 };
 
-// Time in seconds from body First until the capsule first reaches 90 % of its speed at the end of the run.
 [[nodiscard]] f64 TimeToSpeedSec(const std::vector<BodyFrame>& Bodies, usize First) {
     const f64 TargetMps = Bodies.back().CapsuleSpeedMps() * 0.9;
     for (usize Index = First; Index < Bodies.size(); ++Index) {
@@ -605,7 +553,6 @@ private:
     return 0.0;
 }
 
-// Time in seconds from body First until the capsule stops.
 [[nodiscard]] f64 TimeToStopSec(const std::vector<BodyFrame>& Bodies, usize First) {
     for (usize Index = First; Index < Bodies.size(); ++Index) {
         if (Bodies[Index].CapsuleSpeedMps() < StoppedSpeedMps) {
@@ -616,8 +563,6 @@ private:
     return 0.0;
 }
 
-// Time in seconds from body First until the pelvis faces where the capsule moves at the end of the run (within 15
-// degrees).
 [[nodiscard]] f64 TimeToFaceSec(const std::vector<BodyFrame>& Bodies, usize First) {
     const glm::dvec3 Target = Flat(Bodies.back().CapsuleVelocityMps);
     REQUIRE(glm::length(Target) > 0.5);
@@ -630,8 +575,6 @@ private:
     return 0.0;
 }
 
-// Time in seconds from body First until the body has settled: from then on both feet stay on the ground and the hips
-// stop.
 [[nodiscard]] f64 TimeToSettleSec(const std::vector<BodyFrame>& Bodies, usize First, const RestHeights& Rest) {
     usize Settled = Bodies.size();
     for (usize Index = Bodies.size() - 1; Index > First; --Index) {
@@ -647,7 +590,6 @@ private:
         Settled = Index;
     }
     if (Settled >= Bodies.size()) {
-        // Never settled within the run: the whole window after First.
         return static_cast<f64>(Bodies.size() - First) * TickSec;
     }
     return static_cast<f64>(Settled - First) * TickSec;
@@ -674,7 +616,6 @@ void MeasureIdle(ThirdPersonSampleSession& Session, const RestHeights& Rest, i32
     Run.Measure(First, Rest, {.MeasureStandingPose = true}).Report("idle", Results, StandTicks);
 }
 
-// Starts from standing, holds the stick forward for 4 s and lets go for 2 s on the flat lane.
 void MeasureGait(
     ThirdPersonSampleSession& Session,
     const RestHeights& Rest,
@@ -700,7 +641,6 @@ void MeasureGait(
     WriteJumpTrace(std::format("gait_{}_{}", Name, StandTicks), Run.Bodies);
 }
 
-// Moves forward for 1.5 s, then turns the stick to Stick and keeps it there for 2 s.
 void MeasureTurn(
     ThirdPersonSampleSession& Session,
     const RestHeights& Rest,
@@ -719,7 +659,6 @@ void MeasureTurn(
     WriteJumpTrace(std::format("gait_{}_{}", Name, StandTicks), Run.Bodies);
 }
 
-// Walks or sprints up the 0.2 m stairs to the landing, and walks back down them.
 void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
     for (const bool Sprint : {false, true}) {
         ScenarioRun Run(Session);
@@ -734,7 +673,6 @@ void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, M
     Run.Measure(1, Rest, {}).Report("stairs_down_walk", Results);
 }
 
-// Walks up the 20 degree slope to its platform and back down.
 void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
     ScenarioRun Up(Session);
     Up.Start(glm::dvec3{SlopeXM, 0.05, -6.0}, 0.0f);
@@ -747,8 +685,6 @@ void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     Down.Measure(1, Rest, {}).Report("slope20_down_walk", Results);
 }
 
-// Writes one line per tick of Bodies (capsule and hips position, grounded, animation) to
-// <PLANA_MOTION_JUMP_TRACE>_<name>.csv when that variable is set, to follow a jump tick by tick.
 void WriteJumpTrace(std::string_view Name, const std::vector<BodyFrame>& Bodies) {
     const std::string TracePath = platform::ReadEnvironmentVariable("PLANA_MOTION_JUMP_TRACE");
     if (TracePath.empty()) {
@@ -774,9 +710,6 @@ void WriteJumpTrace(std::string_view Name, const std::vector<BodyFrame>& Bodies)
     }
 }
 
-// Jumps from standing, from walking and from sprinting on the flat lane (after 2 s of walking or sprinting), keeping
-// the stick for 2 s after the press: the jump and the landing are measured as two scenarios, plus how far the hips dip
-// at landing and the time in the air.
 void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
     struct JumpCase {
         std::string_view Name;
@@ -804,7 +737,6 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
             }
         }
         REQUIRE(Landed < Run.Bodies.size());
-        // The lowest the hips get against the capsule in the 0.75 s after touching down.
         constexpr usize LandingTicks = 45;
         f64 LowestHipsM = BeforeHipsM;
         for (usize Index = Landed; Index < std::min(Run.Bodies.size(), Landed + LandingTicks); ++Index) {
@@ -817,7 +749,6 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     }
 }
 
-// The committed variants: tests/games/third_person_sample/motion_variants/<id>.variant.json.
 [[nodiscard]] std::filesystem::path CommittedVariantDirectory() {
     return std::filesystem::path{PLANA_TEST_MOTION_VARIANT_DIR};
 }
@@ -838,12 +769,10 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     REQUIRE(Session.Initialized);
     REQUIRE(Session.Player.IsValid());
     Session.Step(10);
-    // Rest heights come from the scene's own setup, so every setup is measured against the same flat stance.
     const RestHeights Rest = MeasureRestHeights(Session);
     if (std::string VariantError; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, VariantError)) {
         FAIL(VariantError);
     }
-    // Flat scenarios: the mean of one run per start time; a worst moment is the one of the run with the largest value.
     MotionResults Results;
     for (const i32 StandTicks : StartStandTicks) {
         MotionResults Run;
@@ -875,7 +804,6 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     return std::round(Value * 1000.0) / 1000.0;
 }
 
-// "1.23 s, stand +10, Grounded: walk_forward" for the table; empty when the number has no worst moment.
 [[nodiscard]] std::string DescribeMoment(const MotionResults& Results, const std::string& Name) {
     const auto Found = Results.Worst.find(Name);
     if (Found == Results.Worst.end()) {
@@ -890,7 +818,6 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     );
 }
 
-// With PLANA_MOTION_RESULT_DIR set: <dir>/<variant id>.metrics.json with every number and the worst moments.
 void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Results) {
     const std::string Directory = platform::ReadEnvironmentVariable("PLANA_MOTION_RESULT_DIR");
     if (Directory.empty()) {
@@ -930,8 +857,6 @@ void PublishTable(const std::string& Table) {
     }
 }
 
-// The motion matching setups take minutes: they run when PLANA_MOTION_MATCHING_QUALITY is set (CI sets it for pull
-// requests that touch animation, character tuning or motion capture, the same paths as the review movies).
 void SkipUnlessOtherSetupsAsked() {
     const std::string Value = platform::ReadEnvironmentVariable("PLANA_MOTION_MATCHING_QUALITY");
     if (Value.empty() || Value == "0") {
@@ -939,8 +864,6 @@ void SkipUnlessOtherSetupsAsked() {
     }
 }
 
-// Measures a committed variant and prints every number with its worst moment. Nothing is compared: naturalness is
-// judged by video, and the numbers of two runs are compared by a person (scripts/motion_variants.py).
 void MeasureCommittedVariant(std::string_view VariantId) {
     const test::MotionVariant Variant = ReadCommittedVariant(VariantId);
     const MotionResults Results = MeasureAll(Variant);
@@ -987,9 +910,6 @@ TEST_CASE(
     MeasureCommittedVariant("hybrid_o3de");
 }
 
-// Motion matching's root follow keeps the shown body ahead of or behind the capsule by the clip's own travel; a
-// teleport is no travel, so after one the body stands on the capsule at once, even when it stands still there (the root
-// follow does not pull a standing body across the floor).
 TEST_CASE(
     "Third Person Sample: a teleported motion matching player stands on its capsule",
     "[game_project][third_person_sample][anim][motion_quality][slow]"
@@ -1002,7 +922,6 @@ TEST_CASE(
     }
     StartScenario(Session, glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
     Session.StepWithStick(90, StickForward, false);
-    // The next scenario's start, 10 m back along the lane, then a second of standing.
     StartScenario(Session, glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
     const core::WorldPosition64& Capsule = Session.PlayerTransform().Position;
     REQUIRE(Session.BoneWorldPosition(Bone::Hips).has_value());
@@ -1012,9 +931,6 @@ TEST_CASE(
     CHECK(OffCapsuleM < 0.15);
 }
 
-// Experiments: every <id>.variant.json in PLANA_MOTION_VARIANTS_DIR (MaxMotionVariantsPerRun at most), each in a
-// fresh session, measured and written to PLANA_MOTION_RESULT_DIR; nothing is compared here (the comparison page reads
-// the result files).
 TEST_CASE(
     "Third Person Sample: motion variants in PLANA_MOTION_VARIANTS_DIR are measured",
     "[game_project][third_person_sample][anim][motion_quality][motion_variants]"

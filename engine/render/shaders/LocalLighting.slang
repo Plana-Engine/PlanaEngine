@@ -4,8 +4,6 @@
 // ClusterUintBuffers) and before ToonShading.slang. Every entry point checks Globals.LocalLightCount first, so a
 // scene without local lights runs none of this code.
 
-// Cluster of a pixel: screen tile from the fragment position, exponential depth slice from the view depth
-// (matches render::ComputeLightClusterIndex).
 uint ComputeLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float ViewDepth) {
     float2 TileUv = max(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, float2(0.0, 0.0));
     uint TileX = min(uint(TileUv.x * float(Globals.ClusterTilesX)), Globals.ClusterTilesX - 1u);
@@ -19,8 +17,6 @@ GpuLocalLight LoadLocalLight(GpuSceneGlobals Globals, uint LightIndex) {
     return LocalLightBuffers[NonUniformResourceIndex(Globals.LocalLightBufferBindless)][LightIndex];
 }
 
-// Color of a spot light's cookie toward camera-relative position P (white without one). The cookie square fits around
-// the outer cone: +U along the light's right, +V (image down) along its local -Y.
 float3 EvaluateSpotCookie(GpuLocalLight Light, float3 P) {
     float Slot = Light.CookieRightAndTexture.w;
     if (Slot < 0.5) {
@@ -36,13 +32,9 @@ float3 EvaluateSpotCookie(GpuLocalLight Light, float3 P) {
     float2 Plane = float2(dot(FromLight, Right), dot(FromLight, Up)) / (Depth * TangentOuter);
     float2 Uv = float2(0.5 + 0.5 * Plane.x, 0.5 - 0.5 * Plane.y);
     uint Texture = uint(Slot) - 1u;
-    // Level 0: compute passes (fog, particles) have no derivatives, and every pass must agree.
     return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(saturate(Uv), 0.0).rgb;
 }
 
-// IES profile brightness of a spot light toward camera-relative position P, its brightest direction 1 (1 without a
-// profile). The lookup texture's U is the angle from the cone axis over 0..180 degrees, V the angle around it from
-// the light's right toward its up over 0..360 degrees.
 float EvaluateSpotIesProfile(GpuLocalLight Light, float3 P) {
     float Slot = Light.IesProfile.x;
     if (Slot < 0.5) {
@@ -56,13 +48,9 @@ float EvaluateSpotIesProfile(GpuLocalLight Light, float3 P) {
     float Horizontal = atan2(dot(Direction, Up), dot(Direction, Right)) * (0.5 / Pi);
     float2 Uv = float2(Vertical, Horizontal < 0.0 ? Horizontal + 1.0 : Horizontal);
     uint Texture = uint(Slot) - 1u;
-    // Level 0 as for cookies; V wraps around through the repeating material sampler.
     return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(Uv, 0.0).r;
 }
 
-// Direction toward the light and incoming radiance at camera-relative position P. Inverse-square falloff windowed
-// to zero at the light's range, times the squared smooth spot cone, its cookie and its IES profile. Returns false when
-// the light does not reach P.
 bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out float3 OutRadiance) {
     OutL = float3(0.0, 1.0, 0.0);
     OutRadiance = float3(0.0, 0.0, 0.0);
@@ -89,8 +77,6 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     return Attenuation > 0.0;
 }
 
-// Spot or point light shadow from its atlas tile (3x3 PCF, normal offset of ~1.5 tile texels at the receiver
-// distance; a point light uses the cube face tile that covers P). 1 = lit; lights without tiles this frame are lit.
 float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN) {
     uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
     if (Tile == 0xFFFFFFFFu) {
@@ -131,9 +117,6 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     return Sum / 9.0;
 }
 
-// Offset and count of the pixel's cluster in ClusterLightIndexBindless.
-// Reflection probe captures set ClusterTilesX = 0: their cube face views have no cluster grid, so every light is
-// visited (LoadClusterLightIndex then returns the slot itself).
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
     if (Globals.ClusterTilesX == 0u) {
         return uint2(0u, Globals.LocalLightCount);
@@ -152,7 +135,6 @@ uint LoadClusterLightIndex(GpuSceneGlobals Globals, uint Slot) {
     return ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterLightIndexBindless)][Slot];
 }
 
-// Cook-Torrance GGX from every local light of the pixel's cluster (same BRDF as the sun term).
 float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 GeomN,
                               PbrSurface Surface) {
     float3 Sum = float3(0.0, 0.0, 0.0);
@@ -173,8 +155,6 @@ float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate
     return Sum;
 }
 
-// Toon fill / color lights: every local light except the Toon key light adds a ramp-banded soft color term plus a
-// back-light rim, so stage colors show on characters while the key light alone shapes the face shadow.
 float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 N, float3 GeomN,
                                float3 V, float3 BaseColor, uint SkipLightIndex) {
     float3 Sum = float3(0.0, 0.0, 0.0);
@@ -194,7 +174,6 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
             continue;
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
-        // Cap each light's exposed diffuse radiance (hue kept), like the key light + fill cap in ToonShading.
         float Peak = max(Radiance.r, max(Radiance.g, Radiance.b)) * DiffuseScale;
         if (Peak > Globals.ToonLightLimitParams.x) {
             Radiance *= Globals.ToonLightLimitParams.x / Peak;

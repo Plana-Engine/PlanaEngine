@@ -40,7 +40,6 @@ TEST_CASE(
     REQUIRE(Player.IsValid());
     REQUIRE(CameraEntity.IsValid());
 
-    // 1. Settle on foot, then walk up the 0.2 m stairs (x -7, first step at z -3.0, top 1.2 m) without jumping.
     REQUIRE(Engine.StepFrames(10) == 10);
     CHECK(WorldRef.Get<physics::CharacterControllerRuntimeComponent>(Player).IsGrounded);
     WorldRef.SendRequest(
@@ -61,8 +60,6 @@ TEST_CASE(
     }
     CHECK(HighestY > 0.75);
 
-    // 2. Spring-arm sphere-sweep wall avoidance when a wall stands between the pivot and the camera. Stand on open
-    // ground behind the start first, so nothing but the test panel can touch the arm.
     WorldRef.SendRequest(
         physics::TeleportRequest{
             .Target = WorldRef.MakeRef(Player),
@@ -82,7 +79,6 @@ TEST_CASE(
     REQUIRE_FALSE(CameraRigRun->WallOccluded);
     REQUIRE(CameraRigRun->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
 
-    // Rebuild the rig's pivot from the camera pose: the camera sits at Pivot - LookDirection * CurrentArmLengthM.
     const f32 YawRad = core::ToRadians(CameraRigRun->OrbitYawDeg).Value;
     const f32 PitchRad = core::ToRadians(CameraRigRun->OrbitPitchDeg).Value;
     const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
@@ -92,7 +88,6 @@ TEST_CASE(
     const core::WorldPosition64 PlayerPositionBeforeOcclusion =
         WorldRef.Get<world::TransformComponent>(Player).Position;
 
-    // A small panel across the pivot -> camera segment only.
     const world::EntityId CameraWall = WorldRef.Spawn("CameraOccluderWall");
     auto& CameraWallTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraWall);
     CameraWallTransform.Position = PivotPosition.Translated(-LookDirection * (DesiredArm * 0.45f));
@@ -101,7 +96,6 @@ TEST_CASE(
     CameraWallCollider.Shape = physics::ColliderShapeKind::Box;
     CameraWallCollider.HalfExtents = core::Vec3{0.9f, 0.6f, 0.15f};
 
-    // The idle player must stay put across the occlude/recover window, so nothing but the panel moves the arm.
     f64 MaxPlayerDriftSquared = 0.0;
     auto StepAndTrackDrift = [&](plana::i32 Frames) {
         for (plana::i32 Tick = 0; Tick < Frames; ++Tick) {
@@ -119,7 +113,6 @@ TEST_CASE(
     CHECK(CameraRigRun->WallOccluded);
     CHECK(CameraRigRun->CurrentArmLengthM < DesiredArm * 0.75f);
 
-    // Removing the occluder smoothly recovers the spring-arm length.
     REQUIRE(WorldRef.Despawn(CameraWall));
     StepAndTrackDrift(30);
     CHECK_FALSE(CameraRigRun->WallOccluded);

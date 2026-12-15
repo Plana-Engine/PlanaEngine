@@ -23,8 +23,6 @@ namespace {
     return Slot != nullptr ? Slot->DeviceAddress : 0;
 }
 
-// Scratch addresses must be aligned to minAccelerationStructureScratchOffsetAlignment; the scratch buffer is made
-// that much larger so the aligned start still has the full size behind it.
 [[nodiscard]] VkDeviceAddress GetAlignedScratchAddress(const DeviceImplState& State, BufferHandle Scratch) noexcept {
     const VkDeviceAddress Address = GetBufferAddress(State, Scratch);
     return Address == 0 ? 0 : AlignUp(Address, State.ScratchAlignmentBytes);
@@ -74,8 +72,6 @@ namespace {
     return Info;
 }
 
-// Creates the structure's storage and scratch buffers and the structure itself into Slot. False (and nothing kept)
-// when a step fails.
 [[nodiscard]] bool CreateStructureStorage(
     DeviceImplState& State,
     AccelerationStructureSlot& Slot,
@@ -256,8 +252,6 @@ void Device::DestroyAccelerationStructure(AccelerationStructureHandle Handle) {
     }
     AccelerationStructureSlot& Slot = Impl->AccelerationStructures[Handle.Index];
 
-    // The structure goes before the buffers it lives in: both retire at the same timeline value, and the pending
-    // list is destroyed in order.
     DeferredDeletionEntry Entry{};
     Entry.RetireTimelineValue = Impl->GetSafeRetireTimelineValue();
     Entry.Kind = DeferredResourceKind::AccelerationStructure;
@@ -308,7 +302,6 @@ void CommandList::BuildBottomLevelAccelerationStructure(AccelerationStructureHan
         return;
     }
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
-    // Geometry uploads (copies or shader writes) come before the build reads them.
     RecordMemoryBarrier(
         Command,
         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -337,7 +330,6 @@ void CommandList::BuildTopLevelAccelerationStructure(
     if (!IsValid() || Slot == nullptr || !Slot->IsTopLevel) {
         return;
     }
-    // The frame slot being recorded: BeginFrame waited for its previous use, so the host may write its records.
     const BufferHandle InstanceBuffer = Slot->InstanceBuffers[State.CurrentFrameSlot % Slot->InstanceBuffers.size()];
     const BufferSlot* Records = State.FindBuffer(InstanceBuffer);
     if (Records == nullptr || Records->AllocationInfo.pMappedData == nullptr) {
@@ -366,7 +358,6 @@ void CommandList::BuildTopLevelAccelerationStructure(
     (void)vmaFlushAllocation(State.Allocator, Records->Allocation, 0, VK_WHOLE_SIZE);
 
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
-    // Earlier builds (bottom levels, last frame's top level) and last frame's ray queries come first.
     RecordMemoryBarrier(
         Command,
         VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |

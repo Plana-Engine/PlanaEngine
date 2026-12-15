@@ -157,16 +157,13 @@ struct ComputePipelineSlot {
     bool Alive = false;
 };
 
-// A bottom- or top-level acceleration structure and the buffers it owns (destroyed with it).
 struct AccelerationStructureSlot {
     VkAccelerationStructureKHR Structure = VK_NULL_HANDLE;
     VkDeviceAddress Address = 0;
     BufferHandle StorageBuffer{};
     BufferHandle ScratchBuffer{};
     bool IsTopLevel = false;
-    // Bottom level: the geometry it is built from.
     BottomLevelGeometryDescription Geometry{};
-    // Top level: instance records written by the host, one buffer per frame in flight.
     u32 MaxInstances = 0;
     std::array<BufferHandle, 2> InstanceBuffers{};
     u32 Generation = 1;
@@ -294,8 +291,6 @@ struct DeviceImplState {
     std::vector<VkImage> SwapchainImages;
     std::vector<VkImageView> SwapchainViews;
     std::vector<VkSemaphore> SwapchainRenderFinishedSemaphores;
-    // Per swapchain image: already moved to the present layout this frame (reset by BeginFrame, set by the blit
-    // to the swapchain), so EndFrame adds its own transition only when nothing drew to the image.
     std::vector<bool> SwapchainImageReadyToPresent;
 
     std::array<FrameSyncSlot, MaxFramesInFlight> Frames{};
@@ -305,7 +300,6 @@ struct DeviceImplState {
     bool SwapchainImageAcquired = false;
     bool FrameActive = false;
     bool SwapchainNeedsRecreate = false;
-    // Set when a queue submit fails: the fence it reset never signals, so BeginFrame and ImmediateSubmit refuse.
     bool DeviceLost = false;
 
     f64 LastGpuFrameTimeMs = 0.0;
@@ -331,7 +325,6 @@ struct DeviceImplState {
 
     std::vector<AccelerationStructureSlot> AccelerationStructures;
     std::vector<u32> FreeAccelerationStructureIndices;
-    // VkPhysicalDeviceAccelerationStructurePropertiesKHR::minAccelerationStructureScratchOffsetAlignment.
     u32 ScratchAlignmentBytes = 256;
 
     mutable std::mutex ValidationMutex;
@@ -410,7 +403,6 @@ struct DeviceImplState {
 
 struct Device::ImplState : DeviceImplState {};
 
-// Shared by the Device*.cpp files, which split Device by responsibility.
 [[nodiscard]] VkCompareOp ToVkCompareOp(CompareOp Op) noexcept;
 [[nodiscard]] VkStencilOp ToVkStencilOp(StencilOp Op) noexcept;
 [[nodiscard]] VkCullModeFlags ToVkCullMode(CullMode Mode) noexcept;

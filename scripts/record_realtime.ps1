@@ -37,22 +37,16 @@
     powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene lookdev_day -Seconds 15
 #>
 param(
-    # Scene name under engine://scenes/, or a VFS path / .scene.json path (relative paths start at the repository).
     [string]$Scene = "tests/scenes/stage_timeline.scene.json",
-    # Recorded length after the timeline starts. 0 = timeline duration + 0.5 s (20 s for scenes without one).
     [double]$Seconds = 0,
     [int]$Width = 1280,
     [int]$Height = 720,
-    # Capture/output frame rate. 0 = the display's refresh rate.
     [double]$Fps = 0,
     [string]$Preset = "windows-release",
-    # Default: scratch/video/<scene name>_realtime.mp4 (the result JSON goes next to it).
     [string]$Out = "",
     # Default: ffmpeg on PATH, then the copy ShareX installs.
     [string]$Ffmpeg = "",
-    # Seconds recorded before the timeline starts (cut from the output; covers recorder start-up).
     [double]$LeadIn = 1.0,
-    # Engine sampling interval while recording.
     [int]$SampleMs = 250,
     [int]$AgentPort = 19787,
     # Keep scratch/video/realtime_tmp (raw capture, raw audio, ffmpeg log) for debugging.
@@ -69,7 +63,6 @@ $Work = Join-Path $RepoRoot "scratch\video\realtime_tmp"
 
 function Write-Step([string]$Text) { Write-Host "[record_realtime] $Text" -ForegroundColor Cyan }
 
-# ---- Agent IPC client (newline-delimited JSON-RPC over loopback TCP, agent.auth first) ----------------------------
 function Connect-Agent([int]$Port, [System.Diagnostics.Process]$Process, [double]$TimeoutSeconds) {
     $TokenDir = $env:PLANA_AGENT_TOKEN_DIR
     if (-not $TokenDir) { $TokenDir = Join-Path $env:LOCALAPPDATA "PlanaEngine\agent" }
@@ -345,17 +338,14 @@ public static class RealtimeRecorder {
     $script:Clock = [System.Diagnostics.Stopwatch]::StartNew()
     $TicksToSeconds = 1.0 / [System.Diagnostics.Stopwatch]::Frequency
     $ClockStartTicks = [System.Diagnostics.Stopwatch]::GetTimestamp()
-    # The same instant in Unix seconds, to place gdigrab's wall-clock start timestamp on the script clock.
     $ClockStartUnix = ([DateTime]::UtcNow - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
 
-    # ---- Engine ------------------------------------------------------------------------------------------------------
     Write-Step ("Launching $SceneName (${Width}x${Height}, agent port $AgentPort); display {0:F3} Hz, capture $FpsArg fps" -f $RefreshHz)
     $PlanaArgs = @("--window", "--no-validation", "--no-hot-reload", "--content-root", "content", "--scene", $Scene,
         "--width", "$Width", "--height", "$Height", "--agent-port", "$AgentPort")
     $Plana = Start-Process -FilePath $Exe -ArgumentList $PlanaArgs -WorkingDirectory $RepoRoot -PassThru
     $Agent = Connect-Agent $AgentPort $Plana 120
 
-    # Wait for assets and the timeline (clip + audio), then hold the timeline at 0 while the recorders start.
     $HasTimeline = $true
     $Timeline = $null
     $Deadline = [DateTime]::UtcNow.AddSeconds(120)
@@ -368,7 +358,6 @@ public static class RealtimeRecorder {
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
     }
-    # Rewinds the timeline to 0 on the next tick, playing or held: the same edit commands DevTools uses.
     function Reset-Timeline([bool]$Play) {
         $null = Invoke-Agent $Agent "world_send_request" @{ type = "TimelineSeekRequest"; fields = @{ target = $Timeline.uuid; time_sec = 0.0 } }
         $null = Invoke-Agent $Agent "entity_patch" @{ uuid = $Timeline.uuid; components = @{ Timeline = @{ playing = $Play } } }
@@ -383,8 +372,6 @@ public static class RealtimeRecorder {
     $Hwnd = $Plana.MainWindowHandle
     if ($Hwnd -eq [IntPtr]::Zero) { throw "plana.exe has no main window" }
     [void][RealtimeRecorder]::SetForegroundWindow($Hwnd)
-    # gdigrab records the screen region, so a window raised over the engine (a notification, the user switching apps)
-    # would be recorded. Keep the engine on top until it exits: HWND_TOPMOST, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE.
     [void][RealtimeRecorder]::SetWindowPos($Hwnd, [IntPtr](-1), 0, 0, 0, 0, 0x0013)
     $Rect = New-Object RealtimeRecorder+Rect
     [void][RealtimeRecorder]::GetClientRect($Hwnd, [ref]$Rect)
@@ -394,7 +381,6 @@ public static class RealtimeRecorder {
     $GrabH = [int](($Rect.B - $Rect.T) / 2) * 2
     Start-Sleep -Milliseconds 300
 
-    # ---- Recorders ---------------------------------------------------------------------------------------------------
     $Total = $LeadIn + $Seconds + 1.0
     Write-Step "Recording ${GrabW}x${GrabH} at $($Origin.X),$($Origin.Y) for $([math]::Round($Total, 1)) s with $Ffmpeg"
     [RealtimeRecorder]::StartLoopback($AudioFile)
@@ -403,8 +389,6 @@ public static class RealtimeRecorder {
         "-t", ("{0:F3}" -f $Total), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", "`"$GrabFile`"")
     $FfmpegProc = Start-Process -FilePath $Ffmpeg -ArgumentList $GrabArgs -RedirectStandardError $GrabLog -NoNewWindow -PassThru
 
-    # Video start on the script clock: each progress line seen at time T with N frames means capture began at about
-    # T - N/Fps; the earliest estimate has the least log latency in it.
     $VideoStart = [double]::MaxValue
     $Deadline = $script:Clock.Elapsed.TotalSeconds + 15
     while ($script:Clock.Elapsed.TotalSeconds -lt $Deadline) {
@@ -430,7 +414,6 @@ public static class RealtimeRecorder {
     while ([RealtimeRecorder]::StartTimestamp -eq 0) { Start-Sleep -Milliseconds 10 }
     $AudioStart = ([RealtimeRecorder]::StartTimestamp - $ClockStartTicks) * $TicksToSeconds
 
-    # ---- Play and sample ---------------------------------------------------------------------------------------------
     while ($script:Clock.Elapsed.TotalSeconds -lt $VideoStart + $LeadIn) { Start-Sleep -Milliseconds 5 }
     $Baseline = Get-Perf $Agent
     if ($HasTimeline) { Reset-Timeline $true }
@@ -453,17 +436,10 @@ public static class RealtimeRecorder {
     if (-not $Plana.WaitForExit(15000)) { Stop-Process -Id $Plana.Id -Force }
     $Plana = $null
 
-    # ---- Engine stats over the recorded window -----------------------------------------------------------------------
-    # Missed refreshes per sample: the engine's own elapsed wall time (sum of its frame times, so agent latency does
-    # not enter) times the refresh rate, minus the frames it presented. The per-sample values telescope, so the total
-    # only carries frame-boundary noise from the two ends.
     $End = $Samples[$Samples.Count - 1]
     $Elapsed = ($End.TotalMs - $Baseline.TotalMs) / 1000.0
     $Events = @()
     $MaxMs = 0.0
-    # Running missed-refresh total after each sample. A vsync block (~3 refreshes) straddling a sample boundary lifts
-    # it by up to ~3 for one sample and the next sample takes it back, so an event needs the rise (from the level at
-    # the last event, or the lowest point since) to hold on the following sample as well.
     $Cumulative = New-Object 'double[]' $Samples.Count
     for ($I = 1; $I -lt $Samples.Count; $I++) {
         $Prev = $Samples[$I - 1]
@@ -503,7 +479,6 @@ public static class RealtimeRecorder {
     $Final = $AllProgress[$AllProgress.Count - 1]
     $CapturedSeconds = $Final.Frame / [double]$Fps
 
-    # ---- Cut both streams at the play request (same wall-clock instant), encode ---------------------------------------
     $VideoCut = [math]::Max(0.0, $PlayAt - $VideoStart)
     $AudioCut = [math]::Max(0.0, $PlayAt - $AudioStart)
     $Duration = [math]::Min($Seconds, $CapturedSeconds - $VideoCut)
@@ -524,7 +499,6 @@ public static class RealtimeRecorder {
     $MeanDb = $null
     if ($LevelLog -match 'mean_volume:\s*(-?[\d\.]+) dB') { $MeanDb = [double]$Matches[1] }
 
-    # ---- Verdict -----------------------------------------------------------------------------------------------------
     $RecorderLoss = $Final.Drop + $Final.Dup
     if ($MissedTotal -ge 2 -or $UnderrunTotal -gt 0) {
         $Verdict = "engine"
@@ -558,7 +532,6 @@ public static class RealtimeRecorder {
             presented_fps = [math]::Round($Presented / [math]::Max($Elapsed, 0.001), 2)
             missed_refreshes = $MissedTotal
             max_frame_ms = [math]::Round($MaxMs, 2)
-            # CPU-side only: with FIFO vsync the loop blocks in bursts, so this is not a display-miss count.
             cpu_long_frames = $LongTotal
             cpu_long_frame_threshold_ms = $Baseline.ThresholdMs
             audio_device_open = $End.DeviceOpen

@@ -55,12 +55,9 @@ namespace plana::runtime {
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 core::Result<void> Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
-    // Every module still registers after one fails, so the log lists each failure; the first one is returned.
     std::optional<core::Error> FirstFailure;
     gameplay::IGameModule* const Module = Self->Config.GameModule;
 
-    // Module register functions: each adds its systems (with a stage only) and its engine services. The stage table
-    // at the end orders every engine system.
     const auto AddModule = [&](const core::Result<void>& Added) {
         if (!Added) {
             PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Added.error().Message);
@@ -69,7 +66,6 @@ core::Result<void> Runtime::RegisterEngineSystems() {
             }
         }
     };
-    // Services several modules' systems use.
     Self->ActiveWorld.SetService(Self->Assets);
     Self->ActiveWorld.SetService(Self->Jobs);
     Self->ActiveWorld.SetService(Self->Extractor);
@@ -94,26 +90,13 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
     AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
-    // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game
-    // systems included, is engine_state "systems").
     std::vector<std::string> EngineOrder = {
-        // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the
-        // tick starts from, before anything moves (edits made between ticks included), then the end of the
-        // game's AddOnPlayerJoined systems (they run before gameplay.end_player_joins, so a joining player has its
-        // character before the game's input systems), then the UI buttons pressed since the last tick (as
-        // UiActionMessage for the game's systems), then the timeline (performer clip time, camera and sun for this
-        // tick, ahead of every anim.* and camera system that reads them).
         "audio.update",
         "world.sync_tick_start_transforms",
         "runtime.record_tick_start_poses",
         "gameplay.end_player_joins",
         "gameplay.ui_actions",
         "runtime.timeline",
-        // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:
-        // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies. Navigation
-        // then
-        // takes the game's move requests and steers its agents' characters for this tick's physics (on the mesh of
-        // last tick's static bodies).
         "character.root_motion_handoff",
         "character.ragdoll_activation",
         "gameplay.kinematic_mover",
@@ -129,14 +112,9 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
         "gameplay.interaction",
-        // What NPCs see and hear, once physics has moved everything this tick, then the behavior states it moves:
-        // after the interactions, so a game system that sends an ai::NoiseRequest for one (a door used) can run
-        // before ai.perceive takes it.
         "ai.perceive",
         "ai.run_behaviors",
     };
-    // Animation: one system per AnimationStage, the world poses of bone socket children, then particles and sounds,
-    // once game systems have sent their play and burst requests and every emitter transform is final.
     for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
         EngineOrder.emplace_back(Stage.SystemName);
     }
@@ -146,8 +124,6 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         {"particles.step",
          "audio.footsteps",
          "audio.play_sounds",
-         // StateTransition: the game state moves, the state left loses its DespawnOnExit entities, and a scene load,
-         // a save or load of the game and the UI screens to open and close wait for the end of the tick.
          "gameplay.state_transition",
          "gameplay.despawn_on_exit",
          "gameplay.apply_state_exit",
@@ -158,8 +134,6 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "world.select_active_camera",
          "render_extract.camera_focus",
          "particles.frame",
-         // Extract: the drawn camera and the frame's view first, then the debug lines that cull around it, then the
-         // scene.
          "gameplay.drawn_camera",
          "render_extract.view",
          "physics.debug_draw",
@@ -170,7 +144,6 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     );
     Self->Systems.SetEngineOrder(std::move(EngineOrder));
 
-    // Game systems reach physics queries through the GamePhysics service (GameSystemRegistrar).
     if (Module != nullptr) {
         Self->ActiveWorld.SetService(Self->GamePhysicsService);
     } else {

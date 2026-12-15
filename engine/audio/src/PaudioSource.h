@@ -18,7 +18,6 @@ struct OpusDecoder;
 
 namespace plana::audio {
 
-// True when Bytes start with the .passet container magic.
 [[nodiscard]] bool IsAssetContainer(std::span<const u8> Bytes) noexcept;
 
 struct PaudioSource {
@@ -31,16 +30,11 @@ struct PaudioSource {
     u32 PreSkip = 0;
     u32 PreRollFrames = 0;
     u64 TotalFrames = 0;
-    // Offset of each packet's payload (after its u16 length) inside ContainerBytes, plus its byte length.
     std::vector<u64> PacketOffsets;
     std::vector<u16> PacketSizes;
-    // Output frame of the next frame Read delivers.
     u64 Cursor = 0;
-    // Next packet to decode and the output frame its first sample maps to (may be negative while pre-skip and
-    // pre-roll frames are being dropped).
     u32 NextPacket = 0;
     i64 NextPacketOutputFrame = 0;
-    // Decoded frames not yet delivered: Pending[PendingOffset * Channels ..] start at output frame Cursor.
     std::vector<f32> Pending;
     u32 PendingOffset = 0;
     u32 PendingCount = 0;

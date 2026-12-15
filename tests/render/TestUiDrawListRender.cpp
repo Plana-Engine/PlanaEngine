@@ -17,7 +17,6 @@ namespace {
 constexpr u32 Width = 320;
 constexpr u32 Height = 240;
 
-// Packed colors: R in the low byte.
 constexpr u32 Red = 0xFF2020E0u;
 constexpr u32 Blue = 0xFFE03020u;
 constexpr u32 White = 0xFFFFFFFFu;
@@ -29,14 +28,12 @@ core::UiDrawList MakeShapes() {
     core::UiDrawList List{};
     List.DisplayWidth = Width;
     List.DisplayHeight = Height;
-    // Rounded rectangle.
     List.AddRect(
         core::UiRectDrawOptions{
             .Rect = {.Min = {16.0f, 16.0f}, .Size = {96.0f, 64.0f}, .CornerRadii = core::Vec4{24.0f}},
             .FillColorRgba8 = Red,
         }
     );
-    // Border.
     List.AddRect(
         core::UiRectDrawOptions{
             .Rect =
@@ -48,7 +45,6 @@ core::UiDrawList MakeShapes() {
             .FillColorRgba8 = Blue,
         }
     );
-    // Horizontal gradient with two rounded corners.
     List.AddRect(
         core::UiRectDrawOptions{
             .Rect =
@@ -60,7 +56,6 @@ core::UiDrawList MakeShapes() {
             .FillColorRgba8 = Green,
         }
     );
-    // Clipped to its upper half.
     List.AddRect(
         core::UiRectDrawOptions{
             .Rect = {.Min = {240.0f, 16.0f}, .Size = {64.0f, 200.0f}},
@@ -116,21 +111,16 @@ TEST_CASE("UI draw list Rect shapes: rounded corners, border, gradient, scissor"
     REQUIRE(Shapes.Height == Height);
     CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls == 4u);
 
-    // Rounded rectangle: filled center, background in the cut corner.
     CHECK(IsNear(PixelAt(Shapes, 64, 48), Red));
     CHECK(IsSame(PixelAt(Shapes, 18, 18), PixelAt(Background, 18, 18)));
-    // Border inside the edge, fill inside the border.
     CHECK(IsNear(PixelAt(Shapes, 131, 48), White));
     CHECK(IsNear(PixelAt(Shapes, 176, 48), Blue));
-    // Gradient: start color on the left, end color on the right.
     CHECK(IsNear(PixelAt(Shapes, 17, 136), Green));
     CHECK(IsNear(PixelAt(Shapes, 222, 136), Yellow));
     CHECK(PixelAt(Shapes, 120, 136)[0] > PixelAt(Shapes, 17, 136)[0] + 60);
-    // Scissor: drawn above the cut, background below.
     CHECK(IsNear(PixelAt(Shapes, 272, 60), Magenta));
     CHECK(IsSame(PixelAt(Shapes, 272, 180), PixelAt(Background, 272, 180)));
 
-    // The draw list is used by one frame only.
     render::ImageRgba8 After{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(After, true));
     CHECK(IsSame(PixelAt(After, 64, 48), PixelAt(Background, 64, 48)));

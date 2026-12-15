@@ -76,7 +76,6 @@ bool DecodeMaterialBinaryDescription(std::span<const u8> Payload, MaterialBinary
     if (Payload.size() < MaterialBinaryDescriptionMinBytes || Payload.size() > sizeof(MaterialBinaryDescription)) {
         return false;
     }
-    // Older, shorter payloads leave the fields added since at their defaults.
     auto Padded = std::bit_cast<std::array<u8, sizeof(MaterialBinaryDescription)>>(MaterialBinaryDescription{});
     core::WriteBytes(Padded, 0, Payload);
     OutDescription = std::bit_cast<MaterialBinaryDescription>(Padded);
@@ -145,8 +144,6 @@ core::Result<SerializedAssetContainer> SerializeAssetContainer(
         core::WriteBytes(Serialized.Bytes, static_cast<usize>(Directory[Index].OffsetBytes), Chunks[Index].Payload);
     }
 
-    // Compute deterministic 128-bit ContentHash over Kind + Directory + Payloads (excluding
-    // SourceHash so identical content from moved paths still hashes identically).
     AssetContainerHeader HashableHeader = Header;
     HashableHeader.SourceHashHigh = 0;
     HashableHeader.SourceHashLow = 0;

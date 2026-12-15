@@ -39,9 +39,6 @@ static const uint ScreenOcclusionFlagAo = 1u;
 static const uint ScreenOcclusionFlagContact = 2u;
 
 static const uint ContactShadowSteps = 24u;
-// Assumed thickness of what the depth buffer shows (meters at 1 m view depth, grows with distance like the depth
-// precision): an occluder only counts when the ray passes less than this behind its visible surface. Thin keeps a
-// skirt or arm in front of the body from shadowing everything behind it.
 static const float ContactShadowThicknessM = 0.02;
 static const float ContactShadowThicknessPerM = 0.008;
 
@@ -84,8 +81,6 @@ float3 LoadViewPosition(float2 Uv) {
     return ViewPositionFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
 }
 
-// Normal from the depth of the 4 neighbors, taking on each axis the side whose depth is closer to the center so
-// silhouette edges do not bend the normal.
 float3 ReconstructViewNormal(float2 Uv, float3 P) {
     float2 Px = float2(Push.InverseResolution.x, 0.0);
     float2 Py = float2(0.0, Push.InverseResolution.y);
@@ -104,8 +99,6 @@ float3 ReconstructViewNormal(float2 Uv, float3 P) {
     return (dot(N, P) > 0.0) ? -N : N; // face the camera
 }
 
-// Two decorrelated values in [0, 1) that repeat every 4x4 pixels (the denoise blur's footprint): the R2 sequence
-// over a 4x4 Bayer index, shifted per frame when TAA can average frames.
 static const uint Bayer4x4[16] = { 0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u };
 
 float2 SpatialNoise(uint2 Pixel) {
@@ -193,7 +186,6 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     }
     float3 RayEnd = P + L * Push.ContactLengthM;
     if (RayEnd.z <= Push.NearPlane) {
-        // Ray leaves through the near plane: shorten it to stay in front of the camera.
         float T = (P.z - Push.NearPlane * 1.01) / max(P.z - RayEnd.z, 1e-6);
         RayEnd = P + (RayEnd - P) * saturate(T);
     }
@@ -207,7 +199,6 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     float Occlusion = 0.0;
     for (uint Step = 0u; Step < ContactShadowSteps; ++Step) {
         float T = (float(Step) + Noise) / float(ContactShadowSteps);
-        // Skip the first pixel: it is the surface itself.
         if (T * RayPixels < 1.0) {
             continue;
         }
@@ -221,11 +212,9 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
         float Bias = Q.z * 0.002 + 0.002;
         float Thickness = ContactShadowThicknessM + Q.z * ContactShadowThicknessPerM;
         if (Delta > Bias && Delta < Thickness) {
-            // Fade toward the ray end so the shadow does not stop at a hard line.
             Occlusion = max(Occlusion, 1.0 - smoothstep(0.75, 1.0, T));
         }
     }
-    // Near-grazing light: the ray skims the surface's own depth samples, so fade out instead of self-shadowing.
     return 1.0 - Occlusion * smoothstep(0.0, 0.15, NdotL);
 }
 
@@ -246,7 +235,6 @@ float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
     return float4(Ao, Contact, 0.0, 0.0);
 }
 
-// Depth-aware 4x4 box over the noise tile: neighbors at a different depth (another surface) get little weight.
 [shader("fragment")]
 float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
     int2 Pixel = int2(Input.Position.xy);

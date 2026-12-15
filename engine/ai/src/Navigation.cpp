@@ -103,7 +103,6 @@ using FollowPathsWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<NavigationMoveRequest, NavigationStopRequest>>;
 
-// Builds the mesh only for a level with agents, so scenes without any pay nothing.
 void UpdateNavigationMesh(UpdateNavigationMeshWorld& World) {
     if (!World.Find<NavigationAgentComponent>().IsValid()) {
         return;
@@ -116,7 +115,6 @@ void UpdateNavigationMesh(UpdateNavigationMeshWorld& World) {
     }
 }
 
-// The agent named by a request, or an invalid id (with a warning) when it is gone or is no NavigationAgent.
 template <typename RequestType>
 world::EntityId FindAgent(FollowPathsWorld& World, const RequestType& Request, std::string_view RequestName) {
     const world::EntityId Agent = World.Resolve(Request.Agent);
@@ -133,7 +131,6 @@ void Halt(physics::CharacterMoveInputComponent* MoveInput) {
     }
 }
 
-// Heads the character toward the next corner, or stops it at the destination.
 void Steer(
     NavigationAgentRuntimeComponent& Agent,
     const NavigationAgentComponent& Settings,
@@ -175,7 +172,6 @@ void Steer(
     }
     const core::Vec3 Offset = Agent.Corners[Agent.NextCorner] - Position;
     const core::Vec3 Direction = glm::normalize(core::Vec3{Offset.x, 0.0f, Offset.z});
-    // MoveInput is (right, forward) of ReferenceYawRad; yaw 0 faces core::Axis::Forward.
     MoveInput->ReferenceYawRad = core::Radians{0.0f};
     MoveInput->MoveInput = core::Vec2{glm::dot(Direction, core::Axis::Right), glm::dot(Direction, core::Axis::Forward)};
 }
@@ -200,7 +196,6 @@ void FollowPaths(FollowPathsWorld& World) {
             NavigationAgentRuntimeComponent& Agent,
             const world::GlobalTransformComponent& Place) {
             auto* MoveInput = World.TryGet<physics::CharacterMoveInputComponent>(Entity);
-            // The last request of a tick for an agent wins.
             for (const auto& [Target, Move] : Moves) {
                 if (Target == Entity) {
                     Agent.Status = NavigationAgentStatus::Moving;
@@ -221,7 +216,6 @@ void FollowPaths(FollowPathsWorld& World) {
             }
             const NavigationMesh* Mesh = Navigation.GetMesh();
             if (Mesh == nullptr) {
-                // No mesh yet: wait where it is.
                 Halt(MoveInput);
                 return;
             }

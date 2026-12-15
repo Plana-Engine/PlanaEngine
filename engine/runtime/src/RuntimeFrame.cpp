@@ -44,8 +44,6 @@ void CollectAssetPaths(const core::Json& Value, std::vector<std::string>& OutPat
     }
 }
 
-// Every content path a component of a live entity names (a hidden mesh, an emitter's texture), so a scene load keeps
-// what the scene holds even when its first frame does not draw it.
 std::vector<std::string> CollectWorldAssetPaths(const world::World& SourceWorld) {
     std::vector<std::string> Paths;
     for (const world::EntityId Entity : SourceWorld.GetAliveEntitiesSorted()) {
@@ -59,16 +57,12 @@ std::vector<std::string> CollectWorldAssetPaths(const world::World& SourceWorld)
 
 }  // namespace
 
-// How far this frame moves the clock.
 struct Runtime::FrameClock {
     f64 FrameDeltaSec = 0.0;
-    // RuntimeConfig::DeterministicClock in Headless mode: every frame advances by the configured frame time.
     bool Deterministic = false;
-    // Past RuntimeConfig::TimingWarmupFrames: the frame counts in the timing aggregates.
     bool Timed = false;
 };
 
-// CPU time per stage this frame (RuntimeStats::StageTimings).
 struct Runtime::StageTimes {
     std::array<f64, world::StageCount<world::SystemStage>> Ms{};
     core::Timer Timer;
@@ -76,23 +70,17 @@ struct Runtime::StageTimes {
     void Restart() noexcept {
         Timer.Reset();
     }
-    // Adds the time since the last Restart or Lap to Stage.
     void Lap(world::SystemStage Stage) noexcept {
         Ms[static_cast<usize>(Stage)] += Timer.LapSec() * 1000.0;
     }
 };
 
-// How this frame's ticks relate to wall time. Fast forward feeds the stepper more time (more ticks at the normal step;
-// not on the deterministic clock, which keeps one tick per frame); slow motion shortens each tick's dt. A replay plays
-// its recorded tick times, so its slow motion runs fewer ticks per frame instead of shorter ones.
 struct Runtime::TickPace {
     f64 FastForward = 1.0;
     f64 SlowMotion = 1.0;
     bool Replaying = false;
 };
 
-// One tick's game time (world::FixedTime): a paused tick has zero dt, a replayed tick its recorded dt, and a tick of a
-// game state that pauses the game zero dt either way.
 struct Runtime::TickTime {
     f64 DeltaSec = 0.0;
     f64 Speed = 1.0;
@@ -102,7 +90,6 @@ struct Runtime::TickTime {
 
 struct Runtime::FixedTicksResult {
     f64 InterpolationAlpha = 1.0;
-    // world::FrameTime::GameDeltaSec.
     f64 GameDeltaSec = 0.0;
 };
 
@@ -152,8 +139,6 @@ Runtime::FrameClock Runtime::AdvanceFrameClock() {
     const f64 MeasuredDeltaSec = Self->FrameTimer.LapSec();
     const bool Deterministic = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
     const bool UsePacer = !Deterministic && Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableVSync;
-    // With a sound card, its ring level nudges how much wall time the fixed stepper sees, so ticks (which mix the
-    // audio) run at the device's rate instead of drifting against it.
     f64 FrameDeltaSec = MeasuredDeltaSec;
     if (Self->Audio.IsDeviceRunning() && !Self->Audio.IsOutputSuspended()) {
         const f64 TickFrames = Self->Config.GetFixedTimestepSec() * static_cast<f64>(core::AudioSampleRateHz);
@@ -166,7 +151,6 @@ Runtime::FrameClock Runtime::AdvanceFrameClock() {
     if (Deterministic) {
         FrameDeltaSec = Self->Config.GetDeterministicFrameSec();
     } else if (UsePacer) {
-        // Vsync blocks the loop in bursts while the display shows every frame for one refresh.
         FrameDeltaSec = Self->Pacer.Advance(FrameDeltaSec);
     }
     return FrameClock{
@@ -201,7 +185,6 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
         .Input = Input,
     };
     RunFrameHooks(FrameHookPoint::BeforeTicks, Context);
-    // What the frame's hooks (tools, tests) queued is in before the ticks.
     Self->Systems.RunFrameStartSyncPoint(Self->ActiveWorld);
     HandleUiInput(Context.Input);
     LatchFrameInput(Context.Input, Clock);
@@ -211,7 +194,6 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
 
 void Runtime::PollHotReloadIfDue() {
     PLANA_PROFILE_SCOPE("Stage::Input");
-    // Default: poll every frame in Headless, every 100 ms in Window.
     const u32 PollIntervalMs =
         Self->Config.HotReloadPollIntervalMs.value_or((Self->Config.Mode == RuntimeMode::Headless) ? 0u : 100u);
     if (!Self->FullReloadRequested && PollIntervalMs != 0u &&
@@ -241,8 +223,6 @@ void Runtime::PollHotReloadIfDue() {
 }
 
 void Runtime::LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock) {
-    // The person's keys and mouse fly the viewer camera and never reach the game; injected input (AI agent, tests)
-    // flies it too and still reaches the game.
     UpdateMouseLock(Input);
     (void)UpdateActiveCamera();
     if (!Clock.Deterministic && Self->FreeCameraEnabled) {
@@ -263,8 +243,6 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
         LatchViewerFrameInput(Input, Clock);
         return;
     }
-    // Injected input (AI agent, tests) is never suppressed: suppression only stops what the person types and clicks
-    // from reaching the game while DevTools has the input.
     const bool InputSuppressed = Self->SimulationInputSuppressed && !Input.Injected;
     if (InputSuppressed) {
         Input.ClearControls();
@@ -327,7 +305,6 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     for (u32 TickOffset = 0; TickOffset < TickCount; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         const core::Timer TickTimer;
-        // A paused replay runs no tick at all, only requested single steps: its ticks are the recorded ones.
         if (Replaying && Self->SimulationPaused && Self->PendingSimulationSteps == 0) {
             break;
         }
@@ -347,9 +324,6 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     if (TicksRun == 0 && !RunAnimationWithoutTick(Clock.Deterministic)) {
         return std::nullopt;
     }
-    // Visual-only motion between ticks (particles) follows the frame time at the play speed; while paused only
-    // single-stepped ticks move it. Transforms and the camera are drawn between the last two ticks (render
-    // interpolation); a replay shows its latest tick.
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
         .GameDeltaSec = IsTimeHeld() ? TickGameTimeSec : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
@@ -363,7 +337,6 @@ std::optional<f64> Runtime::RunFixedTick(
     u32 TickOffset,
     StageTimes& Stages
 ) {
-    // A paused tick runs every system with zero dt; a requested single step runs at normal speed.
     const bool SteppingWhilePaused = Self->SimulationPaused && Self->PendingSimulationSteps > 0;
     if (SteppingWhilePaused) {
         --Self->PendingSimulationSteps;
@@ -382,8 +355,6 @@ std::optional<f64> Runtime::RunFixedTick(
     platform::ResolvedInputActions TickInput = ResolveTickInput(Context.Input, Clock, Pace, TickOffset, Time);
 
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
-    // Every edit path refuses an entity without the components its components require or with two that conflict;
-    // this catches the C++ code (tests, engine modules) that puts entities together directly.
     if (const std::string RuleErrors = Self->ActiveWorld.RecheckComponentRules(); !RuleErrors.empty()) {
         PLANA_ASSERT(false, "entities break component rules:\n{}", RuleErrors);
     }
@@ -446,13 +417,11 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
         InOutTime.Speed = InOutTime.DeltaSec / Self->Config.GetFixedTimestepSec();
     }
     RecordTickInput(TickInput, InOutTime.DeltaSec);
-    // After the recording: a recorded tick keeps the time tools gave it, and its replay pauses here again.
     if (IsGamePaused() && InOutTime.DeltaSec > 0.0) {
         InOutTime.DeltaSec = 0.0;
         InOutTime.Speed = 0.0;
         InOutTime.PausedByGame = true;
     }
-    // Time moved, or would have but for the game's own pause.
     Self->SceneStarted = Self->SceneStarted || InOutTime.DeltaSec > 0.0 || InOutTime.PausedByGame;
     return TickInput;
 }
@@ -464,11 +433,7 @@ void Runtime::PublishTickResources(
     const TickTime& Time,
     platform::ResolvedInputActions&& TickInput
 ) {
-    // The previous tick's messages are gone; the tick's input and time reach every engine and game system as World
-    // resources (plana/world/Time.h).
     Self->ActiveWorld.ClearMessages();
-    // Slot 0 is this machine's input (the only slot replays record and read); the other slots take what
-    // SubmitPlayerInput gave for this tick, then empty.
     gameplay::PlayerInputs TickPlayerInputs = std::exchange(Self->SubmittedPlayerInputs, gameplay::PlayerInputs{});
     TickPlayerInputs.Slots[0] = std::move(TickInput);
     Self->ActiveWorld.SetResource(std::move(TickPlayerInputs));
@@ -501,7 +466,6 @@ bool Runtime::RunAnimationWithoutTick(bool WaitForAssets) {
 }
 
 bool Runtime::RunFixedTickStages(StageTimes& Stages) {
-    // Engine and game systems run from the SystemScheduler (RegisterEngineSystems), every fixed-tick stage in order.
     world::SystemContext SystemContext{.TargetWorld = &Self->ActiveWorld};
     for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
         if (!world::IsFixedTickStage(Stage)) {
@@ -519,7 +483,6 @@ bool Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Con
     if (Self->Systems.RunStage(Stage, Context)) {
         return true;
     }
-    // The scheduler logged why a schedule does not build; the other cause is a stage started from inside a stage.
     PLANA_LOG_ERROR(
         Runtime,
         "Stage {} did not run on frame {} (tick {}): the system schedule does not build or a stage is already running; "
@@ -532,8 +495,6 @@ bool Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Con
 }
 
 void Runtime::DropUntakenRequests(u64 Tick) {
-    // A request no system took for a whole tick has no running consumer: drop it (World::EndRequestTick). A paused
-    // tick does not count: the systems that wait for time to move take their requests later.
     if (std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>()->IsPaused()) {
         return;
     }
@@ -568,8 +529,6 @@ void Runtime::SetRenderInterpolation(FrameContext& Context, const FrameClock& Cl
 }
 
 void Runtime::UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha) {
-    // Look input no tick has taken yet, for the rig camera drawn this frame: the latched mouse, and the right stick
-    // held for the elapsed part of the next tick (zero when the frame shows the latest tick).
     gameplay::DrawnCameraInput Drawn{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()};
     if (InterpolationAlpha < 1.0) {
         platform::InputFrame LookInput = Input;
@@ -621,7 +580,6 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
                 PLANA_LOG_ERROR(Runtime, "Renderer::RenderFrame failed on frame {}", Context.FrameIndex);
                 return false;
             }
-            // The particle counts this frame read back are Inspect telemetry of the particle service.
             std::vector<particles::ParticleLiveCount> Counts;
             for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {
                 Counts.push_back(particles::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
@@ -690,8 +648,6 @@ void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
 }
 
 f64 Runtime::ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept {
-    // Paused: the latest tick stays on screen (no wobble between two frozen ticks). Deterministic clock with one tick
-    // per frame: each frame shows the tick it ran, as captures and golden images expect.
     if (IsTimeHeld()) {
         return 1.0;
     }

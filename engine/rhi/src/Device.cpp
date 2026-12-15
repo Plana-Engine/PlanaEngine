@@ -91,8 +91,6 @@ bool HasExtension(const std::vector<VkExtensionProperties>& Extensions, const ch
     });
 }
 
-// True when the device offers inline ray queries on acceleration structures, including updating the scene's
-// structure in the bindless set while frames that use it are in flight.
 bool FindRayQuerySupport(VkPhysicalDevice PhysicalDevice) {
     u32 ExtensionCount = 0;
     vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &ExtensionCount, nullptr);
@@ -521,7 +519,6 @@ bool Device::Initialize(const DeviceConfig& Config) {
     if (Supported10.imageCubeArray == VK_TRUE) {
         Enable10.imageCubeArray = VK_TRUE;
     }
-    // Cooked textures are BC5/BC7; every desktop GPU has them, so without them those textures show the fallback.
     if (Supported10.textureCompressionBC == VK_TRUE) {
         Enable10.textureCompressionBC = VK_TRUE;
     } else {
@@ -533,8 +530,6 @@ bool Device::Initialize(const DeviceConfig& Config) {
         EnabledDeviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     }
 
-    // Ray queries: acceleration structures (which need deferred host operations) and inline ray queries, with the
-    // scene's top-level structure updatable in the bindless set while frames that use it are in flight.
     VkPhysicalDeviceAccelerationStructureFeaturesKHR EnableAccelerationStructure{};
     EnableAccelerationStructure.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
     VkPhysicalDeviceRayQueryFeaturesKHR EnableRayQuery{};
@@ -579,7 +574,6 @@ bool Device::Initialize(const DeviceConfig& Config) {
     volkLoadDevice(Impl->LogicalDevice);
     vkGetDeviceQueue(Impl->LogicalDevice, Impl->GraphicsQueueFamily, 0, &Impl->GraphicsQueue);
 
-    // Initialize VMA with Volk dynamic entry points and Buffer Device Address support.
     VmaVulkanFunctions VmaFunctions{};
     VmaFunctions.vkGetInstanceProcAddr = vkGetInstanceProcAddr;
     VmaFunctions.vkGetDeviceProcAddr = vkGetDeviceProcAddr;
@@ -598,7 +592,6 @@ bool Device::Initialize(const DeviceConfig& Config) {
         return false;
     }
 
-    // Immediate command pool + command buffer + fence + timeline semaphore.
     VkCommandPoolCreateInfo PoolInfo{};
     PoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     PoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -639,7 +632,6 @@ bool Device::Initialize(const DeviceConfig& Config) {
         return false;
     }
 
-    // Per-frame-in-flight pools & sync primitives.
     for (FrameSyncSlot& Frame : Impl->Frames) {
         if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Frame.CommandPool) != VK_SUCCESS) {
             Shutdown();
@@ -681,9 +673,6 @@ bool Device::Initialize(const DeviceConfig& Config) {
         }
     }
 
-    // Global Bindless Descriptor Set (Set 0):
-    // Binding 0 = Sampler2D[], Binding 1 = StorageBuffer[], Binding 2 = SamplerCube[],
-    // Binding 3 = Sampler2DArrayShadow[].
     const u32 TotalSafeSamplers = std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindSamplers / 2u);
     const u32 MaxSafeBuffers = std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindStorageBuffers / 2u);
 
@@ -727,7 +716,6 @@ bool Device::Initialize(const DeviceConfig& Config) {
         .descriptorCount = 1,
         .stageFlags = AllBindlessStages,
     };
-    // Binding 4 exists only with ray query support.
     const u32 BindlessBindingCount = Impl->Properties.SupportsRayQuery ? 5u : 4u;
 
     const VkDescriptorBindingFlags BindlessFlags =

@@ -25,19 +25,15 @@
 // matcap, detail_normal) need cooking and are handled only by the cooker.
 namespace plana::asset {
 
-// Keys ApplyMaterialRuleFields understands.
 [[nodiscard]] std::span<const std::string_view> MaterialRuleFieldKeys() noexcept;
 [[nodiscard]] bool IsMaterialRuleField(std::string_view Key) noexcept;
 
-// Returns Description with every look field present in Rule applied, ignoring other keys (the cooker's match /
-// texture keys). InvalidData names the first malformed value under ErrorPath ("cook sidecar.materials[2]").
 [[nodiscard]] core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     const core::Json& Rule,
     const MaterialBinaryDescription& Description,
     std::string_view ErrorPath = "material rule"
 );
 
-// Description's look fields in the same vocabulary (every key above).
 [[nodiscard]] core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description);
 
 [[nodiscard]] bool ParseMaterialPartRole(std::string_view Name, MaterialPartRole& OutRole) noexcept;

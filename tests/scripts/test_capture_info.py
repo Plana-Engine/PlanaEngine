@@ -21,7 +21,6 @@ def chunk(tag, payload):
 def write_png(path, text_chunks):
     raw = b"".join(b"\x00" + b"\x10\x20\x30" * 2 for _ in range(2))
     body = chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw))
-    # lodepng writes text chunks after IDAT, as here.
     for tag, payload in text_chunks:
         body += chunk(tag, payload)
     with open(path, "wb") as handle:

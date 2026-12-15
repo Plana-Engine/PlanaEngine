@@ -98,7 +98,6 @@ def worktrees() -> list[dict]:
         elif not line and entry:
             listed.append(entry)
             entry = {}
-    # git lists the main checkout first.
     found = [tree for tree in listed[1:] if path_key(tree["path"]) != path_key(REPO_ROOT)]
     main_ref = "origin/main" if git("rev-parse", "--verify", "--quiet", "origin/main") else "main"
     for tree in found:
@@ -201,7 +200,6 @@ def remove_finished_worktrees() -> tuple[list[dict], list[dict]]:
     for tree in worktrees():
         if tree["branch"] is None or tree["dirty"] or not tree["reason"] or not os.path.isdir(tree["path"]):
             continue
-        # Only pushed work: a fresh branch cut from main (tracking origin/main or nothing) also looks merged.
         upstream = git("for-each-ref", "--format=%(upstream:short)", f"refs/heads/{tree['branch']}").strip()
         if upstream != f"origin/{tree['branch']}":
             continue

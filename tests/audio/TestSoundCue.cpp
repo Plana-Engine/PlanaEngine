@@ -11,7 +11,6 @@ using namespace plana;
 namespace {
 
 [[nodiscard]] core::Result<audio::SoundCueDescription> ParseCue(const char* Text) {
-    // Malformed text parses to null, which the format refuses as not an object.
     const core::Json Root = core::Json::Parse(Text).value_or(core::Json{});
     return audio::SoundCueFormat::Parse(Root, "game://audio/test.soundcue.json");
 }
@@ -66,7 +65,6 @@ TEST_CASE("A play of a sound cue picks one of its sounds and a volume within its
     };
     Cue.VolumeDb = -2.0f;
     Cue.VolumeVariationDb = 4.0f;
-    // The low 16 bits pick the sound, the high 16 bits how much quieter it plays.
     CHECK(audio::ChooseSoundCuePlay(Cue, 0x0000'0004u).SoundIndex == 1u);
     CHECK(audio::ChooseSoundCuePlay(Cue, 0x0000'0004u).VolumeDb == -2.0f);
     CHECK(audio::ChooseSoundCuePlay(Cue, 0xFFFF'0002u).SoundIndex == 2u);

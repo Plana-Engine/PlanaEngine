@@ -171,7 +171,6 @@ struct SpringBoneJointDescription {
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
     f32 GravityPower = 0.0f;
-    // Model-space gravity direction (already turned into the cooked model frame, core::Axis).
     core::Vec3 GravityDirection{0.0f, -1.0f, 0.0f};
     f32 DragForce = 0.5f;
     // Largest swing (radians) of the tail away from its animated rest direction; 0 = unlimited. Set from
@@ -180,9 +179,6 @@ struct SpringBoneJointDescription {
     // The joint cannot swing (an MMD joint with no rotation range, `extras.plana.rigid`): it stays fixed to its
     // parent, so the previous swinging joint of the chain carries it and aims at the next swinging joint instead.
     bool Rigid = false;
-    // Share of the way back to the animated pose the tail closes per 60 Hz step, in [0, 1] (KawaiiPhysics'
-    // Stiffness, `extras.plana.posePull`); 0 = off. Unlike Stiffness (a fixed push along the rest direction), it
-    // scales with how far the tail swung, so short and long bones settle alike.
     f32 PosePull = 0.0f;
     // Joints of the neighboring strands at the same height (MMD's sideways skirt joints, `extras.plana.sideJoints`):
     // the strands share their swing, so a leg lifts a panel of cloth instead of slipping between single strands.
@@ -245,23 +241,15 @@ using HumanoidAvatarPtr = std::shared_ptr<const HumanoidAvatarData>;
 [[nodiscard]] const char* ExpressionPresetIdToString(ExpressionPresetId Preset) noexcept;
 [[nodiscard]] ExpressionPresetId ParseExpressionPresetId(std::string_view Name) noexcept;
 
-// Computes bind-pose model-space matrices for all joints in a skeleton.
 void ComputeSkeletonBindModelMatrices(const SkeletonAssetData& Skeleton, std::vector<core::Mat4>& OutBindModelMatrices);
 
-// Calibrates A-pose limb chains (including hands, all 30 finger bones, feet, and toes) to
-// canonical T-pose model-space reference rotations.
 void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatrices, HumanoidAvatarData& InOutAvatar);
 
-// Populates the 5 standard humanoid sockets (RightHandSocket, LeftHandSocket, BackSocket,
-// HeadSocket, PelvisSocket) for any mapped bones not already present in Avatar.Sockets.
 void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
 
-// Maps a skeleton's joints to humanoid bones by name: the cooker's first guess before calibration and overrides, and
-// the runtime's fallback for a skeleton without a cooked .avatar.json.
 [[nodiscard]] HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton);
 
 [[nodiscard]] std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar);
-// InvalidData names the entry ("avatar.sockets[2].name: is required") when the file is not a valid avatar.
 [[nodiscard]] core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     std::string_view JsonText,
     const SkeletonAssetData* OptionalSkeleton = nullptr

@@ -25,7 +25,6 @@ struct VrmMaterialHint {
     bool DoubleSided = false;
     std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
     bool HasShadeColor = false;
-    // Linear-space MToon shade color.
     std::array<f32, 3> ShadeColor{1.0f, 1.0f, 1.0f};
     i32 ShadeMultiplyTextureIndex = -1;
 };
@@ -58,7 +57,6 @@ struct VrmExtractedMetadata {
     }
 };
 
-// The JSON part of a .gltf or .glb file, as an object.
 [[nodiscard]] core::Result<core::Json> ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath);
 
 // Reads morph target names and default weights from glTF meshes[], MToon hints from materials[], and the humanoid
@@ -75,8 +73,6 @@ struct VrmExtractedMetadata {
     std::span<const core::Mat4> NodeGlobalBindMatrices
 );
 
-// Builds and T-pose-calibrates the cooked HumanoidAvatarData (.avatar.json), honoring optional
-// sidecar `<InputStem>.avatar.json` overrides.
 [[nodiscard]] asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const VrmExtractedMetadata& VrmMeta,

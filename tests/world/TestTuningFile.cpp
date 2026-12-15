@@ -46,14 +46,12 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 20.0}}));
         CHECK(Distance() == Approx(20.0f));
 
-        // Every change moves the revision forward, so readers caching on it see the change; a refused one does not.
         plana::u64 Revision = Target.GetResourceRevision<AnimationTuningParams>();
         CHECK_FALSE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 0.5}}));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() == Revision);
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 30.0}}));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
         Revision = Target.GetResourceRevision<AnimationTuningParams>();
-        // A DevTools field edit only gives back the edited copy's fields; they change the values as a patch.
         const std::optional<Json> Edited = Domain->EditCopy(Target, [](void* Values) {
             static_cast<AnimationTuningParams*>(Values)->LodHalfRateDistanceM = 40.0f;
             return true;
@@ -68,7 +66,6 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         CHECK(Distance() == Approx(40.0f));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
         Revision = Target.GetResourceRevision<AnimationTuningParams>();
-        // A file without the field gives it its code default.
         REQUIRE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"schema_version", 1}}));
         CHECK(Distance() == Approx(28.0f));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
@@ -78,7 +75,6 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
         CHECK(Distance() == Approx(28.0f));
 
-        // Saving writes through a mount and refuses a path that names none.
         const plana::test::ScopedTemporaryDirectory Folder("tuning_files");
         plana::platform::VirtualFileSystem Vfs;
         REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
@@ -91,7 +87,6 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE_FALSE(Unmounted);
         CHECK(Unmounted.error().Code == plana::core::ErrorCode::Refused);
 
-        // Values outlive a cleared world and registering again keeps them.
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 60.0}}));
         Target.Clear();
         Target.RegisterTuning<AnimationTuningParams>();

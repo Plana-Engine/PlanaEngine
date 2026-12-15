@@ -39,8 +39,6 @@ def convert(source: pathlib.Path, output: pathlib.Path) -> None:
     bpy.ops.import_scene.fbx(filepath=str(source))
     armature = next(item for item in bpy.data.objects if item.type == "ARMATURE")
     curves = action_fcurves(armature.animation_data.action)
-    # The importer puts the takes' 60 Hz keys one per frame on the file's own timeline (25 fps): stretch them onto whole
-    # frames of a 60 fps timeline so the BVH plays at the captured speed.
     stretch = OUTPUT_FPS / (scene.render.fps / scene.render.fps_base)
     for curve in curves:
         for point in curve.keyframe_points:

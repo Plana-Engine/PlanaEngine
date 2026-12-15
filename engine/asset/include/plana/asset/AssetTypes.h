@@ -149,30 +149,25 @@ struct SkeletonJointDescription {
 struct MmdIkLinkDescription {
     u32 Joint = 0;
     bool HasLimit = false;
-    // Euler XYZ (R = Rx * Ry * Rz) bounds of the link's local rotation.
     core::Vec3 LimitMin{0.0f, 0.0f, 0.0f};
     core::Vec3 LimitMax{0.0f, 0.0f, 0.0f};
 };
 
 struct MmdIkChainDescription {
-    // The IK bone (its position is the goal) and the bone that must reach it.
     u32 IkJoint = 0;
     u32 EffectorJoint = 0;
     u32 LoopCount = 40;
-    // Largest rotation per link and iteration (radians).
     f32 LimitAngle = 2.0f;
     // Effector side first (PMX order).
     std::vector<MmdIkLinkDescription> Links;
 };
 
-// Append ("付与") bone: Joint also gets Ratio x the Source joint's rotation and / or translation.
 struct MmdAppendDescription {
     u32 Joint = 0;
     u32 Source = 0;
     f32 Ratio = 1.0f;
     bool Rotation = false;
     bool Translation = false;
-    // Take the source's own local motion instead of its append-accumulated one.
     bool Local = false;
 };
 
@@ -216,7 +211,6 @@ struct AnimationAssetData {
     std::vector<std::string> ChannelTargetNames;
     std::vector<f32> KeyframeTimes;
     std::vector<f32> KeyframeValues;
-    // ChunkAnimationCuts (ascending seconds); empty for clips without discontinuities.
     std::vector<f32> CutTimes;
 };
 

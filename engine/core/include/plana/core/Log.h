@@ -19,9 +19,6 @@ enum class LogLevel : u8 {
     Off = 5,
 };
 
-// Which part of the program logged a line: one value per engine module (`engine/<module>`), per tool
-// (`tools/<tool>`), plus Game for games/ code and Test for tests. Pick the module the logging file lives in. Logging
-// macros take the bare value name (`PLANA_LOG_INFO(Render, ...)`), so an unknown name does not compile.
 enum class LogCategory : u8 {
     Core,
     Platform,
@@ -55,7 +52,6 @@ inline constexpr usize LogCategoryCount = static_cast<usize>(LogCategory::Count)
 struct LogContext {
     // "<module>.<system>" while a scheduled system runs on this thread; empty otherwise.
     std::string_view SystemName;
-    // Simulation tick of that system run; meaningful only when SystemName is not empty.
     u64 SimTick = 0;
 };
 
@@ -93,8 +89,6 @@ using LogSink = std::function<void(const LogRecord&)>;
 
 class Logger {
 public:
-    // Lines below a category's minimum level are dropped before they are formatted. Every category starts at Info.
-    // SetMinLevel(Level) sets every category; SetMinLevel(Category, Level) sets one.
     static void SetMinLevel(LogLevel Level) noexcept;
     static void SetMinLevel(LogCategory Category, LogLevel Level) noexcept;
     [[nodiscard]] static LogLevel GetMinLevel(LogCategory Category) noexcept;
@@ -114,7 +108,6 @@ public:
     ) noexcept;
 
     static std::string_view LevelToString(LogLevel Level) noexcept;
-    // The category's enumerator name ("Render").
     [[nodiscard]] static std::string_view CategoryToString(LogCategory Category) noexcept;
 };
 
@@ -135,7 +128,6 @@ void LogFormatted(
 
 }  // namespace plana::core
 
-// Category is a bare LogCategory value name: PLANA_LOG_WARN(Physics, "body {} left the world", Id).
 #define PLANA_LOG_DEBUG(Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Debug, \

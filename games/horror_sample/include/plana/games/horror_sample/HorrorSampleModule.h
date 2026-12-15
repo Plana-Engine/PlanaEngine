@@ -7,10 +7,6 @@
 
 namespace plana::games::horror_sample {
 
-// Horror sample: a dark hotel ground floor walked in first person with a flashlight, where keys open locked
-// doors on the way to the loading-dock exit while a chaser walks after the player. Each feature lives in its own file
-// with its Register functions; this module only lists them and reports the game
-// state to agents.
 class HorrorSampleModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
@@ -19,8 +15,6 @@ public:
 
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override;
     [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override;
-    // The round's state, the chasers, the keys each character carries, every door (open, unlocked, the key it needs)
-    // and the keys still lying around.
 };
 
 }  // namespace plana::games::horror_sample

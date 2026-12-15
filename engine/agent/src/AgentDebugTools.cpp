@@ -21,17 +21,14 @@ namespace plana::agent {
 
 namespace {
 
-// Reads the optional "category" parameter: a LogCategory name such as "Physics"; empty when the parameter is missing.
 std::optional<core::LogCategory> ReadOptionalLogCategory(AgentParamsReader& Reader) {
     const std::string Name = Reader.ReadString("category");
     if (Name.empty()) {
         return std::nullopt;
     }
-    // The tool schema holds category to the LogCategory names.
     return core::EnumFromName<core::LogCategory>(Name);
 }
 
-// Params[Key] as a position, origin when missing; the tool schema already checked its shape.
 core::WorldPosition64 ReadSchemaCheckedPosition(const core::Json& Params, std::string_view Key) {
     if (!Params.Contains(Key)) {
         return core::WorldPosition64{};
@@ -39,7 +36,6 @@ core::WorldPosition64 ReadSchemaCheckedPosition(const core::Json& Params, std::s
     return core::FieldCodec<core::WorldPosition64>::FromJson(Params[Key]).value_or(core::WorldPosition64{});
 }
 
-// {"Core": "info", ...}: each category's current minimum level.
 core::Json LogMinLevelsJson() {
     core::Json MinLevels = core::Json::MakeObject();
     for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
@@ -61,12 +57,10 @@ core::Result<core::Json> AgentDispatcher::HandleLogRead(const core::Json& Params
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
-    // The tool schema holds min_level to the level names and limit to 1..500.
     core::LogLevel MinLevel = core::LogLevel::Warn;
     (void)core::TryParseLogLevel(LevelName, MinLevel);
 
     const core::LogHistory& History = TargetRuntime.GetLogHistory();
-    // Read everything after the cursor first, so `contains` filters before the limit keeps the newest matches.
     const bool Filtered = !Contains.empty() || OnlyCategory.has_value();
     core::LogHistoryReadResult Read = History.Read(AfterSequence, MinLevel, Filtered ? 100000u : Limit);
     if (Filtered) {
@@ -123,7 +117,6 @@ core::Result<core::Json> AgentDispatcher::HandleLogSetLevel(const core::Json& Pa
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
-    // The tool schema requires level and holds it to the level names.
     core::LogLevel Level = core::LogLevel::Info;
     (void)core::TryParseLogLevel(LevelName, Level);
     if (OnlyCategory.has_value()) {

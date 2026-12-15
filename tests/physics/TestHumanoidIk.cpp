@@ -40,7 +40,6 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     REQUIRE(Bravo.IsValid());
     REQUIRE(Hero.IsValid());
 
-    // 1. Asymmetric stair step Foot Placement IK + Pelvis height drop on the mannequin!
     const auto* BravoFoot = WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(Bravo);
     REQUIRE(BravoFoot != nullptr);
     CHECK(BravoFoot->Active);
@@ -54,7 +53,6 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     CHECK(std::abs(BravoFoot->LeftFootNormalModel.z) > 0.12f);
     CHECK(BravoFoot->LeftFootNormalModel.y < 0.99f);
 
-    // 3. Look-At IK: left vs right target yaw & behind-head cone clamp!
     auto* HeroLookAt = WorldRef.TryGet<anim::LookAtIkComponent>(Hero);
     auto* HeroHand = WorldRef.TryGet<anim::HandIkComponent>(Hero);
     REQUIRE(HeroLookAt != nullptr);
@@ -86,14 +84,11 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     CHECK(HeadForwardLeft.x < -0.15f);
     CHECK(HeadForwardRight.x > 0.15f);
 
-    // Target directly behind character (+Z) must clamp cleanly without twisting head 180 degrees!
     HeroLookAt->TargetWorld = core::WorldPosition64{0.4, 1.50, 5.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardClamped = EvaluateHeadGazeDirection();
     CHECK(HeadForwardClamped.z < 0.35f);
 
-    // Pre-rotated animated head pose in SolveLookAtIk must converge accurately onto target yaw
-    // without overshooting, and NaN target inputs must be rejected cleanly!
     {
         asset::SkeletonAssetData LookSkeleton{};
         LookSkeleton.Joints.push_back(
@@ -106,7 +101,6 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         std::vector<anim::JointLocalTransform> Poses = {
             anim::JointLocalTransform{
                 .Translation = core::Vec3{0.0f, 1.5f, 0.0f},
-                // Pre-rotated +25 deg yaw by animation clip before IK!
                 .Rotation = glm::angleAxis(glm::radians(25.0f), core::Vec3{0.0f, 1.0f, 0.0f}),
             },
         };
@@ -114,8 +108,6 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         std::vector<core::Mat4> SkinMatrices;
         anim::ComputeModelAndSkinningMatrices(LookSkeleton, Poses, ModelMatrices, SkinMatrices);
 
-        // Aim at +25 deg yaw: head is ALREADY aiming at +25 deg, so SolveLookAtIk must hold +25 deg
-        // instead of compounding to +50 deg!
         const f32 DesiredYaw = glm::radians(25.0f);
         const bool Solved = anim::SolveLookAtIk(
             LookSkeleton,
@@ -133,7 +125,6 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         const core::Vec3 AimForward = Poses[0].Rotation * core::Axis::Forward;
         CHECK(core::YawOf(AimForward) == Catch::Approx(DesiredYaw).margin(1e-3f));
 
-        // NaN target position must return false without corrupting Poses!
         const bool SolvedNan = anim::SolveLookAtIk(
             LookSkeleton,
             Poses,
@@ -150,8 +141,6 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         CHECK(std::isfinite(Poses[0].Rotation.w));
     }
 
-    // 4. Hand IK: with full weight both hands follow their model-space targets, so raising the targets raises the
-    // hands (a game drives these targets, e.g. onto a lever or a ledge).
     const i32 LeftHandIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);
     const i32 RightHandIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::RightHand);
     REQUIRE(LeftHandIndex >= 0);

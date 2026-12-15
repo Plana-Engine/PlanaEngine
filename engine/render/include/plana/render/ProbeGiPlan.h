@@ -13,16 +13,11 @@
 
 namespace plana::render {
 
-// Smallest cell of a probe grid along any axis, so a flat box still gets a grid the shaders can divide by.
 inline constexpr f32 MinGiCellSizeM = 0.01f;
 
-// The probe grid of one GI volume: the box cut into ProbeCounts cells along each axis, ProbeSpacingM wide, with a probe
-// at the center of each cell. The probes stay half a cell inside the box faces, which are usually walls, so no probe
-// starts on a surface.
 struct GiVolumeLayout {
     std::array<u32, 3> ProbeCounts{2u, 2u, 2u};
     core::Vec3 ProbeSpacingM{1.0f, 1.0f, 1.0f};
-    // The first probe (the cell at the box's minimum corner) relative to the box center.
     core::Vec3 FirstProbeOffsetM{-0.5f, -0.5f, -0.5f};
 
     [[nodiscard]] u32 GetProbeCount() const noexcept {
@@ -30,18 +25,10 @@ struct GiVolumeLayout {
     }
 };
 
-// Cells of about ProbeSpacingM along each axis of the box (the box cut evenly), at least 2 and at most
-// interop::GiMaxProbesPerAxis per axis.
 [[nodiscard]] GiVolumeLayout ComputeGiVolumeLayout(const core::Vec3& HalfExtentsM, f32 ProbeSpacingM) noexcept;
 
-// Indices into Volumes, smallest box first (where volumes overlap, the room's own volume lights it rather than a
-// larger one around it), at most interop::GiMaxVolumes; a volume that would pass interop::GiMaxProbes probes in total
-// is left out.
 [[nodiscard]] std::vector<u32> SelectGiVolumes(std::span<const RenderGiVolume> Volumes);
 
-// The probes re-traced on one frame: ProbeCount probes from FirstProbe on, wrapping past the last probe to the first.
-// Each frame continues where the one before stopped, so every probe is updated once every
-// ceil(TotalProbes / ProbesPerFrame) frames.
 struct GiProbeUpdateRange {
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;

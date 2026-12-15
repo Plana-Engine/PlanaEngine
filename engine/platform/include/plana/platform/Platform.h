@@ -33,7 +33,6 @@ struct WindowDescription {
     bool Maximized = false;
     bool Hidden = false;
     bool VulkanSurface = false;
-    // Headless only: the safe area the virtual window reports, to check UI on notched displays without one.
     WindowSafeArea HeadlessSafeArea{};
 };
 
@@ -68,7 +67,6 @@ public:
     // Polls OS/SDL events (if in Window mode) or consumes queued agent/test inputs.
     InputFrame PollEvents(u64 Tick, f32 DeltaSec);
 
-    // Enqueues a synthetic InputFrame for deterministic tests, replays, or AI agent control.
     void InjectInput(const InputFrame& Frame);
 
     void RequestQuit() noexcept;
@@ -76,25 +74,15 @@ public:
 
     [[nodiscard]] u32 GetWindowWidth() const noexcept;
     [[nodiscard]] u32 GetWindowHeight() const noexcept;
-    // The window's safe area now (Headless: WindowDescription::HeadlessSafeArea).
     [[nodiscard]] WindowSafeArea GetWindowSafeArea() const noexcept;
     [[nodiscard]] void* GetNativeWindowHandle() const noexcept;
-    // The OS's preferred UI languages, most wanted first, as lowercase codes ("ko-kr", "en"). Window mode only: empty
-    // headless, so headless results never depend on the machine, and when the OS does not say.
     [[nodiscard]] std::vector<std::string> GetPreferredLanguages() const;
 
-    // Locks the mouse for look controls (window mode): the cursor hides and stays in the window, and mouse motion
-    // keeps arriving as InputFrame::LookDelta even at the screen edge. Losing focus or minimizing unlocks it.
-    // Returns false when there is no window or the OS refuses.
     [[nodiscard]] bool SetMouseLocked(bool Locked) noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
 
-    // Window mode: shows the window full screen (borderless, on its display) or puts it back. False when there is no
-    // window or the OS refuses.
     [[nodiscard]] bool SetWindowFullScreen(bool FullScreen) noexcept;
     [[nodiscard]] bool IsWindowFullScreen() const noexcept;
-    // F11 toggles full screen in the window itself (games, plain windows) until a tool takes the key: DevTools turns
-    // this off while it runs, as its key table gives F11 to Immersive mode (DevToolsCommand::ToggleImmersive).
     void SetFullScreenKeyEnabled(bool Enabled) noexcept;
 
     // True once for each F12 or PrintScreen key press since the last call (window mode). The CLI turns it into a
@@ -122,8 +110,6 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-// Bottom-up 24-bit BMP file (BITMAPFILEHEADER + BITMAPINFOHEADER) of an RGBA8 image; alpha is dropped. The
-// clipboard bitmap format; empty when the sizes do not match.
 [[nodiscard]] std::vector<u8> EncodeBmpRgb24(u32 Width, u32 Height, std::span<const u8> Rgba8);
 
 }  // namespace plana::platform

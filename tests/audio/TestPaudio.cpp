@@ -34,7 +34,6 @@ constexpr u64 SampleRate64 = SampleRate;
 constexpr u64 TwelveSec = 12u * SampleRate64;
 constexpr u32 TickFrames = 800;
 constexpr u32 ClickSpacing = SampleRate / 2u;
-// First click a little after the start so the encoder lookahead is exercised.
 constexpr u32 FirstClick = 1000u;
 
 [[nodiscard]] cooker::DecodedAudio MakeClickTrack(u32 Sec) {
@@ -67,7 +66,6 @@ constexpr u32 FirstClick = 1000u;
     return All;
 }
 
-// Frame where each click starts: the first left sample above Threshold after each expected click window opens.
 [[nodiscard]] std::vector<i64> FindClicks(std::span<const f32> Interleaved, u64 Clicks) {
     std::vector<i64> Onsets;
     for (u64 Click = 0; Click < Clicks; ++Click) {
@@ -121,7 +119,6 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     CHECK(Track.Cooked->TotalFrames == TwelveSec);
     CHECK(Track.Cooked->PreSkipSamples > 0u);
     CHECK(static_cast<u64>(Track.Cooked->PacketCount) * asset::PaudioOpusFramesPerPacket >= Track.Cooked->TotalFrames);
-    // 160 kbps stereo: about 20 KB per second.
     CHECK(Track.Cooked->ContainerBytes.size() < 12ULL * 25000ULL);
 
     audio::AudioEngine Engine;
@@ -142,7 +139,6 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
         CHECK(Got[Click] == Expected[Click]);
     }
 
-    // Overall fidelity.
     f64 Signal = 0.0;
     f64 Noise = 0.0;
     for (usize Index = 0; Index < Played.size(); ++Index) {
@@ -154,7 +150,6 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     INFO("SNR " << SnrDb << " dB");
     CHECK(SnrDb > 20.0);
 
-    // Past the end: silence and the stream stops.
     const std::vector<f32> After = ReadTicks(Engine, 2u);
     CHECK(std::ranges::all_of(After, [](f32 Sample) {
         return Sample == 0.0f;
@@ -183,7 +178,6 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
     CHECK(FromStart == FromLater);
     CHECK(FromStart == FromJustBefore);
 
-    // A seek lands where continuous playback would be, up to the codec's convergence after the pre-roll.
     audio::AudioEngine Engine;
     const audio::AudioStreamHandle Music = OpenTrack(Engine);
     REQUIRE(Engine.Play(Music));
@@ -196,7 +190,6 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
     INFO("max diff after seek " << MaxDiff);
     CHECK(MaxDiff < 0.05f);
 
-    // Decoding is deterministic.
     audio::AudioEngine Again;
     const audio::AudioStreamHandle MusicAgain = OpenTrack(Again);
     REQUIRE(Again.Play(MusicAgain));
@@ -204,7 +197,6 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
 }
 
 TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry", "[audio][cooker]") {
-    // 1 second of 44.1 kHz mono WAV: resampled to 48 kHz, kept mono.
     const std::filesystem::path Directory = test::MakeUniqueTemporaryPath("plana_audio_cook");
     std::filesystem::create_directories(Directory);
     const std::filesystem::path Wav = Directory / "tone.wav";
@@ -261,7 +253,6 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     CHECK(Manifest["assets"]["engine://music/tone"]["kind"] == "Audio");
     CHECK(Manifest["assets"]["engine://music/tone"]["cooked_path"] == Summary->CookedRelativePath);
 
-    // Cooking again is a no-op.
     const core::Result<cooker::AudioCookSummary> Again = cooker::CookAudioFile(Wav.string(), Cooked.string());
     if (!Again) {
         FAIL(Again.error().Message);
@@ -269,7 +260,6 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     CHECK(Again->SkippedUpToDate);
     CHECK(Again->ContentHash == Summary->ContentHash);
 
-    // The mono stream plays in the stereo engine.
     std::ifstream PassetIn(Cooked / (Summary->ContentHash.ToString() + ".passet"), std::ios::binary);
     std::vector<u8> Passet((std::istreambuf_iterator<char>(PassetIn)), std::istreambuf_iterator<char>());
     audio::AudioEngine Engine;
@@ -289,7 +279,6 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     }
     CHECK(Peak > 0.4f);
 
-    // A truncated container is rejected.
     std::vector<u8> Broken = GetTrack().Cooked->ContainerBytes;
     Broken.resize(Broken.size() / 2u);
     const core::Result<audio::AudioStreamHandle> BrokenStream =
@@ -297,7 +286,6 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     REQUIRE_FALSE(BrokenStream);
     CHECK(BrokenStream.error().Code == core::ErrorCode::InvalidData);
 
-    // A packet count larger than the packet chunk can hold is rejected before anything is allocated for it.
     std::vector<u8> Inflated = GetTrack().Cooked->ContainerBytes;
     asset::AssetContainerHeader Header{};
     std::memcpy(&Header, Inflated.data(), sizeof(Header));

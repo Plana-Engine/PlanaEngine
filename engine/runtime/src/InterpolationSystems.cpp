@@ -28,7 +28,6 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
                                                            world::GlobalTransformRuntimeComponent& Previous) {
         const auto* Current = World.TryGet<world::GlobalTransformComponent>(Entity);
         if (Current == nullptr) {
-            // Lost its Transform: nothing to blend; a stale Tick keeps the record unused.
             Previous.Tick = std::numeric_limits<u64>::max();
             return;
         }
@@ -39,7 +38,6 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
         Previous.TeleportSerial = Current->TeleportSerial;
         Previous.CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
         Previous.Tick = Tick;
-        // A LeaderPose follower shows its leader's pose, which the leader's own record holds.
         const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
         if (Shown != nullptr && !Shown->ShowsLeaderPose) {
             Previous.SkinningMatrices.assign(Shown->SkinningMatrices.begin(), Shown->SkinningMatrices.end());

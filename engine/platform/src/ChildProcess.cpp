@@ -141,7 +141,6 @@ void CloseHandleIfValid(HANDLE& Handle) noexcept {
     Handle = nullptr;
 }
 
-// A pipe whose two ends stay in this process; CreateProcessWithStandardHandles hands the child its end.
 [[nodiscard]] bool CreatePrivatePipe(HANDLE& OutRead, HANDLE& OutWrite) {
     return CreatePipe(&OutRead, &OutWrite, nullptr, 0) != FALSE;
 }
@@ -186,7 +185,6 @@ struct ChildProcess::ImplState {
             return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
         }
 
-        // Batch scripts (npm installs `claude.cmd`) cannot be started directly; cmd.exe runs them.
         const std::string Extension =
             core::ToLowerAscii(std::filesystem::path(Request.ExecutablePath).extension().string());
         const bool IsBatchScript = Extension == ".cmd" || Extension == ".bat";
@@ -216,7 +214,6 @@ struct ChildProcess::ImplState {
         }
         const PROCESS_INFORMATION& Info = *Created;
 
-        // Kill-on-close job: the child and everything it starts die with this process.
         Job = CreateJobObjectW(nullptr, nullptr);
         if (Job != nullptr) {
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION Limits{};
@@ -374,7 +371,6 @@ struct ChildProcess::ImplState {
         if (!Directory.empty()) {
             (void)posix_spawn_file_actions_addchdir_np(&Actions, Directory.c_str());
         }
-        // Own process group, so Terminate also kills whatever the child started.
         posix_spawnattr_t Attributes{};
         (void)posix_spawnattr_init(&Attributes);
         (void)posix_spawnattr_setflags(&Attributes, POSIX_SPAWN_SETPGROUP);

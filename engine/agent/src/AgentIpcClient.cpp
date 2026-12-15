@@ -184,8 +184,6 @@ core::Result<std::string> AgentIpcClient::SendRawRequest(std::string_view Reques
     }
     WirePayload.push_back('\n');
 
-    // Per JSON-RPC 2.0, valid Notifications (object without "id", or non-empty batch of
-    // notifications) produce no response line from the server.
     bool ExpectResponse = true;
     {
         const std::optional<core::Json> MaybeParsed = core::Json::Parse(RequestJsonLine);

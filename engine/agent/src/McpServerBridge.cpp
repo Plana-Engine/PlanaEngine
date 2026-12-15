@@ -17,8 +17,6 @@ namespace {
 
 constexpr const char* DefaultMcpProtocolVersion = "2024-11-05";
 
-// Sent once in the MCP initialize result so every agent places and orients entities with the same axes
-// (AGENTS.md rule `axis-convention`).
 constexpr const char* AgentConventionText =
     "PlanaEngine axis convention: right-handed, +Y up, units in meters. Every entity, cameras included, faces its "
     "local -Z axis; its right is local +X and its up is local +Y. To place something in front of, beside or above "
@@ -76,7 +74,6 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
             usize ContentLength = 0;
             usize ContentLengthCount = 0;
 
-            // Every header line is checked: a frame without exactly one well-formed Content-Length is refused.
             const auto TryParseContentLengthLine = [&](std::string_view HeaderText) -> bool {
                 const ContentLengthHeader Header = ParseContentLengthHeader(HeaderText, ContentLength);
                 ContentLengthCount += (Header == ContentLengthHeader::Valid) ? 1u : 0u;
@@ -87,7 +84,6 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
                 return false;
             }
 
-            // Consume remaining HTTP-style headers up to blank line.
             std::string HeaderLine;
             while (std::getline(Input, HeaderLine)) {
                 if (!HeaderLine.empty() && HeaderLine.back() == '\r') {
@@ -142,7 +138,6 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
     const core::Json Params =
         (Message.Contains("params") && Message["params"].IsObject()) ? Message["params"] : core::Json::MakeObject();
 
-    // Standard MCP notifications do not emit responses.
     if (!HasId || Method.starts_with("notifications/")) {
         return core::Json{};
     }
@@ -160,7 +155,6 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
         return HandleToolsCall(IdValue, Params);
     }
 
-    // Agent RPC methods work over the same channel.
     return Dispatcher.ExecuteRequest(Message);
 }
 

@@ -19,11 +19,9 @@ struct AudioCookOptions {
     // Opus target bitrate for stereo music; mono uses half.
     u32 BitrateKbps = 160;
     bool ForceRecook = false;
-    // Manifest key of the cooked stream ("engine://music/<stem>" when empty); must name its content root.
     std::string LogicalKey;
 };
 
-// Interleaved float PCM at 48 kHz.
 struct DecodedAudio {
     u32 Channels = 0;
     std::vector<f32> Samples;
@@ -51,7 +49,6 @@ struct AudioCookSummary {
     std::string ManifestPath;
 };
 
-// True for the source extensions CookAudioFile reads (.wav .flac .mp3 .ogg, any case).
 [[nodiscard]] bool IsAudioSourceExtension(std::string_view Extension);
 
 // Decodes an encoded source file held in memory to 48 kHz float PCM (mono stays mono, everything else becomes
@@ -61,15 +58,12 @@ struct AudioCookSummary {
     std::string_view Extension
 );
 
-// Encodes 48 kHz PCM (1 or 2 channels) to a .paudio container.
 [[nodiscard]] core::Result<CookedAudio> CookAudioData(
     const DecodedAudio& Audio,
     const core::Uuid& SourceHash,
     const AudioCookOptions& Options = {}
 );
 
-// Cooks one source file into OutputCookedPhysicalDirectory/<content hash>.passet and merges its entry
-// ({"cooked_path", "content_hash", "kind": "Audio"}) into asset_manifest.json there.
 [[nodiscard]] core::Result<AudioCookSummary> CookAudioFile(
     std::string_view InputPhysicalPath,
     std::string_view OutputCookedPhysicalDirectory,

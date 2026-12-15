@@ -24,9 +24,6 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
-// Visualization modes (ARCHITECTURE 3.2 "Visualization mode"): "render" Tuning `visualization_mode` picks what the
-// viewport shows; DevTools View menu and the agent `render_capture` `visualization_mode` parameter both set it.
-
 namespace {
 
 using namespace plana;
@@ -38,7 +35,6 @@ using namespace plana;
     return *Field;
 }
 
-// Share of pixels whose color passes Pick(R, G, B).
 template <typename PickType>
 [[nodiscard]] double PixelShare(const render::ImageRgba8& Image, const PickType& Pick) {
     usize Hits = 0;
@@ -63,7 +59,6 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
     REQUIRE(Field.EnumOptions.size() == 22u);
     i64 ExpectedValue = 0;
     for (const core::EnumEntry& Option : Field.EnumOptions) {
-        // Values are the GPU constants: dense, in declaration order, so a new mode is appended.
         CHECK(Option.Value == ExpectedValue);
         ++ExpectedValue;
         INFO("mode " << Option.Name);
@@ -102,7 +97,6 @@ TEST_CASE(
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping visualization mode test");
     }
-    // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -124,18 +118,15 @@ TEST_CASE(
         REQUIRE(Captured.IsValid());
         const double Difference = test::MeanAbsoluteDifference(Lit, Captured);
         INFO("mean difference from Lit " << Difference);
-        // At least one 8-bit step per channel on average.
         CHECK(Difference > 1.0 / 255.0);
 
         if (Option.Name == "LightComplexity") {
-            // The stage has overlapping point / spot lights: colored heat-map pixels, black sky.
             const double Colored = PixelShare(Captured, [](i32 R, i32 G, i32 B) {
                 return std::max({R, G, B}) > 40;
             });
             INFO("light complexity colored share " << Colored);
             CHECK(Colored > 0.05);
         } else if (Option.Name == "SceneDepth") {
-            // Gray levels only, near brighter than far: some light and some darker gray.
             CHECK(PixelShare(Captured, [](i32 R, i32 G, i32 B) {
                       return std::abs(R - G) > 8 || std::abs(G - B) > 8;
                   }) < 0.01);
@@ -143,7 +134,6 @@ TEST_CASE(
                       return R > 100;
                   }) > 0.05);
         } else if (Option.Name == "Wireframe" && TargetRenderer->GetDevice().GetProperties().SupportsWireframe) {
-            // Cyan triangle edges over near-black surfaces.
             const double Edges = PixelShare(Captured, [](i32 R, i32 G, i32 B) {
                 return B > 150 && G > 120 && R < 120;
             });
@@ -152,7 +142,6 @@ TEST_CASE(
         }
     }
 
-    // Agent: render_capture with visualization_mode captures that mode, records it in the PNG and restores Lit.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
     agent::AgentDispatcher Dispatcher(Engine);
     core::Json Result;

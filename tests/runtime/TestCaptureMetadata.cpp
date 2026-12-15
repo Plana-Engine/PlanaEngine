@@ -25,9 +25,6 @@
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
 
-// Capture metadata (ARCHITECTURE 3.6): every capture PNG carries the info an agent needs to put the same view back
-// (capture_read / capture_restore).
-
 namespace {
 
 using namespace plana;
@@ -122,7 +119,6 @@ TEST_CASE("Build info names a commit and the build configuration", "[runtime][co
     const core::BuildInfo Build = core::GetBuildInfo();
     CHECK_FALSE(Build.Commit.empty());
     CHECK_FALSE(Build.Config.empty());
-    // A full lowercase hex git hash, or "unknown" when the build had no git checkout.
     const bool IsHash =
         Build.Commit.size() >= 40 && Build.Commit.find_first_not_of("0123456789abcdef") == std::string_view::npos;
     CHECK((IsHash || Build.Commit == "unknown"));
@@ -131,7 +127,6 @@ TEST_CASE("Build info names a commit and the build configuration", "[runtime][co
 TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[runtime][render][capture]") {
     const std::filesystem::path Path = test::MakeUniqueTemporaryPath("plana_capture_meta", ".png");
     const render::ImageRgba8 Image = MakeTestImage();
-    // UTF-8 (Korean scene name) must survive: the chunk is iTXt, not Latin-1 tEXt.
     const std::string Text = R"({"scene": "game://scenes/무대.scene.json", "version": 1})";
 
     REQUIRE(render::SavePng(Path, Image, Text));
@@ -145,7 +140,6 @@ TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[runt
     CHECK(Decoded.Height == Image.Height);
     CHECK(Decoded.Pixels == Image.Pixels);
 
-    // A PNG without metadata, and a file that is not a PNG, report none.
     REQUIRE(render::SavePng(Path, Image));
     CHECK_FALSE(render::ReadPngCaptureMetadata(Path, ReadBack));
     CHECK(ReadBack.empty());
@@ -166,7 +160,6 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         REQUIRE(Fixture.Start());
         agent::AgentDispatcher Dispatcher(Fixture.Engine);
 
-        // The view at capture time: camera moved off its scene position, Aces tone mapper, normals visualization mode.
         Fixture.CameraTransform().Position = core::WorldPosition64{3.0, 2.0, 1.0};
         (void)Invoke(
             Dispatcher,
@@ -179,7 +172,6 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["version"] == runtime::CaptureMetadataVersion);
         CHECK(Metadata["build"]["commit"] == std::string{core::GetBuildInfo().Commit});
         CHECK(Metadata["scene"] == "engine://scenes/capture.scene.json");
-        // No game attached: the game name is empty (with a game it is IGameModule::GetName()).
         CHECK(Metadata["game_module"] == "");
         CHECK(Metadata["sim_tick"] == Fixture.Engine.GetStats().SimTicksExecuted);
         CHECK(Metadata["fixed_tick_hz"] == Fixture.Engine.GetConfig().Project.FixedTickHz);
@@ -198,10 +190,8 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
 
         const core::Json Read = Invoke(Dispatcher, "capture_read", {{"path", "captures/restore_test.png"}});
-        // The PNG holds canonical text, which writes f32 values in their shortest form (0.1f as 0.1).
         CHECK(Read["metadata"] == plana::test::ParseJsonText(core::ToCanonicalJsonText(Metadata)));
 
-        // Move away: camera elsewhere and Tuning back to defaults.
         Fixture.CameraTransform().Position = core::WorldPosition64{-9.0, 0.0, 9.0};
         (void)Invoke(
             Dispatcher,
@@ -225,10 +215,8 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         const auto& Tuning = Fixture.Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
         CHECK(Tuning.ToneMapper == render::ToneMapOperator::Aces);
         CHECK(Tuning.VisualizationMode == render::VisualizationMode::WorldNormal);
-        // A restored view is live state: scene_save must not pick it up.
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        // A PNG without metadata is refused with a clear error.
         REQUIRE(render::SavePng(PngPath, MakeTestImage()));
         core::Json Result;
         i32 ErrorCode = 0;
@@ -260,7 +248,6 @@ TEST_CASE(
     WorldRef.AddOrReplace<world::TimelineComponent>(TimelineEntity).Playing = true;
     (void)Fixture.Engine.StepFrames(2);
 
-    // The captured camera is gone (another uuid) and one timelines entry is malformed.
     core::Json Metadata = Fixture.Engine.BuildCaptureMetadata();
     REQUIRE(Metadata["timelines"].Size() == 1u);
     Metadata["timelines"].PushBack(core::Json{{"uuid", 5}});
@@ -274,7 +261,6 @@ TEST_CASE(
     CHECK(Restored["scene_loaded"] == false);
     CHECK(Restored["timelines_seeked"] == 1);
     CHECK(Restored["frames_stepped"].AsU32().value_or(0u) >= 1u);
-    // The scene's active camera takes the captured view instead.
     CHECK(Restored["camera_restored"] == true);
     CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
     CHECK(Restored["warnings"].Size() == 2u);
@@ -282,7 +268,6 @@ TEST_CASE(
     REQUIRE(Timeline != nullptr);
     CHECK_FALSE(Timeline->Playing);  // held at the captured time
 
-    // Metadata of another format version is refused.
     Metadata["version"] = runtime::CaptureMetadataVersion + 1;
     REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
     core::Json Result;
@@ -302,7 +287,6 @@ TEST_CASE(
 }
 
 TEST_CASE("Clipboard BMP is a bottom-up 24-bit bitmap of the image", "[runtime][platform][capture]") {
-    // 2x2: top row red, green; bottom row blue, white. Rows are padded to 4 bytes (2 px * 3 = 6 -> 8).
     const std::vector<u8> Rgba{
         255,
         0,
@@ -326,7 +310,6 @@ TEST_CASE("Clipboard BMP is a bottom-up 24-bit bitmap of the image", "[runtime][
     CHECK(Bmp[0] == 'B');
     CHECK(Bmp[1] == 'M');
     CHECK(Bmp[28] == 24);  // bits per pixel
-    // First stored row is the bottom one, in BGR order.
     const usize Pixels = 54;
     CHECK(std::vector<u8>(Bmp.begin() + Pixels, Bmp.begin() + Pixels + 6) == std::vector<u8>{255, 0, 0, 255, 255, 255});
     CHECK(
@@ -335,7 +318,6 @@ TEST_CASE("Clipboard BMP is a bottom-up 24-bit bitmap of the image", "[runtime][
 
     CHECK(platform::EncodeBmpRgb24(3, 2, Rgba).empty());
 
-    // Headless platforms have no clipboard and report it instead of crashing.
     platform::Platform Headless;
     REQUIRE(Headless.Initialize(platform::PlatformConfig{}));
     CHECK_FALSE(Headless.CopyImageToClipboard(2, 2, Rgba));

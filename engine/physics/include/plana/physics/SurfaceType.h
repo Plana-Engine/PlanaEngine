@@ -7,9 +7,6 @@
 
 namespace plana::physics {
 
-// Shared physical material tag: plana::physics reads each surface's friction, restitution and character traction;
-// planned audio (footsteps) and VFX (decals) select by the same tag.
-// Names in files and JSON are the enumerator names (core::EnumName / core::EnumFromName).
 enum class SurfaceType : u8 {
     Default = 0,
     Asphalt = 1,
@@ -28,15 +25,12 @@ enum class SurfaceType : u8 {
     Count = 14,
 };
 
-// Friction, bounce and character ground traction of one surface.
 struct SurfaceMaterialParams {
     f32 Friction = 0.65f;
     f32 Restitution = 0.15f;
     f32 TractionScale = 1.0f;
 };
 
-// Every surface's physical material (tuning resource "surface_materials", `content/config/surface_materials.json`):
-// one field per SurfaceType. physics.sync_from_world reads it; games read it through their view.
 struct SurfaceMaterialsTuningParams {
     static constexpr std::string_view TuningName = "surface_materials";
 

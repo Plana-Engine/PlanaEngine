@@ -23,8 +23,6 @@ struct ExposurePushConstants {
 
 [[vk::push_constant]] ConstantBuffer<ExposurePushConstants> Push;
 
-// Range the metered average luminance is held to before the tuning's compensation clamp (about -4.6 to +4 stops
-// around 1.0), so a black or blown-out frame cannot drive the exposure to extremes.
 static const float MinMeteredLuminance = 0.04;
 static const float MaxMeteredLuminance = 16.0;
 
@@ -76,7 +74,6 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
     SharedBins[GroupIndex] = CountForBin;
     SharedWeighted[GroupIndex] = float(CountForBin) * float(GroupIndex);
 
-    // Reset histogram bin for next frame immediately
     HistogramBuffers[NonUniformResourceIndex(Push.HistogramBufferBindless)][GroupIndex] = 0u;
     GroupMemoryBarrierWithGroupSync();
 
@@ -100,8 +97,6 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
         float AverageLogLuminance =
             (clamp(WeightedAverageBin, 0.0, 254.0) / 254.0) * Push.LogLumRange + Push.MinLogLum;
         float AverageLuminance = clamp(exp2(AverageLogLuminance), MinMeteredLuminance, MaxMeteredLuminance);
-        // The HDR target is already pre-exposed by the camera's EV100, so this is the auto-exposure adjustment
-        // on top of it, clamped to the tuning's [Min, Max] compensation stops.
         float TargetExposure =
             clamp((0.18 / AverageLuminance) * Push.TargetExposureScale, Push.MinExposureScale, Push.MaxExposureScale);
 

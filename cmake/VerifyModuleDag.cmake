@@ -34,7 +34,6 @@ set(_plana_module_dependencies
     "plana::cli_lib|core platform rhi render audio runtime launch agent devtools"
 )
 
-# Engine modules a target links (PRIVATE and PUBLIC), as canonical plana::<name>, existing targets only.
 function(_plana_linked_modules TARGET_NAME OUT_VAR)
     set(_raw_links "")
     foreach(_property IN ITEMS LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
@@ -62,7 +61,6 @@ function(_plana_linked_modules TARGET_NAME OUT_VAR)
     set(${OUT_VAR} "${_linked}" PARENT_SCOPE)
 endfunction()
 
-# Content-layer check: TARGET_NAME may link only the listed modules (a subset is fine).
 function(_plana_assert_allowed_deps TARGET_NAME)
     if(NOT TARGET "${TARGET_NAME}")
         return()
@@ -78,7 +76,6 @@ function(_plana_assert_allowed_deps TARGET_NAME)
     endforeach()
 endfunction()
 
-# Engine/tools check: the target links exactly its listed modules that exist.
 set(_plana_module_table_targets "")
 foreach(_entry IN LISTS _plana_module_dependencies)
     string(REPLACE "|" ";" _parts "${_entry}")
@@ -130,7 +127,6 @@ foreach(_entry IN LISTS _plana_module_dependencies)
     endforeach()
 endforeach()
 
-# The 2.1 table lists the same dependencies: rows "| `plana::<target>` | `<path>` | `<dep>`, ... | ... |".
 set(_plana_architecture_doc "${CMAKE_SOURCE_DIR}/docs/ARCHITECTURE.md")
 file(STRINGS "${_plana_architecture_doc}" _plana_table_rows REGEX "^\\| `plana::[a-z_]+` \\|")
 set(_plana_documented_targets "")
@@ -164,10 +160,6 @@ foreach(_target IN LISTS _plana_module_table_targets)
     endif()
 endforeach()
 
-# Content layer (games/*): game rules live here and reach the engine only through gameplay, whose PUBLIC links are
-# the game-facing API (+ the executable entry point: cli_lib, or launch in PLANA_SHIPPING builds). Every project
-# registered by plana_add_game_project() (cmake/PlanaGameProject.cmake) is checked: its IGameModule library may link
-# only gameplay, and its generated executable only that library + its entry point.
 get_property(_plana_game_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
 foreach(_plana_project IN LISTS _plana_game_projects)
     get_property(_plana_module GLOBAL PROPERTY PLANA_GAME_PROJECT_${_plana_project}_module_target)
@@ -177,8 +169,6 @@ foreach(_plana_project IN LISTS _plana_game_projects)
     _plana_assert_allowed_deps(${_plana_exe} ${_plana_module_canonical} plana::cli_lib plana::launch)
 endforeach()
 
-# Game code includes only headers of the modules listed for plana::gameplay (and gameplay itself). Modules that
-# gameplay's links pull in transitively stay off limits even though their headers are on the include path.
 set(_plana_game_include_modules gameplay games)
 foreach(_module IN LISTS _plana_allowed_plana_gameplay)
     string(REGEX REPLACE "^plana::" "" _module "${_module}")

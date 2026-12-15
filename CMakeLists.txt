@@ -8,8 +8,6 @@ option(PLANA_HEADLESS_ONLY "Build without windowing/GUI dependencies (SDL3)" OFF
 option(PLANA_BUILD_COOKER "Build offline glTF 2.0 and texture asset cooker" ON)
 option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
-# Shipping game executables: games start through plana::launch, and the development tools (plana::agent,
-# plana::devtools, plana::cli_lib, plana.exe) and tests are not built, so game code that reaches for them fails to link.
 option(PLANA_SHIPPING "Build shipping game executables without agent, DevTools, CLI and tests" OFF)
 if(PLANA_SHIPPING AND PLANA_BUILD_TESTS)
     message(FATAL_ERROR "PLANA_SHIPPING builds no tests (they link the development tools); set PLANA_BUILD_TESTS=OFF")
@@ -61,7 +59,6 @@ project(PlanaEngine
     LANGUAGES CXX
 )
 
-# The resource compiler builds cmake/windows/plana_icon.rc (see plana_add_windows_exe_resources).
 if(WIN32)
     enable_language(RC)
 endif()
@@ -79,7 +76,6 @@ if(MSVC)
     else()
         set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "ProgramDatabase")
     endif()
-    # /DEBUG turns off unreferenced-code removal and identical-code folding; keep both on in optimized builds.
     add_link_options(
         $<$<CONFIG:Release,MinSizeRel>:/DEBUG>
         $<$<CONFIG:Release,MinSizeRel>:/OPT:REF>
@@ -100,8 +96,6 @@ if(DEFINED ENV{VCINSTALLDIR})
     unset(_plana_vs_llvm)
 endif()
 
-# Override with -DPLANA_CLANG_FORMAT_EXE=<path>. The style check needs the pinned major version (CI: 22.1.3);
-# other majors format differently, so cmake/CheckStyle.cmake skips the format part for them with a warning.
 set(PLANA_CLANG_FORMAT_REQUIRED_MAJOR 22)
 find_program(PLANA_CLANG_FORMAT_EXE NAMES clang-format HINTS ${_plana_llvm_hints})
 if(PLANA_CLANG_FORMAT_EXE)
@@ -267,9 +261,6 @@ function(plana_enable_exceptions Target)
     endif()
 endfunction()
 
-# ------------------------------------------------------------------------------
-# Shared compiler settings interface target
-# ------------------------------------------------------------------------------
 add_library(plana_compiler_options INTERFACE)
 add_library(plana::compiler_options ALIAS plana_compiler_options)
 
@@ -303,8 +294,6 @@ else()
         -Wall
         -Wextra
         -Wpedantic
-        # A local that hides a member or outer name, and implicit conversions that can change a value or its sign,
-        # are easy for an agent to miss in review; spell such conversions with static_cast.
         -Wshadow
         -Wconversion
         -Wsign-conversion
@@ -318,8 +307,6 @@ else()
     )
 endif()
 
-# Sanitizers apply to every target (tools and tests too) so instrumented libraries always link an instrumented
-# executable. Runtime options and third-party suppressions are in the headless-sanitize-* test presets.
 if(NOT PLANA_SANITIZER STREQUAL "")
     if(MSVC)
         message(FATAL_ERROR "PLANA_SANITIZER needs GCC or Clang (use a headless-sanitize-* preset on Linux).")
@@ -341,7 +328,6 @@ if(PLANA_ENABLE_COVERAGE)
     endif()
     add_compile_options(--coverage)
     add_link_options(--coverage)
-    # The crash handler flushes coverage counters before a crashing process dies (platform/src/CrashHandler.cpp).
     add_compile_definitions(PLANA_COVERAGE=1)
 endif()
 
@@ -359,9 +345,6 @@ if(NOT PLANA_MULL_PLUGIN STREQUAL "")
     target_link_options(plana_compiler_options INTERFACE -fprofile-instr-generate)
 endif()
 
-# ------------------------------------------------------------------------------
-# External Dependencies
-# ------------------------------------------------------------------------------
 find_package(glm CONFIG REQUIRED)
 find_package(Jolt CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
@@ -491,12 +474,7 @@ if(_plana_engine_shaders)
 endif()
 unset(_plana_engine_shaders)
 
-# Only PLANA_SHIPPING builds copy content/ to <bin>/content, which plana_cooker --package reads. Development builds
-# read the source content/ (the VFS mounts the checkout above <bin>/content).
 set(_plana_staged_content "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content")
-# Mirror, not just copy: file(COPY) never deletes, so content moved or removed in the source tree would linger in
-# <bin>/content and show up through the VFS overlay (e.g. duplicate scenes in "Load Scene"). Prune staged files whose
-# source is gone, also in a copy an older development configure left; cooked/ is skipped because the cooker writes it.
 if(EXISTS "${_plana_staged_content}")
     file(GLOB_RECURSE _plana_staged_files RELATIVE "${_plana_staged_content}" "${_plana_staged_content}/*")
     foreach(_plana_staged_rel IN LISTS _plana_staged_files)
@@ -509,13 +487,9 @@ if(EXISTS "${_plana_staged_content}")
 endif()
 unset(_plana_staged_content)
 if(PLANA_SHIPPING AND EXISTS "${CMAKE_SOURCE_DIR}/content")
-    # Shipping builds cook their own compressed textures (tools/cooker/CMakeLists.txt) into <bin>/content/cooked.
     file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" PATTERN "cooked" EXCLUDE)
 endif()
 
-# ------------------------------------------------------------------------------
-# Engine Modules (Strict one-way dependency DAG)
-# ------------------------------------------------------------------------------
 add_subdirectory(engine/core)
 add_subdirectory(engine/platform)
 add_subdirectory(engine/asset)
@@ -537,9 +511,6 @@ if(NOT PLANA_SHIPPING)
     add_subdirectory(engine/agent)
 endif()
 
-# ------------------------------------------------------------------------------
-# Tools & Samples
-# ------------------------------------------------------------------------------
 if(NOT PLANA_SHIPPING)
     if(NOT PLANA_HEADLESS_ONLY)
         add_subdirectory(tools/devtools)
@@ -550,17 +521,12 @@ if(PLANA_BUILD_COOKER)
     add_subdirectory(tools/cooker)
 endif()
 
-# Content-layer game projects: every games/*/ directory with a
-# plana_project.json descriptor (cmake/PlanaGameProject.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlanaGameProject.cmake")
 plana_add_game_projects()
 plana_write_game_project_registry()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
 
-# ------------------------------------------------------------------------------
-# Automated Verification Suite
-# ------------------------------------------------------------------------------
 if(PLANA_BUILD_TESTS)
     enable_testing()
     find_package(Catch2 3 CONFIG REQUIRED)

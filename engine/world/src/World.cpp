@@ -20,7 +20,6 @@ namespace plana::world {
 
 World::World(u64 InDeterministicSeed)
     : DeterministicSeed(InDeterministicSeed) {
-    // Reserve built-in engine components in deterministic registration order.
     RegisterComponent<NameComponent>();
     RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
@@ -82,7 +81,6 @@ bool World::IsSpawnedAtRuntime(EntityId Entity) const noexcept {
 }
 
 core::Uuid World::TakeSeededUuid() {
-    // Namespace 0 leaves the seed untouched, so single-player Uuids do not depend on the namespace feature.
     const u64 Seed = DeterministicSeed ^ (static_cast<u64>(UuidNamespace) * 0x9E3779B97F4A7C15ULL);
     core::Uuid AssignedUuid{};
     do {
@@ -102,7 +100,6 @@ EntityId World::SpawnWithUuid(std::string_view Name, core::Uuid Id) {
 EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
     u32 SlotIndex = 0;
     if (!FreeIndices.empty()) {
-        // Pop smallest recycled index so entity allocation remains deterministic.
         const auto MinIterator = std::ranges::min_element(FreeIndices);
         SlotIndex = *MinIterator;
         FreeIndices.erase(MinIterator);
@@ -143,7 +140,6 @@ bool World::Despawn(EntityId Entity) {
     std::vector<EntityId> Subtree{Entity};
     AppendDescendants(Subtree);
     for (const EntityId Member : Subtree) {
-        // A destroy hook may already have removed a later member.
         if (IsAlive(Member)) {
             DespawnSingle(Member);
         }
@@ -170,10 +166,8 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
     for (const EntityId Entity : Entities) {
         Included.insert(GetUuid(Entity));
     }
-    // Only entities that have a parent are scanned.
     const std::span<const EntityId> DenseEntities = ChildOfPool->GetDenseEntities();
     const std::span<const ChildOfComponent> DenseParents = ChildOfPool->GetDenseComponents();
-    // One scan per hierarchy level; a cycle ends because an included entity is never added again.
     std::vector<EntityId> Level;
     while (true) {
         Level.clear();
@@ -221,7 +215,6 @@ void World::Clear() {
         Pool->Clear();
     }
 
-    // Preserve slot generations across Clear() so stale EntityId handles never alias new entities.
     FreeIndices.clear();
     FreeIndices.reserve(Slots.size());
     for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
@@ -305,7 +298,6 @@ core::Result<void> World::SendRequestJson(std::string_view TypeName, const core:
 
 namespace {
 
-// Descriptors of the queues of one kind, sorted by name.
 template <typename QueueMap>
 [[nodiscard]] std::vector<const core::TypeDescriptor*> SortedDescriptors(const QueueMap& QueuesByName) {
     std::vector<const core::TypeDescriptor*> Types;
@@ -452,7 +444,6 @@ void World::ApplyCommands() {
                 PLANA_LOG_ERROR(World, "Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
                 continue;
             }
-            // The running game made the whole instance: scene saves leave it out.
             const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
             (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(Root);
             for (const core::Uuid& Member : ListPrefabInstanceMembers(*this, Root)) {
@@ -473,7 +464,6 @@ void World::ApplyCommands() {
         std::erase_if(Batch, [this](EntityId Entity) {
             return !IsAlive(Entity);
         });
-        // One descendant scan for the whole batch, so many queued despawns stay cheap.
         AppendDescendants(Batch);
         for (const EntityId Entity : Batch) {
             if (IsAlive(Entity)) {
@@ -481,9 +471,6 @@ void World::ApplyCommands() {
             }
         }
     }
-    // A spawned instance's world poses start as its prefab's local ones (MatchGlobalTransform runs before the spawn
-    // position and parent are set). Placed now, so a system later this tick (particles.step bursting a Once effect,
-    // a sound) does not see it at the world origin.
     if (SpawnsPrefabs) {
         SyncTransforms();
     }
@@ -492,7 +479,6 @@ void World::ApplyCommands() {
 void World::ApplyComponentEdits() {
     std::vector<Commands::PendingComponentEdit> Edits;
     Edits.swap(PendingCommands.PendingComponentEdits);
-    // Entities in the order their first edit was queued; each entity's edits keep their queue order.
     std::vector<EntityId> Entities;
     for (const Commands::PendingComponentEdit& Edit : Edits) {
         if (std::ranges::find(Entities, Edit.Entity) == Entities.end()) {
@@ -503,7 +489,6 @@ void World::ApplyComponentEdits() {
         if (!IsAlive(Entity)) {
             continue;
         }
-        // What the entity holds once its edits are in: the last edit of each component wins.
         std::vector<std::pair<std::string, bool>> Outcome;
         for (const Commands::PendingComponentEdit& Edit : Edits) {
             if (Edit.Entity != Entity) {
@@ -610,7 +595,6 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
         Target.PoolsByName.emplace(Name, PoolIndex);
         Target.RuntimeFollowers.emplace_back();
     }
-    // The same engine state follows the same components there.
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
         const auto TargetInput = Target.PoolsByType.find(Pools[InputPool]->GetTypeIndex());
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
@@ -694,14 +678,11 @@ core::Result<void> World::ApplyEntityComponentsJson(
     if (!IsAlive(Entity)) {
         return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
-    // Phase 1: Validate every component payload before mutating Entity (transactional commit).
     if (core::Result<void> Valid = ValidateEntityComponentsJson(Entity, ComponentsJson, Filter); !Valid) {
         return Valid;
     }
 
-    // Phase 2: Commit validated components.
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
-        // Validated above: every pool exists and takes its payload.
         IComponentPool* Pool = FindPoolByName(ComponentName);
         if (core::Result<void> Patched = Pool->PatchOrEmplaceJson(Entity, ComponentPayload, Filter); !Patched) {
             return Patched;
@@ -798,7 +779,6 @@ void World::MatchGlobalTransform(EntityId Entity) {
     }
     const bool HasGlobalVisibility = Has<GlobalVisibilityComponent>(Entity);
     if (Transform != nullptr && !HasGlobalVisibility) {
-        // Until the next SyncTransforms applies the parents' Visibility, only the entity's own counts.
         const auto* OwnVisibility = TryGet<VisibilityComponent>(Entity);
         RegisterComponent<GlobalVisibilityComponent>().EmplaceOrReplace(
             Entity,
@@ -851,8 +831,6 @@ core::Result<void> World::ValidateParent(EntityId Entity, const core::Uuid& Pare
         Walk = WalkChildOf != nullptr ? WalkChildOf->Parent.Id : core::Uuid{};
     }
 
-    // The entity's descendants move under the new parent with it, so its deepest one must stay within the limit too.
-    // One scan of the ChildOf pool per level below the entity, stopping once past the limit.
     u32 SubtreeHeight = 0;
     if (const auto* ChildOfPool = FindPool<ChildOfComponent>(); ChildOfPool != nullptr && SelfId.IsValid()) {
         const std::span<const EntityId> DenseEntities = ChildOfPool->GetDenseEntities();
@@ -917,7 +895,6 @@ std::string World::FindComponentRuleErrors(
         Held.erase(Removed);
     }
     std::string Missing;
-    // Each conflicting pair once, in name order, whichever of the two declares it.
     std::set<std::pair<std::string, std::string>> Conflicts;
     for (const std::string& ComponentName : Held) {
         const IComponentPool* Pool = FindPoolByName(ComponentName);

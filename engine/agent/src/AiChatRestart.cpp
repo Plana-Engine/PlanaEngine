@@ -20,7 +20,6 @@ namespace plana::agent {
 
 namespace {
 
-// Compiler errors come at the end of a failed build; this much is enough for the AI to find them.
 constexpr std::size_t MaxLogTailLines = 60;
 constexpr std::size_t MaxLogTailCharacters = 6000;
 
@@ -103,7 +102,6 @@ std::string FindBuildDirectory(std::string_view Start) {
 core::Result<void> WriteAiChatRestartPlan(std::string_view PlanPath, const AiChatRestartPlan& Plan) {
     const platform::ProcessLaunchRequest Relaunch{.ExecutablePath = Plan.Executable, .Arguments = Plan.Arguments};
     std::string ArgumentLine = platform::BuildWindowsCommandLine(Relaunch);
-    // BuildWindowsCommandLine starts with the quoted executable; the script passes only the arguments.
     ArgumentLine.erase(0, platform::QuoteWindowsCommandLineArgument(Plan.Executable).size());
     if (!ArgumentLine.empty() && ArgumentLine.front() == ' ') {
         ArgumentLine.erase(0, 1);
@@ -168,7 +166,6 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     if (!Plan.has_value()) {
         return std::nullopt;
     }
-    // The plan also holds the build and relaunch keys the restart script reads.
     core::JsonObjectReader PlanReader(*Plan, "restart plan", core::JsonObjectReader::UnknownKeys::Allow);
     std::string ResultPathText;
     std::string ScenePath;

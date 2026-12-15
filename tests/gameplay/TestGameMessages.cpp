@@ -34,13 +34,11 @@ struct KeyPickedUpMessage {
     }
 };
 
-// Only a game's own messages count as game messages; engine messages stay their module's to write.
 static_assert(world::GameMessage<KeyPickedUpMessage>);
 static_assert(world::ReflectableMessage<KeyPickedUpMessage>);
 static_assert(!world::GameMessage<gameplay::InteractionMessage>);
 static_assert(!world::ReflectableRequest<KeyPickedUpMessage>);
 
-// What the test reads back after the ticks: the next key's number and the keys each listener heard.
 struct KeyMessageLogResource {
     static constexpr std::string_view ResourceName = "KeyMessageLog";
     u32 NextKeyNumber = 1;
@@ -77,7 +75,6 @@ void HearKeyOnUi(ListenWorld& World) {
     }
 }
 
-// One system picks up a numbered key every tick; two others, which know nothing of the first, each hear every pickup.
 class KeyMessageGameModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
@@ -116,7 +113,6 @@ TEST_CASE("A game message reaches every game system that reads it, once, in the 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
 
-    // Registered before anything wrote it, so agents find it by name from the start.
     const core::Result<core::Json> BeforeAnyTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUp");
     REQUIRE(BeforeAnyTick);
     CHECK(BeforeAnyTick->Size() == 0u);
@@ -133,7 +129,6 @@ TEST_CASE("A game message reaches every game system that reads it, once, in the 
     CHECK(Log->HeardBySound == Expected);
     CHECK(Log->HeardByUi == Expected);
 
-    // Between frames agents see the last tick's message as its reflected fields.
     const core::Result<core::Json> LastTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUp");
     REQUIRE(LastTick);
     REQUIRE(LastTick->Size() == 1u);

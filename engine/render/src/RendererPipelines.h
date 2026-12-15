@@ -15,7 +15,6 @@
 
 namespace plana::render {
 
-// Compiled shader modules used by the renderer's pipelines.
 struct RendererShaders {
     rhi::ShaderHandle DebugLineVs{};
     rhi::ShaderHandle DebugLineFs{};
@@ -84,7 +83,6 @@ struct RendererShaders {
     rhi::ShaderHandle GiRelocateCs{};
 };
 
-// Pipelines built from RendererShaders.
 struct RendererPipelines {
     rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
@@ -105,7 +103,6 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle PrepassSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassHairStencilPipeline{};
-    // The same three prepass draws that also write the thin normal / roughness target (screen-space reflections).
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessHairStencilPipeline{};
@@ -154,22 +151,16 @@ struct ShaderRecipe {
     rhi::ShaderStage Stage = rhi::ShaderStage::Vertex;
     std::string_view DebugName;
     rhi::ShaderHandle RendererShaders::* Slot = nullptr;
-    // Uses ray queries or serves a pass that does: compiled only on a device with GetProperties().SupportsRayQuery
-    // (the slot stays invalid elsewhere).
     bool NeedsRayQuery = false;
 };
 
-// One pipeline: builds its desc from the compiled shaders and fills a RendererPipelines slot.
 struct PipelineRecipe {
     std::string_view Name;
-    // Exactly one of the graphics or compute pair is set.
     std::function<rhi::GraphicsPipelineDescription(const RendererShaders&)> MakeGraphicsDescription{};
     rhi::GraphicsPipelineHandle RendererPipelines::* GraphicsSlot = nullptr;
     std::function<rhi::ComputePipelineDescription(const RendererShaders&)> MakeComputeDescription{};
     rhi::ComputePipelineHandle RendererPipelines::* ComputeSlot = nullptr;
-    // Renderer initialization fails when a required pipeline cannot be created.
     bool RequiredForInitialize = true;
-    // Built from NeedsRayQuery shaders: created only on a device with GetProperties().SupportsRayQuery.
     bool NeedsRayQuery = false;
 };
 
@@ -186,8 +177,6 @@ public:
         return Pipelines;
     }
 
-    // Loads every shader recipe (ShaderLoader) into OutShaders. Logs each failure (and appends it to OutDiagnostics
-    // when given) and returns false if any stage failed.
     [[nodiscard]] bool LoadShaders(
         rhi::Device& Device,
         ShaderLoader& Loader,
@@ -195,8 +184,6 @@ public:
         std::string* OutDiagnostics = nullptr
     ) const;
 
-    // Creates every pipeline recipe. Returns false if a RequiredForInitialize pipeline could not be created, or, when
-    // MustCover is given, a pipeline that is valid in MustCover (a shader Hot Reload must not lose one).
     [[nodiscard]] bool CreatePipelines(
         rhi::Device& Device,
         const RendererShaders& Shaders,
@@ -205,7 +192,6 @@ public:
         std::string* OutDiagnostics = nullptr
     ) const;
 
-    // Queues every valid handle of the set for deferred deletion and resets the slots.
     void DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const;
     void DestroyPipelines(rhi::Device& Device, RendererPipelines& InOutPipelines) const;
 

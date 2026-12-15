@@ -40,7 +40,6 @@ TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad 
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
     const core::Quat Turn = glm::angleAxis(glm::radians(90.0f), core::Vec3{0.0f, 1.0f, 0.0f});
 
-    // -Turn is the same rotation: the midpoint must still be a 45 degree turn, not a long way round.
     const core::Quat Half = core::SlerpShortest(Identity, -Turn, 0.5f);
     CHECK(std::abs(glm::dot(Half, glm::angleAxis(glm::radians(45.0f), core::Vec3{0.0f, 1.0f, 0.0f}))) == Approx(1.0f));
     CHECK(std::abs(glm::dot(core::SlerpShortest(Identity, Turn, 2.0f), Turn)) == Approx(1.0f));
@@ -51,7 +50,6 @@ TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad 
     CHECK(core::SafeNormalizeQuat(core::Quat{0.0f, 0.0f, 0.0f, 0.0f}) == Identity);
     CHECK(glm::length(core::SafeNormalizeQuat(core::Quat{2.0f, 0.0f, 0.0f, 0.0f})) == Approx(1.0f));
 
-    // Scale and a mirrored axis are removed; zero scale gives identity.
     core::Mat4 Matrix = glm::mat4_cast(Turn) * glm::scale(core::Mat4{1.0f}, core::Vec3{-2.0f, 3.0f, 0.5f});
     Matrix[3] = core::Vec4{5.0f, 6.0f, 7.0f, 1.0f};
     const core::Quat Extracted = core::ExtractRotation(Matrix);
@@ -73,7 +71,6 @@ TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later
     CHECK((Mid.Frame0 == 0u && Mid.Frame1 == 1u));
     CHECK(Mid.Alpha == Approx(0.25f));
     CHECK(anim::FindClipKeySegment(Times, 0.25f, Interp::Step).Alpha == 0.0f);
-    // Two keys at t = 1 (a cut): the time itself reads the later key.
     const anim::ClipKeySegment Cut = anim::FindClipKeySegment(Times, 1.0f, Interp::Linear);
     CHECK((Cut.Frame0 == 2u && Cut.Frame1 == 3u && Cut.Alpha == 0.0f));
     const std::array<f32, 1> Single{2.0f};
@@ -120,12 +117,10 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
     CHECK(Settings.Shading.AmbientScale == Approx(Look.Shading.AmbientScale));
     CHECK(Settings.Shading.EyeParallaxDepth == Approx(Look.Shading.EyeParallaxDepth));
 
-    // A renderer used without a look component starts from the component's default ramp row.
     const render::RenderToonSettings Fallback{};
     CHECK(Fallback.RampRows[0].ShadowSoftness == Approx(Look.RampDefault.ShadowSoftness));
     CHECK(Fallback.RampRows[0].DeepShadowTint == Look.RampDefault.DeepShadowTint);
 
-    // Scene files keep flat keys for the shared fields.
     const core::TypeDescriptor& Descriptor = render_extract::ToonComponent::DescribeType();
     render_extract::ToonComponent Edited{};
     REQUIRE(Descriptor.PatchFromJson(

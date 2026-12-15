@@ -65,7 +65,6 @@ TEST_CASE("Component edits by name say why they are refused", "[world][ecs]") {
         "engine state"
     );
 
-    // A valid patch adds the component, a second one changes it in place, and removal by name takes it off.
     REQUIRE(World.ApplyEntityComponentsJson(Entity, Move));
     REQUIRE(World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", {4.0, 5.0, 6.0}}}}}));
     REQUIRE(World.Has<world::TransformComponent>(Entity));

@@ -38,11 +38,9 @@ struct InstanceSetup {
     std::string_view ScenePath;
     SampleGame Game = SampleGame::None;
     u64 RandomSeed = 0;
-    // Mirrors the input script left/right so two instances of one scene do not move the same way.
     bool MirrorInput = false;
 };
 
-// Looks around, jumps, fires and runs forward so input, physics, character, animation and the game module all run.
 [[nodiscard]] std::vector<platform::InputFrame> BuildInputScript(bool Mirror) {
     const f32 LookSign = Mirror ? -1.0f : 1.0f;
     std::vector<platform::InputFrame> Script(FrameCount);
@@ -77,7 +75,6 @@ struct InstanceSetup {
     return nullptr;
 }
 
-// One Runtime with its game module and queued input script.
 struct Instance {
     std::unique_ptr<gameplay::IGameModule> Module;
     std::unique_ptr<runtime::Runtime> Engine;
@@ -113,7 +110,6 @@ struct Instance {
     return FinishInstance(Solo);
 }
 
-// Both instances live at once and step in turn, one frame each, the way a loopback server and client would.
 void CheckSideBySideMatchesAlone(const InstanceSetup& First, const InstanceSetup& Second) {
     const test::ScopedConsoleSilence ConsoleSilence;
     const std::string FirstAlone = RunAlone(First);
@@ -125,7 +121,6 @@ void CheckSideBySideMatchesAlone(const InstanceSetup& First, const InstanceSetup
         REQUIRE(FirstInstance.Engine->StepFrame());
         REQUIRE(SecondInstance.Engine->StepFrame());
     }
-    // Shut the first one down while the second is still alive, then check the second still matches.
     const std::string FirstSideBySide = FinishInstance(FirstInstance);
     const std::string SecondSideBySide = FinishInstance(SecondInstance);
 

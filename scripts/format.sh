@@ -88,7 +88,6 @@ if [ ${#PY_FILES[@]} -ne 0 ]; then
         "${RUFF}" format --no-cache "${PY_FILES[@]}" || PY_STATUS=$?
         "${RUFF}" check --no-cache --fix "${PY_FILES[@]}" || PY_STATUS=$?
     fi
-    # Spelled-out names (AGENTS.md rule `names`); reports only, in both modes.
     "${PYTHON}" -B scripts/check_python_names.py -- "${PY_FILES[@]}" || PY_STATUS=1
 fi
 [ "${JSON_STATUS}" -eq 0 ] && JSON_STATUS="${PY_STATUS}"
@@ -105,7 +104,6 @@ if [ "${MODE}" = check ]; then
     for F in "${FILES[@]}"; do
         if ! "${CLANG_FORMAT}" --dry-run --Werror "${F}" >/dev/null 2>&1; then
             BAD+=("${F}")
-            # Show the exact fix (capped so one huge file cannot flood the log).
             diff -u --label "${F}" --label "${F} (formatted)" "${F}" <("${CLANG_FORMAT}" "${F}") | head -n 40 || true
         fi
     done

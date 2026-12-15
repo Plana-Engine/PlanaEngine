@@ -32,8 +32,6 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
     REQUIRE(SeedA1.IsValid());
     REQUIRE(SeedA1 == SeedA1Repeat);
     REQUIRE(SeedA1 != SeedA2);
-    // Seeds and counters that mixed into one 64-bit state before (Seed ^ Counter * K) must still differ: the pair maps
-    // to all 128 bits.
     constexpr plana::u64 CounterMultiplier = 0xD6E8FEB86659FD93ULL;
     const plana::u64 CollidingSeed = 0x1234ULL ^ (1ULL * CounterMultiplier) ^ (2ULL * CounterMultiplier);
     REQUIRE(Uuid::FromSeed(CollidingSeed, 2) != SeedA1);
@@ -75,7 +73,6 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Serialized["position"][0].AsF64().value_or(0.0) == Catch::Approx(125000.5).margin(1e-9));
     REQUIRE(Serialized["position"][2].AsF64().value_or(0.0) == Catch::Approx(987654.125).margin(1e-9));
 
-    // Partial field patch preserves unmentioned fields (e.g. Scale).
     const plana::core::Json Patch = {
         {"position", {-10.0, 5.0, 20.0}},
     };
@@ -85,14 +82,12 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Transform.Position.Z == Catch::Approx(20.0));
     REQUIRE(Transform.Scale == plana::core::Vec3{2.0f, 3.0f, 4.0f});
 
-    // Reject unknown field names cleanly.
     const plana::core::Json InvalidPatch = {{"non_existent_field", 123}};
     CHECK(
         plana::test::FailureMessage(TransformDescription.PatchFromJson(&Transform, InvalidPatch)) ==
         "Transform: unknown field 'non_existent_field'"
     );
 
-    // Enum reflection & JSON Schema generation.
     MaterialOverrideComponent Mesh{};
     const auto& MeshDescription = MaterialOverrideComponent::DescribeType();
     REQUIRE(MeshDescription
@@ -104,8 +99,6 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Schema["type"] == "object");
     REQUIRE(Schema["properties"]["shading_model"]["enum"].Size() == 4);
 
-    // Transactional rollback: if any field in a multi-field patch fails validation (e.g. out-of-
-    // range integer, unknown enum, or non-finite Vec4), earlier fields must NOT be mutated!
     Mesh.ShadingModel = ShadingModelOverride::FromMaterial;
     Mesh.TintColor = plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};
     Mesh.MaterialAssetPath = {};
@@ -125,7 +118,6 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE_FALSE(Mesh.MaterialAssetPath.IsSet());
     REQUIRE(Mesh.TintColor == plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f});
 
-    // Strict integer range checks reject silent truncation/wraparound.
     CHECK(
         plana::test::FailureMessage(plana::core::FieldCodec<plana::i32>::FromJson(plana::core::Json(5000000000LL))) ==
         "integer out of 32-bit signed range"
@@ -145,7 +137,6 @@ TEST_CASE("Reflected JSON keys are the snake_case of the C++ member name", "[cor
     CHECK(JsonKeyFromCppName("HDRScale") == "hdr_scale");
     CHECK(JsonKeyFromCppName("RampSkin.DeepShadowTint") == "ramp_skin_deep_shadow_tint");
 
-    // Only the JSON key is accepted in a patch; the C++ name is not a second spelling.
     plana::world::TransformComponent Transform{};
     CHECK_FALSE(
         plana::world::TransformComponent::DescribeType().PatchFromJson(&Transform, {{"Scale", {1.0, 1.0, 1.0}}})
@@ -174,7 +165,6 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     CHECK(EnumName(SampleEnumWithCount::Second) == "Second");
     CHECK(EnumName(SampleEnumWithCount::Count).empty());
     CHECK(EnumName(static_cast<SampleEnumWithCount>(7)).empty());
-    // EnumName views static, null-terminated text, so `.data()` is a valid C string for every value.
     for (const SampleEnumWithCount Value :
          {SampleEnumWithCount::First, SampleEnumWithCount::Count, static_cast<SampleEnumWithCount>(7)}) {
         const std::string_view Name = EnumName(Value);
@@ -186,7 +176,6 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     CHECK_FALSE(EnumFromName<SampleEnumWithCount>("Count").has_value());
     CHECK_FALSE(EnumFromName<SampleEnumWithCount>("first").has_value());
 
-    // A reflected enum field lists every enumerator, reads back names and accepts only names.
     using plana::world::MaterialOverrideComponent;
     using plana::world::ShadingModelOverride;
     const plana::core::TypeDescriptor& Description = MaterialOverrideComponent::DescribeType();
@@ -227,7 +216,6 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_a/readme.txt", "x"));
     REQUIRE(std::filesystem::exists(TemporaryDirectory / "vfs_list_test" / "top.scene.json"));
 
-    // Results keep the query's engine:// prefix and read back the same files.
     const std::vector<std::string> Flat = Vfs.ListFiles("engine://vfs_list_test", ".scene.json");
     REQUIRE(Flat == std::vector<std::string>{"engine://vfs_list_test/top.scene.json"});
     std::string FlatText;
@@ -245,8 +233,6 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     );
     REQUIRE(Vfs.ListFiles("engine://missing_dir", ".scene.json", true).empty());
 
-    // Content files have no prefix-less spelling: a bare directory lists nothing, a bare file does not resolve
-    // into the content root, and 'engine/x' / '/engine/x' are not aliases for 'engine://x'.
     REQUIRE(Vfs.ListFiles("vfs_list_test", ".scene.json").empty());
     REQUIRE(Vfs.ResolveMountedReadPath("vfs_list_test/top.scene.json").empty());
     REQUIRE(Vfs.ResolveMountedReadPath("engine/vfs_list_test/top.scene.json").empty());
@@ -285,7 +271,6 @@ TEST_CASE(
     REQUIRE(Watcher.WatchFile("engine://config/test_live.json", PhysicalPath));
     REQUIRE(Watcher.PollChanges().empty());
 
-    // Modify file atomically -> FileWatcher emits exactly one revision event.
     REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 25})"));
     const auto Events = Watcher.PollChanges(true);
     REQUIRE(Events.size() == 1);
@@ -293,10 +278,8 @@ TEST_CASE(
     REQUIRE(Events[0].Revision == 1);
     REQUIRE(Events[0].Content == R"({"speed": 25})");
 
-    // Subsequent poll without change emits 0 events.
     REQUIRE(Watcher.PollChanges().empty());
 
-    // Re-mounting an already-mounted root at a higher priority upgrades its precedence.
     const std::filesystem::path AltDirectory = TemporaryDirectory / "alt_override";
     std::filesystem::create_directories(AltDirectory / "config", Ec);
     REQUIRE(Vfs.MountDirectory("engine", AltDirectory.generic_string(), 10, true));
@@ -307,7 +290,6 @@ TEST_CASE(
     REQUIRE(Vfs.ReadText("engine://config/test_live.json", ReadBack));
     REQUIRE(ReadBack == R"({"speed": 999})");
 
-    // Sandbox escape attempts via drive roots or parent traversal must be rejected.
     REQUIRE(Vfs.ResolveReadPath("engine://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveWritePath("engine://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveReadPath("engine://../outside.json").empty());
@@ -341,24 +323,19 @@ TEST_CASE(
         CHECK(Written.error().Code == plana::core::ErrorCode::Refused);
         CHECK_THAT(Written.error().Message, Catch::Matchers::ContainsSubstring(std::string(Reason)));
     };
-    // Bare relative paths, unmounted leading folders and content roots spelled without '://' never become
-    // working-directory paths.
     RequireRefused("plana_bare_write_test.json", "names no mount");
     RequireRefused("plana_bare_write_test/config.json", "names no mount");
     RequireRefused("engine/plana_bare_write_test.json", "names no mount");
     CHECK_FALSE(std::filesystem::exists(std::filesystem::current_path() / "plana_bare_write_test.json"));
     CHECK_FALSE(std::filesystem::exists(std::filesystem::current_path() / "plana_bare_write_test"));
     CHECK(Vfs.ResolveWritePath("plana_bare_write_test.json").empty());
-    // Reads that find nothing under a bare path fail the same way for every read call.
     std::vector<plana::u8> Bytes;
     CHECK_FALSE(Vfs.ReadBytes("plana_bare_write_test.json", Bytes));
     std::array<plana::u8, 4> Range{};
     plana::usize BytesRead = 0;
     CHECK_FALSE(Vfs.ReadRange("plana_bare_write_test.json", 0, Range.size(), Range, BytesRead));
-    // An alias that is not mounted, or mounted read-only, has no writable location either.
     RequireRefused("nowhere://plana_bare_write_test.json", "no writable location");
 
-    // The same file written through its mount lands in the content root.
     REQUIRE(Vfs.WriteTextAtomic("engine://plana_bare_write_test.json", "{}"));
     CHECK(std::filesystem::exists(Content.Path / "plana_bare_write_test.json"));
 }
@@ -407,12 +384,10 @@ TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the s
     const plana::core::TypeDescriptor& Description = DescribeRangeProbe();
     RangeProbe Probe{};
 
-    // In range: accepted, including the bounds themselves.
     REQUIRE(Description.PatchFromJson(&Probe, {{"radius_m", 2.0}, {"angle_deg", 0.0}, {"count", 4}}));
     CHECK(Probe.RadiusM == 2.0f);
     CHECK(Probe.Count == 4);
 
-    // Out of range: rejected with the allowed range, and the patch leaves the instance unchanged.
     CHECK(
         plana::test::FailureMessage(Description.PatchFromJson(&Probe, {{"angle_deg", 45.0}, {"radius_m", -0.3}})) ==
         "RangeProbe.radius_m: value -0.3 is out of range: allowed range is 0.05 to 2"
@@ -420,21 +395,18 @@ TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the s
     CHECK(Probe.AngleDeg == 0.0f);
     CHECK(Probe.RadiusM == 2.0f);
 
-    // Vector fields check every component; one-sided limits say so.
     CHECK(
         plana::test::FailureMessage(Description.PatchFromJson(&Probe, {{"half_extents_m", {1.0, -1.0, 1.0}}})) ==
         "RangeProbe.half_extents_m: value -1.0 is out of range: allowed values are 0 or more"
     );
     CHECK_FALSE(Description.PatchFromJson(&Probe, {{"count", 5}}));
 
-    // A direct WriteJson (the DevTools Inspector path) gets the same check.
     const plana::core::FieldDescriptor* Angle = Description.FindField("angle_deg");
     REQUIRE(Angle != nullptr);
     CHECK_FALSE(Angle->WriteJson(&Probe, 120.0));
     CHECK(Angle->WriteJson(&Probe, 60.0));
     CHECK(Probe.AngleDeg == 60.0f);
 
-    // Fields without a range accept anything their type accepts.
     CHECK(Description.PatchFromJson(&Probe, {{"free", -1.0e6}}));
 
     const plana::core::Json Schema = Description.BuildJsonSchema();
@@ -448,7 +420,6 @@ TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the s
 }
 
 TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflection]") {
-    // A few fields agents often tune: the schema an agent reads carries the limits.
     const plana::core::Json Light = plana::world::SpotLightComponent::DescribeType().BuildJsonSchema();
     CHECK(Light["properties"]["outer_cone_deg"]["maximum"] == 90.0);
     CHECK(Light["properties"]["intensity_lm"]["minimum"] == 0.0);
@@ -465,7 +436,6 @@ TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflectio
 
 namespace {
 
-// A list of each element family: integers, vectors with a range, strings and Uuids (what EntityRef lists write).
 struct ListProbe {
     std::vector<plana::u32> Counts;
     std::vector<plana::core::Vec3> PointsM;
@@ -507,13 +477,11 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
     REQUIRE(Probe.Links.size() == 1u);
     CHECK(Probe.Links[0] == Link);
 
-    // Writing back gives the same JSON.
     Json Serialized = Description.ToJson(&Probe);
     CHECK(Serialized["counts"] == Patch["counts"]);
     CHECK(Serialized["names"] == Patch["names"]);
     CHECK(Serialized["links"] == Patch["links"]);
 
-    // One bad element rejects the whole list and names its index; the field keeps its old value.
     const plana::core::FieldDescriptor* Names = Description.FindField("names");
     REQUIRE(Names != nullptr);
     CHECK(plana::test::FailureMessage(Names->WriteJson(&Probe, Json::MakeArray({"ok", 7}))).starts_with("element 1:"));
@@ -522,18 +490,15 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
         plana::test::FailureMessage(Names->WriteJson(&Probe, Json(std::string("not a list")))) == "expected an array"
     );
 
-    // Ranges apply to every number of every element, vectors included.
     CHECK_FALSE(Description.FindField("counts")->WriteJson(&Probe, Json::MakeArray({1, 11})));
     CHECK_FALSE(
         Description.FindField("points_m")->WriteJson(&Probe, Json::MakeArray({Json::MakeArray({0.0, -1.0, 0.0})}))
     );
     CHECK(Probe.PointsM.size() == 2u);
 
-    // An empty list is a valid value.
     REQUIRE(Names->WriteJson(&Probe, Json::MakeArray()));
     CHECK(Probe.Names.empty());
 
-    // The descriptor and schema say what each element is.
     CHECK(Names->Kind == FieldKind::Array);
     CHECK(Names->ElementKind == FieldKind::String);
     CHECK(Description.FindField("points_m")->ElementKind == FieldKind::Vector3);
@@ -581,7 +546,6 @@ TEST_CASE("StringId fields read and write their text and describe themselves as 
     CHECK(Serialized["profile"] == "sprint");
     CHECK(Serialized["tags"] == Patch["tags"]);
 
-    // A name is text: anything else is refused and the field keeps its value.
     const plana::core::FieldDescriptor* Profile = Description.FindField("profile");
     REQUIRE(Profile != nullptr);
     CHECK(plana::test::FailureMessage(Profile->WriteJson(&Probe, Json(7))) == "expected string");

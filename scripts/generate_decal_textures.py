@@ -25,7 +25,6 @@ from generate_toon_test_kit import smoothstep, to_byte, write_png  # noqa: E402
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "content", "decals")
 SIZE = 256
-# The splatter's drops are a few texels wide at 256, so it gets more resolution.
 SPLATTER_SIZE = 512
 
 
@@ -90,7 +89,6 @@ def _smooth_union(first, second, blend):
     return second + (first - second) * mix + blend * mix * (1.0 - mix)
 
 
-# Directions the splash threw drops along.
 SPLATTER_RAYS = [ray * 0.897598 + 0.25 * math.sin(ray * 3.1) for ray in range(7)]
 
 
@@ -124,13 +122,11 @@ SPLATTER_POOL, SPLATTER_DROPS = _splatter_shapes()
 
 def _splatter(u, v):
     pixel = 2.0 / SPLATTER_SIZE
-    # The pool: overlapping circles merged like liquid, their edge roughened a little.
     roughness = 0.03 * (_fractal_noise(u * 7.0, v * 7.0, 33) - 0.5) * 2.0
     roughness += 0.01 * (_fractal_noise(u * 25.0, v * 25.0, 36) - 0.5) * 2.0
     pool = -1.0
     for center_u, center_v, radius, _, _ in SPLATTER_POOL:
         pool = _smooth_union(pool, radius - math.hypot(u - center_u, v - center_v), 0.14)
-    # Short fingers where the splash ran out toward each ray of drops, tapering to a point.
     for ray, ray_angle in enumerate(SPLATTER_RAYS):
         along = u * math.cos(ray_angle) + v * math.sin(ray_angle)
         across = -u * math.sin(ray_angle) + v * math.cos(ray_angle)
@@ -139,7 +135,6 @@ def _splatter(u, v):
         finger = 0.045 * (1.0 - finger_t) - math.hypot(along - (0.22 + finger_length * finger_t), across)
         pool = _smooth_union(pool, finger, 0.04)
     pool += roughness
-    # Drops stretched along the way they flew, each with a thin tail running on past it.
     drops = -1.0
     for drop_u, drop_v, drop_radius, stretch, tail in SPLATTER_DROPS:
         length = math.hypot(drop_u, drop_v)
@@ -152,8 +147,6 @@ def _splatter(u, v):
             tail_t = min(max(along / tail, 0.0), 1.0)
             drops = max(drops, drop_radius * 0.3 * (1.0 - tail_t) - math.hypot(along - tail_t * tail, across))
     coverage = smoothstep(-pixel, pixel, max(pool, drops))
-    # Darker where the pool is thick (blotchy, not following the lobes), thinner at its edge, with a darker rim where
-    # it dried first.
     depth = smoothstep(0.0, 0.06, pool) * (0.4 + 0.6 * _fractal_noise(u * 3.0 + 9.0, v * 3.0, 35))
     rim = smoothstep(-pixel, pixel, pool) * (1.0 - smoothstep(0.004, 0.02, pool))
     variation = _fractal_noise(u * 6.0, v * 6.0, 34) - 0.5

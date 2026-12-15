@@ -30,15 +30,12 @@ namespace {
 
 struct MountEntry {
     std::string Alias;
-    // The folder, or the .pak file when Pak is set.
     std::filesystem::path PhysicalRoot;
     i32 Priority = 0;
     bool Writable = false;
-    // Set for a .pak mount (never writable): its files come from this index, not from a folder.
     std::shared_ptr<const PakIndex> Pak{};
 };
 
-// Where a readable file's bytes are: a whole loose file, or a byte range of a .pak.
 struct FileLocation {
     std::filesystem::path PhysicalPath;
     u64 OffsetBytes = 0;
@@ -46,7 +43,6 @@ struct FileLocation {
     bool InPak = false;
 };
 
-// The loose file (not a folder) at Path.
 std::optional<FileLocation> FindLooseFile(const std::filesystem::path& Path) {
     std::error_code Ec;
     if (!std::filesystem::exists(Path, Ec) || std::filesystem::is_directory(Path, Ec)) {
@@ -59,7 +55,6 @@ std::optional<FileLocation> FindLooseFile(const std::filesystem::path& Path) {
     return FileLocation{.PhysicalPath = Path, .SizeBytes = static_cast<u64>(Size)};
 }
 
-// The file Subpath below one mount, if that mount has it.
 std::optional<FileLocation> FindInMount(const MountEntry& Entry, std::string_view Subpath) {
     if (Entry.Pak == nullptr) {
         return FindLooseFile(Entry.PhysicalRoot / Utf8ToPath(Subpath));
@@ -76,7 +71,6 @@ std::optional<FileLocation> FindInMount(const MountEntry& Entry, std::string_vie
     };
 }
 
-// Fills Out with the located file's bytes from OffsetBytes on; the caller keeps the range inside the file.
 bool ReadLocatedBytes(const FileLocation& Location, u64 OffsetBytes, std::span<u8> Out) {
     if (Out.empty()) {
         return true;
@@ -93,7 +87,6 @@ bool ReadLocatedBytes(const FileLocation& Location, u64 OffsetBytes, std::span<u
 std::string NormalizeSlashes(std::string_view Raw) {
     std::string Out(Raw);
     std::ranges::replace(Out, '\\', '/');
-    // Collapse 3+ leading slashes to '//' so UNC '//server/share' stays intact.
     while (Out.size() > 2 && Out[0] == '/' && Out[1] == '/' && Out[2] == '/') {
         Out.erase(Out.begin());
     }
@@ -137,8 +130,6 @@ bool IsUnsafeMountSubpath(std::string_view PathText) {
     return false;
 }
 
-// Content roots ('engine', 'game') are addressed only as 'engine://x' / 'game://x', never as 'engine/x' or
-// '/engine/x', so one content file has exactly one spelling.
 [[nodiscard]] bool IsContentRootAlias(std::string_view Alias) noexcept {
     return Alias == "engine" || Alias == "game";
 }
@@ -176,7 +167,6 @@ struct VirtualFileSystem::ImplState {
     mutable std::mutex WarnMutex;
     mutable std::unordered_set<std::string> WarnedBarePaths;
 
-    // A relative path that names no mount: neither 'alias://x' nor a leading non-content mount ('cooked/x').
     [[nodiscard]] bool IsBareRelativePath(std::string_view RawPath) const {
         const std::string Clean = NormalizeSlashes(RawPath);
         std::string Alias;
@@ -197,8 +187,6 @@ struct VirtualFileSystem::ImplState {
         return IsContentRootAlias(Leading) || !HasMountAliasUnlocked(Leading);
     }
 
-    // Logs once per path when a read that found no file used a relative path without a content root prefix (no
-    // prefix-less fallback into a content root).
     void WarnIfBareReadPath(std::string_view Path) const {
         if (!IsBareRelativePath(Path)) {
             return;
@@ -226,7 +214,6 @@ struct VirtualFileSystem::ImplState {
         return false;
     }
 
-    // The file Subpath in the highest-priority mount of Alias that has it.
     [[nodiscard]] std::optional<FileLocation> FindInAliasUnlocked(
         std::string_view Alias,
         std::string_view Subpath
@@ -241,8 +228,6 @@ struct VirtualFileSystem::ImplState {
         return std::nullopt;
     }
 
-    // Where the file a read path names is: 'alias://sub', '/alias/sub' and 'alias/sub' (non-content mounts) look only
-    // in mounts; with AllowPhysical an absolute or working-directory path is read as it is.
     [[nodiscard]] std::optional<FileLocation> Locate(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const {
         if (LogicalOrPhysicalPath.empty()) {
             return std::nullopt;
@@ -251,7 +236,6 @@ struct VirtualFileSystem::ImplState {
         std::shared_lock Lock(MountMutex);
         const std::string Clean = NormalizeSlashes(LogicalOrPhysicalPath);
 
-        // 1. Explicit logical scheme ('alias://subpath') never falls back to physical paths.
         std::string Alias;
         std::string Subpath;
         if (TrySplitExplicitScheme(Clean, Alias, Subpath)) {
@@ -278,13 +262,11 @@ struct VirtualFileSystem::ImplState {
             }
         }
 
-        // 3. Explicit physical absolute / drive / UNC path.
         const std::filesystem::path Direct = Utf8ToPath(LogicalOrPhysicalPath);
         if (Direct.is_absolute() || Direct.has_root_name() || Direct.has_root_directory()) {
             return AllowPhysical ? FindLooseFile(Direct) : std::nullopt;
         }
 
-        // 4. Relative 'alias/sub' path into a non-content mount ('cooked/x', 'shaders/x').
         if (!IsUnsafeMountSubpath(Clean)) {
             const usize FirstSlash = Clean.find('/');
             if (FirstSlash != std::string::npos) {
@@ -301,12 +283,9 @@ struct VirtualFileSystem::ImplState {
             }
         }
 
-        // 5. Optional physical CWD fallback for relative paths. A relative path never falls back into a content
-        //    root: content files need 'engine://' or 'game://'.
         return AllowPhysical ? FindLooseFile(Direct) : std::nullopt;
     }
 
-    // Locate for the Read* functions: logs a missing path that names no content root.
     [[nodiscard]] std::optional<FileLocation> LocateForRead(std::string_view Path) const {
         std::optional<FileLocation> Location = Locate(Path, Config.AllowPhysicalPathFallback);
         if (!Location) {
@@ -315,7 +294,6 @@ struct VirtualFileSystem::ImplState {
         return Location;
     }
 
-    // The loose file a read path names; empty when it names none or a file inside a .pak.
     [[nodiscard]] std::string LocatedPhysicalPath(std::string_view Path, bool AllowPhysical) const {
         const std::optional<FileLocation> Location = Locate(Path, AllowPhysical);
         return Location && !Location->InPak ? PathToUtf8(Location->PhysicalPath) : std::string{};
@@ -433,13 +411,10 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         Impl->ExecutableDirectory = std::filesystem::current_path(Ec);
     }
 
-    // Every engine content root is the 'engine' alias. Content files are only reachable through an explicit
-    // 'engine://' or 'game://' prefix; there is no prefix-less fallback into a content root.
     const auto MountEngineContent = [this](const std::filesystem::path& Root, i32 Priority) {
         Impl->MountUnlocked("engine", PathToUtf8(Root), Priority, true);
     };
 
-    // The active game project's own content root ('game://'); 'local' and 'cooked' stay inside it.
     const std::filesystem::path GameRelative = Config.GameProjectName.empty()
         ? std::filesystem::path{}
         : std::filesystem::path("games") / Utf8ToPath(Config.GameProjectName) / "content";
@@ -449,12 +424,10 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         }
     };
 
-    // 1. Staged runtime directories adjacent to executable binary.
     MountEngineContent(Impl->ExecutableDirectory / "content", 50);
     MountGameContent(Impl->ExecutableDirectory, 50);
     Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDirectory / "content" / "cooked"), 50, true);
     Impl->MountUnlocked("shaders", PathToUtf8(Impl->ExecutableDirectory / "shaders"), 50, false);
-    // Packaged content: every '<executable dir>/*.pak', above the staged folders and below a source checkout (60).
     std::vector<std::filesystem::path> PakFiles;
     for (const auto& Entry : std::filesystem::directory_iterator(Impl->ExecutableDirectory, Ec)) {
         if (Entry.path().extension() == ".pak") {
@@ -466,7 +439,6 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         (void)Impl->MountPakUnlocked(PathToUtf8(PakFile), 55);
     }
 
-    // 2. Repository source directories take precedence over configure-time build copies during dev.
     std::filesystem::path Probe = Impl->ExecutableDirectory;
     std::filesystem::path SourceRepoRoot;
     for (i32 Depth = 0; Depth < 4 && !Probe.empty(); ++Depth) {
@@ -490,7 +462,6 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         Probe = Parent;
     }
 
-    // 3. Explicit custom content root takes highest priority when injected via RuntimeConfig.
     if (!Config.CustomContentRoot.empty()) {
         MountEngineContent(Utf8ToPath(Config.CustomContentRoot), 100);
         const std::filesystem::path CustomCooked = Utf8ToPath(Config.CustomContentRoot) / "cooked";
@@ -500,14 +471,12 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         Impl->MountUnlocked("game", Config.GameContentRoot, 100, true);
     }
 
-    // 4. Writable screenshot output, kept out of 'content' so captures never land next to source data.
     std::filesystem::path CaptureRoot = Utf8ToPath(Config.CaptureDirectory);
     if (CaptureRoot.empty()) {
         CaptureRoot =
             SourceRepoRoot.empty() ? Impl->ExecutableDirectory / "captures" : SourceRepoRoot / "scratch" / "captures";
     }
     Impl->MountUnlocked("captures", PathToUtf8(CaptureRoot), 100, true);
-    // 5. Writable player saves, outside every content root (a player's files are never game data).
     const std::string SaveFolderName = Config.GameProjectName.empty() ? std::string("plana") : Config.GameProjectName;
     std::filesystem::path SaveRoot = Utf8ToPath(Config.SaveDirectory);
     if (SaveRoot.empty()) {
@@ -516,7 +485,6 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
             : SourceRepoRoot / "scratch" / "saves" / Utf8ToPath(SaveFolderName);
     }
     Impl->MountUnlocked("saves", PathToUtf8(SaveRoot), 100, true);
-    // Read-only golden references so agents can verify captures with logical 'golden/<name>.png' paths.
     if (!SourceRepoRoot.empty()) {
         Impl->MountUnlocked("golden", PathToUtf8(SourceRepoRoot / "tests" / "golden"), 60, false);
     }
@@ -581,7 +549,6 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
     std::shared_lock Lock(Impl->MountMutex);
     const std::string Clean = NormalizeSlashes(LogicalOrPhysicalPath);
 
-    // 1. Explicit logical scheme ('alias://subpath').
     std::string Alias;
     std::string Subpath;
     if (TrySplitExplicitScheme(Clean, Alias, Subpath)) {
@@ -597,7 +564,6 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
         return {};
     }
 
-    // 2. Leading '/alias/subpath' when 'alias' is a mounted alias.
     if (Clean.size() >= 2 && Clean[0] == '/' && Clean[1] != '/') {
         const std::string_view Trimmed(Clean.data() + 1, Clean.size() - 1);
         const usize SlashPosition = Trimmed.find('/');
@@ -619,7 +585,6 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
         }
     }
 
-    // 3. Explicit physical absolute / drive / UNC path.
     const std::filesystem::path RawPath = Utf8ToPath(LogicalOrPhysicalPath);
     if (RawPath.is_absolute() || RawPath.has_root_name() || RawPath.has_root_directory()) {
         if (AllowPhysical) {
@@ -628,8 +593,6 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
         return {};
     }
 
-    // 4. Relative 'alias/sub' path into a writable non-content mount ('cooked/x', 'captures/x'), matching
-    // ResolveReadPath so mounts are never bypassed by CWD folders.
     if (!IsUnsafeMountSubpath(Clean)) {
         const usize FirstSlash = Clean.find('/');
         if (FirstSlash != std::string::npos) {
@@ -649,8 +612,6 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
         }
     }
 
-    // 5. A relative path that names no mount never becomes a working-directory path: a write lands only in a
-    //    mounted root ('engine://x', 'game://x', 'cooked/x') or, when AllowPhysical, at an absolute path.
     return {};
 }
 
@@ -675,8 +636,6 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
         return Results;
     }
 
-    // Only an explicit 'alias://dir' query lists files; results keep that form ('alias://dir/x') so callers can
-    // pass them straight back to the VFS.
     const std::string Clean = NormalizeSlashes(LogicalDirectory);
     std::string Alias;
     std::string SubDirectory;

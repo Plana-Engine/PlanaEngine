@@ -25,7 +25,6 @@ float2 GiSignNotZero(float2 V) {
     return float2(V.x >= 0.0 ? 1.0 : -1.0, V.y >= 0.0 ? 1.0 : -1.0);
 }
 
-// Octahedral map coordinate in [-1, 1]^2 of a unit direction (+Z at the center, -Z at the four corners).
 float2 GiOctEncode(float3 Direction) {
     float3 D = Direction / (abs(Direction.x) + abs(Direction.y) + abs(Direction.z));
     float2 P = D.xy;
@@ -43,14 +42,10 @@ float3 GiOctDecode(float2 P) {
     return normalize(D);
 }
 
-// Direction at the center of texel (x, y) of a TexelCount^2 octahedral map.
 float3 GiTexelDirection(uint2 Texel, uint TexelCount) {
     return GiOctDecode((float2(Texel) + 0.5) / float(TexelCount) * 2.0 - 1.0);
 }
 
-// The texel a bilinear tap one texel past the map's border reads: the octahedral map folds onto itself at its
-// edges, a column past the left or right edge mirrors top to bottom, a row past the top or bottom mirrors left to
-// right, and a tap past a corner reads the opposite corner.
 uint2 GiWrapTexel(int2 Texel, int TexelCount) {
     bool OutX = Texel.x < 0 || Texel.x >= TexelCount;
     bool OutY = Texel.y < 0 || Texel.y >= TexelCount;
@@ -66,7 +61,6 @@ uint2 GiWrapTexel(int2 Texel, int TexelCount) {
     return uint2(Texel);
 }
 
-// Bilinear taps of a TexelCount^2 octahedral map toward Direction: texel indices (y * TexelCount + x) and weights.
 void GiOctBilinearTaps(float3 Direction, uint TexelCount, out uint Indices[4], out float Weights[4]) {
     float2 Coordinate = (GiOctEncode(Direction) * 0.5 + 0.5) * float(TexelCount) - 0.5;
     int2 Base = int2(floor(Coordinate));
@@ -81,7 +75,6 @@ void GiOctBilinearTaps(float3 Direction, uint TexelCount, out uint Indices[4], o
     }
 }
 
-// Spherical Fibonacci direction RayIndex of GiRaysPerProbe, turned by the frame's rotation (quaternion xyzw).
 float3 GiRayDirection(uint RayIndex, float4 Rotation) {
     const float GoldenAngle = 2.39996323;
     float Z = 1.0 - (2.0 * float(RayIndex) + 1.0) / float(GiRaysPerProbe);
@@ -95,7 +88,6 @@ GpuGiVolume LoadGiVolume(GpuSceneGlobals Globals, uint VolumeIndex) {
     return GiVolumeBuffers[NonUniformResourceIndex(Globals.GiVolumeBufferBindless)][VolumeIndex];
 }
 
-// Volume and grid coordinate of a probe; false when no volume holds it.
 bool FindGiProbe(GpuSceneGlobals Globals, uint Probe, out GpuGiVolume OutVolume, out uint3 OutGrid) {
     OutGrid = uint3(0u, 0u, 0u);
     for (uint VolumeIndex = 0u; VolumeIndex < Globals.GiVolumeCount; ++VolumeIndex) {
@@ -121,7 +113,6 @@ float4 LoadGiProbeState(GpuSceneGlobals Globals, uint Probe) {
     return GiFloat4Buffers[NonUniformResourceIndex(Globals.GiProbeStateBindless)][Probe];
 }
 
-// Camera-relative position of a probe: its grid point plus its offset out of walls.
 float3 GiProbePosition(GpuGiVolume Volume, uint3 Grid, float4 State) {
     return Volume.Origin.xyz + float3(Grid) * Volume.Spacing.xyz + State.xyz;
 }
@@ -155,24 +146,16 @@ float2 SampleGiProbeDistance(GpuSceneGlobals Globals, uint Probe, float3 Directi
     return Sum;
 }
 
-// The lookup point of a surface point: moved off the surface toward the normal and the viewer, so a probe just behind
-// a thin wall does not count and a wall face belongs to the room it faces.
 float3 GiLookupPoint(GpuGiVolume Volume, float3 P, float3 N, float3 V) {
     const float SurfaceBias = 0.3;
     return P + (N * 0.2 + V * 0.8) * (SurfaceBias * GiMinSpacing(Volume));
 }
 
-// True when LookupP lies in the volume's box (its probe cells). No fade past the faces: the faces are usually walls,
-// and a fade would hand the room behind the wall this room's light.
 bool IsInGiVolume(GpuGiVolume Volume, float3 LookupP) {
     float3 Local = (LookupP - Volume.Origin.xyz) / Volume.Spacing.xyz + 0.5;
     return all(Local >= 0.0) && all(Local <= float3(Volume.CountsAndFirst.xyz));
 }
 
-// Irradiance of one volume at camera-relative P with normal N, V toward the viewer: the 8 surrounding probes,
-// weighted by trilinear distance, by whether the probe lies in front of the surface and by whether it can see the
-// point (the probe's distance map). The lookup point moves off the surface toward the normal and the viewer, so a
-// probe just behind a thin wall does not count. False when no probe there has been traced yet.
 bool SampleGiVolumeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, float3 P, float3 BiasedP, float3 N,
                               out float3 OutIrradiance) {
     OutIrradiance = float3(0.0, 0.0, 0.0);
@@ -195,12 +178,10 @@ bool SampleGiVolumeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, float
         float3 Trilinear = lerp(1.0 - Alpha, Alpha, float3(Offset));
         float Weight = Trilinear.x * Trilinear.y * Trilinear.z;
 
-        // Smooth backface test: a probe behind the surface counts little.
         float3 ToProbe = normalize(ProbePosition - P);
         float Facing = (dot(ToProbe, N) + 1.0) * 0.5;
         float Visibility = Facing * Facing + 0.2;
 
-        // Chebyshev test against the probe's distance map: can the probe see the lookup point?
         float3 FromProbe = BiasedP - ProbePosition;
         float Distance = length(FromProbe);
         float2 Moments = SampleGiProbeDistance(Globals, Probe, FromProbe / max(Distance, 1e-4));
@@ -211,7 +192,6 @@ bool SampleGiVolumeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, float
             Visibility *= max(Chebyshev * Chebyshev * Chebyshev, 0.05);
         }
         Visibility = max(Visibility, 1e-6);
-        // Crush tiny weights, so a probe that barely sees the point does not tint it.
         const float CrushThreshold = 0.2;
         if (Visibility < CrushThreshold) {
             Visibility *= Visibility * Visibility / (CrushThreshold * CrushThreshold);
@@ -227,9 +207,6 @@ bool SampleGiVolumeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, float
     return true;
 }
 
-// Probe GI irradiance at camera-relative P (E / Pi, scene units) from the first volume (smallest first) whose box
-// holds the lookup point, and the share of the point it covers (1 or 0). The caller lights the rest (1 - OutCoverage)
-// with the IBL and reflection probes.
 float3 SampleGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, out float OutCoverage) {
     OutCoverage = 0.0;
     float3 Sum = float3(0.0, 0.0, 0.0);
@@ -247,7 +224,6 @@ float3 SampleGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V,
     return Sum;
 }
 
-// Matches GiPushConstants in RendererGpuTypes.h (64 bytes): the push constants of every probe GI pass.
 struct GiPushConstants {
     uint GlobalsBufferBindless;
     uint RayBufferBindless;      // float4 per ray: rgb = radiance, w = hit distance (negative = a back face)
@@ -264,10 +240,8 @@ struct GiPushConstants {
     uint Reserved2;
 };
 
-// Distance a ray that hits nothing records.
 static const float GiMissDistance = 1.0e4;
 
-// Probe index of the Slot-th probe traced this frame.
 uint GiTracedProbe(GiPushConstants Constants, uint Slot) {
     return (Constants.FirstProbe + Slot) % max(Constants.TotalProbes, 1u);
 }

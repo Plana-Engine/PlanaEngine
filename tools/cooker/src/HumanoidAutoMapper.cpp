@@ -72,7 +72,6 @@ asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphNam
 
 namespace {
 
-// Text as a JSON object, or why it is not one.
 core::Result<core::Json> ParseGltfJsonObject(std::string_view Text) {
     std::string ParseError;
     std::optional<core::Json> Parsed = core::Json::Parse(Text, &ParseError);
@@ -215,7 +214,6 @@ VrmRawMorphBind ReadVrm1MorphBind(core::JsonObjectReader& Reader) {
     return Bind;
 }
 
-// `expressions.preset` / `expressions.custom`: an object keyed by expression name.
 void ReadVrm1ExpressionGroup(core::JsonObjectReader& Group, bool IsCustom, VrmExtractedMetadata& Meta) {
     for (const std::string& Name : Group.Keys()) {
         VrmRawExpressionHint Hint{};
@@ -421,7 +419,6 @@ bool HumanoidFacesNegativeZ(
         return false;
     }
 
-    // Build a temporary skeleton probe over all nodes to check Left vs Right X placement.
     asset::SkeletonAssetData Probe{};
     Probe.Joints.resize(NodeNames.size());
     for (usize Index = 0; Index < NodeNames.size(); ++Index) {
@@ -457,9 +454,6 @@ bool HumanoidFacesNegativeZ(
 
 namespace {
 
-// MPFB2 / ARKit 52 blendshapes provide split eyeBlinkLeft + eyeBlinkRight rather than a
-// single combined Blink target; synthesize ExpressionPresetId::Blink so runtime auto-blink
-// and Blink sliders close both eyelids together!
 void SynthesizeCombinedBlink(asset::HumanoidAvatarData& Avatar) {
     if (Avatar.FindExpressionPreset(asset::ExpressionPresetId::Blink) == nullptr) {
         const asset::ExpressionBindingDescription* BlinkL =
@@ -530,7 +524,6 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
         }
     }
 
-    // Recompute reference hips height & total height on final mapped bones.
     f32 MinFootY = 0.0f;
     bool HasFoot = false;
     for (const asset::HumanoidBoneId FootId :
@@ -656,7 +649,6 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
         SynthesizeCombinedBlink(Avatar);
     }
 
-    // Optional sidecar `<InputStem>.avatar.json` override next to source asset.
     std::error_code Ec;
     if (!OptionalSidecarAvatarJson.empty() && std::filesystem::exists(OptionalSidecarAvatarJson, Ec)) {
         std::ifstream SidecarIn(OptionalSidecarAvatarJson);
