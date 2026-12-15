@@ -1,8 +1,8 @@
 param(
     # Which gate to run: Pbr (PBR + CSM + IBL + post-process), Toon (look-dev characters, outline, SpringBone,
     # DoF), Stage (night stage timeline: 100+ local lights, volumetric fog, camera cuts), Ui (the "[ui][perf]" tests'
-    # CPU frame times), or All.
-    [ValidateSet("All", "Pbr", "Toon", "Stage", "Ui")]
+    # CPU frame times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities), or All.
+    [ValidateSet("All", "Pbr", "Toon", "Stage", "Ui", "World")]
     [string]$Benchmark = "All",
     [string]$Preset = "windows-release",
     # Measured frames per scene; 0 uses the benchmark's own count (Stage: 2400 = the whole 40 s timeline).
@@ -207,6 +207,26 @@ function Invoke-UiBenchmark {
     Write-Host "[benchmark] Ui PASS" -ForegroundColor Green
 }
 
+# World report: plana_tests.exe "[world][perf]" logs the best CPU times of spawning, going over, ticking and despawning
+# 1k, 10k and 100k entities (tests/world/TestWorldScalePerf.cpp). It has no budget yet: it is the ECS scale baseline of
+# ROADMAP M15, and budgets come from its first reference PC run.
+function Invoke-WorldBenchmark {
+    $TestsExe = "build/$Preset/bin/plana_tests.exe"
+    Write-Host "[benchmark] World: CPU times of the [world][perf] tests..." -ForegroundColor Cyan
+    $Output = (& $TestsExe "[world][perf]") -join "`n"
+    if ($LASTEXITCODE -ne 0) {
+        throw "plana_tests.exe [world][perf] exited with code $LASTEXITCODE"
+    }
+    $Lines = [regex]::Matches($Output, 'World scale perf: [^\r\n]*')
+    if ($Lines.Count -lt 4) {
+        throw "The [world][perf] tests logged $($Lines.Count) of 4 lines"
+    }
+    foreach ($Line in $Lines) {
+        Write-Host "  $($Line.Value)" -ForegroundColor Green
+    }
+    Write-Host "[benchmark] World done (no budget yet)" -ForegroundColor Green
+}
+
 try {
     $PlanaExe = "build/$Preset/bin/plana.exe"
     if (-not (Test-Path $PlanaExe)) {
@@ -215,6 +235,13 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "Release build failed"
         }
+    }
+
+    if ($Benchmark -eq "All" -or $Benchmark -eq "Ui") {
+        Invoke-UiBenchmark
+    }
+    if ($Benchmark -eq "All" -or $Benchmark -eq "World") {
+        Invoke-WorldBenchmark
     }
 
     foreach ($Entry in $Benchmarks) {
