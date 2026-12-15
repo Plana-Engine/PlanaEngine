@@ -230,14 +230,17 @@ bool GltfCookJob::CookSingleTextureSlot(
     const core::Result<CookedTexture> TextureResult =
         CookDecodedTexture(*Decoded, Semantic, SourceHash, Options.GenerateMipmaps, Options.CompressTextures);
     if (!TextureResult) {
+        PLANA_LOG_WARN(Cooker, "Texture '{}' is left out: {}", LogicalTexture, TextureResult.error().Message);
         return false;
     }
-    if (!SaveCookedContainer(
+    if (const core::Result<void> Saved = SaveCookedContainer(
             LogicalTexture,
             asset::AssetKind::Texture,
             TextureResult->ContentHash,
             TextureResult->ContainerBytes
-        )) {
+        );
+        !Saved) {
+        PLANA_LOG_WARN(Cooker, "Texture '{}' is left out: {}", LogicalTexture, Saved.error().Message);
         return false;
     }
     ++Summary.TexturesCooked;
@@ -247,24 +250,25 @@ bool GltfCookJob::CookSingleTextureSlot(
     return true;
 }
 
-bool GltfCookJob::LoadCookSidecar() {
+core::Result<void> GltfCookJob::LoadCookSidecar() {
     std::filesystem::path SidecarPath = GltfPath;
     SidecarPath.replace_extension(".cook.json");
     std::error_code Ec;
     if (!std::filesystem::exists(SidecarPath, Ec)) {
-        return true;
+        return {};
     }
     std::ifstream SidecarFile(SidecarPath, std::ios::binary);
     const std::string Text{std::istreambuf_iterator<char>(SidecarFile), std::istreambuf_iterator<char>()};
     core::Result<CookSidecar> Parsed = ParseCookSidecar(Text);
     if (!Parsed) {
-        Failure = std::move(Parsed).error().WithContext(
-            std::format("Invalid cook sidecar '{}'", SidecarPath.generic_string())
+        return core::Fail(
+            std::move(Parsed).error().WithContext(
+                std::format("Invalid cook sidecar '{}'", SidecarPath.generic_string())
+            )
         );
-        return false;
     }
     Sidecar = std::move(Parsed).value();
-    return true;
+    return {};
 }
 
 bool GltfCookJob::CookSidecarTexture(
@@ -302,13 +306,18 @@ bool GltfCookJob::CookSidecarTexture(
         GenerateMips,
         Options.CompressTextures
     );
-    if (!TextureResult ||
-        !SaveCookedContainer(
+    if (!TextureResult) {
+        PLANA_LOG_WARN(Cooker, "Sidecar texture '{}' is left out: {}", RelativeFile, TextureResult.error().Message);
+        return false;
+    }
+    if (const core::Result<void> Saved = SaveCookedContainer(
             LogicalTexture,
             asset::AssetKind::Texture,
             TextureResult->ContentHash,
             TextureResult->ContainerBytes
-        )) {
+        );
+        !Saved) {
+        PLANA_LOG_WARN(Cooker, "Sidecar texture '{}' is left out: {}", RelativeFile, Saved.error().Message);
         return false;
     }
     ++Summary.TexturesCooked;
@@ -373,24 +382,24 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
     }
 }
 
-bool GltfCookJob::CookMaterials() {
+core::Result<void> GltfCookJob::CookMaterials() {
     MaterialResultPaths.reserve(std::max<usize>(1u, Gltf.materials.size()));
     for (usize MaterialIndex = 0; MaterialIndex < Gltf.materials.size(); ++MaterialIndex) {
-        if (!CookMaterial(MaterialIndex)) {
-            return false;
+        if (core::Result<void> Step = CookMaterial(MaterialIndex); !Step) {
+            return Step;
         }
     }
     if (MaterialResultPaths.empty()) {
-        const std::string& FallbackMaterial = EnsureDefaultMaterialPath();
-        if (FallbackMaterial.empty()) {
-            return false;
+        core::Result<std::string> FallbackMaterial = EnsureDefaultMaterialPath();
+        if (!FallbackMaterial) {
+            return core::Fail(std::move(FallbackMaterial).error());
         }
-        MaterialResultPaths.push_back(FallbackMaterial);
+        MaterialResultPaths.push_back(*std::move(FallbackMaterial));
     }
-    return true;
+    return {};
 }
 
-bool GltfCookJob::CookMaterial(usize MaterialIndex) {
+core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
     const fastgltf::Material& SourceMaterial = Gltf.materials[MaterialIndex];
     asset::MaterialAssetData MaterialData{};
     MaterialData.LogicalPath = std::format("{}/mat_{}", Prefix, MaterialIndex);
@@ -535,13 +544,14 @@ bool GltfCookJob::CookMaterial(usize MaterialIndex) {
                 Options.CompressTextures
             );
             if (OrmResult) {
-                if (!SaveCookedContainer(
+                if (core::Result<void> Step = SaveCookedContainer(
                         OrmLogical,
                         asset::AssetKind::Texture,
                         OrmResult->ContentHash,
                         OrmResult->ContainerBytes
-                    )) {
-                    return false;
+                    );
+                    !Step) {
+                    return Step;
                 }
                 ++Summary.TexturesCooked;
                 MaterialData.OrmTexturePath = OrmLogical;
@@ -567,24 +577,24 @@ bool GltfCookJob::CookMaterial(usize MaterialIndex) {
     const core::Result<CookedMaterial> MaterialResult =
         CookMaterialData(MaterialData, core::Uuid::FromName(MaterialData.LogicalPath));
     if (!MaterialResult) {
-        Failure = MaterialResult.error();
-        return false;
+        return core::Fail(MaterialResult.error());
     }
-    if (!SaveCookedContainer(
+    if (core::Result<void> Step = SaveCookedContainer(
             MaterialData.LogicalPath,
             asset::AssetKind::Material,
             MaterialResult->ContentHash,
             MaterialResult->ContainerBytes
-        )) {
-        return false;
+        );
+        !Step) {
+        return Step;
     }
     ++Summary.MaterialsCooked;
     MaterialResultPaths.push_back(MaterialData.LogicalPath);
     MaterialResultIsToon.push_back(MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon);
-    return true;
+    return {};
 }
 
-const std::string& GltfCookJob::EnsureDefaultMaterialPath() {
+core::Result<std::string> GltfCookJob::EnsureDefaultMaterialPath() {
     if (!DefaultMaterialPath.empty()) {
         return DefaultMaterialPath;
     }
@@ -592,16 +602,20 @@ const std::string& GltfCookJob::EnsureDefaultMaterialPath() {
     DefaultMaterial.LogicalPath = Prefix + "/mat_default";
     const core::Result<CookedMaterial> MaterialResult =
         CookMaterialData(DefaultMaterial, core::Uuid::FromName(DefaultMaterial.LogicalPath));
-    if (MaterialResult &&
-        SaveCookedContainer(
+    if (!MaterialResult) {
+        return core::Fail(MaterialResult.error().WithContext("default material"));
+    }
+    if (core::Result<void> Saved = SaveCookedContainer(
             DefaultMaterial.LogicalPath,
             asset::AssetKind::Material,
             MaterialResult->ContentHash,
             MaterialResult->ContainerBytes
-        )) {
-        ++Summary.MaterialsCooked;
-        DefaultMaterialPath = DefaultMaterial.LogicalPath;
+        );
+        !Saved) {
+        return core::Fail(std::move(Saved).error().WithContext("default material"));
     }
+    ++Summary.MaterialsCooked;
+    DefaultMaterialPath = DefaultMaterial.LogicalPath;
     return DefaultMaterialPath;
 }
 

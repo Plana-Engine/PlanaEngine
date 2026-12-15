@@ -142,20 +142,20 @@ core::Result<CookedAnimation> CookAnimationData(
     return Result;
 }
 
-bool GltfCookJob::CookAnimations() {
+core::Result<void> GltfCookJob::CookAnimations() {
     if (UnifiedNodeToJointIndex.empty() && Gltf.animations.empty()) {
-        return true;
+        return {};
     }
     std::unordered_map<std::string, u32> UsedClipIds;
     for (usize AnimationIndex = 0; AnimationIndex < Gltf.animations.size(); ++AnimationIndex) {
-        if (!CookAnimation(AnimationIndex, UsedClipIds)) {
-            return false;
+        if (core::Result<void> Step = CookAnimation(AnimationIndex, UsedClipIds); !Step) {
+            return Step;
         }
     }
-    return true;
+    return {};
 }
 
-bool GltfCookJob::CookAnimation(usize AnimationIndex, std::unordered_map<std::string, u32>& UsedClipIds) {
+core::Result<void> GltfCookJob::CookAnimation(usize AnimationIndex, std::unordered_map<std::string, u32>& UsedClipIds) {
     const fastgltf::Animation& SourceAnimation = Gltf.animations[AnimationIndex];
     std::string ClipId = SanitizeClipIdentifier(SourceAnimation.name, AnimationIndex);
     const u32 CollisionIndex = UsedClipIds[ClipId]++;
@@ -176,26 +176,26 @@ bool GltfCookJob::CookAnimation(usize AnimationIndex, std::unordered_map<std::st
     }
 
     if (AnimationData.Channels.empty()) {
-        return true;
+        return {};
     }
 
     const core::Result<CookedAnimation> AnimationResult =
         CookAnimationData(AnimationData, core::Uuid::FromName(AnimationData.LogicalPath));
     if (!AnimationResult) {
-        Failure = AnimationResult.error();
-        return false;
+        return core::Fail(AnimationResult.error());
     }
-    if (!SaveCookedContainer(
+    if (core::Result<void> Step = SaveCookedContainer(
             AnimationData.LogicalPath,
             asset::AssetKind::Animation,
             AnimationResult->ContentHash,
             AnimationResult->ContainerBytes
-        )) {
-        return false;
+        );
+        !Step) {
+        return Step;
     }
     ++Summary.AnimationsCooked;
     Summary.ModelPrefab.AnimationLogicalPaths.push_back(AnimationData.LogicalPath);
-    return true;
+    return {};
 }
 
 void GltfCookJob::AppendAnimationChannel(
