@@ -42,7 +42,6 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 2500.0,
-        "lighting": "Unlit",
         "sort_priority": 1,
         "texture": "engine://particles/textures/sparkle_star"
       },
@@ -112,8 +111,7 @@
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
-        "emissive_nits": 600.0,
-        "lighting": "Unlit"
+        "emissive_nits": 600.0
       },
       "spawn": {
         "rate_per_sec": 16.0

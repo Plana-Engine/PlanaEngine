@@ -162,8 +162,9 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** CTest static config audit (`tests/world/TestWorldEcsAndScene.cpp`).
 - **JSON Keys Come From C++ Names** (`json-keys-from-names`): A reflected field is registered as `.Field("Member", &Type::Member)` (`"Outer.Inner"` when nested) and its snake_case JSON key (`chassis_mass_kg`) is derived, the only spelling files, patches and agents accept; hand-written JSON (`*.animgraph.json`) uses snake_case keys too, and renaming or removing a field adds its old key to `scripts/migrate_scenes.py`.
   Enum values are written as the enumerator name (`"LitPbr"`, `core::EnumName`), never integers or an `XToString` switch.
+  A data file leaves out a field whose value is its default (the engine's scene and prefab writer drops them itself; hand-written files such as `*.particle.json` follow the same rule).
   **Checked:** `core::JsonKeyFromCppName`, name = member in `cmake/CheckArchitecture.cmake`.
-  **Unchecked:** hand-written JSON, old keys in the migrator.
+  **Unchecked:** hand-written JSON (keys and left-out defaults), old keys in the migrator.
 - **Foreign Conventions in One File** (`source-conventions`): Axis, handedness and unit conversions from MMD (PMX/VMD), Unity (VRM 0.x) and the turn of +Z-facing glTF to the engine's -Z live only in `tools/cooker/include/plana/cooker/SourceConventions.h`; the cooker calls its `conventions::` functions, each with a known-answer case in `tests/cooker/TestSourceConventions.cpp`.
   **Checked:** `cmake/CheckArchitecture.cmake`, known answers (C++ and `tests/scripts/test_pmx_converter.py`).
   **Unchecked:** Python converters.
