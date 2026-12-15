@@ -72,25 +72,20 @@ flowchart TB
 ---
 
 ## 완료된 마일스톤 (M0~M12, Stage 1, Stage 2)
-무엇이 들어갔는지는 코드와 git 기록이, 경계와 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md)가 원본입니다.
-여기에는 마일스톤마다 한 줄과 그때 정한 결정, 남은 후보만 둡니다.
+무엇이 들어갔는지는 코드와 git 기록이, 경계와 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md)가 원본이라, 여기에는 마일스톤마다 한두 줄과 그때 정한 결정만 둡니다.
 
-- **M0~M4 엔진 코어**: 빌드·CI, Vulkan RHI와 골든 이미지 비교, 인스턴스 소유 ECS와 `.scene.json`, 에이전트 제어(JSON-RPC + MCP), Bindless PBR 렌더러와 쿠커, Jolt 물리와 캐릭터 컨트롤러.
-- **M5~M8 캐릭터·무대**: VRM 휴머노이드 애니메이션, Toon 셰이딩과 SpringBone, 다중 광원과 볼류메트릭 안개, 오디오 클럭에 묶인 MMD 타임라인.
-  **결정**: 무대 빔 기본값은 해석적 빔이고 `Raymarch`는 화질 기준선으로만 남깁니다; 3D 밀도 볼륨(연기)을 넣으면 다시 봅니다.
-- **Stage 1 MMD 공연 (로컬 전용)**: 로컬 PMX 모델의 낮·밤 공연; 모델·모션·음원은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
-  남은 후보: 캐릭터 키에 맞춘 VMD 카메라 보정(M22), MMD 스피어·툰 텍스처 변환, SpringBone 변환 옵션 줄이기.
-- **M9 Play-time Development**: DevTools AI 채팅, 재빌드 후 재시작, 입력 기록·재생, AI 직접 플레이(`sim_step`).
-- **Fast Restart**: 재빌드 후 재시작이 실행 중 월드(모든 엔티티·엔진 상태·게임 상태·편집 기록)를 리플렉션 이름 기준 JSON으로 남기고, 새 실행 파일이 같은 자리에서 이어 갑니다.
-  이 빌드에 없는 컴포넌트·필드는 버리고 목록으로 AI에게 보고하며, 빌드가 실패하면 기존 실행 파일이 같은 스냅샷에서 이어 갑니다.
-- **M10 Locomotion Animation**: **(확정)** 플레이어 기본 방식은 블렌드 공간 그래프이고 모션 매칭은 실험용입니다(자유 모캡에 점프·정지·Idle 테이크가 모자람).
-  저장소에는 재배포 가능한 모션 캡처만 넣습니다(`scripts/humanoid_clip_sources.json`).
-- **M11 Particle System**: `.particle.json` 이펙트(노드 그래프·식 언어 없음), GPU 시뮬레이션([PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)).
-  후보: 화면 밖 충돌, 이벤트·서브 이미터, 발광, 왜곡(날씨 파티클과 데칼은 M28).
-- **M12 Prefabs**: **(확정)** 실행 중 만드는 물체는 모두 `.prefab.json`(복사 템플릿)이고, 커밋된 씬은 모든 엔티티가 프리팹 인스턴스이며, 게임 C++는 빌드가 만드는 `Prefabs.h` 이름으로만 가리킵니다([PREFAB_SCENE_FORMAT_COMPARISON.md](research/PREFAB_SCENE_FORMAT_COMPARISON.md)).
-  후보: 중첩 프리팹·인스턴스 오버라이드는 프리팹이 너무 늘어날 때, 해석 결과 캐시는 M26 대량 스폰 때.
-- **Stage 2 샘플 게임 2종**: `games/first_person_sample/`과 `games/third_person_sample/`은 새 게임을 시작할 때 복사하는 출발점입니다.
-  편집 불편 목록 [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md)으로 M21·M22 범위를 다시 정합니다.
+- **M0~M4 엔진 코어**: 빌드·CI, Vulkan RHI와 골든 이미지, ECS와 `.scene.json`, 에이전트 제어(MCP), Bindless PBR과 쿠커, Jolt 물리.
+- **M5~M8 캐릭터·무대**: VRM 애니메이션, Toon과 SpringBone, 다중 광원과 볼류메트릭 안개, MMD 타임라인.
+  무대 빔 기본값은 해석적 빔이고 `Raymarch`는 화질 기준선입니다.
+- **Stage 1 MMD 공연 (로컬 전용)**: 모델·모션·음원은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
+  후보: 캐릭터 키에 맞춘 VMD 카메라 보정(M22).
+- **M9 Play-time Development**: DevTools AI 채팅, 입력 기록·재생, AI 직접 플레이(`sim_step`), Fast Restart(재빌드 후 실행 중 월드에서 이어 가기).
+- **M10 Locomotion Animation**: **(확정)** 플레이어 기본은 블렌드 공간 그래프이고 모션 매칭은 실험용이며, 저장소에는 재배포 가능한 모캡만 넣습니다.
+- **M11 Particle System**: `.particle.json` 이펙트와 GPU 시뮬레이션이고, 노드 그래프·식 언어는 두지 않습니다([PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)).
+  후보: 화면 밖 충돌, 이벤트·서브 이미터, 발광, 왜곡.
+- **M12 Prefabs**: **(확정)** 실행 중 만드는 물체와 커밋된 씬의 모든 엔티티는 `.prefab.json` 인스턴스이고, 게임 C++는 `Prefabs.h` 이름으로만 가리킵니다([PREFAB_SCENE_FORMAT_COMPARISON.md](research/PREFAB_SCENE_FORMAT_COMPARISON.md)).
+  후보: 중첩 프리팹·인스턴스 오버라이드는 프리팹이 너무 늘어날 때.
+- **Stage 2 샘플 게임 2종**: `games/first_person_sample/`과 `games/third_person_sample/`은 새 게임의 출발점이고, 편집 불편은 [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md)에 모읍니다.
 
 ---
 
@@ -391,7 +386,7 @@ flowchart TB
 - **완료 조건 밖 후보**: 착수 때 벤치마크로 실제 병목을 다시 확인하고 정합니다([UNITY_ECS_COMPARISON.md](research/UNITY_ECS_COMPARISON.md), [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md)).
   - ECS 순회·`SyncTransforms` 증분화(M15 기준선에서 바뀌지 않은 10만 엔티티 틱의 대부분)·시스템 병렬 실행, IO 전용 스레드와 잡 우선순위
   - 에셋 준비가 끝난 뒤 한 틱에 함께 시뮬레이션에 들어가기(결과가 에셋 도착 시점에 따라 달라지지 않게), GPU 업로드 비동기화
-  - 애니메이션 클립 압축, 오디오 스트리밍, 식생
+  - 애니메이션 클립 압축, 오디오 스트리밍, 식생, 프리팹 해석 결과 캐시
 - **완료 조건**
   - 4km × 4km 테스트 월드에서 고속 이동·주행 시 누수와 스트리밍 히치 없이 60 FPS
   - 셀 로드/언로드, 텍스처 스트리밍, 대규모 프리팹 스폰 스트레스 테스트 통과
