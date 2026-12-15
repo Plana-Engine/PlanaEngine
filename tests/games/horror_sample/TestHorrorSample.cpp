@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
@@ -22,7 +24,9 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/games/horror_sample/Chaser.h"
+#include "plana/games/horror_sample/Checkpoints.h"
 #include "plana/games/horror_sample/Doors.h"
 #include "plana/games/horror_sample/Drawers.h"
 #include "plana/games/horror_sample/Flow.h"
@@ -47,7 +51,8 @@ using plana::games::horror_sample::KeyRingComponent;
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(
     plana::gameplay::IGameModule& Module,
-    plana::u32 WorkerThreads
+    plana::u32 WorkerThreads,
+    const std::filesystem::path& SaveDirectory
 ) {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-horror-sample";
@@ -58,15 +63,17 @@ using plana::games::horror_sample::KeyRingComponent;
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
     Config.GameModule = &Module;
+    Config.SaveDirectory = SaveDirectory.string();
     return Config;
 }
 
 class SampleSession {
 public:
-    explicit SampleSession(plana::u32 WorkerThreads = 2) {
+    explicit SampleSession(plana::u32 WorkerThreads = 2, std::optional<std::filesystem::path> SaveDirectory = {}) {
         PreviousConsole = plana::core::Logger::IsConsoleEnabled();
         plana::core::Logger::SetConsoleEnabled(false);
-        Initialized = Engine.Initialize(MakeSampleConfig(Module, WorkerThreads)).has_value();
+        Initialized =
+            Engine.Initialize(MakeSampleConfig(Module, WorkerThreads, SaveDirectory.value_or(Saves.Path))).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
             Dispatcher.emplace(Engine);
@@ -148,6 +155,7 @@ public:
         };
     }
 
+    plana::test::ScopedTemporaryDirectory Saves{"plana_horror_saves"};
     plana::games::horror_sample::HorrorSampleModule Module;
     plana::runtime::Runtime Engine;
     bool Initialized = false;
@@ -527,7 +535,7 @@ TEST_CASE("Horror Sample: reach holds at its edge and away from the origin", "[h
 }
 
 TEST_CASE(
-    "Horror Sample: the first key brings the chaser, its catch ends the round and the scene starts again",
+    "Horror Sample: the first key brings the chaser and saves a checkpoint; a catch ends the round and loads it",
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
@@ -577,10 +585,12 @@ TEST_CASE(
     const core::Json Restarted = Session.GameState();
     INFO("game state after the restart: " << core::ToCompactJsonText(Restarted));
     CHECK(Restarted["state"] == "Playing");
-    CHECK(Restarted["chasers"].IsEmpty());
-    CHECK(Restarted["key_pickups"].Size() == 1u);
+    CHECK(Restarted["chasers"].Size() == 1u);
+    CHECK(Restarted["key_pickups"].IsEmpty());
     REQUIRE(Restarted["key_rings"].Size() == 1u);
-    CHECK(Restarted["key_rings"][0]["keys"].IsEmpty());
+    CHECK(Restarted["key_rings"][0]["keys"] == core::Json::MakeArray({"office_key"}));
+    const core::WorldPosition64 Back = World.Get<world::TransformComponent>(FindPlayerCharacter(World)).Position;
+    CHECK(Back.DistanceTo(core::WorldPosition64{0.0, Back.Y, 0.4}) < 0.5);
 }
 
 namespace {
@@ -1185,4 +1195,74 @@ TEST_CASE(
     CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/escaped.ui.json"});
     CHECK(ShownText("escaped_heading") == "탈출했습니다");
     Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Horror Sample: a checkpoint saved at the second key loads in a new run with its keys, doors and drawer",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    using games::horror_sample::DrawerComponent;
+    const test::ScopedTemporaryDirectory Saves("plana_horror_checkpoint");
+    const auto DoorOf = [](world::World& World, const char* Name) {
+        const auto* Door = World.TryGet<DoorComponent>(World.FindEntityByName(Name));
+        REQUIRE(Door != nullptr);
+        return *Door;
+    };
+    {
+        SampleSession Session(2, Saves.Path);
+        REQUIRE(Session.Initialized);
+        world::World& World = Session.Engine.GetWorld();
+        const world::EntityId Character = FindPlayerCharacter(World);
+        const auto Find = [&](const char* Name) {
+            const world::EntityId Entity = World.FindEntityByName(Name);
+            REQUIRE(Entity.IsValid());
+            return Entity;
+        };
+        Session.StartRound();
+        REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, Find("OfficeKeyItem")));
+        PressInteract(Session);
+        REQUIRE(std::filesystem::exists(Saves.Path / "checkpoint.save.json"));
+        World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {-9.0, 0.0, -5.0}});
+        Session.Step(2);
+        REQUIRE(UseAt(Session, Find("OfficeDoor"), -9.0, 1.2, -6.0));
+        REQUIRE(RunTo(Session, -9.0, -7.6));
+        REQUIRE(RunTo(Session, -12.0, -8.0));
+        REQUIRE(UseAt(Session, Find("OfficeDrawer"), -13.25, 0.64, -8.0));
+        world::EntityId AccessCard{};
+        World.Each<games::horror_sample::KeyPickupComponent>(
+            [&](world::EntityId Entity, const games::horror_sample::KeyPickupComponent& Pickup) {
+                if (Pickup.Key == "access_card"_id) {
+                    AccessCard = Entity;
+                }
+            }
+        );
+        REQUIRE(AccessCard.IsValid());
+        REQUIRE(UseAt(Session, AccessCard, -13.15, 0.75, -8.0));
+        CHECK(DoorOf(World, "OfficeDoor").Open);
+    }
+
+    SampleSession Session(2, Saves.Path);
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    CHECK(Session.GameState()["state"] == "Title");
+    World.SendRequest(gameplay::LoadGameRequest{.Slot = games::horror_sample::CheckpointSlot});
+    Session.Step(60);
+    const core::Json Loaded = Session.GameState();
+    INFO("game state after loading: " << core::ToCompactJsonText(Loaded));
+    CHECK(Loaded["state"] == "Playing");
+    CHECK(Loaded["chasers"].Size() == 1u);
+    CHECK(Loaded["key_pickups"].IsEmpty());
+    REQUIRE(Loaded["key_rings"].Size() == 1u);
+    CHECK(Loaded["key_rings"][0]["keys"] == core::Json::MakeArray({"office_key", "access_card"}));
+    const DoorComponent Office = DoorOf(World, "OfficeDoor");
+    CHECK(Office.Unlocked);
+    CHECK(Office.Open);
+    CHECK_FALSE(DoorOf(World, "KitchenDoor").Unlocked);
+    const auto* Drawer = World.TryGet<DrawerComponent>(World.FindEntityByName("OfficeDrawer"));
+    REQUIRE(Drawer != nullptr);
+    CHECK(Drawer->Open);
+    CHECK(Drawer->Emptied);
+    const core::WorldPosition64 At = World.Get<world::TransformComponent>(FindPlayerCharacter(World)).Position;
+    CHECK(At.DistanceTo(core::WorldPosition64{-12.0, At.Y, -8.0}) < 1.0);
 }

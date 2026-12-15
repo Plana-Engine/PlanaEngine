@@ -33,11 +33,12 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
 - 첫 열쇠를 주우면 동쪽 복도에 추적자(표준 마네킹)가 나타나 링 복도의 네 모서리를 순찰합니다(1.2 m/s).
   시야(90도, 15 m)에 들어오면 본 자리로 쫓아오고(1.9 m/s, 뛰지 않음), 8초 동안 못 보면 마지막으로 보거나 들은 자리를 15초 수색한 뒤 순찰로 돌아갑니다.
   플레이어가 뛰는 소리(12 m)와 문 쓰는 소리(10 m)를 듣고, 벽 하나마다 절반으로 줄어듭니다.
-  길은 내비게이션 메시로 찾고, 길을 막은 잠기지 않은 문은 열고 지나갑니다; 플레이어가 보이는 채로 1.2 m 안에 들면 잡혀 2초 뒤 처음부터 다시 합니다.
+  길은 내비게이션 메시로 찾고, 길을 막은 잠기지 않은 문은 열고 지나갑니다; 플레이어가 보이는 채로 1.2 m 안에 들면 잡혀 2초 뒤 마지막 체크포인트에서 다시 합니다.
 - 객실 101·102, 리넨실, 경비실에 옷장이 하나씩 있습니다(`Hiding.cpp`).
   들어가서 문을 닫으면 추적자가 보지 못해 바로 앞에서도 잡히지 않습니다.
   다만 들어가는 모습을 본 추적자는 그 옷장 앞으로 와서 문을 열고 잡습니다.
   상태 전이는 `games/horror_sample/content/behaviors/chaser.behavior.json`에 있습니다.
+- 체크포인트: 열쇠를 주울 때마다 자동 저장(`checkpoint` 슬롯)되고, 잡히면 그 자리(주운 열쇠, 연 문과 서랍, 추적자 위치)부터 다시 합니다; 아직 열쇠를 줍지 않았으면 처음부터 다시 합니다.
 - 하역장 마당의 탈출 구역에 들어가면 탈출이고, 4초 뒤 타이틀로 돌아갑니다.
 - 씬은 타이틀(`Title`)에서 열리고 `interact`를 누르면 판이 시작됩니다.
 - 화면: 상태마다 화면 하나(타이틀, 플레이 중 HUD, 잡힘, 탈출)가 그 상태에 들어갈 때 열리고 나갈 때 닫힙니다(`content/ui/`).
@@ -46,7 +47,7 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
 
 ## 구성
 
-- 레벨은 `scripts/generate_horror_sample_level.py`가 만듭니다: 방·문 배치를 바꾸려면 스크립트를 고치고 다시 실행합니다.
+- 레벨은 JSON 파일을 직접 고칩니다(생성 스크립트는 없습니다).
   씬 `games/horror_sample/content/scenes/horror_sample.scene.json`은 프리팹(`games/horror_sample/content/prefabs/horror_sample/`)의 배치만 담습니다.
 - 기능마다 파일 하나와 등록 함수가 있고, `HorrorSampleModule`은 그것을 나열만 합니다.
   판에서 일어난 일은 게임 메시지(`Messages.h`)로 주고받아, 쓰는 시스템은 읽는 시스템을 모릅니다.
@@ -54,10 +55,11 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라지며, `KeyPickedUp` 메시지를 남깁니다.
   - `Flow`: 판 상태 `HorrorState`(Title, Playing, Caught, Escaped)와 탈출 구역(`ExitZone`, 엔진 `Sensor` 콜라이더); 플레이어 캐릭터가 들어오면 `PlayerEscaped` 메시지를 남기고, `end_round`가 `PlayerCaught`·`PlayerEscaped` 메시지로 판을 끝냅니다.
     Playing을 벗어나면 모든 캐릭터가 멈추고, 플레이어 조작은 Playing에서만 됩니다.
-  - `Chaser`: 첫 `KeyPickedUp` 메시지에 `ChaserStart`에서 나타나 순찰·추적·수색하고, 잡으면 `PlayerCaught` 메시지를 남기며, Caught에서 `RestartTimer`(`GameTimer`)가 끝나면 씬을 다시 불러옵니다(`SceneLoadRequest`).
+  - `Chaser`: 첫 `KeyPickedUp` 메시지에 `ChaserStart`에서 나타나 순찰·추적·수색하고, 잡으면 `PlayerCaught` 메시지를 남기며, Caught에서 `RestartTimer`(`GameTimer`)가 끝나면 체크포인트를 불러오고(`LoadGameRequest`), 체크포인트가 없으면 씬을 다시 불러옵니다(`SceneLoadRequest`).
     플레이어와 캐릭터처럼 두 엔티티입니다: 몸(`chaser` 프리팹: 메시, 감지, 내비게이션)과 그 몸을 조종하는 AI 컨트롤러(`chaser_controller` 프리팹: `AiController`, `Behavior`, `Chaser`).
   - `Drawers`: 서랍은 윗면 가운데에 원점을 둔 `KinematicMover`이고, `interact`로 앞쪽으로 빼고 넣습니다; 처음 열 때 `Contents` 프리팹(출입 카드)이 서랍 안에 나타납니다.
   - `Memos`: `Memo`를 바라보고 `interact`하면 캐릭터의 `MemoLog`에 남고 `MemoRead` 메시지를 남깁니다.
   - `Hud`: 매 틱 플레이어 캐릭터의 초점·열쇠·메모를 게임 리소스 `HorrorHud`에 문자열 표 키로 적고, 화면의 `UiBind`가 그것을 복사합니다; 상태마다 화면을 열고 닫는 시스템도 여기 있습니다.
+  - `Checkpoints`: `KeyPickedUp` 메시지에 연 문·서랍을 게임 리소스 `Checkpoint`에 적고 `SaveGameRequest`를 보냅니다; 불러온 뒤 첫 틱에 그 문·서랍을 다시 엽니다. 저장되는 엔티티는 `Saved`를 단 프리팹(캐릭터, 카메라, 추적자, 열쇠)입니다.
   - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.
-- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `OperateDrawer`, `AddMemo`, `ChaserStateOf`, `ChaserSpeedMps`, `IsHeardRunning`, `IsCatching`, `OpensHidingSpot`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 타이틀에서 시작해 열쇠 두 개(하나는 서랍 속)와 메모를 거쳐 하역장으로 탈출하고 타이틀로 돌아오는 판 전체와, 잡히면 처음부터 다시 시작하는 흐름, 추적자의 순찰 → 추적 → 수색 → 순찰과 문 너머 뛰는 소리를 듣고 문을 열어 쫓아오는 흐름, 숨는 걸 본 추적자가 옷장을 열어 잡는 흐름과 보지 못한 추적자가 옷장 앞을 수색하다 떠나는 흐름, 순찰 → 복도에서 발견 → 닫힌 린넨실 문을 열고 쫓아옴 → 옷장에 숨은 플레이어를 놓침 → 수색 → 순찰로 복도에 돌아가는 NPC AI 완료 시나리오, 같은 입력으로 1,000프레임을 작업 스레드 1개와 4개로 돌려 추적자 위치·상태가 비트 단위로 같은지를 확인합니다.
+- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `OperateDrawer`, `AddMemo`, `ChaserStateOf`, `ChaserSpeedMps`, `IsHeardRunning`, `IsCatching`, `OpensHidingSpot`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 타이틀에서 시작해 열쇠 두 개(하나는 서랍 속)와 메모를 거쳐 하역장으로 탈출하고 타이틀로 돌아오는 판 전체와, 잡히면 체크포인트에서 다시 시작하는 흐름, 두 번째 열쇠에서 저장한 체크포인트를 새 실행에서 불러오는 흐름, 추적자의 순찰 → 추적 → 수색 → 순찰과 문 너머 뛰는 소리를 듣고 문을 열어 쫓아오는 흐름, 숨는 걸 본 추적자가 옷장을 열어 잡는 흐름과 보지 못한 추적자가 옷장 앞을 수색하다 떠나는 흐름, 순찰 → 복도에서 발견 → 닫힌 린넨실 문을 열고 쫓아옴 → 옷장에 숨은 플레이어를 놓침 → 수색 → 순찰로 복도에 돌아가는 NPC AI 완료 시나리오, 같은 입력으로 1,000프레임을 작업 스레드 1개와 4개로 돌려 추적자 위치·상태가 비트 단위로 같은지를 확인합니다.

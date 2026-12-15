@@ -12,6 +12,7 @@
         "MemoLog": {},
         "Perceivable": {},
         "RunningNoise": {},
+        "Saved": {},
         "Transform": {},
         "CharacterController": {
           "sprint_speed_mps": 4.5,

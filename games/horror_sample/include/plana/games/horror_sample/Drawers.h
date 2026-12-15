@@ -6,9 +6,12 @@
 // appears where the drawer's origin ends up, and is then an item like any other (a key is picked up as Keys.h says).
 
 #include "plana/core/AssetPath.h"
+#include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/gameplay/KinematicMover.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -29,6 +32,15 @@ struct DrawerComponent {
 };
 
 [[nodiscard]] bool OperateDrawer(DrawerComponent& Drawer);
+
+// How far an open drawer resting at RestRotation sits from its rest position.
+[[nodiscard]] core::Vec3 DrawerOpenOffsetM(const DrawerComponent& Drawer, const core::Quat& RestRotation);
+// The move that takes Drawer to its pose: pulled out while Open, at rest otherwise.
+[[nodiscard]] gameplay::MoverMoveRequest DrawerMove(
+    world::EntityRef Drawer,
+    const DrawerComponent& State,
+    const core::Quat& RestRotation
+);
 
 void RegisterDrawerComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems);

@@ -26,13 +26,7 @@ void UseDrawers(UseDrawersWorld& WorldRef) {
             continue;
         }
         const bool ShowContents = OperateDrawer(*Drawer);
-        const core::Vec3 OpenOffsetM = (Rest->RestRotation * core::Axis::Forward) * Drawer->OpenDistanceM;
-        WorldRef.SendRequest(
-            gameplay::MoverMoveRequest{
-                .Mover = Interaction.Target,
-                .OffsetM = Drawer->Open ? OpenOffsetM : core::Vec3{0.0f, 0.0f, 0.0f},
-            }
-        );
+        WorldRef.SendRequest(DrawerMove(Interaction.Target, *Drawer, Rest->RestRotation));
         if (Drawer->SlideSound.IsSet()) {
             WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Drawer->SlideSound, .Emitter = Interaction.Target});
         }
@@ -40,7 +34,8 @@ void UseDrawers(UseDrawersWorld& WorldRef) {
             WorldRef.GetCommands().SpawnPrefab(
                 Drawer->Contents,
                 world::PrefabSpawnOptions{
-                    .Position = Rest->RestPosition.Translated(core::DVec3(OpenOffsetM)),
+                    .Position =
+                        Rest->RestPosition.Translated(core::DVec3(DrawerOpenOffsetM(*Drawer, Rest->RestRotation))),
                     .Rotation = Rest->RestRotation,
                 }
             );
@@ -73,6 +68,21 @@ bool OperateDrawer(DrawerComponent& Drawer) {
     const bool FirstOpening = Drawer.Open && !Drawer.Emptied;
     Drawer.Emptied = Drawer.Emptied || Drawer.Open;
     return FirstOpening;
+}
+
+core::Vec3 DrawerOpenOffsetM(const DrawerComponent& Drawer, const core::Quat& RestRotation) {
+    return (RestRotation * core::Axis::Forward) * Drawer.OpenDistanceM;
+}
+
+gameplay::MoverMoveRequest DrawerMove(
+    world::EntityRef Drawer,
+    const DrawerComponent& State,
+    const core::Quat& RestRotation
+) {
+    return gameplay::MoverMoveRequest{
+        .Mover = Drawer,
+        .OffsetM = State.Open ? DrawerOpenOffsetM(State, RestRotation) : core::Vec3{0.0f, 0.0f, 0.0f},
+    };
 }
 
 void RegisterDrawerComponents(gameplay::GameComponentRegistrar& Components) {
