@@ -289,7 +289,7 @@ core::Json World::TuningToJson(std::string_view Name, core::FieldFilter Filter) 
 }
 
 core::Result<void> World::SendRequestJson(std::string_view TypeName, const core::Json& Fields) {
-    const auto Found = RequestQueuesByName.find(std::string(TypeName));
+    const auto Found = RequestQueuesByName.find(core::StringId::FromText(TypeName));
     if (Found == RequestQueuesByName.end()) {
         return core::Fail(core::ErrorCode::NotFound, std::format("Unknown request type '{}'", TypeName));
     }
@@ -316,7 +316,7 @@ std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
 }
 
 core::Result<core::Json> World::ReadMessagesJson(std::string_view TypeName) const {
-    const auto Found = MessageQueuesByName.find(std::string(TypeName));
+    const auto Found = MessageQueuesByName.find(core::StringId::FromText(TypeName));
     if (Found == MessageQueuesByName.end()) {
         return core::Fail(core::ErrorCode::NotFound, std::format("Unknown message type '{}'", TypeName));
     }
@@ -337,7 +337,7 @@ std::vector<World::UntakenRequests> World::EndRequestTick() {
     std::vector<UntakenRequests> Dropped;
     for (const auto& [Name, Queue] : RequestQueuesByName) {
         if (Queue->CarriedCount > 0) {
-            Dropped.push_back(UntakenRequests{.TypeName = Name, .Count = Queue->CarriedCount});
+            Dropped.push_back(UntakenRequests{.TypeName = Queue->Descriptor->Name, .Count = Queue->CarriedCount});
             Queue->DropOldest(Queue->CarriedCount);
         }
         Queue->CarriedCount = Queue->Size();
@@ -546,21 +546,13 @@ core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> 
 }
 
 IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {
-    for (auto& Pool : Pools) {
-        if (Pool->GetTypeDescriptor().Name == ComponentName) {
-            return Pool.get();
-        }
-    }
-    return nullptr;
+    const auto Found = PoolsByName.find(core::StringId::FromText(ComponentName));
+    return Found != PoolsByName.end() ? Pools[Found->second].get() : nullptr;
 }
 
 const IComponentPool* World::FindPoolByName(std::string_view ComponentName) const noexcept {
-    for (const auto& Pool : Pools) {
-        if (Pool->GetTypeDescriptor().Name == ComponentName) {
-            return Pool.get();
-        }
-    }
-    return nullptr;
+    const auto Found = PoolsByName.find(core::StringId::FromText(ComponentName));
+    return Found != PoolsByName.end() ? Pools[Found->second].get() : nullptr;
 }
 
 std::vector<const core::TypeDescriptor*> World::GetRegisteredComponents() const {
@@ -592,7 +584,7 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
         const usize PoolIndex = Target.Pools.size();
         Target.Pools.push_back(std::move(Cloned));
         Target.PoolsByType.emplace(TypeKey, PoolIndex);
-        Target.PoolsByName.emplace(Name, PoolIndex);
+        Target.PoolsByName.emplace(core::StringId::FromText(Name), PoolIndex);
         Target.RuntimeFollowers.emplace_back();
     }
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
@@ -687,7 +679,7 @@ core::Result<void> World::ApplyEntityComponentsJson(
         if (core::Result<void> Patched = Pool->PatchOrEmplaceJson(Entity, ComponentPayload, Filter); !Patched) {
             return Patched;
         }
-        MatchRuntimeFollowers(PoolsByName.at(ComponentName), Entity);
+        MatchRuntimeFollowers(PoolsByName.at(core::StringId::FromText(ComponentName)), Entity);
     }
     MatchGlobalTransform(Entity);
     return {};
@@ -734,7 +726,7 @@ core::Result<void> World::RemoveEntityComponentsByName(
         return Removable;
     }
     for (const std::string& ComponentName : ComponentNames) {
-        const usize Pool = PoolsByName.at(ComponentName);
+        const usize Pool = PoolsByName.at(core::StringId::FromText(ComponentName));
         (void)Pools[Pool]->Remove(Entity);
         MatchRuntimeFollowers(Pool, Entity);
     }

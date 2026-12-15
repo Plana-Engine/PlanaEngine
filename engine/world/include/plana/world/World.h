@@ -19,6 +19,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/ComponentPool.h"
@@ -177,8 +178,9 @@ public:
             return *static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
         }
 
+        const core::StringId NameId = core::StringId::FromText(Descriptor.Name);
         PLANA_ASSERT(
-            !PoolsByName.contains(Descriptor.Name),
+            !PoolsByName.contains(NameId),
             "Duplicate component descriptor name registered under a different C++ type"
         );
         PLANA_ASSERT(
@@ -203,7 +205,7 @@ public:
         const usize PoolIndex = Pools.size();
         Pools.push_back(std::move(PoolPtr));
         PoolsByType.emplace(Key, PoolIndex);
-        PoolsByName.emplace(Descriptor.Name, PoolIndex);
+        PoolsByName.emplace(NameId, PoolIndex);
         RuntimeFollowers.emplace_back();
         if constexpr (RuntimeComponent<ComponentType>) {
             AddRuntimeFollower(InputPool, PoolIndex);
@@ -800,7 +802,7 @@ private:
 
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unordered_map<std::type_index, usize> PoolsByType;
-    std::unordered_map<std::string, usize> PoolsByName;
+    std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
     std::vector<GameResourceSlot> GameResources;
@@ -860,17 +862,18 @@ private:
         if (Queue == nullptr) {
             Queue = std::make_unique<EventQueue<EventType>>();
             auto& ByName = Queue->IsMessage ? MessageQueuesByName : RequestQueuesByName;
+            const core::StringId NameId = core::StringId::FromText(Queue->Descriptor->Name);
             PLANA_ASSERT(
-                !ByName.contains(Queue->Descriptor->Name),
+                !ByName.contains(NameId),
                 "Duplicate request or message descriptor name registered under a different C++ type"
             );
-            ByName.emplace(Queue->Descriptor->Name, Queue.get());
+            ByName.emplace(NameId, Queue.get());
         }
         return static_cast<EventQueue<EventType>&>(*Queue);
     }
     std::unordered_map<std::type_index, std::unique_ptr<IEventQueue>> EventQueues;
-    std::unordered_map<std::string, IEventQueue*> RequestQueuesByName;
-    std::unordered_map<std::string, IEventQueue*> MessageQueuesByName;
+    std::unordered_map<core::StringId, IEventQueue*, core::StringIdHasher> RequestQueuesByName;
+    std::unordered_map<core::StringId, IEventQueue*, core::StringIdHasher> MessageQueuesByName;
 
     Commands PendingCommands{*this};
     PrefabLibrary Prefabs;
