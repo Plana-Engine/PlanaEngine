@@ -16,6 +16,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -555,6 +556,24 @@ TEST_CASE("Horror Sample: reach holds at its edge and away from the origin", "[h
     const ChaserComponent Chaser{.CatchDistanceM = 5.0f};
     CHECK(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.0}, true));
     CHECK_FALSE(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.5}, true));
+}
+
+TEST_CASE("Horror Sample: a search walks to where the chaser lost the player, then around it", "[horror_sample]") {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    ChaserComponent Chaser{.SearchSpotDistanceM = 2.0f};
+    Chaser.LastKnownPosition = {8.0, 0.0, 4.0};
+    const auto At = [&](u32 Spot) {
+        const core::WorldPosition64 Position = SearchSpotPosition(Chaser, Spot);
+        return std::vector<f64>{Position.X, Position.Y, Position.Z};
+    };
+    CHECK(At(0) == std::vector<f64>{8.0, 0.0, 4.0});
+    CHECK(At(1) == std::vector<f64>{8.0, 0.0, 2.0});  // Forward (-Z).
+    CHECK(At(2) == std::vector<f64>{10.0, 0.0, 4.0});  // Right (+X).
+    CHECK(At(3) == std::vector<f64>{8.0, 0.0, 6.0});
+    CHECK(At(4) == std::vector<f64>{6.0, 0.0, 4.0});
+    CHECK(At(5) == At(1));
 }
 
 TEST_CASE(
@@ -1365,15 +1384,19 @@ TEST_CASE(
     CHECK(World.Get<world::CameraComponent>(RevealCamera).IsActive);
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
     REQUIRE(Chaser.IsValid());
+    CHECK(World.Get<world::SequencePlayerComponent>(Start).Bindings.at("Chaser"_id).Id == World.GetUuid(Chaser));
     const core::WorldPosition64 ChaserBefore = PositionOf(World, Chaser);
     const core::WorldPosition64 PlayerBefore = World.Get<world::TransformComponent>(Character).Position;
     Session.Step(120, {{"keys", {"KeyW", "LeftShift"}}});
     CHECK(RevealRunning());
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Chaser).ExternalDriveApplied);
     CHECK(PositionOf(World, Chaser).DistanceTo(ChaserBefore) < 0.05);
     CHECK(World.Get<world::TransformComponent>(Character).Position.DistanceTo(PlayerBefore) < 0.05);
 
-    Session.Step(120);
+    // The reveal is 7.4 s long; 2.5 s of it have passed.
+    Session.Step(330);
     CHECK_FALSE(RevealRunning());
+    CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Chaser).ExternalDriveApplied);
     CHECK_FALSE(World.Get<world::CameraComponent>(RevealCamera).IsActive);
     CHECK(World.Get<world::CameraComponent>(PlayerCamera).IsActive);
     Session.Step(120);
