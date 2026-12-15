@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup_wsl_checks.ps1
 ```bash
 cmake --workflow --preset <preset>   # headless-{debug,release,sanitize-address,sanitize-thread}, windows-{debug,release}
 scripts/build.sh [preset]            # Linux shortcut; defaults to headless-debug (Linux CI runs every headless-* preset)
-scripts/cloud/vcpkg.sh cmake --preset headless-debug   # Claude cloud session: prebuilt vcpkg ports from GitHub Packages, not a ~40 min build
+scripts/cloud/vcpkg.sh cmake --preset headless-debug   # Claude cloud session: prebuilt vcpkg ports from GitHub Packages (needs PLANA_PACKAGES_TOKEN), not a ~20 min build
 ```
 
 ### Formatting (clang-format 22.1.3, enforced in CI and by CTest `plana_coding_style_check`)
