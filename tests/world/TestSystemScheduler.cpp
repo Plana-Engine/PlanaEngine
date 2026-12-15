@@ -164,7 +164,10 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
         Error = plana::test::FailureMessage(Scheduler.Build());
         CHECK(Error.find("a.typo") != std::string::npos);
         SystemContext Context{};
-        CHECK_FALSE(Scheduler.RunStage(SystemStage::Input, Context));
+        const plana::core::Result<void> Ran = Scheduler.RunStage(SystemStage::Input, Context);
+        REQUIRE_FALSE(Ran);
+        CHECK(Ran.error().Message.find("the system schedule does not build") != std::string::npos);
+        CHECK(Ran.error().Message.find("a.typo") != std::string::npos);
         CHECK(Log.empty());
         CHECK(Scheduler.Inspect().StringOr("build_error").find("a.typo") != std::string::npos);
     }
@@ -214,7 +217,8 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
         RemoveRejected = !Scheduler.RemoveSystem("engine.one");
         CHECK(Scheduler.IsRunning());
         SystemContext Nested{};
-        CHECK_FALSE(Scheduler.RunStage(SystemStage::Animation, Nested));
+        const plana::core::Result<void> NestedRun = Scheduler.RunStage(SystemStage::Animation, Nested);
+        CHECK((!NestedRun && NestedRun.error().Code == plana::core::ErrorCode::Refused));
     };
     const bool MutatorAdded = Scheduler.AddSystem(std::move(Mutator)).has_value();
     REQUIRE(MutatorAdded);

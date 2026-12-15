@@ -484,16 +484,17 @@ bool Runtime::RunFixedTickStages(StageTimes& Stages) {
 }
 
 bool Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Context) {
-    if (Self->Systems.RunStage(Stage, Context)) {
+    const core::Result<void> Ran = Self->Systems.RunStage(Stage, Context);
+    if (Ran) {
         return true;
     }
     PLANA_LOG_ERROR(
         Runtime,
-        "Stage {} did not run on frame {} (tick {}): the system schedule does not build or a stage is already running; "
-        "the frame stops",
+        "Stage {} did not run on frame {} (tick {}), so the frame stops: {}",
         core::EnumName(Stage),
         Self->Stats.FramesExecuted,
-        Self->Stats.SimTicksExecuted
+        Self->Stats.SimTicksExecuted,
+        Ran.error().Message
     );
     return false;
 }

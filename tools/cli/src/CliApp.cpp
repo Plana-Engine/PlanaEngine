@@ -93,7 +93,7 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
 }
 
 i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& Options) {
-    const MovieWriteResult Movie = WriteMovie(
+    const core::Result<MovieWriteSummary> Movie = WriteMovie(
         EngineRuntime,
         MovieWriteOptions{
             .Directory = Options.MovieDirectory,
@@ -101,15 +101,15 @@ i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& 
             .WarmupFrames = Options.WarmupFrames,
         }
     );
-    if (!Movie.Ok) {
-        PLANA_LOG_ERROR(Cli, "{}", Movie.ErrorMessage);
+    if (!Movie) {
+        PLANA_LOG_ERROR(Cli, "{}", Movie.error().Message);
         return 1;
     }
     PLANA_LOG_INFO(
         Cli,
         "Wrote {} frames and {} audio frames to '{}' (MP4: python scripts/encode_movie.py {})",
-        Movie.FramesWritten,
-        Movie.AudioFramesWritten,
+        Movie->FramesWritten,
+        Movie->AudioFramesWritten,
         Options.MovieDirectory,
         Options.MovieDirectory
     );

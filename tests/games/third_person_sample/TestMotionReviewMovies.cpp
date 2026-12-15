@@ -280,10 +280,10 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
         TimelinePath.replace_extension(".timeline.json");
         Run.GetTimeline().Write(TimelinePath);
     }
-    const cli::MovieWriteResult Result = Recorder.Finish();
-    INFO(Result.ErrorMessage);
-    REQUIRE(Result.Ok);
-    REQUIRE(Result.FramesWritten > 600u);
+    const core::Result<cli::MovieWriteSummary> Result = Recorder.Finish();
+    INFO((Result ? std::string() : Result.error().Message));
+    REQUIRE(Result);
+    REQUIRE(Result->FramesWritten > 600u);
 }
 
 [[nodiscard]] test::MotionVariant GraphVariant(std::string_view Id, std::string_view Graph) {
