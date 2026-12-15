@@ -13,6 +13,11 @@ The build cooks every PNG there to the texture key engine://particles/textures/<
 - metal_shard.png: a sharp sliver of metal with a bright edge glint.
 - flame_4x4.png: 16-frame flipbook (4 x 4) of a flickering flame tongue, white-hot at the base (the particle color
   tints it).
+- soft_circle.png: a round dot fading to the edge (glows, dust, bokeh, any blob).
+- ring.png: a thin ring with a faint inner glow (shockwaves, ripples, magic circles).
+- explosion_4x4.png: 16-frame flipbook (4 x 4) of a fireball that swells and breaks into smoke.
+- lightning_4x4.png: 16 different jagged bolts with a side branch, top to bottom.
+- noise_perlin.png / noise_voronoi.png: tiling cloudy and cell noise, opaque (wisps, masks).
 
 Run from the repository root: python scripts/generate_particle_textures.py
 The output is deterministic (fixed seeds), so running it again rewrites the same files.
@@ -259,6 +264,172 @@ def metal_shard(width=32, height=64, seed=11):
     return width, height, pixels
 
 
+def tiled_value_noise(seed, x, y, period):
+    """value_noise that repeats every `period` lattice cells in x and y, so a texture made from it tiles."""
+    x0 = math.floor(x)
+    y0 = math.floor(y)
+    fx = x - x0
+    fy = y - y0
+    sx = fx * fx * (3.0 - 2.0 * fx)
+    sy = fy * fy * (3.0 - 2.0 * fy)
+
+    def corner(cx, cy):
+        return _lattice(seed, cx % period, cy % period)
+
+    top = corner(x0, y0) * (1.0 - sx) + corner(x0 + 1, y0) * sx
+    bottom = corner(x0, y0 + 1) * (1.0 - sx) + corner(x0 + 1, y0 + 1) * sx
+    return top * (1.0 - sy) + bottom * sy
+
+
+def tiled_fbm(seed, x, y, period, octaves=5):
+    total = 0.0
+    amplitude = 0.5
+    frequency = 1
+    for octave in range(octaves):
+        total += amplitude * tiled_value_noise(seed + octave * 101, x * frequency, y * frequency, period * frequency)
+        amplitude *= 0.5
+        frequency *= 2
+    return total / (1.0 - 0.5**octaves)
+
+
+def soft_circle(size=64):
+    pixels = new_image(size, size)
+    for y in range(size):
+        v = (y + 0.5) / size * 2.0 - 1.0
+        for x in range(size):
+            u = (x + 0.5) / size * 2.0 - 1.0
+            falloff = max(0.0, 1.0 - math.sqrt(u * u + v * v))
+            put(pixels, size, x, y, 1.0, 1.0, 1.0, falloff * falloff)
+    return size, size, pixels
+
+
+def ring(size=128):
+    pixels = new_image(size, size)
+    for y in range(size):
+        v = (y + 0.5) / size * 2.0 - 1.0
+        for x in range(size):
+            u = (x + 0.5) / size * 2.0 - 1.0
+            distance = math.sqrt(u * u + v * v)
+            band = math.exp(-(((distance - 0.8) / 0.07) ** 2))
+            inner_glow = 0.25 * smoothstep(0.3, 0.8, distance) * (1.0 - smoothstep(0.8, 0.86, distance))
+            put(pixels, size, x, y, 1.0, 1.0, 1.0, min(1.0, band + inner_glow))
+    return size, size, pixels
+
+
+def explosion_flipbook(cell=128, columns=4, rows=4):
+    """A fireball that swells, then breaks into thinning smoke: white-hot core early, darker billows late
+    (the particle color tints it)."""
+    width = cell * columns
+    height = cell * rows
+    pixels = new_image(width, height)
+    frames = columns * rows
+    for frame in range(frames):
+        progress = frame / (frames - 1)
+        origin_x = (frame % columns) * cell
+        origin_y = (frame // columns) * cell
+        radius = 0.6 + 0.35 * math.sqrt(progress)
+        for y in range(cell):
+            v = (y + 0.5) / cell * 2.0 - 1.0
+            for x in range(cell):
+                u = (x + 0.5) / cell * 2.0 - 1.0
+                distance = math.sqrt(u * u + v * v)
+                billow = fbm(53, u * 2.4 + 0.4 * v + 5.1, v * 2.4 - 0.3 * u - progress * 0.8 + 2.3, octaves=4)
+                edge = radius * (0.75 + 0.35 * billow)
+                mask = 1.0 - smoothstep(edge * 0.7, edge, distance)
+                detail = fbm(71, u * 4.3 + 0.5 * v + 1.7, v * 4.3 - 0.6 * u + 3.1, octaves=4)
+                inside = 1.0 - min(1.0, distance / max(edge, 1e-3))
+                holes = smoothstep(progress * 0.55, progress * 0.55 + 0.35, 0.7 * detail + 0.5 * inside)
+                alpha = mask * holes * (1.0 - 0.4 * progress)
+                heat = (1.0 - progress) ** 1.5 * smoothstep(0.1, 0.9, inside + 0.3 * detail)
+                lit = 0.5 + 0.35 * detail + 0.15 * smoothstep(0.6, -0.6, v + u * 0.3)
+                shade = min(1.0, lit * (1.0 - 0.45 * progress) + heat)
+                put(
+                    pixels,
+                    width,
+                    origin_x + x,
+                    origin_y + y,
+                    shade,
+                    shade * (0.86 + 0.14 * heat),
+                    shade * (0.72 + 0.28 * heat),
+                    alpha,
+                )
+    return width, height, pixels
+
+
+def lightning_flipbook(cell=128, columns=4, rows=4, seed=17):
+    """16 different jagged bolts from top to bottom with a side branch (pick one with random_start_frame and
+    frames_per_sec 0, or play them for flicker)."""
+    width = cell * columns
+    height = cell * rows
+    pixels = new_image(width, height)
+    random_generator = random.Random(seed)
+    for frame in range(columns * rows):
+        origin_x = (frame % columns) * cell
+        origin_y = (frame // columns) * cell
+        segments = 10
+        points = [(0.5 * cell, 0.0)]
+        for index in range(1, segments + 1):
+            points.append((cell * (0.5 + 0.22 * (2.0 * random_generator.random() - 1.0)), cell * index / segments))
+        branch_start = random_generator.randint(3, 6)
+        direction = random_generator.choice((-1.0, 1.0))
+        branch = [points[branch_start]]
+        for _ in range(3):
+            last_x, last_y = branch[-1]
+            branch.append((last_x + direction * cell * (0.07 + 0.05 * random_generator.random()), last_y + cell * 0.08))
+        polylines = [(points, 1.0), (branch, 0.6)]
+        for y in range(cell):
+            for x in range(cell):
+                glow = 0.0
+                for polyline, strength in polylines:
+                    for (ax, ay), (bx, by) in zip(polyline, polyline[1:], strict=False):
+                        dx = bx - ax
+                        dy = by - ay
+                        t = max(0.0, min(1.0, ((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / (dx * dx + dy * dy)))
+                        px = ax + t * dx - (x + 0.5)
+                        py = ay + t * dy - (y + 0.5)
+                        distance = math.sqrt(px * px + py * py)
+                        glow = max(
+                            glow, strength * (math.exp(-((distance / 1.2) ** 2)) + 0.35 * math.exp(-distance / 5.0))
+                        )
+                put(pixels, width, origin_x + x, origin_y + y, 1.0, 1.0, 1.0, min(1.0, glow))
+    return width, height, pixels
+
+
+def noise_perlin(size=128, period=8):
+    """Tiling cloudy noise, opaque, value in RGB and alpha (for wisps, dissolve and distortion masks)."""
+    pixels = new_image(size, size)
+    for y in range(size):
+        for x in range(size):
+            value = tiled_fbm(61, x / size * period, y / size * period, period)
+            value = smoothstep(0.15, 0.85, value)
+            put(pixels, size, x, y, value, value, value, value)
+    return size, size, pixels
+
+
+def noise_voronoi(size=128, cells=6, seed=23):
+    """Tiling cell noise: distance to the nearest feature point, dark at the points and bright at the borders."""
+    random_generator = random.Random(seed)
+    features = [[(random_generator.random(), random_generator.random()) for _ in range(cells)] for _ in range(cells)]
+    pixels = new_image(size, size)
+    for y in range(size):
+        for x in range(size):
+            px = x / size * cells
+            py = y / size * cells
+            cell_x = math.floor(px)
+            cell_y = math.floor(py)
+            nearest = 9.0
+            for offset_y in (-1, 0, 1):
+                for offset_x in (-1, 0, 1):
+                    neighbor_x = cell_x + offset_x
+                    neighbor_y = cell_y + offset_y
+                    fx, fy = features[neighbor_y % cells][neighbor_x % cells]
+                    distance = math.hypot(neighbor_x + fx - px, neighbor_y + fy - py)
+                    nearest = min(nearest, distance)
+            value = min(1.0, nearest / 0.75)
+            put(pixels, size, x, y, value, value, value, value)
+    return size, size, pixels
+
+
 TEXTURES = {
     "smoke_puff_4x4.png": smoke_puff_flipbook,
     "spark_streak.png": spark_streak,
@@ -268,6 +439,12 @@ TEXTURES = {
     "flame_4x4.png": flame_flipbook,
     "leaf.png": leaf,
     "metal_shard.png": metal_shard,
+    "soft_circle.png": soft_circle,
+    "ring.png": ring,
+    "explosion_4x4.png": explosion_flipbook,
+    "lightning_4x4.png": lightning_flipbook,
+    "noise_perlin.png": noise_perlin,
+    "noise_voronoi.png": noise_voronoi,
 }
 
 
