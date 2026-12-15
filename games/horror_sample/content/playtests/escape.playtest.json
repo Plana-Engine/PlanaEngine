@@ -44,9 +44,15 @@
       }
     },
     {
-      "aim_at": [0, 1.2, 6],
-      "do": "Use",
-      "entity": "LobbyDoor"
+      "do": "LookAt",
+      "position": [0, 1.2, 6]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "MoveTo",
@@ -81,9 +87,15 @@
       }
     },
     {
-      "aim_at": [0, 1.2, -4],
-      "do": "Use",
-      "entity": "BarDoor"
+      "do": "LookAt",
+      "position": [0, 1.2, -4]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "MoveTo",
@@ -94,9 +106,15 @@
       }
     },
     {
-      "aim_at": [0, 0.85, -1],
-      "do": "Use",
-      "entity": "OfficeKeyItem"
+      "do": "LookAt",
+      "position": [0, 0.85, -1]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "MoveTo",
@@ -115,9 +133,15 @@
       }
     },
     {
-      "aim_at": [-9, 1.2, -6],
-      "do": "Use",
-      "entity": "OfficeDoor"
+      "do": "LookAt",
+      "position": [-9, 1.2, -6]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "MoveTo",
@@ -136,9 +160,15 @@
       }
     },
     {
-      "aim_at": [-13.8, 0.83, -8],
-      "do": "Use",
-      "entity": "ManagerMemoItem"
+      "do": "LookAt",
+      "position": [-13.8, 0.83, -8]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "MoveTo",
@@ -149,9 +179,15 @@
       }
     },
     {
-      "aim_at": [-13.25, 0.64, -8],
-      "do": "Use",
-      "entity": "OfficeDrawer"
+      "do": "LookAt",
+      "position": [-13.25, 0.64, -8]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "Check",
@@ -165,9 +201,15 @@
       }
     },
     {
-      "aim_at": [-13.15, 0.75, -8],
-      "do": "Use",
-      "entity": "KeyItem"
+      "do": "LookAt",
+      "position": [-13.15, 0.75, -8]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "MoveTo",
@@ -202,9 +244,15 @@
       }
     },
     {
-      "aim_at": [-14, 1.2, 0],
-      "do": "Use",
-      "entity": "KitchenDoor"
+      "do": "LookAt",
+      "position": [-14, 1.2, 0]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "MoveTo",
@@ -223,9 +271,15 @@
       }
     },
     {
-      "aim_at": [-18, 1.2, 3],
-      "do": "Use",
-      "entity": "LoadingDockDoor"
+      "do": "LookAt",
+      "position": [-18, 1.2, 3]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "input": {
+        "actions": ["interact"]
+      }
     },
     {
       "do": "WaitUntil",
