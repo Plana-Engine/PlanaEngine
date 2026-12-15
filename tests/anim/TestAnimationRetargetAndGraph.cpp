@@ -257,7 +257,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     World.AddOrReplace<world::TransformComponent>(Baton).Position = core::WorldPosition64{0.0, 0.10, 0.0};
     World.AddOrReplace<world::ChildOfComponent>(Baton).Parent =
         World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"));
-    World.AddOrReplace<world::BoneSocketComponent>(Baton).SocketName = "RightHandSocket";
+    World.AddOrReplace<world::BoneSocketComponent>(Baton).SocketName = "RightHandSocket"_id;
     const world::EntityId Tip = World.Spawn("TestBatonTip");
     World.AddOrReplace<world::TransformComponent>(Tip).Position = core::WorldPosition64{0.0, 0.20, 0.0};
     World.AddOrReplace<world::ChildOfComponent>(Tip).Parent = World.MakeRef(Baton);
