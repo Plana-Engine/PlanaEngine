@@ -772,20 +772,20 @@ public:
     }
 
     TypeBuilder& Describe(std::string_view Text) {
-        FieldDescriptor& Last = LastField("Describe()");
+        FieldDescriptor& Last = LastField();
         Last.Description = std::string(Text);
         return *this;
     }
 
     TypeBuilder& Transient() {
-        FieldDescriptor& Last = LastField("Transient()");
+        FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient;
         return *this;
     }
 
     // Read-only fields are never saved either, so this also marks the field Transient.
     TypeBuilder& ReadOnly() {
-        FieldDescriptor& Last = LastField("ReadOnly()");
+        FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient | FieldFlags::ReadOnly;
         return *this;
     }
@@ -827,8 +827,8 @@ public:
     }
 
 private:
-    FieldDescriptor& LastField(std::string_view Modifier) {
-        PLANA_ASSERT(!Descriptor.Fields.empty(), "{} needs a field before it", Modifier);
+    FieldDescriptor& LastField() {
+        PLANA_ASSERT(!Descriptor.Fields.empty(), "Describe()/Transient()/ReadOnly() need a field before them");
         if (Descriptor.Fields.empty()) {
             Descriptor.Fields.emplace_back();
         }
