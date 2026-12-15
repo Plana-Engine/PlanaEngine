@@ -1,0 +1,54 @@
+{
+  "palette": {
+    "horror_blood": [0.62, 0.08, 0.06, 1.0],
+    "horror_dim": [0.55, 0.53, 0.5, 1.0],
+    "horror_shade": [0.0, 0.0, 0.0, 0.72],
+    "horror_text": [0.86, 0.84, 0.8, 1.0],
+    "memo_ink": [0.14, 0.12, 0.1, 1.0],
+    "memo_paper": [0.84, 0.81, 0.72, 0.96]
+  },
+  "panel_styles": {
+    "horror_backdrop": {
+      "background_color": "horror_shade"
+    },
+    "horror_memo": {
+      "background_color": "memo_paper"
+    },
+    "horror_prompt": {
+      "background_color": "horror_shade"
+    }
+  },
+  "text_styles": {
+    "horror_hint": {
+      "color": "horror_dim",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 32
+    },
+    "horror_keys": {
+      "color": "horror_text",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 26
+    },
+    "horror_keys_heading": {
+      "color": "horror_dim",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 22
+    },
+    "horror_memo": {
+      "color": "memo_ink",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "line_height_factor": 1.5,
+      "size_pixels": 30
+    },
+    "horror_prompt": {
+      "color": "horror_text",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 28
+    },
+    "horror_title": {
+      "color": "horror_blood",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 96
+    }
+  }
+}

@@ -28,9 +28,9 @@ using LocaleFiles = std::map<std::string, std::string, std::less<>>;
 
 std::shared_ptr<LocaleFiles> MakeLocaleFiles() {
     return std::make_shared<LocaleFiles>(LocaleFiles{
-        {"engine://loc/ko.json", R"({"menu.start": "시작", "menu.quit": "끝내기", "hud.ammo": "탄약 {ammo}"})"},
+        {"engine://loc/engine_ko.json", R"({"menu.start": "시작", "menu.quit": "끝내기", "hud.ammo": "탄약 {ammo}"})"},
         {"game://loc/ko.json", R"({"menu.quit": "그만하기", "game.title": "숲의 노래"})"},
-        {"engine://loc/en.json", R"({"menu.start": "Start", "hud.ammo": "Ammo {ammo}"})"},
+        {"engine://loc/engine_en.json", R"({"menu.start": "Start", "hud.ammo": "Ammo {ammo}"})"},
         {"game://loc/en.json", R"({"game.title": "Song of the Forest"})"},
     });
 }
@@ -151,8 +151,8 @@ TEST_CASE("A language that cannot load is refused and the shown one stays", "[ui
     LocaleTestWorld Test;
     REQUIRE(Test.Ui.SetLanguage("ko"));
     const world::EntityId Start = Test.SpawnText("menu.start");
-    (*Test.Files)["engine://loc/fr.json"] = R"({"menu.start": 1})";
-    (*Test.Files)["engine://loc/de.json"] = R"({"menu.start": )";
+    (*Test.Files)["engine://loc/engine_fr.json"] = R"({"menu.start": 1})";
+    (*Test.Files)["engine://loc/engine_de.json"] = R"({"menu.start": )";
     (*Test.Files)["game://loc/ja.json"] = R"(["menu.start"])";
 
     for (const char* Refused : {"fr", "de", "ja", "es", "../ko", "KO", ""}) {
@@ -161,9 +161,9 @@ TEST_CASE("A language that cannot load is refused and the shown one stays", "[ui
     }
     CHECK(Test.Ui.SetLanguage("es").error().Code == core::ErrorCode::NotFound);
     CHECK(Test.Ui.SetLanguage("../ko").error().Code == core::ErrorCode::InvalidData);
-    CHECK(Test.Ui.SetLanguage("fr").error().Message.find("engine://loc/fr.json") != std::string::npos);
+    CHECK(Test.Ui.SetLanguage("fr").error().Message.find("engine://loc/engine_fr.json") != std::string::npos);
 
-    Test.Files->erase("engine://loc/ko.json");
+    Test.Files->erase("engine://loc/engine_ko.json");
     Test.Files->erase("game://loc/ko.json");
     const core::Result<void> NoDefault = Test.Ui.SetLanguage("en");
     REQUIRE_FALSE(NoDefault);

@@ -1,0 +1,186 @@
+{
+  "schema_version": 5,
+  "input_mode": "game",
+  "screen": "hud",
+  "entities": [
+    {
+      "name": "hud_root",
+      "uuid": "7a400000-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "prompt",
+      "uuid": "7a400000-0000-4000-8000-000000000002",
+      "components": {
+        "ChildOf": {
+          "parent": "7a400000-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "border_radius_pixels": [6, 6, 6, 6],
+          "padding_bottom": "8px",
+          "padding_left": "16px",
+          "padding_right": "16px",
+          "padding_top": "8px",
+          "position_type": "Absolute"
+        },
+        "Panel": {
+          "style": "horror_prompt"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "HorrorHud.prompt_position",
+              "to": "UiWorldAnchor.position"
+            },
+            {
+              "from": "HorrorHud.prompt_shown",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiWorldAnchor": {
+          "max_distance_m": 4.0
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "prompt_text",
+      "uuid": "7a400000-0000-4000-8000-000000000003",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a400000-0000-4000-8000-000000000002"
+        },
+        "Text": {
+          "key": "prompt.door",
+          "style": "horror_prompt"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "HorrorHud.prompt",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "memo",
+      "uuid": "7a400000-0000-4000-8000-000000000004",
+      "components": {
+        "ChildOf": {
+          "parent": "7a400000-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "bottom": "12%",
+          "left": "25%",
+          "padding_bottom": "32px",
+          "padding_left": "40px",
+          "padding_right": "40px",
+          "padding_top": "32px",
+          "position_type": "Absolute",
+          "width": "50%"
+        },
+        "Panel": {
+          "style": "horror_memo"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "HorrorHud.memo_shown",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "memo_text",
+      "uuid": "7a400000-0000-4000-8000-000000000005",
+      "components": {
+        "ChildOf": {
+          "parent": "7a400000-0000-4000-8000-000000000004"
+        },
+        "Node": {
+          "width": "100%"
+        },
+        "Text": {
+          "key": "memo.front_desk_note",
+          "style": "horror_memo"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "HorrorHud.memo_text",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "keys",
+      "uuid": "7a400000-0000-4000-8000-000000000006",
+      "components": {
+        "ChildOf": {
+          "parent": "7a400000-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "FlexEnd",
+          "flex_direction": "Column",
+          "position_type": "Absolute",
+          "right": "48px",
+          "row_gap": "6px",
+          "top": "40px"
+        }
+      }
+    },
+    {
+      "name": "keys_heading",
+      "uuid": "7a400000-0000-4000-8000-000000000007",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a400000-0000-4000-8000-000000000006"
+        },
+        "Text": {
+          "key": "hud.keys_heading",
+          "style": "horror_keys_heading"
+        }
+      }
+    },
+    {
+      "name": "key_list",
+      "uuid": "7a400000-0000-4000-8000-000000000008",
+      "components": {
+        "ChildOf": {
+          "parent": "7a400000-0000-4000-8000-000000000006"
+        },
+        "Node": {
+          "align_items": "FlexEnd",
+          "flex_direction": "Column",
+          "row_gap": "4px"
+        },
+        "UiList": {
+          "from": "HorrorHud.keys",
+          "template": "game://ui/key_item.ui.json"
+        }
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ add_library(plana_horror_sample_lib STATIC
     src/Flow.cpp
     src/Hiding.cpp
     src/HorrorSampleModule.cpp
+    src/Hud.cpp
     src/Keys.cpp
     src/Memos.cpp
     src/Messages.cpp

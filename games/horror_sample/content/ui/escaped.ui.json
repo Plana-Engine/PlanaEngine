@@ -1,0 +1,55 @@
+{
+  "schema_version": 5,
+  "input_mode": "game",
+  "screen": "escaped",
+  "entities": [
+    {
+      "name": "escaped_root",
+      "uuid": "7a300000-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Column",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "row_gap": "24px",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "horror_backdrop"
+        }
+      }
+    },
+    {
+      "name": "escaped_heading",
+      "uuid": "7a300000-0000-4000-8000-000000000002",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a300000-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "screen.escaped",
+          "style": "horror_title"
+        }
+      }
+    },
+    {
+      "name": "escaped_hint",
+      "uuid": "7a300000-0000-4000-8000-000000000003",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a300000-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "screen.escaped_hint",
+          "style": "horror_hint"
+        }
+      }
+    }
+  ]
+}
