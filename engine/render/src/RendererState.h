@@ -506,6 +506,7 @@ struct Renderer::ImplState {
         f32 FrameDeltaSec = 0.0f;
         bool FrameHasRibbons = false;
         bool FrameHasMeshes = false;
+        bool FrameHasRefraction = false;
         std::vector<ParticleMeshInstanceRange> MeshInstances;
         core::Vec3 FrameCameraMove{0.0f, 0.0f, 0.0f};
         std::vector<u32> EmitterRuns;
@@ -527,6 +528,8 @@ struct Renderer::ImplState {
         rhi::TextureHandle LdrPostTemporary{};
         rhi::TextureHandle SelectionMaskTexture{};
         rhi::TextureHandle ParticleReactiveTexture{};
+        rhi::TextureHandle ParticleRefractionShift{};
+        rhi::TextureHandle RefractedHdrColor{};
         std::array<rhi::TextureHandle, 2> TaaHistory{};
         std::array<rhi::ResourceState, 2> TaaHistoryStates{
             rhi::ResourceState::Undefined,
@@ -539,12 +542,16 @@ struct Renderer::ImplState {
         rhi::ResourceState LdrTemporaryState = rhi::ResourceState::Undefined;
         rhi::ResourceState SelectionMaskState = rhi::ResourceState::Undefined;
         rhi::ResourceState ParticleReactiveState = rhi::ResourceState::Undefined;
+        rhi::ResourceState ParticleRefractionShiftState = rhi::ResourceState::Undefined;
+        rhi::ResourceState RefractedHdrColorState = rhi::ResourceState::Undefined;
         u32 ViewportColorBindless = rhi::Device::InvalidBindlessIndex;
         u32 HdrSceneBindless = rhi::Device::InvalidBindlessIndex;
         u32 VelocityBindless = rhi::Device::InvalidBindlessIndex;
         u32 LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
         u32 SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
         u32 ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
+        u32 ParticleRefractionShiftBindless = rhi::Device::InvalidBindlessIndex;
+        u32 RefractedHdrBindless = rhi::Device::InvalidBindlessIndex;
         std::array<u32, 2> TaaHistoryBindless{
             rhi::Device::InvalidBindlessIndex,
             rhi::Device::InvalidBindlessIndex,
@@ -1035,6 +1042,8 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphLdrTemporary{};
         RenderGraphTextureHandle RenderGraphSelectionMask{};
         RenderGraphTextureHandle RenderGraphParticleReactive{};
+        RenderGraphTextureHandle RenderGraphParticleRefractionShift{};
+        RenderGraphTextureHandle RenderGraphRefractedHdr{};
         RenderGraphTextureHandle RenderGraphPrepassDepth{};
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
         RenderGraphTextureHandle RenderGraphPrepassNormalRoughness{};
@@ -1148,6 +1157,7 @@ struct Renderer::ImplState {
     void AddParticleStepPasses(FrameState& F);
     [[nodiscard]] ParticleSimulatePushConstants MakeParticleSimulatePush(const FrameState& F) const;
     void AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws);
+    void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaAndDofPasses(FrameState& F);
     void AddMotionBlurPass(FrameState& F);

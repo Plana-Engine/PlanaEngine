@@ -382,6 +382,7 @@ void ExtractInstanceParticles(
             .EmissiveScale = std::max(Emitter.EmissiveNits, 0.0f) * Exposure,
             .Lit = Emitter.Lighting == particles::ParticleLighting::Lit,
             .Additive = Emitter.BlendMode == particles::ParticleBlendMode::Additive,
+            .RefractionStrength = Emitter.RefractionStrength,
             .TexturePath = Emitter.TexturePath,
             .FlipbookColumns = Emitter.FlipbookColumns,
             .FlipbookRows = Emitter.FlipbookRows,

@@ -133,6 +133,8 @@ void Renderer::ImplState::StoreFinalResourceStates(const FrameState& F) {
     }
     StoreIfUsed(F.RenderGraphSelectionMask, Targets.SelectionMaskState);
     StoreIfUsed(F.RenderGraphParticleReactive, Targets.ParticleReactiveState);
+    StoreIfUsed(F.RenderGraphParticleRefractionShift, Targets.ParticleRefractionShiftState);
+    StoreIfUsed(F.RenderGraphRefractedHdr, Targets.RefractedHdrColorState);
     StoreIfUsed(F.RenderGraphPrepassDepth, Targets.PrepassDepthState);
     for (u32 Index = 0; Index < 2u; ++Index) {
         StoreIfUsed(F.RenderGraphScreenOcclusion[Index], Targets.ScreenOcclusionStates[Index]);

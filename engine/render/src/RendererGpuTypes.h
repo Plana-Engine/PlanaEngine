@@ -414,6 +414,7 @@ inline constexpr u32 ParticleFlagAdditive = 2u;
 inline constexpr u32 ParticleFlagRibbon = 4u;
 inline constexpr u32 ParticleFlagMesh = 8u;
 inline constexpr u32 ParticleFlagMaterial = 16u;
+inline constexpr u32 ParticleFlagRefraction = 32u;
 inline constexpr u32 ParticleRibbonDrawBit = 0x80000000u;
 inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
@@ -442,7 +443,12 @@ struct GpuParticleEmitter {
     std::array<core::Vec4, 4> DissolveKeys{};  // (life fraction, amount) pairs, two per Vec4
     core::Vec4 DissolveEdge{0.0f, 0.0f, 0.0f, 0.0f};  // rgb = pre-exposed edge radiance, w = edge width
     core::Vec4 UvMotion{0.0f, 0.0f, 0.0f, 0.0f};  // xy = texture scroll per second, zw = distortion scroll
-    core::Vec4 Distortion{0.0f, 0.0f, 0.0f, 0.0f};  // x = UV distortion strength
+    core::Vec4 Distortion{
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f
+    };  // x = UV distortion strength, y = refraction strength (view heights)
 };
 static_assert(sizeof(GpuParticleEmitter) == 608, "GpuParticleEmitter must be 608 bytes");
 
@@ -624,6 +630,13 @@ struct BloomPushConstants {
     f32 Reserved2 = 0.0f;
 };
 static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 bytes");
+
+struct ParticleRefractionPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 ShiftTextureBindless = 0;
+    core::Vec2 AspectScale{1.0f, 1.0f};
+};
+static_assert(sizeof(ParticleRefractionPushConstants) == 16, "ParticleRefractionPushConstants must be 16 bytes");
 
 struct FxaaPushConstants {
     u32 SourceTextureBindless = 0;

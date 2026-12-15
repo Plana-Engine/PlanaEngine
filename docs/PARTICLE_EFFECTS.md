@@ -11,6 +11,7 @@
    초안은 `content/`에 두지 않습니다(채택된 것만 옮깁니다).
 3. **미리보기**: `python scripts/particle_preview.py scratch/fx/<이름>_a.particle.json --name <이름> [--reference ref.mp4] [--stage day]`
    빛나는 효과는 밤 무대(기본), 연기·먼지처럼 알파로 덮는 효과는 `--stage day`에서 봅니다.
+   열기 왜곡처럼 뒤를 비트는 효과는 `--backdrop`(뒤에 체크무늬 벽)을 붙입니다.
    크기가 화면에 맞지 않으면 이펙트가 아니라 카메라(`--distance`, `--target-height`)를 바꿉니다.
 4. **확인과 수정**: `scratch/particle_preview/<이름>/sheet.jpg`(시간 순 8장)를 보고 참고와 다른 점을 적은 뒤 고칩니다.
    한 번에 한두 가지(속도, 크기 곡선, 색 그라데이션, 개수)만 바꾸고 다시 찍습니다.
@@ -29,7 +30,7 @@
 - `init` 모듈: `Lifetime`(`sec`), `SpawnSphere`(`radius_m`), `ConeVelocity`(`angle_deg`, `speed_mps`), `Size`(`m`), `Color`(`color`), `Rotation`(`angle_deg`, `speed_deg_per_sec`).
 - `update` 모듈: `Acceleration`(`mps2`), `Drag`(`per_sec`), `SizeOverLife`(`scale`), `ColorOverLife`(`color`), `DepthCollision`, `Dissolve`(Sprite 전용: `texture` 노이즈, `amount` 수명 곡선 0~1, 선택 `edge_width`, `edge_color`, `edge_nits`; 노이즈가 `amount`보다 어두운 곳부터 사라지고 경계가 빛납니다).
 - 값: 상수, `{"random": [최소, 최대]}`, 수명 곡선 `{"over_life": [[0.0, 값], [1.0, 값]]}`, 색 그라데이션 `{"gradient": [[0.0, [r, g, b, a]], ...]}`(선형 색, 키 최대 8개).
-- `render`: `type` `Sprite` / `Ribbon` / `Mesh`, `blend_mode` `Additive`(빛) / `AlphaBlend`(연기), `lighting` `Unlit` / `Lit`, `emissive_nits`(빛나는 밝기), `texture`, `flipbook`(`columns`, `rows`, `frames_per_sec`, `random_start_frame`), `velocity_stretch_sec`(속도 방향으로 늘이기, 불꽃).
+- `render`: `type` `Sprite` / `Ribbon` / `Mesh`, `blend_mode` `Additive`(빛) / `AlphaBlend`(연기) / `Distortion`(Sprite 전용, 빛 없이 뒤 화면을 비틂: `refraction_strength` 화면 높이 대비 0~0.2 필수, 방향은 텍스처 빨강 채널), `lighting` `Unlit` / `Lit`, `emissive_nits`(빛나는 밝기), `texture`, `flipbook`(`columns`, `rows`, `frames_per_sec`, `random_start_frame`), `velocity_stretch_sec`(속도 방향으로 늘이기, 불꽃).
 - Sprite 재질 키: `uv_scroll` [u, v] 초당(텍스처를 흘림, 플립북과 함께 못 씀), `uv_distortion` {`texture`, `strength` 0~1, `scroll`}(노이즈로 UV를 흔들어 일렁이게), `alpha_mask`(텍스처; 흘리는 텍스처의 네모 가장자리를 가림).
 - 방향: 이펙트 엔티티의 앞(-Z)이 `ConeVelocity` 축이고, 미리보기는 위를 향하게 놓습니다.
 - 텍스처(`engine://particles/textures/`, 생성기 `scripts/generate_particle_textures.py`, 흰색이라 파티클 색이 물들입니다):
@@ -43,5 +44,6 @@
 - 연기는 `AlphaBlend`, 크기는 수명 동안 커지게, 알파는 처음과 끝을 0으로 둡니다.
 - 불꽃·스파크는 작은 크기 + `velocity_stretch_sec` + 아래 방향 `Acceleration`입니다.
 - 흐르는 연기·마법 기운은 노이즈 `texture` + `uv_scroll` + `alpha_mask` `soft_circle`, 일렁임을 더하려면 `uv_distortion`.
+- 열기 아지랑이는 `Distortion` + 노이즈 `texture` + `uv_scroll` 위쪽 + `alpha_mask` `soft_circle`, `refraction_strength` 0.01~0.03.
 - 타서 사라지는 효과는 `Dissolve`의 `amount`를 수명 동안 0에서 1로 올립니다.
 - 너무 균일해 보이면 `random` 범위, `Rotation`, `random_start_frame`을 넓힙니다.

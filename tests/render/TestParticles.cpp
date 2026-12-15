@@ -1700,7 +1700,7 @@ TEST_CASE(
 namespace {
 
 [[nodiscard]] core::Json PreviewStageScene() {
-    return {
+    core::Json Scene = {
         {"schema_version", 5},
         {"scene_name", "particle_material"},
         {"entities",
@@ -1719,12 +1719,27 @@ namespace {
                 {"Transform", {{"position", {0.0, 1.0, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}}}}}},
          })},
     };
+    return Scene;
+}
+
+[[nodiscard]] core::Json PreviewStageSceneWithBackdrop() {
+    core::Json Scene = PreviewStageScene();
+    Scene["entities"].PushBack({
+        {"name", "Backdrop"},
+        {"components",
+         {{"MaterialOverride", {{"material_asset_path", "engine://materials/checker"}, {"uv_scale", {6.0, 4.0}}}},
+          {"Mesh", {{"mesh_asset_path", "engine://primitives/plane"}}},
+          {"Transform", {{"position", {0.0, 1.0, -1.0}}, {"rotation", {90.0, 0.0, 0.0}}, {"scale", {3.0, 1.0, 2.0}}}}}},
+    });
+    return Scene;
 }
 
 [[nodiscard]] core::Json MaterialSprite(core::Json Update, core::Json Render) {
     Render["type"] = "Sprite";
-    Render["blend_mode"] = "Additive";
-    Render["emissive_nits"] = 60.0;
+    if (!Render.Contains("blend_mode")) {
+        Render["blend_mode"] = "Additive";
+        Render["emissive_nits"] = 60.0;
+    }
     return OneEmitterEffect(
         {{"rate_per_sec", 2.0}},
         core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 100.0}}, {{"type", "Size"}, {"m", 1.5}}}),
@@ -1844,4 +1859,80 @@ TEST_CASE(
     (void)test::SaveTestImage("particles_uv_distortion_with", Distorted);
     UNSCOPED_INFO("distortion difference " << test::MeanAbsoluteDifference(Still, Distorted));
     CHECK(test::MeanAbsoluteDifference(Still, Distorted) > 1e-3);
+}
+
+TEST_CASE(
+    "Particles: a Distortion sprite needs a refraction strength and stays an unlit sprite",
+    "[render][particles][world]"
+) {
+    const auto WithRender = [](const core::Json& Render) {
+        return OneEmitterEffect({{"rate_per_sec", 4.0}}, core::Json::MakeArray(), core::Json::MakeArray(), Render);
+    };
+    const particles::ParticleEffectDescription Parsed = ParseValid(WithRender(
+        {{"type", "Sprite"},
+         {"blend_mode", "Distortion"},
+         {"refraction_strength", 0.02},
+         {"texture", "engine://particles/textures/noise_perlin"}}
+    ));
+    CHECK(Parsed.Emitters.at(0).BlendMode == particles::ParticleBlendMode::Distortion);
+    CHECK(Parsed.Emitters.at(0).RefractionStrength == Catch::Approx(0.02f));
+
+    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"blend_mode", "Distortion"}}))
+              .starts_with("emitters[0].render.refraction_strength: is required"));
+    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"blend_mode", "Distortion"}, {"refraction_strength", 0.5}}))
+              .starts_with("emitters[0].render.refraction_strength: expected more than 0 and at most 0.2"));
+    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"refraction_strength", 0.02}}))
+              .starts_with(R"(emitters[0].render.refraction_strength: needs "blend_mode": "Distortion")"));
+    CHECK(ParseError(WithRender({{"type", "Ribbon"}, {"blend_mode", "Distortion"}, {"refraction_strength", 0.02}}))
+              .starts_with("emitters[0].render.blend_mode: Distortion applies to a Sprite only"));
+    CHECK(ParseError(
+              WithRender(
+                  {{"type", "Sprite"}, {"blend_mode", "Distortion"}, {"lighting", "Lit"}, {"refraction_strength", 0.02}}
+              )
+    )
+              .starts_with("emitters[0].render.lighting: a Distortion sprite bends the view behind it"));
+}
+
+TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no light", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_refraction");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    const auto WriteScene = [&GameRoot](const core::Json& Scene) {
+        std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+            << plana::core::ToCanonicalJsonText(Scene);
+    };
+    const core::Json Haze = {
+        {"blend_mode", "Distortion"},
+        {"refraction_strength", 0.03},
+        {"texture", "engine://particles/textures/noise_perlin"},
+        {"alpha_mask", "engine://particles/textures/soft_circle"},
+    };
+    const core::Json Nothing = {
+        {"blend_mode", "Distortion"},
+        {"refraction_strength", 0.03},
+        {"texture", "engine://particles/textures/noise_perlin"},
+    };
+
+    WriteScene(PreviewStageSceneWithBackdrop());
+    render::ImageRgba8 Plain{};
+    core::Json Hidden = MaterialSprite(core::Json::MakeArray(), Nothing);
+    Hidden["emitters"][0]["init"].PushBack({{"type", "Color"}, {"color", {1.0, 1.0, 1.0, 0.0}}});
+    if (!RenderMaterialEffect(GameRoot.Path, Hidden, Plain)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle refraction test");
+    }
+    render::ImageRgba8 Bent{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Haze), Bent));
+    (void)test::SaveTestImage("particles_refraction_without", Plain);
+    (void)test::SaveTestImage("particles_refraction_with", Bent);
+    UNSCOPED_INFO("refraction difference " << test::MeanAbsoluteDifference(Plain, Bent));
+    CHECK(test::MeanAbsoluteDifference(Plain, Bent) > 1e-3);
+
+    WriteScene(PreviewStageScene());
+    render::ImageRgba8 Empty{};
+    render::ImageRgba8 OverEmpty{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Hidden, Empty));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Haze), OverEmpty));
+    UNSCOPED_INFO("difference over a flat view " << test::MeanAbsoluteDifference(Empty, OverEmpty));
+    CHECK(test::MeanAbsoluteDifference(Empty, OverEmpty) < 2e-4);
 }

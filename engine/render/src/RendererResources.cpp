@@ -428,6 +428,8 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     UnregisterAndDestroyTexture(Targets.LdrPostTemporary, Targets.LdrPostTemporaryBindless);
     UnregisterAndDestroyTexture(Targets.SelectionMaskTexture, Targets.SelectionMaskBindless);
     UnregisterAndDestroyTexture(Targets.ParticleReactiveTexture, Targets.ParticleReactiveBindless);
+    UnregisterAndDestroyTexture(Targets.ParticleRefractionShift, Targets.ParticleRefractionShiftBindless);
+    UnregisterAndDestroyTexture(Targets.RefractedHdrColor, Targets.RefractedHdrBindless);
     for (u32 Index = 0; Index < 2u; ++Index) {
         UnregisterAndDestroyTexture(Targets.TaaHistory[Index], Targets.TaaHistoryBindless[Index]);
         Targets.TaaHistoryStates[Index] = rhi::ResourceState::Undefined;
@@ -454,6 +456,8 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     Targets.LdrTemporaryState = rhi::ResourceState::Undefined;
     Targets.SelectionMaskState = rhi::ResourceState::Undefined;
     Targets.ParticleReactiveState = rhi::ResourceState::Undefined;
+    Targets.ParticleRefractionShiftState = rhi::ResourceState::Undefined;
+    Targets.RefractedHdrColorState = rhi::ResourceState::Undefined;
     Targets.TaaHistoryValid = false;
     CameraHistory.HasPreviousCamera = false;
 
@@ -593,6 +597,24 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
             .DebugName = "ParticleReactiveTarget",
         }
     );
+    Targets.ParticleRefractionShift = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RG16Float,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "ParticleRefractionShiftTarget",
+        }
+    );
+    Targets.RefractedHdrColor = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RGBA16Float,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "RefractedHdrColorTarget",
+        }
+    );
 
     for (u32 Index = 0; Index < 2u; ++Index) {
         Targets.TaaHistory[Index] = RhiDevice.CreateTexture(
@@ -619,6 +641,9 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     Targets.SelectionMaskBindless = RhiDevice.RegisterBindlessTexture(Targets.SelectionMaskTexture, LinearClampSampler);
     Targets.ParticleReactiveBindless =
         RhiDevice.RegisterBindlessTexture(Targets.ParticleReactiveTexture, LinearClampSampler);
+    Targets.ParticleRefractionShiftBindless =
+        RhiDevice.RegisterBindlessTexture(Targets.ParticleRefractionShift, LinearClampSampler);
+    Targets.RefractedHdrBindless = RhiDevice.RegisterBindlessTexture(Targets.RefractedHdrColor, LinearClampSampler);
 
     ViewportWidth = NewViewW;
     ViewportHeight = NewViewH;
@@ -626,6 +651,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     return Targets.ViewportColor.IsValid() && Targets.ViewportDepth.IsValid() && Targets.HdrSceneColor.IsValid() &&
         Targets.VelocityTexture.IsValid() && Targets.LdrPostTemporary.IsValid() &&
         Targets.SelectionMaskTexture.IsValid() && Targets.ParticleReactiveTexture.IsValid() &&
+        Targets.ParticleRefractionShift.IsValid() && Targets.RefractedHdrColor.IsValid() &&
         Targets.TaaHistory[0].IsValid() && Targets.TaaHistory[1].IsValid();
 }
 

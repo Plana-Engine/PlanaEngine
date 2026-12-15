@@ -81,6 +81,7 @@ struct ParticleVertexOutput {
 struct ParticleFragmentOutput {
     float4 Color : SV_Target0;
     float4 Reactive : SV_Target1;
+    float4 Refraction : SV_Target2;
 };
 
 ParticleVertexOutput HiddenVertex() {
@@ -244,6 +245,16 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     return Out;
 }
 
+// A Distortion sprite (ParticleFlagRefraction) draws no light: it adds a screen shift to output 2, which
+// ParticleRefraction.slang applies to the whole HDR color after every transparent pass. The shift's direction is its
+// texture's red read at two places (x and y, 0.5 = none), so a scrolling grey noise shimmers; its length is the
+// emitter's refraction strength in view heights, times the sprite's opacity.
+float2 RefractionShift(ParticleVertexOutput Input, float2 Uv) {
+    GpuParticleEmitter Emitter = SpriteEmitter(Input);
+    float2 Direction = float2(SpriteShape(Input, Uv).r, SpriteShape(Input, Uv + float2(0.37, 0.61)).r) * 2.0 - 1.0;
+    return Direction * Emitter.Distortion.y;
+}
+
 [shader("fragment")]
 ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     SpriteMaterial Material =
@@ -264,6 +275,13 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     if (Alpha <= 1e-4) {
         discard;
     }
+    ParticleFragmentOutput Out;
+    if ((Input.Sprite.w & ParticleFlagRefraction) != 0u) {
+        Out.Color = float4(0.0, 0.0, 0.0, 1.0);
+        Out.Reactive = float4(Alpha, 0.0, 0.0, 1.0 - Alpha);
+        Out.Refraction = float4(RefractionShift(Input, Material.Uv) * Alpha, 0.0, 1.0);
+        return Out;
+    }
     bool Additive = Input.DepthFadeAndBlend.z > 0.5;
     float Transmittance = Additive ? 1.0 : 1.0 - Alpha;
     float3 Color = Input.RadianceAndOpacity.rgb * Shape.rgb + Material.EdgeRadiance;
@@ -275,8 +293,8 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
             Color += max(Volume.rgb, float3(0.0, 0.0, 0.0));
         }
     }
-    ParticleFragmentOutput Out;
     Out.Color = float4(Color * Alpha, Transmittance);
     Out.Reactive = float4(Alpha, 0.0, 0.0, Transmittance);
+    Out.Refraction = float4(0.0, 0.0, 0.0, 1.0);
     return Out;
 }

@@ -450,6 +450,33 @@ void ReadUvMotion(Reader& Render, ParticleEmitterDescription& Emitter) {
     }
 }
 
+void ReadRefraction(Reader& Render, ParticleEmitterDescription& Emitter) {
+    if (Render.HasError()) {
+        return;
+    }
+    if (Emitter.BlendMode != ParticleBlendMode::Distortion) {
+        if (Render.Has("refraction_strength")) {
+            Render.Fail("refraction_strength", R"(needs "blend_mode": "Distortion")");
+        }
+        return;
+    }
+    if (Emitter.Renderer != ParticleRendererType::Sprite) {
+        Render.Fail("blend_mode", "Distortion applies to a Sprite only");
+        return;
+    }
+    if (Emitter.Lighting == ParticleLighting::Lit) {
+        Render.Fail("lighting", "a Distortion sprite bends the view behind it and takes no light");
+        return;
+    }
+    if (!Require(Render, "refraction_strength")) {
+        return;
+    }
+    Render.Read("refraction_strength", Emitter.RefractionStrength);
+    if (!Render.HasError() && !(Emitter.RefractionStrength > 0.0f && Emitter.RefractionStrength <= 0.2f)) {
+        Render.Fail("refraction_strength", "expected more than 0 and at most 0.2 (a fraction of the view height)");
+    }
+}
+
 void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     if (!Require(Render, "type")) {
         return;
@@ -496,6 +523,7 @@ void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
         Render.Fail("velocity_stretch_sec", "expected >= 0");
     }
     ReadUvMotion(Render, Emitter);
+    ReadRefraction(Render, Emitter);
     Render.Read("sort_priority", Emitter.SortPriority);
 }
 

@@ -354,6 +354,9 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
         }
         AddTransparentSurfacePass(F, Draws);
     }
+    if (DrawParticles && State.FrameHasRefraction) {
+        AddParticleRefractionPass(F);
+    }
     if (DrawParticles) {
         State.DrawBufferState = rhi::ResourceState::ShaderRead;
         State.SortKeyBufferState = rhi::ResourceState::ShaderRead;
