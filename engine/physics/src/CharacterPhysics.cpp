@@ -141,12 +141,16 @@ const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
             "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"
         )
             .Requires<CharacterControllerComponent>()
-            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput, core::FieldFlags::Transient)
-            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad, core::FieldFlags::Transient)
-            .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps, core::FieldFlags::Transient)
+            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput)
+            .Transient()
+            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad)
+            .Transient()
+            .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps)
+            .Transient()
             .AtLeast(0.0)
             .Step(0.05)
-            .Field("Crouch", &CharacterMoveInputComponent::Crouch, core::FieldFlags::Transient)
+            .Field("Crouch", &CharacterMoveInputComponent::Crouch)
+            .Transient()
             .Build();
     return Descriptor;
 }

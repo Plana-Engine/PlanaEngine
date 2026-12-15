@@ -20,12 +20,8 @@ const core::TypeDescriptor& KinematicMoverComponent::DescribeType() {
             "KinematicMover",
             "Moves the entity between poses when the game sends a MoverMoveRequest (doors, lifts, platforms)"
         )
-            .Field(
-                "MoveDurationSec",
-                &KinematicMoverComponent::MoveDurationSec,
-                core::FieldFlags::None,
-                "How long one move takes, whatever its length"
-            )
+            .Field("MoveDurationSec", &KinematicMoverComponent::MoveDurationSec)
+            .Describe("How long one move takes, whatever its length")
             .AtLeast(0.0f)
             .Build();
     return Descriptor;
@@ -57,19 +53,12 @@ const core::TypeDescriptor& MoverMoveRequest::DescribeType() {
             "MoverMoveRequest",
             "Moves a kinematic mover to an offset from its rest pose"
         )
-            .Field("Mover", &MoverMoveRequest::Mover, core::FieldFlags::None, "Uuid of the KinematicMover entity")
-            .Field(
-                "OffsetM",
-                &MoverMoveRequest::OffsetM,
-                core::FieldFlags::None,
-                "Shift from the rest position, in the parent's axes"
-            )
-            .Field(
-                "RotationOffset",
-                &MoverMoveRequest::RotationOffset,
-                core::FieldFlags::None,
-                "Turn from the rest rotation, in the mover's own axes about its origin"
-            )
+            .Field("Mover", &MoverMoveRequest::Mover)
+            .Describe("Uuid of the KinematicMover entity")
+            .Field("OffsetM", &MoverMoveRequest::OffsetM)
+            .Describe("Shift from the rest position, in the parent's axes")
+            .Field("RotationOffset", &MoverMoveRequest::RotationOffset)
+            .Describe("Turn from the rest rotation, in the mover's own axes about its origin")
             .Build();
     return Descriptor;
 }
@@ -77,7 +66,8 @@ const core::TypeDescriptor& MoverMoveRequest::DescribeType() {
 const core::TypeDescriptor& MoverReachedMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<MoverReachedMessage>("MoverReachedMessage", "A kinematic mover reached the end of its move")
-            .Field("Mover", &MoverReachedMessage::Mover, core::FieldFlags::None, "Uuid of the mover that arrived")
+            .Field("Mover", &MoverReachedMessage::Mover)
+            .Describe("Uuid of the mover that arrived")
             .Build();
     return Descriptor;
 }

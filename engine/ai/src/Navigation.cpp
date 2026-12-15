@@ -19,12 +19,8 @@ const core::TypeDescriptor& NavigationAgentComponent::DescribeType() {
             "NavigationAgent",
             "Walks the entity's character along the navigation mesh where a NavigationMoveRequest sends it"
         )
-            .Field(
-                "ArriveDistanceM",
-                &NavigationAgentComponent::ArriveDistanceM,
-                core::FieldFlags::None,
-                "How close to the destination counts as there"
-            )
+            .Field("ArriveDistanceM", &NavigationAgentComponent::ArriveDistanceM)
+            .Describe("How close to the destination counts as there")
             .AtLeast(0.01f)
             .Build();
     return Descriptor;
@@ -49,8 +45,10 @@ const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& NavigationMoveRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationMoveRequest>("NavigationMoveRequest", "Sends a navigation agent walking to a place")
-            .Field("Agent", &NavigationMoveRequest::Agent, core::FieldFlags::None, "Uuid of the NavigationAgent entity")
-            .Field("Destination", &NavigationMoveRequest::Destination, core::FieldFlags::None, "Where it walks to")
+            .Field("Agent", &NavigationMoveRequest::Agent)
+            .Describe("Uuid of the NavigationAgent entity")
+            .Field("Destination", &NavigationMoveRequest::Destination)
+            .Describe("Where it walks to")
             .Build();
     return Descriptor;
 }
@@ -58,7 +56,8 @@ const core::TypeDescriptor& NavigationMoveRequest::DescribeType() {
 const core::TypeDescriptor& NavigationStopRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationStopRequest>("NavigationStopRequest", "Stops a navigation agent where it is")
-            .Field("Agent", &NavigationStopRequest::Agent, core::FieldFlags::None, "Uuid of the NavigationAgent entity")
+            .Field("Agent", &NavigationStopRequest::Agent)
+            .Describe("Uuid of the NavigationAgent entity")
             .Build();
     return Descriptor;
 }

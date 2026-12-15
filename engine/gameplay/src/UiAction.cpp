@@ -14,8 +14,10 @@ namespace plana::gameplay {
 const core::TypeDescriptor& UiActionRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<UiActionRequest>("UiActionRequest", "A UI button asks the game for an action")
-            .Field("Action", &UiActionRequest::Action, core::FieldFlags::None, "A name the game registered")
-            .Field("Input", &UiActionRequest::Input, core::FieldFlags::None, "Slider value, Checkbox 1 or 0")
+            .Field("Action", &UiActionRequest::Action)
+            .Describe("A name the game registered")
+            .Field("Input", &UiActionRequest::Input)
+            .Describe("Slider value, Checkbox 1 or 0")
             .Build();
     return Descriptor;
 }
@@ -23,8 +25,10 @@ const core::TypeDescriptor& UiActionRequest::DescribeType() {
 const core::TypeDescriptor& UiActionMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<UiActionMessage>("UiActionMessage", "A UI button asked the game for an action this tick")
-            .Field("Action", &UiActionMessage::Action, core::FieldFlags::None, "A name the game registered")
-            .Field("Input", &UiActionMessage::Input, core::FieldFlags::None, "Slider value, Checkbox 1 or 0")
+            .Field("Action", &UiActionMessage::Action)
+            .Describe("A name the game registered")
+            .Field("Input", &UiActionMessage::Input)
+            .Describe("Slider value, Checkbox 1 or 0")
             .Build();
     return Descriptor;
 }
