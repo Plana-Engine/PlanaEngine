@@ -12,11 +12,11 @@
 namespace plana::test {
 
 inline void SyncPhysicsFromWorld(physics::PhysicsWorld& Physics, world::World& Target, f64 FixedDeltaSec) {
-    Physics.SyncFromWorld(physics::PhysicsSourceWorld(Target, physics::PhysicsWrite), FixedDeltaSec);
+    Physics.SyncFromWorld(physics::PhysicsSourceWorld(Target, physics::PhysicsWrite), static_cast<f32>(FixedDeltaSec));
 }
 
 inline void StepPhysics(physics::PhysicsWorld& Physics, world::World& Target, f64 FixedDeltaSec) {
-    Physics.Step(physics::PhysicsStepWorld(Target, physics::PhysicsWrite), FixedDeltaSec);
+    Physics.Step(physics::PhysicsStepWorld(Target, physics::PhysicsWrite), static_cast<f32>(FixedDeltaSec));
 }
 
 inline void SyncPhysicsToWorld(physics::PhysicsWorld& Physics, world::World& Target) {
