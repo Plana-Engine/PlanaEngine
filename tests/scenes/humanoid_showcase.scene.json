@@ -1,6 +1,6 @@
 {
-  "scene_name": "humanoid_showcase",
   "schema_version": 5,
+  "scene_name": "humanoid_showcase",
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -11,8 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 1.48, -3.35],
-          "rotation": [0.0, 0.0, 0.9969173, 0.0784591],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.9969173, 0.0784591]
         }
       }
     },
@@ -24,9 +23,7 @@
           "path": "engine://prefabs/tests/humanoid_showcase/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.3260486, -0.1385425, -0.8606707, -0.3657107],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.3260486, -0.1385425, -0.8606707, -0.3657107]
         }
       }
     },
@@ -38,8 +35,6 @@
           "path": "engine://prefabs/tests/humanoid_showcase/plaza_floor.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [120.0, 1.0, 120.0]
         }
       }
@@ -53,7 +48,6 @@
         },
         "Transform": {
           "position": [-1.08, 0.1, 0.05],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.46, 0.2, 0.58]
         }
       }
@@ -81,7 +75,6 @@
         },
         "Transform": {
           "position": [0.0, 1.48, -1.55],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.14, 0.14, 0.14]
         }
       }
@@ -94,9 +87,7 @@
           "path": "engine://prefabs/tests/humanoid_showcase/vrm_heroine.prefab.json"
         },
         "Transform": {
-          "position": [0.82, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [0.82, 0.0, 0.0]
         }
       }
     },
@@ -108,9 +99,7 @@
           "path": "engine://prefabs/tests/humanoid_showcase/mannequin.prefab.json"
         },
         "Transform": {
-          "position": [-0.8, 0.2, 0.05],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [-0.8, 0.2, 0.05]
         }
       }
     }

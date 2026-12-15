@@ -2,36 +2,36 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 64,
       "name": "cyan",
+      "max_particles": 64,
       "init": [
         {
-          "sec": 1.3,
-          "type": "Lifetime"
+          "type": "Lifetime",
+          "sec": 1.3
         },
         {
+          "type": "ConeVelocity",
           "angle_deg": 0.0,
-          "speed_mps": 4.2,
-          "type": "ConeVelocity"
+          "speed_mps": 4.2
         },
         {
-          "m": 0.14,
-          "type": "Size"
+          "type": "Size",
+          "m": 0.14
         }
       ],
       "render": {
+        "type": "Ribbon",
         "blend_mode": "Additive",
         "emissive_nits": 3000.0,
-        "lighting": "Unlit",
-        "type": "Ribbon"
+        "lighting": "Unlit"
       },
       "spawn": {
         "rate_per_sec": 40.0
       },
       "update": [
         {
-          "mps2": [3.0, -6.0, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [3.0, -6.0, 0.0]
         },
         {
           "type": "SizeOverLife",
@@ -64,36 +64,36 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "magenta",
+      "max_particles": 64,
       "init": [
         {
-          "sec": 1.3,
-          "type": "Lifetime"
+          "type": "Lifetime",
+          "sec": 1.3
         },
         {
+          "type": "ConeVelocity",
           "angle_deg": 0.0,
-          "speed_mps": 4.2,
-          "type": "ConeVelocity"
+          "speed_mps": 4.2
         },
         {
-          "m": 0.14,
-          "type": "Size"
+          "type": "Size",
+          "m": 0.14
         }
       ],
       "render": {
+        "type": "Ribbon",
         "blend_mode": "Additive",
         "emissive_nits": 3000.0,
-        "lighting": "Unlit",
-        "type": "Ribbon"
+        "lighting": "Unlit"
       },
       "spawn": {
         "rate_per_sec": 40.0
       },
       "update": [
         {
-          "mps2": [-3.0, -6.0, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [-3.0, -6.0, 0.0]
         },
         {
           "type": "SizeOverLife",
@@ -126,36 +126,36 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "gold",
+      "max_particles": 64,
       "init": [
         {
-          "sec": 1.3,
-          "type": "Lifetime"
+          "type": "Lifetime",
+          "sec": 1.3
         },
         {
+          "type": "ConeVelocity",
           "angle_deg": 0.0,
-          "speed_mps": 4.2,
-          "type": "ConeVelocity"
+          "speed_mps": 4.2
         },
         {
-          "m": 0.14,
-          "type": "Size"
+          "type": "Size",
+          "m": 0.14
         }
       ],
       "render": {
+        "type": "Ribbon",
         "blend_mode": "Additive",
         "emissive_nits": 3000.0,
-        "lighting": "Unlit",
-        "type": "Ribbon"
+        "lighting": "Unlit"
       },
       "spawn": {
         "rate_per_sec": 40.0
       },
       "update": [
         {
-          "mps2": [0.0, -6.0, 3.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -6.0, 3.0]
         },
         {
           "type": "SizeOverLife",
@@ -188,36 +188,36 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "green",
+      "max_particles": 64,
       "init": [
         {
-          "sec": 1.3,
-          "type": "Lifetime"
+          "type": "Lifetime",
+          "sec": 1.3
         },
         {
+          "type": "ConeVelocity",
           "angle_deg": 0.0,
-          "speed_mps": 4.2,
-          "type": "ConeVelocity"
+          "speed_mps": 4.2
         },
         {
-          "m": 0.14,
-          "type": "Size"
+          "type": "Size",
+          "m": 0.14
         }
       ],
       "render": {
+        "type": "Ribbon",
         "blend_mode": "Additive",
         "emissive_nits": 3000.0,
-        "lighting": "Unlit",
-        "type": "Ribbon"
+        "lighting": "Unlit"
       },
       "spawn": {
         "rate_per_sec": 40.0
       },
       "update": [
         {
-          "mps2": [0.0, -6.0, -3.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -6.0, -3.0]
         },
         {
           "type": "SizeOverLife",

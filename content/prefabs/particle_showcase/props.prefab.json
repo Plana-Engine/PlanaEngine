@@ -1,16 +1,12 @@
 {
-  "scene_name": "props",
   "schema_version": 5,
+  "scene_name": "props",
   "entities": [
     {
       "name": "Props",
       "uuid": "827434e8-a32c-537c-87f2-d9100477d1b5",
       "components": {
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        }
+        "Transform": {}
       }
     },
     {
@@ -21,21 +17,15 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.32, 0.3, 0.28, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.32, 0.3, 0.28, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
         "Tag": {
           "tag": "Environment"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [60.0, 1.0, 60.0]
         }
       }
@@ -48,13 +38,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.12, 0.1, 0.09, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.12, 0.1, 0.09, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Tag": {
@@ -62,7 +48,6 @@
         },
         "Transform": {
           "position": [5.0, 0.05, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 0.1, 1.0]
         }
       }
@@ -75,13 +60,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.18, 0.18, 0.2, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.18, 0.18, 0.2, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
         "Tag": {
@@ -89,7 +70,6 @@
         },
         "Transform": {
           "position": [1.7, 0.45, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.6, 0.9, 0.4]
         }
       }
@@ -102,13 +82,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.35, 0.38, 0.42, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.35, 0.38, 0.42, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Tag": {
@@ -116,7 +92,6 @@
         },
         "Transform": {
           "position": [-1.7, 0.1, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.4, 0.2, 1.4]
         }
       }
@@ -129,13 +104,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.2, 0.2, 0.22, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.2, 0.2, 0.22, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
         "Tag": {
@@ -143,7 +114,6 @@
         },
         "Transform": {
           "position": [-5.0, 0.1, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.2, 0.5]
         }
       }
@@ -156,10 +126,7 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://models/particle_showcase_glass/mat_0",
-          "shading_model": "FromMaterial",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "material_asset_path": "engine://models/particle_showcase_glass/mat_0"
         },
         "Mesh": {
           "cast_shadows": false,
@@ -169,9 +136,7 @@
           "tag": "Environment"
         },
         "Transform": {
-          "position": [-5.0, 0.0, -1.6],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [-5.0, 0.0, -1.6]
         }
       }
     },
@@ -183,13 +148,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.4, 0.42, 0.45, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.4, 0.42, 0.45, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Tag": {
@@ -197,7 +158,6 @@
         },
         "Transform": {
           "position": [7.0, 0.15, -4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.4, 0.3, 1.4]
         }
       }
@@ -210,13 +170,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.15, 0.12, 0.1, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.15, 0.12, 0.1, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Tag": {
@@ -224,7 +180,6 @@
         },
         "Transform": {
           "position": [3.5, 0.1, -4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.9, 0.2, 0.9]
         }
       }
@@ -237,13 +192,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.25, 0.26, 0.3, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.25, 0.26, 0.3, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
         "Tag": {
@@ -251,7 +202,6 @@
         },
         "Transform": {
           "position": [0.0, 0.4, -4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.8, 0.5]
         }
       }
@@ -264,13 +214,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.3, 0.2, 0.12, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.3, 0.2, 0.12, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Tag": {
@@ -278,7 +224,6 @@
         },
         "Transform": {
           "position": [-3.5, 1.4, -3.5],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.3, 2.8, 0.3]
         }
       }
@@ -291,13 +236,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.2, 0.35, 0.12, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.2, 0.35, 0.12, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/sphere"
         },
         "Tag": {
@@ -305,7 +246,6 @@
         },
         "Transform": {
           "position": [-3.5, 3.4, -3.5],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [2.2, 1.6, 2.2]
         }
       }
@@ -318,13 +258,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.22, 0.16, 0.11, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.22, 0.16, 0.11, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Tag": {
@@ -332,7 +268,6 @@
         },
         "Transform": {
           "position": [-7.0, 0.02, -4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.6, 0.04, 1.6]
         }
       }
@@ -345,13 +280,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.08, 0.07, 0.07, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.08, 0.07, 0.07, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
         "Tag": {
@@ -359,7 +290,6 @@
         },
         "Transform": {
           "position": [6.5, 0.2, 4.5],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.8, 0.4, 0.8]
         }
       }
@@ -372,13 +302,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.55, 0.45, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.55, 0.45, 0.32, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/capsule"
         },
         "Tag": {
@@ -386,7 +312,6 @@
         },
         "Transform": {
           "position": [-9.0, 0.9, 4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 1.8, 0.5]
         }
       }
@@ -399,13 +324,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.3, 0.3, 0.34, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.3, 0.3, 0.34, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Tag": {
@@ -413,7 +334,6 @@
         },
         "Transform": {
           "position": [-4.5, 0.15, 4.5],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.6, 0.3, 0.6]
         }
       }
@@ -426,13 +346,9 @@
           "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.3, 0.2, 0.12, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.3, 0.2, 0.12, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
         "Tag": {
@@ -440,7 +356,6 @@
         },
         "Transform": {
           "position": [-8.5, 0.15, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.7, 0.3, 0.7]
         }
       }

@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 96,
       "name": "splinters",
+      "max_particles": 96,
       "init": [
         {
           "type": "Lifetime",
@@ -12,12 +12,12 @@
           }
         },
         {
-          "radius_m": 0.2,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.2
         },
         {
-          "angle_deg": 40.0,
           "type": "ConeVelocity",
+          "angle_deg": 40.0,
           "speed_mps": {
             "random": [3.0, 5.5]
           }
@@ -48,8 +48,8 @@
         }
       ],
       "render": {
-        "mesh": "engine://primitives/box",
-        "type": "Mesh"
+        "type": "Mesh",
+        "mesh": "engine://primitives/box"
       },
       "spawn": {
         "burst_count": 36,
@@ -57,12 +57,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
-          "per_sec": 0.3,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.3
         },
         {
           "type": "SizeOverLife",
@@ -77,8 +77,8 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "stones",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -87,12 +87,12 @@
           }
         },
         {
-          "radius_m": 0.15,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.15
         },
         {
-          "angle_deg": 30.0,
           "type": "ConeVelocity",
+          "angle_deg": 30.0,
           "speed_mps": {
             "random": [2.5, 4.5]
           }
@@ -123,8 +123,8 @@
         }
       ],
       "render": {
-        "mesh": "engine://primitives/sphere",
-        "type": "Mesh"
+        "type": "Mesh",
+        "mesh": "engine://primitives/sphere"
       },
       "spawn": {
         "burst_count": 20,
@@ -132,8 +132,8 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
           "type": "SizeOverLife",
@@ -148,8 +148,8 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "dust",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -158,12 +158,12 @@
           }
         },
         {
-          "radius_m": 0.3,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.3
         },
         {
-          "angle_deg": 70.0,
           "type": "ConeVelocity",
+          "angle_deg": 70.0,
           "speed_mps": {
             "random": [0.4, 1.2]
           }
@@ -175,8 +175,8 @@
           }
         },
         {
-          "color": [0.5, 0.42, 0.34, 0.45],
-          "type": "Color"
+          "type": "Color",
+          "color": [0.5, 0.42, 0.34, 0.45]
         },
         {
           "type": "Rotation",
@@ -189,10 +189,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "texture": "engine://particles/textures/smoke_puff_4x4",
-        "type": "Sprite",
         "flipbook": {
           "columns": 4,
           "rows": 4
@@ -204,8 +204,8 @@
       },
       "update": [
         {
-          "per_sec": 1.2,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 1.2
         },
         {
           "type": "SizeOverLife",

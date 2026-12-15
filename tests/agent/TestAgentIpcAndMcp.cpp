@@ -1101,7 +1101,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     const plana::core::Json* Crate = FindSaved(Saved, "Crate");
     const plana::core::Json* Lamp = FindSaved(Saved, "Lamp");
     REQUIRE((Mover != nullptr && Post != nullptr && Crate != nullptr && Lamp != nullptr));
-    CHECK((*Mover)["components"]["Transform"]["position"] == plana::core::Json{0.0, 0.0, 0.0});
+    CHECK_FALSE((*Mover)["components"]["Transform"].Contains("position"));
     CHECK((*Post)["components"]["Transform"]["position"] == plana::core::Json{2.0, 0.0, 5.0});
     CHECK_FALSE((*Crate)["components"].Contains("Tag"));
     CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
@@ -1449,7 +1449,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         const plana::core::Json* Post = FindSavedEntity(Saved, "Post");
         const plana::core::Json* Lamp = FindSavedEntity(Saved, "Lamp");
         REQUIRE((Mover != nullptr && Post != nullptr && Lamp != nullptr));
-        CHECK((*Mover)["components"]["Transform"]["position"] == plana::core::Json{0.0, 0.0, 0.0});
+        CHECK_FALSE((*Mover)["components"]["Transform"].Contains("position"));
         CHECK((*Mover)["components"]["RigidBody"]["initial_linear_velocity_mps"] == plana::core::Json{2.0, 0.0, 0.0});
         CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
         CHECK((*Lamp)["components"]["Transform"]["scale"] == plana::core::Json{2.0, 2.0, 2.0});

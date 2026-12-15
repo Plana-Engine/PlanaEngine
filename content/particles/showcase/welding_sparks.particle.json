@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 512,
       "name": "sparks",
+      "max_particles": 512,
       "init": [
         {
           "type": "Lifetime",
@@ -12,12 +12,12 @@
           }
         },
         {
-          "radius_m": 0.03,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.03
         },
         {
-          "angle_deg": 30.0,
           "type": "ConeVelocity",
+          "angle_deg": 30.0,
           "speed_mps": {
             "random": [3.0, 5.5]
           }
@@ -30,11 +30,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 6000.0,
         "lighting": "Unlit",
         "texture": "engine://particles/textures/spark_streak",
-        "type": "Sprite",
         "velocity_stretch_sec": 0.04
       },
       "spawn": {
@@ -42,12 +42,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.8, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.8, 0.0]
         },
         {
-          "per_sec": 0.3,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.3
         },
         {
           "type": "ColorOverLife",
@@ -69,17 +69,17 @@
           }
         },
         {
+          "type": "DepthCollision",
           "bounce": 0.35,
           "friction": 0.3,
           "lifetime_loss": 0.15,
-          "surface_thickness_m": 0.3,
-          "type": "DepthCollision"
+          "surface_thickness_m": 0.3
         }
       ]
     },
     {
-      "max_particles": 16,
       "name": "flash",
+      "max_particles": 16,
       "init": [
         {
           "type": "Lifetime",
@@ -88,8 +88,8 @@
           }
         },
         {
-          "radius_m": 0.0,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.0
         },
         {
           "type": "Size",
@@ -108,11 +108,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 4000.0,
         "lighting": "Unlit",
-        "texture": "engine://particles/textures/muzzle_flash",
-        "type": "Sprite"
+        "texture": "engine://particles/textures/muzzle_flash"
       },
       "spawn": {
         "rate_per_sec": 20.0

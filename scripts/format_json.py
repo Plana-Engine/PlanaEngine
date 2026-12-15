@@ -9,8 +9,8 @@ The engine writes the same layout (engine/core/src/CanonicalJson.cpp), so a DevT
 export, and an AI edit of the same data produce byte-identical text and git diffs/merges stay line-local.
 Keep the two implementations in sync. Rules:
 - 2-space indent, LF, one trailing newline, UTF-8 kept as is.
-- Object keys: one-line values (scalars, empty containers, arrays of scalars) first, then multi-line
-  values; each group sorted by key.
+- Object keys: the keys in LEAD_KEYS first (they say what the object is), in that order; then one-line
+  values (scalars, empty containers, arrays of scalars), then multi-line values; each group sorted by key.
 - Arrays of scalars on one line: [1.0, 2.0, 3.0].
 - Floats: shortest text that reads back to the same 32-bit float when the value is exactly a float,
   otherwise to the same double; always with '.' or an exponent; fixed notation for exponents -5..15.
@@ -35,6 +35,8 @@ EXCLUDE_PREFIXES = ("content/local/", "content/external/")
 
 MIN_FIXED_EXPONENT = -5
 MAX_FIXED_EXPONENT = 15
+
+LEAD_KEYS = ("schema_version", "name", "type", "do", "tool")
 
 
 def _is_exact_f32(value: float) -> bool:
@@ -115,6 +117,12 @@ def _key_bytes(key: str) -> bytes:
     return key.encode("utf-8")
 
 
+def _entry_order(item):
+    key, child = item
+    lead = LEAD_KEYS.index(key) if key in LEAD_KEYS else len(LEAD_KEYS)
+    return (lead, not _fits_on_one_line(child), _key_bytes(key))
+
+
 def _write(value, indent: int, out: list[str]) -> None:
     if _is_scalar(value):
         out.append(_scalar_text(value))
@@ -136,7 +144,7 @@ def _write(value, indent: int, out: list[str]) -> None:
         out.append(" " * indent + "]")
         return
 
-    entries = sorted(value.items(), key=lambda item: (not _fits_on_one_line(item[1]), _key_bytes(item[0])))
+    entries = sorted(value.items(), key=_entry_order)
     out.append("{\n")
     for index, (key, child) in enumerate(entries):
         out.append(child_pad + json.dumps(key, ensure_ascii=False) + ": ")

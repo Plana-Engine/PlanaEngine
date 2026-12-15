@@ -22,6 +22,9 @@ public:
 
     [[nodiscard]] static core::Json ToJson(const World& SourceWorld);
     static void ClearRuntimeLinks(const World& SourceWorld, core::Json& Components);
+    // Scene and prefab files hold only what differs from a fresh component: drops every field equal to its default
+    // (a prefab instance entry keeps its non-Transform fields, which override the prefab, as they are).
+    static void DropDefaultFields(const World& SourceWorld, core::Json& Document);
     [[nodiscard]] static core::Json SceneComponentsOf(
         const World& SourceWorld,
         EntityId Entity,

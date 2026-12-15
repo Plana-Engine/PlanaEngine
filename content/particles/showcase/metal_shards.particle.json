@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 128,
       "name": "shards",
+      "max_particles": 128,
       "init": [
         {
           "type": "Lifetime",
@@ -12,12 +12,12 @@
           }
         },
         {
-          "radius_m": 0.1,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.1
         },
         {
-          "angle_deg": 45.0,
           "type": "ConeVelocity",
+          "angle_deg": 45.0,
           "speed_mps": {
             "random": [3.0, 5.5]
           }
@@ -48,10 +48,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/metal_shard",
-        "type": "Sprite"
+        "texture": "engine://particles/textures/metal_shard"
       },
       "spawn": {
         "burst_count": 28,
@@ -59,12 +59,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
-          "per_sec": 0.3,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.3
         },
         {
           "type": "ColorOverLife",
@@ -86,17 +86,17 @@
           }
         },
         {
+          "type": "DepthCollision",
           "bounce": 0.3,
           "friction": 0.5,
           "lifetime_loss": 0.0,
-          "surface_thickness_m": 0.3,
-          "type": "DepthCollision"
+          "surface_thickness_m": 0.3
         }
       ]
     },
     {
-      "max_particles": 64,
       "name": "glints",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -105,12 +105,12 @@
           }
         },
         {
-          "radius_m": 0.1,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.1
         },
         {
-          "angle_deg": 45.0,
           "type": "ConeVelocity",
+          "angle_deg": 45.0,
           "speed_mps": {
             "random": [3.0, 5.5]
           }
@@ -132,11 +132,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 2500.0,
         "lighting": "Unlit",
-        "texture": "engine://particles/textures/sparkle_star",
-        "type": "Sprite"
+        "texture": "engine://particles/textures/sparkle_star"
       },
       "spawn": {
         "burst_count": 14,
@@ -144,12 +144,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
-          "per_sec": 0.3,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.3
         },
         {
           "type": "ColorOverLife",
@@ -167,17 +167,17 @@
           }
         },
         {
+          "type": "DepthCollision",
           "bounce": 0.4,
           "friction": 0.3,
           "lifetime_loss": 0.1,
-          "surface_thickness_m": 0.3,
-          "type": "DepthCollision"
+          "surface_thickness_m": 0.3
         }
       ]
     },
     {
-      "max_particles": 8,
       "name": "clang",
+      "max_particles": 8,
       "init": [
         {
           "type": "Lifetime",
@@ -193,10 +193,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 3000.0,
-        "lighting": "Unlit",
-        "type": "Sprite"
+        "lighting": "Unlit"
       },
       "spawn": {
         "burst_count": 1,

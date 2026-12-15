@@ -3,9 +3,9 @@
   "title": "Riser course: run and hop up the three risers to the goal",
   "goal": [
     {
+      "tool": "world_query",
       "equals": true,
       "path": "/entities/0/components/CourseRunner/finished",
-      "tool": "world_query",
       "params": {
         "name": "PlayerMannequin"
       }

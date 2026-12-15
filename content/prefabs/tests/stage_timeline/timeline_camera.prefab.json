@@ -1,21 +1,17 @@
 {
-  "scene_name": "timeline_camera",
   "schema_version": 5,
+  "scene_name": "timeline_camera",
   "entities": [
     {
       "name": "TimelineCamera",
       "uuid": "139f6e6b-8991-5d41-b4f0-1948e890bec5",
       "components": {
+        "Camera": {},
         "FreeFlyCamera": {},
-        "Camera": {
-          "is_active": true
-        },
+        "Transform": {},
         "DepthOfField": {
           "aperture_f_stop": 2.8,
-          "focus_distance_m": 6.8,
-          "focus_smoothing_per_sec": 0.0,
-          "focus_target": "00000000-0000-0000-0000-000000000000",
-          "sensor_height_mm": 24.0
+          "focus_distance_m": 6.8
         },
         "Exposure": {
           "ev100": 5.0
@@ -24,7 +20,6 @@
           "ao_enabled": true,
           "bloom_enabled": true,
           "bloom_intensity": 0.1,
-          "bloom_threshold": 1.0,
           "color_grading_enabled": true,
           "contrast": 1.06,
           "dof_max_coc_radius_pixels": 10.0,
@@ -37,11 +32,6 @@
         },
         "Tag": {
           "tag": "Timeline"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

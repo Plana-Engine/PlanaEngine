@@ -1,7 +1,7 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "horror_character",
-  "schema_version": 5,
   "entities": [
     {
       "name": "HorrorCharacter",
@@ -12,19 +12,11 @@
         "KeyRing": {},
         "MemoLog": {},
         "Perceivable": {},
+        "RunningNoise": {},
+        "Transform": {},
         "CharacterController": {
-          "enabled": true,
           "sprint_speed_mps": 4.5,
           "walk_speed_mps": 2.0
-        },
-        "RunningNoise": {
-          "min_speed_mps": 3.0,
-          "range_m": 12.0
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

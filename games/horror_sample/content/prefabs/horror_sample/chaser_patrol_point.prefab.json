@@ -1,18 +1,14 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "chaser_patrol_point",
-  "schema_version": 5,
   "entities": [
     {
       "name": "ChaserPatrolPoint",
       "uuid": "c881db42-5e9c-56cd-813b-c5bd3609612e",
       "components": {
         "ChaserPatrolPoint": {},
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        }
+        "Transform": {}
       }
     }
   ]

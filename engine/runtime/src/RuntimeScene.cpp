@@ -401,7 +401,8 @@ core::Result<void> Runtime::SaveScene(
         return core::Fail(std::move(Taken).error());
     }
     std::vector<world::PrefabPatchBack> Prefabs = *std::move(Taken);
-    for (const world::PrefabPatchBack& Patch : Prefabs) {
+    for (world::PrefabPatchBack& Patch : Prefabs) {
+        world::SceneSerializer::DropDefaultFields(Self->ActiveWorld, Patch.NewFile);
         if (core::Result<void> Written =
                 Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile));
             !Written) {
@@ -417,6 +418,7 @@ core::Result<void> Runtime::SaveScene(
 
     std::vector<core::Uuid> Skipped;
     Self->SceneEdits.ApplyTo(Root, Skipped);
+    world::SceneSerializer::DropDefaultFields(Self->ActiveWorld, Root);
     if (core::Result<void> Written = Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root));
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("scene"));

@@ -1,6 +1,6 @@
 {
-  "scene_name": "local_lights",
   "schema_version": 5,
+  "scene_name": "local_lights",
   "entities": [
     {
       "name": "MainCamera",
@@ -11,8 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
-          "rotation": [0.0, 0.0, 0.98901587, 0.14780942],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.98901587, 0.14780942]
         }
       }
     },
@@ -20,13 +19,9 @@
       "name": "Lights",
       "uuid": "d88a53ba-7491-5afd-b61d-ce19433fd7fc",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/local_lights/lights.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -34,13 +29,9 @@
       "name": "Props",
       "uuid": "5ce2dc8d-5c98-5016-af88-a3c660ff278e",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/local_lights/props.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

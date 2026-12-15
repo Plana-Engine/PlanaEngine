@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 128,
       "name": "stars",
+      "max_particles": 128,
       "init": [
         {
           "type": "Lifetime",
@@ -12,12 +12,12 @@
           }
         },
         {
-          "radius_m": 0.6,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.6
         },
         {
-          "angle_deg": 10.0,
           "type": "ConeVelocity",
+          "angle_deg": 10.0,
           "speed_mps": {
             "random": [0.4, 0.9]
           }
@@ -39,20 +39,20 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 2500.0,
         "lighting": "Unlit",
         "sort_priority": 1,
-        "texture": "engine://particles/textures/sparkle_star",
-        "type": "Sprite"
+        "texture": "engine://particles/textures/sparkle_star"
       },
       "spawn": {
         "rate_per_sec": 28.0
       },
       "update": [
         {
-          "per_sec": 0.5,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.5
         },
         {
           "type": "SizeOverLife",
@@ -82,8 +82,8 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "glow",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -92,12 +92,12 @@
           }
         },
         {
-          "radius_m": 0.5,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.5
         },
         {
-          "angle_deg": 15.0,
           "type": "ConeVelocity",
+          "angle_deg": 15.0,
           "speed_mps": {
             "random": [0.2, 0.5]
           }
@@ -110,10 +110,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 600.0,
-        "lighting": "Unlit",
-        "type": "Sprite"
+        "lighting": "Unlit"
       },
       "spawn": {
         "rate_per_sec": 16.0

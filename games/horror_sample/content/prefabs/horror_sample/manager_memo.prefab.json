@@ -1,32 +1,25 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "manager_memo",
-  "schema_version": 5,
   "entities": [
     {
       "name": "MemoItem",
       "uuid": "51141849-7a5c-51ea-9876-9d6adacffa9c",
       "components": {
+        "Transform": {},
         "Collider": {
-          "enabled": true,
           "half_extents": [0.15, 0.03, 0.2],
           "local_offset": [0.0, 0.03, 0.0],
-          "shape": "Box",
           "surface": "Wood"
         },
         "Interactable": {
-          "max_distance_m": 2.0,
           "prompt": "prompt.read_memo"
         },
         "Memo": {
           "memo": "night_manager_note",
           "read_sound": "game://audio/paper.soundcue.json",
           "text": "야간 지배인: 복도에서 누가 천천히 걷는 소리가 난다. 뛰면 들킨다. 하역장 출입 카드는 서랍에 넣어 두었다."
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -41,12 +34,10 @@
           "tint_color": [0.86, 0.84, 0.76, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 0.003, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.21, 0.006, 0.297]
         }
       }

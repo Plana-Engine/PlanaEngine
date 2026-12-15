@@ -1,6 +1,6 @@
 {
-  "scene_name": "volumetric_beams",
   "schema_version": 5,
+  "scene_name": "volumetric_beams",
   "entities": [
     {
       "name": "MainCamera",
@@ -11,8 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
-          "rotation": [0.0, 0.0, 0.98901587, 0.14780942],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.98901587, 0.14780942]
         }
       }
     },
@@ -24,9 +23,7 @@
           "path": "engine://prefabs/tests/volumetric_beams/night_sky.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999]
         }
       }
     },
@@ -38,8 +35,6 @@
           "path": "engine://prefabs/tests/volumetric_beams/stage_floor.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [20.0, 1.0, 20.0]
         }
       }
@@ -53,8 +48,7 @@
         },
         "Transform": {
           "position": [0.0, 4.5, 0.0],
-          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0]
         }
       }
     }

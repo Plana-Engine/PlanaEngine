@@ -1,32 +1,24 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "player_camera",
-  "schema_version": 5,
   "entities": [
     {
       "name": "PlayerCamera",
       "uuid": "a1b96c5a-abac-5197-8cbd-2982223c5c74",
       "components": {
-        "Camera": {
-          "is_active": true
-        },
+        "Camera": {},
+        "Transform": {},
         "Exposure": {
           "ev100": 4.5
         },
         "FirstPersonCamera": {
-          "enabled": true,
-          "eye_offset_m": [0.0, 1.6, 0.0],
-          "lock_mouse": true
+          "eye_offset_m": [0.0, 1.6, 0.0]
         },
         "Projection": {
           "far_plane_m": 120.0,
           "fov_y_deg": 75.0,
           "near_plane_m": 0.05
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

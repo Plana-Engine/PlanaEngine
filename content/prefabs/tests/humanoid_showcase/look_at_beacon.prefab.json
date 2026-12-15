@@ -1,28 +1,20 @@
 {
-  "scene_name": "look_at_beacon",
   "schema_version": 5,
+  "scene_name": "look_at_beacon",
   "entities": [
     {
       "name": "LookAtBeacon",
       "uuid": "89a0d974-9c6d-59d1-8b45-2dcb33482e26",
       "components": {
+        "Transform": {},
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.98, 0.78, 0.2, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.98, 0.78, 0.2, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/sphere"
         },
         "Tag": {
           "tag": "Prop"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

@@ -1,7 +1,7 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "chaser_controller",
-  "schema_version": 5,
   "entities": [
     {
       "name": "ChaserController",

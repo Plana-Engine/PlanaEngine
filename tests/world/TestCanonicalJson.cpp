@@ -126,7 +126,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     plana::world::World LiveWorld(0x5EEDULL);
     LiveWorld.SetSceneName("patch_back");
     const auto Crate = LiveWorld.Spawn("Crate");
-    LiveWorld.AddOrReplace<plana::world::TransformComponent>(Crate);
+    LiveWorld.AddOrReplace<plana::world::TransformComponent>(Crate).Scale = plana::core::Vec3{1.5f, 1.5f, 1.5f};
     const auto Lamp = LiveWorld.Spawn("Lamp");
     LiveWorld.AddOrReplace<plana::world::TransformComponent>(Lamp);
 
@@ -170,7 +170,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
         const plana::core::Json& Transform = Entry["components"]["Transform"];
         if (Entry["uuid"] == CrateUuid) {
             CHECK(Transform["scale"] == plana::core::Json({2.0, 2.0, 2.0}));
-            CHECK(Transform["position"] == plana::core::Json({0.0, 0.0, 0.0}));
+            CHECK_FALSE(Transform.Contains("position"));
         } else {
             CHECK(Transform["position"] == plana::core::Json({7.0, 0.0, 0.0}));
         }

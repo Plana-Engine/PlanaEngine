@@ -1,62 +1,42 @@
 {
+  "schema_version": 5,
   "required_game_module": "third_person_sample",
   "scene_name": "player_mannequin",
-  "schema_version": 5,
   "entities": [
     {
       "name": "PlayerMannequin",
       "uuid": "f59a090f-8b68-48f8-b219-bc2994ad744d",
       "components": {
         "CharacterMoveInput": {},
+        "CourseRunner": {},
+        "FallRespawn": {},
+        "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json",
-          "override_clip_path": ""
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Animator": {
-          "enable_root_motion": false,
-          "playback_speed": 1.0,
-          "playing": true,
-          "start_time_sec": 0.0,
-          "transition_half_life_sec": 0.05,
-          "upper_body_action": "",
-          "upper_body_weight": 0.0
+          "transition_half_life_sec": 0.05
         },
         "CharacterController": {
-          "enabled": true,
-          "face_before_accelerating": false,
           "ground_acceleration_mps2": 12.0,
           "ground_deceleration_mps2": 13.0,
-          "ground_turn_friction_per_sec": 0.0,
           "jump_takeoff_delay_sec": 0.13,
-          "turn_speed_deg_per_sec": 540.0,
           "walk_speed_mps": 1.6
         },
-        "CourseRunner": {
-          "enabled": true
-        },
         "CrouchPose": {
-          "enabled": true,
           "half_life_sec": 0.07,
-          "head_up_fraction": 0.75,
           "hips_back_m": 0.08,
-          "hips_drop_m": 0.24,
-          "spine_bend_deg": 32.0
-        },
-        "FallRespawn": {
-          "min_height_m": -20.0
+          "hips_drop_m": 0.24
         },
         "FootLock": {
           "ball_contact_height_m": 0.05,
           "contact_height_m": 0.13,
           "contact_speed_mps": 0.9,
-          "enabled": true,
           "release_half_life_sec": 0.06,
           "swing_clearance_m": 0.06,
           "unlock_distance_m": 0.16
         },
         "FootPlacement": {
-          "enabled": true,
-          "knee_swivel_angle_deg": 4.0,
           "max_pelvis_drop_m": 0.4,
           "pelvis_interp_speed": 22.0,
           "ray_down_margin_m": 0.65,
@@ -65,15 +45,12 @@
         },
         "LocomotionLean": {
           "body_fraction": 0.5,
-          "enabled": true,
           "lean_deg_per_mps2": 1.6,
           "lean_half_life_sec": 0.12,
-          "max_lean_deg": 9.0,
           "spine_fraction": 0.6,
           "uphill_fraction": 0.35
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
         },
         "SkinnedMesh": {
@@ -81,15 +58,8 @@
           "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
         },
         "StrideWarping": {
-          "enabled": true,
-          "max_stride_ratio": 1.5,
           "min_speed_mps": 0.3,
           "min_stride_ratio": 0.7
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

@@ -1,12 +1,13 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "night",
-  "schema_version": 5,
   "entities": [
     {
       "name": "Night",
       "uuid": "6682649b-8b50-5324-8514-bf6d0ce9f748",
       "components": {
+        "Transform": {},
         "DirectionalLight": {
           "color": [0.7, 0.78, 1.0],
           "illuminance_lux": 0.3,
@@ -18,11 +19,6 @@
           "sky_horizon_color": [0.08, 0.1, 0.16],
           "sky_luminance_nits": 0.02,
           "sky_zenith_color": [0.02, 0.03, 0.08]
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

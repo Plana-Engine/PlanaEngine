@@ -1,6 +1,6 @@
 {
-  "scene_name": "character_closeup",
   "schema_version": 5,
+  "scene_name": "character_closeup",
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -14,8 +14,7 @@
         },
         "Transform": {
           "position": [0.2, 1.38, -0.72],
-          "rotation": [-0.1254382, 0.0043336, 0.9915004, 0.0342541],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [-0.1254382, 0.0043336, 0.9915004, 0.0342541]
         }
       }
     },
@@ -27,9 +26,7 @@
           "path": "engine://prefabs/tests/character_closeup/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.3513578, -0.1171999, -0.8811492, -0.2939185],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.3513578, -0.1171999, -0.8811492, -0.2939185]
         }
       }
     },
@@ -37,13 +34,9 @@
       "name": "Props",
       "uuid": "cd18acf9-d8a6-54f2-acf4-f4ceb1ea4e37",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/character_closeup/props.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -55,9 +48,7 @@
           "path": "engine://prefabs/tests/character_closeup/vrm_heroine.prefab.json"
         },
         "Transform": {
-          "position": [0.38, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [0.38, 0.0, 0.0]
         }
       }
     }

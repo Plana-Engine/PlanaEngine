@@ -1,16 +1,12 @@
 {
-  "scene_name": "props",
   "schema_version": 5,
+  "scene_name": "props",
   "entities": [
     {
       "name": "Props",
       "uuid": "246b3439-d9c6-5144-8973-868e3afa1b9f",
       "components": {
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        }
+        "Transform": {}
       }
     },
     {
@@ -21,18 +17,12 @@
           "parent": "246b3439-d9c6-5144-8973-868e3afa1b9f"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.18, 0.18, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.18, 0.18, 0.18, 1.0]
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [24.0, 1.0, 24.0]
         }
       }
@@ -45,13 +35,10 @@
           "parent": "246b3439-d9c6-5144-8973-868e3afa1b9f"
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://models/lookdev_kit"
         },
         "Transform": {
-          "position": [-0.62, 0.0, -0.1],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [-0.62, 0.0, -0.1]
         }
       }
     }

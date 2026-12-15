@@ -3,9 +3,9 @@
   "title": "start to escape",
   "fail_if": [
     {
+      "tool": "engine_state",
       "equals": "Caught",
       "path": "/game_state",
-      "tool": "engine_state",
       "params": {
         "subsystem": "game"
       }
@@ -13,9 +13,9 @@
   ],
   "goal": [
     {
+      "tool": "engine_state",
       "equals": "Escaped",
       "path": "/game_state",
-      "tool": "engine_state",
       "params": {
         "subsystem": "game"
       }
@@ -192,9 +192,9 @@
     {
       "do": "Check",
       "check": {
+        "tool": "world_query",
         "at_least": 1,
         "path": "/entities",
-        "tool": "world_query",
         "params": {
           "with_components": ["KeyPickup"]
         }
@@ -285,9 +285,9 @@
       "do": "WaitUntil",
       "max_sec": 5,
       "check": {
+        "tool": "engine_state",
         "equals": "Escaped",
         "path": "/game_state",
-        "tool": "engine_state",
         "params": {
           "subsystem": "game"
         }

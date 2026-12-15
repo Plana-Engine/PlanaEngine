@@ -1,16 +1,16 @@
 {
+  "schema_version": 5,
   "required_game_module": "first_person_sample",
   "scene_name": "sun_and_sky",
-  "schema_version": 5,
   "entities": [
     {
       "name": "SunAndSky",
       "uuid": "397a92ee-3651-5d39-afd3-f7ab9e15e176",
       "components": {
+        "Transform": {},
         "DirectionalLight": {
           "color": [1.0, 0.94, 0.84],
           "illuminance_lux": 105000.0,
-          "shadow_cascade_count": 4,
           "shadow_max_distance_m": 80.0,
           "shadow_normal_bias": 0.025
         },
@@ -22,11 +22,6 @@
         },
         "Tag": {
           "tag": "Environment"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

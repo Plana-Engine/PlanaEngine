@@ -1,22 +1,20 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "chaser",
-  "schema_version": 5,
   "entities": [
     {
       "name": "Chaser",
       "uuid": "f3ab213b-acab-5087-9fe9-9679e6438068",
       "components": {
+        "Animator": {},
         "CharacterMoveInput": {},
         "NavigationAgent": {},
+        "Transform": {},
         "AnimationGraphPlayer": {
           "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
-        "Animator": {
-          "playing": true
-        },
         "CharacterController": {
-          "enabled": true,
           "ground_acceleration_mps2": 12.0,
           "ground_deceleration_mps2": 13.0
         },
@@ -24,24 +22,15 @@
           "cue": "game://audio/footstep.soundcue.json"
         },
         "Mesh": {
-          "cast_shadows": true,
           "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
         },
         "Perception": {
           "eye_height_m": 1.6,
-          "hearing_threshold_fraction": 0.1,
-          "sight_half_angle_deg": 45.0,
-          "sight_range_m": 15.0,
-          "wall_pass_fraction": 0.5
+          "hearing_threshold_fraction": 0.1
         },
         "SkinnedMesh": {
           "avatar_asset_path": "engine://models/ual_mannequin/avatar",
           "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

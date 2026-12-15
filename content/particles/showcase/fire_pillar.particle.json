@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 192,
       "name": "flames",
+      "max_particles": 192,
       "init": [
         {
           "type": "Lifetime",
@@ -12,12 +12,12 @@
           }
         },
         {
-          "radius_m": 0.25,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.25
         },
         {
-          "angle_deg": 5.0,
           "type": "ConeVelocity",
+          "angle_deg": 5.0,
           "speed_mps": {
             "random": [1.8, 2.8]
           }
@@ -39,11 +39,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 1600.0,
         "lighting": "Unlit",
         "texture": "engine://particles/textures/flame_4x4",
-        "type": "Sprite",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 20.0,
@@ -56,8 +56,8 @@
       },
       "update": [
         {
-          "mps2": [0.0, 1.5, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, 1.5, 0.0]
         },
         {
           "type": "SizeOverLife",
@@ -95,8 +95,8 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "core",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -105,12 +105,12 @@
           }
         },
         {
-          "radius_m": 0.15,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.15
         },
         {
-          "angle_deg": 4.0,
           "type": "ConeVelocity",
+          "angle_deg": 4.0,
           "speed_mps": {
             "random": [1.2, 1.8]
           }
@@ -123,10 +123,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 2500.0,
-        "lighting": "Unlit",
-        "type": "Sprite"
+        "lighting": "Unlit"
       },
       "spawn": {
         "rate_per_sec": 30.0
@@ -154,8 +154,8 @@
       ]
     },
     {
-      "max_particles": 128,
       "name": "sparks",
+      "max_particles": 128,
       "init": [
         {
           "type": "Lifetime",
@@ -164,12 +164,12 @@
           }
         },
         {
-          "radius_m": 0.3,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.3
         },
         {
-          "angle_deg": 20.0,
           "type": "ConeVelocity",
+          "angle_deg": 20.0,
           "speed_mps": {
             "random": [2.5, 4.5]
           }
@@ -182,11 +182,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 3500.0,
         "lighting": "Unlit",
         "texture": "engine://particles/textures/spark_streak",
-        "type": "Sprite",
         "velocity_stretch_sec": 0.05
       },
       "spawn": {
@@ -194,12 +194,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, 0.6, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, 0.6, 0.0]
         },
         {
-          "per_sec": 0.6,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.6
         },
         {
           "type": "ColorOverLife",

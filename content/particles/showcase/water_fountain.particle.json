@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 512,
       "name": "jet",
+      "max_particles": 512,
       "init": [
         {
           "type": "Lifetime",
@@ -12,12 +12,12 @@
           }
         },
         {
-          "radius_m": 0.05,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.05
         },
         {
-          "angle_deg": 7.0,
           "type": "ConeVelocity",
+          "angle_deg": 7.0,
           "speed_mps": {
             "random": [5.0, 5.8]
           }
@@ -29,14 +29,14 @@
           }
         },
         {
-          "color": [0.75, 0.9, 1.0, 1.0],
-          "type": "Color"
+          "type": "Color",
+          "color": [0.75, 0.9, 1.0, 1.0]
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
-        "type": "Sprite",
         "velocity_stretch_sec": 0.035
       },
       "spawn": {
@@ -44,8 +44,8 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
           "type": "ColorOverLife",
@@ -69,8 +69,8 @@
       ]
     },
     {
-      "max_particles": 256,
       "name": "drops",
+      "max_particles": 256,
       "init": [
         {
           "type": "Lifetime",
@@ -79,12 +79,12 @@
           }
         },
         {
-          "radius_m": 0.15,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.15
         },
         {
-          "angle_deg": 35.0,
           "type": "ConeVelocity",
+          "angle_deg": 35.0,
           "speed_mps": {
             "random": [1.5, 3.0]
           }
@@ -96,14 +96,14 @@
           }
         },
         {
-          "color": [0.75, 0.9, 1.0, 1.0],
-          "type": "Color"
+          "type": "Color",
+          "color": [0.75, 0.9, 1.0, 1.0]
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
-        "type": "Sprite",
         "velocity_stretch_sec": 0.03
       },
       "spawn": {
@@ -111,8 +111,8 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
           "type": "ColorOverLife",
@@ -130,17 +130,17 @@
           }
         },
         {
+          "type": "DepthCollision",
           "bounce": 0.1,
           "friction": 0.5,
           "lifetime_loss": 0.5,
-          "surface_thickness_m": 0.3,
-          "type": "DepthCollision"
+          "surface_thickness_m": 0.3
         }
       ]
     },
     {
-      "max_particles": 96,
       "name": "mist",
+      "max_particles": 96,
       "init": [
         {
           "type": "Lifetime",
@@ -149,12 +149,12 @@
           }
         },
         {
-          "radius_m": 0.4,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.4
         },
         {
-          "angle_deg": 60.0,
           "type": "ConeVelocity",
+          "angle_deg": 60.0,
           "speed_mps": {
             "random": [0.3, 0.8]
           }
@@ -176,10 +176,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "texture": "engine://particles/textures/smoke_puff_4x4",
-        "type": "Sprite",
         "flipbook": {
           "columns": 4,
           "rows": 4
@@ -190,12 +190,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, 0.15, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, 0.15, 0.0]
         },
         {
-          "per_sec": 0.8,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.8
         },
         {
           "type": "SizeOverLife",
