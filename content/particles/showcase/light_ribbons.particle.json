@@ -22,8 +22,7 @@
       "render": {
         "type": "Ribbon",
         "blend_mode": "Additive",
-        "emissive_nits": 3000.0,
-        "lighting": "Unlit"
+        "emissive_nits": 3000.0
       },
       "spawn": {
         "rate_per_sec": 40.0
@@ -84,8 +83,7 @@
       "render": {
         "type": "Ribbon",
         "blend_mode": "Additive",
-        "emissive_nits": 3000.0,
-        "lighting": "Unlit"
+        "emissive_nits": 3000.0
       },
       "spawn": {
         "rate_per_sec": 40.0
@@ -146,8 +144,7 @@
       "render": {
         "type": "Ribbon",
         "blend_mode": "Additive",
-        "emissive_nits": 3000.0,
-        "lighting": "Unlit"
+        "emissive_nits": 3000.0
       },
       "spawn": {
         "rate_per_sec": 40.0
@@ -208,8 +205,7 @@
       "render": {
         "type": "Ribbon",
         "blend_mode": "Additive",
-        "emissive_nits": 3000.0,
-        "lighting": "Unlit"
+        "emissive_nits": 3000.0
       },
       "spawn": {
         "rate_per_sec": 40.0

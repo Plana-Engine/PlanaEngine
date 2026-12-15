@@ -33,7 +33,6 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 6000.0,
-        "lighting": "Unlit",
         "texture": "engine://particles/textures/spark_streak",
         "velocity_stretch_sec": 0.04
       },
@@ -99,11 +98,9 @@
         },
         {
           "type": "Rotation",
+          "speed_deg_per_sec": 0.0,
           "angle_deg": {
             "random": [0.0, 360.0]
-          },
-          "speed_deg_per_sec": {
-            "random": [0.0, 0.0]
           }
         }
       ],
@@ -111,7 +108,6 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 4000.0,
-        "lighting": "Unlit",
         "texture": "engine://particles/textures/muzzle_flash"
       },
       "spawn": {

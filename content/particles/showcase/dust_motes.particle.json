@@ -31,7 +31,6 @@
       ],
       "render": {
         "type": "Sprite",
-        "blend_mode": "AlphaBlend",
         "emissive_nits": 20.0,
         "lighting": "Lit"
       },
