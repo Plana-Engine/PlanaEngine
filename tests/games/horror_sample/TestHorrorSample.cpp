@@ -39,7 +39,10 @@ namespace {
 using plana::games::horror_sample::DoorComponent;
 using plana::games::horror_sample::KeyRingComponent;
 
-[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(plana::gameplay::IGameModule& Module) {
+[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(
+    plana::gameplay::IGameModule& Module,
+    plana::u32 WorkerThreads
+) {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-horror-sample";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -47,17 +50,17 @@ using plana::games::horror_sample::KeyRingComponent;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/horror_sample.scene.json";
     Config.DeterministicClock = true;
-    Config.WorkerThreads = 2;
+    Config.WorkerThreads = WorkerThreads;
     Config.GameModule = &Module;
     return Config;
 }
 
 class SampleSession {
 public:
-    SampleSession() {
+    explicit SampleSession(plana::u32 WorkerThreads = 2) {
         PreviousConsole = plana::core::Logger::IsConsoleEnabled();
         plana::core::Logger::SetConsoleEnabled(false);
-        Initialized = Engine.Initialize(MakeSampleConfig(Module)).has_value();
+        Initialized = Engine.Initialize(MakeSampleConfig(Module, WorkerThreads)).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
             Dispatcher.emplace(Engine);
@@ -961,4 +964,192 @@ TEST_CASE(
     // After the escaped pause the scene starts again on the title.
     Session.Step(250);
     CHECK(Session.GameState()["state"] == "Title");
+}
+
+TEST_CASE(
+    "Horror Sample: the chaser patrols, sees the player, follows them through a door, loses them in a wardrobe, "
+    "searches "
+    "and patrols again",
+    "[horror_sample][game_project][slow]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId Chaser = BringChaser(Session);
+    // The linen room: its door in the south corridor's wall at x 8, and its wardrobe against its north wall.
+    const world::EntityId RoomDoor = World.FindEntityByName("LinenRoomDoor");
+    const world::EntityId WardrobeDoor = World.FindEntityByName("WardrobeLinenDoor");
+    REQUIRE(RoomDoor.IsValid());
+    REQUIRE(WardrobeDoor.IsValid());
+    constexpr f64 DoorX = 8.0;
+    constexpr f64 InRoomZ = 2.4;
+    constexpr f64 CorridorZ = 5.0;
+    constexpr f64 LinenWardrobeX = 10.0;
+    constexpr f64 LinenWardrobeInsideZ = -3.4;
+    constexpr f64 LinenWardrobeFrontZ = -1.8;
+    const auto Teleport = [&](f64 X, f64 Z) {
+        World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {X, 0.0, Z}});
+        Session.Step(2);
+    };
+    const auto Shut = [&](world::EntityId Door) {
+        const core::WorldPosition64 Panel = DoorPanelCenter(World, Door);
+        const core::WorldPosition64 Eye = CameraView(World).Position;
+        Session.Step(
+            1,
+            LookToward(
+                World,
+                core::Vec3{
+                    static_cast<f32>(Panel.X - Eye.X),
+                    static_cast<f32>(Panel.Y - Eye.Y),
+                    static_cast<f32>(Panel.Z - Eye.Z)
+                }
+            )
+        );
+        Session.Step(1, {{"actions", {"interact"}}});
+        return !IsDoorOpen(World, Door);
+    };
+
+    // The player readies a way out of sight in the linen room: its wardrobe and its door stand open.
+    Teleport(LinenWardrobeX, LinenWardrobeFrontZ);
+    REQUIRE(UseDoor(Session, WardrobeDoor));
+    Teleport(DoorX, InRoomZ);
+    REQUIRE(UseDoor(Session, RoomDoor));
+    REQUIRE(IsDoorOpen(World, WardrobeDoor));
+    REQUIRE(IsDoorOpen(World, RoomDoor));
+    // And waits in the room, out of the corridor's sight, while the chaser patrols the ring corridor round to the south
+    // corridor, walking east toward the room.
+    Teleport(5.0, 0.0);
+    bool Approaching = false;
+    for (i32 Frame = 0; Frame < 120 * 60 && !Approaching; Frame += 10) {
+        Session.Step(10);
+        REQUIRE(ChaserStateName(World, Chaser) == "patrol"_id);
+        const core::WorldPosition64 At = PositionOf(World, Chaser);
+        Approaching = At.Z > 3.0 && At.X > -3.0 && At.X < -1.0;
+    }
+    INFO("chaser at " << PositionOf(World, Chaser).X << ", " << PositionOf(World, Chaser).Z);
+    REQUIRE(Approaching);
+
+    // The player steps out through the doorway into the corridor in front of it: it sees them and chases.
+    REQUIRE(RunTo(Session, DoorX, InRoomZ));
+    REQUIRE(RunTo(Session, DoorX, CorridorZ));
+    REQUIRE(StepUntilState(Session, Chaser, "chase"_id, 30));
+    // Back into the room, shutting its door behind them, and into the wardrobe, shutting that too.
+    REQUIRE(RunTo(Session, DoorX, InRoomZ));
+    REQUIRE(Shut(RoomDoor));
+    REQUIRE(RunTo(Session, LinenWardrobeX, LinenWardrobeFrontZ));
+    REQUIRE(RunTo(Session, LinenWardrobeX, LinenWardrobeInsideZ));
+    REQUIRE(Shut(WardrobeDoor));
+    REQUIRE(Session.GameState()["state"] == "Playing");
+
+    // The chaser follows where it last saw or heard them: it opens the room's door and walks in. It never sees the
+    // player in the shut wardrobe, so it searches, then patrols again; it never opens the wardrobe.
+    bool CameIn = false;
+    bool Searched = false;
+    bool Patrolling = false;
+    for (i32 Frame = 0; Frame < 40 * 60 && !Patrolling; ++Frame) {
+        Session.Step(1);
+        REQUIRE(Session.GameState()["state"] == "Playing");
+        REQUIRE_FALSE(IsDoorOpen(World, WardrobeDoor));
+        CameIn = CameIn || PositionOf(World, Chaser).Z < InRoomZ;
+        const core::StringId State = ChaserStateName(World, Chaser);
+        Searched = Searched || State == "search"_id;
+        Patrolling = Searched && State == "patrol"_id;
+    }
+    INFO("chaser at " << PositionOf(World, Chaser).X << ", " << PositionOf(World, Chaser).Z);
+    CHECK(IsDoorOpen(World, RoomDoor));
+    CHECK(CameIn);
+    CHECK(Searched);
+    REQUIRE(Patrolling);
+    // Back on its round: it walks out of the room into the corridor.
+    bool LeftRoom = false;
+    for (i32 Frame = 0; Frame < 20 * 60 && !LeftRoom; Frame += 10) {
+        Session.Step(10);
+        LeftRoom = PositionOf(World, Chaser).Z > CorridorZ - 0.5;
+    }
+    CHECK(LeftRoom);
+    CHECK(Session.GameState()["state"] == "Playing");
+}
+
+namespace {
+
+// Where the chaser stands and what it thinks after one frame, compared bit for bit between runs.
+struct ChaserFrame {
+    plana::core::WorldPosition64 Position{};
+    plana::core::Quat Rotation{};
+    plana::core::StringId State;
+    plana::u32 StateTicks = 0;
+    plana::u32 SinceSeenTicks = 0;
+    plana::core::WorldPosition64 LastKnownPosition{};
+
+    bool operator==(const ChaserFrame&) const = default;
+};
+
+// 1,000 frames after the chaser comes, with the same input every run: it patrols, sees the player stepping into the
+// north corridor ahead of it, chases where they vanished and then searches there.
+[[nodiscard]] std::vector<ChaserFrame> RecordChaser(plana::u32 WorkerThreads) {
+    using namespace plana;
+    SampleSession Session{WorkerThreads};
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId Chaser = BringChaser(Session);
+    const world::EntityId Controller = ChaserControllerOf(World, Chaser);
+    std::vector<ChaserFrame> Frames;
+    Frames.reserve(1000);
+    for (i32 Frame = 0; Frame < 1000; ++Frame) {
+        // The player waits in the lobby, stands 0.5 s in the north corridor ahead of the chaser, and is gone again.
+        const bool InCorridor = Frame >= 300 && Frame < 330;
+        if (Frame == 0 || Frame == 300 || Frame == 330) {
+            const core::WorldPosition64 Place =
+                InCorridor ? core::WorldPosition64{5.0, 0.0, -5.0} : core::WorldPosition64{0.0, 0.0, 8.5};
+            World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = Place});
+        }
+        Session.Step(1);
+        const auto& Place = World.Get<world::TransformComponent>(Chaser);
+        const auto& Behavior = World.Get<ai::BehaviorRuntimeComponent>(Controller);
+        Frames.push_back({
+            .Position = Place.Position,
+            .Rotation = Place.Rotation,
+            .State = Behavior.State,
+            .StateTicks = Behavior.StateTicks,
+            .SinceSeenTicks = Behavior.SinceSeenTicks,
+            .LastKnownPosition = World.Get<games::horror_sample::ChaserComponent>(Controller).LastKnownPosition,
+        });
+    }
+    return Frames;
+}
+
+// The first frame where B differs from A; -1 when none does.
+[[nodiscard]] plana::i32 FirstDifference(const std::vector<ChaserFrame>& A, const std::vector<ChaserFrame>& B) {
+    REQUIRE(A.size() == B.size());
+    for (plana::usize Frame = 0; Frame < A.size(); ++Frame) {
+        if (!(A[Frame] == B[Frame])) {
+            return static_cast<plana::i32>(Frame);
+        }
+    }
+    return -1;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Horror Sample: the chaser repeats 1,000 frames exactly with the same input, on one worker thread or four",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    const std::vector<ChaserFrame> First = RecordChaser(4);
+    // The run saw the chaser patrol, chase and search.
+    const auto Visited = [&](core::StringId State) {
+        return std::ranges::any_of(First, [&](const ChaserFrame& Frame) {
+            return Frame.State == State;
+        });
+    };
+    CHECK(Visited("patrol"_id));
+    CHECK(Visited("chase"_id));
+    CHECK(Visited("search"_id));
+
+    CHECK(FirstDifference(First, RecordChaser(4)) == -1);
+    CHECK(FirstDifference(First, RecordChaser(1)) == -1);
 }
