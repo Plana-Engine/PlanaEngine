@@ -281,6 +281,15 @@ public:
         const auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
     }
+    template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType>)
+    [[nodiscard]] ComponentType* TryGet(const EntityRef& Ref) noexcept {
+        return TryGet<ComponentType>(Resolve(Ref));
+    }
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] const ComponentType* TryGet(const EntityRef& Ref) const noexcept {
+        return TryGet<ComponentType>(Resolve(Ref));
+    }
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)

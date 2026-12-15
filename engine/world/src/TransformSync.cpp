@@ -30,7 +30,7 @@ GlobalTransformComponent ComposeChild(
         LocalScale = Socket->Scale * LocalScale;
     }
     return GlobalTransformComponent{
-        .Position = Parent.Position.Translated(Parent.Rotation * (Parent.Scale * LocalOffset)),
+        .Position = Parent.TransformPoint(LocalOffset),
         .Rotation = glm::normalize(Parent.Rotation * LocalRotation),
         .Scale = Parent.Scale * LocalScale,
         .TeleportSerial = Parent.TeleportSerial + Local.TeleportSerial,
