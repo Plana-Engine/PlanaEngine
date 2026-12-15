@@ -376,12 +376,17 @@ std::string BasicSystemScheduler<StageType>::AddRequestEdges(
 }
 
 template <typename StageType>
-bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Context) {
+core::Result<void> BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Context) {
     if (Running) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("stage {} cannot run while another stage is running", core::EnumName(Stage))
+        );
     }
-    if (Dirty && !Build()) {
-        return false;
+    if (Dirty) {
+        if (core::Result<void> Built = Build(); !Built) {
+            return core::Fail(std::move(Built).error().WithContext("the system schedule does not build"));
+        }
     }
 
     struct RunningScope {
@@ -431,7 +436,7 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
     if (DescribeStage(Stage).ChangesStructure && Context.TargetWorld != nullptr) {
         Context.TargetWorld->ApplyCommands();
     }
-    return true;
+    return {};
 }
 
 template <typename StageType>

@@ -745,19 +745,20 @@ u64 GetMovieFrames(const LaunchOptions& Options, const runtime::RuntimeConfig& C
     return static_cast<u64>(std::llround(DefaultMovieDurationSec / Config.GetDeterministicFrameSec()));
 }
 
-bool StartRuntime(
+core::Result<void> StartRuntime(
     runtime::Runtime& EngineRuntime,
     const LaunchOptions& Options,
     gameplay::IGameModule* GameModule,
     const runtime::GameProjectConfig& Project
 ) {
-    if (!EngineRuntime.Initialize(BuildRuntimeConfig(Options, GameModule, Project))) {
-        return false;
+    if (core::Result<void> Started = EngineRuntime.Initialize(BuildRuntimeConfig(Options, GameModule, Project));
+        !Started) {
+        return Started;
     }
     if (Options.SceneFilePath.empty()) {
         EngineRuntime.ClearWorldScene("empty");
     }
-    return true;
+    return {};
 }
 
 }  // namespace plana::launch

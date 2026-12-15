@@ -120,7 +120,7 @@ void ApplyLogLevels(const LaunchOptions& Options);
     const runtime::GameProjectConfig& Project = {}
 );
 [[nodiscard]] u64 GetMovieFrames(const LaunchOptions& Options, const runtime::RuntimeConfig& Config) noexcept;
-[[nodiscard]] bool StartRuntime(
+[[nodiscard]] core::Result<void> StartRuntime(
     runtime::Runtime& EngineRuntime,
     const LaunchOptions& Options,
     gameplay::IGameModule* GameModule,
