@@ -33,9 +33,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      # Configuring the preset installs every port; readwrite uploads the ones the feed lacks.
+      # Configuring the preset installs every port; readwrite uploads the ones the feed lacks. Only the ports are
+      # needed, so the style checks (and their clang-tidy 22 requirement) are off; they do not change the ports.
       - name: Build vcpkg ports for the cloud cache
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PLANA_VCPKG_CACHE: readwrite
-        run: scripts/cloud/vcpkg.sh cmake --preset headless-debug
+        run: scripts/cloud/vcpkg.sh cmake --preset headless-debug -DPLANA_ENFORCE_STYLE=OFF
