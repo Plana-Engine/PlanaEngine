@@ -177,14 +177,9 @@ void SteerChaser(SteerWorld& WorldRef) {
             const bool Walking = Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle;
             core::WorldPosition64 Destination = Chaser.LastKnownPosition;
             f64 ToleranceM = State == ChaserState::Chase ? ChaseRetargetM : RetargetM;
-            if (State != ChaserState::Search) {
-                Chaser.SearchSpot = 0;
-            } else {
-                const bool AtSpot = Walking && Walk->Status != ai::NavigationAgentStatus::Moving &&
-                    Walk->Destination.DistanceTo(SearchSpotPosition(Chaser, Chaser.SearchSpot)) <= RetargetM;
-                if (AtSpot) {
-                    Chaser.SearchSpot = Chaser.SearchSpot % SearchSpotsAround + 1u;
-                }
+            const bool AtSpot = HasArrivedAt(Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
+            Chaser.SearchSpot = NextSearchSpot(State, Chaser.SearchSpot, AtSpot);
+            if (State == ChaserState::Search) {
                 Destination = SearchSpotPosition(Chaser, Chaser.SearchSpot);
             }
             if (State == ChaserState::Patrol) {
@@ -196,8 +191,7 @@ void SteerChaser(SteerWorld& WorldRef) {
                 if (StopPlace == nullptr) {
                     return;
                 }
-                const bool AtStop = Walking && Walk->Destination.DistanceTo(StopPlace->Position) <= RetargetM &&
-                    Walk->Status != ai::NavigationAgentStatus::Moving;
+                const bool AtStop = HasArrivedAt(Walk, StopPlace->Position);
                 if (const auto* Point = WorldRef.TryGet<ChaserPatrolPointComponent>(Stop);
                     AtStop && Point != nullptr && WorldRef.Resolve(Point->Next).IsValid()) {
                     Stop = WorldRef.Resolve(Point->Next);
@@ -378,6 +372,18 @@ core::WorldPosition64 SearchSpotPosition(const ChaserComponent& Chaser, u32 Spot
     };
     const core::Vec3 Offset = Directions[(Spot - 1u) % SearchSpotsAround] * Chaser.SearchSpotDistanceM;
     return Chaser.LastKnownPosition.Translated(core::DVec3{Offset});
+}
+
+u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot) {
+    if (State != ChaserState::Search) {
+        return 0u;
+    }
+    return ArrivedAtSpot ? Spot % SearchSpotsAround + 1u : Spot;
+}
+
+bool HasArrivedAt(const ai::NavigationAgentRuntimeComponent* Walk, const core::WorldPosition64& Place) {
+    return Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle &&
+        Walk->Status != ai::NavigationAgentStatus::Moving && Walk->Destination.DistanceTo(Place) <= RetargetM;
 }
 
 bool IsCatching(
