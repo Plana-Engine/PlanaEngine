@@ -16,6 +16,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -1365,15 +1366,19 @@ TEST_CASE(
     CHECK(World.Get<world::CameraComponent>(RevealCamera).IsActive);
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
     REQUIRE(Chaser.IsValid());
+    CHECK(World.Get<world::SequencePlayerComponent>(Start).Bindings.at("Chaser"_id).Id == World.GetUuid(Chaser));
     const core::WorldPosition64 ChaserBefore = PositionOf(World, Chaser);
     const core::WorldPosition64 PlayerBefore = World.Get<world::TransformComponent>(Character).Position;
     Session.Step(120, {{"keys", {"KeyW", "LeftShift"}}});
     CHECK(RevealRunning());
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Chaser).ExternalDriveApplied);
     CHECK(PositionOf(World, Chaser).DistanceTo(ChaserBefore) < 0.05);
     CHECK(World.Get<world::TransformComponent>(Character).Position.DistanceTo(PlayerBefore) < 0.05);
 
-    Session.Step(120);
+    // The reveal is 7.4 s long; 2.5 s of it have passed.
+    Session.Step(330);
     CHECK_FALSE(RevealRunning());
+    CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Chaser).ExternalDriveApplied);
     CHECK_FALSE(World.Get<world::CameraComponent>(RevealCamera).IsActive);
     CHECK(World.Get<world::CameraComponent>(PlayerCamera).IsActive);
     Session.Step(120);

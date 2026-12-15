@@ -1,5 +1,5 @@
 {
-  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database. O3DE MotionMatching Gem sample animations (Apache-2.0 OR MIT, redistributed under the same choice; both texts are in content/models/mpfb2_human/LICENSE.O3DE-MIT.txt and LICENSE.O3DE-Apache-2.0.txt): download the FBX takes from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations into o3de_mm/ and convert them to o3de_mm/bvh/ with scripts/convert_o3de_fbx_to_bvh.py (Blender). MM_O3DE_* clips are whole takes for the motion matching database. CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, funded by NSF EIA-0196217; free to use, attribution requested): put each subject's ASF skeleton and AMC takes in cmu/<subject>/ (cmu/09/09.asf, cmu/09/09_01.amc). MM_CMU_Run* clips are one running cycle of a take, repeated for repeat_sec as one travelling take. MM_100STYLE_Neutral_* clips are whole 100STYLE Neutral takes (100STYLE/Neutral) for the motion matching database. Jump*_Takeoff/_Air/_Land are the three phases of one CMU jump: the takeoff is the 0.13 s push-off and 0.1 s after leaving the ground, the air clip runs from leaving the ground to touchdown, the landing from touchdown for 0.6 s.",
+  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database. O3DE MotionMatching Gem sample animations (Apache-2.0 OR MIT, redistributed under the same choice; both texts are in content/models/mpfb2_human/LICENSE.O3DE-MIT.txt and LICENSE.O3DE-Apache-2.0.txt): download the FBX takes from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations into o3de_mm/ and convert them to o3de_mm/bvh/ with scripts/convert_o3de_fbx_to_bvh.py (Blender). MM_O3DE_* clips are whole takes for the motion matching database. CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, funded by NSF EIA-0196217; free to use, attribution requested): put each subject's ASF skeleton and AMC takes in cmu/<subject>/ (cmu/09/09.asf, cmu/09/09_01.amc). Takes that are read as BVH (the cgspeed conversion by Bruce Hahne, mirrored at github.com/una-dinosauria/cmu-mocap, data/<subject>/<take>.bvh) go in cmu_bvh/<subject>/. MM_CMU_Run* clips are one running cycle of a take, repeated for repeat_sec as one travelling take. MM_100STYLE_Neutral_* clips are whole 100STYLE Neutral takes (100STYLE/Neutral) for the motion matching database. Jump*_Takeoff/_Air/_Land are the three phases of one CMU jump: the takeoff is the 0.13 s push-off and 0.1 s after leaving the ground, the air clip runs from leaving the ground to touchdown, the landing from touchdown for 0.6 s.",
   "clips": [
     {
       "file": "100style/Neutral/Neutral_ID.bvh",
@@ -852,6 +852,17 @@
         1.01,
         1.43
       ]
+    },
+    {
+      "file": "cmu_bvh/140/140_01.bvh",
+      "source_fps": 120,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 140, take 140_01 (BVH conversion by Bruce Hahne, cgspeed)",
+      "fps": 30,
+      "loop": false,
+      "find_loop": false,
+      "in_place": true,
+      "name": "GetUpFaceDownCMU140_01"
     }
   ]
 }

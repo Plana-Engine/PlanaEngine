@@ -4,6 +4,7 @@ Source: MakeHuman / MPFB2 (https://github.com/makehumancommunity/mpfb2)
 Rig: MPFB2 Game-Engine 53-bone humanoid skeleton (no meshes) + animation clips.
 
 Animation clips from motion capture (retargeted by scripts/retarget_humanoid_clips.py):
+- GetUpFaceDownCMU140_01: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 140, take 140_01 (BVH conversion by Bruce Hahne, cgspeed) (free to use, attribution requested)
 - Idle: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID (CC BY 4.0)
 - Jump: PlanaEngine, scripts/author_jump_clips.py (CC0 1.0)
 - JumpCMU13_41_Air: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 13, take 13_41 (free to use, attribution requested)

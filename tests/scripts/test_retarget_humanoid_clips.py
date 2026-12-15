@@ -247,6 +247,28 @@ class RetargetTest(unittest.TestCase):
         self.assertEqual(take.names[mapping["neck"]], "Neck")
         self.assertEqual(take.names[mapping["head"]], "Head")
 
+    def test_cmu_bvh_hip_helpers_are_not_the_thighs(self) -> None:
+        # The CMU BVH conversions put an LHipJoint/RHipJoint at the hips' own position above each thigh.
+        skeleton = []
+        for name, parent, offset in SKELETON:
+            if name in ("LeftHip", "RightHip"):
+                helper = "LHipJoint" if name == "LeftHip" else "RHipJoint"
+                skeleton.append((helper, "Hips", (0.0, 0.0, 0.0)))
+                parent = helper
+            skeleton.append((name, parent, offset))
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "walk.bvh"
+            write_bvh(path, skeleton)
+            take = retarget.read_bvh(path, 60.0)
+        rest_positions, _ = take.world(take.rest_translation, take.rest_rotation)
+        mapping = retarget.map_humanoid(take, rest_positions)
+        self.assertEqual(take.names[mapping["hips"]], "Hips")
+        self.assertEqual(take.names[mapping["leftUpperLeg"]], "LeftHip")
+        self.assertEqual(take.names[mapping["rightFoot"]], "RightAnkle")
+        self.assertEqual(retarget.side_of("LHipJoint"), "left")
+        self.assertEqual(retarget.side_of("RThumb"), "right")
+        self.assertEqual(retarget.side_of("LowerBack"), "")
+
     def test_match_torso_lean_keeps_the_head_over_the_hips(self) -> None:
         skeleton = [
             (name, "Chest3" if parent == "Chest2" else parent, offset)

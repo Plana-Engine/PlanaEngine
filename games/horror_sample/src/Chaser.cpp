@@ -28,13 +28,8 @@ namespace plana::games::horror_sample {
 namespace {
 
 using AppearWorld = gameplay::GameWorld<
-    world::Reads<
-        KeyPickedUpMessage,
-        ChaserStartComponent,
-        ChaserComponent,
-        world::TransformComponent,
-        world::SequencePlayerComponent>,
-    world::Writes<>,
+    world::Reads<KeyPickedUpMessage, ChaserStartComponent, ChaserComponent, world::TransformComponent>,
+    world::Writes<world::SequencePlayerComponent>,
     world::Sends<world::SequencePlayRequest>>;
 using SteerWorld = gameplay::GameWorld<
     world::Reads<
@@ -105,7 +100,12 @@ void ChaserAppears(AppearWorld& WorldRef) {
         prefabs::Chaser(),
         world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation, .Name = "Chaser"}
     );
-    const bool Reveals = WorldRef.Has<world::SequencePlayerComponent>(Start);
+    // The reveal's "Chaser" track moves the body spawned just now, so the marker's player is bound to it here.
+    world::SequencePlayerComponent* Reveal = WorldRef.TryGet<world::SequencePlayerComponent>(Start);
+    const bool Reveals = Reveal != nullptr;
+    if (Reveals) {
+        Reveal->Bindings.insert_or_assign("Chaser"_id, Body);
+    }
     WorldRef.GetCommands().SpawnPrefab(
         prefabs::ChaserController(),
         world::PrefabSpawnOptions{}
