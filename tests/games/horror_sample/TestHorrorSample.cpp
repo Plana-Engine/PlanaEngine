@@ -69,7 +69,10 @@ using plana::games::horror_sample::KeyRingComponent;
 
 class SampleSession {
 public:
-    explicit SampleSession(plana::u32 WorkerThreads = 2, std::optional<std::filesystem::path> SaveDirectory = {}) {
+    explicit SampleSession(
+        plana::u32 WorkerThreads = 2,
+        const std::optional<std::filesystem::path>& SaveDirectory = {}
+    ) {
         PreviousConsole = plana::core::Logger::IsConsoleEnabled();
         plana::core::Logger::SetConsoleEnabled(false);
         Initialized =
