@@ -397,7 +397,7 @@ void PlayUntilPaused(PauseWorld& World) {
 
 void RunPauseMenu(PauseWorld& World) {
     ++World.GetResource<PauseLogResource>().MenuTicks;
-    CHECK(World.GetResource<world::FixedTime>().DeltaSec == 0.0);
+    CHECK(World.GetResource<world::FixedTime>().DeltaSec == 0.0f);
     if (World.GetResource<gameplay::PlayerInputs>().Slots[0].WasActionPressed("interact"_id)) {
         World.SendRequest(gameplay::ChangeGameState(PauseState::Playing));
     }

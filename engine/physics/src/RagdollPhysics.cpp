@@ -770,9 +770,9 @@ void SyncRagdollsFromWorld(
     PhysicsWorld& Physics,
     JoltSimulationState& Sim,
     RagdollSourceWorld TargetWorld,
-    f64 FixedDeltaSec
+    f32 FixedDeltaSec
 ) {
-    const auto DeltaSec = static_cast<f32>(std::max(0.0, FixedDeltaSec));
+    const f32 DeltaSec = std::max(0.0f, FixedDeltaSec);
     std::set<world::EntityId> Recovers;
     if (DeltaSec > 0.0f) {  // A paused tick leaves them for the next one that moves.
         for (const RagdollRecoverRequest& Recover : TargetWorld.TakeRequests<RagdollRecoverRequest>()) {
@@ -886,13 +886,13 @@ void SyncRagdollsToWorld(
     PhysicsWorld& Physics,
     JoltSimulationState& Sim,
     RagdollRecoveryWorld TargetWorld,
-    f64 FixedDeltaSec
+    f32 FixedDeltaSec
 ) {
     if (Sim.RagdollsByEntity.empty()) {
         return;
     }
 
-    const auto DeltaSec = static_cast<f32>(std::max(0.0, FixedDeltaSec));
+    const f32 DeltaSec = std::max(0.0f, FixedDeltaSec);
     const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 
     std::vector<world::EntityId> SortedKeys;

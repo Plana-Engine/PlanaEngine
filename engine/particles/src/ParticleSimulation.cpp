@@ -234,7 +234,7 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
         Instance.Detached = true;
     }
     const world::FixedTime& Time = TargetWorld.GetResource<world::FixedTime>();
-    const f32 TickSec = static_cast<f32>(Time.DeltaSec);
+    const f32 TickSec = Time.DeltaSec;
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
     struct PlayingOnce {
         world::EntityId Entity;

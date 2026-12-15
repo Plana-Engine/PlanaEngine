@@ -358,7 +358,7 @@ struct JoltSimulationState {
     std::vector<CollisionMessage> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
-    f64 LastFixedDeltaSec = core::DefaultFixedTickSec;
+    f32 LastFixedDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     u64 StepsExecuted = 0;
     // WarnNearCapacity has logged the body count / these Jolt update errors.
     bool WarnedBodyCapacity = false;
@@ -408,7 +408,7 @@ void StepCharacters(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     CharacterStepWorld TargetWorld,
-    f64 FixedDeltaSec
+    f32 DeltaSec
 );
 using CharacterResultWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, CharacterExternalControlComponent, CharacterControllerRuntimeComponent>,
@@ -442,13 +442,13 @@ void SyncRagdollsFromWorld(
     PhysicsWorld& Physics,
     JoltSimulationState& Sim,
     RagdollSourceWorld TargetWorld,
-    f64 FixedDeltaSec
+    f32 FixedDeltaSec
 );
 void SyncRagdollsToWorld(
     PhysicsWorld& Physics,
     JoltSimulationState& Sim,
     RagdollRecoveryWorld TargetWorld,
-    f64 FixedDeltaSec
+    f32 FixedDeltaSec
 );
 void EmitRagdollDebugDraw(
     const JoltSimulationState& Sim,

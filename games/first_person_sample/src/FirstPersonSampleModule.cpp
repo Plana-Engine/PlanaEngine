@@ -145,7 +145,7 @@ void SpawnBall(
 }
 
 void FireProjectiles(FireWorld& WorldRef) {
-    const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
+    const f32 DeltaSec = WorldRef.GetResource<world::FixedTime>().DeltaSec;
     std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
 
     WorldRef.Each<ProjectileLauncherComponent, world::ChildOfComponent>([&](world::EntityId LauncherEntity,
