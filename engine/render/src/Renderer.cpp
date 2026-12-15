@@ -11,9 +11,9 @@ Renderer::~Renderer() {
     Shutdown();
 }
 
-bool Renderer::Initialize(const RendererConfig& Config) {
+core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
     if (Impl->Initialized) {
-        return true;
+        return {};
     }
 
     Impl->Config = Config;
@@ -34,13 +34,13 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     DeviceConfig.EnableVSync = Config.EnableVSync;
     DeviceConfig.TargetPlatform = Config.TargetPlatform;
 
-    if (!Impl->RhiDevice.Initialize(DeviceConfig)) {
-        return false;
+    if (core::Result<void> DeviceUp = Impl->RhiDevice.Initialize(DeviceConfig); !DeviceUp) {
+        return core::Fail(std::move(DeviceUp).error().WithContext("Vulkan device"));
     }
 
-    if (!Impl->ShaderFiles.Initialize(Config.ShaderSearchDirectory)) {
+    if (core::Result<void> ShadersFound = Impl->ShaderFiles.Initialize(Config.ShaderSearchDirectory); !ShadersFound) {
         Impl->RhiDevice.Shutdown();
-        return false;
+        return core::Fail(std::move(ShadersFound).error().WithContext("shaders"));
     }
 
     Impl->CreateSharedSamplers();
@@ -56,16 +56,19 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         !Impl->EnsureShadowMapArray(Impl->Shadows.ShadowMapResolution) ||
         !Impl->AssetCache.Initialize(Impl->RhiDevice, Impl->MaterialAnisotropySampler)) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "the render targets or the GPU asset buffers were not created");
     }
 
     if (!Impl->CreateIblTextures() || !Impl->CreateFrameRingBuffers() || !Impl->CreateAutoExposureBuffers() ||
         !Impl->EnsureInstanceAndIndirectCapacity(ImplState::InitialMaxInstances) ||
         !Impl->EnsureDebugLineBufferCapacity(ImplState::InitialMaxDebugLineVertices) ||
-        !Impl->EnsureOverlayBufferCapacity(ImplState::InitialOverlayVertices, ImplState::InitialOverlayIndices) ||
-        !Impl->LoadShadersAndPipelines()) {
+        !Impl->EnsureOverlayBufferCapacity(ImplState::InitialOverlayVertices, ImplState::InitialOverlayIndices)) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "the renderer's GPU buffers were not created");
+    }
+    if (core::Result<void> Built = Impl->LoadShadersAndPipelines(); !Built) {
+        Shutdown();
+        return Built;
     }
 
     Impl->Initialized = true;
@@ -76,7 +79,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         Impl->TargetHeight,
         Config.EnableSwapchain
     );
-    return true;
+    return {};
 }
 
 void Renderer::Shutdown() {
@@ -523,12 +526,12 @@ ShaderReloadResult Renderer::ReloadShaders() {
 
     RendererShaders FreshShaders;
     RendererPipelines FreshPipelines;
-    bool Ok = Impl->PipelineRecipes.LoadShaders(Impl->RhiDevice, Impl->ShaderFiles, FreshShaders, &Result.Diagnostics);
-    if (Ok) {
-        Ok = Impl->PipelineRecipes
-                 .CreatePipelines(Impl->RhiDevice, FreshShaders, FreshPipelines, &Impl->Pipelines, &Result.Diagnostics);
+    core::Result<void> Built = Impl->PipelineRecipes.LoadShaders(Impl->RhiDevice, Impl->ShaderFiles, FreshShaders);
+    if (Built) {
+        Built = Impl->PipelineRecipes.CreatePipelines(Impl->RhiDevice, FreshShaders, FreshPipelines, &Impl->Pipelines);
     }
-    if (!Ok) {
+    if (!Built) {
+        Result.Diagnostics = std::move(Built).error().Message;
         Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, FreshPipelines);
         Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, FreshShaders);
         Impl->LastShaderReloadOk = false;

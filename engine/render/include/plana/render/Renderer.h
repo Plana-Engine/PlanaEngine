@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/render/GoldenImage.h"
@@ -111,7 +112,7 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    [[nodiscard]] bool Initialize(const RendererConfig& Config);
+    [[nodiscard]] core::Result<void> Initialize(const RendererConfig& Config);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;

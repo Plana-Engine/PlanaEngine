@@ -104,7 +104,7 @@ public:
     ShaderCompiler(const ShaderCompiler&) = delete;
     ShaderCompiler& operator=(const ShaderCompiler&) = delete;
 
-    [[nodiscard]] bool Initialize(const ShaderCompilerConfig& Config);
+    [[nodiscard]] core::Result<void> Initialize(const ShaderCompilerConfig& Config);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;

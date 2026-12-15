@@ -13,6 +13,7 @@
 #include "RendererPipelines.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::render {
@@ -29,7 +30,7 @@ public:
     ShaderLoader(const ShaderLoader&) = delete;
     ShaderLoader& operator=(const ShaderLoader&) = delete;
 
-    [[nodiscard]] bool Initialize(const std::string& ConfiguredDirectory);
+    [[nodiscard]] core::Result<void> Initialize(const std::string& ConfiguredDirectory);
     void Shutdown();
 
     // The SPIR-V of one recipe, whose entry point is named Recipe.EntryPoint; empty (and OutDiagnostics says why) when
