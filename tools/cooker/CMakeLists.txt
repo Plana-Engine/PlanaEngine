@@ -24,9 +24,14 @@ add_library(plana_cooker_lib STATIC
     src/MmdRigCooker.cpp
     src/SkeletonJointOrder.cpp
     src/CookerApp.cpp
+    src/GltfAnimationCooker.cpp
     src/GltfCooker.cpp
+    src/GltfMaterialCooker.cpp
+    src/GltfMeshCooker.cpp
+    src/GltfSkinCooker.cpp
     src/HumanoidAutoMapper.cpp
     src/IesProfile.cpp
+    src/MeshCooker.cpp
     src/SpringBoneCooker.cpp
     src/StbImageUsage.cpp
     src/TextureBlockEncoder.cpp

@@ -21,7 +21,9 @@ def git_diff(base: str, colored: bool) -> list[str]:
         command += ["-c", "color.diff.new=green"]
         for key in ("newMoved", "newMovedAlternative", "newMovedDimmed", "newMovedAlternativeDimmed"):
             command += ["-c", f"color.diff.{key}=yellow"]
-    command += ["diff", "--no-ext-diff", "--no-renames"]
+    # --histogram pairs unchanged lines by the rare ones, so a short line like "}" is not paired in place in the
+    # middle of a moved block, which split the block below git's 20-letter minimum and counted its rest as new.
+    command += ["diff", "--no-ext-diff", "--no-renames", "--histogram"]
     if colored:
         command += ["--color=always", "--color-moved=blocks", "--color-moved-ws=allow-indentation-change"]
     else:
