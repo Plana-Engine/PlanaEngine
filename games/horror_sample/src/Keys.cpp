@@ -22,7 +22,7 @@ void PickUpKeys(PickUpWorld& WorldRef) {
     for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
         const world::EntityId Item = WorldRef.Resolve(Interaction.Target);
         const auto* Pickup = WorldRef.TryGet<KeyPickupComponent>(Item);
-        auto* Ring = WorldRef.TryGet<KeyRingComponent>(WorldRef.Resolve(Interaction.Interactor));
+        auto* Ring = WorldRef.TryGet<KeyRingComponent>(Interaction.Interactor);
         if (Pickup == nullptr || Ring == nullptr) {
             continue;
         }

@@ -42,7 +42,7 @@ core::WorldPosition64 PromptPositionOf(UpdateHudWorld& WorldRef, world::EntityId
     if (Collider == nullptr) {
         return Place->Position;
     }
-    return Place->Position.Translated(core::DVec3(Place->Rotation * (Collider->LocalOffset * Place->Scale)));
+    return Place->TransformPoint(Collider->LocalOffset);
 }
 
 void UpdateHud(UpdateHudWorld& WorldRef) {
@@ -103,7 +103,6 @@ core::Result<void> AddScreenSystems(gameplay::GameSystemRegistrar& Systems) {
 }  // namespace
 
 const core::TypeDescriptor& HorrorHudResource::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Transient | core::FieldFlags::ReadOnly;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<HorrorHudResource>(
             "HorrorHud",
@@ -111,12 +110,18 @@ const core::TypeDescriptor& HorrorHudResource::DescribeType() {
             "keys "
             "the screens bind."
         )
-            .Field("PromptShown", &HorrorHudResource::PromptShown, StateFlags)
-            .Field("Prompt", &HorrorHudResource::Prompt, StateFlags)
-            .Field("PromptPosition", &HorrorHudResource::PromptPosition, StateFlags)
-            .Field("MemoShown", &HorrorHudResource::MemoShown, StateFlags)
-            .Field("MemoText", &HorrorHudResource::MemoText, StateFlags)
-            .Field("Keys", &HorrorHudResource::Keys, StateFlags)
+            .Field("PromptShown", &HorrorHudResource::PromptShown)
+            .ReadOnly()
+            .Field("Prompt", &HorrorHudResource::Prompt)
+            .ReadOnly()
+            .Field("PromptPosition", &HorrorHudResource::PromptPosition)
+            .ReadOnly()
+            .Field("MemoShown", &HorrorHudResource::MemoShown)
+            .ReadOnly()
+            .Field("MemoText", &HorrorHudResource::MemoText)
+            .ReadOnly()
+            .Field("Keys", &HorrorHudResource::Keys)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }
