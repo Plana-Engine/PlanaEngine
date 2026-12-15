@@ -60,8 +60,8 @@ struct PendingPrimitiveMorph {
     std::vector<asset::MorphDeltaVertexBinary> TargetMajorDeltas;
 };
 
-// One CookGltfFile call. The stages run in Run() order and share the state below; each returns false to stop
-// the cook (with Failure set when the stage reports an error).
+// One CookGltfFile call. The stages run in Run() order and share the state below; a stage's failure stops the cook.
+// CookSingleTextureSlot and CookSidecarTexture return false to leave an optional texture out (with a warning).
 class GltfCookJob {
 public:
     GltfCookJob(
@@ -74,17 +74,13 @@ public:
         GltfCookSummary& OutSummary
     );
 
-    [[nodiscard]] bool Run();
-    // Why Run() returned false.
-    [[nodiscard]] core::Error TakeFailure() {
-        return std::move(Failure);
-    }
+    [[nodiscard]] core::Result<void> Run();
 
 private:
     // Node hierarchy, bind matrices and the unified character skeleton: multi-skin models (e.g. VRoid / VRM 1.0 /
     // Mixamo) remap into one skeleton, and +Z facing models (glTF, VRM 1.0) turn to the engine's -Z forward.
-    [[nodiscard]] bool AnalyzeNodesAndSkins();
-    [[nodiscard]] bool SaveCookedContainer(
+    [[nodiscard]] core::Result<void> AnalyzeNodesAndSkins();
+    [[nodiscard]] core::Result<void> SaveCookedContainer(
         const std::string& LogicalKey,
         asset::AssetKind Kind,
         const core::Uuid& ContentHash,
@@ -101,7 +97,7 @@ private:
     );
     // Optional `<model>.cook.json` sidecar: per-material Toon role / texture overrides (FaceSdf, Ramp, MatCap)
     // and outline options that plain glTF / VRM cannot express.
-    [[nodiscard]] bool LoadCookSidecar();
+    [[nodiscard]] core::Result<void> LoadCookSidecar();
     [[nodiscard]] bool CookSidecarTexture(
         const std::string& RelativeFile,
         TextureSemantic Semantic,
@@ -114,15 +110,15 @@ private:
     void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData);
 
     // Step 1: every glTF material (+ a default material when there are none).
-    [[nodiscard]] bool CookMaterials();
-    [[nodiscard]] bool CookMaterial(usize MaterialIndex);
-    const std::string& EnsureDefaultMaterialPath();
+    [[nodiscard]] core::Result<void> CookMaterials();
+    [[nodiscard]] core::Result<void> CookMaterial(usize MaterialIndex);
+    [[nodiscard]] core::Result<std::string> EnsureDefaultMaterialPath();
 
     // Step 2: every glTF mesh (keeping optional COLOR_0, TEXCOORD_1, JOINTS_0/WEIGHTS_0 and morph targets).
-    [[nodiscard]] bool CookMeshes();
-    [[nodiscard]] bool CookMesh(usize MeshIndex);
-    // Appends one triangle primitive to MeshIn; returns false to stop the cook.
-    [[nodiscard]] bool AppendPrimitive(
+    [[nodiscard]] core::Result<void> CookMeshes();
+    [[nodiscard]] core::Result<void> CookMesh(usize MeshIndex);
+    // Appends one triangle primitive to MeshIn (other primitive types are skipped).
+    [[nodiscard]] core::Result<void> AppendPrimitive(
         const fastgltf::Primitive& Primitive,
         bool UseExtraStream,
         bool AnyHasSkin,
@@ -155,9 +151,12 @@ private:
     ) const;
 
     // Step 3: unified character skeleton, humanoid avatar (.avatar.json) and animations.
-    [[nodiscard]] bool CookSkeletonAndAvatar();
-    [[nodiscard]] bool CookAnimations();
-    [[nodiscard]] bool CookAnimation(usize AnimationIndex, std::unordered_map<std::string, u32>& UsedClipIds);
+    [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
+    [[nodiscard]] core::Result<void> CookAnimations();
+    [[nodiscard]] core::Result<void> CookAnimation(
+        usize AnimationIndex,
+        std::unordered_map<std::string, u32>& UsedClipIds
+    );
     void AppendAnimationChannel(
         const fastgltf::Animation& SourceAnimation,
         const fastgltf::AnimationChannel& SourceChannel,
@@ -175,7 +174,7 @@ private:
 
     // Step 4: scene hierarchy -> CookedModelEntry prefab metadata (with cycle guard), then the manifest.
     void BuildModelPrefab();
-    [[nodiscard]] bool WriteModelEntryAndManifest();
+    [[nodiscard]] core::Result<void> WriteModelEntryAndManifest();
 
     const fastgltf::Asset& Gltf;
     const core::Json RawGltfJson;
@@ -185,7 +184,6 @@ private:
     const std::filesystem::path OutputDirectory;
     const GltfCookOptions& Options;
     GltfCookSummary& Summary;
-    core::Error Failure;
     const std::string Stem;
     const std::string Prefix;
 

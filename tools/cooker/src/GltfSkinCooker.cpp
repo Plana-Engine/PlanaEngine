@@ -145,7 +145,7 @@ core::Result<CookedSkeleton> CookSkeletonData(const asset::SkeletonAssetData& Sk
     return Result;
 }
 
-bool GltfCookJob::AnalyzeNodesAndSkins() {
+core::Result<void> GltfCookJob::AnalyzeNodesAndSkins() {
     NodeParentIndices.assign(Gltf.nodes.size(), -1);
     NodeNames.assign(Gltf.nodes.size(), std::string{});
     NodeLocalBindMatrices.assign(Gltf.nodes.size(), core::Mat4{1.0f});
@@ -241,9 +241,9 @@ bool GltfCookJob::AnalyzeNodesAndSkins() {
              .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
         );
         if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
-            Failure =
-                core::Error{.Code = core::ErrorCode::Unsupported, .Message = PathToUtf8(GltfPath) + ": " + LimitError};
-            return false;
+            return core::Fail(
+                core::Error{.Code = core::ErrorCode::Unsupported, .Message = PathToUtf8(GltfPath) + ": " + LimitError}
+            );
         }
         // VRM humanoid bones and in-between nodes have no skin inverse bind; they invert their bind pose.
         for (usize NodeIndex = 0; NodeIndex < Order.IsJointNode.size(); ++NodeIndex) {
@@ -265,13 +265,13 @@ bool GltfCookJob::AnalyzeNodesAndSkins() {
             }
         }
     }
-    return true;
+    return {};
 }
 
-bool GltfCookJob::CookSkeletonAndAvatar() {
+core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
     CookedSkinPaths.assign(Gltf.skins.size(), std::string{});
     if (UnifiedJointNodes.empty()) {
-        return true;
+        return {};
     }
     {
         asset::SkeletonAssetData SkeletonData{};
@@ -330,23 +330,22 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
         // PMX conversions (scripts/convert_pmx_to_gltf.py) carry the MMD rig in the root extras.mmd.
         core::Result<asset::MmdRigData> MmdRig = BuildMmdRigFromGltfExtras(RawGltfJson, UnifiedNodeToJointIndex);
         if (!MmdRig) {
-            Failure = std::move(MmdRig).error().WithContext(PathToUtf8(GltfPath));
-            return false;
+            return core::Fail(std::move(MmdRig).error().WithContext(PathToUtf8(GltfPath)));
         }
         SkeletonData.MmdRig = std::move(MmdRig).value();
         const core::Result<CookedSkeleton> SkeletonResult =
             CookSkeletonData(SkeletonData, core::Uuid::FromName(SkeletonData.LogicalPath));
         if (!SkeletonResult) {
-            Failure = SkeletonResult.error();
-            return false;
+            return core::Fail(SkeletonResult.error());
         }
-        if (!SaveCookedContainer(
+        if (core::Result<void> Step = SaveCookedContainer(
                 SkeletonData.LogicalPath,
                 asset::AssetKind::Skeleton,
                 SkeletonResult->ContentHash,
                 SkeletonResult->ContainerBytes
-            )) {
-            return false;
+            );
+            !Step) {
+            return Step;
         }
         ++Summary.SkeletonsCooked;
 
@@ -397,8 +396,7 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
             const std::string AvatarJsonText = asset::HumanoidAvatarToJsonText(CookedAvatar);
             if (core::Result<void> Written = WriteFileAtomic(AvatarOutPath, core::TextBytes(AvatarJsonText));
                 !Written) {
-                Failure = Written.error().WithContext("Failed writing cooked .avatar.json");
-                return false;
+                return core::Fail(Written.error().WithContext("Failed writing cooked .avatar.json"));
             }
             const std::string AvatarLogicalKey = Prefix + "/avatar";
             const std::string AvatarCookedRelative = "cooked/" + AvatarFileName;
@@ -406,7 +404,7 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
             Summary.ModelPrefab.AvatarLogicalPath = AvatarLogicalKey;
         }
     }
-    return true;
+    return {};
 }
 
 }  // namespace plana::cooker
