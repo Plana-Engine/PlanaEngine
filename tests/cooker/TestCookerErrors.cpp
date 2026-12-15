@@ -310,6 +310,7 @@ TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it c
     const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(Source, Out, Options);
     REQUIRE(Cooked);
     CHECK(Cooked->MeshesCooked == 1u);
+    CHECK(Cooked->MaterialsCooked == 1u);
     CHECK(Cooked->AnimationsCooked == 0u);
 
     WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 0}])");
