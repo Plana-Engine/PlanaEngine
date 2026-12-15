@@ -800,14 +800,14 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     );
     REQUIRE(Jumps);
     const anim::AnimationStateClipDescription& Jumping = Jumps->StateClips.at("Jumping"_id);
-    CHECK(Jumping.AirClipPath == "engine://a/air");
-    CHECK(Jumping.MovingAirClips == std::vector<std::string>{"engine://a/run_air"});
+    CHECK(Jumping.AirClipPath == core::AnimationClipPath("engine://a/air"));
+    CHECK(Jumping.MovingAirClips == std::vector{core::AnimationClipPath("engine://a/run_air")});
     CHECK(Jumping.AirStartSec == Approx(0.1f));
     CHECK(Jumping.AirBlendSec == Approx(0.2f));
     CHECK(Jumping.AirRiseSpeedMps == Approx(4.0f));
     CHECK(Jumping.AirFallSpeedMps == Approx(7.0f));
-    CHECK(Jumping.LandClipPath == "engine://a/land");
-    CHECK(Jumping.MovingLandClips == std::vector<std::string>{"engine://a/run_land"});
+    CHECK(Jumping.LandClipPath == core::AnimationClipPath("engine://a/land"));
+    CHECK(Jumping.MovingLandClips == std::vector{core::AnimationClipPath("engine://a/run_land")});
     CHECK(Jumping.LandContactSec == Approx(0.05f));
     CHECK(Jumping.LandBlendOutSec == Approx(0.3f));
 }

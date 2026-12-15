@@ -5,11 +5,14 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "TestJsonText.h"
 #include "TestResult.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/JsonObjectReader.h"
 
 namespace {
 
@@ -66,4 +69,28 @@ TEST_CASE("A content path field reads only a path of its kind", "[core][asset_pa
         test::FailureMessage(Codec::FromJson(core::Json("motions/walk"))),
         ContainsSubstring("is not an animation clip path")
     );
+}
+
+TEST_CASE("A content file reads its paths only in the form of their kind", "[core][asset_path]") {
+    const core::Json File =
+        test::ParseJsonText(R"({"texture": "engine://particles/textures/smoke", "clips": ["engine://a", "game://b"]})");
+    core::JsonObjectReader Reader(File, "effect.particle.json");
+    core::TexturePath Texture;
+    std::vector<core::AnimationClipPath> Clips;
+    Reader.Read("texture", Texture);
+    Reader.Read("clips", Clips);
+    REQUIRE(Reader.Finish());
+    CHECK(Texture.GetPath() == "engine://particles/textures/smoke");
+    CHECK(Clips == std::vector{core::AnimationClipPath("engine://a"), core::AnimationClipPath("game://b")});
+
+    for (const std::string_view Text : {R"({"texture": ""})", R"({"texture": "particles/textures/smoke"})"}) {
+        const core::Json Bad = test::ParseJsonText(Text);
+        core::JsonObjectReader BadReader(Bad, "effect.particle.json");
+        BadReader.Read("texture", Texture);
+        CHECK_THAT(test::FailureMessage(BadReader.Finish()), ContainsSubstring("effect.particle.json.texture"));
+    }
+    const core::Json BadList = test::ParseJsonText(R"({"clips": ["engine://a", "b"]})");
+    core::JsonObjectReader ListReader(BadList, "graph.animgraph.json");
+    ListReader.Read("clips", Clips);
+    CHECK_THAT(test::FailureMessage(ListReader.Finish()), ContainsSubstring("is not an animation clip path"));
 }

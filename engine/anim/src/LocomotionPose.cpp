@@ -1094,7 +1094,7 @@ void SampleAnimationGraphPose(
         State.LastBlendWeights2D = Scratch.BlendWeights;
         State.LastBlendClips2D.reserve(Item.Graph->LocomotionSamples2D.size());
         for (const BlendSpaceSample2D& SampleDescription : Item.Graph->LocomotionSamples2D) {
-            State.LastBlendClips2D.push_back(SampleDescription.ClipPath);
+            State.LastBlendClips2D.push_back(SampleDescription.ClipPath.GetPath());
         }
 
         core::Vec2 BlendedClipVelocity{0.0f, 0.0f};
