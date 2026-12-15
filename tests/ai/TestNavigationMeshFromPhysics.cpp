@@ -1,4 +1,4 @@
-// A navigation mesh built from the level's static colliders (physics::PhysicsWorld::CollectStaticTriangles).
+// A navigation mesh built from the level's colliders (physics::PhysicsWorld::CollectNavigationTriangles).
 
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
@@ -17,7 +17,8 @@
 #include "plana/world/World.h"
 
 TEST_CASE(
-    "Static colliders give the triangles a navigation mesh is built from; moving bodies and sensors do not",
+    "Static colliders give the triangles a navigation mesh is built from; a closed door, dynamic bodies and sensors do "
+    "not",
     "[ai][navmesh][physics]"
 ) {
     using namespace plana;
@@ -50,7 +51,7 @@ TEST_CASE(
     SimWorld.AddOrReplace<physics::SensorComponent>(Zone);
     test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
 
-    const std::vector<core::Vec3> Triangles = Physics.CollectStaticTriangles();
+    const std::vector<core::Vec3> Triangles = Physics.CollectNavigationTriangles();
     REQUIRE(Triangles.size() == plana::usize{108});
     CHECK(std::ranges::all_of(Triangles, [](const core::Vec3& Corner) {
         return std::abs(Corner.x) <= 5.001f && Corner.y >= -0.201f && Corner.y <= 2.001f &&
@@ -64,4 +65,64 @@ TEST_CASE(
     CHECK(std::ranges::any_of(Path, [](const core::Vec3& Corner) {
         return Corner.z > 3.3f;
     }));
+}
+
+TEST_CASE(
+    "An open door is walked around once it stops, and walked through again once it is closed",
+    "[ai][navmesh][physics]"
+) {
+    using namespace plana;
+    const test::ScopedConsoleSilence Quiet;
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+    constexpr f64 TickSec = 1.0 / 60.0;
+
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = {0.0, -0.1, 0.0};
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = {5.0f, 0.1f, 5.0f};
+    const world::EntityId Door = SimWorld.Spawn("Door");
+    SimWorld.AddOrReplace<world::TransformComponent>(Door);
+    auto& Leaf = SimWorld.AddOrReplace<physics::ColliderComponent>(Door);
+    Leaf.HalfExtents = {0.03f, 1.0f, 1.0f};
+    Leaf.LocalOffset = {0.0f, 1.0f, 1.0f};
+    SimWorld.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
+    test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+
+    const auto Walk = [&] {
+        const plana::core::Result<ai::NavigationMesh> Mesh =
+            ai::NavigationMesh::Build(Physics.CollectNavigationTriangles(), {});
+        REQUIRE(Mesh.has_value());
+        return Mesh->FindPath({-3.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f});
+    };
+    const auto Straight = [](const std::vector<core::Vec3>& Path) {
+        return Path.size() == 2u;
+    };
+    const u64 ClosedVersion = Physics.GetNavigationGeometryVersion();
+    CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
+    CHECK(Straight(Walk()));
+
+    SimWorld.Get<world::TransformComponent>(Door).Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
+    test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+    CHECK(Physics.GetNavigationGeometryVersion() == ClosedVersion);
+    CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
+    test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+    const u64 OpenVersion = Physics.GetNavigationGeometryVersion();
+    CHECK(OpenVersion > ClosedVersion);
+    CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{72});
+    const std::vector<core::Vec3> AroundLeaf = Walk();
+    REQUIRE_FALSE(AroundLeaf.empty());
+    CHECK_FALSE(Straight(AroundLeaf));
+    test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+    CHECK(Physics.GetNavigationGeometryVersion() == OpenVersion);
+
+    SimWorld.Get<world::TransformComponent>(Door).Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+    CHECK(Physics.GetNavigationGeometryVersion() > OpenVersion);
+    test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+    CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
+    CHECK(Straight(Walk()));
 }

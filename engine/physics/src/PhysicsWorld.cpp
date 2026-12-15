@@ -680,7 +680,7 @@ void PhysicsWorld::DestroyAllBodies() {
         if (Record.Owner == BodyOwnerKind::StandaloneCollider && !Record.BodyId.IsInvalid()) {
             BodyInterface.RemoveBody(Record.BodyId);
             BodyInterface.DestroyBody(Record.BodyId);
-            Impl->NoteBodyChange(Record.MotionKind, Record.IsSensor);
+            Impl->NoteBodyChange(Record);
         }
     }
     Sim.BodiesByEntity.clear();
@@ -792,7 +792,7 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     BodyInterface.RemoveBody(Found->second.BodyId);
     BodyInterface.DestroyBody(Found->second.BodyId);
-    State.NoteBodyChange(Found->second.MotionKind, Found->second.IsSensor);
+    State.NoteBodyChange(Found->second);
     Sim.BodiesByEntity.erase(Found);
 }
 
@@ -849,26 +849,30 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
     if (CreatedId.IsInvalid()) {
         return false;
     }
-    Sim.BodiesByEntity.emplace(
-        Entity,
-        TrackedBodyRecord{
-            .Entity = Entity,
-            .BodyId = CreatedId,
-            .MotionKind = RigidBody.MotionKind,
-            .Layer = RigidBody.Layer,
-            .Surface = Collider.Surface,
-            .FrictionOverride = Collider.FrictionOverride,
-            .RestitutionOverride = Collider.RestitutionOverride,
-            .IsSensor = IsSensor,
-            .Owner = BodyOwnerKind::StandaloneCollider,
-            .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
-            .SettingsHash = SettingsHash,
-            .LastPosition = Transform.Position,
-            .LastRotation = SafeNormalizeQuat(Transform.Rotation),
-            .LastScale = Transform.Scale,
-        }
-    );
-    State.NoteBodyChange(RigidBody.MotionKind, IsSensor);
+    const auto Added = Sim.BodiesByEntity
+                           .emplace(
+                               Entity,
+                               TrackedBodyRecord{
+                                   .Entity = Entity,
+                                   .BodyId = CreatedId,
+                                   .MotionKind = RigidBody.MotionKind,
+                                   .Layer = RigidBody.Layer,
+                                   .Surface = Collider.Surface,
+                                   .FrictionOverride = Collider.FrictionOverride,
+                                   .RestitutionOverride = Collider.RestitutionOverride,
+                                   .IsSensor = IsSensor,
+                                   .Owner = BodyOwnerKind::StandaloneCollider,
+                                   .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
+                                   .SettingsHash = SettingsHash,
+                                   .LastPosition = Transform.Position,
+                                   .LastRotation = SafeNormalizeQuat(Transform.Rotation),
+                                   .LastScale = Transform.Scale,
+                                   .StartPosition = Transform.Position,
+                                   .StartRotation = SafeNormalizeQuat(Transform.Rotation),
+                               }
+                           )
+                           .first;
+    State.NoteBodyChange(Added->second);
     return true;
 }
 
@@ -1033,7 +1037,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
             JPH::RefConst<JPH::Shape> UpdatedShape =
                 BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRigidBody.MotionKind, &UsedMesh);
             BodyInterface.SetShape(Record.BodyId, UpdatedShape, false, JPH::EActivation::Activate);
-            Impl->NoteBodyChange(Record.MotionKind, Record.IsSensor);
+            Impl->NoteBodyChange(Record);
             Record.ShapeHash = UsedMesh ? ShapeHash : 0ULL;
             Record.LastScale = Transform.Scale;
             Record.Surface = Collider.Surface;
@@ -1066,6 +1070,8 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
             Record.RestitutionOverride = Collider.RestitutionOverride;
         }
 
+        const bool WasNavigationGeometry = IsNavigationGeometry(Record);
+        bool PoseOrMotionChanged = true;
         if (EffectiveRigidBody.MotionKind != BodyMotionKind::Dynamic &&
             TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
             if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6) {
@@ -1086,7 +1092,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
                     ToJoltQuat(Transform.Rotation),
                     Act
                 );
-                Impl->NoteBodyChange(Record.MotionKind, Record.IsSensor);
             }
             Record.LastPosition = Transform.Position;
             Record.LastRotation = SafeNormalizeQuat(Transform.Rotation);
@@ -1095,6 +1100,11 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
                 BodyInterface.SetLinearAndAngularVelocity(Record.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
             }
             Record.KinematicMoving = false;
+        } else {
+            PoseOrMotionChanged = false;
+        }
+        if (PoseOrMotionChanged && (WasNavigationGeometry || IsNavigationGeometry(Record))) {
+            ++Impl->NavigationGeometryVersion;
         }
     });
 
@@ -1305,11 +1315,22 @@ void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
     }
 }
 
-u64 PhysicsWorld::GetStaticGeometryVersion() const noexcept {
-    return Impl->StaticGeometryVersion;
+bool IsNavigationGeometry(const TrackedBodyRecord& Record) noexcept {
+    if (Record.Owner != BodyOwnerKind::StandaloneCollider || Record.IsSensor) {
+        return false;
+    }
+    if (Record.MotionKind == BodyMotionKind::Static) {
+        return true;
+    }
+    return Record.MotionKind == BodyMotionKind::Kinematic && !Record.KinematicMoving &&
+        TransformDiffers(Record.LastPosition, Record.LastRotation, Record.StartPosition, Record.StartRotation);
 }
 
-std::vector<core::Vec3> PhysicsWorld::CollectStaticTriangles() const {
+u64 PhysicsWorld::GetNavigationGeometryVersion() const noexcept {
+    return Impl->NavigationGeometryVersion;
+}
+
+std::vector<core::Vec3> PhysicsWorld::CollectNavigationTriangles() const {
     std::vector<core::Vec3> Triangles;
     if (!IsInitialized()) {
         return Triangles;
@@ -1318,8 +1339,7 @@ std::vector<core::Vec3> PhysicsWorld::CollectStaticTriangles() const {
     constexpr i32 BatchTriangles = JPH::Shape::cGetTrianglesMinTrianglesRequested;
     std::array<JPH::Float3, static_cast<usize>(BatchTriangles) * 3> Batch{};
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
-        if (Record.Owner != BodyOwnerKind::StandaloneCollider || Record.MotionKind != BodyMotionKind::Static ||
-            Record.IsSensor) {
+        if (!IsNavigationGeometry(Record)) {
             continue;
         }
         const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.BodyId);

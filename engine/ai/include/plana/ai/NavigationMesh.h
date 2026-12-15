@@ -17,7 +17,6 @@ struct NavigationMeshConfig {
     f32 AgentHeightM = 1.8f;
     f32 AgentClimbM = 0.4f;
     core::Degrees MaxSlope{45.0f};
-    f32 CellSizeM = 0.15f;
     f32 CellHeightM = 0.1f;
 };
 

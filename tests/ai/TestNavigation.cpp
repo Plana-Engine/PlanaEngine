@@ -97,7 +97,7 @@ TEST_CASE("A navigation agent sent where it cannot reach stops at once", "[ai][n
     Engine.Shutdown();
 }
 
-TEST_CASE("The navigation mesh is rebuilt only when the static colliders change", "[ai][navmesh]") {
+TEST_CASE("The navigation mesh is rebuilt only when the level's colliders change", "[ai][navmesh]") {
     ai::NavigationService Navigation;
     CHECK(Navigation.GetMesh() == nullptr);
     CHECK(Navigation.GetMeshVersion() == 0u);

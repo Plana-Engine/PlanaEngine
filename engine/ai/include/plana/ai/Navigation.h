@@ -1,7 +1,8 @@
 #pragma once
 
-// Walking characters along the level's navigation mesh. The runtime keeps one mesh built from the static colliders
-// (ai.update_navmesh rebuilds it whenever they change; doors and other moving bodies stay out of it), and every entity
+// Walking characters along the level's navigation mesh. The runtime keeps one mesh built from the level's colliders
+// (physics::PhysicsWorld::CollectNavigationTriangles: closed doors stay out, open ones are walked around;
+// ai.update_navmesh rebuilds it whenever they change), and every entity
 // with NavigationAgentComponent walks its character there when the game sends a NavigationMoveRequest:
 //   World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Chaser), .Destination = LastSeenAt});
 // ai.follow_paths finds the way and writes the character's CharacterMoveInputComponent each tick (its MoveInput and

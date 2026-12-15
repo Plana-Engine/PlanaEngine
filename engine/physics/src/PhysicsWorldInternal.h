@@ -250,7 +250,11 @@ struct TrackedBodyRecord {
     core::Vec3 LastLinearVelocity{0.0f, 0.0f, 0.0f};
     core::Vec3 LastAngularVelocity{0.0f, 0.0f, 0.0f};
     bool KinematicMoving = false;
+    core::WorldPosition64 StartPosition{};
+    core::Quat StartRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
+
+[[nodiscard]] bool IsNavigationGeometry(const TrackedBodyRecord& Record) noexcept;
 
 class WorldContactListener final : public JPH::ContactListener {
 public:
@@ -368,12 +372,12 @@ struct PhysicsWorld::ImplState {
     PhysicsWorldConfig Config{};
     SurfaceMaterialsTuningParams Surfaces{};
     u64 SurfacesRevision = 0;
-    u64 StaticGeometryVersion = 0;
+    u64 NavigationGeometryVersion = 0;
     std::unique_ptr<JoltSimulationState> Sim;
 
-    void NoteBodyChange(BodyMotionKind MotionKind, bool IsSensor) noexcept {
-        if (MotionKind == BodyMotionKind::Static && !IsSensor) {
-            ++StaticGeometryVersion;
+    void NoteBodyChange(const TrackedBodyRecord& Record) noexcept {
+        if (IsNavigationGeometry(Record)) {
+            ++NavigationGeometryVersion;
         }
     }
 };

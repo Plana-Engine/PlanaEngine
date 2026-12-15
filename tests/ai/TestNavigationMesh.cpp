@@ -107,3 +107,34 @@ TEST_CASE("A navigation mesh needs whole triangles with a walkable floor", "[ai]
     REQUIRE_FALSE(Upright.has_value());
     CHECK(Upright.error().Code == plana::core::ErrorCode::InvalidData);
 }
+
+TEST_CASE("A long floor makes a few polygons, and the mesh follows a ridge's height", "[ai][navmesh]") {
+    std::vector<Vec3> Corridor;
+    AddBox(Corridor, {-20.0f, -0.2f, -2.0f}, {20.0f, 0.0f, 2.0f});
+    plana::core::Result<plana::ai::NavigationMesh> Long = plana::ai::NavigationMesh::Build(Corridor, {});
+    REQUIRE(Long.has_value());
+    CHECK(Long->GetPolygonCount() >= 3u);
+    CHECK(Long->GetPolygonCount() < 50u);
+
+    std::vector<Vec3> Ridge;
+    AddQuad(
+        Ridge,
+        {-5.0f, 0.0f, -2.0f},
+        {0.0f, 0.5f, -2.0f},
+        {0.0f, 0.5f, 2.0f},
+        {-5.0f, 0.0f, 2.0f},
+        {0.0f, 1.0f, 0.0f}
+    );
+    AddQuad(
+        Ridge,
+        {0.0f, 0.5f, -2.0f},
+        {5.0f, 0.0f, -2.0f},
+        {5.0f, 0.0f, 2.0f},
+        {0.0f, 0.5f, 2.0f},
+        {0.0f, 1.0f, 0.0f}
+    );
+    plana::core::Result<plana::ai::NavigationMesh> Hill = plana::ai::NavigationMesh::Build(Ridge, {});
+    REQUIRE(Hill.has_value());
+    const Vec3 Top = Hill->FindNearestPoint({0.0f, 1.0f, 0.0f}).value_or(Vec3{99.0f, 99.0f, 99.0f});
+    CHECK(Top.y == Catch::Approx(0.5f).margin(0.15f));
+}

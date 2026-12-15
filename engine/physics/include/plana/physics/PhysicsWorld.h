@@ -158,8 +158,8 @@ public:
     [[nodiscard]] std::vector<RaycastHit> RaycastAll(const RaycastQuery& Query) const;
     [[nodiscard]] SweepHit SweepSphereClosest(const SphereSweepQuery& Query) const;
     [[nodiscard]] SweepHit SweepCapsuleClosest(const CapsuleSweepQuery& Query) const;
-    [[nodiscard]] std::vector<core::Vec3> CollectStaticTriangles() const;
-    [[nodiscard]] u64 GetStaticGeometryVersion() const noexcept;
+    [[nodiscard]] std::vector<core::Vec3> CollectNavigationTriangles() const;
+    [[nodiscard]] u64 GetNavigationGeometryVersion() const noexcept;
 
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
     void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);
