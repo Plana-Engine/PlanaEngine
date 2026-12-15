@@ -55,8 +55,9 @@ TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[ren
         plana::test::MakeUniqueTemporaryPath("plana_golden_roundtrip_test", ".png");
     REQUIRE(plana::render::SavePng(TemporaryPng, BaseImage));
 
-    plana::render::ImageRgba8 Loaded{};
-    REQUIRE(plana::render::LoadPng(TemporaryPng, Loaded));
+    const plana::core::Result<plana::render::ImageRgba8> LoadedLoaded = plana::render::LoadPng(TemporaryPng);
+    REQUIRE(LoadedLoaded);
+    const plana::render::ImageRgba8& Loaded = *LoadedLoaded;
     const auto RoundTripDiff = plana::render::CompareGoldenImage(Loaded, BaseImage);
     REQUIRE(RoundTripDiff.MaxChannelDelta == 0);
     std::error_code Ec;

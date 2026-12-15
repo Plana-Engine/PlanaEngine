@@ -218,11 +218,15 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
 
 bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
     render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
-    render::ImageRgba8 Image{};
-    if (TargetRenderer == nullptr || !ThumbnailSampler.IsValid() || !render::LoadPng(Entry.ImagePath, Image) ||
-        !Image.IsValid()) {
+    if (TargetRenderer == nullptr || !ThumbnailSampler.IsValid()) {
         return false;
     }
+    const core::Result<render::ImageRgba8> Loaded = render::LoadPng(Entry.ImagePath);
+    if (!Loaded) {
+        PLANA_LOG_WARN(DevTools, "Prefab thumbnail: {}", Loaded.error().Message);
+        return false;
+    }
+    const render::ImageRgba8& Image = *Loaded;
     rhi::Device& Device = TargetRenderer->GetDevice();
     Entry.Texture = Device.CreateTexture(
         rhi::TextureDescription{

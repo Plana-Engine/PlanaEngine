@@ -656,7 +656,9 @@ TEST_CASE(
     Params.LutPath = core::ColorLutPath("engine://looks/missing.cube");
     Cache.Resolve(Vfs, Params, 3, Grading);
     CHECK(Grading.LutStripRgba8 == nullptr);
-    CHECK(*Cache.Inspect()["last_error"].AsString() == "failed reading LUT 'engine://looks/missing.cube'");
+    CHECK(
+        *Cache.Inspect()["last_error"].AsString() == "color grading LUT: 'engine://looks/missing.cube': file not found"
+    );
 }
 
 TEST_CASE("RHI exposes the combined depth/stencil format and stencil pipeline state", "[render][rhi][stencil]") {

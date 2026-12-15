@@ -158,13 +158,14 @@ TEST_CASE(
     REQUIRE(Result.AudioFramesWritten == Frames * FrameAudio);
     REQUIRE(CountFrames(Directory) == Frames);
 
-    render::ImageRgba8 First{};
-    REQUIRE(render::LoadPng(Directory / "frame_000000.png", First));
+    const plana::core::Result<plana::render::ImageRgba8> FirstLoaded =
+        plana::render::LoadPng(Directory / "frame_000000.png");
+    REQUIRE(FirstLoaded);
+    const plana::render::ImageRgba8& First = *FirstLoaded;
     REQUIRE(First.Width == 160u);
     REQUIRE(First.Height == 90u);
-    std::string MetadataText;
-    REQUIRE(render::ReadPngCaptureMetadata(Directory / "frame_000000.png", MetadataText));
-    REQUIRE(!render::ReadPngCaptureMetadata(Directory / "frame_000001.png", MetadataText));
+    REQUIRE(render::ReadPngCaptureMetadata(Directory / "frame_000000.png"));
+    REQUIRE(!render::ReadPngCaptureMetadata(Directory / "frame_000001.png"));
 
     const WavContents Wav = ReadWav(Directory / "audio.wav");
     REQUIRE(Wav.SampleRate == SampleRate);

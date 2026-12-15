@@ -5,12 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <span>
 #include <string>
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
-#include "plana/core/Log.h"
 
 namespace plana::render {
 
@@ -103,32 +103,39 @@ core::Json ImageDiffResult::ToJson() const {
     };
 }
 
-bool EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText, std::vector<u8>& OutPng) {
-    OutPng.clear();
+core::Result<std::vector<u8>> EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText) {
     if (!Image.IsValid()) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("PNG: image {}x{} with {} bytes is not RGBA8", Image.Width, Image.Height, Image.Pixels.size())
+        );
     }
     lodepng::State State;
     State.encoder.text_compression = 0;
     if (!CaptureMetadataText.empty()) {
         const std::string Key{CaptureMetadataPngKey};
         const std::string Text{CaptureMetadataText};
-        if (lodepng_add_itext(&State.info_png, Key.c_str(), "", "", Text.c_str()) != 0) {
-            return false;
+        if (const u32 Error = lodepng_add_itext(&State.info_png, Key.c_str(), "", "", Text.c_str()); Error != 0) {
+            return core::Fail(
+                core::ErrorCode::Internal,
+                std::format("PNG capture metadata could not be added: {}", lodepng_error_text(Error))
+            );
         }
     }
-    const u32 Error = lodepng::encode(OutPng, Image.Pixels, Image.Width, Image.Height, State);
-    if (Error != 0) {
-        PLANA_LOG_ERROR(Render, "Failed to encode PNG: {}", lodepng_error_text(Error));
-        OutPng.clear();
-        return false;
+    std::vector<u8> Png;
+    if (const u32 Error = lodepng::encode(Png, Image.Pixels, Image.Width, Image.Height, State); Error != 0) {
+        return core::Fail(core::ErrorCode::Internal, std::format("PNG encoding failed: {}", lodepng_error_text(Error)));
     }
-    return true;
+    return Png;
 }
 
-bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image, std::string_view CaptureMetadataText) {
-    if (!Image.IsValid() || FilePath.empty()) {
-        return false;
+core::Result<void> SavePng(
+    const std::filesystem::path& FilePath,
+    const ImageRgba8& Image,
+    std::string_view CaptureMetadataText
+) {
+    if (FilePath.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "PNG: no file path");
     }
 
     std::error_code Ec;
@@ -137,28 +144,31 @@ bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image, std
         std::filesystem::create_directories(Parent, Ec);
     }
 
-    std::vector<u8> Png;
-    if (!EncodePng(Image, CaptureMetadataText, Png)) {
-        return false;
+    const core::Result<std::vector<u8>> Png = EncodePng(Image, CaptureMetadataText);
+    if (!Png) {
+        return core::Fail(Png.error().WithContext(std::format("'{}'", FilePath.string())));
     }
-    const u32 Error = lodepng::save_file(Png, FilePath.string());
-    if (Error != 0) {
-        PLANA_LOG_ERROR(Render, "Failed to save PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
-        return false;
+    if (const u32 Error = lodepng::save_file(*Png, FilePath.string()); Error != 0) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}': PNG could not be saved: {}", FilePath.string(), lodepng_error_text(Error))
+        );
     }
-    return true;
+    return {};
 }
 
-bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& OutText) {
-    OutText.clear();
+core::Result<std::string> ReadPngCaptureMetadata(const std::filesystem::path& FilePath) {
     std::vector<u8> Bytes;
     if (FilePath.empty() || lodepng::load_file(Bytes, FilePath.string()) != 0) {
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", FilePath.string()));
     }
+    const auto Malformed = [&FilePath](std::string_view Why) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': {}", FilePath.string(), Why));
+    };
     constexpr std::array<u8, 8> Signature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     if (Bytes.size() < Signature.size() ||
         !std::ranges::equal(Signature, std::span<const u8>(Bytes).first(Signature.size()))) {
-        return false;
+        return Malformed("not a PNG file");
     }
     usize Offset = Signature.size();
     while (Offset + 12 <= Bytes.size()) {
@@ -166,10 +176,10 @@ bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& 
         const std::string_view Type = core::AsText(std::span<const u8>(Bytes).subspan(Offset + 4, 4));
         const usize DataBegin = Offset + 8;
         if (Length > Bytes.size() - DataBegin - 4) {
-            return false;
+            return Malformed(std::format("chunk '{}' runs past the end of the file", Type));
         }
         if (Type == "IEND") {
-            return false;
+            break;
         }
         if (Type == "iTXt" || Type == "tEXt") {
             const std::string_view Data = core::AsText(std::span<const u8>(Bytes).subspan(DataBegin, Length));
@@ -178,45 +188,44 @@ bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& 
                 std::string_view Rest = Data.substr(KeyEnd + 1);
                 if (Type == "iTXt") {
                     if (Rest.size() < 2 || Rest[0] != 0) {
-                        return false;  // compressed text is never written by EncodePng
+                        return Malformed("the capture metadata is compressed");  // EncodePng never compresses it
                     }
                     Rest.remove_prefix(2);
                     for (i32 Field = 0; Field < 2; ++Field) {
                         const usize End = Rest.find('\0');
                         if (End == std::string_view::npos) {
-                            return false;
+                            return Malformed("the capture metadata text chunk is cut off");
                         }
                         Rest.remove_prefix(End + 1);
                     }
                 }
-                OutText.assign(Rest);
-                return !OutText.empty();
+                if (Rest.empty()) {
+                    break;
+                }
+                return std::string(Rest);
             }
         }
         Offset = DataBegin + Length + 4;
     }
-    return false;
+    return core::Fail(core::ErrorCode::NotFound, std::format("'{}' has no capture metadata", FilePath.string()));
 }
 
-bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage) {
-    OutImage = ImageRgba8{};
+core::Result<ImageRgba8> LoadPng(const std::filesystem::path& FilePath) {
     if (FilePath.empty()) {
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "PNG: no file path");
     }
 
-    u32 Width = 0;
-    u32 Height = 0;
-    std::vector<u8> Decoded;
-    const u32 Error = lodepng::decode(Decoded, Width, Height, FilePath.string());
-    if (Error != 0) {
-        PLANA_LOG_ERROR(Render, "Failed to load PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
-        return false;
+    ImageRgba8 Image;
+    if (const u32 Error = lodepng::decode(Image.Pixels, Image.Width, Image.Height, FilePath.string()); Error != 0) {
+        return core::Fail(
+            Error == 78 ? core::ErrorCode::NotFound : core::ErrorCode::InvalidData,
+            std::format("'{}': PNG could not be loaded: {}", FilePath.string(), lodepng_error_text(Error))
+        );
     }
-
-    OutImage.Width = Width;
-    OutImage.Height = Height;
-    OutImage.Pixels = std::move(Decoded);
-    return OutImage.IsValid();
+    if (!Image.IsValid()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': PNG has no pixels", FilePath.string()));
+    }
+    return Image;
 }
 
 ImageDiffResult CompareGoldenImage(

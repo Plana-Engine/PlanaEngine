@@ -304,15 +304,17 @@ void OpenTrackMusic(
     if (TrackCache.Stream.IsValid() || TrackCache.AudioFailed || !Audio.IsInitialized()) {
         return;
     }
-    std::vector<u8> Bytes;
     const std::string Cooked = Assets.ResolveCookedPath(Track.Sound.GetPath());
-    const bool Read = (!Cooked.empty() && Vfs.ReadBytes(Cooked, Bytes)) || Vfs.ReadBytes(Track.Sound.GetPath(), Bytes);
-    if (!Read) {
+    core::Result<std::vector<u8>> Bytes = Cooked.empty() ? Vfs.ReadBytes(Track.Sound.GetPath()) : Vfs.ReadBytes(Cooked);
+    if (!Bytes && !Cooked.empty()) {
+        Bytes = Vfs.ReadBytes(Track.Sound.GetPath());
+    }
+    if (!Bytes) {
         TrackCache.AudioFailed = true;
-        PLANA_LOG_WARN(Runtime, "Sequence audio '{}' failed to open: file not found", Track.Sound.GetPath());
+        PLANA_LOG_WARN(Runtime, "Sequence audio failed to open: {}", Bytes.error().Message);
     } else if (
         core::Result<audio::AudioStreamHandle> Opened =
-            Audio.OpenStreamFromMemory(std::move(Bytes), Track.Sound.GetPath());
+            Audio.OpenStreamFromMemory(std::move(*Bytes), Track.Sound.GetPath());
         Opened
     ) {
         TrackCache.Stream = *Opened;

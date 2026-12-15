@@ -162,9 +162,9 @@ TEST_CASE(
         Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>().VisualizationMode ==
         render::VisualizationMode::Lit
     );
-    std::string MetadataText;
-    REQUIRE(render::ReadPngCaptureMetadata(*Result["output_path"].AsString(), MetadataText));
-    CHECK(plana::test::ParseJsonText(MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
+    const core::Result<std::string> MetadataText = render::ReadPngCaptureMetadata(*Result["output_path"].AsString());
+    REQUIRE(MetadataText);
+    CHECK(plana::test::ParseJsonText(*MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
 
     CHECK_FALSE(
         plana::test::InvokeTool(

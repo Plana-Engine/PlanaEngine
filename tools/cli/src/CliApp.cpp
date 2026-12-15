@@ -264,20 +264,25 @@ i32 RunCli(
             PLANA_LOG_ERROR(Cli, "Failed to capture offscreen frame");
             ExitCode = 1;
         } else {
-            if (!Parsed->CapturePath.empty() &&
-                !render::SavePng(
+            if (!Parsed->CapturePath.empty()) {
+                const core::Result<void> Saved = render::SavePng(
                     Parsed->CapturePath,
                     Captured,
                     core::ToCanonicalJsonText(EngineRuntime.BuildCaptureMetadata())
-                )) {
-                ExitCode = 1;
+                );
+                if (!Saved) {
+                    PLANA_LOG_ERROR(Cli, "{}", Saved.error().Message);
+                    ExitCode = 1;
+                }
             }
 
             if (!Parsed->GoldenPath.empty()) {
-                render::ImageRgba8 Expected{};
-                if (!render::LoadPng(Parsed->GoldenPath, Expected)) {
+                const core::Result<render::ImageRgba8> LoadedGolden = render::LoadPng(Parsed->GoldenPath);
+                if (!LoadedGolden) {
+                    PLANA_LOG_ERROR(Cli, "Golden image: {}", LoadedGolden.error().Message);
                     ExitCode = 3;
                 } else {
+                    const render::ImageRgba8& Expected = *LoadedGolden;
                     render::ImageRgba8 DiffHeatmap{};
                     const render::ImageDiffResult Diff = render::CompareGoldenImage(
                         Captured,
@@ -286,7 +291,10 @@ i32 RunCli(
                         Parsed->GoldenDiffPath.empty() ? nullptr : &DiffHeatmap
                     );
                     if (!Parsed->GoldenDiffPath.empty() && DiffHeatmap.IsValid()) {
-                        (void)render::SavePng(Parsed->GoldenDiffPath, DiffHeatmap);
+                        if (const core::Result<void> Saved = render::SavePng(Parsed->GoldenDiffPath, DiffHeatmap);
+                            !Saved) {
+                            PLANA_LOG_WARN(Cli, "Golden diff image: {}", Saved.error().Message);
+                        }
                     }
                     if (Parsed->PrintInspectJson) {
                         InspectJson["golden_diff"] = Diff.ToJson();

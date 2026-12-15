@@ -50,12 +50,10 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     REQUIRE(Vfs.Initialize());
     REQUIRE(Vfs.MountPak(PakPath, 200));
 
-    std::string Text;
-    REQUIRE(Vfs.ReadText("engine://pak_test/a.scene.json", Text));
-    CHECK(Text == "{\"a\":1}");
-    std::vector<u8> Bytes;
-    REQUIRE(Vfs.ReadBytes("cooked/pak_test_asset.passet", Bytes));
-    CHECK(std::string(Bytes.begin(), Bytes.end()) == "cooked bytes");
+    CHECK(Vfs.ReadText("engine://pak_test/a.scene.json").value_or("") == "{\"a\":1}");
+    const plana::core::Result<std::vector<u8>> Bytes = Vfs.ReadBytes("cooked/pak_test_asset.passet");
+    REQUIRE(Bytes);
+    CHECK(std::string(Bytes->begin(), Bytes->end()) == "cooked bytes");
     CHECK(Vfs.Exists("cooked://pak_test_asset.passet"));
     CHECK_FALSE(Vfs.Exists("engine://pak_test_local/secret.txt"));
     CHECK_FALSE(Vfs.Exists("engine://pak_test/missing.txt"));
@@ -66,12 +64,13 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     CHECK(SizeBytes == 10u);
 
     std::array<u8, 8> Buffer{};
-    usize BytesRead = 0;
-    REQUIRE(Vfs.ReadRange("engine://pak_test/notes.txt", 2, 3, Buffer, BytesRead));
-    CHECK(std::string(Buffer.begin(), Buffer.begin() + static_cast<std::ptrdiff_t>(BytesRead)) == "234");
-    REQUIRE(Vfs.ReadRange("engine://pak_test/notes.txt", 7, 8, Buffer, BytesRead));
-    CHECK(std::string(Buffer.begin(), Buffer.begin() + static_cast<std::ptrdiff_t>(BytesRead)) == "789");
-    CHECK_FALSE(Vfs.ReadRange("engine://pak_test/notes.txt", 11, 1, Buffer, BytesRead));
+    const plana::core::Result<usize> Middle = Vfs.ReadRange("engine://pak_test/notes.txt", 2, 3, Buffer);
+    REQUIRE(Middle);
+    CHECK(std::string(Buffer.begin(), Buffer.begin() + static_cast<std::ptrdiff_t>(*Middle)) == "234");
+    const plana::core::Result<usize> Tail = Vfs.ReadRange("engine://pak_test/notes.txt", 7, 8, Buffer);
+    REQUIRE(Tail);
+    CHECK(std::string(Buffer.begin(), Buffer.begin() + static_cast<std::ptrdiff_t>(*Tail)) == "789");
+    CHECK_FALSE(Vfs.ReadRange("engine://pak_test/notes.txt", 11, 1, Buffer));
 
     CHECK(
         Vfs.ListFiles("engine://pak_test", ".scene.json") == std::vector<std::string>{"engine://pak_test/a.scene.json"}
@@ -84,8 +83,7 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     const std::filesystem::path Loose = Root / "loose";
     WriteTestFile(Loose / "pak_test" / "a.scene.json", "{\"loose\":true}");
     REQUIRE(Vfs.MountDirectory("engine", Loose.generic_string(), 300));
-    REQUIRE(Vfs.ReadText("engine://pak_test/a.scene.json", Text));
-    CHECK(Text == "{\"loose\":true}");
+    CHECK(Vfs.ReadText("engine://pak_test/a.scene.json").value_or("") == "{\"loose\":true}");
 
     std::filesystem::remove_all(Root, Ec);
 }

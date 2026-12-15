@@ -622,10 +622,12 @@ TEST_CASE(
     REQUIRE_FALSE(CapAfterFirst["isError"].AsBool().value_or(true));
     REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].AsString()->size() > 256);
 
-    plana::render::ImageRgba8 ImageBefore{};
-    plana::render::ImageRgba8 ImageAfter{};
-    REQUIRE(plana::render::LoadPng(BeforeCameraPng, ImageBefore));
-    REQUIRE(plana::render::LoadPng(MovedCameraPng, ImageAfter));
+    const plana::core::Result<plana::render::ImageRgba8> LoadedBefore = plana::render::LoadPng(BeforeCameraPng);
+    const plana::core::Result<plana::render::ImageRgba8> LoadedAfter = plana::render::LoadPng(MovedCameraPng);
+    REQUIRE(LoadedBefore);
+    REQUIRE(LoadedAfter);
+    const plana::render::ImageRgba8& ImageBefore = *LoadedBefore;
+    const plana::render::ImageRgba8& ImageAfter = *LoadedAfter;
     const auto ViewpointDiff = plana::render::CompareGoldenImage(ImageBefore, ImageAfter);
     REQUIRE_FALSE(ViewpointDiff.Passed);
 

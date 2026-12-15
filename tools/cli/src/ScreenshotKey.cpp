@@ -62,9 +62,10 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
         PLANA_LOG_ERROR(Cli, "Failed to render the screenshot");
         return;
     }
-    std::vector<u8> Png;
-    if (!render::EncodePng(Image, core::ToCanonicalJsonText(Engine.BuildCaptureMetadata()), Png)) {
-        PLANA_LOG_ERROR(Cli, "Failed to encode the screenshot PNG");
+    const core::Result<std::vector<u8>> Png =
+        render::EncodePng(Image, core::ToCanonicalJsonText(Engine.BuildCaptureMetadata()));
+    if (!Png) {
+        PLANA_LOG_ERROR(Cli, "Screenshot: {}", Png.error().Message);
         return;
     }
 
@@ -77,7 +78,7 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
         std::error_code Ec;
         std::filesystem::create_directories(std::filesystem::path(PhysicalPath).parent_path(), Ec);
         std::ofstream Out(std::filesystem::path(PhysicalPath), std::ios::binary | std::ios::trunc);
-        Out.write(reinterpret_cast<const char*>(Png.data()), static_cast<std::streamsize>(Png.size()));
+        Out.write(reinterpret_cast<const char*>(Png->data()), static_cast<std::streamsize>(Png->size()));
         Saved = Out.good();
         if (!Saved) {
             PLANA_LOG_ERROR(Cli, "Failed to write '{}'", PhysicalPath);
@@ -85,7 +86,7 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
     }
 
     const core::Result<void> Copied =
-        Engine.GetPlatform().CopyImageToClipboard(Image.Width, Image.Height, Image.Pixels, Png);
+        Engine.GetPlatform().CopyImageToClipboard(Image.Width, Image.Height, Image.Pixels, *Png);
     if (Saved) {
         PLANA_LOG_INFO(
             Cli,

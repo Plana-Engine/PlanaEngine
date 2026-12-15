@@ -80,13 +80,17 @@ const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& A
     if (const auto Found = Sounds.GetFiles().find(Path); Found != Sounds.GetFiles().end()) {
         return Found->second;
     }
-    std::vector<u8> Bytes;
     const std::string Cooked = Assets.ResolveCookedPath(Path);
-    if (!(!Cooked.empty() && Sounds.GetVfs().ReadBytes(Cooked, Bytes)) && !Sounds.GetVfs().ReadBytes(Path, Bytes)) {
-        PLANA_LOG_WARN(Runtime, "Sound '{}' not found", Path);
-        Bytes.clear();
+    core::Result<std::vector<u8>> Bytes =
+        Cooked.empty() ? Sounds.GetVfs().ReadBytes(Path) : Sounds.GetVfs().ReadBytes(Cooked);
+    if (!Bytes && !Cooked.empty()) {
+        Bytes = Sounds.GetVfs().ReadBytes(Path);
     }
-    return Sounds.GetFiles().emplace(Path, std::move(Bytes)).first->second;
+    if (!Bytes) {
+        PLANA_LOG_WARN(Runtime, "Sound did not load: {}", Bytes.error().Message);
+        return Sounds.GetFiles().emplace(Path, std::vector<u8>{}).first->second;
+    }
+    return Sounds.GetFiles().emplace(Path, std::move(*Bytes)).first->second;
 }
 
 std::optional<audio::AudioStreamHandle> StartSound(

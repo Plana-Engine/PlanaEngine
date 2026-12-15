@@ -74,23 +74,34 @@ u64 AudioFramesBefore(u64 FrameNumber, f64 FrameDurationSec, u32 SampleRate) {
 
 }  // namespace
 
-bool WriteWavPcm16(
+core::Result<void> WriteWavPcm16(
     const std::filesystem::path& FilePath,
     std::span<const f32> InterleavedSamples,
     u32 Channels,
     u32 SampleRate
 ) {
     if (Channels == 0u || SampleRate == 0u || (InterleavedSamples.size() % Channels) != 0u) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "WAV: {} samples do not fill {} channels at {} Hz",
+                InterleavedSamples.size(),
+                Channels,
+                SampleRate
+            )
+        );
     }
     constexpr u32 BytesPerSample = 2;
     const u64 DataBytes = static_cast<u64>(InterleavedSamples.size()) * BytesPerSample;
     if (DataBytes > 0xFFFFFFFFull - 36u) {
-        return false;
+        return core::Fail(core::ErrorCode::Unsupported, std::format("WAV: {} bytes of audio is over 4 GB", DataBytes));
     }
     std::ofstream Stream(FilePath, std::ios::binary | std::ios::trunc);
     if (!Stream) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' could not be opened for writing", FilePath.string())
+        );
     }
     Stream.write("RIFF", 4);
     WriteLittleEndian(Stream, static_cast<u32>(36u + DataBytes), 4);
@@ -109,7 +120,10 @@ bool WriteWavPcm16(
         const auto Quantized = static_cast<i16>(std::lround(Clamped * 32767.0f));
         WriteLittleEndian(Stream, static_cast<u32>(static_cast<u16>(Quantized)), 2);
     }
-    return static_cast<bool>(Stream);
+    if (!Stream) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}': writing the audio failed", FilePath.string()));
+    }
+    return {};
 }
 
 MovieRecorder::~MovieRecorder() {
@@ -218,8 +232,8 @@ bool MovieRecorder::CaptureNewFrames() {
         Height = Image.Height;
     }
     const std::filesystem::path FramePath = Directory / std::format("frame_{:06}.png", FramesWritten);
-    if (!render::SavePng(FramePath, Image, MetadataText)) {
-        return Fail(std::format("Saving '{}' failed", FramePath.string()));
+    if (const core::Result<void> Saved = render::SavePng(FramePath, Image, MetadataText); !Saved) {
+        return Fail(Saved.error().Message);
     }
     AudioSamples.insert(AudioSamples.end(), FrameAudio.begin(), FrameAudio.end());
     WrittenAudioFrames += Target - AudioFramesBefore(FrameNumber, FrameDurationSec, SampleRate);
@@ -246,8 +260,9 @@ MovieWriteResult MovieRecorder::Finish() {
         Result.ErrorMessage = Error.empty() ? "The movie recording never started" : Error;
         return Result;
     }
-    if (!WriteWavPcm16(Directory / "audio.wav", AudioSamples, Channels, SampleRate)) {
-        Result.ErrorMessage = "Saving audio.wav failed";
+    if (const core::Result<void> Saved = WriteWavPcm16(Directory / "audio.wav", AudioSamples, Channels, SampleRate);
+        !Saved) {
+        Result.ErrorMessage = Saved.error().Message;
         return Result;
     }
     Result.AudioFramesWritten = AudioSamples.size() / Channels;

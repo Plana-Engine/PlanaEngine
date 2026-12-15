@@ -61,11 +61,11 @@ core::Result<void> LoadTuningFile(
     const platform::VirtualFileSystem& Vfs,
     std::string_view Path
 ) {
-    std::string RawText;
-    if (!Vfs.ReadText(Path, RawText)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("tuning file not found: '{}'", Path));
+    const core::Result<std::string> RawText = Vfs.ReadText(Path);
+    if (!RawText) {
+        return core::Fail(RawText.error().WithContext("tuning"));
     }
-    const std::optional<core::Json> Parsed = core::Json::Parse(RawText);
+    const std::optional<core::Json> Parsed = core::Json::Parse(*RawText);
     if (!Parsed.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("invalid JSON in tuning file '{}'", Path));
     }

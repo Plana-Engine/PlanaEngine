@@ -522,11 +522,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             WatchShaderSources();
             auto CandidateUi = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
                 .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
-                    std::vector<u8> Bytes;
-                    if (!Self->Vfs.ReadBytes(Path, Bytes)) {
-                        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' did not read", Path));
-                    }
-                    return Bytes;
+                    return Self->Vfs.ReadBytes(Path);
                 },
                 .ResolveImage = [this](std::string_view Path) -> std::optional<ui::UiImageInfo> {
                     const std::optional<render::UiImageTextureInfo> Image = Self->RendererLayer->ResolveUiImage(Path);

@@ -684,10 +684,10 @@ void RenderLookLutCache::Resolve(
         LoadedHotReloadCount = HotReloadCount;
         LastError.clear();
 
-        std::string CubeText;
-        if (!Vfs.ReadText(LoadedPath.GetPath(), CubeText)) {
-            LastError = std::format("failed reading LUT '{}'", LoadedPath.GetPath());
-        } else if (core::Result<CubeLutStrip> Parsed = ParseCubeLutToStrip(CubeText); !Parsed) {
+        const core::Result<std::string> CubeText = Vfs.ReadText(LoadedPath.GetPath());
+        if (!CubeText) {
+            LastError = CubeText.error().WithContext("color grading LUT").Message;
+        } else if (core::Result<CubeLutStrip> Parsed = ParseCubeLutToStrip(*CubeText); !Parsed) {
             LastError = std::move(Parsed).error().Message;
         } else if (Strip == nullptr || Parsed->Size != LutSize || *Strip != Parsed->StripRgba8) {
             Strip = std::make_shared<const std::vector<u8>>(std::move(Parsed->StripRgba8));

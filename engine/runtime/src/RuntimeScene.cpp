@@ -147,11 +147,11 @@ core::Result<void> Runtime::LoadSceneFile(
     std::string_view LogicalOrPhysicalPath,
     const gameplay::SaveGameContents* Save
 ) {
-    std::string Text;
-    if (!Self->Vfs.ReadText(LogicalOrPhysicalPath, Text)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("scene file not found: '{}'", LogicalOrPhysicalPath));
+    core::Result<std::string> Text = Self->Vfs.ReadText(LogicalOrPhysicalPath);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("scene"));
     }
-    std::optional<core::Json> ParsedRoot = core::Json::Parse(Text);
+    std::optional<core::Json> ParsedRoot = core::Json::Parse(*Text);
     if (!ParsedRoot.has_value()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -159,7 +159,7 @@ core::Result<void> Runtime::LoadSceneFile(
         );
     }
     const core::Json& Root = *ParsedRoot;
-    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(Text), Save);
+    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(*Text), Save);
 }
 
 core::Result<void> Runtime::LoadSceneJson(
@@ -247,12 +247,12 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
     if (!Path) {
         return core::Fail(std::move(Path).error());
     }
-    std::string Text;
-    if (!Self->Vfs.ReadText(*Path, Text)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': no such save file", *Path));
+    const core::Result<std::string> Text = Self->Vfs.ReadText(*Path);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("save"));
     }
     std::string ParseError;
-    std::optional<core::Json> Root = core::Json::Parse(Text, &ParseError);
+    std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
     if (!Root.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': not valid JSON: {}", *Path, ParseError));
     }
@@ -287,15 +287,12 @@ core::Result<void> Runtime::WriteFastRestart(std::string_view LogicalOrPhysicalP
 }
 
 core::Result<std::vector<std::string>> Runtime::LoadFastRestart(std::string_view LogicalOrPhysicalPath) {
-    std::string Text;
-    if (!Self->Vfs.ReadText(LogicalOrPhysicalPath, Text)) {
-        return core::Fail(
-            core::ErrorCode::NotFound,
-            std::format("'{}': no such Fast Restart file", LogicalOrPhysicalPath)
-        );
+    const core::Result<std::string> Text = Self->Vfs.ReadText(LogicalOrPhysicalPath);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("Fast Restart"));
     }
     std::string ParseError;
-    std::optional<core::Json> Root = core::Json::Parse(Text, &ParseError);
+    std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
     if (!Root.has_value()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -368,15 +365,18 @@ core::Result<void> Runtime::SaveScene(
 ) {
     core::Json Root;
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
-    std::string BaseText;
     if (!LoadedPath.empty()) {
-        if (!Self->Vfs.ReadText(LoadedPath, BaseText)) {
+        const core::Result<std::string> BaseText = Self->Vfs.ReadText(LoadedPath);
+        if (!BaseText) {
             return core::Fail(
-                core::ErrorCode::NotFound,
-                std::format("loaded scene file '{}' can no longer be read; restore or reload it first", LoadedPath)
+                BaseText.error().Code,
+                std::format(
+                    "loaded scene file can no longer be read ({}); restore or reload it first",
+                    BaseText.error().Message
+                )
             );
         }
-        Root = core::Json::Parse(BaseText).value_or(core::Json());
+        Root = core::Json::Parse(*BaseText).value_or(core::Json());
         if (!Root.IsObject()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
@@ -457,7 +457,7 @@ void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPa
          Self->Vfs.ResolveWritePath(Self->WatchedSceneLogicalPath) ==
              Self->Vfs.ResolveWritePath(LogicalOrPhysicalPath));
     if (Self->Config.EnableHotReload && MatchesWatched) {
-        (void)Self->Vfs.ReadText(LogicalOrPhysicalPath, Self->LastLoadedSceneText);
+        Self->LastLoadedSceneText = Self->Vfs.ReadText(LogicalOrPhysicalPath).value_or(std::string{});
         const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
         if (!Physical.empty()) {
             WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
@@ -551,11 +551,11 @@ core::Result<core::Json> Runtime::ReadUiScreenFile(std::string_view Path) {
     if (Self->Ui == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
     }
-    std::string Text;
-    if (!Self->Vfs.ReadText(Path, Text)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("screen file not found: '{}'", Path));
+    const core::Result<std::string> Text = Self->Vfs.ReadText(Path);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("UI screen"));
     }
-    std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    std::optional<core::Json> Parsed = core::Json::Parse(*Text);
     if (!Parsed.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("invalid JSON syntax in screen file '{}'", Path));
     }

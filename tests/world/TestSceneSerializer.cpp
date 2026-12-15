@@ -112,7 +112,7 @@ TEST_CASE("Scene files that are missing or not JSON do not load", "[world][scene
         plana::world::SceneSerializer::LoadSceneFile(World, Vfs, Missing.generic_string());
     REQUIRE_FALSE(NotThere);
     CHECK(NotThere.error().Code == plana::core::ErrorCode::NotFound);
-    CHECK_THAT(NotThere.error().Message, ContainsSubstring("scene file not found"));
+    CHECK_THAT(NotThere.error().Message, ContainsSubstring("file not found"));
 
     const std::filesystem::path Broken = Folder.Path / "broken.scene.json";
     std::ofstream(Broken) << "{ not json";

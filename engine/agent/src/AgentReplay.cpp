@@ -123,8 +123,7 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
             "use either run_to_end (no watching) or watch_last_sec, not both"
         );
     }
-    std::string Text;
-    if (TargetRuntime.GetVfs().ResolveMountedReadPath(Path).empty() || !TargetRuntime.GetVfs().ReadText(Path, Text)) {
+    if (TargetRuntime.GetVfs().ResolveMountedReadPath(Path).empty()) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
@@ -134,7 +133,11 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
             )
         );
     }
-    std::optional<core::Json> ParsedRecording = core::Json::Parse(Text);
+    const core::Result<std::string> Text = TargetRuntime.GetVfs().ReadText(Path);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("replay"));
+    }
+    std::optional<core::Json> ParsedRecording = core::Json::Parse(*Text);
     if (!ParsedRecording.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", Path));
     }

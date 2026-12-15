@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::render {
@@ -40,14 +41,15 @@ struct ImageDiffResult {
 
 inline constexpr std::string_view CaptureMetadataPngKey = "plana_capture";
 
-[[nodiscard]] bool EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText, std::vector<u8>& OutPng);
-[[nodiscard]] bool SavePng(
+[[nodiscard]] core::Result<std::vector<u8>> EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText);
+[[nodiscard]] core::Result<void> SavePng(
     const std::filesystem::path& FilePath,
     const ImageRgba8& Image,
     std::string_view CaptureMetadataText = {}
 );
-[[nodiscard]] bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& OutText);
-[[nodiscard]] bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage);
+// The capture metadata text EncodePng wrote; NotFound when the PNG has none.
+[[nodiscard]] core::Result<std::string> ReadPngCaptureMetadata(const std::filesystem::path& FilePath);
+[[nodiscard]] core::Result<ImageRgba8> LoadPng(const std::filesystem::path& FilePath);
 
 [[nodiscard]] ImageDiffResult CompareGoldenImage(
     const ImageRgba8& Actual,
