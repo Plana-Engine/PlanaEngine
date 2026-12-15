@@ -25,6 +25,14 @@
 //    "game_resources": {"CollectedKeys": {"count": 2}},
 //    "entities": [{"uuid": "...", "name": "CellarDoor", "components": {"Saved": {}, "Transform": {...}}}],
 //    "players": [{"slot": 0, "controlled": "<uuid of a saved entity>"}], "uuid_counter": 12}
+//
+// A Fast Restart (engine_rebuild_restart) is the same file with a wider scope (SaveScope::FastRestart): every entity,
+// every field of every component, engine state (*Runtime components) included, the tick, the pause and the scene edits
+// not yet saved. The rebuilt engine loads it like a save, before its first tick, and the game goes on where it was.
+// Its reader keeps what the new build still has and reports the rest (SaveGameContents::Dropped): a removed component,
+// game resource or field, a field whose value its new type refuses, a removed game state (the game starts in its
+// scene's start state). An added field keeps its default.
+//   {..., "scope": "FastRestart", "tick": 1234, "paused": false, "scene_edits": {"entities": [...]}}
 
 #include <string>
 #include <vector>
@@ -73,13 +81,38 @@ struct SavedComponent {
 // file name on every platform.
 [[nodiscard]] core::Result<std::string> GetSaveSlotPath(core::StringId Slot);
 
+// What a save holds (above).
+enum class SaveScope : u8 {
+    // A player's save: the entities the game marked Saved and their saved fields; read strictly.
+    Game,
+    // Fast Restart: everything a tick leaves, read by a build that may have changed since.
+    FastRestart,
+};
+
+// What a FastRestart save keeps of the runtime besides the world.
+struct FastRestartRun {
+    // RuntimeStats::SimTicksExecuted: the next tick's number, so MakeTickRandom goes on with the same values.
+    u64 Tick = 0;
+    // Runtime::IsSimulationPaused.
+    bool Paused = false;
+    // Runtime::GetSceneEdits (world::SceneEditSet::ToJson), so scene_save still writes them.
+    core::Json SceneEdits;
+};
+
 // The save of Source in the scene Scene (a content path: InvalidData for anything else).
 [[nodiscard]] core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene);
+// The FastRestart save of Source in the scene Scene, with Run.
+[[nodiscard]] core::Result<core::Json> SaveGameToJson(
+    const world::World& Source,
+    std::string_view Scene,
+    const FastRestartRun& Run
+);
 
 // A save file read and checked against the game that loads it, not yet applied.
 struct SaveGameContents {
+    SaveScope Scope = SaveScope::Game;
     core::ScenePath Scene;
-    // The flow state to enter; empty when the save has none.
+    // Game: the flow state to enter. FastRestart: the state the game is in. Empty when the save has none.
     core::StringId GameState;
     // The saved game resources, put in after the scene loads.
     std::vector<world::GameResourceSetter> GameResources;
@@ -89,6 +122,8 @@ struct SaveGameContents {
         core::Uuid Id;
         std::string Name;
         core::Json Components;
+        // FastRestart: its engine state (write-owned components), put back by the runtime after Components.
+        core::Json EngineState;
         bool SpawnedAtRuntime = false;
     };
     std::vector<Entity> Entities;
@@ -102,11 +137,22 @@ struct SaveGameContents {
 
     // World::GetUuidCounter when saved, so later spawns get the Uuids they got in the saved run.
     u64 UuidCounter = 0;
+
+    // FastRestart only.
+    FastRestartRun Run;
+    // FastRestart only: what this build could not take, one line each, sorted.
+    std::vector<std::string> Dropped;
 };
 
-// Brings Root up to the current schema version and reads it against Target (the game that loads it): a state or a
-// game resource Target does not register is InvalidData, a file from a newer build Unsupported. Nothing changes.
-[[nodiscard]] core::Result<SaveGameContents> SaveGameFromJson(core::Json Root, const world::World& Target);
+// Brings Root up to the current schema version and reads it against Target (the game that loads it), as a save of
+// Scope (a file of another scope is InvalidData). Game: a state or a game resource Target does not register is
+// InvalidData, a file from a newer build Unsupported. FastRestart: what Target no longer has is left out and listed in
+// Dropped first. Nothing of Target changes.
+[[nodiscard]] core::Result<SaveGameContents> SaveGameFromJson(
+    core::Json Root,
+    const world::World& Target,
+    SaveScope Scope
+);
 
 // Registers SavedComponent, SaveGameRequest and LoadGameRequest (Runtime::Initialize).
 void RegisterSaveGameTypes(world::World& TargetWorld);

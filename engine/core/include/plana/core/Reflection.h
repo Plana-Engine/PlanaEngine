@@ -426,6 +426,12 @@ struct FieldCodec<Quat> {
         }
         const Quat Raw{Parsed[0], Parsed[1], Parsed[2], Parsed[3]};
         const f32 LengthSquared = glm::dot(Raw, Raw);
+        // A quaternion already unit to float precision stays as written: normalizing it again can move it by an ulp
+        // each time, so a value written and read back would not come back the same.
+        constexpr f32 UnitLengthSquaredTolerance = 4.0f * std::numeric_limits<f32>::epsilon();
+        if (std::abs(LengthSquared - 1.0f) <= UnitLengthSquaredTolerance) {
+            return Raw;
+        }
         return (LengthSquared > 1e-8f) ? glm::normalize(Raw) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
 };

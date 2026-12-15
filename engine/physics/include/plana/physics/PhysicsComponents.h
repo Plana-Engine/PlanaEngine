@@ -54,6 +54,10 @@ struct RigidBodyRuntimeComponent {
     // World space.
     core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 AngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
+    // Physics has made the entity's body. A body made again (its motion kind, sensor flag or layer changed, or the
+    // world was restored by a Fast Restart) starts from the velocities above; only the first starts from
+    // RigidBodyComponent's initial ones.
+    bool HasBody = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

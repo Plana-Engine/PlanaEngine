@@ -760,7 +760,7 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWor
             Body->second.LastPosition = Request.Position;
             Body->second.LastRotation = Rotation;
             if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
-                *BodyRun = RigidBodyRuntimeComponent{};
+                *BodyRun = RigidBodyRuntimeComponent{.HasBody = true};
             }
         }
         if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
@@ -1005,20 +1005,25 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
         }
         const u64 SettingsHash = ComputeBodySettingsHash(EffectiveRigidBody, Locked, Collider);
 
-        // A dynamic body starts at its RigidBody's initial velocity; one rebuilt because its motion kind, sensor flag
-        // or layer changed (live patching) keeps the velocity it had.
-        core::Vec3 StartLinearVelocityMps = EffectiveRigidBody.InitialLinearVelocityMps;
-        core::Vec3 StartAngularVelocityRadPerSec = EffectiveRigidBody.InitialAngularVelocityRadPerSec;
+        // A body changed in motion kind, sensor flag or layer (live patching) is made again.
         if (ExistingIt != Sim.BodiesByEntity.end() &&
             (ExistingIt->second.MotionKind != EffectiveRigidBody.MotionKind ||
              ExistingIt->second.IsSensor != IsSensor || ExistingIt->second.Layer != EffectiveRigidBody.Layer)) {
             DestroyStandaloneBody(*Impl, Entity);
             ExistingIt = Sim.BodiesByEntity.end();
-            const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
-            StartLinearVelocityMps = (BodyRun != nullptr) ? BodyRun->LinearVelocityMps : core::Vec3{0.0f};
-            StartAngularVelocityRadPerSec = (BodyRun != nullptr) ? BodyRun->AngularVelocityRadPerSec : core::Vec3{0.0f};
         }
         if (ExistingIt == Sim.BodiesByEntity.end()) {
+            // The first body of a RigidBody starts at its initial velocity, one made again where the last one was
+            // (RigidBodyRuntimeComponent::HasBody).
+            auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
+            const bool Resumes = BodyRun != nullptr && BodyRun->HasBody;
+            const core::Vec3 StartLinearVelocityMps =
+                Resumes ? BodyRun->LinearVelocityMps : EffectiveRigidBody.InitialLinearVelocityMps;
+            const core::Vec3 StartAngularVelocityRadPerSec =
+                Resumes ? BodyRun->AngularVelocityRadPerSec : EffectiveRigidBody.InitialAngularVelocityRadPerSec;
+            if (BodyRun != nullptr) {
+                BodyRun->HasBody = true;
+            }
             if (CreateStandaloneBody(
                     *Impl,
                     Entity,

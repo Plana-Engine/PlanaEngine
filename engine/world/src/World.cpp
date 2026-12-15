@@ -712,6 +712,35 @@ core::Result<void> World::ApplyEntityComponentsJson(
     return {};
 }
 
+core::Result<void> World::RestoreEngineStateJson(
+    const runtime::RuntimeWriteKey& /*Key*/,
+    EntityId Entity,
+    const core::Json& ComponentsJson
+) {
+    if (!IsAlive(Entity)) {
+        return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
+    }
+    if (!ComponentsJson.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "engine state must be a JSON object");
+    }
+    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
+        const IComponentPool* Pool = FindPoolByName(ComponentName);
+        if (Pool == nullptr || !Pool->HasWriteOwner()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not engine state", ComponentName));
+        }
+        if (core::Result<void> Valid = Pool->ValidatePatchJson(Entity, ComponentPayload); !Valid) {
+            return Valid;
+        }
+    }
+    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
+        if (core::Result<void> Patched = FindPoolByName(ComponentName)->PatchOrEmplaceJson(Entity, ComponentPayload);
+            !Patched) {
+            return Patched;
+        }
+    }
+    return {};
+}
+
 core::Result<void> World::RemoveEntityComponentsByName(
     EntityId Entity,
     const std::vector<std::string>& ComponentNames

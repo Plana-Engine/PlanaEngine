@@ -50,6 +50,28 @@ namespace plana::runtime {
 
 namespace {
 
+// The entities of the just loaded scene a save of Save.Scope speaks for: the ones it does not hold were despawned
+// while playing (a picked-up item). Game: what the game marked Saved, with its children. FastRestart: every one.
+[[nodiscard]] std::vector<world::EntityId> CollectCoveredEntities(
+    const world::World& TargetWorld,
+    gameplay::SaveScope Scope
+) {
+    std::vector<world::EntityId> Covered;
+    switch (Scope) {
+        case gameplay::SaveScope::Game:
+            TargetWorld.Each<gameplay::SavedComponent>([&](world::EntityId Marked,
+                                                           const gameplay::SavedComponent& /*Marker*/) {
+                const std::vector<world::EntityId> Family = TargetWorld.CollectWithDescendants(Marked);
+                Covered.insert(Covered.end(), Family.begin(), Family.end());
+            });
+            break;
+        case gameplay::SaveScope::FastRestart:
+            Covered = TargetWorld.GetAliveEntitiesSorted();
+            break;
+    }
+    return Covered;
+}
+
 // Puts a save game's values into the world its scene was just loaded into (plana/gameplay/SaveGame.h), before the
 // player joins. The save was checked against this game's types, so only what the scene file changed since can fail
 // here; that is logged and the rest goes on.
@@ -58,23 +80,18 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
         Set(TargetWorld);
     }
 
-    // A marked scene entity, or a child of one, that the save does not hold was despawned while playing.
     std::unordered_set<core::Uuid, core::UuidHasher> Saved;
     for (const gameplay::SaveGameContents::Entity& Entry : Save.Entities) {
         Saved.insert(Entry.Id);
     }
-    std::vector<world::EntityId> Gone;
-    TargetWorld.Each<gameplay::SavedComponent>([&](world::EntityId Marked, const gameplay::SavedComponent& /*Marker*/) {
-        for (const world::EntityId Entity : TargetWorld.CollectWithDescendants(Marked)) {
-            if (!Saved.contains(TargetWorld.GetUuid(Entity))) {
-                Gone.push_back(Entity);
-            }
+    for (const world::EntityId Entity : CollectCoveredEntities(TargetWorld, Save.Scope)) {
+        if (TargetWorld.IsAlive(Entity) && !Saved.contains(TargetWorld.GetUuid(Entity))) {
+            (void)TargetWorld.Despawn(Entity);
         }
-    });
-    for (const world::EntityId Entity : Gone) {
-        (void)TargetWorld.Despawn(Entity);
     }
 
+    const core::FieldFilter Filter =
+        Save.Scope == gameplay::SaveScope::FastRestart ? core::FieldFilter::All : core::FieldFilter::Saved;
     for (const gameplay::SaveGameContents::Entity& Entry : Save.Entities) {
         world::EntityId Entity = TargetWorld.FindEntityByUuid(Entry.Id);
         if (Entity.IsValid()) {
@@ -93,10 +110,19 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
             Entity = Entry.SpawnedAtRuntime ? TargetWorld.SpawnAtRuntime(RuntimeWrite, Entry.Name, Entry.Id)
                                             : TargetWorld.SpawnWithUuid(Entry.Name, Entry.Id);
         }
-        if (core::Result<void> Applied =
-                TargetWorld.ApplyEntityComponentsJson(Entity, Entry.Components, core::FieldFilter::Saved);
+        if (core::Result<void> Applied = TargetWorld.ApplyEntityComponentsJson(Entity, Entry.Components, Filter);
             !Applied) {
             PLANA_LOG_ERROR(Runtime, "Save game entity {}: {}", Entry.Id.ToString(), Applied.error().Message);
+        }
+        if (Save.Scope == gameplay::SaveScope::FastRestart) {
+            if (auto* const Name = TargetWorld.TryGet<world::NameComponent>(Entity); Name != nullptr) {
+                Name->Name = Entry.Name;
+            }
+            if (core::Result<void> Restored =
+                    TargetWorld.RestoreEngineStateJson(RuntimeWrite, Entity, Entry.EngineState);
+                !Restored) {
+                PLANA_LOG_ERROR(Runtime, "Fast Restart entity {}: {}", Entry.Id.ToString(), Restored.error().Message);
+            }
         }
     }
     if (!Save.Entities.empty()) {
@@ -104,6 +130,11 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     }
     for (const gameplay::SaveGameContents::Player& Player : Save.Players) {
         (void)RestorePlayer(TargetWorld, Player.Slot, world::EntityRef{.Id = Player.Controlled});
+    }
+    // A Fast Restart goes on in the state the game was in, without entering it again (a save enters it next tick).
+    if (auto* const State = TargetWorld.TryGetResource<gameplay::GameStateResource>();
+        State != nullptr && Save.Scope == gameplay::SaveScope::FastRestart && !Save.GameState.IsEmpty()) {
+        State->Current = Save.GameState;
     }
     TargetWorld.SyncTransforms();
 }
@@ -236,7 +267,8 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
     if (!Root.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': not valid JSON: {}", *Path, ParseError));
     }
-    core::Result<gameplay::SaveGameContents> Contents = gameplay::SaveGameFromJson(*std::move(Root), Self->ActiveWorld);
+    core::Result<gameplay::SaveGameContents> Contents =
+        gameplay::SaveGameFromJson(*std::move(Root), Self->ActiveWorld, gameplay::SaveScope::Game);
     if (!Contents) {
         return core::Fail(std::move(Contents).error().WithContext(*Path));
     }
@@ -247,6 +279,59 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
         Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = Contents->GameState});
     }
     return {};
+}
+
+core::Result<void> Runtime::WriteFastRestart(std::string_view LogicalOrPhysicalPath) const {
+    if (GetLoadedScenePath().empty()) {
+        return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a Fast Restart names the scene to load again");
+    }
+    const gameplay::FastRestartRun Run{
+        .Tick = Self->Stats.SimTicksExecuted,
+        .Paused = Self->SimulationPaused,
+        .SceneEdits = Self->SceneEdits.ToJson(),
+    };
+    core::Result<core::Json> Save = gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
+    if (!Save) {
+        return core::Fail(std::move(Save).error());
+    }
+    return Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(*Save));
+}
+
+core::Result<std::vector<std::string>> Runtime::LoadFastRestart(std::string_view LogicalOrPhysicalPath) {
+    std::string Text;
+    if (!Self->Vfs.ReadText(LogicalOrPhysicalPath, Text)) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("'{}': no such Fast Restart file", LogicalOrPhysicalPath)
+        );
+    }
+    std::string ParseError;
+    std::optional<core::Json> Root = core::Json::Parse(Text, &ParseError);
+    if (!Root.has_value()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}': not valid JSON: {}", LogicalOrPhysicalPath, ParseError)
+        );
+    }
+    core::Result<gameplay::SaveGameContents> Contents =
+        gameplay::SaveGameFromJson(*std::move(Root), Self->ActiveWorld, gameplay::SaveScope::FastRestart);
+    if (!Contents) {
+        return core::Fail(std::move(Contents).error().WithContext(LogicalOrPhysicalPath));
+    }
+    std::vector<std::string> Dropped = std::move(Contents->Dropped);
+    core::Result<world::SceneEditSet> Edits = world::SceneEditSet::FromJson(Contents->Run.SceneEdits);
+    if (!Edits) {
+        Dropped.push_back(std::format("unsaved scene edits: {}", Edits.error().Message));
+    }
+    if (core::Result<void> Loaded = LoadSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
+        return core::Fail(std::move(Loaded).error().WithContext(LogicalOrPhysicalPath));
+    }
+    if (Edits) {
+        Self->SceneEdits = *std::move(Edits);
+    }
+    Self->Stats.SimTicksExecuted = Contents->Run.Tick;
+    SetSimulationPaused(Contents->Run.Paused);
+    return Dropped;
 }
 
 void Runtime::ApplyPendingSceneLoad() {

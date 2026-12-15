@@ -473,10 +473,9 @@ public:
                     [](World& Target) {
                         Target.SetResource(ResourceType{});
                     },
-                .Read = [](const core::Json& Fields) -> core::Result<GameResourceSetter> {
+                .Read = [](const core::Json& Fields, core::FieldFilter Filter) -> core::Result<GameResourceSetter> {
                     ResourceType Value{};
-                    if (core::Result<void> Patched =
-                            ResourceType::DescribeType().PatchFromJson(&Value, Fields, core::FieldFilter::Saved);
+                    if (core::Result<void> Patched = ResourceType::DescribeType().PatchFromJson(&Value, Fields, Filter);
                         !Patched) {
                         return core::Fail(std::move(Patched).error());
                     }
@@ -551,10 +550,13 @@ public:
     // {"<ResourceName>": {fields...}} for every registered game resource, the fields filtered by Filter
     // (Inspect, fingerprints).
     [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter = core::FieldFilter::All) const;
-    // Reads {"<ResourceName>": {fields...}} (SerializeGameResources with FieldFilter::Saved, a save) without
-    // changing this World: every named resource must be registered and its fields valid, all or nothing. The setters
-    // put the values in; a registered resource the JSON leaves out keeps the value it has then.
-    [[nodiscard]] core::Result<std::vector<GameResourceSetter>> ReadGameResources(const core::Json& Values) const;
+    // Reads {"<ResourceName>": {fields...}} (SerializeGameResources with the same Filter, a save) without changing
+    // this World: every named resource must be registered and its fields valid, all or nothing. The setters put the
+    // values in; a registered resource the JSON leaves out keeps the value it has then.
+    [[nodiscard]] core::Result<std::vector<GameResourceSetter>> ReadGameResources(
+        const core::Json& Values,
+        core::FieldFilter Filter
+    ) const;
 
     // --- Requests ---
     // One-shot commands sent to an engine system as data (ARCHITECTURE.md 3.5 "게임 → 엔진 명령"): play an effect
@@ -716,6 +718,14 @@ public:
         EntityId Entity,
         const core::Json& ComponentsJson,
         core::FieldFilter Filter = core::FieldFilter::All
+    );
+    // ApplyEntityComponentsJson for engine state (write-owned components only, every field): a Fast Restart puts the
+    // *Runtime components of a snapshot back before the first tick (plana/gameplay/SaveGame.h). Only the runtime
+    // holds the key; every other writer goes through the owner module (AGENTS.md rule `write-owner`).
+    [[nodiscard]] core::Result<void> RestoreEngineStateJson(
+        const runtime::RuntimeWriteKey& Key,
+        EntityId Entity,
+        const core::Json& ComponentsJson
     );
     // Whether every named component may be removed by an edit: NotFound for an unknown type, Refused for engine state
     // (a component with a write owner). RemoveEntityComponentsByName checks this first; edits that also change other
