@@ -6,26 +6,13 @@ const core::TypeDescriptor& AnimationTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
         using Self = AnimationTuningParams;
         core::TypeBuilder<Self> Builder("AnimationTuningParams", "Animation LOD distances every character shares");
-        Builder
-            .Field(
-                "EnableLodThrottling",
-                &Self::EnableLodThrottling,
-                core::FieldFlags::None,
-                "Throttle distant non-player character skeletal evaluation rates"
-            )
-            .Field(
-                "LodHalfRateDistanceM",
-                &Self::LodHalfRateDistanceM,
-                core::FieldFlags::None,
-                "Viewer distance in meters where crowd animation steps at 1/2 rate"
-            )
+        Builder.Field("EnableLodThrottling", &Self::EnableLodThrottling)
+            .Describe("Throttle distant non-player character skeletal evaluation rates")
+            .Field("LodHalfRateDistanceM", &Self::LodHalfRateDistanceM)
+            .Describe("Viewer distance in meters where crowd animation steps at 1/2 rate")
             .AtLeast(1.0)
-            .Field(
-                "LodQuarterRateDistanceM",
-                &Self::LodQuarterRateDistanceM,
-                core::FieldFlags::None,
-                "Viewer distance in meters where crowd animation steps at 1/4 rate"
-            );
+            .Field("LodQuarterRateDistanceM", &Self::LodQuarterRateDistanceM)
+            .Describe("Viewer distance in meters where crowd animation steps at 1/4 rate");
         return Builder.Build();
     }();
     return Descriptor;

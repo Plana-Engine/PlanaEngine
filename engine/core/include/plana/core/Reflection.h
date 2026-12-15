@@ -688,13 +688,8 @@ public:
     }
 
     template <typename MemberType>
-    TypeBuilder& Field(
-        std::string_view CppName,
-        MemberType ClassType::* MemberPtr,
-        FieldFlagSet Flags = FieldFlags::None,
-        std::string_view Description = {}
-    ) {
-        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
+    TypeBuilder& Field(std::string_view CppName, MemberType ClassType::* MemberPtr) {
+        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName);
         NewField.ReadJson = [MemberPtr](const void* RawInstance) -> Json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson(Typed->*MemberPtr);
@@ -715,11 +710,9 @@ public:
     TypeBuilder& Field(
         std::string_view CppName,
         NestedType ClassType::* NestedPtr,
-        MemberType NestedType::* MemberPtr,
-        FieldFlagSet Flags = FieldFlags::None,
-        std::string_view Description = {}
+        MemberType NestedType::* MemberPtr
     ) {
-        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
+        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName);
         NewField.ReadJson = [NestedPtr, MemberPtr](const void* RawInstance) -> Json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson((Typed->*NestedPtr).*MemberPtr);
@@ -738,18 +731,11 @@ public:
 
     template <typename EnumType>
         requires std::is_enum_v<EnumType>
-    TypeBuilder& EnumField(
-        std::string_view CppName,
-        EnumType ClassType::* MemberPtr,
-        FieldFlagSet Flags = FieldFlags::None,
-        std::string_view Description = {}
-    ) {
+    TypeBuilder& EnumField(std::string_view CppName, EnumType ClassType::* MemberPtr) {
         FieldDescriptor NewField{};
         NewField.JsonKey = JsonKeyFromCppName(CppName);
         NewField.CppName = std::string(CppName);
-        NewField.Description = std::string(Description);
         NewField.Kind = FieldKind::Enum;
-        NewField.Flags = Flags.Get();
         for (const EnumType Value : EnumValues<EnumType>) {
             NewField.EnumOptions.push_back(
                 EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
@@ -774,6 +760,33 @@ public:
         };
 
         Descriptor.Fields.push_back(std::move(NewField));
+        return *this;
+    }
+
+    // Old spelling kept only for games/horror_sample until it moves to .Transient() / .ReadOnly(); delete then.
+    template <typename MemberType>
+    TypeBuilder& Field(std::string_view CppName, MemberType ClassType::* MemberPtr, FieldFlagSet Flags) {
+        Field(CppName, MemberPtr);
+        Descriptor.Fields.back().Flags = Flags.Get();
+        return *this;
+    }
+
+    TypeBuilder& Describe(std::string_view Text) {
+        FieldDescriptor& Last = LastField("Describe()");
+        Last.Description = std::string(Text);
+        return *this;
+    }
+
+    TypeBuilder& Transient() {
+        FieldDescriptor& Last = LastField("Transient()");
+        Last.Flags = Last.Flags | FieldFlags::Transient;
+        return *this;
+    }
+
+    // Read-only fields are never saved either, so this also marks the field Transient.
+    TypeBuilder& ReadOnly() {
+        FieldDescriptor& Last = LastField("ReadOnly()");
+        Last.Flags = Last.Flags | FieldFlags::Transient | FieldFlags::ReadOnly;
         return *this;
     }
 
@@ -814,6 +827,14 @@ public:
     }
 
 private:
+    FieldDescriptor& LastField(std::string_view Modifier) {
+        PLANA_ASSERT(!Descriptor.Fields.empty(), "{} needs a field before it", Modifier);
+        if (Descriptor.Fields.empty()) {
+            Descriptor.Fields.emplace_back();
+        }
+        return Descriptor.Fields.back();
+    }
+
     TypeBuilder& SetLimits(std::optional<f64> Min, std::optional<f64> Max) {
         PLANA_ASSERT(!Descriptor.Fields.empty(), "Range()/AtLeast()/AtMost() needs a field before it");
         if (Descriptor.Fields.empty()) {
@@ -840,15 +861,10 @@ private:
     }
 
     template <typename MemberType>
-    [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(
-        std::string_view CppName,
-        FieldFlagSet Flags,
-        std::string_view Description
-    ) {
+    [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(std::string_view CppName) {
         FieldDescriptor NewField{};
         NewField.JsonKey = JsonKeyFromCppName(CppName);
         NewField.CppName = std::string(CppName);
-        NewField.Description = std::string(Description);
         NewField.Kind = FieldCodec<MemberType>::Kind;
         if constexpr (requires { FieldCodec<MemberType>::ElementKind; }) {
             NewField.ElementKind = FieldCodec<MemberType>::ElementKind;  // A list's or a name-keyed map's values.
@@ -856,7 +872,6 @@ private:
         if constexpr (HasFieldSchema<MemberType>) {
             NewField.ValueSchema = &FieldCodec<MemberType>::Schema;
         }
-        NewField.Flags = Flags.Get();
         return NewField;
     }
 

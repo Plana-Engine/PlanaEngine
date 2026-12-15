@@ -42,7 +42,8 @@ struct WatchListComponent {
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
         static const plana::core::TypeDescriptor Descriptor =
             plana::core::TypeBuilder<WatchListComponent>("WatchList", "Entities this one keeps an eye on")
-                .Field("Watched", &WatchListComponent::Watched, plana::core::FieldFlags::None, "Uuids of them")
+                .Field("Watched", &WatchListComponent::Watched)
+                .Describe("Uuids of them")
                 .Build();
         return Descriptor;
     }

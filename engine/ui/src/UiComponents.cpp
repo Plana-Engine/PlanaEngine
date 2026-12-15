@@ -215,12 +215,18 @@ std::string UiTextArgs::FormatValue(const core::Json& Value) {
 const core::TypeDescriptor& NodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<NodeComponent>("Node", "A UI box laid out by flexbox inside its parent or the safe area")
-            .EnumField("Display", &NodeComponent::Display, core::FieldFlags::None, "None removes it and children")
-            .EnumField("PositionType", &NodeComponent::PositionType, core::FieldFlags::None, "Relative or Absolute")
-            .Field("Left", &NodeComponent::Left, core::FieldFlags::None, "Offset from the left edge")
-            .Field("Right", &NodeComponent::Right, core::FieldFlags::None, "Offset from the right edge")
-            .Field("Top", &NodeComponent::Top, core::FieldFlags::None, "Offset from the top edge")
-            .Field("Bottom", &NodeComponent::Bottom, core::FieldFlags::None, "Offset from the bottom edge")
+            .EnumField("Display", &NodeComponent::Display)
+            .Describe("None removes it and children")
+            .EnumField("PositionType", &NodeComponent::PositionType)
+            .Describe("Relative or Absolute")
+            .Field("Left", &NodeComponent::Left)
+            .Describe("Offset from the left edge")
+            .Field("Right", &NodeComponent::Right)
+            .Describe("Offset from the right edge")
+            .Field("Top", &NodeComponent::Top)
+            .Describe("Offset from the top edge")
+            .Field("Bottom", &NodeComponent::Bottom)
+            .Describe("Offset from the bottom edge")
             .Field("Width", &NodeComponent::Width)
             .Field("Height", &NodeComponent::Height)
             .Field("MinWidth", &NodeComponent::MinWidth)
@@ -229,19 +235,11 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Field("MaxHeight", &NodeComponent::MaxHeight)
             .EnumField("FlexDirection", &NodeComponent::FlexDirection)
             .EnumField("FlexWrap", &NodeComponent::FlexWrap)
-            .Field(
-                "FlexGrowFactor",
-                &NodeComponent::FlexGrowFactor,
-                core::FieldFlags::None,
-                "Share of the parent's spare main-axis space"
-            )
+            .Field("FlexGrowFactor", &NodeComponent::FlexGrowFactor)
+            .Describe("Share of the parent's spare main-axis space")
             .AtLeast(0.0)
-            .Field(
-                "FlexShrinkFactor",
-                &NodeComponent::FlexShrinkFactor,
-                core::FieldFlags::None,
-                "Share of the parent's main-axis overflow it gives up"
-            )
+            .Field("FlexShrinkFactor", &NodeComponent::FlexShrinkFactor)
+            .Describe("Share of the parent's main-axis overflow it gives up")
             .AtLeast(0.0)
             .Field("FlexBasis", &NodeComponent::FlexBasis)
             .EnumField("AlignItems", &NodeComponent::AlignItems)
@@ -266,12 +264,8 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("RowGap", &NodeComponent::RowGap)
             .Field("ColumnGap", &NodeComponent::ColumnGap)
-            .Field(
-                "BorderRadiusPixels",
-                &NodeComponent::BorderRadiusPixels,
-                core::FieldFlags::None,
-                "Corner radii: top-left, top-right, bottom-right, bottom-left"
-            )
+            .Field("BorderRadiusPixels", &NodeComponent::BorderRadiusPixels)
+            .Describe("Corner radii: top-left, top-right, bottom-right, bottom-left")
             .AtLeast(0.0)
             .EnumField("OverflowX", &NodeComponent::OverflowX)
             .EnumField("OverflowY", &NodeComponent::OverflowY)
@@ -283,7 +277,8 @@ const core::TypeDescriptor& UiBindComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiBindComponent>("UiBind", "Copies game resource fields into this entity's UI fields")
             .Requires<NodeComponent>()
-            .Field("Bindings", &UiBindComponent::Bindings, core::FieldFlags::None, "{to, from} pairs")
+            .Field("Bindings", &UiBindComponent::Bindings)
+            .Describe("{to, from} pairs")
             .Build();
     return Description;
 }
@@ -292,8 +287,10 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiListComponent>("UiList", "One copy of a template as children for each item of a game array")
             .Requires<NodeComponent>()
-            .Field("From", &UiListComponent::From, core::FieldFlags::None, "Array field, such as Inventory.items")
-            .Field("Template", &UiListComponent::Template, core::FieldFlags::None, "Item .ui.json file")
+            .Field("From", &UiListComponent::From)
+            .Describe("Array field, such as Inventory.items")
+            .Field("Template", &UiListComponent::Template)
+            .Describe("Item .ui.json file")
             .Build();
     return Description;
 }
@@ -311,63 +308,29 @@ const core::TypeDescriptor& NodeRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<NodeRuntimeComponent>("NodeRuntime", "Where layout put a Node, in display pixels")
             .MarkRuntimeOnly()
-            .Field("PositionPixels", &NodeRuntimeComponent::PositionPixels, core::FieldFlags::None, "Top-left corner")
+            .Field("PositionPixels", &NodeRuntimeComponent::PositionPixels)
+            .Describe("Top-left corner")
             .Field("SizePixels", &NodeRuntimeComponent::SizePixels)
-            .Field(
-                "BorderPixels",
-                &NodeRuntimeComponent::BorderPixels,
-                core::FieldFlags::None,
-                "Left, top, right, bottom"
-            )
-            .Field(
-                "PaddingPixels",
-                &NodeRuntimeComponent::PaddingPixels,
-                core::FieldFlags::None,
-                "Left, top, right, bottom"
-            )
-            .Field(
-                "BorderRadiusPixels",
-                &NodeRuntimeComponent::BorderRadiusPixels,
-                core::FieldFlags::None,
-                "Top-left, top-right, bottom-right, bottom-left"
-            )
-            .Field(
-                "Shown",
-                &NodeRuntimeComponent::Shown,
-                core::FieldFlags::None,
-                "Drawn: displayed and visible up the parent chain"
-            )
-            .Field("StackIndex", &NodeRuntimeComponent::StackIndex, core::FieldFlags::None, "Draw order, 0 first")
-            .Field(
-                "ClipMinPixels",
-                &NodeRuntimeComponent::ClipMinPixels,
-                core::FieldFlags::None,
-                "Top-left of the drawn area"
-            )
-            .Field(
-                "ClipMaxPixels",
-                &NodeRuntimeComponent::ClipMaxPixels,
-                core::FieldFlags::None,
-                "Bottom-right of the drawn area"
-            )
-            .Field(
-                "ContentSizePixels",
-                &NodeRuntimeComponent::ContentSizePixels,
-                core::FieldFlags::None,
-                "Extent of the children"
-            )
-            .Field(
-                "ScrollOffsetPixels",
-                &NodeRuntimeComponent::ScrollOffsetPixels,
-                core::FieldFlags::None,
-                "Applied scroll"
-            )
-            .Field(
-                "DrawCenterPixels",
-                &NodeRuntimeComponent::DrawCenterPixels,
-                core::FieldFlags::None,
-                "Center after UiTransforms"
-            )
+            .Field("BorderPixels", &NodeRuntimeComponent::BorderPixels)
+            .Describe("Left, top, right, bottom")
+            .Field("PaddingPixels", &NodeRuntimeComponent::PaddingPixels)
+            .Describe("Left, top, right, bottom")
+            .Field("BorderRadiusPixels", &NodeRuntimeComponent::BorderRadiusPixels)
+            .Describe("Top-left, top-right, bottom-right, bottom-left")
+            .Field("Shown", &NodeRuntimeComponent::Shown)
+            .Describe("Drawn: displayed and visible up the parent chain")
+            .Field("StackIndex", &NodeRuntimeComponent::StackIndex)
+            .Describe("Draw order, 0 first")
+            .Field("ClipMinPixels", &NodeRuntimeComponent::ClipMinPixels)
+            .Describe("Top-left of the drawn area")
+            .Field("ClipMaxPixels", &NodeRuntimeComponent::ClipMaxPixels)
+            .Describe("Bottom-right of the drawn area")
+            .Field("ContentSizePixels", &NodeRuntimeComponent::ContentSizePixels)
+            .Describe("Extent of the children")
+            .Field("ScrollOffsetPixels", &NodeRuntimeComponent::ScrollOffsetPixels)
+            .Describe("Applied scroll")
+            .Field("DrawCenterPixels", &NodeRuntimeComponent::DrawCenterPixels)
+            .Describe("Center after UiTransforms")
             .Field("DrawScale", &NodeRuntimeComponent::DrawScale)
             .Field("DrawRotation", &NodeRuntimeComponent::DrawRotation)
             .Field("DrawOpacity", &NodeRuntimeComponent::DrawOpacity)
@@ -379,7 +342,8 @@ const core::TypeDescriptor& PanelComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<PanelComponent>("Panel", "Fill and border color of a Node, from a panel style")
             .Requires<NodeComponent>()
-            .Field("Style", &PanelComponent::Style, core::FieldFlags::None, "Panel style name (ui style files)")
+            .Field("Style", &PanelComponent::Style)
+            .Describe("Panel style name (ui style files)")
             .Build();
     return Description;
 }
@@ -388,12 +352,8 @@ const core::TypeDescriptor& ScrollPositionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ScrollPositionComponent>("ScrollPosition", "How far a scrolling Node moved its children")
             .Requires<NodeComponent>()
-            .Field(
-                "OffsetPixels",
-                &ScrollPositionComponent::OffsetPixels,
-                core::FieldFlags::None,
-                "Right and down, in reference pixels"
-            )
+            .Field("OffsetPixels", &ScrollPositionComponent::OffsetPixels)
+            .Describe("Right and down, in reference pixels")
             .Build();
     return Description;
 }
@@ -402,7 +362,8 @@ const core::TypeDescriptor& ImageNodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ImageNodeComponent>("ImageNode", "An image stretched over the Node's box")
             .Requires<NodeComponent>()
-            .Field("Image", &ImageNodeComponent::Image, core::FieldFlags::None, "Cooked texture key")
+            .Field("Image", &ImageNodeComponent::Image)
+            .Describe("Cooked texture key")
             .Build();
     return Description;
 }
@@ -411,14 +372,11 @@ const core::TypeDescriptor& UiTransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiTransformComponent>("UiTransform", "Moves, scales and turns a Node after layout")
             .Requires<NodeComponent>()
-            .Field(
-                "TranslationPixels",
-                &UiTransformComponent::TranslationPixels,
-                core::FieldFlags::None,
-                "Reference pixels, right and down"
-            )
+            .Field("TranslationPixels", &UiTransformComponent::TranslationPixels)
+            .Describe("Reference pixels, right and down")
             .Field("Scale", &UiTransformComponent::Scale)
-            .Field("Rotation", &UiTransformComponent::Rotation, core::FieldFlags::None, "Clockwise")
+            .Field("Rotation", &UiTransformComponent::Rotation)
+            .Describe("Clockwise")
             .Build();
     return Description;
 }
@@ -427,13 +385,10 @@ const core::TypeDescriptor& UiWorldAnchorComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiWorldAnchorComponent>("UiWorldAnchor", "Places a Node over a point of the game world")
             .Requires<NodeComponent>()
-            .Field("Position", &UiWorldAnchorComponent::Position, core::FieldFlags::None, "World point, meters")
-            .Field(
-                "MaxDistanceM",
-                &UiWorldAnchorComponent::MaxDistanceM,
-                core::FieldFlags::None,
-                "Hidden farther from the camera; 0: no limit"
-            )
+            .Field("Position", &UiWorldAnchorComponent::Position)
+            .Describe("World point, meters")
+            .Field("MaxDistanceM", &UiWorldAnchorComponent::MaxDistanceM)
+            .Describe("Hidden farther from the camera; 0: no limit")
             .AtLeast(0.0)
             .Build();
     return Description;
@@ -443,7 +398,8 @@ const core::TypeDescriptor& UiOpacityComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiOpacityComponent>("UiOpacity", "How opaque a Node and its children draw")
             .Requires<NodeComponent>()
-            .Field("Value", &UiOpacityComponent::Value, core::FieldFlags::None, "0 invisible, 1 opaque")
+            .Field("Value", &UiOpacityComponent::Value)
+            .Describe("0 invisible, 1 opaque")
             .Range(0.0, 1.0)
             .Build();
     return Description;
@@ -453,7 +409,8 @@ const core::TypeDescriptor& UiTransitionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiTransitionComponent>("UiTransition", "Eases transform, opacity and style color changes")
             .Requires<NodeComponent>()
-            .Field("DurationSec", &UiTransitionComponent::DurationSec, core::FieldFlags::None, "UI clock seconds")
+            .Field("DurationSec", &UiTransitionComponent::DurationSec)
+            .Describe("UI clock seconds")
             .Range(0.001, 60.0)
             .EnumField("Easing", &UiTransitionComponent::Easing)
             .Build();
@@ -473,8 +430,10 @@ const core::TypeDescriptor& ButtonComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ButtonComponent>("Button", "A Node players press: click, or confirm while focused")
             .Requires<NodeComponent>()
-            .Field("Style", &ButtonComponent::Style, core::FieldFlags::None, "A button style name")
-            .Field("Disabled", &ButtonComponent::Disabled, core::FieldFlags::None, "Shown disabled; asks nothing")
+            .Field("Style", &ButtonComponent::Style)
+            .Describe("A button style name")
+            .Field("Disabled", &ButtonComponent::Disabled)
+            .Describe("Shown disabled; asks nothing")
             .Build();
     return Description;
 }
@@ -492,7 +451,8 @@ const core::TypeDescriptor& UiActionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiActionComponent>("UiAction", "The game action a Button asks for when pressed")
             .Requires<ButtonComponent>()
-            .Field("Name", &UiActionComponent::Name, core::FieldFlags::None, "A name the game registered")
+            .Field("Name", &UiActionComponent::Name)
+            .Describe("A name the game registered")
             .Build();
     return Description;
 }
@@ -502,8 +462,10 @@ const core::TypeDescriptor& CheckboxComponent::DescribeType() {
         core::TypeBuilder<CheckboxComponent>("Checkbox", "A Button that is on or off")
             .Requires<ButtonComponent>()
             .ConflictsWith<SliderComponent, DropdownComponent>()
-            .Field("Checked", &CheckboxComponent::Checked, core::FieldFlags::None, "Bind it to the game's value")
-            .Field("Style", &CheckboxComponent::Style, core::FieldFlags::None, "A checkbox style name")
+            .Field("Checked", &CheckboxComponent::Checked)
+            .Describe("Bind it to the game's value")
+            .Field("Style", &CheckboxComponent::Style)
+            .Describe("A checkbox style name")
             .Build();
     return Description;
 }
@@ -529,11 +491,15 @@ const core::TypeDescriptor& SliderComponent::DescribeType() {
             .Requires<ButtonComponent>()
             .ConflictsWith<DropdownComponent>()
             .Field("Min", &SliderComponent::Min)
-            .Field("Max", &SliderComponent::Max, core::FieldFlags::None, "Above Min")
-            .Field("Step", &SliderComponent::Step, core::FieldFlags::None, "0: any value")
+            .Field("Max", &SliderComponent::Max)
+            .Describe("Above Min")
+            .Field("Step", &SliderComponent::Step)
+            .Describe("0: any value")
             .AtLeast(0.0)
-            .Field("Value", &SliderComponent::Value, core::FieldFlags::None, "Bind it to the game's value")
-            .Field("Style", &SliderComponent::Style, core::FieldFlags::None, "A slider style name")
+            .Field("Value", &SliderComponent::Value)
+            .Describe("Bind it to the game's value")
+            .Field("Style", &SliderComponent::Style)
+            .Describe("A slider style name")
             .Build();
     return Description;
 }
@@ -542,7 +508,8 @@ const core::TypeDescriptor& DropdownComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DropdownComponent>("Dropdown", "A Button that opens a list of choices")
             .Requires<ButtonComponent>()
-            .Field("Selected", &DropdownComponent::Selected, core::FieldFlags::None, "The chosen option's index")
+            .Field("Selected", &DropdownComponent::Selected)
+            .Describe("The chosen option's index")
             .Build();
     return Description;
 }
@@ -586,9 +553,12 @@ const core::TypeDescriptor& TextComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TextComponent>("Text", "Text from the string table shown in a Node")
             .Requires<NodeComponent>()
-            .Field("Key", &TextComponent::Key, core::FieldFlags::None, "String table key, such as hud.ammo")
-            .Field("Args", &TextComponent::Args, core::FieldFlags::None, "Values of the string's {name} places")
-            .Field("Style", &TextComponent::Style, core::FieldFlags::None, "Text style name (ui style files)")
+            .Field("Key", &TextComponent::Key)
+            .Describe("String table key, such as hud.ammo")
+            .Field("Args", &TextComponent::Args)
+            .Describe("Values of the string's {name} places")
+            .Field("Style", &TextComponent::Style)
+            .Describe("Text style name (ui style files)")
             .Build();
     return Description;
 }
@@ -607,13 +577,10 @@ const core::TypeDescriptor& TextRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TextRuntimeComponent>("TextRuntime", "A Text after the string table and layout")
             .MarkRuntimeOnly()
-            .Field("String", &TextRuntimeComponent::String, core::FieldFlags::None, "What the Text reads now")
-            .Field(
-                "SizePixels",
-                &TextRuntimeComponent::SizePixels,
-                core::FieldFlags::None,
-                "Extent of the laid-out text"
-            )
+            .Field("String", &TextRuntimeComponent::String)
+            .Describe("What the Text reads now")
+            .Field("SizePixels", &TextRuntimeComponent::SizePixels)
+            .Describe("Extent of the laid-out text")
             .Field("LineCount", &TextRuntimeComponent::LineCount)
             .Build();
     return Description;

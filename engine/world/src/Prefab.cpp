@@ -398,12 +398,8 @@ core::Json MakePrefabInstanceEntities(
 const core::TypeDescriptor& PrefabComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<PrefabComponent>("Prefab", "Root of a prefab instance: the prefab file it was spawned from")
-            .Field(
-                "Path",
-                &PrefabComponent::Path,
-                core::FieldFlags::None,
-                "engine://prefabs/... or game://prefabs/....prefab.json"
-            )
+            .Field("Path", &PrefabComponent::Path)
+            .Describe("engine://prefabs/... or game://prefabs/....prefab.json")
             .Build();
     return Description;
 }

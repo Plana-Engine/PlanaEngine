@@ -227,16 +227,10 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("MaxLiveProjectiles", &ProjectileLauncherComponent::MaxLiveProjectiles)
             .Field("MuzzleFlash", &ProjectileLauncherComponent::MuzzleFlash)
             .Field("ImpactEffect", &ProjectileLauncherComponent::ImpactEffect)
-            .Field(
-                "CooldownRemainingSec",
-                &ProjectileLauncherComponent::CooldownRemainingSec,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
-            )
-            .Field(
-                "ShotsFired",
-                &ProjectileLauncherComponent::ShotsFired,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
-            )
+            .Field("CooldownRemainingSec", &ProjectileLauncherComponent::CooldownRemainingSec)
+            .ReadOnly()
+            .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }
@@ -250,7 +244,8 @@ const core::TypeDescriptor& ProjectileComponent::DescribeType() {
             .Field("Launcher", &ProjectileComponent::Launcher)
             .Field("RemainingLifetimeSec", &ProjectileComponent::RemainingLifetimeSec)
             .Field("ShotNumber", &ProjectileComponent::ShotNumber)
-            .Field("FirstHit", &ProjectileComponent::FirstHit, core::FieldFlags::Transient | core::FieldFlags::ReadOnly)
+            .Field("FirstHit", &ProjectileComponent::FirstHit)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }

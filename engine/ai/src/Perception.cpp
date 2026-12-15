@@ -15,33 +15,18 @@ namespace plana::ai {
 const core::TypeDescriptor& PerceptionComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PerceptionComponent>("Perception", "Lets the entity see and hear")
-            .Field("SightRangeM", &PerceptionComponent::SightRangeM, core::FieldFlags::None, "How far it sees")
+            .Field("SightRangeM", &PerceptionComponent::SightRangeM)
+            .Describe("How far it sees")
             .AtLeast(0.0)
-            .Field(
-                "SightHalfAngleDeg",
-                &PerceptionComponent::SightHalfAngleDeg,
-                core::FieldFlags::None,
-                "Half the width of its sight cone around its forward"
-            )
-            .Field(
-                "EyeHeightM",
-                &PerceptionComponent::EyeHeightM,
-                core::FieldFlags::None,
-                "Height of its eyes and ears above the entity's origin"
-            )
-            .Field(
-                "WallPassFraction",
-                &PerceptionComponent::WallPassFraction,
-                core::FieldFlags::None,
-                "How much of a noise gets through each collider in the way"
-            )
+            .Field("SightHalfAngleDeg", &PerceptionComponent::SightHalfAngleDeg)
+            .Describe("Half the width of its sight cone around its forward")
+            .Field("EyeHeightM", &PerceptionComponent::EyeHeightM)
+            .Describe("Height of its eyes and ears above the entity's origin")
+            .Field("WallPassFraction", &PerceptionComponent::WallPassFraction)
+            .Describe("How much of a noise gets through each collider in the way")
             .Range(0.0, 1.0)
-            .Field(
-                "HearingThresholdFraction",
-                &PerceptionComponent::HearingThresholdFraction,
-                core::FieldFlags::None,
-                "The quietest noise it notices, as a fraction of the noise's loudness at its source"
-            )
+            .Field("HearingThresholdFraction", &PerceptionComponent::HearingThresholdFraction)
+            .Describe("The quietest noise it notices, as a fraction of the noise's loudness at its source")
             .Range(0.0, 1.0)
             .Build();
     return Descriptor;
@@ -50,12 +35,8 @@ const core::TypeDescriptor& PerceptionComponent::DescribeType() {
 const core::TypeDescriptor& PerceivableComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PerceivableComponent>("Perceivable", "Lets Perception entities see the entity")
-            .Field(
-                "CenterHeightM",
-                &PerceivableComponent::CenterHeightM,
-                core::FieldFlags::None,
-                "Height above the entity's origin of the point an observer looks at"
-            )
+            .Field("CenterHeightM", &PerceivableComponent::CenterHeightM)
+            .Describe("Height above the entity's origin of the point an observer looks at")
             .Build();
     return Descriptor;
 }
@@ -79,9 +60,12 @@ const core::TypeDescriptor& PerceptionRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& NoiseRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NoiseRequest>("NoiseRequest", "A noise NPCs with Perception may hear")
-            .Field("Source", &NoiseRequest::Source, core::FieldFlags::None, "What made it; may be empty")
-            .Field("Position", &NoiseRequest::Position, core::FieldFlags::None, "Where it was")
-            .Field("RangeM", &NoiseRequest::RangeM, core::FieldFlags::None, "How far away it can be heard")
+            .Field("Source", &NoiseRequest::Source)
+            .Describe("What made it; may be empty")
+            .Field("Position", &NoiseRequest::Position)
+            .Describe("Where it was")
+            .Field("RangeM", &NoiseRequest::RangeM)
+            .Describe("How far away it can be heard")
             .AtLeast(0.0)
             .Build();
     return Descriptor;
