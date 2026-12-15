@@ -31,7 +31,10 @@
 - 값: 상수, `{"random": [최소, 최대]}`, 수명 곡선 `{"over_life": [[0.0, 값], [1.0, 값]]}`, 색 그라데이션 `{"gradient": [[0.0, [r, g, b, a]], ...]}`(선형 색, 키 최대 8개).
 - `render`: `type` `Sprite` / `Ribbon` / `Mesh`, `blend_mode` `Additive`(빛) / `AlphaBlend`(연기), `lighting` `Unlit` / `Lit`, `emissive_nits`(빛나는 밝기), `texture`, `flipbook`(`columns`, `rows`, `frames_per_sec`, `random_start_frame`), `velocity_stretch_sec`(속도 방향으로 늘이기, 불꽃).
 - 방향: 이펙트 엔티티의 앞(-Z)이 `ConeVelocity` 축이고, 미리보기는 위를 향하게 놓습니다.
-- 텍스처: `engine://particles/textures/`의 `smoke_puff_4x4`, `flame_4x4`(4x4 플립북), `spark_streak`, `muzzle_flash`, `sparkle_star`, `debris_chunk`, `leaf`, `metal_shard`(생성기 `scripts/generate_particle_textures.py`).
+- 텍스처(`engine://particles/textures/`, 생성기 `scripts/generate_particle_textures.py`, 흰색이라 파티클 색이 물들입니다):
+  - 4x4 플립북: `smoke_puff_4x4`(연기), `flame_4x4`(불꽃), `explosion_4x4`(부풀다 연기로 흩어지는 화구), `lightning_4x4`(번개 16가지, `random_start_frame` + `frames_per_sec` 0이면 하나씩 고름).
+  - 한 장: `soft_circle`(빛 점, 먼지, 덩어리), `ring`(충격파, 마법진), `spark_streak`(불꽃 줄기), `muzzle_flash`, `sparkle_star`(반짝임), `debris_chunk`, `leaf`, `metal_shard`.
+  - 이어 붙는 노이즈: `noise_perlin`(구름 모양), `noise_voronoi`(세포 모양).
 
 ## 고칠 때 자주 쓰는 감
 
