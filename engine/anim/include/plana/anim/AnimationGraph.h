@@ -1,9 +1,9 @@
 #pragma once
 
-#include <map>
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "plana/anim/AnimationComponents.h"
@@ -14,6 +14,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/JsonFileLibrary.h"
 
@@ -32,7 +33,7 @@ enum class AnimationNotifyFoot : u8 {
 };
 
 struct AnimationNotifyTriggerDescription {
-    std::string EventName;
+    core::StringId EventName;
     f32 NormalizedPhase = 0.0f;
     f32 MinSpeedMps = 0.25f;
     AnimationNotifyFoot Foot = AnimationNotifyFoot::None;
@@ -42,7 +43,7 @@ struct AnimationStateClipDescription {
     std::string ClipPath;
     bool Looping = false;
     bool ExtractRootMotion = false;
-    std::string OnFinishState;
+    core::StringId OnFinishState;
     f32 EnterHalfLifeSec = 0.0f;
     std::vector<std::string> MovingClips;
     f32 MovingSpeedMps = 1.0f;
@@ -60,7 +61,7 @@ struct AnimationStateClipDescription {
 };
 
 struct AnimationUpperLayerDescription {
-    std::string Name;
+    core::StringId Name;
     std::string ClipPath;
     bool Additive = false;
     bool Looping = true;
@@ -114,8 +115,8 @@ struct AnimationGraph {
     f32 BlendWeightHalfLifeSec = 0.06f;
     core::Degrees FirstStepTurnDeg{20.0f};
     std::vector<AnimationNotifyTriggerDescription> LocomotionNotifies;
-    std::map<std::string, AnimationStateClipDescription> StateClips;
-    std::map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;
+    std::unordered_map<core::StringId, AnimationStateClipDescription, core::StringIdHasher> StateClips;
+    std::unordered_map<core::StringId, AnimationUpperLayerDescription, core::StringIdHasher> UpperBodyLayers;
     MotionMatchingDescription MotionMatching;
     TurnAroundDescription TurnAround;
 };

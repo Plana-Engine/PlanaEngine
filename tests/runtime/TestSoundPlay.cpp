@@ -34,8 +34,8 @@ constexpr const char* Hum = "engine://audio/hum.soundcue.json";
 world::EntityRef WalkerRef{};
 
 void WriteWalkerFootsteps(world::SystemWorld<world::Reads<>, world::Writes<anim::AnimationNotifyMessage>>& View) {
-    View.WriteMessage(anim::AnimationNotifyMessage{.Source = WalkerRef, .EventName = "FootstepLeft"});
-    View.WriteMessage(anim::AnimationNotifyMessage{.Source = WalkerRef, .EventName = "Land"});
+    View.WriteMessage(anim::AnimationNotifyMessage{.Source = WalkerRef, .EventName = "FootstepLeft"_id});
+    View.WriteMessage(anim::AnimationNotifyMessage{.Source = WalkerRef, .EventName = "Land"_id});
 }
 
 }  // namespace

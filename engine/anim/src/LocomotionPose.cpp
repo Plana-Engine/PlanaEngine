@@ -1198,7 +1198,7 @@ void SampleAnimationGraphPose(
         RootPreviousEvaluationTime = PreviousStateTime;
         RootCurrentEvaluationTime = Run.StateLocalTimeSec;
         RootLooping = Item.ActiveStateLooping;
-        CheckActionFinish = !Item.ActiveStateLooping && !Run.ActionStateName.empty() &&
+        CheckActionFinish = !Item.ActiveStateLooping && !Run.ActionStateName.IsEmpty() &&
             Run.ActiveState == LocomotionAnimationState::CustomState &&
             Run.ActiveCustomStateName == Run.ActionStateName;
         if (Item.ActiveStateClip.Clip) {

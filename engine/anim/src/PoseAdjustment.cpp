@@ -1,4 +1,7 @@
+#include <format>
+
 #include "AnimationEvaluation.h"
+#include "plana/core/StringId.h"
 
 namespace plana::anim {
 
@@ -131,11 +134,11 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    const std::string& Action = Run.TargetUpperBodyAction;
+    const core::StringId Action = Run.TargetUpperBodyAction;
     const f32 Weight = Run.TargetUpperBodyWeight;
 
-    if (Action.empty() || Weight <= 1e-3f) {
-        Run.ActiveUpperBodyAction.clear();
+    if (Action.IsEmpty() || Weight <= 1e-3f) {
+        Run.ActiveUpperBodyAction = {};
         Run.UpperBodyTimeSec = 0.0f;
     } else if (Item.UpperLayerClip.Clip) {
         const f32 LayerDuration = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSec);
@@ -185,16 +188,16 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             State.LocalNotifies.push_back(
                 AnimationNotifyMessage{
                     .Source = {},
-                    .EventName = "UpperBodyFinished:" + Action,
+                    .EventName = core::StringId::FromText(std::format("UpperBodyFinished:{}", Action.GetText())),
                     .NormalizedPhase = 1.0f,
                     .LocomotionSpeedMps = Item.Input->LocomotionSpeedMps,
                 }
             );
             if (Run.UpperBodyActionName == Action) {
-                Run.UpperBodyActionName.clear();
+                Run.UpperBodyActionName = {};
                 Run.UpperBodyActionWeight = 0.0f;
                 Run.UpperBodyTimeSec = 0.0f;
-                Run.ActiveUpperBodyAction.clear();
+                Run.ActiveUpperBodyAction = {};
             }
         }
     }

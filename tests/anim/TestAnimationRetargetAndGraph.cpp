@@ -206,7 +206,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, VroidEntity);
     VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
     VroidMotion.LocomotionSpeedMps = 2.5f;
-    VroidAnimation->UpperBodyAction.clear();
+    VroidAnimation->UpperBodyAction = {};
     VroidAnimation->UpperBodyWeight = 0.0f;
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.10f);
 
@@ -226,7 +226,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     const core::Quat BaseChestRotation =
         glm::quat_cast(plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(ChestIndex)]);
 
-    VroidAnimation->UpperBodyAction = "Wave";
+    VroidAnimation->UpperBodyAction = "Wave"_id;
     VroidAnimation->UpperBodyWeight = 1.0f;
     World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity).UpperBodyTimeSec = 0.25f;
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
@@ -240,7 +240,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     CHECK(glm::distance(BaseFootPosition, MaskedFootPosition) < 1e-4f);
     CHECK(glm::distance(BaseHandPosition, MaskedHandPosition) > 0.15f);
 
-    VroidAnimation->UpperBodyAction = "HitRecoil";
+    VroidAnimation->UpperBodyAction = "HitRecoil"_id;
     VroidAnimation->UpperBodyWeight = 1.0f;
     World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity).UpperBodyTimeSec = 0.12f;
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
@@ -268,10 +268,10 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         World.ClearMessages();
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
         for (const anim::AnimationNotifyMessage& Ev : World.ReadMessages<anim::AnimationNotifyMessage>()) {
-            if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepLeft") {
+            if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepLeft"_id) {
                 SawLeftFootstep = true;
             }
-            if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepRight") {
+            if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepRight"_id) {
                 SawRightFootstep = true;
             }
         }
@@ -456,11 +456,11 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
-    WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
+    WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"_id});
     std::vector<std::string> Played;
     for (i32 Tick = 0; Tick < 600 && (Played.empty() || !Played.back().empty()); ++Tick) {
         REQUIRE(Engine.StepFrames(1) == 1ULL);
-        const std::string& Action = WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName;
+        const std::string Action{WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName.GetText()};
         if (Played.empty() || Played.back() != Action) {
             Played.push_back(Action);
         }
@@ -495,7 +495,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     const f64 StartZ = WorldRef.Get<world::TransformComponent>(Hero).Position.Z;
     auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
     REQUIRE(HeroAnimation != nullptr);
-    WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
+    WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"_id});
     WorldRef.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
     HeroAnimation->UpperBodyWeight = 0.0f;
 
@@ -515,32 +515,32 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     const auto* HeroRun = WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero);
     REQUIRE(HeroRun != nullptr);
     CHECK(HeroRun->ActiveState == anim::LocomotionAnimationState::Grounded);
-    CHECK(HeroRun->ActionStateName.empty());
+    CHECK(HeroRun->ActionStateName.IsEmpty());
     REQUIRE(WorldRef.TryGet<anim::AnimationGraphPlayerComponent>(Hero) != nullptr);
-    CHECK(WorldRef.Get<anim::AnimationGraphPlayerComponent>(Hero).CustomStateName.empty());
+    CHECK(WorldRef.Get<anim::AnimationGraphPlayerComponent>(Hero).CustomStateName.IsEmpty());
 
     const auto HeroUpperBody = [&WorldRef, Hero]() {
         return WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero);
     };
     WorldRef.SendRequest(
-        anim::AnimationUpperBodyActionRequest{.Target = WorldRef.MakeRef(Hero), .ActionName = "HitRecoil"}
+        anim::AnimationUpperBodyActionRequest{.Target = WorldRef.MakeRef(Hero), .ActionName = "HitRecoil"_id}
     );
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    CHECK(HeroUpperBody().TargetUpperBodyAction == "HitRecoil");
+    CHECK(HeroUpperBody().TargetUpperBodyAction == "HitRecoil"_id);
     CHECK(HeroUpperBody().UpperBodyTimeSec > 0.01f);
     REQUIRE(Engine.StepFrames(60) == 60ULL);
-    CHECK(HeroUpperBody().UpperBodyActionName.empty());
+    CHECK(HeroUpperBody().UpperBodyActionName.IsEmpty());
     CHECK(HeroUpperBody().UpperBodyTimeSec == Catch::Approx(0.0f));
-    CHECK(HeroAnimation->UpperBodyAction.empty());
+    CHECK(HeroAnimation->UpperBodyAction.IsEmpty());
 
     WorldRef.SendRequest(
-        anim::AnimationUpperBodyActionRequest{.Target = WorldRef.MakeRef(Hero), .ActionName = "HitRecoil"}
+        anim::AnimationUpperBodyActionRequest{.Target = WorldRef.MakeRef(Hero), .ActionName = "HitRecoil"_id}
     );
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    CHECK(HeroUpperBody().UpperBodyActionName == "HitRecoil");
+    CHECK(HeroUpperBody().UpperBodyActionName == "HitRecoil"_id);
     CHECK(HeroUpperBody().UpperBodyTimeSec > 0.02f);
     REQUIRE(Engine.StepFrames(60) == 60ULL);
-    CHECK(HeroUpperBody().UpperBodyActionName.empty());
+    CHECK(HeroUpperBody().UpperBodyActionName.IsEmpty());
 
     const core::Json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::Saved);
     REQUIRE(SavedHero.Contains("components"));
@@ -847,7 +847,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         Engine.GetAnimationEngine()
             .GetAnimationGraphs()
             .Get(test::BlendSpaceGraph)
-            ->UpperBodyLayers.at("Wave")
+            ->UpperBodyLayers.at("Wave"_id)
             .ChestFeatherWeight == Catch::Approx(0.95f)
     );
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -884,7 +884,7 @@ TEST_CASE(
         world::World& WorldRef = Engine.GetWorld();
         const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
         REQUIRE(Hero.IsValid());
-        WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
+        WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"_id});
         WorldRef.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
     };
 

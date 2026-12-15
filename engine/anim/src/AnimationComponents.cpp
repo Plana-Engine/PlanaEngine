@@ -620,21 +620,21 @@ void ResolveTargetState(
     AnimatorRuntimeComponent& Run
 ) {
     if (Posture != LocomotionAnimationState::Grounded && Posture != LocomotionAnimationState::CustomState) {
-        Run.ActionStateName.clear();
+        Run.ActionStateName = {};
         Run.ActionRestart = false;
         Run.TargetState = Posture;
-        Run.TargetCustomStateName.clear();
-    } else if (!Run.ActionStateName.empty()) {
+        Run.TargetCustomStateName = {};
+    } else if (!Run.ActionStateName.IsEmpty()) {
         Run.TargetState = LocomotionAnimationState::CustomState;
         Run.TargetCustomStateName = Run.ActionStateName;
-    } else if (GraphPlayer != nullptr && !GraphPlayer->CustomStateName.empty()) {
+    } else if (GraphPlayer != nullptr && !GraphPlayer->CustomStateName.IsEmpty()) {
         Run.TargetState = LocomotionAnimationState::CustomState;
         Run.TargetCustomStateName = GraphPlayer->CustomStateName;
     } else {
         Run.TargetState = LocomotionAnimationState::Grounded;
-        Run.TargetCustomStateName.clear();
+        Run.TargetCustomStateName = {};
     }
-    if (!Run.UpperBodyActionName.empty()) {
+    if (!Run.UpperBodyActionName.IsEmpty()) {
         Run.TargetUpperBodyAction = Run.UpperBodyActionName;
         Run.TargetUpperBodyWeight = Run.UpperBodyActionWeight;
     } else {

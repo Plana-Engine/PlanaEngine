@@ -212,7 +212,7 @@ struct EvaluationWorkItem {
     bool PendingClipTransition = false;
     bool ActiveStateLooping = false;
     bool ActiveStateExtractsRootMotion = false;
-    std::string ActiveStateOnFinish;
+    core::StringId ActiveStateOnFinish;
     f32 ActiveStateEnterHalfLifeSec = 0.0f;
 
     std::vector<ResolvedClipRef> MotionClips;
@@ -401,7 +401,7 @@ void RunAdjustStage(EvaluationWorkItem& Item);
 void RunSpringBoneStage(EvaluationWorkItem& Item);
 void RunFinishStage(EvaluationWorkItem& Item);
 
-[[nodiscard]] std::string_view GraphStateKey(LocomotionAnimationState State, std::string_view CustomStateName) noexcept;
+[[nodiscard]] core::StringId GraphStateKey(LocomotionAnimationState State, core::StringId CustomStateName) noexcept;
 
 void CacheHumanoidJointIndices(
     const asset::SkeletonAssetData& Skeleton,

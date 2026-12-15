@@ -406,7 +406,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     CHECK(ThighDiff > 0.05f);
 
     GraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
-    GraphPlayer.CustomStateName = "RunOverride";
+    GraphPlayer.CustomStateName = "RunOverride"_id;
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
@@ -540,7 +540,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     auto& NpcGraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
     NpcGraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
     NpcGraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
-    NpcGraphPlayer.CustomStateName = "RunOverride";
+    NpcGraphPlayer.CustomStateName = "RunOverride"_id;
 
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Assets.CollectUnreferenced() == 0u);

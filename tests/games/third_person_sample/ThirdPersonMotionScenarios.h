@@ -56,7 +56,7 @@ inline void StartScenario(ThirdPersonSampleSession& Session, const glm::dvec3& P
     const std::string Key = std::format(
         "{}/{}/{}/{}/{}/{}",
         core::EnumName(Run->ActiveState),
-        Run->ActiveCustomStateName,
+        Run->ActiveCustomStateName.GetText(),
         Run->MotionMatching.Active ? Run->MotionMatching.ClipIndex : -1,
         Heaviest == Run->BlendWeights.end() ? -1 : std::distance(Run->BlendWeights.begin(), Heaviest),
         Run->StateMovingClip,

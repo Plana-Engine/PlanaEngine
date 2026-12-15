@@ -27,6 +27,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -49,6 +50,7 @@ public:
     void Read(std::string_view Key, u32& InOutValue);
     void Read(std::string_view Key, u64& InOutValue);
     void Read(std::string_view Key, std::string& InOutValue);
+    void Read(std::string_view Key, StringId& InOutValue);
     void Read(std::string_view Key, Vec2& InOutValue);
     void Read(std::string_view Key, Vec3& InOutValue);
     void Read(std::string_view Key, Vec4& InOutValue);

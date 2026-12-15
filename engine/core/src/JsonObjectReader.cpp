@@ -217,6 +217,12 @@ void JsonObjectReader::Read(std::string_view Key, std::string& InOutValue) {
     }
 }
 
+void JsonObjectReader::Read(std::string_view Key, StringId& InOutValue) {
+    if (const std::string* Parsed = TakeString(Key)) {
+        InOutValue = StringId::FromText(*Parsed);
+    }
+}
+
 void JsonObjectReader::Read(std::string_view Key, std::vector<std::string>& InOutValue) {
     if (const Json* Value = Take(Key)) {
         std::optional<std::vector<std::string>> Parsed =

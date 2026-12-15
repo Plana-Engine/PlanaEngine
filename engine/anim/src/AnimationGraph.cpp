@@ -187,7 +187,7 @@ core::Result<void> ParseNotifies(const core::Json& Array, const std::string& Pat
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
         }
-        Parsed.LocomotionNotifies.push_back(std::move(Notify));
+        Parsed.LocomotionNotifies.push_back(Notify);
     }
     return {};
 }
@@ -203,7 +203,7 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
         Reader.Read("looping", Description.Looping);
         Reader.Read("extract_root_motion", Description.ExtractRootMotion);
         Reader.Read("on_finish", Description.OnFinishState);
-        if (!Description.OnFinishState.empty() && Object.Find(Description.OnFinishState) == nullptr) {
+        if (!Description.OnFinishState.IsEmpty() && Object.Find(Description.OnFinishState.GetText()) == nullptr) {
             Reader.Fail("on_finish", "must be a state of this graph (leave it out to end the action)");
         }
         Reader.Read("enter_half_life_sec", Description.EnterHalfLifeSec);
@@ -274,7 +274,7 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
         }
-        Parsed.StateClips[StateKey] = std::move(Description);
+        Parsed.StateClips.insert_or_assign(core::StringId::FromText(StateKey), std::move(Description));
     }
     return {};
 }
@@ -286,7 +286,7 @@ core::Result<void> ParseUpperBodyLayers(const core::Json& Object, const std::str
     for (const auto& [LayerKey, LayerValue] : Object.Members()) {
         core::JsonObjectReader Reader(LayerValue, std::format("{}.{}", Path, LayerKey));
         AnimationUpperLayerDescription Description{};
-        Description.Name = LayerKey;
+        Description.Name = core::StringId::FromText(LayerKey);
         Reader.ReadRequired("clip", Description.ClipPath);
         Reader.Read("additive", Description.Additive);
         Reader.Read("looping", Description.Looping);
@@ -302,7 +302,7 @@ core::Result<void> ParseUpperBodyLayers(const core::Json& Object, const std::str
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
         }
-        Parsed.UpperBodyLayers[LayerKey] = std::move(Description);
+        Parsed.UpperBodyLayers.insert_or_assign(Description.Name, std::move(Description));
     }
     return {};
 }
@@ -385,14 +385,22 @@ core::Result<AnimationGraph> AnimationGraphFormat::Parse(const core::Json& Root,
 }
 
 void AnimationGraphFormat::Inspect(const Document& Graph, core::Json& Out) {
-    core::Json States = core::Json::MakeArray();
-    for (const auto& [StateName, Description] : Graph.StateClips) {
-        States.PushBack(StateName);
-    }
-    core::Json Layers = core::Json::MakeArray();
-    for (const auto& [LayerName, Description] : Graph.UpperBodyLayers) {
-        Layers.PushBack(LayerName);
-    }
+    // Names sorted by text: the maps are keyed by hash, so their own order means nothing to a reader.
+    const auto SortedNames = [](const auto& NamedMap) {
+        std::vector<std::string_view> Names;
+        Names.reserve(NamedMap.size());
+        for (const auto& [Key, Description] : NamedMap) {
+            Names.push_back(Key.GetText());
+        }
+        std::ranges::sort(Names);
+        core::Json Array = core::Json::MakeArray();
+        for (const std::string_view Text : Names) {
+            Array.PushBack(std::string(Text));
+        }
+        return Array;
+    };
+    core::Json States = SortedNames(Graph.StateClips);
+    core::Json Layers = SortedNames(Graph.UpperBodyLayers);
     Out["locomotion"] = Graph.MotionMatching.IsEnabled() ? "motion_matching" : "blend_space";
     Out["states"] = std::move(States);
     Out["upper_body_layers"] = std::move(Layers);
