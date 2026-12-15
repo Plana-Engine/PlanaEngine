@@ -40,11 +40,7 @@ void UseDoor(UseDoorsWorld& WorldRef, world::EntityRef User, world::EntityRef Ta
     if (!Operated) {
         return;
     }
-    gameplay::MoverMoveRequest Move{.Mover = Target};
-    if (Door->Open) {
-        Move.RotationOffset = glm::angleAxis(core::ToRadians(Door->OpenAngleDeg).Value, core::Axis::Up);
-    }
-    WorldRef.SendRequest(Move);
+    WorldRef.SendRequest(DoorMove(Target, *Door));
 }
 
 void UseDoors(UseDoorsWorld& WorldRef) {
@@ -92,6 +88,14 @@ bool OperateDoor(DoorComponent& Door, const KeyRingComponent& Ring) {
     }
     Door.Open = !Door.Open;
     return true;
+}
+
+gameplay::MoverMoveRequest DoorMove(world::EntityRef Door, const DoorComponent& State) {
+    gameplay::MoverMoveRequest Move{.Mover = Door};
+    if (State.Open) {
+        Move.RotationOffset = glm::angleAxis(core::ToRadians(State.OpenAngleDeg).Value, core::Axis::Up);
+    }
+    return Move;
 }
 
 void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components) {

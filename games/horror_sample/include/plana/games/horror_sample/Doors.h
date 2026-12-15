@@ -11,6 +11,8 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
+#include "plana/gameplay/KinematicMover.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -38,6 +40,9 @@ struct DoorComponent {
 [[nodiscard]] bool CanOperateDoor(const DoorComponent& Door, const KeyRingComponent& Ring);
 
 [[nodiscard]] bool OperateDoor(DoorComponent& Door, const KeyRingComponent& Ring);
+
+// The move that takes Door to its pose: turned by OpenAngleDeg while Open, at rest otherwise.
+[[nodiscard]] gameplay::MoverMoveRequest DoorMove(world::EntityRef Door, const DoorComponent& State);
 
 void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems);

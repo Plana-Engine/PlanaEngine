@@ -5,6 +5,7 @@
 #include "plana/core/Json.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/games/horror_sample/Chaser.h"
+#include "plana/games/horror_sample/Checkpoints.h"
 #include "plana/games/horror_sample/Doors.h"
 #include "plana/games/horror_sample/Drawers.h"
 #include "plana/games/horror_sample/Flow.h"
@@ -30,6 +31,7 @@ void HorrorSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& 
     RegisterNoiseComponents(Components);
     RegisterHidingComponents(Components);
     RegisterHudComponents(Components);
+    RegisterCheckpointComponents(Components);
 }
 
 core::Result<void> HorrorSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
@@ -60,7 +62,10 @@ core::Result<void> HorrorSampleModule::OnRegisterSystems(gameplay::GameSystemReg
     if (core::Result<void> Added = RegisterHidingSystems(Systems); !Added) {
         return Added;
     }
-    return RegisterHudSystems(Systems);
+    if (core::Result<void> Added = RegisterHudSystems(Systems); !Added) {
+        return Added;
+    }
+    return RegisterCheckpointSystems(Systems);
 }
 
 }  // namespace plana::games::horror_sample

@@ -9,6 +9,8 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/SaveGame.h"
+#include "plana/games/horror_sample/Checkpoints.h"
 #include "plana/games/horror_sample/Doors.h"
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Hiding.h"
@@ -55,8 +57,10 @@ using CatchWorld = gameplay::GameWorld<
         world::TransformComponent,
         ai::PerceptionRuntimeComponent>,
     world::Writes<PlayerCaughtMessage>>;
-using RestartWorld = gameplay::
-    GameWorld<world::Reads<world::FixedTime>, world::Writes<ChaserComponent>, world::Sends<gameplay::SceneLoadRequest>>;
+using RestartWorld = gameplay::GameWorld<
+    world::Reads<world::FixedTime, CheckpointResource>,
+    world::Writes<ChaserComponent>,
+    world::Sends<gameplay::SceneLoadRequest, gameplay::LoadGameRequest>>;
 
 struct PlayerCharacter {
     world::EntityId Entity{};
@@ -247,7 +251,12 @@ void RestartAfterCatch(RestartWorld& WorldRef) {
     WorldRef.Each<ChaserComponent>([&](world::EntityId /*Entity*/, ChaserComponent& Chaser) {
         Restart = Chaser.RestartTimer.Tick(DeltaSec) || Restart;
     });
-    if (Restart) {
+    if (!Restart) {
+        return;
+    }
+    if (WorldRef.GetResource<CheckpointResource>().Reached) {
+        WorldRef.SendRequest(gameplay::LoadGameRequest{.Slot = CheckpointSlot});
+    } else {
         WorldRef.SendRequest(gameplay::SceneLoadRequest{.NextState = gameplay::GameStateName(HorrorState::Playing)});
     }
 }
