@@ -34,7 +34,7 @@ constexpr core::StringId StartAction = "interact"_id;
 
 void ReachExit(ReachExitWorld& WorldRef) {
     for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
-        if (WorldRef.TryGet<ExitZoneComponent>(WorldRef.Resolve(Entered.Sensor)) == nullptr) {
+        if (WorldRef.TryGet<ExitZoneComponent>(Entered.Sensor) == nullptr) {
             continue;
         }
         const world::EntityId Character = WorldRef.Resolve(Entered.Other);
@@ -76,7 +76,7 @@ void StartRound(StartRoundWorld& WorldRef) {
 }
 
 void ReturnToTitle(ReturnToTitleWorld& WorldRef) {
-    const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
+    const f32 DeltaSec = WorldRef.GetResource<world::FixedTime>().DeltaSec;
     bool Return = false;
     WorldRef.Each<ExitZoneComponent>([&](world::EntityId /*Entity*/, ExitZoneComponent& Zone) {
         Return = Zone.TitleTimer.Tick(DeltaSec) || Return;

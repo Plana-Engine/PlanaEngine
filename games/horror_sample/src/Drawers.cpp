@@ -46,7 +46,6 @@ void UseDrawers(UseDrawersWorld& WorldRef) {
 }  // namespace
 
 const core::TypeDescriptor& DrawerComponent::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Transient | core::FieldFlags::ReadOnly;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<DrawerComponent>(
             "Drawer",
@@ -57,8 +56,10 @@ const core::TypeDescriptor& DrawerComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("Contents", &DrawerComponent::Contents)
             .Field("SlideSound", &DrawerComponent::SlideSound)
-            .Field("Open", &DrawerComponent::Open, StateFlags)
-            .Field("Emptied", &DrawerComponent::Emptied, StateFlags)
+            .Field("Open", &DrawerComponent::Open)
+            .ReadOnly()
+            .Field("Emptied", &DrawerComponent::Emptied)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }

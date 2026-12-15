@@ -763,14 +763,6 @@ public:
         return *this;
     }
 
-    // Old spelling kept only for games/horror_sample until it moves to .Transient() / .ReadOnly(); delete then.
-    template <typename MemberType>
-    TypeBuilder& Field(std::string_view CppName, MemberType ClassType::* MemberPtr, FieldFlagSet Flags) {
-        Field(CppName, MemberPtr);
-        Descriptor.Fields.back().Flags = Flags.Get();
-        return *this;
-    }
-
     TypeBuilder& Describe(std::string_view Text) {
         FieldDescriptor& Last = LastField();
         Last.Description = std::string(Text);

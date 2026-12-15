@@ -22,8 +22,8 @@ using ReadMemosWorld = gameplay::GameWorld<
 
 void ReadMemos(ReadMemosWorld& WorldRef) {
     for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
-        const auto* Memo = WorldRef.TryGet<MemoComponent>(WorldRef.Resolve(Interaction.Target));
-        auto* Log = WorldRef.TryGet<MemoLogComponent>(WorldRef.Resolve(Interaction.Interactor));
+        const auto* Memo = WorldRef.TryGet<MemoComponent>(Interaction.Target);
+        auto* Log = WorldRef.TryGet<MemoLogComponent>(Interaction.Interactor);
         if (Memo == nullptr || Log == nullptr) {
             continue;
         }

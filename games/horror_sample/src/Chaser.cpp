@@ -279,7 +279,7 @@ void Catch(CatchWorld& WorldRef) {
 }
 
 void RestartAfterCatch(RestartWorld& WorldRef) {
-    const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
+    const f32 DeltaSec = WorldRef.GetResource<world::FixedTime>().DeltaSec;
     bool Restart = false;
     WorldRef.Each<ChaserComponent>([&](world::EntityId /*Entity*/, ChaserComponent& Chaser) {
         Restart = Chaser.RestartTimer.Tick(DeltaSec) || Restart;
@@ -315,7 +315,6 @@ const core::TypeDescriptor& ChaserPatrolPointComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& ChaserComponent::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Transient | core::FieldFlags::ReadOnly;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ChaserComponent>(
             "Chaser",
@@ -331,10 +330,14 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .Field("SearchSpotDistanceM", &ChaserComponent::SearchSpotDistanceM)
             .AtLeast(0.0)
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
-            .Field("PatrolStop", &ChaserComponent::PatrolStop, StateFlags)
-            .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition, StateFlags)
-            .Field("SearchSpot", &ChaserComponent::SearchSpot, StateFlags)
-            .Field("WaitsForReveal", &ChaserComponent::WaitsForReveal, StateFlags)
+            .Field("PatrolStop", &ChaserComponent::PatrolStop)
+            .ReadOnly()
+            .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition)
+            .ReadOnly()
+            .Field("SearchSpot", &ChaserComponent::SearchSpot)
+            .ReadOnly()
+            .Field("WaitsForReveal", &ChaserComponent::WaitsForReveal)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }
