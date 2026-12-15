@@ -39,7 +39,6 @@ std::vector<u32> AssignReflectionProbeSlots(
     std::span<const u32> Order,
     std::span<u64> SlotEntityIds
 ) {
-    // Free the slots of probes that are no longer used.
     for (u64& SlotEntity : SlotEntityIds) {
         const bool StillUsed = std::ranges::any_of(Order, [&](u32 ProbeIndex) {
             return Probes[ProbeIndex].EntityId == SlotEntity;

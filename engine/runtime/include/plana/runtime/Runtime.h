@@ -146,7 +146,8 @@ struct RuntimeConfig {
     bool EnableAudioDevice = true;
     u32 AudioDeviceRingFrames = 9600;
 
-    // VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
+    // Extra 'engine://' root (and its cooked/) mounted above the content folders found next to the executable; empty:
+    // none.
     std::string ContentRootDirectory;
     // Explicit 'game://' root; empty finds games/<GameModule->GetName()>/content (VfsConfig::GameProjectName).
     std::string GameContentRootDirectory;
@@ -163,7 +164,8 @@ struct RuntimeConfig {
     // Writable 'saves' VFS mount for player save files; empty picks '<repo>/scratch/saves/<game>' or the player's data
     // folder (VfsConfig::SaveDirectory).
     std::string SaveDirectory;
-    // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths to LoadScene/SaveScene/LoadTuning.
+    // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths wherever the VFS reads or writes a file
+    // (LoadScene, SaveScene, config files).
     // Agent RPCs never get this: they resolve through VirtualFileSystem::ResolveMounted*Path.
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;

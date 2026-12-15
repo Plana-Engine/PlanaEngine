@@ -409,7 +409,6 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
         );
     }
 
-    // Commit validated scene into TargetWorld.
     TargetWorld.Clear();
     TargetWorld.SetSceneName(Header.SceneName);
     TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);

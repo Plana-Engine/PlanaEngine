@@ -1096,7 +1096,7 @@ TEST_CASE("A Uuid already in use is refused, never merged into the existing enti
     const world::EntityId Crate = TestWorld.SpawnWithUuid("Crate", CrateId);
     REQUIRE(Crate.IsValid());
 
-    // Same Uuid again: invalid result, and the existing entity keeps its name (it used to be renamed and returned).
+    // Same Uuid again: invalid result, and the existing entity keeps its name.
     CHECK_FALSE(TestWorld.SpawnWithUuid("Imposter", CrateId).IsValid());
     CHECK_FALSE(TestWorld.SpawnWithUuid("Zero", plana::core::Uuid{}).IsValid());
     CHECK(TestWorld.GetAliveEntityCount() == 1u);
