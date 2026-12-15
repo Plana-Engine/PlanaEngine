@@ -115,7 +115,6 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
         );
 
         Targets.TaaHistoryStates[PreviousIndex] = rhi::ResourceState::ShaderRead;
-        // TaaHistory[CurrentIndex] will be transitioned to ShaderRead by Histogram & ToneMap passes!
         Targets.TaaHistoryStates[CurrentIndex] = rhi::ResourceState::ShaderRead;
         Targets.TaaHistoryValid = true;
         RenderGraphResolvedHdr = RenderGraphTaaCurrent;

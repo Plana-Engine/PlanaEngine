@@ -205,7 +205,6 @@ i32 RunCli(
 
     i32 ExitCode = 0;
 
-    // Optional local loopback IPC server.
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
     if (Parsed->AgentPort.has_value()) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);

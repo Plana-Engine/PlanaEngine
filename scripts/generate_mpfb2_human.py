@@ -355,7 +355,6 @@ def main() -> None:
 
     pelvis_index = bone_index_map.get("pelvis", 0)
 
-    # 4. Serialize binary GLB
     bin_blob = bytearray()
     buffer_views: list[dict] = []
     accessors: list[dict] = []
@@ -414,7 +413,7 @@ def main() -> None:
             node_object["children"] = children_map[bidx]
         nodes.append(node_object)
 
-    # 5. Calibrate T-pose model rotations (matching HumanoidAutoMapper.cpp) & bake the humanoid clips
+    # 4. Calibrate T-pose model rotations (matching HumanoidAutoMapper.cpp) & bake the humanoid clips
     bone_tpose_rotation = [list(q) for q in bone_world_rotation]
     cos_4deg = math.cos(math.radians(4.0))
 
@@ -577,7 +576,6 @@ def main() -> None:
         samplers: list[dict] = []
         channels: list[dict] = []
 
-        # Emit pelvis translation channel
         pelvis_translation_flat = [c for v in pelvis_translation_samples for c in v]
         pelvis_translation_accessor = push_accessor(
             push_bytes(struct.pack(f"<{len(pelvis_translation_flat)}f", *pelvis_translation_flat)),
@@ -589,7 +587,6 @@ def main() -> None:
         samplers.append({"input": time_accessor, "output": pelvis_translation_accessor, "interpolation": "LINEAR"})
         channels.append({"sampler": s_i, "target": {"node": pelvis_index, "path": "translation"}})
 
-        # Emit rotation channels for joints that deviate from bind pose
         for bidx in range(len(ordered_bones)):
             bind_q = bone_bind_local_r[bidx]
             deviates = any(

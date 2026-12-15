@@ -617,7 +617,6 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     Self->Initialized = true;
 
-    // Load optional initial .scene.json if provided.
     if (!Self->Config.InitialScenePath.empty()) {
         if (core::Result<void> Loaded = LoadScene(Self->Config.InitialScenePath); !Loaded) {
             core::Error Failure =

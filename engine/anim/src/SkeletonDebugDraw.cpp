@@ -63,7 +63,6 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
                 }
             }
 
-            // Also visualize active Foot Placement IK targets & ground normals!
             if (const auto* FootComponent = ActiveWorld.TryGet<FootPlacementRuntimeComponent>(Entity);
                 FootComponent != nullptr && FootComponent->Active && FootComponent->Weight > 1e-3f) {
                 const auto DrawFootTarget = [&](const core::Vec3& TargetModel, const core::Vec3& NormalModel) {

@@ -189,7 +189,6 @@ void EvaluateAnimatedPose(
         InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
     }
 
-    // Extract Root Motion translation + yaw deltas on Hips & lock horizontal offset out of visual pose!
     if (ExtractRootThisTick && RootMotionClipRef.Clip) {
         ExtractRootMotion(
             Item,

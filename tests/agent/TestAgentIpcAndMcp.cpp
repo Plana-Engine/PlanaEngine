@@ -176,7 +176,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     CHECK(Catalog["tools"].Size() == Listed["result"]["tools"].Size());
     CHECK(Catalog["instructions"] == Initialized["result"]["instructions"]);
 
-    // An AI attached to a running instance can quit it through MCP (the user asked for this on 2026-12-03).
+    // An AI attached to a running instance can quit it through MCP.
     const plana::core::Json QuitCall = CallTool("engine_quit", plana::core::Json::MakeObject());
     REQUIRE_FALSE(QuitCall["isError"].AsBool().value_or(true));
     REQUIRE(QuitCall["structuredContent"]["quitting"] == true);
@@ -1350,7 +1350,7 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     std::string Error;
     REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}}, Error));
 
-    // A misspelled filter used to be ignored and returned every entity; now it names the key and the allowed ones.
+    // A misspelled filter is refused, naming the key and the allowed ones (it never matches every entity).
     CHECK_FALSE(Invoke("world_query", {{"with_component", {"Transform"}}}, Error));
     CHECK(Error.find("'with_component'") != std::string::npos);
     CHECK(Error.find("with_components") != std::string::npos);
