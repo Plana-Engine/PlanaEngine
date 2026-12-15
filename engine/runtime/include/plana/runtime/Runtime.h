@@ -296,7 +296,6 @@ public:
     [[nodiscard]] world::SystemScheduler& GetSystemScheduler() noexcept;
     [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
 
-    [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
     [[nodiscard]] const gameplay::CameraRigEngine& GetCameraRigEngine() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;

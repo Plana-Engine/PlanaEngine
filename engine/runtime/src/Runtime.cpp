@@ -299,10 +299,6 @@ const world::SystemScheduler& Runtime::GetSystemScheduler() const noexcept {
     return Self->Systems;
 }
 
-gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() noexcept {
-    return Self->CameraRig;
-}
-
 const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {
     return Self->CameraRig;
 }
