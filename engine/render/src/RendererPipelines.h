@@ -77,6 +77,8 @@ struct RendererShaders {
     rhi::ShaderHandle ParticleRunRangesCs{};
     rhi::ShaderHandle ParticleVs{};
     rhi::ShaderHandle ParticleFs{};
+    rhi::ShaderHandle ParticleRefractionVs{};
+    rhi::ShaderHandle ParticleRefractionFs{};
     rhi::ShaderHandle GiTraceCs{};
     rhi::ShaderHandle GiIrradianceBlendCs{};
     rhi::ShaderHandle GiDistanceBlendCs{};
@@ -129,6 +131,7 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle FogTemporalPipeline{};
     rhi::GraphicsPipelineHandle FogApplyPipeline{};
     rhi::GraphicsPipelineHandle ParticlePipeline{};
+    rhi::GraphicsPipelineHandle ParticleRefractionPipeline{};
     rhi::ComputePipelineHandle ParticleSpawnPipeline{};
     rhi::ComputePipelineHandle ParticleUpdatePipeline{};
     rhi::ComputePipelineHandle ParticleRibbonPipeline{};

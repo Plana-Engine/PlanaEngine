@@ -45,7 +45,8 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
         SizeKeyCount,
         ColorKeyCount,
         (Emitter.Lit ? ParticleFlagLit : 0u) | (Emitter.Additive ? ParticleFlagAdditive : 0u) |
-            (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh),
+            (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh) |
+            (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u),
     };
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
@@ -108,7 +109,12 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
     }
     Gpu.DissolveEdge = core::Vec4{Emitter.DissolveEdgeRadiance, std::clamp(Emitter.DissolveEdgeWidth, 0.0f, 1.0f)};
     Gpu.UvMotion = core::Vec4{Emitter.UvScrollPerSec, Emitter.DistortionScrollPerSec};
-    Gpu.Distortion = core::Vec4{std::clamp(Emitter.DistortionStrength, 0.0f, 1.0f), 0.0f, 0.0f, 0.0f};
+    Gpu.Distortion = core::Vec4{
+        std::clamp(Emitter.DistortionStrength, 0.0f, 1.0f),
+        std::clamp(Emitter.RefractionStrength, 0.0f, 0.2f),
+        0.0f,
+        0.0f,
+    };
     const bool HasMaterial = Gpu.Masks[0] != ParticleNoTexture || Gpu.Masks[1] != ParticleNoTexture ||
         Gpu.Masks[3] != ParticleNoTexture || Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
     if (HasMaterial) {
@@ -262,6 +268,7 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool S
     State.FrameMaxCapacity = 0;
     State.FrameSlotCount = 0;
     State.FrameHasRibbons = false;
+    State.FrameHasRefraction = false;
     State.FrameHasMeshes = false;
     std::ranges::fill(State.RunSlotCounts, 0u);
     for (usize Index = 0; Index < ActiveScene.ParticleEmitters.size(); ++Index) {
@@ -292,6 +299,7 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool S
         const u32 Run = State.EmitterRuns[Index];
         Gpu.Texture[3] = Run;
         State.FrameHasRibbons = State.FrameHasRibbons || Emitter.Ribbon;
+        State.FrameHasRefraction = State.FrameHasRefraction || Emitter.RefractionStrength > 0.0f;
         if (Emitter.MeshPath.empty()) {
             State.RunSlotCounts[Run] += Range.Capacity;
         } else {
@@ -658,12 +666,22 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
     if (FirstParticlePass) {
         F.RenderGraphParticleReactive =
             Graph.ImportTexture("ParticleReactive", Targets.ParticleReactiveTexture, Targets.ParticleReactiveState);
+        F.RenderGraphParticleRefractionShift = Graph.ImportTexture(
+            "ParticleRefractionShift",
+            Targets.ParticleRefractionShift,
+            Targets.ParticleRefractionShiftState
+        );
     }
     Graph.AddPass(
         "ParticlePass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteColor(F.RenderGraphHdrColor, false);
             Builder.WriteColor(F.RenderGraphParticleReactive, FirstParticlePass, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.WriteColor(
+                F.RenderGraphParticleRefractionShift,
+                FirstParticlePass,
+                core::Vec4{0.0f, 0.0f, 0.0f, 0.0f}
+            );
             Builder.ReadTexture(F.RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::ShaderRead);
@@ -679,6 +697,32 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             PassCommand.BindGraphicsPipeline(Pipelines.ParticlePipeline);
             PassCommand.PushConstants(Pipelines.ParticlePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(Push.SlotCount * 6u, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+}
+
+void Renderer::ImplState::AddParticleRefractionPass(FrameState& F) {
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    F.RenderGraphRefractedHdr =
+        Graph.ImportTexture("RefractedHdrColor", Targets.RefractedHdrColor, Targets.RefractedHdrColorState);
+    ParticleRefractionPushConstants Push{};
+    Push.HdrTextureBindless = Targets.HdrSceneBindless;
+    Push.ShiftTextureBindless = Targets.ParticleRefractionShiftBindless;
+    Push.AspectScale = core::Vec2{static_cast<f32>(ViewH) / static_cast<f32>(std::max(ViewW, 1u)), 1.0f};
+    Graph.AddPass(
+        "ParticleRefractionPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadTexture(F.RenderGraphHdrColor, rhi::ResourceState::ShaderRead);
+            Builder.ReadTexture(F.RenderGraphParticleRefractionShift, rhi::ResourceState::ShaderRead);
+            Builder.WriteColor(F.RenderGraphRefractedHdr, false);
+        },
+        [this, Push, ViewW, ViewH](rhi::CommandList& PassCommand) {
+            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.BindGraphicsPipeline(Pipelines.ParticleRefractionPipeline);
+            PassCommand.PushConstants(Pipelines.ParticleRefractionPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(3, 1, 0, 0);
             ++LastStats.DrawCalls;
         }
     );

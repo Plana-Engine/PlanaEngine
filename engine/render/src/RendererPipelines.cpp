@@ -367,6 +367,22 @@ using rhi::ShaderStage;
             "ParticlesFS",
             &Shaders::ParticleFs
         ),
+        Stage(
+            "ParticleRefraction",
+            "ParticleRefraction.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "ParticleRefractionVS",
+            &Shaders::ParticleRefractionVs
+        ),
+        Stage(
+            "ParticleRefraction",
+            "ParticleRefraction.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "ParticleRefractionFS",
+            &Shaders::ParticleRefractionFs
+        ),
         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
@@ -1041,8 +1057,18 @@ using rhi::ShaderStage;
             "ParticlePipeline"
         );
         Description.ColorAttachmentFormats.push_back(rhi::Format::R8Unorm);
+        Description.ColorAttachmentFormats.push_back(rhi::Format::RG16Float);
         Description.TransmittanceBlendEnable = true;
         return Description;
+    }));
+    Out.push_back(Graphics("ParticleRefractionPipeline", &Pipes::ParticleRefractionPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.ParticleRefractionVs,
+            S.ParticleRefractionFs,
+            rhi::Format::RGBA16Float,
+            sizeof(ParticleRefractionPushConstants),
+            "ParticleRefractionPipeline"
+        );
     }));
     Out.push_back(Graphics("TaaResolvePipeline", &Pipes::TaaPipeline, [](const Shaders& S) {
         return FullscreenDescription(

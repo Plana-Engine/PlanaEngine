@@ -98,6 +98,8 @@ void Renderer::Shutdown() {
     Impl->Targets.LdrPostTemporary = {};
     Impl->Targets.SelectionMaskTexture = {};
     Impl->Targets.ParticleReactiveTexture = {};
+    Impl->Targets.ParticleRefractionShift = {};
+    Impl->Targets.RefractedHdrColor = {};
     Impl->Targets.TaaHistory = {};
     Impl->Targets.PrepassDepth = {};
     Impl->Targets.ScreenOcclusion = {};
@@ -141,6 +143,8 @@ void Renderer::Shutdown() {
     Impl->Targets.LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Targets.SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Targets.ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.ParticleRefractionShiftBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.RefractedHdrBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Shadows.ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Ibl.SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Ibl.IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;

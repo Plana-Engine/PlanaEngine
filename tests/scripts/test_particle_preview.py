@@ -100,6 +100,18 @@ class SceneTest(unittest.TestCase):
         self.assertEqual(
             scene["entities"][2]["components"]["ParticleEffect"], {"effect_path": "engine://particles/x.particle.json"}
         )
+        self.assertEqual(len(scene["entities"]), 3)
+
+    def test_backdrop_adds_a_checkered_wall_behind_the_effect(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "wall.scene.json")
+            camera = particle_preview.camera_transform(5.0, 1.2, 8.0)
+            particle_preview.write_scene(path, "day", "game://particles/haze.particle.json", False, camera, 0.0, True)
+            with open(path, encoding="utf-8") as handle:
+                scene = json.load(handle)
+        wall = scene["entities"][3]
+        self.assertEqual(wall["name"], "Backdrop")
+        self.assertLess(wall["components"]["Transform"]["position"][2], 0.0)
 
 
 class LabelTest(unittest.TestCase):

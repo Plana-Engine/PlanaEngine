@@ -185,6 +185,7 @@ struct RenderParticleEmitter {
     f32 EmissiveScale = 0.0f;
     bool Lit = false;
     bool Additive = false;
+    f32 RefractionStrength = 0.0f;
     std::string TexturePath;
     u32 FlipbookColumns = 1;
     u32 FlipbookRows = 1;

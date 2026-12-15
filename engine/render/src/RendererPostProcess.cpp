@@ -57,8 +57,11 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
     RenderPostProcessSettings& PostConfig = F.PostConfig;
     bool& RawVisualizationMode = F.RawVisualizationMode;
 
-    RenderGraphResolvedHdr = RenderGraphHdrColor;
-    ResolvedHdrBindless = Targets.HdrSceneBindless;
+    const bool Refracted = F.RenderGraphRefractedHdr.IsValid();
+    const RenderGraphTextureHandle SceneHdr = Refracted ? F.RenderGraphRefractedHdr : RenderGraphHdrColor;
+    const u32 SceneHdrBindless = Refracted ? Targets.RefractedHdrBindless : Targets.HdrSceneBindless;
+    RenderGraphResolvedHdr = SceneHdr;
+    ResolvedHdrBindless = SceneHdrBindless;
     AaMode = ActiveScene.PostProcess.AntiAliasing;
 
     if (AaMode == AntiAliasingMode::Taa) {
@@ -82,7 +85,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
         Graph.AddPass(
             "TaaResolvePass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(RenderGraphHdrColor, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(SceneHdr, rhi::ResourceState::ShaderRead);
                 Builder.ReadTexture(RenderGraphVelocity, rhi::ResourceState::ShaderRead);
                 if (F.RenderGraphParticleReactive.IsValid()) {
                     Builder.ReadTexture(F.RenderGraphParticleReactive, rhi::ResourceState::ShaderRead);
@@ -90,12 +93,14 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
                 Builder.ReadTexture(RenderGraphTaaPrevious, rhi::ResourceState::ShaderRead);
                 Builder.WriteColor(RenderGraphTaaCurrent, false);
             },
-            [this, ViewW, ViewH, PreviousIndex, ResetHistory, HasReactive](rhi::CommandList& PassCommand) {
+            [this, ViewW, ViewH, PreviousIndex, ResetHistory, HasReactive, SceneHdrBindless](
+                rhi::CommandList& PassCommand
+            ) {
                 PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
                 PassCommand.BindGraphicsPipeline(Pipelines.TaaPipeline);
 
                 TaaPushConstants Push{};
-                Push.CurrentHdrBindless = Targets.HdrSceneBindless;
+                Push.CurrentHdrBindless = SceneHdrBindless;
                 Push.PreviousHistoryBindless = Targets.TaaHistoryBindless[PreviousIndex];
                 Push.VelocityBindless = Targets.VelocityBindless;
                 Push.ResetHistory = ResetHistory ? 1u : 0u;

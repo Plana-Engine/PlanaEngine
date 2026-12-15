@@ -92,8 +92,21 @@ def write_json(path, value):
         handle.write("\n")
 
 
-def write_scene(path, stage, effect_path, once, camera, effect_height_m):
-    """Writes the preview scene: the stage's camera and stage prefabs plus one entity playing the effect."""
+BACKDROP_ENTITY = {
+    "name": "Backdrop",
+    "components": {
+        "MaterialOverride": {"material_asset_path": "engine://materials/checker", "uv_scale": [3.0, 2.0]},
+        "Mesh": {"mesh_asset_path": "engine://primitives/plane"},
+        "Transform": {"position": [0.0, 2.0, -1.5], "rotation": [90.0, 0.0, 0.0], "scale": [6.0, 1.0, 4.0]},
+    },
+}
+
+
+def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdrop=False):
+    """Writes the preview scene: the stage's camera and stage prefabs plus one entity playing the effect.
+
+    With backdrop, a checkered wall stands behind the effect, so screen distortion and thin smoke show.
+    """
     effect_component = {"effect_path": effect_path}
     if once:
         effect_component["once"] = True
@@ -124,6 +137,7 @@ def write_scene(path, stage, effect_path, once, camera, effect_height_m):
                         "Transform": {"position": [0.0, effect_height_m, 0.0], "rotation": [90.0, 0.0, 0.0]},
                     },
                 },
+                *([BACKDROP_ENTITY] if backdrop else []),
             ],
         },
     )
@@ -157,7 +171,7 @@ def render_effect(args, exe, source, label, output_directory):
     frames = max(1, round(length_sec * args.fps))
     scene = os.path.join(output_directory, "scenes", f"{label}.scene.json")
     camera = camera_transform(args.distance, args.target_height, args.pitch)
-    write_scene(scene, args.stage, effect_path, once, camera, args.effect_height)
+    write_scene(scene, args.stage, effect_path, once, camera, args.effect_height, args.backdrop)
     movie_directory = os.path.join(output_directory, label)
     if os.path.isdir(movie_directory):
         shutil.rmtree(movie_directory)
@@ -254,6 +268,7 @@ def main(argv=None):
     parser.add_argument("--target-height", type=float, default=1.2, help="height the camera looks at (default 1.2)")
     parser.add_argument("--pitch", type=float, default=8.0, help="camera tilt down in degrees (default 8)")
     parser.add_argument("--effect-height", type=float, default=0.0, help="height of the effect origin (default 0)")
+    parser.add_argument("--backdrop", action="store_true", help="checkered wall behind the effect (distortion)")
     parser.add_argument("--seed", type=int, default=1, help="engine random seed (default 1)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", dest="mode", action="store_const", const="once", help="play once and loop the clip")

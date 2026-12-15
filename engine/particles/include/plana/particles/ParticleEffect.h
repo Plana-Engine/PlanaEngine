@@ -23,6 +23,7 @@ inline constexpr u32 ParticleFlipbookMaxSide = 16;
 enum class ParticleBlendMode : u8 {
     Additive = 0,
     AlphaBlend = 1,
+    Distortion = 2,
 };
 
 enum class ParticleRendererType : u8 {
@@ -129,6 +130,7 @@ struct ParticleEmitterDescription {
     core::Vec2 UvScrollPerSec{0.0f, 0.0f};
     std::string AlphaMaskPath;
     ParticleUvDistortion UvDistortion{};
+    f32 RefractionStrength = 0.0f;
     i32 SortPriority = 0;
     std::string MeshPath;
     std::string MaterialPath;
