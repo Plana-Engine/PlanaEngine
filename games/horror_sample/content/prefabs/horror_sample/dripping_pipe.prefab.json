@@ -1,22 +1,18 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "dripping_pipe",
-  "schema_version": 5,
   "entities": [
     {
       "name": "DrippingPipe",
       "uuid": "fa291d6b-4ca0-5913-9817-2591f257890a",
       "components": {
+        "Transform": {},
         "AmbientSound": {
           "cue": "game://audio/drip.soundcue.json",
           "looping": false,
           "max_interval_sec": 7.0,
           "min_interval_sec": 2.0
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

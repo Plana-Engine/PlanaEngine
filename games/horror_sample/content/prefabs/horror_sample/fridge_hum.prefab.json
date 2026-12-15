@@ -1,20 +1,15 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "fridge_hum",
-  "schema_version": 5,
   "entities": [
     {
       "name": "FridgeHum",
       "uuid": "34bcd7dc-4db6-5e38-ba0f-f7afed7d2f86",
       "components": {
+        "Transform": {},
         "AmbientSound": {
-          "cue": "game://audio/fridge_hum.soundcue.json",
-          "looping": true
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "cue": "game://audio/fridge_hum.soundcue.json"
         }
       }
     }

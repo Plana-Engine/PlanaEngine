@@ -265,7 +265,46 @@ core::Json SceneSerializer::ToJson(const World& SourceWorld) {
         Root["required_game_module"] = SourceWorld.GetRequiredGameModule();
     }
     Root["entities"] = std::move(EntitiesArray);
+    DropDefaultFields(SourceWorld, Root);
     return Root;
+}
+
+void SceneSerializer::DropDefaultFields(const World& SourceWorld, core::Json& Document) {
+    core::Json* const Entities = Document.Find("entities");
+    if (Entities == nullptr) {
+        return;
+    }
+    for (core::Json& Entry : Entities->Elements()) {
+        core::Json* const Components = Entry.Find("components");
+        if (Components == nullptr || !Components->IsObject()) {
+            continue;
+        }
+        const bool IsInstanceEntry = Components->Contains("Prefab");
+        std::vector<std::string> ComponentNames;
+        for (const auto& [ComponentName, Fields] : std::as_const(*Components).Members()) {
+            if (Fields.IsObject() && (!IsInstanceEntry || ComponentName == "Transform")) {
+                ComponentNames.push_back(ComponentName);
+            }
+        }
+        for (const std::string& ComponentName : ComponentNames) {
+            const IComponentPool* const Pool = SourceWorld.FindPoolByName(ComponentName);
+            if (Pool == nullptr) {
+                continue;
+            }
+            const core::Json Defaults = Pool->SerializeDefaultJson();
+            core::Json& Fields = (*Components)[ComponentName];
+            std::vector<std::string> DefaultKeys;
+            for (const auto& [FieldKey, FieldValue] : std::as_const(Fields).Members()) {
+                if (const core::Json* const Default = Defaults.Find(FieldKey);
+                    Default != nullptr && *Default == FieldValue) {
+                    DefaultKeys.push_back(FieldKey);
+                }
+            }
+            for (const std::string& Key : DefaultKeys) {
+                (void)Fields.Erase(Key);
+            }
+        }
+    }
 }
 
 void SceneSerializer::ClearRuntimeLinks(const World& SourceWorld, core::Json& Components) {

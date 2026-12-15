@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 16384,
       "name": "smoke",
+      "max_particles": 16384,
       "init": [
         {
           "type": "Lifetime",
@@ -12,12 +12,12 @@
           }
         },
         {
-          "radius_m": 0.6,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.6
         },
         {
-          "angle_deg": 25.0,
           "type": "ConeVelocity",
+          "angle_deg": 25.0,
           "speed_mps": {
             "random": [0.6, 1.6]
           }
@@ -39,10 +39,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "texture": "engine://particles/textures/smoke_puff_4x4",
-        "type": "Sprite",
         "flipbook": {
           "columns": 4,
           "rows": 4
@@ -53,12 +53,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, 0.4, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, 0.4, 0.0]
         },
         {
-          "per_sec": 0.6,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.6
         },
         {
           "type": "SizeOverLife",
@@ -91,8 +91,8 @@
       ]
     },
     {
-      "max_particles": 16384,
       "name": "sparks",
+      "max_particles": 16384,
       "init": [
         {
           "type": "Lifetime",
@@ -101,12 +101,12 @@
           }
         },
         {
-          "radius_m": 0.1,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.1
         },
         {
-          "angle_deg": 35.0,
           "type": "ConeVelocity",
+          "angle_deg": 35.0,
           "speed_mps": {
             "random": [5.0, 9.0]
           }
@@ -119,11 +119,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 20000.0,
         "lighting": "Unlit",
         "texture": "engine://particles/textures/spark_streak",
-        "type": "Sprite",
         "velocity_stretch_sec": 0.03
       },
       "spawn": {
@@ -131,8 +131,8 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.8, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.8, 0.0]
         },
         {
           "type": "ColorOverLife",

@@ -1,11 +1,12 @@
 {
-  "scene_name": "shot",
   "schema_version": 5,
+  "scene_name": "shot",
   "entities": [
     {
       "name": "Shot",
       "uuid": "9ee9e8a6-9342-5b8b-9709-6d33884b0baa",
       "components": {
+        "Transform": {},
         "Camera": {
           "is_active": false
         },
@@ -16,7 +17,6 @@
           "ao_enabled": true,
           "bloom_enabled": true,
           "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
           "color_grading_enabled": true,
           "highlight_tint": [1.04, 1.01, 0.96],
           "saturation": 1.06,
@@ -26,11 +26,6 @@
           "far_plane_m": 300.0,
           "fov_y_deg": 30.0,
           "near_plane_m": 0.05
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

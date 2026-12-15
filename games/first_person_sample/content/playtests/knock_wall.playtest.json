@@ -3,17 +3,17 @@
   "title": "Shooting range: walk up to the block wall and knock it with a ball",
   "goal": [
     {
+      "tool": "world_query",
       "equals": 1,
       "path": "/entities/0/components/ProjectileLauncher/shots_fired",
-      "tool": "world_query",
       "params": {
         "name": "Gun"
       }
     },
     {
+      "tool": "world_query",
       "not_equals": null,
       "path": "/entities/0/components/Projectile/first_hit",
-      "tool": "world_query",
       "params": {
         "name": "Projectile1"
       }
@@ -50,9 +50,9 @@
       "label": "the ball hits something",
       "max_sec": 3.0,
       "check": {
+        "tool": "world_query",
         "not_equals": null,
         "path": "/entities/0/components/Projectile/first_hit",
-        "tool": "world_query",
         "params": {
           "name": "Projectile1"
         }

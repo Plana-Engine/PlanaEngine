@@ -1,6 +1,6 @@
 {
-  "scene_name": "stage_timeline",
   "schema_version": 5,
+  "scene_name": "stage_timeline",
   "entities": [
     {
       "name": "TimelineCamera",
@@ -14,8 +14,7 @@
         },
         "Transform": {
           "position": [-1.6, 1.75, -6.8],
-          "rotation": [-0.1152619, 0.0024738, 0.9931034, 0.0213145],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [-0.1152619, 0.0024738, 0.9931034, 0.0213145]
         }
       }
     },
@@ -27,9 +26,7 @@
           "path": "engine://prefabs/tests/stage_timeline/night_sky.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999]
         }
       }
     },
@@ -37,13 +34,9 @@
       "name": "Props",
       "uuid": "8f75fb4e-c0d2-5b99-800c-81f5d0e3446c",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/stage_timeline/props.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -55,9 +48,7 @@
           "path": "engine://prefabs/tests/stage_timeline/vrm_heroine.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.5, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [0.0, 0.5, 0.0]
         }
       }
     },
@@ -65,13 +56,9 @@
       "name": "Lights",
       "uuid": "bd143d64-f920-589e-adec-5811b09d15a4",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/stage_timeline/lights.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -79,17 +66,13 @@
       "name": "StageTimeline",
       "uuid": "67e02988-a3f8-5bb0-b263-428f13cdf50f",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/stage_timeline/stage_timeline.prefab.json"
         },
         "Timeline": {
           "camera": "ff6df334-be49-535f-b4da-8cab756b7035",
           "light": "38cf0996-0713-5384-b7bc-5597522b2ba2"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

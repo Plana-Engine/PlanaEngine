@@ -1,6 +1,6 @@
 {
-  "scene_name": "default_sandbox",
   "schema_version": 5,
+  "scene_name": "default_sandbox",
   "entities": [
     {
       "name": "MainCamera",
@@ -11,8 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 2.8, -6.8],
-          "rotation": [0.0, 0.0, 0.9807853, 0.1950903],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.9807853, 0.1950903]
         }
       }
     },
@@ -24,9 +23,7 @@
           "path": "engine://prefabs/default_sandbox/sun_light.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.4237515, -0.2030924, -0.796015, -0.381508],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.4237515, -0.2030924, -0.796015, -0.381508]
         }
       }
     },
@@ -34,13 +31,9 @@
       "name": "Props",
       "uuid": "6e7e902b-12ee-59c4-aa59-547dc4d2774e",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/default_sandbox/props.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

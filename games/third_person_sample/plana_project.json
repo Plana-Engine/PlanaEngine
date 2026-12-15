@@ -1,4 +1,6 @@
 {
+  "schema_version": 1,
+  "name": "third_person_sample",
   "default_language": "ko",
   "default_scene": "game://scenes/third_person_sample.scene.json",
   "description": "마네킹 캐릭터로 걷고 달리고 점프하며 계단·경사로·발판 코스를 돌아다닙니다.",
@@ -12,8 +14,6 @@
   "module_class": "plana::games::third_person_sample::ThirdPersonSampleModule",
   "module_header": "plana/games/third_person_sample/ThirdPersonSampleModule.h",
   "module_target": "plana_third_person_sample_lib",
-  "name": "third_person_sample",
-  "schema_version": 1,
   "ui_reference_height_pixels": 1080,
   "ui_reference_width_pixels": 1920
 }

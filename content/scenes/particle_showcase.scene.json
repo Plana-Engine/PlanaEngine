@@ -1,6 +1,6 @@
 {
-  "scene_name": "particle_showcase",
   "schema_version": 5,
+  "scene_name": "particle_showcase",
   "entities": [
     {
       "name": "MainCamera",
@@ -11,8 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 6.0, -16.5],
-          "rotation": [0.0, 0.0, 0.9930728, 0.1175004],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.9930728, 0.1175004]
         }
       }
     },
@@ -24,9 +23,7 @@
           "path": "engine://prefabs/particle_showcase/dusk_sky.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.9459135, -0.2516473, 0.1978647, 0.0526392],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.9459135, -0.2516473, 0.1978647, 0.0526392]
         }
       }
     },
@@ -34,13 +31,9 @@
       "name": "Props",
       "uuid": "fb84f5b2-aae0-5f54-a42b-0f07eb8f5785",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/particle_showcase/props.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -48,13 +41,9 @@
       "name": "Effects",
       "uuid": "cc2a6bdf-baf2-5515-8feb-5e171fdf5967",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/particle_showcase/effects.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -62,13 +51,9 @@
       "name": "Lights",
       "uuid": "341b98c7-ae17-50af-abce-fa475affad2d",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/particle_showcase/lights.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

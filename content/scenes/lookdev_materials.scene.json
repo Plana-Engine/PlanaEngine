@@ -1,6 +1,6 @@
 {
-  "scene_name": "lookdev_materials",
   "schema_version": 5,
+  "scene_name": "lookdev_materials",
   "entities": [
     {
       "name": "Shot_Wide",
@@ -11,8 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 1.6, -3.6],
-          "rotation": [0.0, 0.0, 0.9885545, 0.1508642],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.9885545, 0.1508642]
         }
       }
     },
@@ -25,8 +24,7 @@
         },
         "Transform": {
           "position": [1.7, 0.3, -1.7],
-          "rotation": [0.333127, -0.0074718, 0.9426153, 0.0211422],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.333127, -0.0074718, 0.9426153, 0.0211422]
         }
       }
     },
@@ -39,8 +37,7 @@
         },
         "Transform": {
           "position": [0.0, 0.8, -0.55],
-          "rotation": [0.0, 0.0, 0.9804539, 0.1967487],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.9804539, 0.1967487]
         }
       }
     },
@@ -53,8 +50,7 @@
         },
         "Transform": {
           "position": [0.0, 0.62, -1.5],
-          "rotation": [0.0, 0.0, 0.9939362, 0.1099584],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.9939362, 0.1099584]
         }
       }
     },
@@ -62,13 +58,9 @@
       "name": "Lights",
       "uuid": "b18624a8-8168-5a50-bb18-1ed0dc3060f7",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/lookdev_materials/lights.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -76,13 +68,9 @@
       "name": "Props",
       "uuid": "596fefb8-f8a2-5aeb-9ed2-263e6bcf8ea7",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/lookdev_materials/props.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

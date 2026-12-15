@@ -1,28 +1,22 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "hiding_spot",
-  "schema_version": 5,
   "entities": [
     {
       "name": "HidingSpot",
       "uuid": "cd4b2160-d50b-500b-989c-4a1ae47df7a4",
       "components": {
         "Sensor": {},
+        "Transform": {},
         "Collider": {
-          "enabled": true,
           "half_extents": [0.45, 1.05, 0.4],
           "local_offset": [0.0, 1.05, 0.0],
-          "shape": "Box",
           "surface": "Concrete"
         },
         "HidingSpot": {
           "front_m": 1.8,
           "open_reach_m": 2.2
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

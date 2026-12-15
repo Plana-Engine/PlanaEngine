@@ -85,7 +85,7 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     const plana::core::Json InvalidPatch = {{"non_existent_field", 123}};
     CHECK(
         plana::test::FailureMessage(TransformDescription.PatchFromJson(&Transform, InvalidPatch)) ==
-        "Transform: unknown field 'non_existent_field'"
+        "Transform: unknown field 'non_existent_field' (known: position, rotation, scale, teleport_serial)"
     );
 
     MaterialOverrideComponent Mesh{};

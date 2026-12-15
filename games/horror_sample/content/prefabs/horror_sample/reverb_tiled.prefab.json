@@ -1,21 +1,16 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "reverb_tiled",
-  "schema_version": 5,
   "entities": [
     {
       "name": "ReverbZone",
       "uuid": "5824c82e-bb99-59c7-85ec-c45a4e5717cc",
       "components": {
+        "Transform": {},
         "ReverbZone": {
           "decay_sec": 1.1,
-          "half_extents_m": [0.5, 0.5, 0.5],
-          "wet_db": -12.0
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "half_extents_m": [0.5, 0.5, 0.5]
         }
       }
     }

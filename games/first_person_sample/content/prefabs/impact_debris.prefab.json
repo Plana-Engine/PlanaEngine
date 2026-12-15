@@ -1,20 +1,16 @@
 {
+  "schema_version": 5,
   "required_game_module": "first_person_sample",
   "scene_name": "impact_debris",
-  "schema_version": 5,
   "entities": [
     {
       "name": "ImpactDebris",
       "uuid": "6e37f711-1cd5-40bb-ab86-dca597ad23bb",
       "components": {
+        "Transform": {},
         "ParticleEffect": {
           "effect_path": "game://particles/impact_debris.particle.json",
           "once": true
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

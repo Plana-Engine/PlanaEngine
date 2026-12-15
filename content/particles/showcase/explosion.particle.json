@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 8,
       "name": "flash",
+      "max_particles": 8,
       "init": [
         {
           "type": "Lifetime",
@@ -19,11 +19,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 8000.0,
         "lighting": "Unlit",
-        "sort_priority": 1,
-        "type": "Sprite"
+        "sort_priority": 1
       },
       "spawn": {
         "burst_count": 1,
@@ -57,8 +57,8 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "fireball",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -67,12 +67,12 @@
           }
         },
         {
-          "radius_m": 0.3,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.3
         },
         {
-          "angle_deg": 180.0,
           "type": "ConeVelocity",
+          "angle_deg": 180.0,
           "speed_mps": {
             "random": [1.5, 4.0]
           }
@@ -94,11 +94,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 2500.0,
         "lighting": "Unlit",
         "texture": "engine://particles/textures/flame_4x4",
-        "type": "Sprite",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 20.0,
@@ -112,12 +112,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, 1.5, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, 1.5, 0.0]
         },
         {
-          "per_sec": 3.5,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 3.5
         },
         {
           "type": "SizeOverLife",
@@ -151,8 +151,8 @@
       ]
     },
     {
-      "max_particles": 128,
       "name": "sparks",
+      "max_particles": 128,
       "init": [
         {
           "type": "Lifetime",
@@ -161,12 +161,12 @@
           }
         },
         {
-          "radius_m": 0.2,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.2
         },
         {
-          "angle_deg": 180.0,
           "type": "ConeVelocity",
+          "angle_deg": 180.0,
           "speed_mps": {
             "random": [7.0, 13.0]
           }
@@ -179,11 +179,11 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 5000.0,
         "lighting": "Unlit",
         "texture": "engine://particles/textures/spark_streak",
-        "type": "Sprite",
         "velocity_stretch_sec": 0.05
       },
       "spawn": {
@@ -192,12 +192,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
-          "per_sec": 0.8,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.8
         },
         {
           "type": "ColorOverLife",
@@ -215,17 +215,17 @@
           }
         },
         {
+          "type": "DepthCollision",
           "bounce": 0.35,
           "friction": 0.3,
           "lifetime_loss": 0.15,
-          "surface_thickness_m": 0.3,
-          "type": "DepthCollision"
+          "surface_thickness_m": 0.3
         }
       ]
     },
     {
-      "max_particles": 64,
       "name": "debris",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -234,12 +234,12 @@
           }
         },
         {
-          "radius_m": 0.2,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.2
         },
         {
-          "angle_deg": 70.0,
           "type": "ConeVelocity",
+          "angle_deg": 70.0,
           "speed_mps": {
             "random": [4.0, 8.0]
           }
@@ -251,8 +251,8 @@
           }
         },
         {
-          "color": [0.2, 0.18, 0.16, 1.0],
-          "type": "Color"
+          "type": "Color",
+          "color": [0.2, 0.18, 0.16, 1.0]
         },
         {
           "type": "Rotation",
@@ -265,10 +265,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/debris_chunk",
-        "type": "Sprite"
+        "texture": "engine://particles/textures/debris_chunk"
       },
       "spawn": {
         "burst_count": 28,
@@ -276,12 +276,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
-          "per_sec": 0.2,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 0.2
         },
         {
           "type": "ColorOverLife",
@@ -303,17 +303,17 @@
           }
         },
         {
+          "type": "DepthCollision",
           "bounce": 0.25,
           "friction": 0.6,
           "lifetime_loss": 0.0,
-          "surface_thickness_m": 0.3,
-          "type": "DepthCollision"
+          "surface_thickness_m": 0.3
         }
       ]
     },
     {
-      "max_particles": 64,
       "name": "smoke",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -322,12 +322,12 @@
           }
         },
         {
-          "radius_m": 0.5,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.5
         },
         {
-          "angle_deg": 180.0,
           "type": "ConeVelocity",
+          "angle_deg": 180.0,
           "speed_mps": {
             "random": [1.0, 3.0]
           }
@@ -358,10 +358,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "texture": "engine://particles/textures/smoke_puff_4x4",
-        "type": "Sprite",
         "flipbook": {
           "columns": 4,
           "rows": 4
@@ -373,12 +373,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, 0.6, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, 0.6, 0.0]
         },
         {
-          "per_sec": 1.8,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 1.8
         },
         {
           "type": "SizeOverLife",

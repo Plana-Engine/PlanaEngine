@@ -156,6 +156,22 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     CHECK(core::ToCanonicalJsonText(Json{{"a", 1}}) == "{\n  \"a\": 1\n}\n");
 }
 
+TEST_CASE("Canonical JSON puts the keys that say what an object is first", "[core]") {
+    using namespace plana;
+
+    const Json Module{{"angle_deg", 10.0}, {"speed_mps", Json{{"random", Json{0.3, 0.6}}}}, {"type", "ConeVelocity"}};
+    CHECK(
+        core::ToCanonicalJsonText(Module) ==
+        "{\n  \"type\": \"ConeVelocity\",\n  \"angle_deg\": 10.0,\n  \"speed_mps\": {\n    \"random\": [0.3, 0.6]\n  "
+        "}\n}\n"
+    );
+    const Json Header{{"entities", Json::MakeArray()}, {"name", Json{{"x", 1}}}, {"schema_version", 5}, {"a", 1}};
+    CHECK(
+        core::ToCanonicalJsonText(Header) ==
+        "{\n  \"schema_version\": 5,\n  \"name\": {\n    \"x\": 1\n  },\n  \"a\": 1,\n  \"entities\": []\n}\n"
+    );
+}
+
 TEST_CASE("Json merge patch follows RFC 7386", "[core]") {
     Json Target{{"a", "b"}, {"c", Json{{"d", "e"}, {"f", "g"}}}};
     Target.MergePatch(Json{{"a", "z"}, {"c", Json{{"f", nullptr}}}});

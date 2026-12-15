@@ -1,9 +1,9 @@
 {
   "materials": [
     {
+      "name": "Pbr_WetTile",
       "detail_normal": "tile_detail_normal.png",
-      "detail_uv_scale": 1.0,
-      "name": "Pbr_WetTile"
+      "detail_uv_scale": 1.0
     }
   ]
 }

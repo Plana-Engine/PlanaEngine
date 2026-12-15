@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 64,
       "name": "chips",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -12,8 +12,8 @@
           }
         },
         {
-          "angle_deg": 55.0,
           "type": "ConeVelocity",
+          "angle_deg": 55.0,
           "speed_mps": {
             "random": [1.6, 4.8]
           }
@@ -35,22 +35,22 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/debris_chunk",
-        "type": "Sprite"
+        "texture": "engine://particles/textures/debris_chunk"
       },
       "spawn": {
         "burst_count": 16
       },
       "update": [
         {
-          "mps2": [0.0, -9.81, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, -9.81, 0.0]
         },
         {
-          "per_sec": 1.5,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 1.5
         },
         {
           "type": "ColorOverLife",
@@ -74,8 +74,8 @@
       ]
     },
     {
-      "max_particles": 32,
       "name": "dust",
+      "max_particles": 32,
       "init": [
         {
           "type": "Lifetime",
@@ -84,12 +84,12 @@
           }
         },
         {
-          "radius_m": 0.05,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.05
         },
         {
-          "angle_deg": 70.0,
           "type": "ConeVelocity",
+          "angle_deg": 70.0,
           "speed_mps": {
             "random": [0.3, 1.1]
           }
@@ -111,10 +111,10 @@
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "texture": "engine://particles/textures/smoke_puff_4x4",
-        "type": "Sprite",
         "flipbook": {
           "columns": 4,
           "rows": 4
@@ -125,12 +125,12 @@
       },
       "update": [
         {
-          "mps2": [0.0, 0.3, 0.0],
-          "type": "Acceleration"
+          "type": "Acceleration",
+          "mps2": [0.0, 0.3, 0.0]
         },
         {
-          "per_sec": 2.5,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 2.5
         },
         {
           "type": "SizeOverLife",

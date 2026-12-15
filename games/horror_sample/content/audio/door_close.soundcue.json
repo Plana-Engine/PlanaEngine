@@ -1,5 +1,5 @@
 {
-  "max_distance_m": 25.0,
   "schema_version": 1,
+  "max_distance_m": 25.0,
   "sounds": ["game://audio/door_close.wav"]
 }

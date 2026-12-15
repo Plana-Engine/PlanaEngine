@@ -1,7 +1,7 @@
 {
+  "schema_version": 5,
   "required_game_module": "first_person_sample",
   "scene_name": "first_person_sample",
-  "schema_version": 5,
   "entities": [
     {
       "name": "SunAndSky",
@@ -11,9 +11,7 @@
           "path": "game://prefabs/first_person_sample/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.8284759, -0.3988189, -0.3542465, -0.1705302],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.8284759, -0.3988189, -0.3542465, -0.1705302]
         }
       }
     },
@@ -26,7 +24,6 @@
         },
         "Transform": {
           "position": [0.0, 0.0, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [80.0, 1.0, 80.0]
         }
       }
@@ -39,9 +36,7 @@
           "path": "game://prefabs/first_person_sample/player_camera.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.6, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [0.0, 1.6, 0.0]
         }
       }
     },
@@ -49,16 +44,12 @@
       "name": "Gun",
       "uuid": "325ff433-fd8c-4ba7-aedf-1b8a46566d46",
       "components": {
+        "Transform": {},
         "ChildOf": {
           "parent": "05188581-2d6b-521a-b232-5b984a1b528e"
         },
         "Prefab": {
           "path": "game://prefabs/first_person_gun.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -71,7 +62,6 @@
         },
         "Transform": {
           "position": [1.25, 0.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -85,7 +75,6 @@
         },
         "Transform": {
           "position": [0.75, 0.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -99,7 +88,6 @@
         },
         "Transform": {
           "position": [0.25, 0.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -113,7 +101,6 @@
         },
         "Transform": {
           "position": [-0.25, 0.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -127,7 +114,6 @@
         },
         "Transform": {
           "position": [-0.75, 0.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -141,7 +127,6 @@
         },
         "Transform": {
           "position": [-1.25, 0.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -155,7 +140,6 @@
         },
         "Transform": {
           "position": [1.25, 0.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -169,7 +153,6 @@
         },
         "Transform": {
           "position": [0.75, 0.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -183,7 +166,6 @@
         },
         "Transform": {
           "position": [0.25, 0.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -197,7 +179,6 @@
         },
         "Transform": {
           "position": [-0.25, 0.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -211,7 +192,6 @@
         },
         "Transform": {
           "position": [-0.75, 0.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -225,7 +205,6 @@
         },
         "Transform": {
           "position": [-1.25, 0.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -239,7 +218,6 @@
         },
         "Transform": {
           "position": [1.25, 1.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -253,7 +231,6 @@
         },
         "Transform": {
           "position": [0.75, 1.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -267,7 +244,6 @@
         },
         "Transform": {
           "position": [0.25, 1.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -281,7 +257,6 @@
         },
         "Transform": {
           "position": [-0.25, 1.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -295,7 +270,6 @@
         },
         "Transform": {
           "position": [-0.75, 1.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -309,7 +283,6 @@
         },
         "Transform": {
           "position": [-1.25, 1.25, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -323,7 +296,6 @@
         },
         "Transform": {
           "position": [1.25, 1.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -337,7 +309,6 @@
         },
         "Transform": {
           "position": [0.75, 1.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -351,7 +322,6 @@
         },
         "Transform": {
           "position": [0.25, 1.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -365,7 +335,6 @@
         },
         "Transform": {
           "position": [-0.25, 1.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -379,7 +348,6 @@
         },
         "Transform": {
           "position": [-0.75, 1.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -393,7 +361,6 @@
         },
         "Transform": {
           "position": [-1.25, 1.75, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -407,7 +374,6 @@
         },
         "Transform": {
           "position": [5.25, 0.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -421,7 +387,6 @@
         },
         "Transform": {
           "position": [4.75, 0.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -435,7 +400,6 @@
         },
         "Transform": {
           "position": [4.25, 0.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -449,7 +413,6 @@
         },
         "Transform": {
           "position": [3.75, 0.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -463,7 +426,6 @@
         },
         "Transform": {
           "position": [5.0, 0.75, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -477,7 +439,6 @@
         },
         "Transform": {
           "position": [4.5, 0.75, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -491,7 +452,6 @@
         },
         "Transform": {
           "position": [4.0, 0.75, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -505,7 +465,6 @@
         },
         "Transform": {
           "position": [4.75, 1.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -519,7 +478,6 @@
         },
         "Transform": {
           "position": [4.25, 1.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -533,7 +491,6 @@
         },
         "Transform": {
           "position": [4.5, 1.75, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -547,7 +504,6 @@
         },
         "Transform": {
           "position": [-4.5, 0.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -561,7 +517,6 @@
         },
         "Transform": {
           "position": [-4.5, 0.75, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -575,7 +530,6 @@
         },
         "Transform": {
           "position": [-4.5, 1.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -589,7 +543,6 @@
         },
         "Transform": {
           "position": [-4.5, 1.75, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -603,7 +556,6 @@
         },
         "Transform": {
           "position": [-4.5, 2.25, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -617,7 +569,6 @@
         },
         "Transform": {
           "position": [-4.5, 2.75, -12.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 0.5, 0.5]
         }
       }
@@ -631,7 +582,6 @@
         },
         "Transform": {
           "position": [9.0, 0.75, -2.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.5, 4.0]
         }
       }
@@ -645,7 +595,6 @@
         },
         "Transform": {
           "position": [9.0, 0.75, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.5, 4.0]
         }
       }
@@ -659,7 +608,6 @@
         },
         "Transform": {
           "position": [2.5, 1.5, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.8, 3.0, 0.8]
         }
       }
@@ -673,7 +621,6 @@
         },
         "Transform": {
           "position": [-2.5, 1.5, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.8, 3.0, 0.8]
         }
       }
@@ -687,7 +634,6 @@
         },
         "Transform": {
           "position": [0.0, 2.0, -20.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [24.0, 4.0, 0.6]
         }
       }
@@ -696,13 +642,9 @@
       "name": "PlayerStart",
       "uuid": "60e9f145-e7fc-457b-b083-3258043a2ba6",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "game://prefabs/first_person_sample/player_start.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

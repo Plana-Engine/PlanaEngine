@@ -1,18 +1,14 @@
 {
+  "schema_version": 5,
   "required_game_module": "horror_sample",
   "scene_name": "chaser_start",
-  "schema_version": 5,
   "entities": [
     {
       "name": "ChaserStart",
       "uuid": "7bd7c183-81a0-5815-826b-57423cdd291a",
       "components": {
         "ChaserStart": {},
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        }
+        "Transform": {}
       }
     }
   ]

@@ -148,6 +148,31 @@ TEST_CASE("Find returns the first matching entity and Get the component that mus
     REQUIRE(std::as_const(World).Get<plana::world::TagComponent>(FirstOdd).Tag == "Changed");
 }
 
+TEST_CASE("Scene files hold only the fields that differ from a fresh component", "[world][scene]") {
+    plana::world::World SourceWorld(0x5151ULL);
+    const auto Crate = SourceWorld.Spawn("Crate");
+    SourceWorld.AddOrReplace<plana::world::TransformComponent>(Crate).Position =
+        plana::core::WorldPosition64{1.0, 2.0, 3.0};
+    SourceWorld.AddOrReplace<plana::world::MaterialOverrideComponent>(Crate).TintColor =
+        plana::core::Vec4{0.5f, 0.5f, 0.5f, 1.0f};
+    SourceWorld.AddOrReplace<plana::world::TagComponent>(Crate);
+
+    const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(SourceWorld);
+    const plana::core::Json& Components = Saved["entities"][0]["components"];
+    CHECK(Components["Transform"] == plana::core::Json{{"position", plana::core::Json{1.0, 2.0, 3.0}}});
+    CHECK(Components["MaterialOverride"].Size() == 1u);
+    CHECK(Components["MaterialOverride"].Contains("tint_color"));
+    REQUIRE(Components.Contains("Tag"));
+    CHECK(Components["Tag"].IsEmpty());
+
+    plana::world::World ReloadedWorld(0x5151ULL);
+    REQUIRE(plana::world::SceneSerializer::FromJson(ReloadedWorld, Saved));
+    CHECK(
+        plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::ToJson(ReloadedWorld)) ==
+        plana::core::ToCanonicalJsonText(Saved)
+    );
+}
+
 TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload", "[world][scene][hotreload]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

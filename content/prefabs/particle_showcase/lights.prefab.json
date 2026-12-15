@@ -1,16 +1,12 @@
 {
-  "scene_name": "lights",
   "schema_version": 5,
+  "scene_name": "lights",
   "entities": [
     {
       "name": "Lights",
       "uuid": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d",
       "components": {
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        }
+        "Transform": {}
       }
     },
     {
@@ -23,18 +19,13 @@
         "PointLight": {
           "cast_shadows": true,
           "color": [1.0, 0.55, 0.25],
-          "enabled": true,
-          "intensity_lm": 3000.0,
-          "range_m": 8.0,
-          "volumetric_scale": 1.0
+          "intensity_lm": 3000.0
         },
         "Tag": {
           "tag": "Lighting"
         },
         "Transform": {
-          "position": [5.0, 0.7, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [5.0, 0.7, 0.0]
         }
       }
     },
@@ -48,18 +39,14 @@
         "PointLight": {
           "cast_shadows": true,
           "color": [0.4, 1.0, 0.6],
-          "enabled": true,
           "intensity_lm": 600.0,
-          "range_m": 4.0,
-          "volumetric_scale": 1.0
+          "range_m": 4.0
         },
         "Tag": {
           "tag": "Lighting"
         },
         "Transform": {
-          "position": [-1.7, 0.9, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [-1.7, 0.9, 0.0]
         }
       }
     },
@@ -73,18 +60,14 @@
         "PointLight": {
           "cast_shadows": true,
           "color": [1.0, 0.55, 0.25],
-          "enabled": true,
           "intensity_lm": 2500.0,
-          "range_m": 7.0,
-          "volumetric_scale": 1.0
+          "range_m": 7.0
         },
         "Tag": {
           "tag": "Lighting"
         },
         "Transform": {
-          "position": [3.5, 1.2, -4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [3.5, 1.2, -4.0]
         }
       }
     },
@@ -98,18 +81,14 @@
         "PointLight": {
           "cast_shadows": true,
           "color": [0.6, 0.8, 1.0],
-          "enabled": true,
           "intensity_lm": 1500.0,
-          "range_m": 6.0,
-          "volumetric_scale": 1.0
+          "range_m": 6.0
         },
         "Tag": {
           "tag": "Lighting"
         },
         "Transform": {
-          "position": [6.0, 2.0, -5.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [6.0, 2.0, -5.0]
         }
       }
     },
@@ -123,18 +102,14 @@
         "PointLight": {
           "cast_shadows": true,
           "color": [1.0, 0.92, 0.8],
-          "enabled": true,
           "intensity_lm": 1500.0,
-          "range_m": 7.0,
-          "volumetric_scale": 1.0
+          "range_m": 7.0
         },
         "Tag": {
           "tag": "Lighting"
         },
         "Transform": {
-          "position": [-1.5, 2.2, -5.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [-1.5, 2.2, -5.0]
         }
       }
     },
@@ -148,18 +123,14 @@
         "PointLight": {
           "cast_shadows": true,
           "color": [1.0, 0.9, 0.8],
-          "enabled": true,
           "intensity_lm": 1500.0,
-          "range_m": 6.0,
-          "volumetric_scale": 1.0
+          "range_m": 6.0
         },
         "Tag": {
           "tag": "Lighting"
         },
         "Transform": {
-          "position": [-8.0, 2.2, 2.3],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [-8.0, 2.2, 2.3]
         }
       }
     },
@@ -173,18 +144,14 @@
         "PointLight": {
           "cast_shadows": true,
           "color": [1.0, 0.9, 0.75],
-          "enabled": true,
           "intensity_lm": 1200.0,
-          "range_m": 6.0,
-          "volumetric_scale": 1.0
+          "range_m": 6.0
         },
         "Tag": {
           "tag": "Lighting"
         },
         "Transform": {
-          "position": [-6.0, 2.0, -5.5],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [-6.0, 2.0, -5.5]
         }
       }
     }

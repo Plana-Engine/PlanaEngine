@@ -2,8 +2,8 @@
   "schema_version": 1,
   "emitters": [
     {
-      "max_particles": 8,
       "name": "flash",
+      "max_particles": 8,
       "init": [
         {
           "type": "Lifetime",
@@ -18,19 +18,19 @@
           }
         },
         {
-          "speed_deg_per_sec": 0.0,
           "type": "Rotation",
+          "speed_deg_per_sec": 0.0,
           "angle_deg": {
             "random": [0.0, 360.0]
           }
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 150000.0,
         "lighting": "Unlit",
-        "texture": "engine://particles/textures/muzzle_flash",
-        "type": "Sprite"
+        "texture": "engine://particles/textures/muzzle_flash"
       },
       "spawn": {
         "burst_count": 1
@@ -64,8 +64,8 @@
       ]
     },
     {
-      "max_particles": 64,
       "name": "sparks",
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -74,27 +74,27 @@
           }
         },
         {
-          "radius_m": 0.006,
-          "type": "SpawnSphere"
+          "type": "SpawnSphere",
+          "radius_m": 0.006
         },
         {
-          "angle_deg": 16.0,
           "type": "ConeVelocity",
+          "angle_deg": 16.0,
           "speed_mps": {
             "random": [5.0, 9.0]
           }
         },
         {
-          "m": 0.018,
-          "type": "Size"
+          "type": "Size",
+          "m": 0.018
         }
       ],
       "render": {
+        "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 120000.0,
         "lighting": "Unlit",
         "texture": "engine://particles/textures/spark_streak",
-        "type": "Sprite",
         "velocity_stretch_sec": 0.025
       },
       "spawn": {
@@ -102,8 +102,8 @@
       },
       "update": [
         {
-          "per_sec": 4.0,
-          "type": "Drag"
+          "type": "Drag",
+          "per_sec": 4.0
         },
         {
           "type": "ColorOverLife",

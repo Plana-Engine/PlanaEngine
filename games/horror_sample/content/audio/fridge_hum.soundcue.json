@@ -1,6 +1,6 @@
 {
-  "max_distance_m": 8.0,
   "schema_version": 1,
+  "max_distance_m": 8.0,
   "sounds": ["game://audio/fridge_hum.wav"],
   "volume_db": -6.0
 }

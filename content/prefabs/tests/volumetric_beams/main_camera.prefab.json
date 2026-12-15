@@ -1,14 +1,13 @@
 {
-  "scene_name": "main_camera",
   "schema_version": 5,
+  "scene_name": "main_camera",
   "entities": [
     {
       "name": "MainCamera",
       "uuid": "94badbdc-4bff-50db-9a4a-f4ee55e6e7a6",
       "components": {
-        "Camera": {
-          "is_active": true
-        },
+        "Camera": {},
+        "Transform": {},
         "Exposure": {
           "ev100": 5.0
         },
@@ -19,11 +18,6 @@
         },
         "Tag": {
           "tag": "Camera"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

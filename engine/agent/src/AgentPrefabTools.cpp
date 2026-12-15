@@ -31,6 +31,7 @@
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -335,6 +336,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
         Spawn.Options.Name = Name->Name;
     }
 
+    world::SceneSerializer::DropDefaultFields(WorldRef, Prefab);
     if (UndoJournal != nullptr) {
         UndoJournal->BeforePrefabFileWrite(Physical);
     }

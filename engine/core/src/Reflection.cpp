@@ -287,7 +287,17 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
     for (const auto& [Key, Value] : PatchJson.Members()) {
         const FieldDescriptor* Field = FindField(Key);
         if (Field == nullptr) {
-            return Fail(ErrorCode::InvalidData, std::format("{}: unknown field '{}'", Name, Key));
+            std::string Known;
+            for (const FieldDescriptor& Candidate : Fields) {
+                if (Candidate.PassesFilter(Filter)) {
+                    Known += Known.empty() ? "" : ", ";
+                    Known += Candidate.JsonKey;
+                }
+            }
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format("{}: unknown field '{}' (known: {})", Name, Key, Known.empty() ? "none" : Known)
+            );
         }
         if (!Field->PassesFilter(Filter)) {
             return Fail(

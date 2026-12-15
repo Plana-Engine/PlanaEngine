@@ -1,6 +1,6 @@
 {
-  "blend_weight_half_life_sec": 0.06,
   "schema_version": 1,
+  "blend_weight_half_life_sec": 0.06,
   "locomotion_blend_space_2d": [
     {
       "clip": "engine://models/mpfb2_human/anim_Idle",

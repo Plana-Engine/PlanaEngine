@@ -1,24 +1,19 @@
 {
+  "schema_version": 5,
   "required_game_module": "first_person_sample",
   "scene_name": "first_person_gun",
-  "schema_version": 5,
   "entities": [
     {
       "name": "Gun",
       "uuid": "676d2108-aa5b-4378-b15a-0f9a4938c5e7",
       "components": {
+        "Transform": {},
         "ProjectileLauncher": {
-          "enabled": true,
           "impact_effect": "game://prefabs/impact_debris.prefab.json",
           "muzzle_flash": "c7baa90d-3810-40ef-b3aa-a6b889f8b921"
         },
         "Tag": {
           "tag": "ViewModel"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -30,10 +25,7 @@
           "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.3, 0.31, 0.33, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.3, 0.31, 0.33, 1.0]
         },
         "Mesh": {
           "cast_shadows": false,
@@ -44,7 +36,6 @@
         },
         "Transform": {
           "position": [0.19, -0.17, -0.45],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.028, 0.03, 0.19]
         }
       }
@@ -57,10 +48,7 @@
           "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.1, 0.1, 0.11, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.1, 0.1, 0.11, 1.0]
         },
         "Mesh": {
           "cast_shadows": false,
@@ -71,7 +59,6 @@
         },
         "Transform": {
           "position": [0.19, -0.195, -0.435],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.024, 0.022, 0.15]
         }
       }
@@ -84,10 +71,7 @@
           "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.1, 0.1, 0.11, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.1, 0.1, 0.11, 1.0]
         },
         "Mesh": {
           "cast_shadows": false,
@@ -111,10 +95,7 @@
           "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.1, 0.1, 0.11, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.1, 0.1, 0.11, 1.0]
         },
         "Mesh": {
           "cast_shadows": false,
@@ -125,7 +106,6 @@
         },
         "Transform": {
           "position": [0.19, -0.151, -0.535],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.005, 0.009, 0.008]
         }
       }
@@ -138,10 +118,7 @@
           "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
         },
         "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0]
+          "tint_color": [0.95, 0.55, 0.18, 1.0]
         },
         "Mesh": {
           "cast_shadows": false,
@@ -165,16 +142,13 @@
           "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/muzzle_flash.particle.json",
-          "enabled": true
+          "effect_path": "game://particles/muzzle_flash.particle.json"
         },
         "Tag": {
           "tag": "Effect"
         },
         "Transform": {
-          "position": [0.19, -0.17, -0.59],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [0.19, -0.17, -0.59]
         }
       }
     }

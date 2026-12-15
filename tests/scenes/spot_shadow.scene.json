@@ -1,6 +1,6 @@
 {
-  "scene_name": "spot_shadow",
   "schema_version": 5,
+  "scene_name": "spot_shadow",
   "entities": [
     {
       "name": "MainCamera",
@@ -11,8 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
-          "rotation": [0.0, 0.0, 0.98901587, 0.14780942],
-          "scale": [1.0, 1.0, 1.0]
+          "rotation": [0.0, 0.0, 0.98901587, 0.14780942]
         }
       }
     },
@@ -20,13 +19,9 @@
       "name": "Lights",
       "uuid": "3d7b2285-4bef-5dd4-a0e6-ecc452085a07",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/spot_shadow/lights.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -34,13 +29,9 @@
       "name": "Props",
       "uuid": "af8154d7-17e5-52c3-9d04-b6b993aeecdc",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/spot_shadow/props.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

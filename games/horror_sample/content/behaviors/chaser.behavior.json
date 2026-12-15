@@ -1,6 +1,6 @@
 {
-  "initial_state": "patrol",
   "schema_version": 1,
+  "initial_state": "patrol",
   "transitions": [
     {
       "from": "patrol",
