@@ -5,6 +5,15 @@
 // GltfMaterialCooker.cpp the materials and textures, GltfMeshCooker.cpp the meshes, GltfAnimationCooker.cpp the
 // animation clips. MeshCooker.cpp holds CookMeshData, which the mesh stage calls.
 
+#include "plana/cooker/CookSidecar.h"
+#include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/HumanoidAutoMapper.h"
+#include "plana/cooker/TextureCooker.h"
+#include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/Result.h"
+
+// fastgltf/glm_element_traits.hpp needs glm declared first (plana/core/Math.h).
 #if defined(_MSC_VER)
 #pragma warning(push, 0)
 #elif defined(__clang__)
@@ -39,14 +48,6 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-
-#include "plana/cooker/CookSidecar.h"
-#include "plana/cooker/GltfCooker.h"
-#include "plana/cooker/HumanoidAutoMapper.h"
-#include "plana/cooker/TextureCooker.h"
-#include "plana/core/Json.h"
-#include "plana/core/Math.h"
-#include "plana/core/Result.h"
 
 namespace plana::cooker {
 
