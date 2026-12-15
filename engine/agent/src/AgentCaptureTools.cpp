@@ -206,7 +206,8 @@ constexpr u32 MaxClipWaitFrames = 120;
         if (!WorldRef.IsAlive(Target)) {
             Warnings.emplace_back("the loaded scene has no camera; camera not restored");
         } else if (CameraJson.Contains("components") && CameraJson["components"].IsObject()) {
-            if (core::Result<void> Applied = WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"]);
+            if (core::Result<void> Applied =
+                    TargetRuntime.EditEntityComponents(Target, CameraJson["components"], core::FieldFilter::All);
                 !Applied) {
                 return core::Fail(core::ErrorCode::InvalidData, "camera: " + Applied.error().Message);
             }

@@ -654,14 +654,6 @@ private:
                     *Current = std::move(Candidate);
                     return {};
                 },
-                .EditCopy = [](const World& Source,
-                               const std::function<bool(void*)>& Edit) -> std::optional<core::Json> {
-                    TuningType Copy = *Source.template TryGetResource<TuningType>();
-                    if (!Edit(&Copy)) {
-                        return std::nullopt;
-                    }
-                    return TuningType::DescribeType().ToJson(&Copy, core::FieldFilter::Editable);
-                },
                 .GameOwned = GameOwned,
             }
         );

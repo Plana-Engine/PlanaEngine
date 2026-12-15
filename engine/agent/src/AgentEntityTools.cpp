@@ -56,6 +56,20 @@ void RecordPatchForUndo(
     }
 }
 
+// {"Transform": {"rotation": ...}} that turns Entity's -Z toward Point from where it stands (no Transform yet: the
+// origin), in the JSON form entity_patch takes.
+core::Json LookAtRotationPatch(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    const core::WorldPosition64& Point
+) {
+    const auto* const Current = SourceWorld.TryGet<world::TransformComponent>(Entity);
+    world::TransformComponent Turned = Current != nullptr ? *Current : world::TransformComponent{};
+    Turned.SetLookAt(Point);
+    const core::Json Fields = world::TransformComponent::DescribeType().ToJson(&Turned, core::FieldFilter::Editable);
+    return core::Json{{world::TransformComponent::DescribeType().Name, core::Json{{"rotation", Fields["rotation"]}}}};
+}
+
 core::Result<void> ValidateTransformParenting(
     const world::World& TargetWorld,
     world::EntityId Entity,
@@ -539,9 +553,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     }
 
     if (ComponentPatch != nullptr) {
-        if (core::Result<void> Applied =
-                WorldRef.ApplyEntityComponentsJson(Target, *ComponentPatch, core::FieldFilter::Editable);
-            !Applied) {
+        if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Target, *ComponentPatch); !Applied) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
         for (const auto& [ComponentName, ComponentPayload] : ComponentPatch->Members()) {
@@ -566,20 +578,15 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     }
 
     if (HasLookAt) {
-        auto* Transform = WorldRef.TryGet<world::TransformComponent>(Target);
-        if (Transform == nullptr) {
-            Transform = &WorldRef.AddOrReplace<world::TransformComponent>(Target);
+        if (core::Result<void> Turned =
+                TargetRuntime.EditEntityComponents(Target, LookAtRotationPatch(WorldRef, Target, TargetPosition));
+            !Turned) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Turned).error().Message);
         }
-        Transform->SetLookAt(TargetPosition);
         const std::array<std::string, 1> LookAtFields = {"rotation"};
         SceneEdits.RecordFields(WorldRef, Target, "Transform", LookAtFields);
     }
 
-    if (HasLookAt || (ComponentPatch != nullptr && ComponentPatch->Contains("Transform"))) {
-        TargetRuntime.FollowEditedTransform(Target);
-    }
-
-    WorldRef.SyncTransforms();
     core::Json Response = WorldRef.SerializeEntity(Target, core::FieldFilter::All);
     if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, Target, Instance)) {
         Response["prefab_instance"] = core::Json{

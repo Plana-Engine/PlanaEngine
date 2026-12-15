@@ -69,13 +69,14 @@ void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_vi
 
 ContentBrowserPanel::ContentBrowserPanel(
     runtime::Runtime& InRuntime,
+    agent::AgentDispatcher& InEditCommands,
     rhi::SamplerHandle InThumbnailSampler,
     std::string RendererPath
 )
     : RuntimePtr(&InRuntime)
     , ThumbnailSampler(InThumbnailSampler)
     , ThumbnailRendererPath(RendererPath.empty() ? platform::GetCurrentExecutablePath() : std::move(RendererPath))
-    , Dispatcher(std::make_unique<agent::AgentDispatcher>(InRuntime)) {}
+    , EditCommands(&InEditCommands) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
     RenderProcess.reset();
@@ -385,7 +386,7 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f
         Camera.WorldOrigin.Z + (static_cast<f64>(Direction.z) * Distance),
     };
 
-    const core::Json Response = Dispatcher->ExecuteRequest({
+    const core::Json Response = EditCommands->ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "prefab_spawn"},
