@@ -1430,6 +1430,17 @@
       }
     },
     {
+      "name": "FloorGiVolume",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/gi_volume.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 0.0]
+        }
+      }
+    },
+    {
       "name": "KitchenFridge",
       "components": {
         "Prefab": {
