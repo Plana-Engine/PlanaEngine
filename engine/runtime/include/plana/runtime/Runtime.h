@@ -273,6 +273,8 @@ public:
 
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Domain, const core::Json& FileJson);
+    // Sends a request from outside the simulation (agent tools) by its type name; a recording repeats it at its tick.
+    [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
 
     void SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept;
     [[nodiscard]] std::shared_ptr<const render::MaterialOverrideMap> GetMaterialOverrides() const noexcept;
@@ -428,7 +430,7 @@ private:
     );
     void BeginInputRecording();
     void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
-    void RecordTuningChange(core::Json Change);
+    void RecordRepeatedChange(core::Json Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);

@@ -322,7 +322,7 @@ TEST_CASE(
         RecordingText = *RecordingRead;
 
         const core::Json Recording = plana::test::ParseJsonText(RecordingText);
-        CHECK(Recording["schema_version"] == 2);
+        CHECK(Recording["schema_version"] == 3);
         CHECK(Recording["ticks"].IsArray());
         CHECK(Recording["tuning"].Contains("animation"));
         CHECK(Recording["start_scene"]["entities"].IsArray());
@@ -448,8 +448,8 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     core::Result<core::Json> Built = Engine.BuildInputRecording();
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
-    REQUIRE(Recording["tuning_changes"].Size() == 1u);
-    CHECK(Recording["tuning_changes"][0]["tick"] == 10u);
+    REQUIRE(Recording["repeated_changes"].Size() == 1u);
+    CHECK(Recording["repeated_changes"][0]["tick"] == 10u);
 
     REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", StartDistance + 30.0}}));
     REQUIRE(Engine.StartReplay(Recording, -1.0));
@@ -468,8 +468,46 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     CHECK(Distance() == StartDistance + 12.0f);
 
     core::Json Broken = Recording;
-    Broken["tuning_changes"] = "none";
-    CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken, -1.0)).find("tuning_changes") != std::string::npos);
+    Broken["repeated_changes"] = "none";
+    CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken, -1.0)).find("repeated_changes") != std::string::npos);
+}
+
+TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[runtime][replay][slow]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    REQUIRE(Session.Initialized);
+    runtime::Runtime& Engine = Session.Engine;
+    const core::Json Teleport{
+        {"target", test::UuidOfNamed(Engine.GetWorld(), "PlayerMannequin")},
+        {"position", {2.0, 1.0, -3.0}},
+    };
+
+    PlayScript(Engine, 10);
+    REQUIRE(Engine.SendRequestJson("TeleportRequest", Teleport));
+    PlayScript(Engine, 10);
+    core::Result<core::Json> Built = Engine.BuildInputRecording();
+    REQUIRE(Built);
+    const core::Json Recording = *std::move(Built);
+    REQUIRE(Recording["repeated_changes"].Size() == 1u);
+    CHECK(Recording["repeated_changes"][0]["tick"] == 10u);
+    CHECK(Recording["repeated_changes"][0]["request"] == "TeleportRequest");
+    CHECK(Recording["unrepeated_changes"].IsEmpty());
+
+    REQUIRE(Engine.StartReplay(Recording, -1.0));
+    for (u32 Frame = 0; Frame < 200 && Engine.IsReplayActive(); ++Frame) {
+        REQUIRE(Engine.StepFrame());
+    }
+    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+
+    platform::ResolvedInputActions SecondPlayer{};
+    SecondPlayer.MoveVector = core::Vec2{0.0f, 1.0f};
+    REQUIRE(Engine.SubmitPlayerInput(1u, SecondPlayer));
+    PlayScript(Engine, 1);
+    Built = Engine.BuildInputRecording();
+    REQUIRE(Built);
+    const core::Json& Unrepeated = (*Built)["unrepeated_changes"];
+    REQUIRE(Unrepeated.Size() == 1u);
+    CHECK(Unrepeated[0]["change"] == "player_input");
 }
 
 TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot play", "[runtime][replay]") {
@@ -490,8 +528,8 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     REQUIRE(Changes.Size() == 1u);
     CHECK(Changes[0]["change"] == "scene_edit");
     CHECK(Changes[0]["tick"] == Recording["start_tick"].AsU64().value_or(0) + 10u);
-    REQUIRE(Recording["tuning_changes"].Size() == 1u);
-    CHECK(Recording["tuning_changes"][0]["domain"] == "animation");
+    REQUIRE(Recording["repeated_changes"].Size() == 1u);
+    CHECK(Recording["repeated_changes"][0]["domain"] == "animation");
 
     core::Result<core::Json> Started = Engine.StartReplay(Recording, -1.0);
     REQUIRE(Started);
