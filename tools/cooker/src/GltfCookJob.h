@@ -74,7 +74,7 @@ public:
         GltfCookSummary& OutSummary
     );
 
-    bool Run();
+    [[nodiscard]] bool Run();
     // Why Run() returned false.
     [[nodiscard]] core::Error TakeFailure() {
         return std::move(Failure);
@@ -83,8 +83,8 @@ public:
 private:
     // Node hierarchy, bind matrices and the unified character skeleton: multi-skin models (e.g. VRoid / VRM 1.0 /
     // Mixamo) remap into one skeleton, and +Z facing models (glTF, VRM 1.0) turn to the engine's -Z forward.
-    bool AnalyzeNodesAndSkins();
-    bool SaveCookedContainer(
+    [[nodiscard]] bool AnalyzeNodesAndSkins();
+    [[nodiscard]] bool SaveCookedContainer(
         const std::string& LogicalKey,
         asset::AssetKind Kind,
         const core::Uuid& ContentHash,
@@ -92,7 +92,7 @@ private:
     );
     // Decodes a glTF texture's image on first use and caches the RGBA8 pixels.
     const DecodedImageRgba* GetDecodedGltfTextureImage(usize GltfTextureIndex);
-    bool CookSingleTextureSlot(
+    [[nodiscard]] bool CookSingleTextureSlot(
         usize GltfTextureIndex,
         TextureSemantic Semantic,
         std::string_view RoleSuffix,
@@ -101,8 +101,8 @@ private:
     );
     // Optional `<model>.cook.json` sidecar: per-material Toon role / texture overrides (FaceSdf, Ramp, MatCap)
     // and outline options that plain glTF / VRM cannot express.
-    bool LoadCookSidecar();
-    bool CookSidecarTexture(
+    [[nodiscard]] bool LoadCookSidecar();
+    [[nodiscard]] bool CookSidecarTexture(
         const std::string& RelativeFile,
         TextureSemantic Semantic,
         std::string& OutLogicalPath,
@@ -114,15 +114,15 @@ private:
     void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData);
 
     // Step 1: every glTF material (+ a default material when there are none).
-    bool CookMaterials();
-    bool CookMaterial(usize MaterialIndex);
+    [[nodiscard]] bool CookMaterials();
+    [[nodiscard]] bool CookMaterial(usize MaterialIndex);
     const std::string& EnsureDefaultMaterialPath();
 
     // Step 2: every glTF mesh (keeping optional COLOR_0, TEXCOORD_1, JOINTS_0/WEIGHTS_0 and morph targets).
-    bool CookMeshes();
-    bool CookMesh(usize MeshIndex);
+    [[nodiscard]] bool CookMeshes();
+    [[nodiscard]] bool CookMesh(usize MeshIndex);
     // Appends one triangle primitive to MeshIn; returns false to stop the cook.
-    bool AppendPrimitive(
+    [[nodiscard]] bool AppendPrimitive(
         const fastgltf::Primitive& Primitive,
         bool UseExtraStream,
         bool AnyHasSkin,
@@ -155,9 +155,9 @@ private:
     ) const;
 
     // Step 3: unified character skeleton, humanoid avatar (.avatar.json) and animations.
-    bool CookSkeletonAndAvatar();
-    bool CookAnimations();
-    bool CookAnimation(usize AnimationIndex, std::unordered_map<std::string, u32>& UsedClipIds);
+    [[nodiscard]] bool CookSkeletonAndAvatar();
+    [[nodiscard]] bool CookAnimations();
+    [[nodiscard]] bool CookAnimation(usize AnimationIndex, std::unordered_map<std::string, u32>& UsedClipIds);
     void AppendAnimationChannel(
         const fastgltf::Animation& SourceAnimation,
         const fastgltf::AnimationChannel& SourceChannel,
@@ -175,7 +175,7 @@ private:
 
     // Step 4: scene hierarchy -> CookedModelEntry prefab metadata (with cycle guard), then the manifest.
     void BuildModelPrefab();
-    bool WriteModelEntryAndManifest();
+    [[nodiscard]] bool WriteModelEntryAndManifest();
 
     const fastgltf::Asset& Gltf;
     const core::Json RawGltfJson;
