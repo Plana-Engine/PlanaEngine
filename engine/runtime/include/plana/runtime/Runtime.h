@@ -146,7 +146,8 @@ struct RuntimeConfig {
     bool EnableAudioDevice = true;
     u32 AudioDeviceRingFrames = 9600;
 
-    // VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
+    // Extra 'engine://' root (and its cooked/) mounted above the content folders found next to the executable; empty:
+    // none.
     std::string ContentRootDirectory;
     // Explicit 'game://' root; empty finds games/<GameModule->GetName()>/content (VfsConfig::GameProjectName).
     std::string GameContentRootDirectory;
@@ -163,7 +164,8 @@ struct RuntimeConfig {
     // Writable 'saves' VFS mount for player save files; empty picks '<repo>/scratch/saves/<game>' or the player's data
     // folder (VfsConfig::SaveDirectory).
     std::string SaveDirectory;
-    // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths to LoadScene/SaveScene/LoadTuning.
+    // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths wherever the VFS reads or writes a file
+    // (LoadScene, SaveScene, config files).
     // Agent RPCs never get this: they resolve through VirtualFileSystem::ResolveMounted*Path.
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
@@ -344,6 +346,14 @@ public:
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     // Scene file the active world was last loaded from (empty after ClearWorldScene).
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
+    // Fast Restart (engine_rebuild_restart; the format is plana/gameplay/SaveGame.h, SaveScope::FastRestart). Write
+    // keeps everything the last tick left (every entity and field, engine state, the tick, the pause, the unsaved scene
+    // edits) in a file. Load puts such a file in place of the running game before the next tick: its scene, the saved
+    // values, then the tick, the pause and the edits, so play goes on where it was, also after a rebuild. It returns
+    // what this build could not take (empty when nothing changed). A file it cannot read changes nothing; a scene it
+    // cannot load fails as LoadScene does.
+    [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
+    [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     u32 PollHotReload();

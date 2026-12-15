@@ -17,7 +17,7 @@ class World;
 
 namespace plana::gameplay {
 
-// How many players one game can have at once (Stage 4 co-op plays four).
+// How many players one game can have at once (four-player co-op).
 inline constexpr u32 MaxPlayerSlots = 4;
 
 // One person playing: their input slot and the entity they steer now. The player outlives what it controls: when the

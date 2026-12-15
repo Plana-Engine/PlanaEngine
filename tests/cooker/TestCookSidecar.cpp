@@ -10,7 +10,7 @@
 #include "plana/cooker/CookSidecar.h"
 #endif
 
-// The `<model>.cook.json` sidecar the glTF cooker reads next to a model (scripts/build_toon_test_kit.py and
+// The `<model>.cook.json` sidecar the glTF cooker reads next to a model (scripts/generate_toon_test_kit.py and
 // scripts/convert_pmx_to_gltf.py write it).
 
 #if defined(PLANA_HAS_COOKER)

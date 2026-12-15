@@ -586,10 +586,9 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     float4 ScreenReflection = float4(0.0, 0.0, 0.0, 0.0);
 
     if (ShadingModel == ShadingModelUnlit) {
-        // Unlit shading model
         FinalHdr = BaseColor.rgb + Emissive;
     } else if (ShadingModel == ShadingModelToon) {
-        // Subculture NPR / PBR hybrid Toon sub-profiles (ToonShading.slang).
+        // Toon shading by part role (ToonShading.slang).
         ToonSurface Surface;
         Surface.BaseColor = BaseColor.rgb;
         Surface.ShadeTextureColor =

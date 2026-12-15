@@ -106,7 +106,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
     std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
     bool& GpuCullOn = F.GpuCullOn;
 
-    // Pass 1: Clear GPU indirect draw count buffer (and indirect commands if fallback path)
+    // Clear GPU indirect draw count buffer (and indirect commands if fallback path)
     const bool NeedsZeroIndirect = !RhiDevice.GetProperties().SupportsDrawIndirectCount;
     Graph.AddPass(
         "ResetIndirectCountsPass",
@@ -131,7 +131,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
         }
     );
 
-    // Pass 2: GPU Frustum Culling Compute Pass (CSM Cascades + Main Camera Views + local light shadow tiles)
+    // GPU Frustum Culling Compute Pass (CSM Cascades + Main Camera Views + local light shadow tiles)
     IndirectSliceCapacity = std::max(1u, PbrInstanceCount);
     FrameLocalShadowViews = Shadows.LocalShadowViews;
     GpuCullOn = ActiveScene.PostProcess.GpuCullingEnabled;
@@ -451,7 +451,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
-    // Pass 6b (Optional): Depth / Stencil Prepass for Toon screen-space effects. Rendered into
+    // Optional: Depth / Stencil Prepass for Toon screen-space effects. Rendered into
     // a dedicated D32FloatS8Uint target (the forward pass keeps its own depth buffer) with the
     // same jittered view-projection, so rim-light / bangs-shadow lookups align per pixel.
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
@@ -530,7 +530,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         }
     }
 
-    // Pass 6c (Optional): screen-space AO + sun contact shadows from the prepass depth (ScreenOcclusion.slang),
+    // Optional: Screen-space AO + sun contact shadows from the prepass depth (ScreenOcclusion.slang),
     // then a depth-aware 4x4 denoise. The forward passes read the result at each pixel's own position.
     if (RunScreenOcclusion) {
         const RenderAmbientOcclusionSettings& AoConfig = ActiveScene.PostProcess.AmbientOcclusion;

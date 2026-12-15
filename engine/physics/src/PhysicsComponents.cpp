@@ -146,6 +146,12 @@ const core::TypeDescriptor& RigidBodyRuntimeComponent::DescribeType() {
                 core::FieldFlags::None,
                 "World-space angular velocity [wx, wy, wz] in rad/s"
             )
+            .Field(
+                "HasBody",
+                &RigidBodyRuntimeComponent::HasBody,
+                core::FieldFlags::None,
+                "Physics has made the body: a body made again keeps these velocities"
+            )
             .Build();
     return Descriptor;
 }

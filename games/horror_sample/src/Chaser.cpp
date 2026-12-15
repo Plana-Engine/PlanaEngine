@@ -29,6 +29,7 @@ using AppearWorld = gameplay::GameWorld<
     world::Writes<>>;
 using SteerWorld = gameplay::GameWorld<
     world::Reads<
+        ai::AiControllerComponent,
         ChaserPatrolPointComponent,
         world::TransformComponent,
         ai::BehaviorRuntimeComponent,
@@ -38,6 +39,7 @@ using SteerWorld = gameplay::GameWorld<
     world::Sends<ai::NavigationMoveRequest>>;
 using OpenDoorsWorld = gameplay::GameWorld<
     world::Reads<
+        ai::AiControllerComponent,
         ChaserComponent,
         DoorComponent,
         HidingSpotComponent,
@@ -46,7 +48,12 @@ using OpenDoorsWorld = gameplay::GameWorld<
         gameplay::GamePhysics>,
     world::Writes<DoorBlocksChaserMessage>>;
 using CatchWorld = gameplay::GameWorld<
-    world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent, ai::PerceptionRuntimeComponent>,
+    world::Reads<
+        ai::AiControllerComponent,
+        ChaserComponent,
+        gameplay::PlayerComponent,
+        world::TransformComponent,
+        ai::PerceptionRuntimeComponent>,
     world::Writes<PlayerCaughtMessage>>;
 using RestartWorld = gameplay::
     GameWorld<world::Reads<world::FixedTime>, world::Writes<ChaserComponent>, world::Sends<gameplay::SceneLoadRequest>>;
@@ -73,7 +80,7 @@ struct PlayerCharacter {
     return Nearest;
 }
 
-// The chaser comes with the first key picked up, at the ChaserStart marker.
+// The chaser comes with the first key picked up, at the ChaserStart marker: its body, and its controller steering it.
 void ChaserAppears(AppearWorld& WorldRef) {
     if (WorldRef.ReadMessages<KeyPickedUpMessage>().empty() || WorldRef.Find<ChaserComponent>().IsValid()) {
         return;
@@ -83,9 +90,13 @@ void ChaserAppears(AppearWorld& WorldRef) {
         return;
     }
     const auto& Place = WorldRef.Get<world::TransformComponent>(Start);
-    WorldRef.GetCommands().SpawnPrefab(
+    const world::EntityRef Body = WorldRef.GetCommands().SpawnPrefab(
         prefabs::Chaser(),
         world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation, .Name = "Chaser"}
+    );
+    WorldRef.GetCommands().SpawnPrefab(
+        prefabs::ChaserController(),
+        world::PrefabSpawnOptions{}.SetRootField(&ai::AiControllerComponent::Controlled, Body)
     );
 }
 
@@ -115,32 +126,36 @@ constexpr f64 DoorHandleHeightM = 1.0;
     return Nearest;
 }
 
-// Each chaser walks where its state sends it: the patrol stops in turn, or where it last saw or heard something.
+// Each chaser's controller walks its body where its state sends it: the patrol stops in turn, or where it last saw or
+// heard something.
 void SteerChaser(SteerWorld& WorldRef) {
-    WorldRef.Each<ChaserComponent, physics::CharacterMoveInputComponent, world::TransformComponent>(
-        [&](world::EntityId Entity,
-            ChaserComponent& Chaser,
-            physics::CharacterMoveInputComponent& Move,
-            const world::TransformComponent& Transform) {
-            const auto* Behavior = WorldRef.TryGet<ai::BehaviorRuntimeComponent>(Entity);
+    WorldRef.Each<ai::AiControllerComponent, ChaserComponent>(
+        [&](world::EntityId Controller, const ai::AiControllerComponent& Steers, ChaserComponent& Chaser) {
+            const world::EntityId Body = WorldRef.Resolve(Steers.Controlled);
+            auto* Move = WorldRef.TryGet<physics::CharacterMoveInputComponent>(Body);
+            const auto* Transform = WorldRef.TryGet<world::TransformComponent>(Body);
+            if (Move == nullptr || Transform == nullptr) {
+                return;
+            }
+            const auto* Behavior = WorldRef.TryGet<ai::BehaviorRuntimeComponent>(Controller);
             const ChaserState State = ChaserStateOf(Behavior != nullptr ? Behavior->State : core::StringId{});
-            if (const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Entity)) {
+            if (const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Body)) {
                 if (WorldRef.Resolve(Senses->Seen).IsValid()) {
                     Chaser.LastKnownPosition = Senses->SeenPosition;
                 } else if (Senses->HeardLevelFraction > 0.0f) {
                     Chaser.LastKnownPosition = Senses->HeardPosition;
                 }
             }
-            Move.MoveSpeedMps = ChaserSpeedMps(Chaser, State);
+            Move->MoveSpeedMps = ChaserSpeedMps(Chaser, State);
 
-            const auto* Walk = WorldRef.TryGet<ai::NavigationAgentRuntimeComponent>(Entity);
+            const auto* Walk = WorldRef.TryGet<ai::NavigationAgentRuntimeComponent>(Body);
             const bool Walking = Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle;
             core::WorldPosition64 Destination = Chaser.LastKnownPosition;
             f64 ToleranceM = State == ChaserState::Chase ? ChaseRetargetM : RetargetM;
             if (State == ChaserState::Patrol) {
                 world::EntityId Stop = WorldRef.Resolve(Chaser.PatrolStop);
                 if (!Stop.IsValid()) {
-                    Stop = NearestPatrolStop(WorldRef, Transform.Position);
+                    Stop = NearestPatrolStop(WorldRef, Transform->Position);
                 }
                 const auto* StopPlace = WorldRef.TryGet<world::TransformComponent>(Stop);
                 if (StopPlace == nullptr) {
@@ -162,7 +177,7 @@ void SteerChaser(SteerWorld& WorldRef) {
             }
             if (!Walking || Walk->Destination.DistanceTo(Destination) > ToleranceM) {
                 WorldRef.SendRequest(
-                    ai::NavigationMoveRequest{.Agent = WorldRef.MakeRef(Entity), .Destination = Destination}
+                    ai::NavigationMoveRequest{.Agent = WorldRef.MakeRef(Body), .Destination = Destination}
                 );
             }
         }
@@ -183,33 +198,35 @@ void SteerChaser(SteerWorld& WorldRef) {
 void ChaserOpensDoors(OpenDoorsWorld& WorldRef) {
     const gameplay::GamePhysics& Physics = WorldRef.GetResource<gameplay::GamePhysics>();
     const KeyRingComponent NoKeys{};
-    WorldRef.Each<ChaserComponent, world::TransformComponent>([&](world::EntityId Entity,
-                                                                  const ChaserComponent& /*Chaser*/,
-                                                                  const world::TransformComponent& Transform) {
-        const auto* Walk = WorldRef.TryGet<ai::NavigationAgentRuntimeComponent>(Entity);
-        if (Walk == nullptr || Walk->Status != ai::NavigationAgentStatus::Moving ||
+    WorldRef.Each<ai::AiControllerComponent, ChaserComponent>([&](world::EntityId /*Controller*/,
+                                                                  const ai::AiControllerComponent& Steers,
+                                                                  const ChaserComponent& /*Chaser*/) {
+        const world::EntityId Body = WorldRef.Resolve(Steers.Controlled);
+        const auto* Transform = WorldRef.TryGet<world::TransformComponent>(Body);
+        const auto* Walk = WorldRef.TryGet<ai::NavigationAgentRuntimeComponent>(Body);
+        if (Transform == nullptr || Walk == nullptr || Walk->Status != ai::NavigationAgentStatus::Moving ||
             Walk->NextCorner >= Walk->Corners.size()) {
             return;
         }
         const core::Vec3& Corner = Walk->Corners[Walk->NextCorner];
         const core::Vec3 Toward{
-            static_cast<f32>(static_cast<f64>(Corner.x) - Transform.Position.X),
+            static_cast<f32>(static_cast<f64>(Corner.x) - Transform->Position.X),
             0.0f,
-            static_cast<f32>(static_cast<f64>(Corner.z) - Transform.Position.Z)
+            static_cast<f32>(static_cast<f64>(Corner.z) - Transform->Position.Z)
         };
         if (glm::length(Toward) <= 0.0f) {
             return;
         }
         const physics::RaycastHit Hit = Physics.RaycastClosest({
-            .Origin = {Transform.Position.X, Transform.Position.Y + DoorHandleHeightM, Transform.Position.Z},
+            .Origin = {Transform->Position.X, Transform->Position.Y + DoorHandleHeightM, Transform->Position.Z},
             .Direction = glm::normalize(Toward),
             .MaxDistance = DoorReachM,
-            .IgnoreEntity1 = Entity,
+            .IgnoreEntity1 = Body,
         });
         const auto* Door = Hit.Hit ? WorldRef.TryGet<DoorComponent>(Hit.Entity) : nullptr;
         if (Door != nullptr && !Door->Open && CanOperateDoor(*Door, NoKeys) && !ShutsHidingSpot(WorldRef, Hit.Entity)) {
             WorldRef.WriteMessage(
-                DoorBlocksChaserMessage{.Chaser = WorldRef.MakeRef(Entity), .Door = WorldRef.MakeRef(Hit.Entity)}
+                DoorBlocksChaserMessage{.Chaser = WorldRef.MakeRef(Body), .Door = WorldRef.MakeRef(Hit.Entity)}
             );
         }
     });
@@ -217,18 +234,23 @@ void ChaserOpensDoors(OpenDoorsWorld& WorldRef) {
 
 // A chaser that sees a player character within reach catches it (the round ends in horror_sample.end_round).
 void Catch(CatchWorld& WorldRef) {
-    WorldRef.Each<ChaserComponent, world::TransformComponent>([&](world::EntityId Entity,
-                                                                  const ChaserComponent& Chaser,
-                                                                  const world::TransformComponent& Transform) {
-        const std::optional<PlayerCharacter> Target = NearestPlayerCharacter(WorldRef, Transform.Position);
-        const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Entity);
-        const bool Sees = Target && Senses != nullptr && WorldRef.Resolve(Senses->Seen) == Target->Entity;
-        if (Target && IsCatching(Chaser, Transform.Position, Target->Position, Sees)) {
-            WorldRef.WriteMessage(
-                PlayerCaughtMessage{.Chaser = WorldRef.MakeRef(Entity), .Character = WorldRef.MakeRef(Target->Entity)}
-            );
+    WorldRef.Each<ai::AiControllerComponent, ChaserComponent>(
+        [&](world::EntityId /*Controller*/, const ai::AiControllerComponent& Steers, const ChaserComponent& Chaser) {
+            const world::EntityId Body = WorldRef.Resolve(Steers.Controlled);
+            const auto* Transform = WorldRef.TryGet<world::TransformComponent>(Body);
+            if (Transform == nullptr) {
+                return;
+            }
+            const std::optional<PlayerCharacter> Target = NearestPlayerCharacter(WorldRef, Transform->Position);
+            const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Body);
+            const bool Sees = Target && Senses != nullptr && WorldRef.Resolve(Senses->Seen) == Target->Entity;
+            if (Target && IsCatching(Chaser, Transform->Position, Target->Position, Sees)) {
+                WorldRef.WriteMessage(
+                    PlayerCaughtMessage{.Chaser = WorldRef.MakeRef(Body), .Character = WorldRef.MakeRef(Target->Entity)}
+                );
+            }
         }
-    });
+    );
 }
 
 // After the caught pause the scene starts again, back in Playing.

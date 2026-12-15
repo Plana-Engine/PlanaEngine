@@ -45,9 +45,11 @@ struct AiChatContextInfo {
 // setup hint in the window and the game keeps running. The agent and conversation id are kept in the state directory:
 // the next DevTools run starts with the same agent and an empty chat; only a rebuild and restart continues the
 // conversation (and the Undo of its file changes). It also carries out
-// `engine_rebuild_restart`: once the AI's reply ends it starts scripts/rebuild_and_restart.* and quits; the restarted
-// engine tells the AI the build result. Every AI reply is recorded (world edits through the chat's agent server, and
-// the repository files it changed) so the Undo button can take the last reply back.
+// `engine_rebuild_restart`: once the AI's reply ends it writes the game as it is (Runtime::WriteFastRestart), starts
+// scripts/rebuild_and_restart.* and quits; the restarted engine loads that file instead of the scene, so play goes on
+// where it was, and tells the AI the build result and what did not carry over. Every AI reply is recorded (world edits
+// through the chat's agent server, and the repository files it changed) so the Undo button can take the last reply
+// back.
 class AiChatPanel {
 public:
     AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path ChatStateDirectory, bool ConnectAtStart);
@@ -60,6 +62,10 @@ public:
     [[nodiscard]] bool IsConnected() const noexcept;
     [[nodiscard]] const std::shared_ptr<agent::RebuildRestartSwitch>& GetRebuildRestartSwitch() const noexcept {
         return RebuildRestart;
+    }
+    // This run went on where the game was before a rebuild and restart (a Fast Restart loaded).
+    [[nodiscard]] bool IsContinuingGame() const noexcept {
+        return ContinuesGame;
     }
     // Reads new AI output and draws the window. Visible is the window's close flag.
     void Draw(bool& Visible, const AiChatContextInfo& Info);
@@ -85,7 +91,9 @@ private:
     // the restart script and quits.
     void UpdateRebuildRestart();
     // False when the script could not be started (the chat says why) and the engine keeps running.
-    [[nodiscard]] bool StartRebuildRestart();
+    [[nodiscard]] bool StartRebuildRestart(agent::RebuildRestartOptions Options);
+    // After a restart: loads the game the engine quit with (Info.FastRestartPath) and notes how that went in Info.
+    void LoadRestartedGame(agent::AiChatRestartInfo& Info);
     // After a restart: resumes the conversation, sends the build result to the AI, then the held messages.
     void SendRestartResult(const AiChatContextInfo& Info);
     // The context line plus anything the AI should hear once (problems in the log, an undo the person did).
@@ -131,7 +139,8 @@ private:
     // This run follows a rebuild and restart: the saved conversation and its undoable file changes continue.
     bool ContinueSavedChat = false;
     bool FocusInput = false;
-    bool RestartRequested = false;
+    std::optional<agent::RebuildRestartOptions> RestartRequested;
+    bool ContinuesGame = false;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     std::size_t DrawnEntryCount = 0;
     std::size_t DrawnLastEntrySize = 0;

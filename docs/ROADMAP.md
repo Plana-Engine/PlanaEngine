@@ -25,7 +25,7 @@ flowchart TB
     end
     subgraph Tools["편집 도구"]
         direction LR
-        M21["M21<br/>Editor Commands, Undo & Fast Restart"] --> M22["M22<br/>Editor"]
+        M21["M21<br/>Editor Commands & Undo"] --> M22["M22<br/>Editor"]
     end
     subgraph Stage4["멀티플레이·전투"]
         direction LR
@@ -81,6 +81,8 @@ flowchart TB
 - **Stage 1 MMD 공연 (로컬 전용)**: 로컬 PMX 모델의 낮·밤 공연; 모델·모션·음원은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
   남은 후보: 캐릭터 키에 맞춘 VMD 카메라 보정(M22), MMD 스피어·툰 텍스처 변환, SpringBone 변환 옵션 줄이기.
 - **M9 Play-time Development**: DevTools AI 채팅, 재빌드 후 재시작, 입력 기록·재생, AI 직접 플레이(`sim_step`).
+- **Fast Restart**: 재빌드 후 재시작이 실행 중 월드(모든 엔티티·엔진 상태·게임 상태·편집 기록)를 리플렉션 이름 기준 JSON으로 남기고, 새 실행 파일이 같은 자리에서 이어 갑니다.
+  이 빌드에 없는 컴포넌트·필드는 버리고 목록으로 AI에게 보고하며, 빌드가 실패하면 기존 실행 파일이 같은 스냅샷에서 이어 갑니다.
 - **M10 Locomotion Animation**: **(확정)** 플레이어 기본 방식은 블렌드 공간 그래프이고 모션 매칭은 실험용입니다(자유 모캡에 점프·정지·Idle 테이크가 모자람).
   저장소에는 재배포 가능한 모션 캡처만 넣습니다(`scripts/humanoid_clip_sources.json`).
 - **M11 Particle System**: `.particle.json` 이펙트(노드 그래프·식 언어 없음), GPU 시뮬레이션([PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)).
@@ -140,12 +142,13 @@ flowchart TB
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
 - **행동**: 선언적 상태 머신.
-  들어감: `.behavior.json` 상태 머신(시작 상태와 전이: 보임·놓침·들림·도착·도달 불가·상태 시간·게임 이벤트), 프리팹의 `ai::BehaviorComponent`가 파일을 가리키고 `ai.run_behaviors`가 `BehaviorRuntimeComponent`의 상태를 옮김.
+  들어감: `.behavior.json` 상태 머신(시작 상태와 전이: 보임·놓침·들림·도착·도달 불가·상태 시간·게임 이벤트), AI 컨트롤러의 `ai::BehaviorComponent`가 파일을 가리키고 `ai.run_behaviors`가 조종 대상이 감지한 것으로 `BehaviorRuntimeComponent`의 상태를 옮김.
   들어감: 공포 샘플 추적자(순찰·추적·수색 상태, 내비 메시 이동, 길을 막은 문 열기, 뛰는 소리·문소리 듣기).
   들어감: 공포 샘플 옷장 4개(센서와 문); 보이는 플레이어만 잡히고, 숨는 걸 본 추적자만 옷장을 엽니다.
   행동 트리는 상태 머신으로 모자란 NPC가 생길 때 더합니다.
   엔진은 장르 중립 실행기와 감지까지, 추적자의 상태·수치와 숨는 곳 규칙은 게임에 둡니다.
 - **조종 관계**: AI 컨트롤러도 플레이어와 같은 컨트롤러 → 조종 대상(`world::EntityRef`) 관계를 써서, 입력 라우팅·카메라·승하차가 같은 원본을 읽습니다.
+  들어감: `ai::AiControllerComponent::Controlled`(`gameplay::PlayerComponent::Controlled`와 같은 뜻); 컨트롤러는 결정(`Behavior`, 게임의 AI 상태), 조종 대상은 감각과 다리(`Perception`, `NavigationAgent`)를 가지며, 공포 샘플 추적자는 몸과 컨트롤러 두 엔티티입니다.
 - **ECS 규모 벤치마크 (`plana::world`)**: 엔티티 수가 처음 커지는 때라 1천·1만·10만 엔티티 기준선을 잡고, 변경 감지가 필요한지 이 수치로 정합니다([BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.4).
 - **완료 조건**
   - 추적자가 순찰 → 감지 → 문을 지나 추적 → 숨은 플레이어를 놓침 → 수색 후 복귀하는 Headless 시나리오 통과
@@ -186,7 +189,7 @@ flowchart TB
 - **저장 대상은 게임이 고름 (확정)**: 게임이 등록한 게임 리소스는 모두 저장되고, 엔티티는 게임이 `gameplay::SavedComponent`를 단 것과 그 자식만 저장합니다(실행 중 생긴 엔티티 포함).
   불러오면 씬을 다시 읽은 위에 저장된 값을 덮어쓰고, 표시했는데 세이브에 없는 엔티티는 지웁니다.
   저장된 캐릭터를 조종하던 플레이어는 그 캐릭터를 조종한 채 돌아오므로 다시 참가하지 않습니다(`AddOnPlayerJoined`가 다시 돌지 않음).
-- **게임 상태 저장**: 세이브는 게임의 반사 컴포넌트와 게임 리소스를 타입 이름으로 담고, 모듈마다 두는 저장 훅은 없습니다(`IGameModule`에는 상태가 없음); M21 Fast Restart가 같은 길을 씁니다.
+- **게임 상태 저장**: 세이브는 게임의 반사 컴포넌트와 게임 리소스를 타입 이름으로 담고, 모듈마다 두는 저장 훅은 없습니다(`IGameModule`에는 상태가 없음); Fast Restart도 같은 길을 씁니다.
 - **세이브 슬롯**: VFS 쓰기 마운트 기반 경로 규약; 범용 직렬화·델타 저장은 M28.
 - **체크포인트**: 첫 구현은 "씬 다시 불러오기 + 작은 진행 기록(주운 열쇠, 연 문, 체크포인트 ID)"이고, 깨진 파일을 포함한 왕복 테스트로 지킵니다.
 - **플레이어 파일 버전 이전**: 세이브·설정·입력 바인딩 파일에 버전을 적고, 옛 형식은 엔진 C++가 새 형식으로 옮겨 읽습니다.
@@ -275,22 +278,20 @@ flowchart TB
 
 ---
 
-## M21: Editor Commands, Undo & Fast Restart (`plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
-**목표**: 사람과 AI의 모든 월드 편집을 등록된 명령 하나로 모으고, C++ 재빌드 뒤에도 멈춘 자리에서 이어 플레이하며, 시뮬레이션을 과거 틱으로 되감습니다.
+## M21: Editor Commands & Undo (`plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
+**목표**: 사람과 AI의 모든 월드 편집을 등록된 명령 하나로 모으고, 시뮬레이션을 과거 틱으로 되감습니다.
 
 - **에디터 명령 층 (확정)**: M22에서 패널을 새 UI로 옮기기 전에, 패널이 처음부터 이 위에서 짜이도록 만듭니다.
   - 모든 월드 편집을 등록된 `EditorCommand` 하나로 만들고, MCP 도구와 DevTools(Inspector 직접 쓰기 포함)가 같은 명령을 부릅니다; 이어서 데이터 파일 값·실행 제어·확인 도구도 같은 등록부로 옮깁니다.
   - 되돌리기 기록은 하나(`UndoStack`, 지금의 `agent::AgentUndoJournal`을 대신함)이고 사람과 AI의 변경이 시간 순서로 쌓이며, AI 답변 하나가 한 칸입니다.
   - 출처 `EditSource`는 명령이 들어오는 입구가 채우고 입구 코드에 기본값이 없어, 빠뜨리면 컴파일 오류입니다.
   - 사람이 잡고 있는 엔티티를 바꾸려는 AI 명령은 실패해 서로의 작업을 덮지 않습니다.
-- **Fast Restart**: 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장하고 재빌드 뒤 복원하며(게임 상태는 M17 세이브와 같은 길), 복원하지 못한 필드는 목록으로 보고하고, 빌드가 실패하면 기존 실행 파일로 돌아갑니다.
 - **틱 스냅샷 & 리와인드**: 메모리 내 스냅샷(키프레임 + 입력 재시뮬레이션)으로 과거 틱에서 이어 플레이하고, 씬 재시작과 M23 예측 보정이 재사용합니다.
   되감기는 시뮬레이션만 되돌리고 저장 안 된 편집은 지킵니다([REWIND_SNAPSHOT_RESEARCH.md](research/REWIND_SNAPSHOT_RESEARCH.md)).
 - **편집/플레이 분리 (확정)**: Play가 편집 월드를 스냅샷으로 남기고 Stop이 되돌려(Unity Play Mode·Unreal PIE), 편집 상태에서 한 변경만 저장 대상입니다.
-- **게임을 끄지 않고 고치기**: 켠 채로 빌드해 성공했을 때만 재시작, 에셋만 바뀌면 다시 쿠킹해 바꿔 끼우기; 실행 중 코드 교체(Live Coding)는 Fast Restart 뒤에 판단합니다.
+- **게임을 끄지 않고 고치기**: 켠 채로 빌드해 성공했을 때만 재시작, 에셋만 바뀌면 다시 쿠킹해 바꿔 끼우기; 실행 중 코드 교체(Live Coding)는 Fast Restart로 모자랄 때 판단합니다.
 - **완료 조건**
   - 같은 편집을 MCP와 DevTools로 했을 때 월드·변경 세트·되돌리기 기록이 같고, 섞인 변경이 시간 역순으로 한 칸씩 되돌려짐
-  - Third Person Sample에서 달리는 중 Fast Restart를 하면 위치·속도·게임 상태·편집 기록이 이어지고, 복원하지 못한 필드가 보고됨
   - 임의 틱으로 되감아 같은 입력으로 다시 진행한 월드 해시가 처음과 같음
   - Play → 이동·스폰 → Stop 뒤 월드 해시가 Play 직전과 같고 저장 대상 변경이 생기지 않음
 

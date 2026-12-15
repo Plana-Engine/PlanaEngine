@@ -1263,9 +1263,9 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
     // Imports the PBR frame resources into the render graph and records the frame stats.
     void ImportPbrResources(FrameState& F);
-    // Pass 1-2: reset the indirect draw counts, then GPU frustum culling (CSM cascades, main view, local shadow tiles).
+    // Reset the indirect draw counts, then GPU frustum culling (CSM cascades, main view, local shadow tiles).
     void AddCullPasses(FrameState& F);
-    // Pass 3-6a: directional cascaded shadow maps, then the local light shadow atlas (spot and point lights).
+    // Directional cascaded shadow maps, then the local light shadow atlas (spot and point lights).
     void AddShadowPasses(FrameState& F);
 
     void AddReflectionProbeCapturePasses(FrameState& F);
@@ -1279,7 +1279,7 @@ struct Renderer::ImplState {
     void AddOcclusionCullEarlyPass(FrameState& F);
 
     void AddOcclusionCullLatePasses(FrameState& F);
-    // Pass 6b-6c (optional): Toon depth / stencil prepass, then screen-space AO + sun contact shadows.
+    // Optional: Toon depth / stencil prepass, then screen-space AO + sun contact shadows.
     void AddPrepassAndOcclusionPasses(FrameState& F);
     // The prepass pipelines of one frame: with the thin normal / roughness target while screen-space reflections
     // run, depth / stencil only otherwise.
@@ -1289,7 +1289,7 @@ struct Renderer::ImplState {
         rhi::GraphicsPipelineHandle HairStencil{};
     };
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
-    // Pass 6d (optional): screen-space reflection trace + resolve from the prepass and last frame's TAA output.
+    // Optional: Screen-space reflection trace + resolve from the prepass and last frame's TAA output.
     void AddScreenReflectionPasses(FrameState& F);
     // (Re)creates the two screen-space reflection targets at Width x Height; false when they cannot be created.
     [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
@@ -1302,9 +1302,9 @@ struct Renderer::ImplState {
     // The bottom-level structure of a mesh slice, created (and queued for building this frame) on first use.
     [[nodiscard]] rhi::AccelerationStructureHandle FindOrCreateGiBottomLevel(const GiMeshSlice& Slice);
     void ReleaseProbeGiBottomLevels();
-    // Pass 6e (optional): acceleration structures, probe ray trace, irradiance / distance blend, probe relocation.
+    // Optional: Acceleration structures, probe ray trace, irradiance / distance blend, probe relocation.
     void AddProbeGiPasses(FrameState& F);
-    // Pass 7: HDR opaque PBR + skybox (MRT: HdrSceneColor + VelocityBuffer + depth).
+    // HDR opaque PBR + skybox (MRT: HdrSceneColor + VelocityBuffer + depth).
     void AddOpaquePass(FrameState& F);
     void DrawWireframeOverlay(
         rhi::CommandList& PassCommand,
@@ -1314,13 +1314,13 @@ struct Renderer::ImplState {
         u32 IndirectSliceCapacity,
         bool IncludeOcclusionLateViews
     );
-    // Pass 7a-7c (optional): Toon outline, eye / eyebrow see-through over bangs.
+    // Optional: Toon outline, eye / eyebrow see-through over bangs.
     void AddOutlineAndSeeThroughPasses(FrameState& F);
-    // Pass 7d (optional): volumetric fog and ray-marched spot beams, before TAA.
+    // Optional: Volumetric fog and ray-marched spot beams, before TAA.
     void AddVolumetricFogPasses(FrameState& F);
     // Orders the transparent surface draws and the particle emitters into draw runs (TransparentOrder.h).
     void OrderTransparentRuns(FrameState& F);
-    // Pass 7e: the particle simulation, then the runs of transparent surfaces and particle sprites, back to front.
+    // The particle simulation, then the runs of transparent surfaces and particle sprites, back to front.
     void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);
     // After the scene objects' instances: a template instance (draw range, material, mesh-space bounding sphere) for
@@ -1334,11 +1334,11 @@ struct Renderer::ImplState {
     [[nodiscard]] ParticleSimulatePushConstants MakeParticleSimulatePush(const FrameState& F) const;
     void AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
-    // Pass 8-8b: TAA resolve, visualization mode post settings, then Bokeh depth of field.
+    // TAA resolve, visualization mode post settings, then Bokeh depth of field.
     void AddTaaAndDofPasses(FrameState& F);
-    // Pass 8c (optional): motion blur along the velocity buffer, after depth of field.
+    // Optional: Motion blur along the velocity buffer, after depth of field.
     void AddMotionBlurPass(FrameState& F);
-    // Pass 9-10b: auto-exposure histogram + adaptation, then the Dual-Kawase bloom chain.
+    // Auto-exposure histogram + adaptation, then the Dual-Kawase bloom chain.
     void AddExposureAndBloomPasses(FrameState& F);
     void AddBloomChainPasses(
         FrameState& F,
@@ -1346,7 +1346,7 @@ struct Renderer::ImplState {
         BloomChainFrame& Frame,
         const BloomChainRun& Run
     );
-    // Pass 11-12: tone mapping + bloom composite + color grading, optional FXAA; remembers the camera for next frame.
+    // Tone mapping + bloom composite + color grading, optional FXAA; remembers the camera for next frame.
     void AddToneMapPasses(FrameState& F);
     // Selected entity silhouette outline (mask + smooth edge composite onto ViewportColor).
     void AddSelectionOutlinePass(FrameState& F);

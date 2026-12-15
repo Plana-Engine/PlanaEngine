@@ -83,9 +83,30 @@ void BehaviorFormat::Inspect(const Document& Behavior, core::Json& Out) {
     Out["transitions"] = static_cast<u64>(Behavior.Transitions.size());
 }
 
+const core::TypeDescriptor& AiControllerComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<AiControllerComponent>(
+            "AiController",
+            "An NPC's controller: the entity it steers now (like Player.Controlled); it keeps the decisions, the "
+            "controlled entity its senses and legs."
+        )
+            .Field(
+                "Controlled",
+                &AiControllerComponent::Controlled,
+                core::FieldFlags::None,
+                "Uuid of the entity this controller steers now; unset = none"
+            )
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& BehaviorComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<BehaviorComponent>("Behavior", "Moves the entity through the states of a behavior file")
+        core::TypeBuilder<BehaviorComponent>(
+            "Behavior",
+            "Moves the AI controller through the states of a behavior file, on what its controlled entity perceives"
+        )
+            .Requires<AiControllerComponent>()
             .Field("Behavior", &BehaviorComponent::Behavior, core::FieldFlags::None, "The .behavior.json file")
             .Build();
     return Descriptor;
@@ -105,13 +126,14 @@ const core::TypeDescriptor& BehaviorRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& BehaviorEventRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BehaviorEventRequest>("BehaviorEventRequest", "An event for an entity's behavior")
-            .Field("Agent", &BehaviorEventRequest::Agent, core::FieldFlags::None, "Uuid of the Behavior entity")
+            .Field("Agent", &BehaviorEventRequest::Agent, core::FieldFlags::None, "Uuid of the AI controller")
             .Field("Event", &BehaviorEventRequest::Event, core::FieldFlags::None, "The event's name")
             .Build();
     return Descriptor;
 }
 
 void RegisterBehaviorTypes(world::World& TargetWorld) {
+    TargetWorld.RegisterComponent<AiControllerComponent>();
     TargetWorld.RegisterComponent<BehaviorComponent>();
     TargetWorld.RegisterComponent<BehaviorRuntimeComponent>();
     TargetWorld.RegisterRequest<BehaviorEventRequest>();
@@ -120,7 +142,12 @@ void RegisterBehaviorTypes(world::World& TargetWorld) {
 namespace {
 
 using RunBehaviorsWorld = world::SystemWorld<
-    world::Reads<BehaviorComponent, PerceptionRuntimeComponent, NavigationAgentRuntimeComponent, world::FixedTime>,
+    world::Reads<
+        AiControllerComponent,
+        BehaviorComponent,
+        PerceptionRuntimeComponent,
+        NavigationAgentRuntimeComponent,
+        world::FixedTime>,
     world::Writes<BehaviorRuntimeComponent, BehaviorService>,
     world::Sends<>,
     world::Takes<BehaviorEventRequest>>;
@@ -184,15 +211,20 @@ void RunBehaviors(RunBehaviorsWorld& World) {
     }
     const f64 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     BehaviorLibrary& Behaviors = World.GetResource<BehaviorService>().GetBehaviors();
-    World.Each<BehaviorComponent, BehaviorRuntimeComponent>(
-        [&](world::EntityId Entity, const BehaviorComponent& Settings, BehaviorRuntimeComponent& Behavior) {
+    World.Each<AiControllerComponent, BehaviorComponent, BehaviorRuntimeComponent>(
+        [&](world::EntityId Entity,
+            const AiControllerComponent& Controller,
+            const BehaviorComponent& Settings,
+            BehaviorRuntimeComponent& Behavior) {
             const std::shared_ptr<const BehaviorDescription> Machine = Behaviors.Get(Settings.Behavior.GetPath());
             if (Machine == nullptr) {
                 return;
             }
+            // The senses and the walk are the controlled body's; a controller that controls nothing has neither.
+            const world::EntityId Body = World.Resolve(Controller.Controlled);
             const Senses EntitySenses{
-                .Perception = World.TryGet<PerceptionRuntimeComponent>(Entity),
-                .Walk = World.TryGet<NavigationAgentRuntimeComponent>(Entity),
+                .Perception = World.TryGet<PerceptionRuntimeComponent>(Body),
+                .Walk = World.TryGet<NavigationAgentRuntimeComponent>(Body),
             };
             if (Behavior.State.IsEmpty()) {
                 Behavior.State = Machine->InitialState;

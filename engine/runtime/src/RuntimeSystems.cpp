@@ -98,8 +98,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     // systems included, is engine_state "systems").
     std::vector<std::string> EngineOrder = {
         // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the
-        // tick
-        // starts from, before anything moves (edits made between ticks included), then the end of the
+        // tick starts from, before anything moves (edits made between ticks included), then the end of the
         // game's AddOnPlayerJoined systems (they run before gameplay.end_player_joins, so a joining player has its
         // character before the game's input systems), then the UI buttons pressed since the last tick (as
         // UiActionMessage for the game's systems), then the timeline (performer clip time, camera and sun for this

@@ -51,7 +51,8 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라지며, `KeyPickedUp` 메시지를 남깁니다.
   - `Flow`: 판 상태 `HorrorState`(Title, Playing, Caught, Escaped)와 탈출 구역(`ExitZone`, 엔진 `Sensor` 콜라이더); 플레이어 캐릭터가 들어오면 `PlayerEscaped` 메시지를 남기고, `end_round`가 `PlayerCaught`·`PlayerEscaped` 메시지로 판을 끝냅니다.
     Playing을 벗어나면 모든 캐릭터가 멈추고, 플레이어 조작은 Playing에서만 됩니다.
-  - `Chaser`: 첫 `KeyPickedUp` 메시지에 `ChaserStart`에서 나타나 가장 가까운 플레이어 캐릭터로 곧장 걷고, 잡으면 `PlayerCaught` 메시지를 남기며, Caught에서 `RestartTimer`(`GameTimer`)가 끝나면 씬을 다시 불러옵니다(`SceneLoadRequest`).
+  - `Chaser`: 첫 `KeyPickedUp` 메시지에 `ChaserStart`에서 나타나 순찰·추적·수색하고, 잡으면 `PlayerCaught` 메시지를 남기며, Caught에서 `RestartTimer`(`GameTimer`)가 끝나면 씬을 다시 불러옵니다(`SceneLoadRequest`).
+    플레이어와 캐릭터처럼 두 엔티티입니다: 몸(`chaser` 프리팹: 메시, 감지, 내비게이션)과 그 몸을 조종하는 AI 컨트롤러(`chaser_controller` 프리팹: `AiController`, `Behavior`, `Chaser`).
   - `Drawers`: 서랍은 윗면 가운데에 원점을 둔 `KinematicMover`이고, `interact`로 앞쪽으로 빼고 넣습니다; 처음 열 때 `Contents` 프리팹(출입 카드)이 서랍 안에 나타납니다.
   - `Memos`: `Memo`를 바라보고 `interact`하면 캐릭터의 `MemoLog`에 남고 `MemoRead` 메시지를 남깁니다.
   - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.

@@ -256,7 +256,8 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
 // HeadSocket, PelvisSocket) for any mapped bones not already present in Avatar.Sockets.
 void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
 
-// Fallback heuristic mapper used at runtime if an older/in-memory skeleton lacks a .avatar.json.
+// Maps a skeleton's joints to humanoid bones by name: the cooker's first guess before calibration and overrides, and
+// the runtime's fallback for a skeleton without a cooked .avatar.json.
 [[nodiscard]] HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton);
 
 [[nodiscard]] std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar);

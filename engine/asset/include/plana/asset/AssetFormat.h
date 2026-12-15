@@ -109,8 +109,8 @@ enum class MaterialAlphaMode : u8 {
     Blend = 2,
 };
 
-// Character part role selecting the Toon sub-profile (ToonDefault / ToonFace / ToonHair / ToonEye)
-// plus skin SSS, eyebrow see-through, and outline behaviour. Inferred by tools/cooker from VRM /
+// Which part of a Toon character a material is: picks its shading in ToonShading.slang (face, hair, eye, or the ramp
+// for the rest) plus skin SSS, eyebrow see-through, and outline behaviour. Inferred by tools/cooker from VRM /
 // glTF material names and overridable through the `<model>.cook.json` sidecar.
 enum class MaterialPartRole : u8 {
     None = 0,

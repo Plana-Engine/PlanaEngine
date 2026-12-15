@@ -590,7 +590,6 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
         }
     }
 
-    // Compute whole-mesh bounds across all vertices.
     std::vector<u32> AllVertexSequence(MergedVertices.size());
     for (usize Index = 0; Index < MergedVertices.size(); ++Index) {
         AllVertexSequence[Index] = static_cast<u32>(Index);

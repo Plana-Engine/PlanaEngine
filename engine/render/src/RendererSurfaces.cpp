@@ -23,7 +23,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     const bool DrawWireframe = ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
         Pipelines.PbrWireframePipeline.IsValid();
 
-    // Pass 7: HDR Opaque PBR + Skybox Pass (MRT: HdrSceneColor + VelocityBuffer + Depth)
+    // HDR Opaque PBR + Skybox Pass (MRT: HdrSceneColor + VelocityBuffer + Depth)
     Graph.AddPass(
         "HdrPbrAndSkyboxPass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -200,7 +200,7 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
-    // Pass 7a (Optional): CharacterOutlinePass (inverted hull over the opaque Toon surfaces)
+    // Optional: CharacterOutlinePass (inverted hull over the opaque Toon surfaces)
     if (OutlineInstanceCount > 0u) {
         LastStats.OutlineInstances = OutlineInstanceCount;
         Graph.AddPass(
@@ -241,7 +241,7 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
         );
     }
 
-    // Pass 7c (Optional): Toon eye / eyebrow see-through over bangs. The prepass target is bound
+    // Optional: Toon eye / eyebrow see-through over bangs. The prepass target is bound
     // as the (read-only in practice) depth/stencil attachment: depth test off, stencil ==
     // StencilRefHair, so only pixels whose front-most opaque surface is hair receive the blend.
     if (RunSeeThrough) {
@@ -348,7 +348,7 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
         LastStats.ParticleEmitters = State.FrameEmitterCount;
     }
 
-    // Pass 7e: the transparent surfaces and the particle sprites over the lit, fogged scene, back to front by runs.
+    // The transparent surfaces and the particle sprites over the lit, fogged scene, back to front by runs.
     // Each fogs itself at its own depth (ray-marched spot beams are not in front of them).
     u32 ParticleRun = 0;
     for (const TransparentRun& Step : F.TransparentRuns) {

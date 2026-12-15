@@ -36,7 +36,7 @@ struct MemoReadMessage {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Chaser caught the player character Character (horror_sample.catch).
+// The chaser's body Chaser caught the player character Character (horror_sample.catch).
 struct PlayerCaughtMessage {
     using IsMessage = world::GameMessageTag;
 
@@ -55,7 +55,8 @@ struct PlayerEscapedMessage {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The closed door Door, which the chaser may open, stands in Chaser's way (horror_sample.chaser_opens_doors);
+// The closed door Door, which the chaser may open, stands in the way of the chaser's body Chaser
+// (horror_sample.chaser_opens_doors);
 // horror_sample.use_doors opens it.
 struct DoorBlocksChaserMessage {
     using IsMessage = world::GameMessageTag;

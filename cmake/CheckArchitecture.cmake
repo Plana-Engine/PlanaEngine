@@ -702,7 +702,7 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     foreach(REFLECTED_MATCH IN LISTS REFLECTED_MATCHES)
         string(REGEX MATCH "${REFLECTED_TYPE_REGEX}" UNUSED "${REFLECTED_MATCH}")
         set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
-        # `Self` is the alias the profiled look tuning types (ToonTuningParams, ...) use for themselves.
+        # `Self` is the alias some tuning *Params types use for themselves (AnimationTuningParams, ...).
         if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request|Message|Resource)$"
            AND NOT REFLECTED_TYPE STREQUAL "Self"
            AND NOT RELATIVE_FILE MATCHES "^engine/core/")

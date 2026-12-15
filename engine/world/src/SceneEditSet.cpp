@@ -3,6 +3,7 @@
 #include <format>
 #include <utility>
 
+#include "plana/core/JsonObjectReader.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
@@ -235,6 +236,73 @@ core::Json SceneEditSet::Inspect() const {
         List.PushBack(std::move(Item));
     }
     return core::Json{{"entities", std::move(List)}};
+}
+
+core::Json SceneEditSet::ToJson() const {
+    core::Json List = core::Json::MakeArray();
+    for (const auto& [Id, Edits] : Entities) {
+        core::Json Changed = core::Json::MakeObject();
+        for (const auto& [Component, Fields] : Edits.ChangedFields) {
+            Changed[Component] = Fields;
+        }
+        core::Json Removed = core::Json::MakeArray();
+        for (const std::string& Component : Edits.RemovedComponents) {
+            Removed.PushBack(Component);
+        }
+        List.PushBack(
+            core::Json{
+                {"uuid", Id.ToString()},
+                {"spawned", Edits.Spawned},
+                {"destroyed", Edits.Destroyed},
+                {"replaces_file_entry", Edits.ReplacesFileEntry},
+                {"header", Edits.Header},
+                {"changed_fields", std::move(Changed)},
+                {"removed_components", std::move(Removed)},
+            }
+        );
+    }
+    return core::Json{{"entities", std::move(List)}};
+}
+
+core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
+    SceneEditSet Set;
+    core::Json List = core::Json::MakeArray();
+    core::JsonObjectReader RootReader(Root, "scene_edits");
+    RootReader.ReadRaw("entities", List);
+    if (core::Result<void> Read = RootReader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    if (!List.IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, "scene_edits.entities: expected an array");
+    }
+    for (usize Index = 0; Index < List.Size(); ++Index) {
+        const std::string Path = std::format("scene_edits.entities[{}]", Index);
+        EntityEdits Edits;
+        std::string UuidText;
+        core::Json Changed = core::Json::MakeObject();
+        std::vector<std::string> Removed;
+        core::JsonObjectReader Reader(*List.Element(Index), Path);
+        Reader.ReadRequired("uuid", UuidText);
+        Reader.Read("spawned", Edits.Spawned);
+        Reader.Read("destroyed", Edits.Destroyed);
+        Reader.Read("replaces_file_entry", Edits.ReplacesFileEntry);
+        Reader.ReadRaw("header", Edits.Header);
+        Reader.ReadRaw("changed_fields", Changed);
+        Reader.Read("removed_components", Removed);
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+        core::Uuid Id;
+        if (!core::Uuid::TryParse(UuidText, Id) || !Id.IsValid() || !Edits.Header.IsObject() || !Changed.IsObject()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("{}: not a recorded entity edit", Path));
+        }
+        for (const auto& [Component, Fields] : Changed.Members()) {
+            Edits.ChangedFields.emplace(Component, Fields);
+        }
+        Edits.RemovedComponents.insert(Removed.begin(), Removed.end());
+        Set.SetEntityEdits(Id, std::move(Edits));
+    }
+    return Set;
 }
 
 }  // namespace plana::world

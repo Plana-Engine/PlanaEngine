@@ -30,7 +30,7 @@ using ReturnToTitleWorld = gameplay::GameWorld<
     world::Writes<ExitZoneComponent>,
     world::Sends<gameplay::SceneLoadRequest>>;
 
-// The engine's default input context names it (platform::InputActionMap::ResetDefaults).
+// The engine's default input context names it (platform::InputBindingsParams::MakeEngineInputContexts).
 constexpr core::StringId StartAction = "interact"_id;
 
 // A player character that comes into an exit zone (a sensor) escapes.

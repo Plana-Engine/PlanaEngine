@@ -189,7 +189,6 @@ private:
     const std::string Stem;
     const std::string Prefix;
 
-    // AnalyzeNodesAndSkins
     std::vector<i32> NodeParentIndices;
     std::vector<std::string> NodeNames;
     std::vector<core::Mat4> NodeLocalBindMatrices;
@@ -212,16 +211,13 @@ private:
     CookSidecar Sidecar;
     std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTextureCache;
 
-    // Step 1
     std::vector<std::string> MaterialResultPaths;
     std::vector<bool> MaterialResultIsToon;
     std::string DefaultMaterialPath;
 
-    // Step 2
     std::vector<std::string> CookedMeshPaths;
     std::vector<std::vector<std::string>> CookedMeshMorphNames;
 
-    // Step 3
     std::vector<std::string> CookedSkinPaths;
     std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;
     asset::HumanoidAvatarData CookedAvatar{};

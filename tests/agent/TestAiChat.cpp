@@ -15,6 +15,7 @@
 
 #include "TestJsonText.h"
 #include "TestTemporaryPath.h"
+#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
@@ -471,6 +472,57 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
         plana::agent::BuildAiChatRestartMessage(Stopped.value_or(plana::agent::AiChatRestartInfo{}));
     CHECK(Success.find("succeeded") != std::string::npos);
     CHECK(Success.find("stopped it") != std::string::npos);
+    std::filesystem::remove_all(Directory);
+}
+
+TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches the AI", "[agent][ai_chat]") {
+    // engine_rebuild_restart's fresh flag reaches the chat host with the request.
+    plana::agent::RebuildRestartSwitch Switch;
+    Switch.SetAvailable(true);
+    Switch.Request({.Fresh = true});
+    const std::optional<plana::agent::RebuildRestartOptions> Requested = Switch.TakeRequest();
+    REQUIRE(Requested.has_value());
+    CHECK(Requested.value_or(plana::agent::RebuildRestartOptions{}).Fresh);
+
+    const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_fast_restart");
+    std::filesystem::create_directories(Directory);
+    plana::agent::AiChatRestartPlan Plan;
+    Plan.Executable = "C:/Plana Engine/bin/horror_sample.exe";
+    Plan.Arguments = {"--devtools"};
+    Plan.ScenePath = "game://scenes/hotel.scene.json";
+    Plan.FastRestartPath = (Directory / "fast_restart.json").string();
+    Plan.LogPath = (Directory / "rebuild.log").string();
+    Plan.ResultPath = (Directory / "restart_result.json").string();
+    const std::string PlanPath = (Directory / "restart_plan.json").string();
+    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
+    CHECK(plana::test::ReadJsonFile(PlanPath)["fast_restart_path"] == Plan.FastRestartPath);
+
+    // The script's result carries the build time and when it started the engine; the plan the Fast Restart file.
+    std::ofstream(
+        Plan.ResultPath
+    ) << R"({"build_exit_code": 0, "engine_stopped": false, "build_sec": 12.4, "launched_unix_ms": 1797000000000})";
+    std::optional<plana::agent::AiChatRestartInfo> Taken = plana::agent::TakeAiChatRestartResult(PlanPath);
+    REQUIRE(Taken.has_value());
+    plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
+    CHECK(Info.FastRestartPath == Plan.FastRestartPath);
+    CHECK(Info.BuildSec == 12.4);
+    CHECK(Info.LaunchedUnixMs == 1797000000000);
+
+    // The host loaded it: the message says the game went on, lists what did not carry over, and gives the times.
+    Info.StartSec = 3.5;
+    Info.RestoreMs = 41.0;
+    Info.Dropped = {"Door.old_flag: no such field in this build"};
+    const std::string Message = plana::agent::BuildAiChatRestartMessage(Info);
+    CHECK(Message.find("where the game was") != std::string::npos);
+    CHECK(Message.find("- Door.old_flag: no such field in this build") != std::string::npos);
+    CHECK(Message.find("Times: build 12 s, start 3.5 s, restore 41 ms.") != std::string::npos);
+
+    // A file it could not load: the scene started from its file, and the AI hears why.
+    Info.Dropped.clear();
+    Info.RestoreError = "scene file not found";
+    const std::string Failed = plana::agent::BuildAiChatRestartMessage(Info);
+    CHECK(Failed.find("started from its saved file") != std::string::npos);
+    CHECK(Failed.find("scene file not found") != std::string::npos);
     std::filesystem::remove_all(Directory);
 }
 

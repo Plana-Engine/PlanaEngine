@@ -7,9 +7,9 @@
 
 namespace plana::games::horror_sample {
 
-// Horror sample (Stage 3): a dark hotel ground floor walked in first person with a flashlight, where keys open locked
+// Horror sample: a dark hotel ground floor walked in first person with a flashlight, where keys open locked
 // doors on the way to the loading-dock exit while a chaser walks after the player. Each feature lives in its own file
-// with its Register functions (Flow, Players, Keys, Doors, Chaser); this module only lists them and reports the game
+// with its Register functions; this module only lists them and reports the game
 // state to agents.
 class HorrorSampleModule final : public gameplay::IGameModule {
 public:

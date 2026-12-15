@@ -1229,7 +1229,6 @@ void SampleAnimationGraphPose(
             }
         }
 
-        // Multi-clip pose accumulation across non-zero 2D blend weights.
         bool InitializedAccumulated = false;
         f32 AccumulatedWeight = 0.0f;
         for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {

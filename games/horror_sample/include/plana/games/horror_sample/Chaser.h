@@ -1,8 +1,11 @@
 #pragma once
 
-// Chaser: it appears at the ChaserStart marker the first time the player picks up a key and never runs. Its behavior
-// file (game://behaviors/chaser.behavior.json, ai::BehaviorComponent) moves it between three states, and
-// horror_sample.steer_chaser walks it there on the navigation mesh:
+// Chaser: it appears at the ChaserStart marker the first time the player picks up a key and never runs. It is two
+// entities, like a player and their character: the body (prefabs::Chaser(): mesh, senses, navigation) and its AI
+// controller (prefabs::ChaserController(): ChaserComponent and the behavior), whose
+// ai::AiControllerComponent::Controlled names the body. The behavior file (game://behaviors/chaser.behavior.json) moves
+// the controller between three states on what the body perceives, and horror_sample.steer_chaser walks the body there
+// on the navigation mesh:
 //   patrol: from the nearest ChaserPatrolPoint marker on along their Next links, at PatrolSpeedMps
 //   chase:  to where it last saw a player character, at ChaseSpeedMps; 8 s without sight it searches
 //   search: to where it last saw or heard something, at PatrolSpeedMps; 15 s later it patrols again
@@ -37,6 +40,7 @@ struct ChaserPatrolPointComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// On the chaser's AI controller.
 struct ChaserComponent {
     f32 PatrolSpeedMps = 1.2f;
     f32 ChaseSpeedMps = 1.9f;
