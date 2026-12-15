@@ -44,43 +44,48 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
     for (u32 Run = 0; Run < Runs; ++Run) {
         Entities.clear();
         Best.SpawnMs = std::min(Best.SpawnMs, MeasureMs([&] {
-            for (u32 Index = 0; Index < Count; ++Index) {
-                const world::EntityId Entity = World.Spawn();
-                // A grid 316 entities wide (about square at 100k).
-                const u32 Row = Index / 316u;
-                World.AddOrReplace<world::TransformComponent>(Entity).Position = {
-                    static_cast<f64>(Index - Row * 316u),
-                    0.0,
-                    static_cast<f64>(Row)
-                };
-                Entities.push_back(Entity);
-            }
-        }));
+                                    for (u32 Index = 0; Index < Count; ++Index) {
+                                        const world::EntityId Entity = World.Spawn();
+                                        // A grid 316 entities wide (about square at 100k).
+                                        const u32 Row = Index / 316u;
+                                        World.AddOrReplace<world::TransformComponent>(Entity).Position = {
+                                            static_cast<f64>(Index - Row * 316u),
+                                            0.0,
+                                            static_cast<f64>(Row)
+                                        };
+                                        Entities.push_back(Entity);
+                                    }
+                                }));
         // The first tick after the spawns sets the engine's own state up; it is not timed.
         REQUIRE(Engine.StepFrames(1) == 1ULL);
 
         f64 SumX = 0.0;
-        Best.EachMs = std::min(Best.EachMs, MeasureMs([&] {
-            World.Each<world::TransformComponent>([&](world::EntityId /*Entity*/,
-                                                      const world::TransformComponent& Transform) {
-                SumX += Transform.Position.X;
-            });
-        }));
+        Best.EachMs =
+            std::min(Best.EachMs, MeasureMs([&] {
+                         World.Each<world::TransformComponent>([&](world::EntityId /*Entity*/,
+                                                                   const world::TransformComponent& Transform) {
+                             SumX += Transform.Position.X;
+                         });
+                     }));
         CHECK(SumX > 0.0);
 
         // A tick where nothing changed: what change detection would let the engine's systems skip.
-        Best.StillTickMs = std::min(Best.StillTickMs, MeasureMs([&] { REQUIRE(Engine.StepFrames(1) == 1ULL); }));
+        Best.StillTickMs = std::min(Best.StillTickMs, MeasureMs([&] {
+                                        REQUIRE(Engine.StepFrames(1) == 1ULL);
+                                    }));
         // A tick after every entity moved: the work that has to happen either way.
         for (const world::EntityId Entity : Entities) {
             World.Get<world::TransformComponent>(Entity).Position.Y += 0.01;
         }
-        Best.MovedTickMs = std::min(Best.MovedTickMs, MeasureMs([&] { REQUIRE(Engine.StepFrames(1) == 1ULL); }));
+        Best.MovedTickMs = std::min(Best.MovedTickMs, MeasureMs([&] {
+                                        REQUIRE(Engine.StepFrames(1) == 1ULL);
+                                    }));
 
         Best.DespawnMs = std::min(Best.DespawnMs, MeasureMs([&] {
-            for (const world::EntityId Entity : Entities) {
-                REQUIRE(World.Despawn(Entity));
-            }
-        }));
+                                      for (const world::EntityId Entity : Entities) {
+                                          REQUIRE(World.Despawn(Entity));
+                                      }
+                                  }));
         REQUIRE(Engine.StepFrames(1) == 1ULL);
     }
     return Best;
@@ -95,7 +100,9 @@ TEST_CASE("World scale timing with 1k, 10k and 100k entities", "[world][perf]") 
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     f64 EmptyTickMs = 1.0e9;
     for (u32 Run = 0; Run < 5; ++Run) {
-        EmptyTickMs = std::min(EmptyTickMs, MeasureMs([&] { REQUIRE(Engine.StepFrames(1) == 1ULL); }));
+        EmptyTickMs = std::min(EmptyTickMs, MeasureMs([&] {
+                                   REQUIRE(Engine.StepFrames(1) == 1ULL);
+                               }));
     }
     PLANA_LOG_INFO(Test, "World scale perf: empty tick {:.3f} ms", EmptyTickMs);
 
