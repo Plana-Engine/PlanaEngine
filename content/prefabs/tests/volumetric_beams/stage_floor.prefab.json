@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "StageFloor",
-      "uuid": "83edb48f-426d-5df9-8fde-f8de21ae13a5",
       "components": {
         "Transform": {},
         "MaterialOverride": {

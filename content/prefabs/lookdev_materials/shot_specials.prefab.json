@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShotSpecials",
-      "uuid": "9efd757d-62fd-55cd-984d-4e195eef573f",
       "components": {
         "Transform": {},
         "Camera": {

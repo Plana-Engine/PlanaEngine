@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Balcony",
-      "uuid": "a2f0a1e0-54fc-5580-bb18-d56ec324c78c",
       "components": {
         "Transform": {},
         "Collider": {

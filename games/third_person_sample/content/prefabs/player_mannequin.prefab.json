@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "PlayerMannequin",
-      "uuid": "f59a090f-8b68-48f8-b219-bc2994ad744d",
       "components": {
         "CharacterMoveInput": {},
         "CourseRunner": {},

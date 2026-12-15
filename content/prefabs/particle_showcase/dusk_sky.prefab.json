@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "DuskSky",
-      "uuid": "d9e8cd12-1347-5cf0-a134-db3d51168891",
       "components": {
         "Transform": {},
         "DirectionalLight": {

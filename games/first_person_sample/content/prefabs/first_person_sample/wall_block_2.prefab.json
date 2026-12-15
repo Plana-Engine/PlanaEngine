@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "WallBlock",
-      "uuid": "4349c82b-c6ba-51a3-96f6-e2110d12175d",
       "components": {
         "Transform": {},
         "Collider": {

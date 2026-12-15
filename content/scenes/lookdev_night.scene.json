@@ -4,72 +4,66 @@
   "entities": [
     {
       "name": "Shot_Full",
-      "uuid": "e18ef30a-8279-5fda-9669-c266225f67cc",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot.prefab.json"
         },
         "Transform": {
           "position": [-0.95, 1.05, -3.7],
-          "rotation": [-0.0841871, 0.0025771, 0.9959801, 0.0304883]
+          "rotation": [-3.5067, -170.3369, 0.0]
         }
       }
     },
     {
       "name": "Shot_Face",
-      "uuid": "8f7df03b-b90c-5e93-8312-58af3b1bd0bb",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot.prefab.json"
         },
         "Transform": {
           "position": [-0.24, 1.42, -0.72],
-          "rotation": [-0.1600956, 0.0052679, 0.9865535, 0.0324623]
+          "rotation": [-3.7692, -161.5651, 0.0]
         }
       }
     },
     {
       "name": "Shot_Feet",
-      "uuid": "09a69124-e9d3-50c5-89a0-8a13a356e653",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot_feet.prefab.json"
         },
         "Transform": {
           "position": [-0.75, 0.42, -1.55],
-          "rotation": [-0.140289, 0.0120786, 0.9863877, 0.084926]
+          "rotation": [-9.8418, -163.8108, 0.0]
         }
       }
     },
     {
       "name": "Shot_Kit",
-      "uuid": "196cf8a8-5a02-54f7-b5ce-8ccc86bb862c",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot.prefab.json"
         },
         "Transform": {
           "position": [-0.74, 1.05, -1.4000000000000001],
-          "rotation": [-0.0459108, 0.0029766, 0.9968482, 0.0646298]
+          "rotation": [-7.4191, -174.7261, 0.0]
         }
       }
     },
     {
       "name": "Shot_Medium",
-      "uuid": "760133b4-b7ab-57b4-b7df-dbc4421cf757",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot_medium.prefab.json"
         },
         "Transform": {
           "position": [-0.75, 1.4, -2.6],
-          "rotation": [-0.0797649, 0.0060227, 0.9939662, 0.0750501]
+          "rotation": [-8.6359, -170.8238, 0.0]
         }
       }
     },
     {
       "name": "Lights",
-      "uuid": "b7528d82-8298-5976-a3c3-b857e7f3d1a9",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -79,7 +73,6 @@
     },
     {
       "name": "Props",
-      "uuid": "e470dda1-21b4-5898-b82d-c537e53a6dd0",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -89,7 +82,6 @@
     },
     {
       "name": "Character",
-      "uuid": "99189718-ec17-5b72-a9a0-03eeea799a75",
       "components": {
         "Transform": {},
         "Prefab": {

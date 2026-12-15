@@ -4,32 +4,29 @@
   "entities": [
     {
       "name": "ShowcaseCamera",
-      "uuid": "0bdafcf1-bcce-5f45-a4fc-d212b6f1b0b6",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/humanoid_showcase/showcase_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 1.48, -3.35],
-          "rotation": [0.0, 0.0, 0.9969173, 0.0784591]
+          "rotation": [-9.0, 180.0, 0.0]
         }
       }
     },
     {
       "name": "SunAndIblSky",
-      "uuid": "73de3057-63bc-5b95-bc9a-49dc55ccb4b7",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/humanoid_showcase/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.3260486, -0.1385425, -0.8606707, -0.3657107]
+          "rotation": [-46.0426, -138.5035, 0.0]
         }
       }
     },
     {
       "name": "PlazaFloor",
-      "uuid": "dcdcf269-0b77-5624-9e2c-9543e34de667",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/humanoid_showcase/plaza_floor.prefab.json"
@@ -41,7 +38,6 @@
     },
     {
       "name": "IkFootStepBlock",
-      "uuid": "238d4585-a2e4-5cf1-8e75-ceed54c3c6e9",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/humanoid_showcase/ik_foot_step_block.prefab.json"
@@ -54,21 +50,19 @@
     },
     {
       "name": "IkSlopeRamp",
-      "uuid": "a054c158-2e6c-5c3f-8d75-307573f36b67",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/humanoid_showcase/ik_slope_ramp.prefab.json"
         },
         "Transform": {
           "position": [3.2, 0.22, 1.0],
-          "rotation": [0.99254615, 0.12186934, 0.0, 0.0],
+          "rotation": [14.0, 0.0, 0.0],
           "scale": [1.8, 0.3, 3.2]
         }
       }
     },
     {
       "name": "LookAtBeacon",
-      "uuid": "89a0d974-9c6d-59d1-8b45-2dcb33482e26",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/humanoid_showcase/look_at_beacon.prefab.json"
@@ -81,7 +75,6 @@
     },
     {
       "name": "VrmHeroine",
-      "uuid": "5d5bcd7c-cb4c-50f0-9905-07c63ef18099",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/humanoid_showcase/vrm_heroine.prefab.json"
@@ -93,7 +86,6 @@
     },
     {
       "name": "Mannequin",
-      "uuid": "0515235a-047b-5942-bd01-9d104edf2d88",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/humanoid_showcase/mannequin.prefab.json"

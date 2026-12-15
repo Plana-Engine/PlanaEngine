@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "PlazaFloor",
-      "uuid": "3a6dc48b-c27a-58fc-89e0-69dcfb59df70",
       "components": {
         "Transform": {},
         "Collider": {

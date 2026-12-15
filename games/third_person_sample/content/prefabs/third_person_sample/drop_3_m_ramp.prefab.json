@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Drop3MRamp",
-      "uuid": "01dbc4f0-46b4-5d8c-bc74-6c84f4e22eeb",
       "components": {
         "Transform": {},
         "Collider": {

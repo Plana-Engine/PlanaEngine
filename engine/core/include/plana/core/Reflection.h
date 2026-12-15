@@ -386,27 +386,35 @@ template <>
 struct FieldCodec<Quat> {
     static constexpr FieldKind Kind = FieldKind::Quaternion;
 
+    // Degrees [pitch, yaw, roll] (core::PitchYawRollDegOf), rounded to 1e-4 and -180 written as 180, so a save, load
+    // and save again writes the same text.
     [[nodiscard]] static Json ToJson(const Quat& Value) {
-        return Json::MakeArray({Value.w, Value.x, Value.y, Value.z});
+        const Vec3 Degrees = PitchYawRollDegOf(Value);
+        const auto Rounded = [](f32 Angle) {
+            const f32 Snapped = static_cast<f32>(std::round(static_cast<f64>(Angle) * 1e4) / 1e4);
+            if (Snapped == -180.0f) {
+                return 180.0f;  // One text for a half turn, whichever side of zero the float math landed on.
+            }
+            return Snapped == 0.0f ? 0.0f : Snapped;
+        };
+        return Json::MakeArray({Rounded(Degrees.x), Rounded(Degrees.y), Rounded(Degrees.z)});
     }
 
     [[nodiscard]] static Result<Quat> FromJson(const Json& Value) {
-        std::array<f32, 4> Parsed{};
+        std::array<f32, 3> Parsed{};
         switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
             case NumberArrayRead::WrongShape:
-                return Fail(ErrorCode::InvalidData, "expected [w, x, y, z] quaternion array");
+                return Fail(
+                    ErrorCode::InvalidData,
+                    "expected [pitch, yaw, roll] in degrees (x, y, z axes, applied yaw, then pitch, then roll); "
+                    "a 4-number quaternion is not accepted (convert old files with python scripts/migrate_scenes.py)"
+                );
             case NumberArrayRead::NotFinite:
-                return Fail(ErrorCode::InvalidData, "expected finite [w, x, y, z] quaternion array");
+                return Fail(ErrorCode::InvalidData, "expected finite [pitch, yaw, roll] in degrees");
             case NumberArrayRead::Ok:
                 break;
         }
-        const Quat Raw{Parsed[0], Parsed[1], Parsed[2], Parsed[3]};
-        const f32 LengthSquared = glm::dot(Raw, Raw);
-        constexpr f32 UnitLengthSquaredTolerance = 4.0f * std::numeric_limits<f32>::epsilon();
-        if (std::abs(LengthSquared - 1.0f) <= UnitLengthSquaredTolerance) {
-            return Raw;
-        }
-        return (LengthSquared > 1e-8f) ? glm::normalize(Raw) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        return QuatFromPitchYawRollDeg(Vec3{Parsed[0], Parsed[1], Parsed[2]});
     }
 };
 

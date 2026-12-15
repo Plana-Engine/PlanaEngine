@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "SunAndSky",
-      "uuid": "8e1d6b3f-4a72-4c9b-8d58-2f3a4b5c6d7e",
       "components": {
         "Transform": {},
         "DirectionalLight": {

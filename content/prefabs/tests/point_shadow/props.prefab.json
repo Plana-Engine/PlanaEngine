@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Props",
-      "uuid": "8f2755a7-b47b-59b6-b7c5-e676a7743bf8",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "StageFloor",
-      "uuid": "1d0473fc-ec0c-57bc-b9cd-e4b1634a496c",
       "components": {
         "ChildOf": {
-          "parent": "8f2755a7-b47b-59b6-b7c5-e676a7743bf8"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
@@ -34,10 +32,9 @@
     },
     {
       "name": "Occluder",
-      "uuid": "3f22bcbd-02fc-5a5d-b94a-4a416f34d006",
       "components": {
         "ChildOf": {
-          "parent": "8f2755a7-b47b-59b6-b7c5-e676a7743bf8"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",

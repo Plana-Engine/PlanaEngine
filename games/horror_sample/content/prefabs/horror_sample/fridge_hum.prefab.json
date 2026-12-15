@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "FridgeHum",
-      "uuid": "34bcd7dc-4db6-5e38-ba0f-f7afed7d2f86",
       "components": {
         "Transform": {},
         "AmbientSound": {

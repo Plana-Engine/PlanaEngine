@@ -456,7 +456,9 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         const plana::core::Json Lamp = ReadJson(LampFile);
         REQUIRE(Lamp["entities"].Size() == 2u);
         CHECK(Lamp["entities"][1]["components"]["Transform"]["position"][1] == 2.0);
-        CHECK(Lamp["entities"][0]["components"]["DepthOfField"]["focus_target"] == LampBulbUuid);
+        CHECK(
+            Lamp["entities"][0]["components"]["DepthOfField"]["focus_target"] == "Bulb"
+        );  // an entity of the file by name
         CHECK(Lamp["entities"][0]["components"]["Transform"].IsEmpty());
         CHECK(SecondBulbHeight() == 2.0);
 

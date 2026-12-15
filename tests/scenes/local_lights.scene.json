@@ -4,20 +4,18 @@
   "entities": [
     {
       "name": "MainCamera",
-      "uuid": "0f1ebe9f-4519-5f14-b2bf-a99ab4cfc9a7",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/local_lights/main_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
-          "rotation": [0.0, 0.0, 0.98901587, 0.14780942]
+          "rotation": [-17.0, 180.0, 0.0]
         }
       }
     },
     {
       "name": "Lights",
-      "uuid": "d88a53ba-7491-5afd-b61d-ce19433fd7fc",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -27,7 +25,6 @@
     },
     {
       "name": "Props",
-      "uuid": "5ce2dc8d-5c98-5016-af88-a3c660ff278e",
       "components": {
         "Transform": {},
         "Prefab": {

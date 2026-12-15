@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShowcaseCamera",
-      "uuid": "040e0b6a-1a7b-550b-bb49-59991c76e48e",
       "components": {
         "Camera": {},
         "Exposure": {},

@@ -531,18 +531,12 @@ private:
                 }
                 const core::Json& Global = Camera["components"]["GlobalTransform"];
                 const std::optional<core::Vec3> Eye = ReadVec3(Global["position"]);
-                const core::Json& Rotation = Global["rotation"];
-                if (!Eye || Rotation.Size() != 4u) {
+                const core::Result<core::Quat> Turn = core::FieldCodec<core::Quat>::FromJson(Global["rotation"]);
+                if (!Eye || !Turn) {
                     return core::Fail(core::ErrorCode::NotFound, "the player camera has no GlobalTransform");
                 }
-                const core::Quat Turn{
-                    Rotation[0].AsF32().value_or(1.0f),
-                    Rotation[1].AsF32().value_or(0.0f),
-                    Rotation[2].AsF32().value_or(0.0f),
-                    Rotation[3].AsF32().value_or(0.0f),
-                };
                 View.Eye = *Eye;
-                View.Forward = Turn * core::Vec3{0.0f, 0.0f, -1.0f};
+                View.Forward = *Turn * core::Vec3{0.0f, 0.0f, -1.0f};
                 View.SensitivityDegPerUnit = Fields["look_sensitivity_deg_per_unit"].AsF32().value_or(0.0f);
                 if (View.SensitivityDegPerUnit <= 0.0f) {
                     return core::Fail(core::ErrorCode::InvalidData, "the player camera rig turns by 0 per look unit");

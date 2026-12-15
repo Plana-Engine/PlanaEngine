@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShotMedium",
-      "uuid": "e6b55755-1e51-5c9d-83b7-c4a900c4b916",
       "components": {
         "Camera": {},
         "FreeFlyCamera": {},

@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "ceiling",
-      "uuid": "592283fb-ca33-5897-90a7-3647630ad85a",
       "components": {
         "Transform": {},
         "Collider": {

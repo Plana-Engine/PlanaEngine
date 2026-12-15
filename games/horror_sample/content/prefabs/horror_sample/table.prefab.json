@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "table",
-      "uuid": "7da0e8fe-81dd-5703-a87b-8242d70de4d7",
       "components": {
         "Transform": {},
         "Collider": {

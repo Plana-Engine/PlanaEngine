@@ -383,6 +383,10 @@ core::Result<void> Runtime::SaveScene(
                 std::format("loaded scene file '{}' is no longer valid JSON; fix or reload it first", LoadedPath)
             );
         }
+        if (core::Result<void> Resolved = world::SceneSerializer::ResolveFileNames(Self->ActiveWorld, Root);
+            !Resolved) {
+            return core::Fail(std::move(Resolved).error().WithContext(LoadedPath));
+        }
     } else {
         Root = core::Json{
             {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
@@ -402,7 +406,7 @@ core::Result<void> Runtime::SaveScene(
     }
     std::vector<world::PrefabPatchBack> Prefabs = *std::move(Taken);
     for (world::PrefabPatchBack& Patch : Prefabs) {
-        world::SceneSerializer::DropDefaultFields(Self->ActiveWorld, Patch.NewFile);
+        world::SceneSerializer::ToFileForm(Self->ActiveWorld, Patch.NewFile);
         if (core::Result<void> Written =
                 Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile));
             !Written) {
@@ -418,7 +422,7 @@ core::Result<void> Runtime::SaveScene(
 
     std::vector<core::Uuid> Skipped;
     Self->SceneEdits.ApplyTo(Root, Skipped);
-    world::SceneSerializer::DropDefaultFields(Self->ActiveWorld, Root);
+    world::SceneSerializer::ToFileForm(Self->ActiveWorld, Root);
     if (core::Result<void> Written = Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root));
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("scene"));

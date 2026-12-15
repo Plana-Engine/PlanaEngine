@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShotFeet",
-      "uuid": "bf83a540-3691-5a0f-b42f-fdc04a9c3336",
       "components": {
         "Transform": {},
         "Camera": {

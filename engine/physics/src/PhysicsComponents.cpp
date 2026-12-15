@@ -199,7 +199,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 "LocalRotation",
                 &ColliderComponent::LocalRotation,
                 core::FieldFlags::None,
-                "Shape orientation offset [w, x, y, z]"
+                "Shape orientation offset, degrees [pitch, yaw, roll]"
             )
             .EnumField(
                 "Surface",

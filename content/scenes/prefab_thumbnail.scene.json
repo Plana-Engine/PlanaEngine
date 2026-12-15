@@ -4,26 +4,24 @@
   "entities": [
     {
       "name": "ThumbnailCamera",
-      "uuid": "7d0c5a2e-3f61-4b8a-9c47-1e2f3a4b5c6d",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 1.0, -4.0],
-          "rotation": [0.0, 0.0, 1.0, 0.0]
+          "rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
       "name": "SunAndSky",
-      "uuid": "8e1d6b3f-4a72-4c9b-8d58-2f3a4b5c6d7e",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.3110785, -0.1274815, 0.8714577, 0.3571275]
+          "rotation": [-44.5681, 140.7106, 0.0]
         }
       }
     }

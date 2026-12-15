@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "PlayerCamera",
-      "uuid": "66be23ae-9111-5d52-932c-5b9858b9d8f4",
       "components": {
         "Camera": {},
         "Exposure": {},

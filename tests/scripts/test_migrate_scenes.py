@@ -271,7 +271,7 @@ class MigrateScenesTest(unittest.TestCase):
             root,
             {
                 "position": [-10.0, 0.0, 0.0],
-                "rotation": [0.7071068, 0.0, 0.7071068, 0.0],
+                "rotation": [0.0, 90.0, 0.0],
                 "scale": [2.0, 4.0, 1.0],
             },
         )
@@ -279,7 +279,7 @@ class MigrateScenesTest(unittest.TestCase):
             child,
             {
                 "position": [0.0, 1.0, -0.5],
-                "rotation": [0.9659258, -0.258819, 0.0, 0.0],
+                "rotation": [-30.0, 0.0, 0.0],
                 "scale": [0.5, 0.5, 3.0],
             },
         )
@@ -304,11 +304,11 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(scene["schema_version"], migrate_scenes.CURRENT_SCHEMA_VERSION)
         camera, rig, sun, collider = (entity["components"] for entity in scene["entities"])
-        self.assertEqual(camera["Transform"], {"position": [0.0, 1.5, -3.0], "rotation": [0.0, 0.0, 1.0, 0.0]})
+        self.assertEqual(camera["Transform"], {"position": [0.0, 1.5, -3.0], "rotation": [0.0, 180.0, 0.0]})
         self.assertEqual(rig["CameraRig"], {"eye_offset": [-0.1, 1.6, -0.2], "start_yaw_deg": 30.0})
         self.assertEqual(sun["DirectionalLight"], {"direction": [-0.5, 0.7, -0.5], "color": [1.0, 0.9, 0.8]})
         self.assertEqual(
-            collider["Collider"], {"half_extents": [1.0, 2.0, 3.0], "local_rotation": [0.9, -0.1, 0.2, -0.3]}
+            collider["Collider"], {"half_extents": [1.0, 2.0, 3.0], "local_rotation": [-3.6211, 26.2948, -37.716]}
         )
         before = json.dumps(scene, sort_keys=True)
         for step in migrate_scenes.STEPS:
@@ -634,13 +634,13 @@ class MigrateScenesTest(unittest.TestCase):
             migrate_scenes.directional_light_rotation(scene)
         components = [entity["components"] for entity in scene["entities"]]
         self.assertEqual(components[0]["DirectionalLight"], {"enabled": True})
-        self.assertEqual(components[0]["Transform"]["rotation"], [0.7071068, -0.7071068, 0.0, 0.0])
+        self.assertEqual(components[0]["Transform"]["rotation"], [-90.0, 0.0, 0.0])
         self.assertEqual(components[0]["Transform"]["position"], [0.0, 0.0, 0.0])
         self.assertEqual(
             components[1]["Transform"]["rotation"],
             migrate_scenes.facing_rotation([0.55, -0.80, 0.65]),
         )
-        self.assertEqual(components[2]["Transform"], {"position": [1.0, 2.0, 3.0], "rotation": [1.0, 0.0, 0.0, 0.0]})
+        self.assertEqual(components[2]["Transform"], {"position": [1.0, 2.0, 3.0], "rotation": [0.0, 0.0, 0.0]})
 
     def test_entity_tag_becomes_the_tag_component(self):
         scene = {

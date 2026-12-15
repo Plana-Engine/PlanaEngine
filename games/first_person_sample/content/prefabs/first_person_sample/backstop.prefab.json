@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Backstop",
-      "uuid": "d073f20c-37fa-5f0a-a71b-1b26f5e46faf",
       "components": {
         "Transform": {},
         "Collider": {

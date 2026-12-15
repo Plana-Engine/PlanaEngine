@@ -18,6 +18,9 @@ import subprocess
 import sys
 import time
 
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+from entity_uuid import entity_uuid  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor", "materials")
 VIEWS = (
@@ -106,7 +109,7 @@ def shot_cameras(path, content_root):
     for entity in scene["entities"]:
         name = entity.get("name", "")
         if name.startswith("Shot_") and "Camera" in root_components(entity, content_root):
-            cameras[name[len("Shot_") :].lower()] = entity["uuid"]
+            cameras[name[len("Shot_") :].lower()] = entity_uuid(entity)
     return cameras
 
 

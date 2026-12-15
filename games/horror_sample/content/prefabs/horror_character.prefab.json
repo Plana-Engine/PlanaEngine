@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "HorrorCharacter",
-      "uuid": "c4bbb2a2-c4b7-5f70-92ba-7888666e5e33",
       "components": {
         "CharacterMoveInput": {},
         "Interactor": {},

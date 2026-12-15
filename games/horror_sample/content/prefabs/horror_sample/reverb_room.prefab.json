@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "ReverbZone",
-      "uuid": "34174075-5256-5b99-922f-31779e8000a2",
       "components": {
         "Transform": {},
         "ReverbZone": {

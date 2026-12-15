@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "BeamSpot",
-      "uuid": "d8306a6c-edd8-57f1-8a84-8e587d7c570e",
       "components": {
         "Transform": {},
         "SpotLight": {

@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "VrmHeroine",
-      "uuid": "aec6dda0-e377-5c66-8c6b-48f1b021faaa",
       "components": {
         "Animator": {},
         "SpringBone": {},

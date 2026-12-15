@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "IkSlopeRamp",
-      "uuid": "35b1a434-26dd-538c-866e-a5d54bd74de2",
       "components": {
         "Transform": {},
         "Collider": {

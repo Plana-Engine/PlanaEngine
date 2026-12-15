@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "MainCamera",
-      "uuid": "13352361-90d8-5dc0-917b-ff5a52daae53",
       "components": {
         "Camera": {},
         "Transform": {},

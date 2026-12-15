@@ -6,7 +6,9 @@
 
 #include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/Components.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
@@ -121,4 +123,70 @@ TEST_CASE("Scene files that are missing or not JSON do not load", "[world][scene
     CHECK_THAT(NotJson.error().Message, ContainsSubstring("invalid JSON syntax"));
 
     CHECK(World.FindEntityByName("Keeper").IsValid());
+}
+
+TEST_CASE("Scene files name entities: a uuid comes from the name and a link may be a name", "[world][scene]") {
+    const Json File = MakeScene(
+        Json::MakeArray({
+            Json{{"name", "Lobby"}},
+            Json{{"name", "Desk"}, {"components", {{"ChildOf", {{"parent", "Lobby"}}}}}},
+            Json{{"uuid", KeeperUuid}, {"name", "Renamed"}},
+            Json{{"name", "Chair"}, {"components", {{"ChildOf", {{"parent", "Renamed"}}}}}},
+        })
+    );
+    plana::world::World World(0x4E41ULL);
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, File));
+    const plana::world::EntityId Lobby = World.FindEntityByName("Lobby");
+    const plana::world::EntityId Desk = World.FindEntityByName("Desk");
+    REQUIRE((Lobby.IsValid() && Desk.IsValid()));
+    CHECK(World.GetUuid(Lobby) == plana::core::Uuid::FromName("Lobby"));
+    CHECK(World.GetUuid(Lobby).ToString() == "e1dec2c7-2bcb-5693-9859-a75c67bec62f");  // = scripts/entity_uuid.py
+    CHECK(World.GetUuid(Desk) == plana::core::Uuid::FromName("Desk"));
+    const auto* const DeskParent = World.TryGet<plana::world::ChildOfComponent>(Desk);
+    REQUIRE(DeskParent != nullptr);
+    CHECK(DeskParent->Parent.Id == World.GetUuid(Lobby));
+    const auto* const ChairParent = World.TryGet<plana::world::ChildOfComponent>(World.FindEntityByName("Chair"));
+    REQUIRE(ChairParent != nullptr);
+    CHECK(ChairParent->Parent.Id.ToString() == KeeperUuid);
+
+    const Json Saved = plana::world::SceneSerializer::ToJson(World);
+    for (const Json& Entry : Saved["entities"].Elements()) {
+        const std::string Name = Entry.StringOr("name");
+        CHECK(Entry.Contains("uuid") == (Name == "Renamed"));  // only the renamed entity keeps its own uuid
+        if (Name == "Desk") {
+            CHECK(Entry["components"]["ChildOf"]["parent"] == "Lobby");
+        }
+        if (Name == "Chair") {
+            CHECK(Entry["components"]["ChildOf"]["parent"] == "Renamed");
+        }
+    }
+}
+
+TEST_CASE(
+    "Scene files refuse a link to a name no entity of the file has, or that two entities share",
+    "[world][scene]"
+) {
+    plana::world::World World;
+    LoadKeeper(World);
+    const auto Refused = [&World](Json Entities) {
+        const plana::core::Result<void> Loaded =
+            plana::world::SceneSerializer::FromJson(World, MakeScene(std::move(Entities)));
+        REQUIRE_FALSE(Loaded);
+        CHECK(World.GetAliveEntityCount() == 1u);
+        return Loaded.error().Message;
+    };
+    CHECK_THAT(
+        Refused(Json::MakeArray({Json{{"name", "Desk"}, {"components", {{"ChildOf", {{"parent", "Lobby"}}}}}}})),
+        ContainsSubstring("'Desk': ChildOf.parent 'Lobby' is neither a uuid nor the name of an entity of this file")
+    );
+    CHECK_THAT(
+        Refused(
+            Json::MakeArray({
+                Json{{"name", "Lobby"}},
+                Json{{"name", "Lobby"}},
+                Json{{"name", "Desk"}, {"components", {{"ChildOf", {{"parent", "Lobby"}}}}}},
+            })
+        ),
+        ContainsSubstring("'Lobby' names more than one entity of this file")
+    );
 }

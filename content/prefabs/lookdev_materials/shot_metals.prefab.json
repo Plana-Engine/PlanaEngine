@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShotMetals",
-      "uuid": "40b704cb-da51-5fae-838f-a5c7b359d7dc",
       "components": {
         "Transform": {},
         "Camera": {

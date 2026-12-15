@@ -20,8 +20,9 @@ constexpr const char* DefaultMcpProtocolVersion = "2024-11-05";
 constexpr const char* AgentConventionText =
     "PlanaEngine axis convention: right-handed, +Y up, units in meters. Every entity, cameras included, faces its "
     "local -Z axis; its right is local +X and its up is local +Y. To place something in front of, beside or above "
-    "an entity, entity_local_to_world turns the offset into world values. Rotations are quaternions [w, x, y, z]; a "
-    "yaw of +90 deg about +Y turns -Z toward -X (a left turn). look_at turns local -Z toward the target. Positions are "
+    "an entity, entity_local_to_world turns the offset into world values. Rotations are degrees [pitch, yaw, roll] "
+    "about x, y, z (right-hand rule, applied yaw, then pitch, then roll): yaw +90 turns -Z toward -X (a left turn), "
+    "pitch +30 tilts -Z up. look_at turns local -Z toward the target. Positions are "
     "WorldPosition64 [x, y, z] in meters. A "
     "SpotLight shines along its entity's local -Z (aim it with look_at); a PointLight lights every direction within "
     "range_m. Light units are physical (lux / lumens / nits): DirectionalLight.illuminance_lux (direct sun ~ "
