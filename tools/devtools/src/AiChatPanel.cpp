@@ -84,7 +84,7 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
     return StateDirectory / "fast_restart.json";
 }
 
-[[nodiscard]] i64 GetUnixMilliseconds() {
+[[nodiscard]] i64 GetUnixTimeMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
         .count();
 }
@@ -671,7 +671,7 @@ void AiChatPanel::LoadRestartedGame(agent::AiChatRestartInfo& Info) {
         return;  // the scene started from its file (--scene)
     }
     if (Info.LaunchedUnixMs > 0) {
-        Info.StartSec = static_cast<f64>(GetUnixMilliseconds() - Info.LaunchedUnixMs) / 1000.0;
+        Info.StartSec = static_cast<f64>(GetUnixTimeMs() - Info.LaunchedUnixMs) / 1000.0;
     }
     const auto LoadStart = std::chrono::steady_clock::now();
     core::Result<std::vector<std::string>> Dropped = RuntimePtr->LoadFastRestart(Info.FastRestartPath);
