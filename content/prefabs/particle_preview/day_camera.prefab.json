@@ -1,0 +1,25 @@
+{
+  "schema_version": 5,
+  "scene_name": "day_camera",
+  "entities": [
+    {
+      "name": "DayCamera",
+      "components": {
+        "Camera": {},
+        "Transform": {},
+        "Exposure": {
+          "ev100": 14.0
+        },
+        "PostProcess": {
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 40.0,
+          "near_plane_m": 0.05
+        }
+      }
+    }
+  ]
+}
