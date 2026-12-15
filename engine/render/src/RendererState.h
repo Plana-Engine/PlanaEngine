@@ -936,7 +936,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
     [[nodiscard]] bool EnsureParticleRibbonBuffer();
     void BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot);
-    [[nodiscard]] u32 ResolveParticleTexture(const RenderParticleEmitter& Emitter);
+    [[nodiscard]] u32 ResolveParticleTexture(const std::string& TexturePath);
     [[nodiscard]] core::Vec4 MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction);
     [[nodiscard]] f32 ResolveLightTextureSlot(const std::string& TexturePath);
 

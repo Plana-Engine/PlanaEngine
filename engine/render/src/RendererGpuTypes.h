@@ -394,8 +394,9 @@ struct GpuParticle {
     core::Vec4 RadianceAndOpacity{0.0f, 0.0f, 0.0f, 1.0f};
     core::Vec4 StretchAndRotation{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 4> Sprite{};
+    core::Vec4 Material{0.0f, 0.0f, 0.0f, 0.0f};  // dissolve amount, age (s), random [0, 1), emitter index (bits)
 };
-static_assert(sizeof(GpuParticle) == 64, "GpuParticle must be 64 bytes");
+static_assert(sizeof(GpuParticle) == 80, "GpuParticle must be 80 bytes");
 
 struct GpuParticleRibbonSegment {
     core::Vec4 NewerAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = newer point, w = texture u (its life fraction)
@@ -412,6 +413,7 @@ inline constexpr u32 ParticleFlagLit = 1u;
 inline constexpr u32 ParticleFlagAdditive = 2u;
 inline constexpr u32 ParticleFlagRibbon = 4u;
 inline constexpr u32 ParticleFlagMesh = 8u;
+inline constexpr u32 ParticleFlagMaterial = 16u;
 inline constexpr u32 ParticleRibbonDrawBit = 0x80000000u;
 inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
@@ -435,8 +437,14 @@ struct GpuParticleEmitter {
     core::Vec4 PreviousSpawnOffset{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 DepthCollision{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 4> MeshInstances{};
+    std::array<u32, 4> Masks{ParticleNoTexture, ParticleNoTexture, 0u, ParticleNoTexture};  // dissolve, distortion,
+                                                                                            // dissolve keys, alpha
+    std::array<core::Vec4, 4> DissolveKeys{};  // (life fraction, amount) pairs, two per Vec4
+    core::Vec4 DissolveEdge{0.0f, 0.0f, 0.0f, 0.0f};  // rgb = pre-exposed edge radiance, w = edge width
+    core::Vec4 UvMotion{0.0f, 0.0f, 0.0f, 0.0f};  // xy = texture scroll per second, zw = distortion scroll
+    core::Vec4 Distortion{0.0f, 0.0f, 0.0f, 0.0f};  // x = UV distortion strength
 };
-static_assert(sizeof(GpuParticleEmitter) == 480, "GpuParticleEmitter must be 480 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 608, "GpuParticleEmitter must be 608 bytes");
 
 struct GpuParticleState {
     core::Vec4 OffsetAndAge{0.0f, 0.0f, 0.0f, 0.0f};
@@ -481,8 +489,9 @@ struct ParticlePushConstants {
     core::Vec4 CameraUp{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec4 CameraForward{0.0f, 0.0f, -1.0f, 0.0f};
     u32 RibbonBufferBindless = 0xFFFFFFFFu;
+    u32 EmitterBufferBindless = 0xFFFFFFFFu;
 };
-static_assert(sizeof(ParticlePushConstants) == 84, "ParticlePushConstants must be 84 bytes");
+static_assert(sizeof(ParticlePushConstants) == 88, "ParticlePushConstants must be 88 bytes");
 
 struct TaaPushConstants {
     u32 CurrentHdrBindless = 0;

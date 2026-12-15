@@ -210,6 +210,7 @@ enum class ParticleUpdateModule : u8 {
     SizeOverLife,
     ColorOverLife,
     DepthCollision,
+    Dissolve,
 };
 
 void ReadStartModule(Reader& Module, ParticleStartModule Type, ParticleEmitterDescription& Emitter) {
@@ -261,6 +262,40 @@ void ReadStartModule(Reader& Module, ParticleStartModule Type, ParticleEmitterDe
     }
 }
 
+void ReadMaskTexture(Reader& Object, std::string& Out) {
+    if (Require(Object, "texture")) {
+        Object.Read("texture", Out);
+        if (!Object.HasError() && Out.empty()) {
+            Object.Fail(
+                "texture",
+                R"(expected a cooked texture key such as "engine://particles/textures/noise_perlin")"
+            );
+        }
+    }
+}
+
+void ReadDissolve(Reader& Module, ParticleEmitterDescription& Emitter) {
+    if (Emitter.Renderer != ParticleRendererType::Sprite) {
+        Module.Fail("type", "Dissolve applies to a Sprite only");
+        return;
+    }
+    ParticleDissolve& Dissolve = Emitter.Dissolve;
+    ReadMaskTexture(Module, Dissolve.TexturePath);
+    if (Require(Module, "amount")) {
+        ReadCurve(Module, "amount", Dissolve.Amount);
+    }
+    Module.Read("edge_width", Dissolve.EdgeWidth);
+    if (!(Dissolve.EdgeWidth >= 0.0f && Dissolve.EdgeWidth <= 1.0f)) {
+        Module.Fail("edge_width", "expected 0 to 1");
+    }
+    Module.Read("edge_color", Dissolve.EdgeColor);
+    Module.Read("edge_nits", Dissolve.EdgeNits);
+    if (Dissolve.EdgeNits < 0.0f) {
+        Module.Fail("edge_nits", "expected >= 0");
+    }
+    Dissolve.Enabled = true;
+}
+
 void ReadUpdateModule(Reader& Module, ParticleUpdateModule Type, ParticleEmitterDescription& Emitter) {
     switch (Type) {
         case ParticleUpdateModule::Acceleration: {
@@ -306,6 +341,10 @@ void ReadUpdateModule(Reader& Module, ParticleUpdateModule Type, ParticleEmitter
                 }
             }
             Collision.Enabled = true;
+            return;
+        }
+        case ParticleUpdateModule::Dissolve: {
+            ReadDissolve(Module, Emitter);
             return;
         }
     }
@@ -378,6 +417,39 @@ void ReadFlipbook(Reader& Flipbook, ParticleEmitterDescription& Emitter) {
     Flipbook.Read("random_start_frame", Emitter.FlipbookRandomStartFrame);
 }
 
+void ReadUvMotion(Reader& Render, ParticleEmitterDescription& Emitter) {
+    for (const std::string_view SpriteOnly : {"uv_scroll", "uv_distortion", "alpha_mask"}) {
+        if (Render.Has(SpriteOnly) && Emitter.Renderer != ParticleRendererType::Sprite) {
+            Render.Fail(SpriteOnly, "applies to a Sprite only");
+            return;
+        }
+    }
+    if (Render.Has("uv_scroll")) {
+        if (Emitter.TexturePath.empty() || Emitter.FlipbookColumns * Emitter.FlipbookRows > 1u) {
+            Render.Fail("uv_scroll", R"(needs a "texture" without a "flipbook")");
+            return;
+        }
+        Render.Read("uv_scroll", Emitter.UvScrollPerSec);
+    }
+    Render.ReadObject("uv_distortion", [&Emitter](Reader& Distortion) {
+        ReadMaskTexture(Distortion, Emitter.UvDistortion.TexturePath);
+        ReadBetween(Distortion, "strength", 0.0f, 1.0f, Emitter.UvDistortion.Strength);
+        Distortion.Read("scroll", Emitter.UvDistortion.ScrollPerSec);
+    });
+    if (Render.Has("uv_distortion") && Emitter.TexturePath.empty()) {
+        Render.Fail("uv_distortion", R"(needs a "texture" to distort)");
+    }
+    if (Render.Has("alpha_mask")) {
+        Render.Read("alpha_mask", Emitter.AlphaMaskPath);
+        if (!Render.HasError() && Emitter.AlphaMaskPath.empty()) {
+            Render.Fail(
+                "alpha_mask",
+                R"(expected a cooked texture key such as "engine://particles/textures/soft_circle")"
+            );
+        }
+    }
+}
+
 void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     if (!Require(Render, "type")) {
         return;
@@ -423,6 +495,7 @@ void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     if (Emitter.VelocityStretchSec < 0.0f) {
         Render.Fail("velocity_stretch_sec", "expected >= 0");
     }
+    ReadUvMotion(Render, Emitter);
     Render.Read("sort_priority", Emitter.SortPriority);
 }
 

@@ -388,11 +388,25 @@ void ExtractInstanceParticles(
             .FlipbookFramesPerSec = Emitter.FlipbookFramesPerSec,
             .FlipbookRandomStartFrame = Emitter.FlipbookRandomStartFrame,
             .VelocityStretchSec = std::max(Emitter.VelocityStretchSec, 0.0f),
+            .UvScrollPerSec = Emitter.UvScrollPerSec,
+            .AlphaMaskPath = Emitter.AlphaMaskPath,
+            .DistortionTexturePath = Emitter.UvDistortion.TexturePath,
+            .DistortionStrength = Emitter.UvDistortion.Strength,
+            .DistortionScrollPerSec = Emitter.UvDistortion.ScrollPerSec,
+            .DissolveTexturePath = Emitter.Dissolve.Enabled ? Emitter.Dissolve.TexturePath : std::string{},
+            .DissolveEdgeWidth = Emitter.Dissolve.EdgeWidth,
+            .DissolveEdgeRadiance = Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * Exposure),
             .Ribbon = Emitter.Renderer == particles::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.SortPriority,
             .MeshPath = Emitter.Renderer == particles::ParticleRendererType::Mesh ? Emitter.MeshPath : std::string{},
             .MaterialPath = Emitter.MaterialPath,
         };
+        const usize DissolveKeys = std::min(Emitter.Dissolve.Amount.Keys.size(), render::RenderParticleCurveMaxKeys);
+        Out.DissolveKeyCount = static_cast<u32>(DissolveKeys);
+        for (usize Key = 0; Key < DissolveKeys; ++Key) {
+            const particles::ParticleCurveKey& Value = Emitter.Dissolve.Amount.Keys[Key];
+            Out.DissolveKeys[Key] = core::Vec2{Value.LifeFraction, Value.Value};
+        }
         const usize SizeKeys = std::min(Emitter.SizeOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
         for (usize Key = 0; Key < SizeKeys; ++Key) {
             const particles::ParticleCurveKey& Value = Emitter.SizeOverLife.Keys[Key];
