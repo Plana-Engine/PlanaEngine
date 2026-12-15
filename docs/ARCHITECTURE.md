@@ -56,6 +56,7 @@ flowchart TD
         Physics["physics"]
         Anim["anim"]
         Particles["particles"]
+        AI["ai"]
         UI["ui"]
         Audio["audio"]
         Render["render"]
@@ -86,6 +87,7 @@ flowchart TD
     Gameplay --> Physics
     Gameplay --> Anim
     Gameplay --> Particles
+    Gameplay --> AI
     RenderExtract --> Render
     RenderExtract --> Physics
     RenderExtract --> Anim
@@ -98,6 +100,7 @@ flowchart TD
     Anim --> World
     Anim --> Asset
     Particles --> World
+    AI --> Physics
     UI --> World
     Audio --> Asset
     Render --> Asset
@@ -183,14 +186,13 @@ flowchart TD
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
 - **파티클**: 이펙트는 `.particle.json`이고 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
   이펙트는 언제나 엔티티이고, 한 번 터지는 효과도 스폰한 엔티티라 생명주기가 하나입니다.
-- **확장 경로**: 시간대·대기 산란(M27), VRAM 스트리밍 예산·HLOD(M26), 날씨 파티클·데칼(M28) 순서로 도시 규모로 넓힙니다.
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
 - **실용적 하이브리드 ECS**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체는 ECS입니다.
   Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시처럼 본래 그래프·서비스인 것은 각 서브시스템의 자료구조입니다.
 - **`plana::world`가 담는 것**: ECS, `SystemScheduler`, 씬 직렬화와 변경 세트, 튜닝 리소스, 그리고 월드를 모르는 모듈(`render`, `audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다.
   월드를 직접 읽는 모듈(`physics`, `anim`, `particles`)의 컴포넌트는 그 모듈에 있습니다.
-- **고정 단계와 시스템 스케줄러 (`SystemScheduler`)**: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → StateTransition → FrameUpdate → Extract → Render`로 고정이고, 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
+- **고정 단계와 시스템 스케줄러 (`SystemScheduler`)**: 단계는 고정(`world::SystemStage`)이고, 새 기능은 단계를 더하지 않고 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 렌더 프레임마다 돕니다.
   느린 프레임 뒤에는 밀린 틱을 `RuntimeConfig::MaxTicksPerFrame`까지만 따라잡고 나머지는 버려, 따라잡느라 더 느려지는 악순환을 막습니다.
   시스템은 뷰 하나(`world::SystemWorld<Reads, Writes, Sends, Takes>`, 게임은 `gameplay::GameWorld`)를 받는 자유 함수라, 무엇을 읽고 쓰는지가 시그니처에 보이고 스케줄러의 접근 목록도 거기서 나옵니다(AGENTS.md 규칙 `scheduled-systems`).
@@ -229,7 +231,7 @@ flowchart TD
   보이기도 같은 계층을 따릅니다(`Visibility` → `GlobalVisibility`).
   본을 따라가는 엔티티(손에 든 무기)도 `ChildOf` + `BoneSocket` 하나로 붙어, 따라가기 규칙이 하나입니다.
   물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없습니다.
-- **카메라**: `Camera`는 시점 여부(`IsActive`, `Order`, 컷 카운터)만 갖고 렌즈는 같은 엔티티의 다른 컴포넌트에 있습니다(Bevy와 같음).
+- **카메라**: `Camera`는 시점 여부만 갖고 렌즈는 같은 엔티티의 다른 컴포넌트에 있습니다(Bevy와 같음).
   화면 카메라를 고르는 곳은 `world::SelectActiveCamera` 하나이고 결과는 `ActiveCamera` 리소스라, 렌더 추출·애니메이션 LOD·캡처가 같은 카메라를 봅니다.
   편집기 뷰어 카메라는 엔티티가 아니라 `Runtime`이 가진 자세라 씬 파일·시뮬레이션·리플레이에 나타나지 않습니다.
 - **광원 물리 단위**: 방향광은 lux, 점·스포트는 루멘, 하늘은 cd/m², 노출은 카메라 EV100입니다.
@@ -245,15 +247,11 @@ flowchart TD
 - **물리 (`plana::physics`)**: Jolt를 PIMPL로 감추고 `JPH_DOUBLE_PRECISION`과 엔진 잡 시스템 위에서 돌립니다.
   장르 규칙(충돌 시 래그돌 전환 판정)은 게임에 두고, 엔진은 컴포넌트 입력과 요청만 받아 결과를 `*RuntimeComponent`에 씁니다.
   캐릭터는 Unreal `AddMovementInput`처럼 입력 시스템이나 AI가 `CharacterMoveInputComponent`(방향·속도·웅크리기)를 쓰고 물리는 읽기만 하므로, 플레이어·AI·네트워크가 같은 입구로 캐릭터를 움직입니다.
-  캐릭터마다의 설정(캡슐, 속도, 가속, 점프)은 `CharacterControllerComponent` 필드입니다.
-  차량은 M25에서 M23 복제·예측 위에 넣습니다.
 - **애니메이션 & 2차 물리 (`plana::anim`)**: GPU·물리와 무관한 CPU 전용 계층이라 서버에서도 같은 결과를 냅니다.
-  VRM 1.0 55본 휴머노이드로 리타깃하고, 블렌드 공간·`*.animgraph.json` 그래프·모션 매칭, 관성화, IK·이동 보정, SpringBone, 표정·모프를 계산합니다.
   `Extract`는 본 팔레트와 모프 가중치만 넘기고 스키닝은 GPU가 합니다.
   `Animator`는 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 `AnimationClipPlayer`나 `AnimationGraphPlayer` 중 하나가 정합니다.
   게임은 `AnimationGraphPlayer`에 원하는 상태를 쓰고, 일회성 동작은 요청으로 보냅니다.
-- **애니메이션 단계**: 한 틱의 애니메이션은 이름 있는 시스템들이 `AnimationStageOrder`(`AnimationEngine.h`) 순서로 돌고, 보정과 SpringBone 단계는 꺼서 기본 자세만 볼 수 있습니다.
-  틱이 돌지 않은 프레임(일시정지, 틱 사이 편집, 캡처)은 `Animation` 단계를 시간 0으로 한 번 돌려, 편집과 막 불러온 에셋이 같은 시스템으로 화면에 반영됩니다.
+- **틱이 돌지 않은 프레임의 애니메이션**: 틱이 돌지 않은 프레임(일시정지, 틱 사이 편집, 캡처)은 `Animation` 단계를 시간 0으로 한 번 돌려, 편집과 막 불러온 에셋이 같은 시스템으로 화면에 반영됩니다.
 - **표준 휴머노이드**: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본(`HumanoidBoneId`, T-포즈 기준)이고, 쿠커가 VRM·MMD·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다.
   샘플·영상·테스트의 사람은 표준 마네킹 `ual_mannequin` 하나이고, 휴머노이드 클립은 모두 표준 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다.
   사람이 하나라 비교 영상과 수치가 늘 같은 몸으로 나옵니다(검사: `[standard-humanoid]` 테스트).
@@ -264,16 +262,14 @@ flowchart TD
   게임은 소리를 요청(`world::SoundPlayRequest`)으로 내고 위치·차폐·잔향 계산은 `audio.play_sounds` 하나가 합니다.
   소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.
-  에이전트는 `world_query`(`"world": "ui"`)로 UI 엔티티와 계산된 박스를, `engine_state ui`로 열린 화면과 포커스를 읽고, 화면은 `world_send_request`(`OpenScreenRequest`)로 열며, 버튼은 사람과 같은 입력 경로인 `sim_step`의 `pointer`·키로 누릅니다.
+  에이전트도 버튼은 사람과 같은 입력 경로(`sim_step`)로 누릅니다.
   배치(Yoga)와 글자(FreeType SDF, HarfBuzz)만 라이브러리를 쓰고 UI 라이브러리는 쓰지 않습니다.
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.
-  게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 누른 버튼(체크박스·슬라이더는 새 값과 함께)의 `UiActionRequest`가 다음 틱에 `gameplay::UiActionMessage`로 게임 시스템에 갑니다(게임은 다루는 액션 이름을 등록하고, 없는 이름을 쓰는 화면은 불러오지 않음).
-  입력은 UI가 틱보다 먼저 보고(`UiWorld::HandleInput`, Focus 단계), 버튼에 쓴 클릭과 내비게이션 키는 게임으로 가지 않습니다.
-  화면은 스택으로 쌓이고(게임이 `gameplay::OpenScreenRequest`/`CloseScreenRequest`를 보내면 틱이 끝날 때 적용), 열린 화면 전체를 씬 하나로 다시 불러와 남는 화면의 엔티티와 포커스가 uuid로 유지됩니다.
-  `"input_mode": "menu"` 화면이 열려 있으면 UI가 입력을 모두 가져가 키보드·게임패드는 맨 위 메뉴만 움직이고, 메뉴가 닫히면 포커스가 아래 화면의 자리로 돌아갑니다.
+  게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 누른 버튼은 `UiActionRequest`로 다음 틱에 게임 시스템에 갑니다.
+  입력은 UI가 틱보다 먼저 보고, UI가 쓴 입력은 게임으로 가지 않습니다.
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고릅니다.
   UI는 DevTools와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
-- **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
+- **AI (`plana::ai`)**: NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`) 상태 머신입니다.
   레벨 삼각형은 `physics`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, Recast/Detour는 PIMPL 뒤에 있습니다.
   메시는 버려도 다시 만들 수 있는 엔진 서비스이고, 에이전트의 길·감지 결과는 `ai`만 쓰는 `*RuntimeComponent`에 있습니다.
   엔진은 보고 들은 것과 `.behavior.json` 상태 머신의 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
@@ -282,7 +278,7 @@ flowchart TD
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.
   게임 실행 파일은 `plana_project.json`(게임 프로젝트 디스크립터) 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다.
   DLL 동적 로드를 쓰지 않는 것은 ABI 문제를 없애고 AI가 한 언어·한 바이너리로 디버깅하게 하려는 것입니다.
-  게임 전체 설정(`fixed_tick_hz`, 중력, 물리 한도, UI 기준 해상도, 언어)은 모두 필수 항목이고 `runtime::GameProjectConfig` 하나로 넘어갑니다.
+  게임 전체 설정은 기본값 없는 필수 항목이고 `runtime::GameProjectConfig` 하나로 넘어가, 게임마다 무엇을 골랐는지가 그 파일에 다 보입니다.
   게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 게임 이름을 적습니다.
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
 - **게임 흐름 상태와 일시정지**: 게임은 상태 enum 하나를 등록하고 엔진이 현재 상태를 `gameplay::GameStateResource`에 둡니다(Bevy `States`).
@@ -348,7 +344,6 @@ flowchart TD
   중계는 엔진 실행 파일을 잡지 않으므로 세션이 열려 있어도 재빌드가 막히지 않습니다.
 - **DevTools AI 채팅 (주 작업 방식)**: DevTools가 사용자의 로컬 AI 코딩 에이전트를 Agent Client Protocol로 연결하고 같은 엔진의 MCP를 넘깁니다.
   엔진은 LLM을 직접 부르지 않고 API 키도 다루지 않습니다.
-  재빌드 후 재시작(`engine_rebuild_restart`, Fast Restart로 멈춘 자리에서 이어 감), AI 답변 하나 되돌리기, 로그 읽기가 있습니다.
 - **IPC 인증 & 경로 제한**: 실행마다 만든 토큰이 첫 메시지여야 하고, RPC의 파일 경로는 VFS 안의 논리 경로만 받습니다.
   위협 모델은 웹 페이지와 다른 OS 계정입니다.
 - **DevTools 경계 & Scope Cap (`plana::devtools`)**: DevTools는 실행 중인 게임 위에서 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 보고 고치는 곳이고, `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠집니다.
@@ -368,18 +363,16 @@ flowchart TD
 - **VFS와 배포 패키징**: 콘텐츠는 논리 경로로만 읽고 씁니다.
   경로는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이고, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
   마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆의 `*.pak`은 자동으로 마운트됩니다.
-  쿠킹된 에셋은 엔진의 `content/cooked/`와 실행 중인 게임의 `content/cooked/`에 매니페스트가 하나씩 있고, 게임 이미지(게임 `content/`의 `local/`·`cooked/` 밖 `.png`)는 빌드가 `game://<경로, 확장자 제외>` 키로 게임 쪽에 쿠킹합니다.
-  배포 빌드(`PLANA_SHIPPING`)는 agent·devtools와 셰이더 컴파일러(Slang)를 빼고, 개발 빌드의 `plana --cook-shaders`가 미리 만든 SPIR-V를 `<실행 파일 폴더>/shaders/cooked/`에서 읽습니다.
-  배포 빌드는 텍스처를 블록 압축(색·데이터 `BC7`, 노멀 `BC5`)으로 따로 쿠킹하고(`plana_cooker --compress-textures`), 개발 빌드는 인코딩이 Debug에서 수 분 걸리므로 RGBA8로 쿠킹합니다.
-  그래서 노멀맵은 X·Y만 믿고 셰이더가 Z를 다시 계산합니다.
-  게임 패키지(`plana_cooker --package`)는 배포 빌드에서 실행 파일·공유 라이브러리·`<게임>.pak`·쿠킹된 셰이더·라이선스 고지를 한 폴더로 묶고, `engine://local/`·`game://local/`을 가리키는 콘텐츠가 있으면 거부합니다.
+  배포 빌드(`PLANA_SHIPPING`)는 agent·devtools와 셰이더 컴파일러(Slang)를 빼고 미리 쿠킹한 SPIR-V만 읽습니다.
+  텍스처는 배포 빌드만 블록 압축하고 개발 빌드는 RGBA8로 쿠킹합니다(인코딩이 Debug에서 수 분 걸림); 노멀 압축이 Z를 버리므로 셰이더는 언제나 X·Y에서 Z를 다시 계산합니다.
+  게임 패키지는 로컬 전용 경로(`engine://local/`, `game://local/`)를 가리키는 콘텐츠가 있으면 거부합니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에, 사람이 여는 씬만 `content/scenes/`에 둡니다.
 - **시각 검증**: 테스트 씬을 Headless로 그려 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)**: 엔진이 저장하는 모든 PNG에 그 화면을 다시 띄우는 정보(빌드, 씬, 틱, 카메라, World 튜닝)를 넣어, 사람이 보낸 스크린숏 한 장으로 AI가 `capture_restore`해 같은 화면을 봅니다.
 - **입력 리플레이 (Input Replay)**: 시작 상태와 틱마다 풀린 입력 액션, 튜닝 변경만 기록해(3.5 원칙 3) 같은 장면을 다시 돌리고 끝 상태 해시로 같은지 확인합니다.
   다시 하지 못하는 월드 편집·핫 리로드는 `unrepeated_changes`로 알립니다.
 - **AI 플레이테스트 (`playtest_run`)**: 시나리오 파일(`game://playtests/*.playtest.json`)의 단계를 `sim_step` 입력과 다른 에이전트 도구로만 플레이하고, 목표 검사가 모두 맞는지와 단계별 결과·시간·`perf_inspect`를 리포트로 돌려줍니다.
-  에이전트가 MCP로 하는 것과 같은 길이라 시나리오가 통과하면 AI도 같은 입력으로 끝까지 갈 수 있고, 게임 규칙은 모르고 검사는 도구 결과의 값만 비교합니다(단계와 검사의 형식: `engine/agent/src/AgentPlaytest.cpp`).
+  에이전트가 MCP로 하는 것과 같은 길이라 시나리오가 통과하면 AI도 같은 입력으로 끝까지 갈 수 있고, 실행기는 게임 규칙을 모르고 도구 결과의 값만 비교합니다.
 - **오프라인 영상 출력 (Offline Movie Output)**: `plana --write-movie`가 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로, GPU 없는 CI에서도 리뷰 영상을 만듭니다.
 
 ---
