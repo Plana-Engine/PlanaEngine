@@ -208,6 +208,10 @@ struct SpriteMaterial {
     float3 EdgeRadiance;
 };
 
+GpuParticleEmitter SpriteEmitter(ParticleVertexOutput Input) {
+    return EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][asuint(Input.Material.w)];
+}
+
 SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     SpriteMaterial Out;
     Out.Uv = Uv;
@@ -216,11 +220,12 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     if ((Input.Sprite.w & ParticleFlagMaterial) == 0u) {
         return Out;
     }
-    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][asuint(Input.Material.w)];
+    GpuParticleEmitter Emitter = SpriteEmitter(Input);
     float Age = Input.Material.y;
     float2 MaskUv = Uv + Input.Material.z * float2(0.37, 0.71);
     if (Emitter.Masks.y != NoTexture) {
-        float2 Shift = BindlessTextures[NonUniformResourceIndex(Emitter.Masks.y)].Sample(MaskUv + Emitter.UvMotion.zw * Age).rg;
+        Sampler2D Mask = BindlessTextures[NonUniformResourceIndex(Emitter.Masks.y)];
+        float2 Shift = Mask.Sample(MaskUv + Emitter.UvMotion.zw * Age).rg;
         Out.Uv += (Shift - 0.5) * 2.0 * Emitter.Distortion.x;
     }
     Out.Uv += Emitter.UvMotion.xy * Age;
