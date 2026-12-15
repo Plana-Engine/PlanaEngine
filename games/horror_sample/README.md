@@ -60,6 +60,7 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   - `Drawers`: 서랍은 윗면 가운데에 원점을 둔 `KinematicMover`이고, `interact`로 앞쪽으로 빼고 넣습니다; 처음 열 때 `Contents` 프리팹(출입 카드)이 서랍 안에 나타납니다.
   - `Memos`: `Memo`를 바라보고 `interact`하면 캐릭터의 `MemoLog`에 남고 `MemoRead` 메시지를 남깁니다.
   - `Hud`: 매 틱 플레이어 캐릭터의 초점·열쇠·메모를 게임 리소스 `HorrorHud`에 문자열 표 키로 적고, 화면의 `UiBind`가 그것을 복사합니다; 상태마다 화면을 열고 닫는 시스템도 여기 있습니다.
-  - `Checkpoints`: `KeyPickedUp` 메시지에 연 문·서랍을 게임 리소스 `Checkpoint`에 적고 `SaveGameRequest`를 보냅니다; 불러온 뒤 첫 틱에 그 문·서랍을 다시 엽니다. 저장되는 엔티티는 `Saved`를 단 프리팹(캐릭터, 카메라, 추적자, 열쇠)입니다.
+  - `Checkpoints`: `KeyPickedUp` 메시지에 연 문·서랍을 게임 리소스 `Checkpoint`에 적고 `SaveGameRequest`를 보냅니다; 불러온 뒤 첫 틱에 그 문·서랍을 다시 엽니다.
+    저장되는 엔티티는 `Saved`를 단 프리팹(캐릭터, 카메라, 추적자, 열쇠)입니다.
   - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.
 - 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `OperateDrawer`, `AddMemo`, `ChaserStateOf`, `ChaserSpeedMps`, `IsHeardRunning`, `IsCatching`, `OpensHidingSpot`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 타이틀에서 시작해 열쇠 두 개(하나는 서랍 속)와 메모를 거쳐 하역장으로 탈출하고 타이틀로 돌아오는 판 전체와, 잡히면 체크포인트에서 다시 시작하는 흐름, 두 번째 열쇠에서 저장한 체크포인트를 새 실행에서 불러오는 흐름, 추적자의 순찰 → 추적 → 수색 → 순찰과 문 너머 뛰는 소리를 듣고 문을 열어 쫓아오는 흐름, 숨는 걸 본 추적자가 옷장을 열어 잡는 흐름과 보지 못한 추적자가 옷장 앞을 수색하다 떠나는 흐름, 순찰 → 복도에서 발견 → 닫힌 린넨실 문을 열고 쫓아옴 → 옷장에 숨은 플레이어를 놓침 → 수색 → 순찰로 복도에 돌아가는 NPC AI 완료 시나리오, 같은 입력으로 1,000프레임을 작업 스레드 1개와 4개로 돌려 추적자 위치·상태가 비트 단위로 같은지를 확인합니다.
