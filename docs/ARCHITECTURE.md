@@ -429,6 +429,10 @@ powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene test
 python scripts/lookdev_capture.py --label before
 python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
 
+# Particle effect preview: fixed stage, camera and seed -> scratch/particle_preview/<name>/preview.mp4 + sheet.png
+# (several effects side by side; --reference puts a reference video or image last)
+python scripts/particle_preview.py scratch/fx/fire_a.particle.json scratch/fx/fire_b.particle.json --name fire
+
 # Reproduction info inside any engine PNG; the agent tool capture_restore puts that view back
 python scripts/capture_info.py scratch/captures/screenshot_<time>.png
 
