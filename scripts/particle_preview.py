@@ -10,13 +10,14 @@ Each effect plays at the world origin, pointing up, in one headless engine run o
 (`plana --write-movie`, fixed seed and frame rate), so the same file always gives the same frames.
 Everything goes to scratch/particle_preview/<name>/:
 - preview.mp4: the effects side by side, left to right in the order given, then the reference if there is one.
-- sheet.png: 8 stills of that row in time order (left to right, then down), for an AI or a quick look on a phone.
+- sheet.jpg: 8 stills of that row in time order (left to right, then down), for an AI or a quick look on a phone.
 - <effect>/: the engine's movie folder (frames, movie.json) for each effect.
 
 An effect file outside the content roots is copied into scratch/particle_preview/<name>/content/particles/ and played
 as game://particles/<file>; its textures must be engine:// ones. An effect whose emitters only burst (no rate and no
 burst interval, or every emitter with a duration) plays once and the clip loops until --seconds is filled, so the burst
 repeats. --once / --looping overrides that guess.
+The steps an agent follows from a request to a picked effect: docs/PARTICLE_EFFECTS.md.
 Needs a built plana (build/<preset>/bin) and ffmpeg on PATH. Standard library only.
 """
 
@@ -226,7 +227,22 @@ def build_sheet_command(args, preview, output, column_count):
     per_row = max(1, 4 // column_count)
     scale = f"scale=iw*min(1\\,{SHEET_WIDTH // per_row}/iw):-2"
     video = f"select='{picks}',{scale},tile={per_row}x{SHEET_STILLS // per_row}:padding=4:color=black"
-    return ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", preview, "-vf", video, "-frames:v", "1", output]
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        preview,
+        "-vf",
+        video,
+        "-frames:v",
+        "1",
+        "-q:v",
+        "3",
+        output,
+    ]
 
 
 def main(argv=None):
@@ -276,7 +292,7 @@ def main(argv=None):
         columns.append((movie_directory, description))
 
     preview = os.path.join(output_directory, "preview.mp4")
-    sheet = os.path.join(output_directory, "sheet.png")
+    sheet = os.path.join(output_directory, "sheet.jpg")
     for command in (
         build_preview_command(args, columns, args.reference, preview),
         build_sheet_command(args, preview, sheet, len(columns) + (args.reference is not None)),

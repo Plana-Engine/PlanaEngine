@@ -139,15 +139,15 @@ class FfmpegCommandTest(unittest.TestCase):
         )
 
     def test_sheet_picks_evenly_spaced_stills(self):
-        command = particle_preview.build_sheet_command(preview_args(seconds=8.0, fps=10), "p.mp4", "sheet.png", 1)
+        command = particle_preview.build_sheet_command(preview_args(seconds=8.0, fps=10), "p.mp4", "sheet.jpg", 1)
         video = command[command.index("-vf") + 1]
         self.assertIn("eq(n\\,5)+eq(n\\,15)", video)
         self.assertIn("tile=4x2", video)
-        self.assertEqual(command[-3:], ["-frames:v", "1", "sheet.png"])
+        self.assertEqual(command[-5:], ["-frames:v", "1", "-q:v", "3", "sheet.jpg"])
 
     def test_sheet_of_several_columns_puts_fewer_stills_a_row(self):
         for column_count, tile in ((2, "tile=2x4"), (3, "tile=1x8"), (5, "tile=1x8")):
-            command = particle_preview.build_sheet_command(preview_args(), "p.mp4", "sheet.png", column_count)
+            command = particle_preview.build_sheet_command(preview_args(), "p.mp4", "sheet.jpg", column_count)
             self.assertIn(tile, command[command.index("-vf") + 1])
 
 
