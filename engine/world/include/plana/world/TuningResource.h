@@ -2,7 +2,6 @@
 
 #include <concepts>
 #include <functional>
-#include <optional>
 #include <string_view>
 #include <typeindex>
 
@@ -28,7 +27,6 @@ struct TuningSlot {
     const core::TypeDescriptor* Descriptor = nullptr;
     std::function<const void*(const World&)> Find;
     std::function<core::Result<void>(World&, const core::Json& Values, bool OverDefaults)> Write;
-    std::function<std::optional<core::Json>(const World&, const std::function<bool(void*)>& Edit)> EditCopy;
     bool GameOwned = false;
     u64 Revision = 1;
 };

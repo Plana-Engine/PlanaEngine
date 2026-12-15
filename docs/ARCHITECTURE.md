@@ -356,7 +356,8 @@ flowchart TD
   대규모 저작은 에이전트(씬 JSON, 편집 명령)와 Blender(에셋만)가 맡습니다.
   - **에디터 명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 등록된 명령 하나이고 DevTools UI와 MCP 도구가 같은 명령을 부르므로, AI가 할 수 있는 것은 사람도 할 수 있고 반대도 같습니다.
     누가 했는지(`EditSource`, 예정 M21)는 명령이 들어오는 입구가 채워 AI가 넘기지 않습니다.
-    공유 명령 층(M21) 전까지 예외는 둘입니다: Inspector의 필드 직접 쓰기와, DevTools 실행 제어가 `DevToolsCommand`로 `Runtime`을 직접 부르는 것입니다.
+    Inspector와 Content Browser는 AI 채팅의 되돌리기 기록이 붙지 않은 디스패처로 같은 도구(`entity_patch`, `prefab_spawn`)를 부릅니다.
+    공유 명령 층(M21) 전까지 예외는 하나입니다: DevTools 실행 제어가 `DevToolsCommand`로 `Runtime`을 직접 부르는 것입니다.
     Inspector는 리플렉션에서 자동으로 그리고 명령 검색창은 명령 등록부에서 나와, 컴포넌트·명령마다 패널을 손으로 만들지 않습니다.
   - **손으로 만드는 UI의 상한선**: 리플렉션 Inspector, `Tuning` 슬라이더, 진단, 뷰포트 피킹·기즈모, 복제·삭제, Content Browser, 되돌리기까지입니다.
     종류마다 따로 만든 프리뷰 패널, 지형·스플라인·노드 그래프 편집·시퀀서 같은 저작 UI는 두지 않습니다: 그 일은 AI가 텍스트로 더 잘하고, 손으로 만든 UI는 명령 대칭을 깨기 쉽기 때문입니다.

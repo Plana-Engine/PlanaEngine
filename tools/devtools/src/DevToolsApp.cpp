@@ -32,6 +32,7 @@
 #include "ImGuiTextureId.h"
 #include "Shortcuts.h"
 #include "ViewMenu.h"
+#include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -88,9 +89,8 @@ struct DragLimits {
     return Limits;
 }
 
-[[nodiscard]] bool DrawListFieldAsJsonText(
+[[nodiscard]] std::optional<core::Json> DrawListFieldAsJsonText(
     const core::FieldDescriptor& Field,
-    void* RawInstance,
     const core::Json& CurrentValue
 ) {
     const std::string Text = core::ToCompactJsonText(CurrentValue);
@@ -98,25 +98,23 @@ struct DragLimits {
     const usize CopyLength = std::min(Text.size(), Buffer.size() - 1u);
     std::memcpy(Buffer.data(), Text.data(), CopyLength);
     if (!ImGui::InputText(Field.CppName.c_str(), Buffer.data(), Buffer.size(), ImGuiInputTextFlags_EnterReturnsTrue)) {
-        return false;
+        return std::nullopt;
     }
-    const std::optional<core::Json> Parsed = core::Json::Parse(Buffer.data());
-    return Parsed.has_value() && Field.WriteJson(RawInstance, *Parsed).has_value();
+    return core::Json::Parse(Buffer.data());
 }
 
-[[nodiscard]] bool DrawEnumFieldCombo(
+[[nodiscard]] std::optional<core::Json> DrawEnumFieldCombo(
     const core::FieldDescriptor& Field,
-    void* RawInstance,
     const core::Json& CurrentValue
 ) {
     const std::string* const NamePtr = CurrentValue.AsString();
     const std::string CurrentName = NamePtr != nullptr ? *NamePtr : "";
-    bool Edited = false;
+    std::optional<core::Json> Edited;
     if (ImGui::BeginCombo(Field.CppName.c_str(), CurrentName.c_str())) {
         for (const core::EnumEntry& Option : Field.EnumOptions) {
             const bool Selected = (Option.Name == CurrentName);
             if (ImGui::Selectable(Option.Name.c_str(), Selected)) {
-                Edited |= Field.WriteJson(RawInstance, Option.Name).has_value();
+                Edited = core::Json(Option.Name);
             }
             if (Selected) {
                 ImGui::SetItemDefaultFocus();
@@ -127,20 +125,23 @@ struct DragLimits {
     return Edited;
 }
 
-bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void* RawInstance) {
-    bool AnyEdited = false;
+// Draws Instance's fields and returns the ones the person changed this frame, as a JSON patch of snake_case keys
+// (empty when nothing changed). It never writes Instance: the caller sends the patch through the edit command, as an
+// agent would (AGENTS.md rule `shared-editor-commands`).
+[[nodiscard]] core::Json DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, const void* Instance) {
+    core::Json Changed = core::Json::MakeObject();
 
     for (const core::FieldDescriptor& Field : TypeDescription.Fields) {
         const bool IsEditable = Field.PassesFilter(core::FieldFilter::Editable);
         ImGui::PushID(Field.JsonKey.c_str());
         ImGui::BeginDisabled(!IsEditable);
-        const core::Json CurrentValue = Field.ReadJson(RawInstance);
+        const core::Json CurrentValue = Field.ReadJson(Instance);
 
         switch (Field.Kind) {
             case core::FieldKind::Bool: {
                 bool Value = CurrentValue.IsBool() ? CurrentValue.AsBool().value_or(false) : false;
                 if (ImGui::Checkbox(Field.CppName.c_str(), &Value)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
+                    Changed[Field.JsonKey] = Value;
                 }
                 break;
             }
@@ -156,7 +157,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         static_cast<i32>(std::max(Limits.Min, static_cast<f32>(INT_MIN))),
                         static_cast<i32>(std::min(Limits.Max, static_cast<f32>(INT_MAX)))
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntValue)).has_value();
+                    Changed[Field.JsonKey] = static_cast<i64>(IntValue);
                 }
                 break;
             }
@@ -164,7 +165,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             case core::FieldKind::UInt64: {
                 u64 Value = CurrentValue.IsInteger() ? CurrentValue.AsU64().value_or(0) : 0ULL;
                 if (ImGui::InputScalar(Field.CppName.c_str(), ImGuiDataType_U64, &Value)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
+                    Changed[Field.JsonKey] = Value;
                 }
                 break;
             }
@@ -172,14 +173,14 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 f32 Value = CurrentValue.IsNumber() ? CurrentValue.AsF32().value_or(0.0f) : 0.0f;
                 const DragLimits Limits = GetDragLimits(Field, 0.02f);
                 if (ImGui::DragFloat(Field.CppName.c_str(), &Value, Limits.Speed, Limits.Min, Limits.Max, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
+                    Changed[Field.JsonKey] = Value;
                 }
                 break;
             }
             case core::FieldKind::Float64: {
                 f64 Value = CurrentValue.IsNumber() ? CurrentValue.AsF64().value_or(0.0) : 0.0;
                 if (ImGui::InputDouble(Field.CppName.c_str(), &Value, 0.05, 0.5, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
+                    Changed[Field.JsonKey] = Value;
                 }
                 break;
             }
@@ -196,7 +197,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         Buffer.size(),
                         ImGuiInputTextFlags_EnterReturnsTrue
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, std::string(Buffer.data())).has_value();
+                    Changed[Field.JsonKey] = std::string(Buffer.data());
                 }
                 break;
             }
@@ -208,7 +209,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 const DragLimits Limits = GetDragLimits(Field, 0.05f);
                 if (ImGui::DragFloat2(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1]}).has_value();
+                    Changed[Field.JsonKey] = core::Json{Vector[0], Vector[1]};
                 }
                 break;
             }
@@ -222,11 +223,11 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
                     Field.CppName.find("Color") != std::string::npos;
                 const DragLimits Limits = GetDragLimits(Field, 0.05f);
-                const bool Changed = IsColorField
+                const bool Edited = IsColorField
                     ? ImGui::ColorEdit3(Field.CppName.c_str(), Vector.data())
                     : ImGui::DragFloat3(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
-                if (Changed) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2]}).has_value();
+                if (Edited) {
+                    Changed[Field.JsonKey] = core::Json{Vector[0], Vector[1], Vector[2]};
                 }
                 break;
             }
@@ -240,12 +241,11 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
                     Field.CppName.find("Color") != std::string::npos;
                 const DragLimits Limits = GetDragLimits(Field, 0.05f);
-                const bool Changed = IsColorField
+                const bool Edited = IsColorField
                     ? ImGui::ColorEdit4(Field.CppName.c_str(), Vector.data())
                     : ImGui::DragFloat4(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
-                if (Changed) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2], Vector[3]})
-                                     .has_value();
+                if (Edited) {
+                    Changed[Field.JsonKey] = core::Json{Vector[0], Vector[1], Vector[2], Vector[3]};
                 }
                 break;
             }
@@ -258,8 +258,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 const std::string Label = Field.CppName + " (pitch, yaw, roll deg)";
                 if (ImGui::DragFloat3(Label.c_str(), Degrees.data(), 0.5f)) {
-                    AnyEdited |=
-                        Field.WriteJson(RawInstance, core::Json{Degrees[0], Degrees[1], Degrees[2]}).has_value();
+                    Changed[Field.JsonKey] = core::Json{Degrees[0], Degrees[1], Degrees[2]};
                 }
                 break;
             }
@@ -279,16 +278,20 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         nullptr,
                         "%.3f"
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Coords[0], Coords[1], Coords[2]}).has_value();
+                    Changed[Field.JsonKey] = core::Json{Coords[0], Coords[1], Coords[2]};
                 }
                 break;
             }
             case core::FieldKind::Array:
             case core::FieldKind::Object:
-                AnyEdited |= DrawListFieldAsJsonText(Field, RawInstance, CurrentValue);
+                if (std::optional<core::Json> Edited = DrawListFieldAsJsonText(Field, CurrentValue)) {
+                    Changed[Field.JsonKey] = std::move(*Edited);
+                }
                 break;
             case core::FieldKind::Enum:
-                AnyEdited |= DrawEnumFieldCombo(Field, RawInstance, CurrentValue);
+                if (std::optional<core::Json> Edited = DrawEnumFieldCombo(Field, CurrentValue)) {
+                    Changed[Field.JsonKey] = std::move(*Edited);
+                }
                 break;
         }
 
@@ -300,7 +303,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
         ImGui::PopID();
     }
 
-    return AnyEdited;
+    return Changed;
 }
 
 void ApplyDevToolsTheme(ImGuiStyle& Style) {
@@ -400,6 +403,9 @@ struct DevToolsSession::ImplState {
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     std::array<char, 256> LoadPathBuffer{};
     std::unique_ptr<AiChatPanel> ChatPanel;
+    // The DevTools entrance to the agent edit commands (entity_patch, prefab_spawn). It has no undo journal, so a
+    // person's edit never joins the AI chat's undo turn (one undo stack for both is planned).
+    std::unique_ptr<agent::AgentDispatcher> EditCommands;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
 
     [[nodiscard]] std::string_view GetActiveGameName() const noexcept {
@@ -663,29 +669,17 @@ struct DevToolsSession::ImplState {
         return {};
     }
 
-    void RecordInspectorEdit(
-        world::EntityId Entity,
-        const std::string& ComponentName,
-        const core::Json& Before,
-        const core::Json& After
-    ) {
-        if (RuntimePtr == nullptr || !After.IsObject()) {
-            return;
+    // Sends the fields the person changed in the Inspector through entity_patch, the edit command agents use, so
+    // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
+    void EditSelectedComponent(const std::string& ComponentName, core::Json Changed) {
+        core::Json Params{{"uuid", RuntimePtr->GetWorld().GetUuid(SelectedEntity).ToString()}};
+        if (ComponentName == world::NameComponent::DescribeType().Name) {
+            Params["set_name"] = std::move(Changed["name"]);
+        } else {
+            Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
         }
-        world::World& WorldRef = RuntimePtr->GetWorld();
-        if (ComponentName == "Name") {
-            RuntimePtr->GetSceneEdits().RecordName(WorldRef, Entity);
-            return;
-        }
-        std::vector<std::string> ChangedFields;
-        for (const auto& [FieldName, Value] : After.Members()) {
-            const core::Json* const Previous = Before.Find(FieldName);
-            if (Previous == nullptr || *Previous != Value) {
-                ChangedFields.push_back(FieldName);
-            }
-        }
-        if (!ChangedFields.empty()) {
-            RuntimePtr->GetSceneEdits().RecordFields(WorldRef, Entity, ComponentName, ChangedFields);
+        if (core::Result<core::Json> Patched = EditCommands->InvokeMethod("entity_patch", Params); !Patched) {
+            StatusBanner = std::format("{}: {}", ComponentName, Patched.error().Message);
         }
     }
 
@@ -1544,23 +1538,17 @@ struct DevToolsSession::ImplState {
             const std::vector<const core::TypeDescriptor*> Registered = WorldRef.GetRegisteredComponents();
 
             for (const core::TypeDescriptor* ComponentDescription : Registered) {
-                world::IComponentPool* Pool = WorldRef.FindPoolByName(ComponentDescription->Name);
+                const world::IComponentPool* Pool = std::as_const(WorldRef).FindPoolByName(ComponentDescription->Name);
                 if (Pool == nullptr || !Pool->Contains(SelectedEntity)) {
                     continue;
                 }
 
                 ImGui::PushID(ComponentDescription->Name.c_str());
-                if (ImGui::CollapsingHeader(ComponentDescription->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                    void* RawComponent = Pool->HasWriteOwner() ? nullptr : Pool->GetRaw(SelectedEntity);
-                    if (RawComponent != nullptr) {
-                        core::Json Before;
-                        const bool HasBefore = Pool->SerializeEntityJson(SelectedEntity, Before);
-                        if (DrawReflectedStructFields(*ComponentDescription, RawComponent) && HasBefore) {
-                            core::Json After;
-                            if (Pool->SerializeEntityJson(SelectedEntity, After)) {
-                                RecordInspectorEdit(SelectedEntity, ComponentDescription->Name, Before, After);
-                            }
-                        }
+                if (ImGui::CollapsingHeader(ComponentDescription->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen) &&
+                    !Pool->HasWriteOwner()) {
+                    core::Json Changed = DrawReflectedStructFields(*ComponentDescription, Pool->GetRaw(SelectedEntity));
+                    if (!Changed.IsEmpty()) {
+                        EditSelectedComponent(ComponentDescription->Name, std::move(Changed));
                     }
                 }
                 ImGui::PopID();
@@ -1621,13 +1609,11 @@ struct DevToolsSession::ImplState {
     }
 
     void DrawTuningFields(const world::TuningSlot& Slot) {
-        const std::optional<core::Json> Edited = Slot.EditCopy(RuntimePtr->GetWorld(), [&](void* MutablePtr) {
-            return DrawReflectedStructFields(*Slot.Descriptor, MutablePtr);
-        });
-        if (!Edited.has_value()) {
+        const core::Json Changed = DrawReflectedStructFields(*Slot.Descriptor, Slot.Find(RuntimePtr->GetWorld()));
+        if (Changed.IsEmpty()) {
             return;
         }
-        if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Slot.Name, *Edited)) {
+        if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Slot.Name, Changed)) {
             DirtyTuningDomains.insert(std::string(Slot.Name));
         } else {
             StatusBanner = std::format("{}: {}", Slot.Name, Patched.error().Message);
@@ -2011,8 +1997,13 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
             .DebugName = "ImGuiLinearClampSampler",
         }
     );
-    Impl->ContentBrowser =
-        std::make_unique<ContentBrowserPanel>(TargetRuntime, Impl->UiLinearSampler, Config.ThumbnailRendererPath);
+    Impl->EditCommands = std::make_unique<agent::AgentDispatcher>(TargetRuntime);
+    Impl->ContentBrowser = std::make_unique<ContentBrowserPanel>(
+        TargetRuntime,
+        *Impl->EditCommands,
+        Impl->UiLinearSampler,
+        Config.ThumbnailRendererPath
+    );
 
     void* NativeWindow = TargetRuntime.GetPlatform().GetNativeWindowHandle();
     if (NativeWindow != nullptr) {
@@ -2069,6 +2060,7 @@ void DevToolsSession::Shutdown() {
         Impl->ChatPanel.reset();
     }
     Impl->ContentBrowser.reset();
+    Impl->EditCommands.reset();
 
     if (Impl->RuntimePtr != nullptr) {
         Impl->RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
