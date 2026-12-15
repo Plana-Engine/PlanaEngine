@@ -333,6 +333,7 @@ flowchart TD
   3. **플레이어 입력은 명령으로 받습니다.**
      게임플레이는 틱마다 고정된 `InputFrame`을 푼 이름 있는 액션만 읽어, 싱글플레이·리플레이·AI·네트워크 입력이 같은 경로를 탑니다.
      플레이어는 Unreal PlayerController처럼 `Player` 엔티티(입력 슬롯 + 조종 대상)이고, 슬롯 0만 이 기기의 입력입니다.
+     NPC도 같은 관계로 AIController처럼 `AiController` 엔티티(결정 + 조종 대상)가 몸을 조종합니다.
 
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령 프로토콜**: JSON-RPC 2.0 명령을 도구의 입력 스키마로 먼저 검사하고 `Runtime` 메인 스레드의 프레임 경계에서 트랜잭션으로 실행합니다.

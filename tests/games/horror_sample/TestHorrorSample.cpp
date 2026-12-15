@@ -107,9 +107,11 @@ public:
             return Call("world_query", {{"with_components", Json::MakeArray({Component})}})["entities"];
         };
         Json Chasers = Json::MakeArray();
-        const Json ChaserEntities = Call("world_query", {{"with_components", {"Chaser", "Transform"}}})["entities"];
+        const Json ChaserEntities = Entities("Chaser");
         for (const Json& Entity : ChaserEntities.Elements()) {
-            Chasers.PushBack({{"name", Entity["name"]}, {"position", Entity["components"]["Transform"]["position"]}});
+            Chasers.PushBack(
+                {{"name", Entity["name"]}, {"controlled", Entity["components"]["AiController"]["controlled"]}}
+            );
         }
         Json Rings = Json::MakeArray();
         const Json RingEntities = Entities("KeyRing");
@@ -630,9 +632,22 @@ namespace {
     return Chaser;
 }
 
-// The chaser's behavior state (game://behaviors/chaser.behavior.json).
+// The AI controller steering the chaser's body Chaser.
+[[nodiscard]] plana::world::EntityId ChaserControllerOf(plana::world::World& World, plana::world::EntityId Chaser) {
+    plana::world::EntityId Found{};
+    World.Each<plana::ai::AiControllerComponent>([&](plana::world::EntityId Controller,
+                                                     const plana::ai::AiControllerComponent& Steers) {
+        if (World.Resolve(Steers.Controlled) == Chaser) {
+            Found = Controller;
+        }
+    });
+    REQUIRE(Found.IsValid());
+    return Found;
+}
+
+// The behavior state of the chaser's controller (game://behaviors/chaser.behavior.json).
 [[nodiscard]] plana::core::StringId ChaserStateName(plana::world::World& World, plana::world::EntityId Chaser) {
-    const auto* Behavior = World.TryGet<plana::ai::BehaviorRuntimeComponent>(Chaser);
+    const auto* Behavior = World.TryGet<plana::ai::BehaviorRuntimeComponent>(ChaserControllerOf(World, Chaser));
     REQUIRE(Behavior != nullptr);
     return Behavior->State;
 }
@@ -806,7 +821,7 @@ TEST_CASE(
         Session.Step(1);
         const auto* Hiding = World.TryGet<games::horror_sample::HidingSpotComponent>(Spot);
         REQUIRE(Hiding != nullptr);
-        Remembered = World.Resolve(Hiding->SeenInsideBy) == Chaser;
+        Remembered = World.Resolve(Hiding->SeenInsideBy) == ChaserControllerOf(World, Chaser);
     }
     REQUIRE(Remembered);
     CHECK(ChaserStateName(World, Chaser) == "chase"_id);

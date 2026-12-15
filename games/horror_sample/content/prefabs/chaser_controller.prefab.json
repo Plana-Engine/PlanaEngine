@@ -1,0 +1,25 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "chaser_controller",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "ChaserController",
+      "uuid": "0e27805e-9021-5531-b44b-285eeaca5af0",
+      "components": {
+        "AiController": {},
+        "Behavior": {
+          "behavior": "game://behaviors/chaser.behavior.json"
+        },
+        "Chaser": {
+          "catch_distance_m": 1.2,
+          "chase_speed_mps": 1.9,
+          "patrol_speed_mps": 1.2,
+          "restart_timer": {
+            "duration_sec": 2.0
+          }
+        }
+      }
+    }
+  ]
+}

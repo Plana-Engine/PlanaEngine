@@ -140,12 +140,13 @@ flowchart TB
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
 - **행동**: 선언적 상태 머신.
-  들어감: `.behavior.json` 상태 머신(시작 상태와 전이: 보임·놓침·들림·도착·도달 불가·상태 시간·게임 이벤트), 프리팹의 `ai::BehaviorComponent`가 파일을 가리키고 `ai.run_behaviors`가 `BehaviorRuntimeComponent`의 상태를 옮김.
+  들어감: `.behavior.json` 상태 머신(시작 상태와 전이: 보임·놓침·들림·도착·도달 불가·상태 시간·게임 이벤트), AI 컨트롤러의 `ai::BehaviorComponent`가 파일을 가리키고 `ai.run_behaviors`가 조종 대상이 감지한 것으로 `BehaviorRuntimeComponent`의 상태를 옮김.
   들어감: 공포 샘플 추적자(순찰·추적·수색 상태, 내비 메시 이동, 길을 막은 문 열기, 뛰는 소리·문소리 듣기).
   들어감: 공포 샘플 옷장 4개(센서와 문); 보이는 플레이어만 잡히고, 숨는 걸 본 추적자만 옷장을 엽니다.
   행동 트리는 상태 머신으로 모자란 NPC가 생길 때 더합니다.
   엔진은 장르 중립 실행기와 감지까지, 추적자의 상태·수치와 숨는 곳 규칙은 게임에 둡니다.
 - **조종 관계**: AI 컨트롤러도 플레이어와 같은 컨트롤러 → 조종 대상(`world::EntityRef`) 관계를 써서, 입력 라우팅·카메라·승하차가 같은 원본을 읽습니다.
+  들어감: `ai::AiControllerComponent::Controlled`(`gameplay::PlayerComponent::Controlled`와 같은 뜻); 컨트롤러는 결정(`Behavior`, 게임의 AI 상태), 조종 대상은 감각과 다리(`Perception`, `NavigationAgent`)를 가지며, 공포 샘플 추적자는 몸과 컨트롤러 두 엔티티입니다.
 - **ECS 규모 벤치마크 (`plana::world`)**: 엔티티 수가 처음 커지는 때라 1천·1만·10만 엔티티 기준선을 잡고, 변경 감지가 필요한지 이 수치로 정합니다([BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.4).
 - **완료 조건**
   - 추적자가 순찰 → 감지 → 문을 지나 추적 → 숨은 플레이어를 놓침 → 수색 후 복귀하는 Headless 시나리오 통과

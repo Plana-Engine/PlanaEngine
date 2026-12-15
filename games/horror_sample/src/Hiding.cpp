@@ -21,14 +21,15 @@ using SearchWorld = gameplay::GameWorld<
     world::Reads<
         physics::SensorRuntimeComponent,
         world::TransformComponent,
+        ai::AiControllerComponent,
         ai::PerceivableComponent,
         ai::PerceptionRuntimeComponent,
         ai::BehaviorRuntimeComponent,
         DoorComponent>,
     world::Writes<HidingSpotComponent, ChaserComponent, DoorBlocksChaserMessage>>;
 
-// Each spot with someone the chaser hunts inside remembers the chaser that sees them there; that chaser hunts at the
-// spot (a door heard shutting does not lead it off) and, within reach, opens the spot's door.
+// Each spot with someone the chaser hunts inside remembers the chaser (its controller) whose body sees them there;
+// that chaser hunts at the spot (a door heard shutting does not lead it off) and, within reach, opens the spot's door.
 void SearchHidingSpots(SearchWorld& WorldRef) {
     WorldRef.Each<HidingSpotComponent, physics::SensorRuntimeComponent, world::TransformComponent>(
         [&](world::EntityId /*Entity*/,
@@ -49,22 +50,24 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
                 return;
             }
             bool InSight = false;
-            WorldRef.Each<ChaserComponent, ai::PerceptionRuntimeComponent>(
-                [&](world::EntityId Chaser,
-                    const ChaserComponent& /*Chaser*/,
-                    const ai::PerceptionRuntimeComponent& Senses) {
-                    // Perception only sees Perceivable entities, so whom it sees inside is someone hiding there.
-                    if (IsInside(WorldRef.Resolve(Senses.Seen))) {
-                        Spot.SeenInsideBy = WorldRef.MakeRef(Chaser);
-                        InSight = true;
-                    }
+            WorldRef.Each<ai::AiControllerComponent, ChaserComponent>([&](world::EntityId Controller,
+                                                                          const ai::AiControllerComponent& Steers,
+                                                                          const ChaserComponent& /*Chaser*/) {
+                const auto* Senses =
+                    WorldRef.TryGet<ai::PerceptionRuntimeComponent>(WorldRef.Resolve(Steers.Controlled));
+                // Perception only sees Perceivable entities, so whom it sees inside is someone hiding there.
+                if (Senses != nullptr && IsInside(WorldRef.Resolve(Senses->Seen))) {
+                    Spot.SeenInsideBy = WorldRef.MakeRef(Controller);
+                    InSight = true;
                 }
-            );
+            });
 
             const world::EntityId Chaser = WorldRef.Resolve(Spot.SeenInsideBy);
+            const auto* Steers = WorldRef.TryGet<ai::AiControllerComponent>(Chaser);
+            const world::EntityId Body = Steers != nullptr ? WorldRef.Resolve(Steers->Controlled) : world::EntityId{};
             const world::EntityId Door = WorldRef.Resolve(Spot.Door);
             auto* Hunter = WorldRef.TryGet<ChaserComponent>(Chaser);
-            const auto* ChaserPlace = WorldRef.TryGet<world::TransformComponent>(Chaser);
+            const auto* ChaserPlace = WorldRef.TryGet<world::TransformComponent>(Body);
             const auto* Behavior = WorldRef.TryGet<ai::BehaviorRuntimeComponent>(Chaser);
             const auto* DoorState = WorldRef.TryGet<DoorComponent>(Door);
             if (Hunter == nullptr || ChaserPlace == nullptr || Behavior == nullptr || DoorState == nullptr) {
@@ -83,7 +86,7 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
             const f64 DistanceM =
                 std::hypot(ChaserPlace->Position.X - Place.Position.X, ChaserPlace->Position.Z - Place.Position.Z);
             if (OpensHidingSpot(Spot, ChaserStateOf(Behavior->State), DistanceM)) {
-                WorldRef.WriteMessage(DoorBlocksChaserMessage{.Chaser = Spot.SeenInsideBy, .Door = Spot.Door});
+                WorldRef.WriteMessage(DoorBlocksChaserMessage{.Chaser = WorldRef.MakeRef(Body), .Door = Spot.Door});
             }
         }
     );

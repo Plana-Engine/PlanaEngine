@@ -4,10 +4,12 @@
 //   {"schema_version": 1, "initial_state": "patrol", "transitions": [
 //     {"from": "patrol", "to": "chase", "when": "SeesTarget"},
 //     {"from": "chase", "to": "search", "when": "LostTarget", "after_sec": 8.0}]}
-// Each transition moves the entity from one state to another when its condition holds: what the entity perceives
-// (plana/ai/Perception.h), how its walk goes (plana/ai/Navigation.h), time, or an event the game sends.
-// ai.run_behaviors moves the entity's BehaviorRuntimeComponent between states each tick; what an NPC does in a state
-// (its speed, where it walks) is the game's.
+// The behavior runs on an AI controller (AiControllerComponent), like a player's input on a Player entity: the
+// controller decides, and the entity it controls has the senses and the legs. Each transition moves the controller
+// from one state to another when its condition holds: what the controlled entity perceives (plana/ai/Perception.h),
+// how its walk goes (plana/ai/Navigation.h), time, or an event the game sends. ai.run_behaviors moves the
+// controller's BehaviorRuntimeComponent between states each tick; what an NPC does in a state (its speed, where it
+// walks) is the game's.
 
 #include <string_view>
 #include <vector>
@@ -34,18 +36,18 @@ struct AiWriteKey;
 inline constexpr i32 BehaviorSchemaVersion = 1;
 
 enum class BehaviorCondition : u8 {
-    // The entity sees something (PerceptionRuntimeComponent::Seen).
+    // The controlled entity sees something (PerceptionRuntimeComponent::Seen).
     SeesTarget,
-    // The entity has seen nothing for after_sec.
+    // The controlled entity has seen nothing for after_sec.
     LostTarget,
-    // The entity heard a noise this tick (PerceptionRuntimeComponent::HeardLevelFraction above 0).
+    // The controlled entity heard a noise this tick (PerceptionRuntimeComponent::HeardLevelFraction above 0).
     HearsNoise,
-    // The entity's walk arrived, or cannot reach its destination (NavigationAgentRuntimeComponent::Status).
+    // The controlled entity's walk arrived, or cannot reach its destination (NavigationAgentRuntimeComponent::Status).
     Arrived,
     Unreachable,
-    // The entity has been in the from state for after_sec.
+    // The controller has been in the from state for after_sec.
     TimeInState,
-    // The game sent a BehaviorEventRequest with event for the entity this tick.
+    // The game sent a BehaviorEventRequest with event for the controller this tick.
     Event,
 };
 
@@ -90,14 +92,26 @@ private:
     BehaviorLibrary Behaviors;
 };
 
-// Lets the entity move through the states of a behavior file.
+// An NPC's controller: the entity it steers now, the same relation as gameplay::PlayerComponent::Controlled (a
+// player's input slot steers its character the same way). The controller outlives what it controls and can be pointed
+// at another body (a vehicle, a respawned character); the body keeps its senses (PerceptionComponent) and its legs
+// (NavigationAgentComponent, CharacterMoveInputComponent), and the controller keeps the decisions (BehaviorComponent
+// and the game's own AI state). "Controls nothing" has one meaning: Resolve(Controlled) is invalid; readers always go
+// through Resolve.
+struct AiControllerComponent {
+    world::EntityRef Controlled{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Lets an AI controller move through the states of a behavior file, on what the entity it controls perceives.
 struct BehaviorComponent {
     core::BehaviorPath Behavior;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The entity's state (runtime only, never saved): ai.run_behaviors adds it and is its only writer.
+// The controller's state (runtime only, never saved): ai.run_behaviors adds it and is its only writer.
 struct BehaviorRuntimeComponent {
     using WriteKey = AiWriteKey;
     using RuntimeOf = BehaviorComponent;
@@ -107,13 +121,13 @@ struct BehaviorRuntimeComponent {
     // Ticks counted, so a duration in a file ends on the same tick at every tick rate's rounding (after_sec is rounded
     // to the nearest tick).
     u32 StateTicks = 0;
-    // Ticks since the entity last saw something (counted from the start when it never did).
+    // Ticks since the controlled entity last saw something (counted from the start when it never did).
     u32 SinceSeenTicks = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// An event for an Event transition of Agent's behavior; taken by ai.run_behaviors.
+// An event for an Event transition of Agent's behavior (Agent is the controller); taken by ai.run_behaviors.
 struct BehaviorEventRequest {
     world::EntityRef Agent{};
     core::StringId Event;
@@ -121,7 +135,8 @@ struct BehaviorEventRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// BehaviorComponent, its runtime component and BehaviorEventRequest (Runtime::RegisterEngineComponents).
+// AiControllerComponent, BehaviorComponent, its runtime component and BehaviorEventRequest
+// (Runtime::RegisterEngineComponents).
 void RegisterBehaviorTypes(world::World& TargetWorld);
 
 // The behavior system (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders it.
