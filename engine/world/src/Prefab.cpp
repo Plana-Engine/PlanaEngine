@@ -4,9 +4,11 @@
 #include <array>
 #include <format>
 #include <ranges>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
@@ -58,6 +60,16 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
                 usize Index = 0;
                 for (JsonType& Element : Value->Elements()) {
                     VisitSlot(std::format("{}[{}]", Field.JsonKey, Index++), Element);
+                }
+            } else if (
+                Field.Kind == core::FieldKind::Object && Field.ElementKind == core::FieldKind::Uuid && Value->IsObject()
+            ) {
+                std::vector<std::string> Keys;
+                for (const auto& [MapKey, MapValue] : std::as_const(*Value).Members()) {
+                    Keys.push_back(MapKey);
+                }
+                for (const std::string& Key : Keys) {
+                    VisitSlot(std::format("{}.{}", Field.JsonKey, Key), *Value->Find(Key));
                 }
             }
         }
@@ -569,7 +581,8 @@ bool IsReferenceField(const World& Source, std::string_view Component, std::stri
     }
     const std::vector<core::FieldDescriptor>& Fields = Pool->GetTypeDescriptor().Fields;
     return std::ranges::any_of(Fields, [JsonKey](const core::FieldDescriptor& Field) {
-        return Field.JsonKey == JsonKey && Field.Kind == core::FieldKind::Uuid;
+        const bool LinkMap = Field.Kind == core::FieldKind::Object && Field.ElementKind == core::FieldKind::Uuid;
+        return Field.JsonKey == JsonKey && (Field.Kind == core::FieldKind::Uuid || LinkMap);
     });
 }
 

@@ -64,9 +64,11 @@
         "Prefab": {
           "path": "engine://prefabs/tests/stage_timeline/stage_timeline.prefab.json"
         },
-        "Timeline": {
-          "camera": "TimelineCamera",
-          "light": "NightSky"
+        "SequencePlayer": {
+          "bindings": {
+            "Camera": "TimelineCamera",
+            "Moon": "NightSky"
+          }
         }
       }
     }

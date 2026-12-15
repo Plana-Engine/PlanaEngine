@@ -13,8 +13,8 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
-#include "plana/world/TimelineComponent.h"
 
 namespace plana::world {
 
@@ -44,16 +44,16 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<DecalComponent>();
-    RegisterComponent<TimelineComponent>();
+    RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();
     RegisterComponent<ReverbZoneComponent>();
     RegisterComponent<AmbientSoundComponent>();
-    RegisterComponent<TimelineRuntimeComponent>();
+    RegisterComponent<SequencePlayerRuntimeComponent>();
     RegisterComponent<ReflectionProbeComponent>();
     RegisterComponent<GiVolumeComponent>();
     RegisterComponent<PrefabComponent>();
     RegisterComponent<RuntimeSpawnedComponent>();
-    RegisterRequest<TimelineSeekRequest>();
+    RegisterRequest<SequencePlayRequest>();
     RegisterRequest<SoundPlayRequest>();
 }
 

@@ -21,7 +21,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
-#include "plana/world/TimelineComponent.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -46,17 +46,17 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
     return Entity;
 }
 
-[[nodiscard]] world::TimelineComponent& GetTimeline(runtime::Runtime& Engine) {
-    auto* Timeline = Engine.GetWorld().TryGet<world::TimelineComponent>(FindNamed(Engine, "StageTimeline"));
-    REQUIRE(Timeline != nullptr);
-    return *Timeline;
+[[nodiscard]] const world::SequencePlayerComponent& GetPlayer(runtime::Runtime& Engine) {
+    const auto* Player = Engine.GetWorld().TryGet<world::SequencePlayerComponent>(FindNamed(Engine, "StageTimeline"));
+    REQUIRE(Player != nullptr);
+    return *Player;
 }
 
-[[nodiscard]] const world::TimelineRuntimeComponent& GetTimelineRun(runtime::Runtime& Engine) {
-    const auto* TimelineRun =
-        Engine.GetWorld().TryGet<world::TimelineRuntimeComponent>(FindNamed(Engine, "StageTimeline"));
-    REQUIRE(TimelineRun != nullptr);
-    return *TimelineRun;
+[[nodiscard]] const world::SequencePlayerRuntimeComponent& GetTimelineRun(runtime::Runtime& Engine) {
+    const auto* Run =
+        Engine.GetWorld().TryGet<world::SequencePlayerRuntimeComponent>(FindNamed(Engine, "StageTimeline"));
+    REQUIRE(Run != nullptr);
+    return *Run;
 }
 
 [[nodiscard]] core::Vec3 OrbitPosition(core::Vec3 Target, core::Vec3 PitchYawRoll, f32 Distance) {
@@ -78,7 +78,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 
 [[nodiscard]] asset::AnimationAssetData MakeLongClip() {
     asset::AnimationAssetData Clip{};
-    Clip.LogicalPath = "engine://test/long_stage_timeline";
+    Clip.LogicalPath = "engine://motions/stage_timeline_camera";
     Clip.ClipName = "long_stage";
     Clip.DurationSec = 240.0f;
     std::vector<f32> Times;
@@ -123,17 +123,17 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 
 }  // namespace
 
-TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", "[render][runtime][timeline][stage]") {
+TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", "[render][runtime][sequence][stage]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     {
-        const world::TimelineRuntimeComponent& TimelineRun = GetTimelineRun(Engine);
-        CHECK(TimelineRun.ClipReady);
+        const world::SequencePlayerRuntimeComponent& TimelineRun = GetTimelineRun(Engine);
+        CHECK(TimelineRun.ClipsReady);
         CHECK(TimelineRun.AudioReady);
         CHECK(TimelineRun.DurationSec == Catch::Approx(40.0f));
-        CHECK(GetTimeline(Engine).Playing);
+        CHECK(TimelineRun.Playing);
     }
 
     const core::Vec3 Start = CameraPosition(Engine);
@@ -157,7 +157,7 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     CHECK(GetTimelineRun(Engine).TimeSec == 20.0f);
     CHECK(GetTimelineRun(Engine).CutCount == 2u);
     const auto* KeyedMoon = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(
-        Engine.GetWorld().Resolve(GetTimeline(Engine).Light)
+        Engine.GetWorld().Resolve(GetPlayer(Engine).Bindings.at("Moon"_id))
     );
     REQUIRE(KeyedMoon != nullptr);
     REQUIRE(KeyedMoon->ColorKeyed);
@@ -171,13 +171,13 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
 
 TEST_CASE(
     "Stage timeline runs 4 minutes on the audio clock without drift (no render)",
-    "[render][runtime][timeline][stage]"
+    "[render][runtime][sequence][stage]"
 ) {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
-    (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test/long_stage_timeline", MakeLongClip());
-    GetTimeline(Engine).ClipPath = core::AnimationClipPath("engine://test/long_stage_timeline");
+    // The long clip takes the stage clip's key before anything loads it, so the stage sequence's camera plays it.
+    (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://motions/stage_timeline_camera", MakeLongClip());
     const world::EntityId Heroine = FindNamed(Engine, "VrmHeroine");
 
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -185,7 +185,7 @@ TEST_CASE(
     while (Ticks < 14401u) {
         REQUIRE(Engine.StepFrames(600) == 600ULL);
         Ticks += 600u;
-        const world::TimelineRuntimeComponent& Timeline = GetTimelineRun(Engine);
+        const world::SequencePlayerRuntimeComponent& Timeline = GetTimelineRun(Engine);
         const f64 Expected = static_cast<f64>(Ticks - 1u) / 60.0;
         INFO("tick " << Ticks);
         REQUIRE(Timeline.TimeSec == Catch::Approx(Expected).margin(1e-4));
@@ -193,7 +193,7 @@ TEST_CASE(
         REQUIRE((std::isfinite(Camera.x) && std::isfinite(Camera.y) && std::isfinite(Camera.z)));
         REQUIRE(AllFinite(plana::anim::FindSkinningPalette(Engine.GetWorld(), Heroine)));
     }
-    const world::TimelineRuntimeComponent& Timeline = GetTimelineRun(Engine);
+    const world::SequencePlayerRuntimeComponent& Timeline = GetTimelineRun(Engine);
     CHECK(Timeline.TimeSec == 240.0f);
     CHECK(Timeline.CutCount == 23u);
     CHECK(Timeline.SeekCount == 0u);
@@ -223,14 +223,12 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
     const bool Software = Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     for (const Shot& Item : Shots) {
         INFO("golden " << Item.Golden);
-        world::TimelineComponent& Timeline = GetTimeline(Engine);
         Engine.GetWorld().SendRequest(
-            world::TimelineSeekRequest{
+            world::SequencePlayRequest{
                 .Target = Engine.GetWorld().MakeRef(FindNamed(Engine, "StageTimeline")),
                 .TimeSec = static_cast<f32>(Item.TimeSec - (7.0 / 60.0)),
             }
         );
-        Timeline.Playing = true;
         REQUIRE(Engine.StepFrames(8) == 8ULL);
         CHECK(GetTimelineRun(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));
         render::ImageRgba8 Captured{};

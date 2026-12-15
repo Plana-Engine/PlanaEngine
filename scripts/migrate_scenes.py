@@ -1043,6 +1043,61 @@ def sensor_component(scene: dict) -> None:
             components.setdefault("Sensor", {})
 
 
+def sequence_folder_of(scene_path: Path) -> tuple[Path, str]:
+    """Where a scene's timelines go as .sequence.json files: (folder on disk, its content path); like prefab_folder_of,
+    with content/local/... scenes writing to the gitignored content/local/sequences/."""
+    absolute = scene_path.resolve()
+    content = next((parent for parent in absolute.parents if parent.name == "content"), None)
+    if content is None:
+        return ROOT / "content" / "sequences" / "tests", "engine://sequences/tests/"
+    scheme = "game://" if (content.parent / "plana_project.json").exists() else "engine://"
+    if absolute.relative_to(content).parts[0] == "local":
+        return content / "local" / "sequences", "engine://local/sequences/"
+    return content / "sequences", f"{scheme}sequences/"
+
+
+def timeline_sequences(scene: dict, scene_path: Path) -> dict[Path, dict]:
+    """A Timeline (performer clip, camera and light clip, music, playing) left for a SequencePlayer playing a
+    .sequence.json written next to the scene's content: a Performer Animation track, a Camera track, a Light track
+    and an Audio track, each linked to the entity the Timeline named; playing became play_on_start. Returns the
+    sequence files to write."""
+    files: dict[Path, dict] = {}
+    folder, content_path = sequence_folder_of(scene_path)
+    scene_name = scene_path.name.removesuffix(".scene.json").removesuffix(".prefab.json")
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        timeline = components.pop("Timeline", None)
+        components.pop("TimelineRuntime", None)
+        if not isinstance(timeline, dict):
+            continue
+        clip = timeline.get("clip_path", "")
+        camera_clip = timeline.get("camera_clip_path", "") or clip
+        tracks = []
+        bindings = {}
+        for name, kind, track_clip, link in (
+            ("Performer", "Animation", clip, timeline.get("performer")),
+            ("Camera", "Camera", camera_clip, timeline.get("camera")),
+            ("Light", "Light", camera_clip, timeline.get("light")),
+        ):
+            if track_clip and link and link != ZERO_UUID:
+                tracks.append({"name": name, "type": kind, "clip": track_clip})
+                bindings[name] = link
+        if timeline.get("audio_path"):
+            audio = {"type": "Audio", "sound": timeline["audio_path"]}
+            if timeline.get("audio_offset_sec", 0.0):
+                audio["offset_sec"] = timeline["audio_offset_sec"]
+            tracks.append(audio)
+        file_name = scene_name if len(files) == 0 else f"{scene_name}_{len(files)}"
+        files[folder / f"{file_name}.sequence.json"] = {"schema_version": 1, "hold_at_end": True, "tracks": tracks}
+        player = {"sequence": f"{content_path}{file_name}.sequence.json"}
+        if bindings:
+            player["bindings"] = bindings
+        if timeline.get("playing"):
+            player["play_on_start"] = True
+        components["SequencePlayer"] = player
+    return files
+
+
 STEPS = [
     set_current_schema_version,
     rotation_degrees,
@@ -1302,7 +1357,9 @@ def migrate(path: Path, backup_directory: Path, into_prefabs: bool = False) -> b
     before = json.dumps(scene, sort_keys=True)
     for step in STEPS:
         step(scene)
-    prefabs = split_into_prefabs(scene, path) if into_prefabs and path.name.endswith(".scene.json") else {}
+    prefabs = timeline_sequences(scene, path)
+    if into_prefabs and path.name.endswith(".scene.json"):
+        prefabs.update(split_into_prefabs(scene, path))
     if json.dumps(scene, sort_keys=True) == before:
         return False
     for prefab_path, prefab in prefabs.items():

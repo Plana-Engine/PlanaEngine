@@ -305,8 +305,16 @@ void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
     }
 }
 
-// Calls Visit(label, slot) for every entity reference value (a uuid field, or an element of a uuid list) in one
-// entry's components.
+[[nodiscard]] std::vector<std::string> MemberKeys(const core::Json& Object) {
+    std::vector<std::string> Keys;
+    for (const auto& [Key, Unused] : Object.Members()) {
+        Keys.push_back(Key);
+    }
+    return Keys;
+}
+
+// Calls Visit(label, slot) for every entity reference value (a uuid field, an element of a uuid list, or a value of
+// a name-keyed uuid map) in one entry's components.
 template <typename VisitFunction>
 void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFunction&& Visit) {
     core::Json* const Components = Entry.Find("components");
@@ -333,6 +341,12 @@ void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFun
             } else if (Field.Kind == core::FieldKind::Array && Field.ElementKind == core::FieldKind::Uuid) {
                 for (core::Json& Element : Value->Elements()) {
                     Visit(std::format("{}.{}", ComponentName, Field.JsonKey), Element);
+                }
+            } else if (
+                Field.Kind == core::FieldKind::Object && Field.ElementKind == core::FieldKind::Uuid && Value->IsObject()
+            ) {
+                for (const std::string& Key : MemberKeys(*Value)) {
+                    Visit(std::format("{}.{}.{}", ComponentName, Field.JsonKey, Key), (*Value)[Key]);
                 }
             }
         }

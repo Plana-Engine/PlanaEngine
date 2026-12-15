@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "RuntimeImpl.h"
+#include "SequenceSystems.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EngineRates.h"
@@ -436,6 +437,9 @@ void Runtime::PublishTickResources(
     Self->ActiveWorld.ClearMessages();
     gameplay::PlayerInputs TickPlayerInputs = std::exchange(Self->SubmittedPlayerInputs, gameplay::PlayerInputs{});
     TickPlayerInputs.Slots[0] = std::move(TickInput);
+    if (SequenceLocksPlayerInput(Self->ActiveWorld, Self->Sequences)) {
+        TickPlayerInputs = gameplay::PlayerInputs{};  // A cutscene with lock_player_input runs (SequenceFormat.h).
+    }
     Self->ActiveWorld.SetResource(std::move(TickPlayerInputs));
     Self->ActiveWorld.SetResource(
         world::FixedTime{

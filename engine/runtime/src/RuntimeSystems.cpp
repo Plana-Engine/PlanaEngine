@@ -14,7 +14,7 @@
 #include "InterpolationSystems.h"
 #include "RuntimeImpl.h"
 #include "SceneLoadSystems.h"
-#include "TimelineSystems.h"
+#include "SequenceSystems.h"
 #include "UiScreenSystems.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
@@ -47,7 +47,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
-#include "plana/world/TimelineComponent.h"
 #include "plana/world/WorldSystems.h"
 
 namespace plana::runtime {
@@ -71,7 +70,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     Self->ActiveWorld.SetService(Self->Extractor);
     AddModule(world::AddWorldSystems(Self->Systems));
     AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Self->Sounds));
-    AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines));
+    AddModule(AddSequenceSystems(Self->Systems, Self->ActiveWorld, Self->Sequences));
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
     AddModule(gameplay::AddGameStateSystems(Self->Systems));
@@ -96,7 +95,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "runtime.record_tick_start_poses",
         "gameplay.end_player_joins",
         "gameplay.ui_actions",
-        "runtime.timeline",
+        "runtime.sequences",
         "character.root_motion_handoff",
         "character.ragdoll_activation",
         "gameplay.kinematic_mover",

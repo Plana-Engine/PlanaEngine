@@ -22,7 +22,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
-#include "plana/world/TimelineComponent.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -236,7 +236,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
 }
 
 TEST_CASE(
-    "capture_restore seeks timelines, falls back to the active camera and refuses other metadata versions",
+    "capture_restore seeks sequences, falls back to the active camera and refuses other metadata versions",
     "[runtime][agent][capture]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -244,13 +244,22 @@ TEST_CASE(
     REQUIRE(Fixture.Start());
     agent::AgentDispatcher Dispatcher(Fixture.Engine);
     world::World& WorldRef = Fixture.Engine.GetWorld();
-    const world::EntityId TimelineEntity = WorldRef.Spawn("Timeline");
-    WorldRef.AddOrReplace<world::TimelineComponent>(TimelineEntity).Playing = true;
+    constexpr const char* HeldShot = "engine://sequences/held_shot.sequence.json";
+    std::filesystem::create_directories(Fixture.TemporaryRoot / "content" / "sequences");
+    REQUIRE(Fixture.Engine.GetVfs().WriteTextAtomic(
+        HeldShot,
+        R"({"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [)"
+        R"({"time_sec": 0, "position": [0, 1.5, -4]}, {"time_sec": 10, "position": [0, 1.5, -4]}]}]})"
+    ));
+    const world::EntityId SequenceEntity = WorldRef.Spawn("Sequence");
+    auto& Player = WorldRef.AddOrReplace<world::SequencePlayerComponent>(SequenceEntity);
+    Player.Sequence = core::SequencePath(HeldShot);
+    Player.PlayOnStart = true;
     (void)Fixture.Engine.StepFrames(2);
 
     core::Json Metadata = Fixture.Engine.BuildCaptureMetadata();
-    REQUIRE(Metadata["timelines"].Size() == 1u);
-    Metadata["timelines"].PushBack(core::Json{{"uuid", 5}});
+    REQUIRE(Metadata["sequences"].Size() == 1u);
+    Metadata["sequences"].PushBack(core::Json{{"uuid", 5}});
     Metadata["camera"]["uuid"] = "018f3a10-0000-4000-8000-0000000000ff";
     const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/fallback_test.png");
     REQUIRE_FALSE(PngPath.empty());
@@ -259,14 +268,15 @@ TEST_CASE(
     const core::Json Restored =
         Invoke(Dispatcher, "capture_restore", {{"path", "captures/fallback_test.png"}, {"load_scene", false}});
     CHECK(Restored["scene_loaded"] == false);
-    CHECK(Restored["timelines_seeked"] == 1);
+    CHECK(Restored["sequences_seeked"] == 1);
     CHECK(Restored["frames_stepped"].AsU32().value_or(0u) >= 1u);
     CHECK(Restored["camera_restored"] == true);
     CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
     CHECK(Restored["warnings"].Size() == 2u);
-    const auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(TimelineEntity);
-    REQUIRE(Timeline != nullptr);
-    CHECK_FALSE(Timeline->Playing);  // held at the captured time
+    const auto* Run = WorldRef.TryGet<world::SequencePlayerRuntimeComponent>(SequenceEntity);
+    REQUIRE(Run != nullptr);
+    CHECK(Run->Started);
+    CHECK_FALSE(Run->Playing);  // held at the captured time
 
     Metadata["version"] = runtime::CaptureMetadataVersion + 1;
     REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));

@@ -530,6 +530,7 @@ struct FieldCodec<ValueType> {
 template <typename ValueType>
 struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
     static constexpr FieldKind Kind = FieldKind::Object;
+    static constexpr FieldKind ElementKind = FieldCodec<ValueType>::Kind;
     using MapType = std::unordered_map<StringId, ValueType, StringIdHasher>;
 
     [[nodiscard]] static Json ToJson(const MapType& Value) {
@@ -849,8 +850,8 @@ private:
         NewField.CppName = std::string(CppName);
         NewField.Description = std::string(Description);
         NewField.Kind = FieldCodec<MemberType>::Kind;
-        if constexpr (FieldCodec<MemberType>::Kind == FieldKind::Array) {
-            NewField.ElementKind = FieldCodec<MemberType>::ElementKind;
+        if constexpr (requires { FieldCodec<MemberType>::ElementKind; }) {
+            NewField.ElementKind = FieldCodec<MemberType>::ElementKind;  // A list's or a name-keyed map's values.
         }
         if constexpr (HasFieldSchema<MemberType>) {
             NewField.ValueSchema = &FieldCodec<MemberType>::Schema;

@@ -779,7 +779,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     });
     REQUIRE(WorldValues.Contains("result"));
     CHECK(WorldValues["result"]["resources"].Contains("animation"));
-    CHECK(WorldValues["result"]["component_schemas"].Contains("Timeline"));
+    CHECK(WorldValues["result"]["component_schemas"].Contains("SequencePlayer"));
 
     const auto SpawnResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
