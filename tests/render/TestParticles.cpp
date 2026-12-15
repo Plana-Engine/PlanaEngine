@@ -36,16 +36,10 @@
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
-// Particle effect files (particles::ParticleEffectDescription: parsing, curves), their spawning
-// (particles::ParticleSimulation: effects on entities and Once effects, game time, detaching, hot reload), the GPU
-// slot ranges; the first-person sample's muzzle flash and impact debris; and the particle pass drawing them (frames
-// saved for review when PLANA_TEST_IMAGE_DIR is set).
-
 namespace {
 
 using namespace plana;
 
-// The ParticleInstances resource the test put in SimWorld.
 [[nodiscard]] particles::ParticleInstances& Instances(world::World& SimWorld) {
     return *SimWorld.TryGetResource<particles::ParticleInstances>();
 }
@@ -53,7 +47,6 @@ using namespace plana;
 constexpr f32 TickSec = 1.0f / 60.0f;
 constexpr const char* TestEffectPath = "engine://particles/test.particle.json";
 
-// One emitter with the given spawn, init, update and render JSON (render defaults to an unlit sprite).
 [[nodiscard]] core::Json OneEmitterEffect(
     core::Json Spawn,
     core::Json Init,
@@ -98,7 +91,6 @@ void LoadEffect(
     return Entity;
 }
 
-// A Once effect entity (a one-shot effect spawned at a place).
 [[nodiscard]] world::EntityId AddOnceEffectEntity(
     world::World& SimWorld,
     world::TransformComponent Transform = {},
@@ -107,14 +99,11 @@ void LoadEffect(
     return AddEffectEntity(SimWorld, Path, true, Transform);
 }
 
-// The one effect instance in SimWorld.
 [[nodiscard]] const particles::ParticleEffectInstance& OnlyInstance(world::World& SimWorld) {
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
     return Instances(SimWorld).EntityInstances.begin()->second;
 }
 
-// Count frames, each one fixed tick (Step, whose despawns are applied) and one rendered frame, both of FrameDeltaSec
-// game time.
 void StepFrames(
     particles::ParticleSimulation& Simulation,
     world::World& SimWorld,
@@ -130,7 +119,6 @@ void StepFrames(
     }
 }
 
-// 12 particles per burst flying 4 m/s straight along the identity forward (-Z) for 0.5 s.
 [[nodiscard]] core::Json BurstOnlyEffect() {
     return OneEmitterEffect(
         {{"burst_count", 12}},
@@ -149,7 +137,6 @@ void StepFrames(
     return Parsed.error().Message;
 }
 
-// The effect Effect describes; fails the test when it does not parse.
 [[nodiscard]] particles::ParticleEffectDescription ParseValid(
     const core::Json& Effect,
     std::string_view Path = TestEffectPath
@@ -220,11 +207,9 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
     CHECK(Flash.Lighting == particles::ParticleLighting::Lit);
     CHECK(Flash.EmissiveNits == Catch::Approx(5000.0f));
     CHECK(Flash.SortPriority == 2);
-    // Curves are linear between keys and flat outside them.
     CHECK(Flash.SizeOverLife.Evaluate(0.25f) == Catch::Approx(0.75f));
     CHECK(Flash.ColorOverLife.Evaluate(0.5f).w == Catch::Approx(0.5f));
     CHECK(Flash.ColorOverLife.Evaluate(2.0f).w == Catch::Approx(0.0f));
-    // An emitter that lists no modules gets the defaults.
     CHECK(Defaults[1].BurstCount == 0u);
     CHECK(Defaults[1].SizeOverLife.Evaluate(0.5f) == Catch::Approx(1.0f));
 }
@@ -321,7 +306,6 @@ TEST_CASE(
     CHECK(Read.LifetimeLoss == Catch::Approx(0.1f));
     CHECK(Read.SurfaceThicknessM == Catch::Approx(0.3f));
 
-    // An emitter without the module does not collide.
     Parsed = ParseValid(BurstOnlyEffect());
     CHECK_FALSE(Parsed.Emitters[0].DepthCollision.Enabled);
 
@@ -364,7 +348,6 @@ TEST_CASE(
     CHECK(Emitter.FlipbookRandomStartFrame);
     CHECK(Emitter.VelocityStretchSec == Catch::Approx(0.02f));
 
-    // Without these keys a sprite is an untextured round dot facing the camera.
     const particles::ParticleEmitterDescription Plain = particles::ParticleEmitterDescription{};
     CHECK(Plain.TexturePath.empty());
     CHECK(Plain.FlipbookColumns == 1u);
@@ -416,7 +399,6 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
     CHECK(Emitter.SortPriority == 2);
     CHECK(particles::ParticleEmitterDescription{}.Renderer == particles::ParticleRendererType::Sprite);
 
-    // A flipbook, a velocity stretch and a sprite angle mean nothing on a ribbon.
     CHECK(ParseError(
               WithRender(
                   core::Json::MakeArray(),
@@ -454,7 +436,6 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
 
     CHECK(ParseError(WithRender({{"type", "Mesh"}})).starts_with("emitters[0].render.mesh: is required"));
     CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", ""}})).starts_with("emitters[0].render.mesh: expected"));
-    // The camera-facing renderers' look keys mean nothing on a mesh, and the mesh keys nothing on them.
     CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", "m"}, {"blend_mode", "Additive"}}))
               .starts_with("emitters[0].render.blend_mode: applies to a Sprite or a Ribbon, not a Mesh"));
     CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", "m"}, {"texture", "t"}}))
@@ -468,7 +449,6 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
     TooMany["emitters"][0]["max_particles"] = particles::ParticleMeshEmitterMaxParticles + 1u;
     CHECK(ParseError(TooMany).starts_with("emitters[0].max_particles: a Mesh emitter draws at most 4096"));
 
-    // Mesh particles move before the opaque depth they would bounce off exists.
     const core::Json Colliding = OneEmitterEffect(
         {{"burst_count", 8}},
         core::Json::MakeArray(),
@@ -498,19 +478,15 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 30u);
 
-    // Half the play speed (a 60 Hz display at 0.5x) emits half as many over the same frames; a paused frame none.
     StepFrames(Simulation, SimWorld, 60, TickSec * 0.5f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
     StepFrames(Simulation, SimWorld, 10, 0.0f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
-    // A disabled component stops emitting.
     SimWorld.Get<particles::ParticleEffectComponent>(Entity).Enabled = false;
     StepFrames(Simulation, SimWorld, 30);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
-    // The renderer's live counts are telemetry for Inspect only: the entity (and so the replay state hash, which
-    // hashes every field) does not change with what the GPU counted.
     const core::Json EntityBefore = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
     const u64 Key = Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey;
     const std::vector<particles::ParticleLiveCount> Counts = {{.RenderKey = Key, .LiveParticles = 17u}};
@@ -535,7 +511,6 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
             core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    // On an entity: a burst when it starts emitting, then every interval while enabled.
     const world::EntityId Entity = AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 1, 0.25f);
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
@@ -548,8 +523,6 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
 
-    // Once: the start burst restarts the interval, so the next one comes at 0.5 s; 1.0 s is past duration_sec. The
-    // entity is despawned there and the instance ends once the last particles' lifetime has passed.
     SimWorld.GetCommands().Despawn(Entity);
     SimWorld.ApplyCommands();
     StepFrames(Simulation, SimWorld, 1, 0.25f);
@@ -584,8 +557,6 @@ TEST_CASE(
             core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    // A 10 s frame after the first burst holds 20 intervals: the next frame starts all 20 bursts, as twenty 0.5 s
-    // frames would have.
     static_cast<void>(AddEffectEntity(SimWorld));
     StepFrames(Simulation, SimWorld, 1, 10.0f);
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
@@ -593,8 +564,6 @@ TEST_CASE(
     StepFrames(Simulation, SimWorld, 1, 10.0f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 105u);
 
-    // An interval too small to change a float sum (it once never ended the frame): after the first burst, every
-    // frame starts the emitter's 256 particles, the most it holds.
     world::World TinyWorld;
     particles::ParticleSimulation::RegisterComponents(TinyWorld);
     TinyWorld.SetResource(particles::ParticleInstances{});
@@ -631,13 +600,10 @@ TEST_CASE("Particles: a Once effect starts at its entity's place along its forwa
     CHECK(Played.Origin.Y == Catch::Approx(2.0));
     CHECK(Played.Axis.x == Catch::Approx(1.0f));
     CHECK(Played.States[0].FrameSpawnCount == 12u);
-    // A burst-only effect's emission ends with its start burst: the entity goes on the next tick, its particles fly on.
     StepFrames(Simulation, SimWorld, 1);
     CHECK_FALSE(SimWorld.IsAlive(Once));
     CHECK(OnlyInstance(SimWorld).States[0].FrameSpawnCount == 0u);
 
-    // A missing file ends a Once effect at once, and a burst of an unknown entity is dropped; the instance goes once
-    // its particles' lifetime (0.5 s) has passed.
     const world::EntityId Missing =
         AddOnceEffectEntity(SimWorld, world::TransformComponent{}, "engine://particles/missing.particle.json");
     SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = world::EntityRef{.Id = core::Uuid{7u, 7u}}});
@@ -690,14 +656,12 @@ TEST_CASE("Particles: one Once effect over max_instances ends the oldest", "[ren
     const world::EntityId Second = AddOnceEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 1);
     CHECK(SimWorld.IsAlive(First));
-    // A third one at a time ends the first; its particles finish (its instance stays until then).
     const world::EntityId Third = AddOnceEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 1);
     CHECK_FALSE(SimWorld.IsAlive(First));
     CHECK(SimWorld.IsAlive(Second));
     CHECK(SimWorld.IsAlive(Third));
     CHECK(Instances(SimWorld).EntityInstances.size() == 3u);
-    // Entities that keep their effect on (not Once) never count.
     const world::EntityId Kept = AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 1);
     CHECK(SimWorld.IsAlive(Second));
@@ -715,7 +679,6 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     LoadEffect(Simulation, Effect);
     const world::EntityId Entity = AddEffectEntity(SimWorld);
 
-    // Two bursts in one tick start together on the next frame (the renderer keeps the newest max_particles).
     SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1);
@@ -725,7 +688,6 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     const u32 FirstSeed =
         particles::MakeParticleSpawnSeed(Instances(SimWorld).EntityInstances.begin()->second.States[0]);
 
-    // A paused frame (no game time) starts nothing and keeps the burst for the next frame with time.
     SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1, 0.0f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].FrameSpawnCount == 0u);
@@ -734,8 +696,6 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].FrameSpawnCount == 12u);
     CHECK(particles::MakeParticleSpawnSeed(Instances(SimWorld).EntityInstances.begin()->second.States[0]) != FirstSeed);
 
-    // A reloaded file with the same emitter names keeps the particles (same render key) and uses the new values;
-    // renamed emitters start over with new keys.
     Effect["emitters"][0]["update"] = core::Json::MakeArray({{{"type", "Drag"}, {"per_sec", 3.0}}});
     LoadEffect(Simulation, Effect);
     StepFrames(Simulation, SimWorld, 1);
@@ -747,7 +707,6 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey != FirstKey);
 
-    // Destroying the entity detaches its instance: it stays until its particles' lifetime has passed, then goes.
     REQUIRE(SimWorld.Despawn(Entity));
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
@@ -766,7 +725,6 @@ TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[ren
     Slots.Free(0u, 40u);
     CHECK(Slots.Allocate(30u) == std::optional<u32>{0u});
     Slots.Free(40u, 40u);
-    // 30..100 is one free range again.
     CHECK(Slots.GetFreeSlotCount() == 70u);
     CHECK(Slots.Allocate(70u) == std::optional<u32>{30u});
     CHECK(Slots.GetFreeSlotCount() == 0u);
@@ -796,7 +754,6 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
         };
     };
 
-    // Glass at 5 m between smoke at 8 m and 7 m and sparks at 2 m: smoke, glass, sparks.
     {
         const std::vector<TransparentOrderItem> Items{
             Emitter(0u, 2.0f, 0),
@@ -813,7 +770,6 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
         CHECK(Runs[2].ParticleEmitters);
         CHECK(Runs[2].Indices == std::vector<u32>{0u});
     }
-    // A higher priority draws over everything lower, even when it is farther.
     {
         const std::vector<TransparentOrderItem> Items{
             Surface(0u, 1.0f),
@@ -830,7 +786,6 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
         CHECK(Runs[2].ParticleEmitters);
         CHECK(Runs[2].Indices == std::vector<u32>{0u});
     }
-    // Neighboring emitters of different priorities are separate runs (the GPU sorts a run by distance only).
     {
         const std::vector<TransparentOrderItem> Items{Emitter(0u, 9.0f, 1), Emitter(1u, 4.0f, 0)};
         const std::vector<render::TransparentRun> Runs = render::OrderTransparentRuns(Items);
@@ -838,7 +793,6 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
         CHECK(Runs[0].Indices == std::vector<u32>{1u});
         CHECK(Runs[1].Indices == std::vector<u32>{0u});
     }
-    // Too many emitter runs: every surface first, then every emitter in one run.
     {
         std::vector<TransparentOrderItem> Items;
         for (u32 Index = 0; Index <= render::TransparentParticleRunMax; ++Index) {
@@ -881,7 +835,6 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
         const core::Json Root = test::ReadJsonFile(test::GetContentDirectory().parent_path() / Relative);
         REQUIRE(Root.IsObject());
         const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
-        // Each texture key names an engine particle texture that the build cooks.
         for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
             if (Emitter.TexturePath.empty()) {
                 continue;
@@ -900,7 +853,6 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
 
 namespace {
 
-// A sample game session driven like an agent (sim_step with named inputs), optionally rendering.
 template <typename ModuleType>
 class ParticleSampleSession {
 public:
@@ -948,8 +900,6 @@ public:
         });
     }
 
-    // Particles ever spawned by the effect on this entity, and by every effect of one file (no live counts
-    // without graphics: the GPU counts them).
     [[nodiscard]] u64 SpawnedParticlesOf(const char* EntityName) {
         const world::EntityId Entity = Engine.GetWorld().FindEntityByName(EntityName);
         const std::string Uuid = Engine.GetWorld().GetUuid(Entity).ToString();
@@ -974,7 +924,6 @@ public:
         return Count;
     }
 
-    // Turns every effect on entities on or off; off also stops the first-person launcher spawning its impact effect.
     void SetAllEffectsEnabled(bool Enabled) {
         world::World& SimWorld = Engine.GetWorld();
         SimWorld.Each<particles::ParticleEffectComponent>(
@@ -1024,7 +973,6 @@ TEST_CASE(
     CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 10u);
     CHECK(Session.ParticlesOfEffect(ImpactDebrisEffect) == 0u);
 
-    // The ball reaches the block wall 10 m ahead within half a second and throws up debris.
     u64 MostDebris = 0;
     for (i32 Frame = 0; Frame < 30; ++Frame) {
         REQUIRE(Session.Step(1).Contains("result"));
@@ -1045,7 +993,6 @@ TEST_CASE(
     REQUIRE(Session.Step(1).Contains("result"));
     const core::WorldPosition64 Camera = Session.Engine.BuildWorldRenderScene().Camera.WorldOrigin;
     world::World& SimWorld = Session.Engine.GetWorld();
-    // Impact debris keeps the default cull distance, 150 m.
     for (const f64 AheadM : {140.0, 160.0}) {
         world::TransformComponent Placed{};
         Placed.Position = core::WorldPosition64{Camera.X + AheadM, Camera.Y, Camera.Z};
@@ -1065,13 +1012,11 @@ TEST_CASE(
 namespace {
 
 struct CaptureStep {
-    // Frames to step before this capture, with the inputs of those frames.
     i32 Frames = 0;
     core::Json Inputs = core::Json::MakeArray();
     std::string Name;
 };
 
-// Plays the same input script with particles on and off, capturing a frame after each step.
 template <typename ModuleType>
 [[nodiscard]] std::optional<std::vector<std::pair<render::ImageRgba8, render::ImageRgba8>>> CaptureWithAndWithout(
     const char* ScenePath,
@@ -1094,7 +1039,6 @@ template <typename ModuleType>
         CHECK(Validation.ErrorCount == 0u);
         if (WithParticles) {
             CHECK(Session.Engine.GetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32().value_or(0) > 0u);
-            // The GPU counted live particles (read back two frames late) and they reached the instances.
             REQUIRE(Session.Step(3).Contains("result"));
             CHECK(Session.Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
         }
@@ -1120,7 +1064,6 @@ void SaveAndCompare(
 }  // namespace
 
 TEST_CASE("Particles: the particle pass draws the sample effects", "[render][particles][gpu]") {
-    // First person: the shot (muzzle flash), then the ball hitting the wall (debris).
     const std::vector<CaptureStep> ShotScript = {
         {.Frames = 30, .Inputs = core::Json::MakeArray(), .Name = "fps_ready"},
         {.Frames = 1, .Inputs = OneAction("primary_action"), .Name = "fps_muzzle_1"},
@@ -1137,7 +1080,6 @@ TEST_CASE("Particles: the particle pass draws the sample effects", "[render][par
     }
     double ShotDifference = 0.0;
     SaveAndCompare(ShotScript, *ShotFrames, ShotDifference);
-    // Nothing is emitted before the shot; the flash and debris change the picture afterwards.
     CHECK(test::MeanAbsoluteDifference((*ShotFrames)[0].first, (*ShotFrames)[0].second) < 1e-3);
     CHECK(test::MeanAbsoluteDifference((*ShotFrames)[1].first, (*ShotFrames)[1].second) > 1e-4);
     CHECK(ShotDifference > 1e-4);
@@ -1145,7 +1087,6 @@ TEST_CASE("Particles: the particle pass draws the sample effects", "[render][par
 
 namespace {
 
-// One gray sprite 3 m in front of the camera: lit, untextured, motionless and long-lived.
 [[nodiscard]] render::RenderParticleEmitter TestSprite(u64 Key) {
     render::RenderParticleEmitter Sprite{};
     Sprite.Key = Key;
@@ -1160,7 +1101,6 @@ namespace {
     return Sprite;
 }
 
-// Renders the emitters (with the lights) in an empty scene without sun, twice so the sprites are spawned and drawn.
 [[nodiscard]] render::ImageRgba8 RenderSprites(
     render::Renderer& TargetRenderer,
     std::vector<render::RenderParticleEmitter> Emitters,
@@ -1174,7 +1114,6 @@ namespace {
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
-    // No sun and a dim sky, so a local light shows clearly on the lit sprite.
     Scene.Environment.SunIntensity = 0.0f;
     Scene.Environment.IblIntensity = 0.3f;
     Scene.ParticleEmitters = std::move(Emitters);
@@ -1191,7 +1130,6 @@ namespace {
     return Image;
 }
 
-// Mean of one channel over the center tenth of the image (where the test sprite is).
 [[nodiscard]] double CenterChannelMean(const render::ImageRgba8& Image, usize Channel) {
     const u32 Left = Image.Width * 9u / 20u;
     const u32 Top = Image.Height * 9u / 20u;
@@ -1223,7 +1161,6 @@ TEST_CASE(
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle lighting test");
     }
 
-    // A red point light just in front of the lit sprite reddens it.
     const render::ImageRgba8 Unlit = RenderSprites(TargetRenderer, {TestSprite(1u)});
     render::RenderLocalLight Red{};
     Red.WorldPosition = core::WorldPosition64{0.0, 0.3, -2.4};
@@ -1237,7 +1174,6 @@ TEST_CASE(
     CHECK(CenterChannelMean(RedLit, 0u) > CenterChannelMean(Unlit, 0u) + 10.0);
     CHECK(CenterChannelMean(RedLit, 2u) < CenterChannelMean(RedLit, 0u));
 
-    // A texture that cannot be loaded draws the round dot.
     render::RenderParticleEmitter Missing = TestSprite(2u);
     Missing.TexturePath = "engine://particles/textures/does_not_exist";
     Missing.FlipbookColumns = 2u;
@@ -1246,7 +1182,6 @@ TEST_CASE(
     const render::ImageRgba8 Fallback = RenderSprites(TargetRenderer, {Missing});
     CHECK(test::MeanAbsoluteDifference(Round, Fallback) < 1e-3);
 
-    // A fast sprite with a velocity stretch covers more of the frame than the same sprite without one.
     render::RenderParticleEmitter Fast = TestSprite(3u);
     Fast.Origin = core::WorldPosition64{-0.5, 0.0, -3.0};
     Fast.Axis = core::Vec3{1.0f, 0.0f, 0.0f};
@@ -1268,8 +1203,6 @@ TEST_CASE(
 
 namespace {
 
-// Renders Frames frames of one emitter moving from From to To at 3 m in front of the camera (one spawning frame
-// each), in an empty scene without sun.
 [[nodiscard]] render::ImageRgba8 RenderMovingEmitter(
     render::Renderer& TargetRenderer,
     render::RenderParticleEmitter Emitter,
@@ -1315,8 +1248,6 @@ TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle ribbon test");
     }
 
-    // A glowing emitter sweeps 2.4 m across the view in 8 frames: as sprites its particles are dots 0.3 m apart, as
-    // a ribbon one strip from end to end.
     render::RenderParticleEmitter Emitter = TestSprite(20u);
     Emitter.MaxParticles = 64u;
     Emitter.SizeM = core::Vec2{0.1f, 0.1f};
@@ -1330,11 +1261,9 @@ TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip
     Emitter.Key = 21u;
     Emitter.Ribbon = true;
     const render::ImageRgba8 Strip = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
-    // Four particles a frame spread along the path draw the same strip.
     Emitter.Key = 22u;
     Emitter.SpawnCount = 4u;
     const render::ImageRgba8 Spread = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
-    // A textured ribbon: the texture runs along the strip.
     Emitter.Key = 23u;
     Emitter.SpawnCount = 1u;
     Emitter.TexturePath = "engine://particles/textures/spark_streak";
@@ -1348,7 +1277,6 @@ TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip
     const double StripCover = test::MeanAbsoluteDifference(Strip, Empty);
     UNSCOPED_INFO("dots " << DotsCover << ", strip " << StripCover);
     CHECK(StripCover > DotsCover * 1.8);
-    // The strip passes the center between two dots (the path crosses it at 3 m).
     CHECK(CenterChannelMean(Strip, 2u) > CenterChannelMean(Dots, 2u) + 20.0);
     CHECK(test::MeanAbsoluteDifference(Spread, Empty) > DotsCover * 1.8);
     CHECK(test::MeanAbsoluteDifference(Textured, Empty) > 1e-3);
@@ -1359,8 +1287,6 @@ TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip
 
 namespace {
 
-// Debris: one burst of small spinning chunks thrown up from 3 m in front of the camera, falling back under gravity
-// onto a floor in the sun. Renders Frames frames and returns the last.
 [[nodiscard]] render::ImageRgba8 RenderDebris(
     render::Renderer& TargetRenderer,
     const render::RenderParticleEmitter& Debris,
@@ -1408,27 +1334,23 @@ TEST_CASE("Particles: mesh particles draw as lit mesh instances and vanish when 
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping mesh particle test");
     }
 
-    // One motionless gray box 3 m in front of the camera covers the center.
     render::RenderParticleEmitter Box = TestSprite(30u);
     Box.MeshPath = "engine://primitives/box";
     const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
     const render::ImageRgba8 BoxImage = RenderSprites(TargetRenderer, {Box});
     UNSCOPED_INFO("center green " << CenterChannelMean(Empty, 1u) << " -> " << CenterChannelMean(BoxImage, 1u));
     CHECK(std::abs(CenterChannelMean(BoxImage, 1u) - CenterChannelMean(Empty, 1u)) > 10.0);
-    // Its color tints the mesh.
     render::RenderParticleEmitter RedBox = Box;
     RedBox.Key = 31u;
     RedBox.ColorMin = core::Vec4{1.0f, 0.05f, 0.05f, 1.0f};
     RedBox.ColorMax = RedBox.ColorMin;
     const render::ImageRgba8 RedImage = RenderSprites(TargetRenderer, {RedBox});
     CHECK(CenterChannelMean(RedImage, 0u) > CenterChannelMean(RedImage, 1u) + 10.0);
-    // A particle that dies in its first frame draws nothing (its instances get no indices).
     render::RenderParticleEmitter ShortLived = Box;
     ShortLived.Key = 32u;
     ShortLived.LifetimeSec = core::Vec2{0.001f, 0.001f};
     CHECK(test::MeanAbsoluteDifference(RenderSprites(TargetRenderer, {ShortLived}), Empty) < 1e-3);
 
-    // Debris as sprites (what an effect could draw before mesh particles) and as spinning boxes that cast shadows.
     render::RenderParticleEmitter Debris{};
     Debris.Key = 40u;
     Debris.MaxParticles = 32u;
@@ -1470,8 +1392,6 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle order test");
     }
 
-    // A big red sprite at 5 m behind a blue one at 3 m: the near blue covers the center, unless the red one has the
-    // higher priority (a separate draw run after the blue one).
     const auto Glowing = [](u64 Key, f64 DepthM, core::Vec4 Color) {
         render::RenderParticleEmitter Sprite = TestSprite(Key);
         Sprite.Origin = core::WorldPosition64{0.0, 0.0, -DepthM};
@@ -1498,7 +1418,6 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
     CHECK(CenterChannelMean(ByDistance, 2u) > CenterChannelMean(ByDistance, 0u) + 30.0);
     CHECK(CenterChannelMean(ByPriority, 0u) > CenterChannelMean(ByPriority, 2u) + 30.0);
 
-    // Absorbing fog (no scattering) between the camera and a glowing sprite dims it.
     render::RenderParticleEmitter Lamp = Glowing(13u, 4.0, core::Vec4{1.0f, 1.0f, 1.0f, 1.0f});
     Lamp.EmissiveScale = 0.6f;
     const render::ImageRgba8 Clear = RenderSprites(TargetRenderer, {Lamp});
@@ -1536,7 +1455,6 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle showcase test");
     }
-    // Two seconds, so the smoke and steam have risen and every repeating burst has fired at least once.
     for (i32 Frame = 0; Frame < 120; ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
@@ -1544,7 +1462,6 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
     REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
     (void)test::SaveTestImage("particle_showcase", Image);
 
-    // Every effect file loaded and its particles are alive on the GPU (counted a few frames late).
     const core::Json Particles = Engine.Inspect()["particles"];
     CHECK(Particles["instances"].Size() == 16u);
     for (const core::Json& Instance : Particles["instances"].Elements()) {
@@ -1556,8 +1473,6 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
 
 namespace {
 
-// A spark fountain over a ground plane and a box, under the particle showcase's dusk sky. Sparks fall onto the box
-// top and the ground; WithCollision adds a DepthCollision module.
 [[nodiscard]] core::Json FallingSparksEffect(bool WithCollision) {
     core::Json Update = core::Json::MakeArray({
         {{"type", "Acceleration"}, {"mps2", {0.0, -9.8, 0.0}}},
@@ -1600,7 +1515,6 @@ namespace {
 }
 
 [[nodiscard]] core::Json DepthCollisionScene() {
-    // The dusk light shines along its entity's forward, away from the sun at (0.35, 0.5, 0.8).
     const core::Quat SunRotation = core::RotationFacing(-core::Vec3{0.35f, 0.5f, 0.8f});
     core::Json Entities = core::Json::MakeArray();
     Entities.PushBack({
@@ -1650,7 +1564,6 @@ namespace {
     return {{"scene_name", "particle_depth_collision"}, {"schema_version", 5}, {"entities", std::move(Entities)}};
 }
 
-// Pixels whose red channel is above Threshold (the sparks against the dusk set), from row FirstRow down.
 [[nodiscard]] u32 BrightPixelCount(const render::ImageRgba8& Image, u8 Threshold, u32 FirstRow) {
     u32 Count = 0;
     for (usize Pixel = static_cast<usize>(FirstRow) * Image.Width;
@@ -1693,7 +1606,6 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
             PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle depth collision test");
         }
         REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-        // Two seconds: the first sparks have landed, bounced and come to rest.
         for (i32 Frame = 0; Frame < 120; ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
@@ -1706,9 +1618,6 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
     (void)test::SaveTestImage("particles_depth_collision_without", Frames[0]);
     (void)test::SaveTestImage("particles_depth_collision_with", Frames[1]);
 
-    // Without collision the sparks sink through the ground and the box and fade out there; with it they bounce and
-    // gather on top of them, so many more pixels glow. Only the lower two thirds of the frame count: the sparks
-    // around the emitter above them look the same in both frames (about 1100 pixels).
     const u32 FirstRow = Frames[0].Height / 3u;
     const u32 Without = BrightPixelCount(Frames[0], 200u, FirstRow);
     const u32 With = BrightPixelCount(Frames[1], 200u, FirstRow);

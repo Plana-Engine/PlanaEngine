@@ -34,12 +34,10 @@ TEST_CASE("A spring-arm rig sets the field of view and arm length of its own fie
         return World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).CurrentArmLengthM;
     };
 
-    // The first tick puts the rig's field of view in place of the authored one and starts the arm at full length.
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(DefaultFovDeg));
     CHECK(ArmOf() == Catch::Approx(3.6f));
 
-    // A field edit (an agent's entity_patch, a prefab reload) takes effect on the next tick.
     REQUIRE(World.ApplyEntityComponentsJson(
         Camera,
         core::Json{{"ThirdPersonCamera", {{"fov_deg", 75.0}, {"arm_length_m", 5.0}}}}
@@ -49,7 +47,6 @@ TEST_CASE("A spring-arm rig sets the field of view and arm length of its own fie
     REQUIRE(Engine.StepFrames(60) == 60);
     CHECK(ArmOf() == Catch::Approx(5.0f).margin(0.01f));
 
-    // The look limits cannot cross: a minimum above level or a maximum below it is refused.
     CHECK_FALSE(World.ApplyEntityComponentsJson(Camera, core::Json{{"ThirdPersonCamera", {{"pitch_min_deg", 10.0}}}}));
     CHECK_FALSE(World.ApplyEntityComponentsJson(Camera, core::Json{{"ThirdPersonCamera", {{"pitch_max_deg", -5.0}}}}));
 }
@@ -85,13 +82,11 @@ TEST_CASE("A first-person rig takes its field of view and pitch limits from its 
         );
     };
 
-    // The default fields: their field of view, and an aim past the limit stops at the pitch limit.
     AimDown();
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(Default.FovDeg.Value));
     CHECK(PitchOf() == Catch::Approx(Default.PitchMaxDeg.Value));
 
-    // Other field values change both at once.
     REQUIRE(World.ApplyEntityComponentsJson(
         Camera,
         core::Json{{"FirstPersonCamera", {{"fov_deg", 50.0}, {"pitch_max_deg", 30.0}}}}

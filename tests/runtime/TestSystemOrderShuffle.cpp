@@ -43,8 +43,6 @@ struct ShuffleCase {
     SampleGame Game = SampleGame::None;
 };
 
-// Looks around, jumps, fires, presses interact and runs forward so input, physics, character, animation and the
-// game module all run.
 [[nodiscard]] std::vector<platform::InputFrame> BuildInputScript() {
     std::vector<platform::InputFrame> Script(FrameCount);
     for (usize Index = 0; Index < Script.size(); ++Index) {
@@ -75,7 +73,6 @@ struct ShuffleCase {
         case SampleGame::ThirdPerson:
             return std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
         case SampleGame::None:
-            // An engine scene still gets the usual player controls, so the input script moves its character.
             return std::make_unique<plana::test::PlayerInputGameModule>();
     }
     return nullptr;
@@ -90,7 +87,6 @@ struct ShuffleCase {
     return Config;
 }
 
-// Plays the script with the given tie-order seed (std::nullopt = registration order) and returns the end state.
 [[nodiscard]] std::string RunWithSeed(const ShuffleCase& Case, std::optional<u64> Seed) {
     const std::vector<platform::InputFrame> Script = BuildInputScript();
     const std::unique_ptr<gameplay::IGameModule> Module = MakeModule(Case.Game);
@@ -134,7 +130,6 @@ TEST_CASE(
         Registered.push_back(Systems.GetStageOrder(Stage));
     }
 
-    // With this many systems at least one stage must come out in another order, or the shuffle checks nothing.
     bool AnyStageReordered = false;
     for (const u64 Seed : ShuffleSeeds) {
         Systems.SetTieOrderSeed(Seed);
@@ -148,7 +143,6 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-// One test case per scene so CTest runs them in parallel.
 TEST_CASE(
     "Shuffled system order ends in the same state: third person sample",
     "[runtime][world][scheduler][determinism][slow]"

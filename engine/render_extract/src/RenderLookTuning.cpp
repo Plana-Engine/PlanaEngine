@@ -27,7 +27,6 @@ namespace {
     return Text;
 }
 
-// Splits whitespace-separated tokens and parses up to MaxCount floats; returns the parsed count.
 [[nodiscard]] usize ParseFloats(std::string_view Line, f32* OutValues, usize MaxCount) noexcept {
     usize Count = 0;
     usize Cursor = 0;
@@ -54,10 +53,6 @@ namespace {
 }
 
 }  // namespace
-
-// ------------------------------------------------------------------------------------------------
-// ToonComponent
-// ------------------------------------------------------------------------------------------------
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 const core::TypeDescriptor& RenderTuningParams::DescribeType() {
@@ -381,10 +376,6 @@ render::RenderToonSettings ToonComponent::ToRenderSettings() const {
     return Out;
 }
 
-// ------------------------------------------------------------------------------------------------
-// PostProcessComponent
-// ------------------------------------------------------------------------------------------------
-
 const core::TypeDescriptor& PostProcessComponent::DescribeType() {
     using Self = PostProcessComponent;
     static const core::TypeDescriptor Descriptor =
@@ -514,10 +505,6 @@ void PostProcessComponent::ApplyTo(render::RenderPostProcessSettings& Settings) 
     Settings.ScreenEffects.FilmGrainStrength = FilmGrainStrength;
 }
 
-// ------------------------------------------------------------------------------------------------
-// FogComponent
-// ------------------------------------------------------------------------------------------------
-
 const core::TypeDescriptor& FogComponent::DescribeType() {
     using Self = FogComponent;
     static const core::TypeDescriptor Descriptor =
@@ -586,10 +573,6 @@ void FogComponent::ApplyTo(render::RenderVolumetricSettings& Settings) const {
     Settings.BeamSteps = BeamSteps;
     Settings.BeamMethod = BeamMethod;
 }
-
-// ------------------------------------------------------------------------------------------------
-// .cube 3D LUT
-// ------------------------------------------------------------------------------------------------
 
 core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
     u32 Size = 0;
@@ -662,7 +645,6 @@ core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
         return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MAX must be greater than DOMAIN_MIN");
     }
 
-    // .cube data order: R varies fastest, then G, then B. Strip layout: X = B * Size + R, Y = G.
     CubeLutStrip Lut{.Size = Size};
     std::vector<u8>& OutStripRgba8 = Lut.StripRgba8;
     OutStripRgba8.assign(Expected * 4ULL, 255u);
@@ -708,7 +690,6 @@ void RenderLookLutCache::Resolve(
         } else if (core::Result<CubeLutStrip> Parsed = ParseCubeLutToStrip(CubeText); !Parsed) {
             LastError = std::move(Parsed).error().Message;
         } else if (Strip == nullptr || Parsed->Size != LutSize || *Strip != Parsed->StripRgba8) {
-            // Keep the previous shared strip (and revision) when the bytes did not change.
             Strip = std::make_shared<const std::vector<u8>>(std::move(Parsed->StripRgba8));
             LutSize = Parsed->Size;
             ++LutRevision;

@@ -34,7 +34,6 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless PBR test");
     }
 
-    // 1. Step frames and verify async streaming / RenderGraph v2 passes execute without stalls
     REQUIRE(Engine.StepFrames(4) == 4);
 
     plana::render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -47,7 +46,6 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     REQUIRE(LastStats.ShadowCascadesRendered == 4u);
     REQUIRE(LastStats.InstancesSubmitted >= 5u);
 
-    // 2. Exercise interchangeable Tone Mappers, VisualizationMode enum, and AA color consistency
     const auto ComputeMeanRgb = [](const plana::render::ImageRgba8& Image, bool& OutAllOpaque) {
         OutAllOpaque = true;
         double Sum = 0.0;
@@ -92,7 +90,6 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     const double MeanTaa = ComputeMeanRgb(ImageTaa, OpaqueTaa);
     REQUIRE(OpaqueTaa);
 
-    // None, FXAA, and TAA must preserve identical overall scene brightness/tint (within 2/255)
     REQUIRE(std::abs(MeanNone - MeanFxaa) < 2.0);
     REQUIRE(std::abs(MeanNone - MeanTaa) < 2.0);
 
@@ -116,8 +113,6 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
-    // Every tone mapper renders an opaque frame whose mid-tones stay near Neutral's; Tony McMapface loads its
-    // LUT next to the shaders (it would otherwise fall back to Neutral and match it exactly).
     REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"auto_exposure_enabled", false}}));
     plana::render::ImageRgba8 ImageNeutral{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNeutral, true));
@@ -164,7 +159,6 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
     Put(84, 0x30315844u);  // "DX10"
     Put(128, 67);  // DXGI_FORMAT_R9G9B9E5_SHAREDEXP
     Put(132, 4);  // TEXTURE3D
-    // Texel (R=1, G=0, B=1): exponent 15 + 9 - 8 = 16 makes mantissa 256 -> 1.0, 128 -> 0.5, 64 -> 0.25.
     const plana::u32 Packed = 256u | (128u << 9u) | (64u << 18u) | (16u << 27u);
     Put(148 + TexelRgb9e5 * 4, Packed);
 
@@ -179,7 +173,6 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
     REQUIRE(Lut.Rgb[Source + 1] == Catch::Approx(0.5f));
     REQUIRE(Lut.Rgb[Source + 2] == Catch::Approx(0.25f));
 
-    // Strip: X = B * Size + R, Y = G -> texel (3, 0) of a 4x2 RGBA16F image; half 1.0 = 0x3C00, 0.5 = 0x3800.
     const std::vector<plana::u16> Strip = plana::render::BuildLutStripRgba16F(Lut);
     REQUIRE(Strip.size() == SizeZ * SizeZ * SizeZ * 4);
     REQUIRE(Strip[3 * 4 + 0] == 0x3C00u);
@@ -230,7 +223,6 @@ TEST_CASE("Dielectric specular follows the glTF IOR and specular extensions", "[
     CHECK(WaterSpecular.z == Approx(0.0f));
     CHECK(WaterSpecular.w == Approx(0.5f));
 
-    // IOR 0 is the extension's "infinite IOR" mode: full reflectance.
     plana::asset::MaterialBinaryDescription Mirror{};
     Mirror.Ior = 0.0f;
     CHECK(ComputeDielectricSpecular(Mirror).x == Approx(1.0f));

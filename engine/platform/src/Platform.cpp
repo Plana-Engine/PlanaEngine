@@ -448,7 +448,6 @@ bool Platform::IsInitialized() const noexcept {
 InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
     Impl->LastPolledTick = Tick;
 
-    // 1. Check queued synthetic input first (deterministic tests / AI agent / replay).
     {
         std::scoped_lock Lock(Impl->InjectedMutex);
         if (!Impl->InjectedFrames.empty()) {
@@ -531,9 +530,6 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_KEY_DOWN:
                 case SDL_EVENT_KEY_UP: {
                     const bool Down = (Event.type == SDL_EVENT_KEY_DOWN);
-                    // Engine window keys: F12 / PrintScreen screenshot (DevTools Shortcuts window "Window" row), F11
-                    // full screen unless DevTools took it (SetFullScreenKeyEnabled). Games never bind function keys
-                    // (InputActionMap rejects them).
                     if (Down && !Event.key.repeat &&
                         (Event.key.scancode == SDL_SCANCODE_PRINTSCREEN || Event.key.scancode == SDL_SCANCODE_F12)) {
                         Impl->ScreenshotKeyPressed = true;

@@ -29,12 +29,9 @@ struct MmdSolveStats {
     u32 IkChainsSolved = 0;
     u32 IkChainsDisabled = 0;
     u32 AppendsApplied = 0;
-    // Largest effector-to-goal distance left after solving (meters).
     f32 MaxIkErrorM = 0.0f;
 };
 
-// IkEnabled: exactly one entry per Skeleton.MmdRig.IkChains (0 = chain off, as VMD IK keys switch it).
-// Poses must hold Skeleton.Joints.size() entries.
 void SolveMmdRig(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const u8> IkEnabled,
@@ -43,8 +40,6 @@ void SolveMmdRig(
     MmdSolveStats* OutStats = nullptr
 );
 
-// Per-chain on / off flags from a clip's IkEnabled channels at Time (step sampling): chains without a channel stay
-// on. OutEnabled is resized to the rig's chain count.
 void SampleMmdIkEnabled(
     const asset::MmdRigData& Rig,
     const asset::AnimationAssetData& Clip,

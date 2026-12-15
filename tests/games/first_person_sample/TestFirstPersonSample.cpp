@@ -46,7 +46,6 @@ namespace {
     return Config;
 }
 
-// Presses the fire action on every other frame (a held button is only one press).
 [[nodiscard]] plana::core::Json BuildFireInputs(plana::i32 Frames) {
     plana::core::Json Inputs = plana::core::Json::MakeArray();
     for (plana::i32 Frame = 0; Frame < Frames; ++Frame) {
@@ -57,7 +56,6 @@ namespace {
     return Inputs;
 }
 
-// Wall block positions by entity, to measure how far the wall was knocked.
 [[nodiscard]] std::vector<std::pair<plana::world::EntityId, plana::core::WorldPosition64>> CaptureWallBlocks(
     plana::world::World& World
 ) {
@@ -107,7 +105,6 @@ public:
         });
     }
 
-    // The launchers and the live balls with their game values, read with world_query as an agent reads them.
     [[nodiscard]] plana::core::Json GameState() {
         using plana::core::Json;
         const plana::test::WorldQueryNames Names(
@@ -173,12 +170,10 @@ TEST_CASE(
     CHECK(StartState["launchers"][0]["shots_fired"] == 0);
     CHECK(StartState["projectiles"].IsEmpty());
 
-    // Let the blocks settle, then remember where the wall stands.
     REQUIRE(Session.Call("sim_step", {{"frames", 60}}).Contains("result"));
     const auto WallBefore = CaptureWallBlocks(World);
     REQUIRE(WallBefore.size() == 24u);
 
-    // One shot straight ahead (+Z) at eye height: the wall is 10 m away.
     const core::Json Shot = Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}});
     REQUIRE(Shot.Contains("result"));
     const core::Json ShotState = Session.GameState();
@@ -186,7 +181,6 @@ TEST_CASE(
     CHECK(ShotState["launchers"][0]["shots_fired"] == 1);
     REQUIRE(ShotState["projectiles"].Size() == 1u);
     CHECK(ShotState["projectiles"][0]["launcher"] == "Gun");
-    // The ball is the projectile prefab, spawned with this shot's values and already flying.
     const world::EntityId Ball = World.FindEntityByName("Projectile1");
     REQUIRE(Ball.IsValid());
     const auto* BallPrefab = World.TryGet<world::PrefabComponent>(Ball);
@@ -234,7 +228,6 @@ TEST_CASE(
     REQUIRE(GunParent != nullptr);
     CHECK(World.Resolve(GunParent->Parent) == Camera);
 
-    // Every part, the muzzle flash included, hangs under the gun, and the launcher bursts that muzzle flash.
     for (const char* Part : {"GunSlide", "GunFrame", "GunGrip", "GunSight", "GunBarrel", "MuzzleFlash"}) {
         INFO("part " << Part);
         const world::EntityId PartEntity = World.FindEntityByName(Part);
@@ -281,7 +274,6 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
     Launcher->MaxLiveProjectiles = 2;
     Launcher->ProjectileLifetimeSec = 0.5f;
 
-    // Three presses on frames 0, 2 and 4: the oldest ball makes room for the third.
     const core::Json Burst = Session.Call("sim_step", {{"frames", 6}, {"inputs", BuildFireInputs(6)}});
     REQUIRE(Burst.Contains("result"));
     const core::Json BurstState = Session.GameState();
@@ -289,7 +281,6 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
     CHECK(BurstState["launchers"][0]["shots_fired"] == 3);
     CHECK(BurstState["projectiles"].Size() == 2u);
 
-    // 0.5 s later every ball is gone.
     const core::Json Later = Session.Call("sim_step", {{"frames", 40}});
     REQUIRE(Later.Contains("result"));
     CHECK(Session.GameState()["projectiles"].IsEmpty());
@@ -316,7 +307,6 @@ TEST_CASE(
     REQUIRE(Camera.IsValid());
     REQUIRE(Player.IsValid());
 
-    // Mouse right by 100 units: the profile turns 0.22 degrees per unit, and right is negative yaw.
     REQUIRE(Session
                 .Call(
                     "sim_step",
@@ -333,7 +323,6 @@ TEST_CASE(
     CHECK(Rig->LockMouse);
     CHECK(Session.Engine.GetCameraRigEngine().WantsMouseLock());
 
-    // The camera sits at the player's eyes and looks along the new yaw.
     const auto* CameraTransform = World.TryGet<world::TransformComponent>(Camera);
     const auto* PlayerTransform = World.TryGet<world::TransformComponent>(Player);
     REQUIRE(CameraTransform != nullptr);
@@ -345,7 +334,6 @@ TEST_CASE(
     CHECK(std::abs(Forward.x - ExpectedForward.x) < 1e-3f);
     CHECK(std::abs(Forward.z - ExpectedForward.z) < 1e-3f);
 
-    // The game's input system (gameplay::ApplyPlayerCharacterInput) turns "forward" to the camera yaw on the next tick.
     REQUIRE(Session.Call("sim_step", {{"frames", 1}}).Contains("result"));
     CHECK(std::abs(core::ToRadians(Look->YawDeg).Value - MoveIntent->ReferenceYawRad.Value) < 1e-5f);
 }
@@ -358,8 +346,6 @@ TEST_CASE(
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    // A scene with no PlayerStart (a stage to watch, like a dance scene): it loads, and the joined player gets no
-    // character and no assert.
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::RuntimeConfig Config = MakeSampleConfig(Module);
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
@@ -386,7 +372,6 @@ TEST_CASE(
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
-    // The runtime reads the game's own manifest (game://cooked/asset_manifest.json) after the engine's.
     asset::AssetManager& Assets = Engine.GetAssetManager();
     const asset::TextureLease Crosshair = Assets.LoadTextureSync("game://ui/crosshair");
     const asset::TextureAssetPtr Image = Assets.GetTexture(Crosshair);
@@ -417,7 +402,6 @@ TEST_CASE(
     REQUIRE(Engine.GetUi() != nullptr);
     CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
 
-    // The crosshair sits in the middle of the screen.
     world::World& UiEntities = Engine.GetUi()->GetWorld();
     const auto* Crosshair = UiEntities.TryGet<ui::NodeRuntimeComponent>(UiEntities.FindEntityByName("crosshair"));
     REQUIRE(Crosshair != nullptr);
@@ -426,7 +410,6 @@ TEST_CASE(
     CHECK(std::abs(Center.y - 180.0f) < 0.5f);
     CHECK(Crosshair->SizePixels.x > 0.0f);
 
-    // The player joins again in the reloaded scene and asks for the crosshair again: it stays the one screen.
     REQUIRE(Engine.LoadScene(ScenePath));
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);

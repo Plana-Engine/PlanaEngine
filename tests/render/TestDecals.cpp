@@ -17,8 +17,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// Projected decals: draw order and budget (DecalPlan.h), and what they do to the lit floor of spot_shadow.
-
 namespace {
 
 using namespace plana;
@@ -30,8 +28,6 @@ render::RenderDecal MakeDecal(f64 X, i32 SortOrder) {
     return Decal;
 }
 
-// Mean of each color channel (0..1) over the pixels whose luma in Mask is above 0.08: the floor the spot light
-// reaches.
 core::Vec3 MeanLitColor(const render::ImageRgba8& Image, const render::ImageRgba8& Mask) {
     core::Vec3 Sum{0.0f};
     u32 Count = 0;
@@ -60,16 +56,13 @@ TEST_CASE("Decals draw by sort order and keep the nearest within the budget", "[
         MakeDecal(9.0, -2)
     };
     const core::WorldPosition64 Eye{0.0, 0.0, 0.0};
-    // Within the budget every decal is kept: lower orders first, scene order among equal ones.
     CHECK(render::PlanDecalDrawOrder(Decals, Eye, 8) == std::vector<u32>{3, 1, 0, 2});
     CHECK(render::PlanDecalDrawOrder(Decals, Eye, 4) == std::vector<u32>{3, 1, 0, 2});
-    // Over the budget the farthest go first.
     CHECK(render::PlanDecalDrawOrder(Decals, Eye, 3) == std::vector<u32>{1, 0, 2});
     CHECK(render::PlanDecalDrawOrder(Decals, Eye, 1) == std::vector<u32>{1});
     CHECK(render::PlanDecalDrawOrder(Decals, core::WorldPosition64{8.0, 0.0, 0.0}, 2) == std::vector<u32>{3, 0});
     CHECK(render::PlanDecalDrawOrder(Decals, Eye, 0).empty());
     CHECK(render::PlanDecalDrawOrder({}, Eye, 4).empty());
-    // Equally far decals keep scene order for the budget too.
     const std::vector<render::RenderDecal> Ties{MakeDecal(2.0, 0), MakeDecal(-2.0, 0), MakeDecal(2.0, 0)};
     CHECK(render::PlanDecalDrawOrder(Ties, Eye, 2) == std::vector<u32>{0, 1});
 }
@@ -97,7 +90,6 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping decal test");
     }
-    // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
@@ -105,7 +97,6 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     const core::Vec3 PlainColor = MeanLitColor(Plain, Plain);
     REQUIRE(PlainColor.r > 0.05f);
 
-    // An 8 m square projected straight down onto the floor around the lit area, no texture: solid Color.
     world::World& SimWorld = Engine.GetWorld();
     const auto SpawnDecal = [&SimWorld](const core::Vec3& Color, i32 SortOrder) {
         const world::EntityId Entity = SimWorld.Spawn("TestDecal");
@@ -136,7 +127,6 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     );
     CHECK(PaintedColor.g / PaintedColor.r < 0.4f * PlainColor.g / PlainColor.r);
 
-    // A green decal of lower order lies under the red one; raising it above puts green on top.
     const world::EntityId Green = SpawnDecal(core::Vec3{0.05f, 1.0f, 0.05f}, 0);
     const core::Vec3 RedOnTop = MeanLitColor(Capture(), Plain);
     CHECK(RedOnTop.r > RedOnTop.g);
@@ -144,14 +134,12 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     const core::Vec3 GreenOnTop = MeanLitColor(Capture(), Plain);
     CHECK(GreenOnTop.g > GreenOnTop.r);
 
-    // The render tuning's decal budget: none drawn at 0, both again at the default.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"max_decals", 0}}));
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
     REQUIRE(Engine.PatchTuning("render", core::Json{{"max_decals", 256}}));
     CHECK(MeanLitColor(Capture(), Plain).g > PlainColor.g);
     CHECK(SimWorld.Despawn(Green));
 
-    // Opacity 0, a projection along the floor (the floor faces away from it) or no decal leave the floor as it was.
     SimWorld.Get<world::DecalComponent>(Red).Opacity = 0.0f;
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
     SimWorld.Get<world::DecalComponent>(Red).Opacity = 1.0f;

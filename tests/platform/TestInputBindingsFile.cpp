@@ -16,7 +16,6 @@ using plana::operator""_id;
 
 namespace {
 
-// Patches Bindings as tuning_patch does; the error message, or "<accepted>". A refused patch changes nothing.
 [[nodiscard]] std::string PatchError(plana::platform::InputBindingsParams& Bindings, std::string_view Text) {
     const plana::core::TypeDescriptor& Descriptor = plana::platform::InputBindingsParams::DescribeType();
     const plana::core::Json Before = Descriptor.ToJson(&Bindings);
@@ -47,7 +46,6 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
             }}
         })") == "<accepted>");
     CHECK(Bindings.ActiveContext == "Walk"_id);
-    // A "contexts" value is every context: the engine's own are gone unless the value lists them.
     CHECK(Bindings.ListContextNames() == std::vector<core::StringId>{"Walk"_id});
     const platform::InputContextBindings* Walk = Bindings.FindContext("Walk"_id);
     REQUIRE(Walk != nullptr);
@@ -110,15 +108,12 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
             PatchError(Bindings, R"({"contexts": {"Walk": {"actions": {"jump": ["Spacebar"]}}}})")
                 .find("unknown KeyCode \"Spacebar\"") != std::string::npos
         );
-        // Function keys belong to the engine and DevTools (F5 play, F12 screenshot...).
-        // F1 and F12, the two ends of the range, are refused too.
         for (const char* Key : {"F1", "F5", "F12"}) {
             INFO(Key);
             const std::string Patch =
                 std::string(R"({"contexts": {"Walk": {"actions": {"menu": [")") + Key + R"("]}}}})";
             CHECK(PatchError(Bindings, Patch).find("games do not bind function keys") != std::string::npos);
         }
-        // The axis range keeps to either side of 0, so its ends cannot cross.
         CHECK(
             PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"min_value": 1.0}}}}})")
                 .find("min_value") != std::string::npos
@@ -140,7 +135,6 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
                 .find("move") != std::string::npos
         );
 
-        // Nothing from the rejected patches leaked in.
         const platform::InputContextBindings* Unchanged = Bindings.FindContext("Walk"_id);
         REQUIRE(Unchanged != nullptr);
         CHECK(Unchanged->Actions.at("jump"_id).Keys.size() == 2u);
@@ -154,12 +148,10 @@ TEST_CASE("Input bindings describe their nested values in the JSON schema", "[in
     CHECK(Contexts["type"] == "object");
     const plana::core::Json& Context = Contexts["additionalProperties"];
     CHECK(Context["title"] == "InputContextBindings");
-    // A move binding may be null (a context without a move vector).
     const plana::core::Json& Move = Context["properties"]["move"];
     REQUIRE(Move.Contains("anyOf"));
     CHECK(Move["anyOf"][1]["type"] == "null");
     CHECK(Move["anyOf"][0]["title"] == "InputMoveBinding");
-    // Key lists name the bindable keys only.
     const plana::core::Json& KeyNames = Context["properties"]["actions"]["additionalProperties"]["items"]["enum"];
     bool HasSpace = false;
     bool HasF5 = false;
@@ -184,14 +176,12 @@ TEST_CASE("InputActionMap synthetic axis input refuses values it cannot produce"
     REQUIRE_FALSE(NotFinite);
     CHECK(NotFinite.error().Code == core::ErrorCode::InvalidData);
 
-    // zoom has no key for negative values.
     const core::Result<core::StringId> NoKey =
         platform::InputActionMap::ApplyAxisToFrame(Bindings, "zoom"_id, -0.5f, Frame);
     REQUIRE_FALSE(NoKey);
     CHECK(NoKey.error().Code == core::ErrorCode::Unsupported);
     CHECK(NoKey.error().Message.find("no binding") != std::string::npos);
 
-    // Zero presses nothing; a negative value presses the negative key.
     const core::Result<core::StringId> Zero =
         platform::InputActionMap::ApplyAxisToFrame(Bindings, "turn"_id, 0.0f, Frame);
     REQUIRE(Zero);

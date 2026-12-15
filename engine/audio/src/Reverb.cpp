@@ -8,16 +8,12 @@ namespace plana::audio {
 
 namespace {
 
-// Freeverb's delay lengths in samples at 44.1 kHz; each channel past the first adds a small spread so the channels
-// do not ring together.
 constexpr std::array<u32, 4> CombTuning = {1116u, 1188u, 1277u, 1356u};
 constexpr std::array<u32, 2> AllPassTuning = {556u, 441u};
 constexpr u32 ChannelSpread = 23u;
 constexpr f32 TuningRateHz = 44100.0f;
-// How much each comb's loop takes off the highs (a darker tail, as in a real room).
 constexpr f32 Damping = 0.3f;
 constexpr f32 AllPassFeedback = 0.5f;
-// Scales the input so four combs in parallel do not build up past the dry level.
 constexpr f32 InputGain = 0.03f;
 
 usize ScaledLength(u32 Samples, u32 SampleRate) {
@@ -55,7 +51,6 @@ void Reverb::SetParams(f32 InDecaySec, f32 InWetGain) {
 }
 
 void Reverb::UpdateFeedback() {
-    // A loop of D seconds falls 60 dB in DecaySec when each pass keeps 10^(-3 D / DecaySec).
     for (Channel& State : ChannelStates) {
         for (Comb& Loop : State.Combs) {
             const f32 LoopSec = static_cast<f32>(Loop.Buffer.size()) / static_cast<f32>(SampleRate);

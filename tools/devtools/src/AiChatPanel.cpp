@@ -31,8 +31,6 @@ namespace plana::devtools {
 
 namespace {
 
-// How the AI should work inside DevTools; sent before the first message of a new conversation. Written for any
-// agent: tool names are given without an agent's own MCP prefix.
 constexpr std::string_view ChatInstructions =
     "You are the AI chat inside Plana Engine DevTools. The person plays the game in it and talks to you from it. "
     "DevTools opens each scene paused until the person presses Play (F8); sim_step still advances it. The MCP "
@@ -60,7 +58,6 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
     return (BasePath != nullptr) ? std::filesystem::path(BasePath) : std::filesystem::current_path();
 }
 
-// The engine repository holding this build: the nearest parent with AGENTS.md and CMakePresets.json.
 [[nodiscard]] std::filesystem::path FindRepositoryRoot(const std::filesystem::path& Start) {
     std::error_code Error;
     for (std::filesystem::path Directory = Start; !Directory.empty(); Directory = Directory.parent_path()) {
@@ -79,7 +76,6 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
     return StateDirectory / "restart_plan.json";
 }
 
-// The game as it was when the engine quit to rebuild (Runtime::WriteFastRestart), next to the restart plan.
 [[nodiscard]] std::filesystem::path GetFastRestartPath(const std::filesystem::path& StateDirectory) {
     return StateDirectory / "fast_restart.json";
 }
@@ -89,18 +85,14 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
         .count();
 }
 
-// Saved file copies and the list of replies whose file changes can be undone (kept across restarts).
 [[nodiscard]] std::filesystem::path GetUndoDirectory(const std::filesystem::path& StateDirectory) {
     return StateDirectory / "undo";
 }
 
-// A note for the AI kept across a rebuild and restart (an undo that rebuilt the engine).
 [[nodiscard]] std::filesystem::path GetPendingNoticePath(const std::filesystem::path& StateDirectory) {
     return GetUndoDirectory(StateDirectory) / "pending_notice.txt";
 }
 
-// The chosen agent and its conversation: the next DevTools run keeps the agent, a rebuild and restart also the
-// conversation.
 struct SavedChat {
     std::string AgentId;
     std::string SessionId;
@@ -127,7 +119,6 @@ void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat
     Stream << core::ToCanonicalJsonText(core::Json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
 }
 
-// Button label for a permission option the agent left unnamed.
 [[nodiscard]] const char* DefaultOptionName(agent::AiChatPermissionKind Kind) {
     switch (Kind) {
         case agent::AiChatPermissionKind::AllowOnce:
@@ -189,15 +180,12 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path 
     }
     LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
 
-    // Only a rebuild and restart continues the conversation; any other start opens an empty chat (with the same
-    // agent), so the undoable file changes of the earlier conversation are forgotten too.
     ContinueSavedChat = PendingRestartResult.has_value();
     if (!ContinueSavedChat) {
         std::error_code Error;
         std::filesystem::remove_all(GetUndoDirectory(StateDirectory), Error);
         return;
     }
-    // File changes of earlier replies stay undoable after a restart (world edits do not: the scene restarted).
     for (agent::AiChatCodeCheckpoint& Checkpoint :
          agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory(StateDirectory)))) {
         UndoTurns.push_back(UndoTurn{.HasWorldEdits = false, .Code = std::move(Checkpoint)});
@@ -207,7 +195,6 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path 
         if (!Turn.Code.has_value()) {
             continue;
         }
-        // Storage directories are named turn_<n>; continue after the highest.
         const std::string Name = platform::PathToUtf8(platform::Utf8ToPath(Turn.Code->StorageDirectory).filename());
         if (Name.starts_with("turn_")) {
             NextCheckpointNumber =
@@ -258,7 +245,6 @@ void AiChatPanel::LoadAgents() {
     const SavedChat Saved = ReadSavedChat(StateDirectory);
     const auto Found = std::ranges::find(Agents, Saved.AgentId, &agent::AiChatAgentConfig::Id);
     SelectedAgent = (Found != Agents.end()) ? static_cast<std::size_t>(Found - Agents.begin()) : 0u;
-    // A conversation of an agent that is no longer listed is not continued either.
     SavedSessionId = (ContinueSavedChat && Found != Agents.end()) ? Saved.SessionId : std::string();
 }
 
@@ -267,7 +253,6 @@ bool AiChatPanel::StartChat() {
     if (Agents.empty()) {
         return false;
     }
-    // A private agent server for the chat, so the AI reaches this engine whether or not --agent-port was given.
     if (IpcServer == nullptr) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(*RuntimePtr);
         if (const core::Result<void> Started = IpcServer->Start(agent::AgentIpcServerConfig{.Port = 0}); !Started) {
@@ -287,7 +272,6 @@ bool AiChatPanel::StartChat() {
     const std::filesystem::path RepositoryRoot = FindRepositoryRoot(GetExecutableDirectory());
     Config.WorkingDirectory =
         RepositoryRoot.empty() ? std::filesystem::current_path().string() : RepositoryRoot.string();
-    // The AI reaches this engine through the repository's MCP relay, the same one agent sessions opened apart use.
     const std::filesystem::path RelayScript =
         std::filesystem::path(Config.WorkingDirectory) / "scripts" / "plana_mcp.py";
     std::string Python = platform::FindExecutableOnPath("python");
@@ -529,7 +513,6 @@ void AiChatPanel::UndoLastReply() {
     PendingNotice = PendingNotice.empty() ? Notice : PendingNotice + "\n" + Notice;
 
     if (NeedsRebuild) {
-        // The running executable still has the AI's C++; rebuild so the game matches the restored files.
         std::error_code FileError;
         std::filesystem::create_directories(GetUndoDirectory(StateDirectory), FileError);
         std::ofstream NoticeStream(GetPendingNoticePath(StateDirectory), std::ios::binary | std::ios::trunc);
@@ -587,7 +570,6 @@ void AiChatPanel::SaveSessionIdIfChanged() {
 void AiChatPanel::UpdateRebuildRestart() {
     if (const std::optional<agent::RebuildRestartOptions> Requested = RebuildRestart->TakeRequest()) {
         RestartRequested = Requested;
-        // Messages the person sends meanwhile must not start a turn before the restart: they wait and go over.
         Chat.SetHoldQueuedTurns(true);
         Chat.AddNote(agent::AiChatEntryKind::Status, "Rebuild and restart: starts when the AI's reply ends");
     }
@@ -621,7 +603,6 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
         return false;
     }
 
-    // The game as it is now goes over to the restarted engine, which loads it instead of the scene file.
     const std::filesystem::path FastRestart = GetFastRestartPath(StateDirectory);
     if (!Options.Fresh) {
         std::error_code DirectoryError;
@@ -793,7 +774,6 @@ void AiChatPanel::DrawEntries() {
         ImGui::PopID();
     }
 
-    // Follow new output while the view is at the bottom; leave it alone while the person scrolls back.
     const std::size_t LastSize = Entries.empty() ? 0u : Entries.back().Text.size();
     const bool Grew = Entries.size() != DrawnEntryCount || LastSize != DrawnLastEntrySize;
     DrawnEntryCount = Entries.size();
@@ -906,8 +886,6 @@ void AiChatPanel::ConnectIfWanted() {
     if (!AutoConnect || AutoConnectDone) {
         return;
     }
-    // Once per chat: an agent that is missing, not signed in or exits stays stopped until "Connect" or a message,
-    // so a broken setup does not restart the agent every frame. The game keeps running either way.
     AutoConnectDone = true;
     if (!Chat.IsRunning()) {
         (void)StartChat();
@@ -918,7 +896,6 @@ void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
     SendRestartResult(Info);
-    // Before the rebuild check: a reply that ends with a rebuild request is recorded before the engine quits.
     UpdateTurnRecording();
     UpdateRebuildRestart();
     ConnectIfWanted();
@@ -952,7 +929,6 @@ void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
                 ImGuiInputTextFlags_EnterReturnsTrue
             )) {
             SendInput(Info);
-            // Stay in the input line for the next message.
             ImGui::SetKeyboardFocusHere(-1);
         }
     }

@@ -35,9 +35,6 @@ using RetargetRigPairPtr = std::shared_ptr<const RetargetRigPair>;
     const asset::HumanoidAvatarData& TargetAvatar
 );
 
-// Samples a clip onto TargetSkeleton, automatically performing T-Pose rotational + hip-height
-// retargeting when SourceAvatar/SourceSkeleton differs from TargetSkeleton, and optionally
-// extracting animated MorphWeights channels.
 void SampleClipRetargeted(
     const asset::SkeletonAssetData& TargetSkeleton,
     const asset::AnimationAssetData& Clip,

@@ -64,7 +64,6 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
         "JSON"
     );
 
-    // Nothing has ticked since the scene started, so there is nothing to record.
     const core::Result<core::Json> Recording = Engine.BuildInputRecording();
     REQUIRE_FALSE(Recording);
     CHECK(Recording.error().Code == core::ErrorCode::Refused);
@@ -76,7 +75,6 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
     ));
     REQUIRE(Engine.LoadScene("engine://scenes/good.scene.json"));
     REQUIRE(Engine.SaveScene("engine://scenes/good.scene.json"));
-    // The loaded file broke on disk since: saving would lose it, so nothing is written.
     REQUIRE(Vfs.WriteTextAtomic("engine://scenes/good.scene.json", "{"));
     CheckFails(
         Engine.SaveScene("engine://scenes/copy.scene.json"),
@@ -85,7 +83,6 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
     );
     CHECK_FALSE(Vfs.Exists("engine://scenes/copy.scene.json"));
 
-    // A folder where the file should go cannot be written over.
     Engine.ClearWorldScene();
     CheckFails(Engine.SaveScene("engine://scenes"), core::ErrorCode::IoFailed, "atomic write failed");
     REQUIRE_FALSE(world::SaveTuningFile(Engine.GetWorld(), "render", Vfs, "engine://scenes"));
@@ -125,7 +122,6 @@ TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps 
     World.GetOrAdd<world::NameComponent>(A).Name = "Renamed";
     Engine.GetSceneEdits().RecordName(World, A);
 
-    // The file is gone: saving would write a scene without B, so nothing is written and the rename stays recorded.
     const std::filesystem::path Physical = Content.Path / "scenes" / "two.scene.json";
     const std::filesystem::path Aside = Content.Path / "two.scene.json.aside";
     std::filesystem::rename(Physical, Aside);

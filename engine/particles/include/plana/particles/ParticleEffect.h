@@ -14,67 +14,36 @@
 
 namespace plana::particles {
 
-// A particle effect file (`*.particle.json` under a content root's `particles/` folder): named emitters, each a fixed
-// list of modules in four stages (spawn, init, update, render). The modules are authoring sugar: the loader folds each
-// emitter into one flat ParticleEmitterDescription, so the GPU simulation runs the same fixed function for every
-// emitter. The loader (ParticleEffect.cpp) is the reference for keys, module types and
-// value forms; a load error names the first bad key.
-
 inline constexpr u32 ParticleEffectSchemaVersion = 1;
-// Most keys of one `over_life` curve or `gradient`.
 inline constexpr u32 ParticleCurveMaxKeys = 8;
-// Largest `max_particles` of one emitter.
 inline constexpr u32 ParticleEmitterMaxParticles = 65536;
-// Largest `max_particles` of a Mesh emitter (each particle is one mesh instance per submesh).
 inline constexpr u32 ParticleMeshEmitterMaxParticles = 4096;
-// Most columns (and most rows) of one flipbook texture.
 inline constexpr u32 ParticleFlipbookMaxSide = 16;
 
 enum class ParticleBlendMode : u8 {
-    // Adds light (sparks, muzzle flashes, glows): order-independent, never darkens.
     Additive = 0,
-    // Covers what is behind it (dust, smoke, debris).
     AlphaBlend = 1,
 };
 
-// How an emitter's particles are drawn (`render.type`).
 enum class ParticleRendererType : u8 {
-    // Each particle is a camera-facing quad (textured, flipbook, rotated or stretched along its motion).
     Sprite = 0,
-    // The emitter's particles, in spawn order, are the points of one strip facing the camera (trails, swooshes,
-    // streamers): its width at each point is the particle's size, its color the particle's color, and a texture
-    // runs along it from the newest point (u = 0) to the oldest (u = 1) by life fraction.
     Ribbon = 1,
-    // Each particle is an opaque instance of a mesh (debris, shards, shell casings, leaves): lit and shadowed like a
-    // Mesh by its own material, scaled by the particle's size, tinted by its color (alpha ignored) and tumbling
-    // about a random axis of its own by the Rotation module's angle.
     Mesh = 2,
 };
 
 enum class ParticleLighting : u8 {
-    // Shows only the color (and emitted light): sparks, glows, most stylized effects.
     Unlit = 0,
-    // The color is an albedo lit by the sun and sky: dust, smoke, debris.
     Lit = 1,
 };
 
-// `DepthCollision` update module: particles bounce off the opaque surfaces the camera sees (the scene depth buffer),
-// like Unity VFX Graph's "Collide with Depth Buffer". A particle is a sphere of half its drawn size. Particles off
-// screen, or hidden behind a surface by more than SurfaceThicknessM, fly on without colliding.
 struct ParticleDepthCollision {
     bool Enabled = false;
-    // Fraction of the speed into the surface kept, bounced back out (0 = stops on it, 1 = no loss).
     f32 Bounce = 0.3f;
-    // Fraction of the speed along the surface lost at each collision (0 = slides freely, 1 = sticks).
     f32 Friction = 0.2f;
-    // Fraction of the particle's lifetime used up by each collision (1 = dies on the first hit).
     f32 LifetimeLoss = 0.0f;
-    // How far behind the visible surface a particle still collides: thicker than the fastest particle moves in one
-    // frame, thinner than the gaps between objects it should pass behind.
     f32 SurfaceThicknessM = 0.5f;
 };
 
-// A value drawn once per particle at spawn, uniformly between Min and Max (equal for a constant).
 struct ParticleRange {
     f32 Min = 0.0f;
     f32 Max = 0.0f;
@@ -86,13 +55,10 @@ struct ParticleColorRange {
 };
 
 struct ParticleCurveKey {
-    // Fraction of the particle's lifetime, 0..1.
     f32 LifeFraction = 0.0f;
     f32 Value = 1.0f;
 };
 
-// A multiplier over the particle's lifetime: linear between keys, flat before the first and after the last key.
-// No keys = 1 everywhere.
 struct ParticleCurve {
     std::vector<ParticleCurveKey> Keys;
 
@@ -104,72 +70,47 @@ struct ParticleGradientKey {
     core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
-// A linear RGBA multiplier over the particle's lifetime, like ParticleCurve. No keys = white.
 struct ParticleGradient {
     std::vector<ParticleGradientKey> Keys;
 
     [[nodiscard]] core::Vec4 Evaluate(f32 LifeFraction) const noexcept;
 };
 
-// One emitter folded from its modules. Defaults are what an emitter gets for a module it does not list.
 struct ParticleEmitterDescription {
     std::string Name;
-    // Live particles of one emitter of one effect instance never exceed this (a new one replaces the oldest).
     u32 MaxParticles = 256;
 
-    // spawn: continuous emission while the effect plays, particles of one burst (at Play and on every Burst), and how
-    // long a played effect keeps emitting continuously (an effect on an entity emits while it is enabled).
     f32 SpawnRatePerSec = 0.0f;
     u32 BurstCount = 0;
     f32 DurationSec = 0.0f;
-    // While the effect emits, a burst of BurstCount every this many seconds (0 = none): on an entity from the moment
-    // it starts emitting; a requested burst (Play, Burst) restarts the interval.
     f32 BurstIntervalSec = 0.0f;
 
-    // init
     ParticleRange LifetimeSec{.Min = 1.0f, .Max = 1.0f};
     f32 SpawnSphereRadiusM = 0.0f;
-    // Directions inside this half-angle around the effect's forward (180 = every direction), at SpeedMps.
     core::Degrees ConeAngleDeg{0.0f};
     ParticleRange SpeedMps{.Min = 0.0f, .Max = 0.0f};
     ParticleRange SizeM{.Min = 0.1f, .Max = 0.1f};
     ParticleColorRange Color{};
-    // Sprite rotation in its plane at spawn (degrees) and its turn rate (degrees per second, sign = direction).
     ParticleRange RotationDeg{.Min = 0.0f, .Max = 0.0f};
     ParticleRange RotationSpeedDegPerSec{.Min = 0.0f, .Max = 0.0f};
 
-    // update
     core::Vec3 AccelerationMps2{0.0f, 0.0f, 0.0f};
-    // Velocity loses this fraction per second (exponential air drag).
     f32 DragPerSec = 0.0f;
-    // Multiply the size and color drawn at spawn.
     ParticleCurve SizeOverLife{};
     ParticleGradient ColorOverLife{};
     ParticleDepthCollision DepthCollision{};
 
-    // render (Sprite, Ribbon or Mesh; the flipbook and velocity stretch are Sprite only; blend mode, lighting,
-    // emitted light, texture and sort priority are Sprite and Ribbon only)
     ParticleRendererType Renderer = ParticleRendererType::Sprite;
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
     ParticleLighting Lighting = ParticleLighting::Unlit;
-    // Light the particle emits: its color times this luminance (sunny day exposure needs ~100000 to glow).
     f32 EmissiveNits = 0.0f;
-    // Cooked texture key (`engine://particles/textures/smoke_puff`); empty = a soft round dot. Its rgb multiplies the
-    // color and its alpha the opacity.
     std::string TexturePath;
-    // The texture is a grid of FlipbookColumns x FlipbookRows frames, left to right then top to bottom.
     u32 FlipbookColumns = 1;
     u32 FlipbookRows = 1;
-    // Frames per second, looping; 0 = the frames play once over the particle's lifetime.
     f32 FlipbookFramesPerSec = 0.0f;
-    // Each particle starts at a random frame (looping fire, smoke variants).
     bool FlipbookRandomStartFrame = false;
-    // > 0: the sprite stretches along its motion by speed x this many seconds (sparks, rain), and does not rotate.
     f32 VelocityStretchSec = 0.0f;
-    // Higher draws later (over lower), whatever the distance; transparent surfaces are 0.
     i32 SortPriority = 0;
-    // Mesh only: the mesh key (`engine://primitives/box`, `engine://models/pbr_test_kit/mesh_0`) and an optional
-    // material key that replaces the mesh's own materials.
     std::string MeshPath;
     std::string MaterialPath;
 };
@@ -177,14 +118,10 @@ struct ParticleEmitterDescription {
 struct ParticleEffectDescription {
     std::string Path;
     std::vector<ParticleEmitterDescription> Emitters;
-    // Most Once instances of this effect at a time: one more ends the oldest (a warning the first time).
     u32 MaxInstances = 16;
-    // Farther than this from the camera, an instance is not drawn (its particles are dropped).
     f32 CullDistanceM = 150.0f;
 };
 
-// Parses a `.particle.json` document. A failure (InvalidData) names the JSON path of the first problem
-// (`emitters[1].init[0].type: unknown module 'Spin' (known: ...)`).
 [[nodiscard]] core::Result<ParticleEffectDescription> ParseParticleEffect(
     const core::Json& Root,
     std::string_view Path
@@ -197,7 +134,6 @@ struct ParticleEffectFormat {
     static void Inspect(const Document& Effect, core::Json& Out);
 };
 
-// Loaded effect files by logical path (`game://particles/muzzle_flash.particle.json`).
 using ParticleEffectLibrary = platform::JsonFileLibrary<ParticleEffectFormat>;
 
 }  // namespace plana::particles

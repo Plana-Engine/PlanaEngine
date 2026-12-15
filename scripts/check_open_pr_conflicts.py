@@ -62,7 +62,6 @@ def conflicting_files(ours: str, theirs: str) -> list[str]:
         return []
     if result.returncode != 1:
         raise RuntimeError(f"git merge-tree {ours} {theirs} failed: {result.stderr.strip()}")
-    # Exit code 1: the tree id, then one conflicted path per line.
     return sorted(set(result.stdout.splitlines()[1:]))
 
 

@@ -19,7 +19,6 @@ namespace {
 TEST_CASE("Motion history only advances on committed extractions", "[render][taa]") {
     render::MotionHistoryCache History;
 
-    // Frame 1 (presented): no history yet.
     History.BeginExtraction();
     render::RenderObject First = MakeObject(1.0);
     History.TrackObject(First, 0u);
@@ -31,7 +30,6 @@ TEST_CASE("Motion history only advances on committed extractions", "[render][taa
     CHECK_FALSE(First.HasPreviousTransform);
     CHECK(PreviousPalette.size() == 2u);
 
-    // An offscreen capture between frames reads the history but must not replace it.
     History.BeginExtraction();
     render::RenderObject Capture = MakeObject(5.0);
     History.TrackObject(Capture, 0u);
@@ -39,7 +37,6 @@ TEST_CASE("Motion history only advances on committed extractions", "[render][taa
     CHECK(Capture.PreviousWorldPosition.ToDVec3().x == 1.0);
     History.RecordMorphWeights(42u, {render::MotionMorphWeight{.MorphTargetName = "blink", .Weight = 0.9f}});
 
-    // Frame 2 (presented) still sees frame 1 as its previous frame.
     History.BeginExtraction();
     render::RenderObject Second = MakeObject(2.0);
     History.TrackObject(Second, 0u);
@@ -50,7 +47,6 @@ TEST_CASE("Motion history only advances on committed extractions", "[render][taa
     REQUIRE(PreviousMorphs->size() == 1u);
     CHECK((*PreviousMorphs)[0].Weight == 0.25f);
 
-    // A palette whose joint count changed falls back to the current palette.
     PreviousPalette.clear();
     const std::vector<core::Mat4> Palette3(3u, core::Mat4{2.0f});
     History.TrackBonePalette(42u, Palette3, PreviousPalette);

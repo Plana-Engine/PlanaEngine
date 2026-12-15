@@ -27,8 +27,6 @@
 #if defined(PLANA_HAS_COOKER)
 namespace {
 
-// Writes Directory/big.gltf: a JointCount-joint skin with one triangle bound to the last joint. Chained joints nest
-// each under the previous one; otherwise every joint hangs off joint 0 (keeps huge skeletons shallow for Debug stacks).
 void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 JointCount, bool Chained) {
     const auto LastJoint = static_cast<plana::u16>(JointCount - 1u);
     std::vector<plana::u8> Bin;
@@ -108,8 +106,6 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
     }
 }
 
-// Writes Directory/coat.gltf: one triangle per material. Material 0 uses KHR_materials_ior, _specular and
-// _clearcoat; material 1 uses none of them.
 void WriteMaterialExtensionsGltf(const std::filesystem::path& Directory) {
     std::vector<plana::u8> Bin;
     const std::array<float, 9> Positions{0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
@@ -306,7 +302,6 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     REQUIRE(Assets.ReloadManifest("game://cooked/asset_manifest.json"));
 
-    // Each manifest routes into the folder it sits in.
     CHECK(Assets.ResolveCookedPath("game://ui/star").starts_with("game://cooked/"));
     CHECK(Assets.ResolveCookedPath("engine://particles/textures/leaf").starts_with("cooked/"));
     for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf"}) {
@@ -358,7 +353,6 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     Jobs.Shutdown();
     Vfs.Shutdown();
 
-    // A normal map keeps only X and Y (BC5); shaders rebuild Z.
     plana::cooker::DecodedImageRgba Flat{};
     Flat.Width = 8;
     Flat.Height = 8;
@@ -397,7 +391,6 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
 
 TEST_CASE("Cooker reads an IES profile and folds its symmetry", "[cooker][render]") {
 #if defined(PLANA_HAS_COOKER)
-    // Quadrant-symmetric type C web (horizontal 0 and 90 only), candela multiplier 2, with tilt data to skip.
     const std::string Text =
         "IESNA:LM-63-2002\r\n[TEST] quadrant\r\nTILT=INCLUDE\r\n1\r\n2\r\n0 90\r\n1 1\r\n"
         "1 -1 2 3 2 1 2 0 0 0\r\n1 1 100\r\n0 45 90\r\n0 90\r\n100 50 0\r\n200 100 0\r\n";
@@ -412,12 +405,10 @@ TEST_CASE("Cooker reads an IES profile and folds its symmetry", "[cooker][render
     CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 45.0f) == 300.0f);
     CHECK(plana::cooker::SampleIesProfile(*Profile, 22.5f, 0.0f) == 150.0f);
     CHECK(plana::cooker::SampleIesProfile(*Profile, 67.5f, 90.0f) == 100.0f);
-    // Mirrored in both planes: 180 reads 0, 270 reads 90, 135 reads 45, -90 reads 90.
     CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 180.0f) == 200.0f);
     CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 270.0f) == 400.0f);
     CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 135.0f) == 300.0f);
     CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, -90.0f) == 400.0f);
-    // No light past the last vertical angle.
     CHECK(plana::cooker::SampleIesProfile(*Profile, 120.0f, 0.0f) == 0.0f);
 
     const plana::cooker::DecodedImageRgba Image = plana::cooker::BakeIesProfileImage(*Profile);
@@ -428,7 +419,6 @@ TEST_CASE("Cooker reads an IES profile and folds its symmetry", "[cooker][render
     const auto Texel = [&Image](plana::u32 Column, plana::u32 Row) {
         return Image.PixelsRgba32F[(static_cast<std::size_t>(Row) * Image.Width + Column) * 4u];
     };
-    // Row 16 sits near horizontal 90 (the peak), row 0 near 0; column 127 is past vertical 90.
     CHECK(Texel(0, 16) > 0.95f);
     CHECK(Texel(0, 16) <= 1.0f);
     CHECK(Texel(0, 0) > 0.49f);
@@ -436,7 +426,6 @@ TEST_CASE("Cooker reads an IES profile and folds its symmetry", "[cooker][render
     CHECK(Texel(127, 16) == 0.0f);
     CHECK(Image.PixelsRgba32F[3] == 1.0f);
 
-    // Bilateral (0..180): 270 reads 90. Same all around (one horizontal angle): one row.
     const plana::core::Result<plana::cooker::IesProfile> Bilateral =
         plana::cooker::ParseIesProfile("TILT=NONE\n1 -1 1 2 3 1 2 0 0 0\n1 1 100\n0 90\n0 90 180\n10 0\n20 0\n30 0\n");
     REQUIRE(Bilateral);

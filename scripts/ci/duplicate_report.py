@@ -29,7 +29,6 @@ ARGS = [
     "cpp:cpp,h,hpp;c:slang;python:py",
     "--min-tokens",
     "50",
-    # jscpd silently skips files over 1000 lines by default, which hides the largest (most clone-prone) files.
     "--max-lines",
     "100000",
     "--max-size",
@@ -48,7 +47,6 @@ def run_jscpd(output_directory: Path, root: Path = ROOT) -> dict | None:
     if npx is None:
         print("duplicate report: npx not found; install Node.js to run it.")
         return None
-    # An older snapshot may lack some folders (games/ is newer than engine/); jscpd stops on a missing path.
     scan_dirs = [name for name in SCAN_DIRS if (root / name).is_dir()]
     command = [npx, "--yes", JSCPD, *scan_dirs, *ARGS, "--output", str(output_directory)]
     process = subprocess.run(command, cwd=root, capture_output=True, encoding="utf-8")
@@ -60,7 +58,6 @@ def run_jscpd(output_directory: Path, root: Path = ROOT) -> dict | None:
 
 
 def location(f: dict) -> str:
-    # Only the start line: jscpd's end line for the second copy is sometimes wrong (smaller than the start).
     return f"{f['name']}:{f['start']}"
 
 

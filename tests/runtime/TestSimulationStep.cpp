@@ -28,15 +28,12 @@ namespace {
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeShowcaseConfig() {
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-test");
-    // Rigid bodies, character controllers, animation and SpringBone all in one scene.
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.WorkerThreads = 2;
     Config.GameModule = &plana::test::SharedPlayerInputGameModule();
     return Config;
 }
 
-// Exact simulation fingerprint: every Transform plus every evaluated pose, in EntityId order. Each value carries
-// a label (entity name + field) so a mismatch names what moved.
 struct SimFingerprint {
     std::vector<plana::f64> Values;
     std::vector<std::string> Labels;
@@ -52,7 +49,6 @@ struct SimFingerprint {
     return (Name != nullptr && !Name->Name.empty()) ? Name->Name : std::to_string(Entity.Index);
 }
 
-// Humanoid bone or SpringBone joint name for a skeleton joint index, else the index.
 [[nodiscard]] std::string JointLabel(const plana::asset::HumanoidAvatarData* Avatar, plana::usize Joint) {
     if (Avatar != nullptr) {
         const plana::asset::HumanoidBoneId Bone = Avatar->FindBoneByJointIndex(static_cast<plana::u32>(Joint));
@@ -113,7 +109,6 @@ struct SimFingerprint {
     return Out;
 }
 
-// Empty when equal; otherwise the first few differing values with their labels.
 [[nodiscard]] std::string DescribeDiff(const SimFingerprint& Expected, const SimFingerprint& Actual) {
     if (Expected.Labels != Actual.Labels) {
         return "Entity/field layout differs (" + std::to_string(Expected.Labels.size()) + " vs " +
@@ -128,7 +123,6 @@ struct SimFingerprint {
             continue;
         }
         ++Total;
-        // One line per differing joint/field group (label up to its last component), so every moved joint shows.
         const std::string& Label = Expected.Labels[Index];
         std::string Group = Label.substr(0, Label.find_last_of(".["));
         if (Shown < 24 && Group != LastGroup) {
@@ -218,9 +212,6 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         Engine.Shutdown();
     }
 
-    // AnimationEngine::ResetCaches() promises that everything the next evaluation reads back lives in
-    // components. If a cache ever carried state, a run whose caches are dropped (hot reload, Fast Restart)
-    // would drift from an uninterrupted one; this keeps the promise checked instead of written down only.
     SECTION("dropping animation caches mid-run changes nothing") {
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(MakeShowcaseConfig()));

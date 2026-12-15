@@ -89,7 +89,6 @@ class LookDevCaptureTest(unittest.TestCase):
             ["engine://scenes/lookdev_night.scene.json"],
         )
         self.assertEqual(commands[0]["method"], "tuning_patch")
-        # The camera made active right before day_kit.png is Shot_Kit, and only that one.
         index = next(i for i, c in enumerate(commands) if c["params"].get("output_path") == "captures/day_kit.png")
         patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
         cameras = lookdev_capture.shot_cameras(

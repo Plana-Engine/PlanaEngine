@@ -24,7 +24,6 @@ namespace {
 
 using namespace plana;
 
-// An engine service the tests put in a World.
 struct CounterService {
     static constexpr std::string_view ServiceName = "CounterService";
     u32 Calls = 0;
@@ -60,7 +59,6 @@ concept CanTake = requires(const ViewType& View) { View.template TakeRequests<Re
 template <typename ViewType>
 concept HasWorldGetter = requires(const ViewType& View) { View.GetWorld(); };
 
-// Reads come back const, Writes mutable, anything undeclared does not compile.
 static_assert(
     std::is_same_v<decltype(std::declval<WideWorld&>().TryGet<world::NameComponent>({})), const world::NameComponent*>
 );
@@ -69,16 +67,13 @@ static_assert(std::is_same_v<
               world::TransformComponent*>);
 static_assert(!CanTryGet<WideWorld, world::CameraComponent>);
 static_assert(!HasWorldGetter<WideWorld>);
-// Requests only as declared.
 static_assert(CanSend<WideWorld, NudgeRequest> && CanTake<WideWorld, NudgeRequest>);
 static_assert(!CanSend<NarrowWorld, NudgeRequest> && !CanTake<NarrowWorld, NudgeRequest>);
-// A view narrows implicitly to a subset of its access, never the other way, and a read never becomes a write.
 static_assert(std::is_convertible_v<WideWorld, NarrowWorld>);
 static_assert(!std::is_convertible_v<NarrowWorld, WideWorld>);
 static_assert(!std::is_convertible_v<
               world::SystemWorld<world::Reads<world::NameComponent>, world::Writes<>>,
               world::SystemWorld<world::Reads<>, world::Writes<world::NameComponent>>>);
-// Engine state one module owns: the view is made only with that module's WriteKey.
 static_assert(!std::is_constructible_v<LensWorld, world::World&>);
 static_assert(std::is_constructible_v<LensWorld, world::World&, const render_extract::RenderExtractWriteKey&>);
 static_assert(std::is_constructible_v<NarrowWorld, world::World&>);
@@ -107,7 +102,6 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
     CHECK(Counter.Calls == 1u);
     CHECK(View.GetResource<world::FixedTime>().Tick == 7u);
 
-    // The narrowed view sees the same World.
     f64 SeenX = 0.0;
     TouchNarrow(View, Entity, SeenX);
     CHECK(SeenX == 2.0);
@@ -125,7 +119,6 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
     REQUIRE(Taken.size() == 1u);
     CHECK(Taken[0].Amount == 3);
 
-    // Same seed, tick, entity and salt: the same stream.
     CHECK(View.MakeTickRandom(core::Uuid{1, 2}).NextU64() == View.MakeTickRandom(core::Uuid{1, 2}).NextU64());
 }
 
@@ -213,7 +206,6 @@ concept CanQueueInsert =
 template <typename ComponentType>
 concept CanQueueOnCommands = requires(world::Commands& Queue) { Queue.Insert(world::EntityId{}, ComponentType{}); };
 
-// A view queues inserts only for its Writes<>; engine state and authoring-only components cannot be queued at all.
 static_assert(CanQueueInsert<LensEditWorld, world::DepthOfFieldComponent>);
 static_assert(!CanQueueInsert<LensEditWorld, world::CameraComponent>);
 static_assert(!CanQueueOnCommands<world::DepthOfFieldRuntimeComponent>);
@@ -237,7 +229,6 @@ TEST_CASE("Commands insert and remove components at the sync point with their en
     Target.ApplyCommands();
     REQUIRE(Target.Has<world::DepthOfFieldComponent>(Camera));
     CHECK(Target.Get<world::DepthOfFieldComponent>(Camera).FocusDistanceM == 5.0f);
-    // The engine state that follows the lens came with it.
     CHECK(Target.Has<world::DepthOfFieldRuntimeComponent>(Camera));
 
     View.GetCommands().Remove<world::DepthOfFieldComponent>(Camera);
@@ -245,14 +236,12 @@ TEST_CASE("Commands insert and remove components at the sync point with their en
     CHECK_FALSE(Target.Has<world::DepthOfFieldComponent>(Camera));
     CHECK_FALSE(Target.Has<world::DepthOfFieldRuntimeComponent>(Camera));
 
-    // An entity's edits apply together: removing the camera the lens needs is refused only when the lens stays.
     Target.GetCommands().Insert(Camera, world::DepthOfFieldComponent{});
     Target.GetCommands().Remove<world::DepthOfFieldComponent>(Camera);
     Target.GetCommands().Remove<world::CameraComponent>(Camera);
     Target.ApplyCommands();
     CHECK_FALSE(Target.Has<world::CameraComponent>(Camera));
 
-    // An entity despawned before the sync point is skipped.
     const world::EntityId Gone = Target.Spawn("gone");
     Target.GetCommands().Insert(Gone, world::TransformComponent{});
     REQUIRE(Target.Despawn(Gone));
@@ -271,7 +260,6 @@ TEST_CASE("Commands edits that break the component rules change nothing and fail
     const test::ScopedConsoleSilence Silence;
     world::World Target;
     const world::EntityId Lonely = Target.Spawn("lonely");
-    // DepthOfField needs a Camera; the Transform queued with it is refused too.
     Target.GetCommands().Insert(Lonely, world::TransformComponent{});
     Target.GetCommands().Insert(Lonely, world::DepthOfFieldComponent{});
     Target.ApplyCommands();

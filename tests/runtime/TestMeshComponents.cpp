@@ -12,9 +12,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// What render extraction makes of Mesh, MaterialOverride and Visibility, and of a skinned model drawn
-// by a Mesh without a SkinnedMesh.
-
 namespace {
 
 using namespace plana;
@@ -106,7 +103,6 @@ TEST_CASE("A skinned model on a Mesh without a SkinnedMesh is not drawn and name
     }));
     CHECK(Reports == 1u);
 
-    // With its SkinnedMesh the same model is drawn, skinned once the animation has posed it.
     auto& Skinned = World.AddOrReplace<anim::SkinnedMeshComponent>(Heroine);
     Skinned.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
     Skinned.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");

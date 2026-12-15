@@ -10,7 +10,6 @@
 
 namespace plana::cooker {
 
-// Decodes a whole OGG Vorbis file to interleaved 16-bit PCM at its own rate. Returns false on corrupt data.
 [[nodiscard]] bool DecodeOggVorbis(
     std::span<const u8> EncodedBytes,
     std::vector<i16>& OutSamples,

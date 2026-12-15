@@ -37,13 +37,8 @@ struct ProceduralGeometryAtlas {
 
 [[nodiscard]] ProceduralGeometryAtlas BuildProceduralGeometryAtlas();
 
-// Built-in engine assets. They are keys, not files: world::MeshComponent::MeshAssetPath names a primitive
-// (asset::BuiltinPrimitiveMeshPaths in plana/asset/BuiltinPrimitives.h) drawn from the procedural geometry
-// atlas, and the checker key names the renderer's default checkerboard material. A primitive with no material
-// override uses the default solid material.
 inline constexpr std::string_view BuiltinCheckerMaterialPath = "engine://materials/checker";
 
-// Primitive kind for a built-in mesh key; nullopt for any other mesh path.
 [[nodiscard]] std::optional<RenderMeshKind> FindBuiltinMesh(std::string_view MeshAssetPath) noexcept;
 
 }  // namespace plana::render

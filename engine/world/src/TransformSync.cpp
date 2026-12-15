@@ -16,17 +16,14 @@ enum class VisitState : u8 {
     Resolved,
 };
 
-// Where an entity is drawn from: its own Transform under its socket and its parent's GlobalTransform.
 GlobalTransformComponent ComposeChild(
     const GlobalTransformComponent& Parent,
     const TransformComponent& Local,
     const BoneSocketRuntimeComponent* Socket
 ) {
-    // A child's Position is an offset in the parent's space: small, so float math is exact enough.
     core::Vec3 LocalOffset{Local.Position.OffsetFrom(core::WorldPosition64{})};
     core::Quat LocalRotation = Local.Rotation;
     core::Vec3 LocalScale = Local.Scale;
-    // A bone socket sits between the parent and the child's own Transform.
     if (Socket != nullptr && Socket->Found) {
         LocalOffset = Socket->OffsetM + Socket->Rotation * (Socket->Scale * LocalOffset);
         LocalRotation = glm::normalize(Socket->Rotation * LocalRotation);
@@ -50,7 +47,6 @@ void SyncTransforms(TransformSyncWorld TargetWorld) {
         Ordered.push_back(Entity);
         SlotCount = std::max(SlotCount, Entity.Index + 1u);
     });
-    // An entity outside SlotCount has no Transform, so it is never a resolved parent.
     std::vector<VisitState> Visits(SlotCount, VisitState::Unvisited);
 
     const auto ResolveEntity = [&](auto& Self, EntityId Entity, u32 Depth) -> void {
@@ -90,7 +86,6 @@ void SyncTransforms(TransformSyncWorld TargetWorld) {
                 }
             }
         }
-        // World keeps both on every entity with a Transform (World::MatchGlobalTransform).
         if (GlobalTransformComponent* Global = TargetWorld.TryGet<GlobalTransformComponent>(Entity)) {
             *Global = Result;
         }

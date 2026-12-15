@@ -16,8 +16,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// entity_local_to_world turns points in an anchor entity's space into world values, known answers first.
-
 namespace {
 
 using namespace plana;
@@ -75,7 +73,6 @@ TEST_CASE("entity_local_to_world places points in an anchor's space", "[agent]")
         return *Result["uuid"].AsString();
     };
 
-    // The anchor: at (1, 0, 2), turned +90 deg about +Y, so its front is -X and its right is -Z.
     const core::Quat YawLeft = glm::angleAxis(core::ToRadians(core::Degrees{90.0f}).Value, core::Axis::Up);
     const std::string Anchor = Spawn({{"position", {1.0, 0.0, 2.0}}, {"rotation", QuatJson(YawLeft)}});
     core::Json Result;
@@ -95,7 +92,6 @@ TEST_CASE("entity_local_to_world places points in an anchor's space", "[agent]")
         CheckNear(PositionOf(Result["points"][usize{0}]), core::DVec3{-1.0, 0.0, 2.0});
         CHECK(glm::dot(RotationOf(Result["points"][usize{0}]), YawLeft) == Catch::Approx(1.0f).margin(1.0e-5f));
         CheckNear(PositionOf(Result["points"][usize{1}]), core::DVec3{1.0, 0.5, 1.0});
-        // A local quarter turn more: its front is world +Z.
         const core::Vec3 Front = RotationOf(Result["points"][usize{2}]) * core::Axis::Forward;
         CheckNear(core::DVec3{Front}, core::DVec3{0.0, 0.0, 1.0});
     }

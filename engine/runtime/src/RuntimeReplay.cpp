@@ -30,11 +30,8 @@ namespace plana::runtime {
 namespace {
 
 constexpr u64 ReplaySchemaVersion = 2;  // 2: start_instance_edits
-// One hour of play is kept; a longer session replays its first hour only (scene_reload starts a new recording).
 constexpr f64 MaxRecordingSec = 3600.0;
-// Ticks run per rendered frame while a replay catches up to the part to watch.
 constexpr u32 ReplayCatchUpTicksPerFrame = 600;
-// A long session of tuning sliders would otherwise grow the list without end.
 constexpr usize MaxUnrepeatedChanges = 64;
 
 [[nodiscard]] u64 HashBytes(u64 Hash, const void* Data, usize Size) noexcept {
@@ -50,8 +47,6 @@ constexpr usize MaxUnrepeatedChanges = 64;
     return std::bit_cast<u64>(Lhs) == std::bit_cast<u64>(Rhs);
 }
 
-// Warns for each prefab the recording names whose file can no longer be read or has other content now: the replay
-// spawns what the file says today, so it may end differently. Recordings without "prefabs" are not checked.
 void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, core::Json& OutWarnings) {
     const core::Json* const Prefabs = Recording.Find("prefabs");
     if (Prefabs == nullptr || !Prefabs->IsObject()) {
@@ -81,7 +76,6 @@ void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, cor
 
 std::string Runtime::ComputeSimulationStateHash() const {
     const world::World& SimWorld = Self->ActiveWorld;
-    // Components the per-frame stages write follow the rendered frames, not the simulation.
     std::vector<std::string> PerFrameComponents = Self->Systems.GetStageWrites(world::SystemStage::FrameUpdate);
     for (std::string& Component : Self->Systems.GetStageWrites(world::SystemStage::Extract)) {
         PerFrameComponents.push_back(std::move(Component));
@@ -90,7 +84,6 @@ std::string Runtime::ComputeSimulationStateHash() const {
     for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
         if (SimWorld.Has<world::FreeFlyCameraComponent>(Entity)) {
             continue;  // The free-fly viewer moves per rendered frame (ApplyFreeCameraInput); nothing simulated reads
-                       // it.
         }
         core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
         for (const std::string& Component : PerFrameComponents) {
@@ -150,8 +143,6 @@ void Runtime::BeginInputRecording() {
 void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
     if (Recording.StartPending) {
-        // Paused ticks run no game logic (the joining player gets its character on the first tick that moves), so the
-        // recording starts with that tick: a replay loads the scene and does the same.
         if (SimDeltaSec == 0.0) {
             return;
         }
@@ -160,8 +151,6 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         Self->Physics.ResetSimulationState();
         BeginInputRecording();
     }
-    // Changes made between ticks that a replay does not repeat: world edits and Hot Reload (tuning changes are kept in
-    // TuningChanges and made again).
     std::vector<std::string> Changes;
     const u64 EditCount = Self->SceneEdits.GetRecordCount();
     if (EditCount != Recording.SceneEditRecordCount) {
@@ -214,7 +203,6 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
         {"tuning_changes", Recording.TuningChanges},
         {"ticks", Recording.Ticks.ToJson(Self->Config.GetFixedTimestepSec())},
     };
-    // The prefab files the recording used, by content hash: a replay warns when one changed since.
     core::Json Prefabs = core::Json::MakeObject();
     for (const auto& [Path, Hash] : Self->ActiveWorld.GetPrefabs().ListContentHashes()) {
         Prefabs[Path] = std::format("{:016x}", Hash);
@@ -222,7 +210,6 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
     Recorded["prefabs"] = std::move(Prefabs);
     if (Recording.Ticks.IsFull()) {
         Recorded["truncated"] = true;
-        // The end state is past the recorded ticks: nothing to compare against.
         Recorded["end_state_hash"] = "";
     }
     return Recorded;
@@ -350,7 +337,6 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
 
     if (const auto* const GameState = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>();
         GameState != nullptr) {
-        // A replay started from a pause menu or another state than the recording would play on in that state.
         gameplay::GameStateResource Started = *GameState;
         Started.Current = core::StringId::FromText(Recording.StringOr("start_game_state"));
         Started.Exited = {};
@@ -476,7 +462,6 @@ void Runtime::FinishReplayIfDone() {
     } else {
         Replay.Result["matches"] = (ActualHash == Replay.ExpectedStateHash);
     }
-    // Hold the last recorded moment on screen so it can be inspected.
     Self->SimulationPaused = true;
     Self->PendingSimulationSteps = 0;
     PLANA_LOG_INFO(

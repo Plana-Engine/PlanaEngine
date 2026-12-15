@@ -20,9 +20,7 @@ namespace {
     });
 }
 
-// The Player entity of Slot, controlling nothing yet.
 [[nodiscard]] world::EntityId SpawnPlayer(world::World& TargetWorld, u32 Slot) {
-    // The slot names the Player's Uuid, so every run, replay and peer gives a slot's Player the same one.
     const world::EntityId Entity = TargetWorld.SpawnAtRuntime(
         RuntimeWrite,
         std::format("PlayerSlot{}", Slot),

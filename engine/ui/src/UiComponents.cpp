@@ -86,7 +86,6 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-// Every target but TextArg, by its whole name; TextArg is "Text.args.<name>".
 constexpr std::array<BindTargetName, 9> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},

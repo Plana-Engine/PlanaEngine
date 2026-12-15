@@ -9,7 +9,6 @@ if(NOT DEFINED SOURCE_ROOT)
     message(FATAL_ERROR "SOURCE_ROOT must be provided to CheckDocPaths.cmake")
 endif()
 
-# Paths that may be missing from a fresh clone, each with its reason. Keep this list short.
 set(ALLOWED_MISSING_PREFIXES
     "content/local"  # the user's own ignored assets and generated scenes
     "content/cooked"  # cooker output, created by the build
@@ -34,7 +33,6 @@ foreach(DOC_PATH IN LISTS ROOT_DOCS NESTED_DOCS)
             string(REGEX MATCH "${PATH_REGEX}" UNUSED "${LINE_MATCH}")
             set(NAMED_PATH "${CMAKE_MATCH_2}")
             if(CMAKE_MATCH_4)
-                # A placeholder follows (cmake/Check*.cmake, scenes/<name>): check the folder before it.
                 get_filename_component(NAMED_PATH "${NAMED_PATH}" DIRECTORY)
             endif()
             if(EXISTS "${SOURCE_ROOT}/${NAMED_PATH}")

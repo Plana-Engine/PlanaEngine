@@ -45,7 +45,6 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
         return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).HorizontalSpeedMps;
     };
 
-    // No CharacterMoveInput: no intent, so the character stands still.
     StepTicks(60);
     REQUIRE(SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).IsGrounded);
     CHECK(SpeedOf() < 0.01f);
@@ -57,7 +56,6 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     CHECK(SpeedOf() > 1.9f);
     CHECK(SimWorld.Get<world::TransformComponent>(Walker).Position.Z < -1.0);
 
-    // Taking the intent away stops it again.
     REQUIRE(SimWorld.Remove<physics::CharacterMoveInputComponent>(Walker));
     StepTicks(60);
     CHECK(SpeedOf() < 0.01f);
@@ -105,7 +103,6 @@ TEST_CASE(
     SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
     CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Walker));
 
-    // Game code moves the character while it is under external control; physics leaves the Transform where it was put.
     for (i32 Tick = 0; Tick < 10; ++Tick) {
         SimWorld.Get<world::TransformComponent>(Walker).Position = core::WorldPosition64{3.0, 2.0, 1.0};
         plana::test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
@@ -120,7 +117,6 @@ TEST_CASE(
     CHECK(Position.X == 3.0);
     CHECK(Position.Y == 2.0);
 
-    // Without the marker physics moves the character again.
     REQUIRE(SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker));
     CHECK(physics::TransformMovedByPhysics(SimWorld, Walker));
 

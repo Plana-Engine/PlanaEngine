@@ -922,8 +922,6 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalog() const {
 }
 
 const AgentToolSpecification* AgentDispatcher::FindTool(std::string_view Name) {
-    // Game modules register components at startup, so the catalog (whose component schemas follow the registry) is
-    // rebuilt only when the number of registered components changes.
     const usize ComponentCount = TargetRuntime.GetWorld().GetRegisteredComponents().size();
     if (CachedToolCatalog.empty() || CachedToolCatalogComponentCount != ComponentCount) {
         CachedToolCatalog = BuildToolCatalog();

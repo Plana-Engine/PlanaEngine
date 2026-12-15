@@ -24,8 +24,6 @@ constexpr u32 HiddenBoxCount = 30u;
     return Box;
 }
 
-// Camera at the origin looking down -Z. With the wall, a 10 x 10 m slab 3 m away fills the view and hides the grid
-// of small boxes behind it; one box in front of the wall stays visible.
 [[nodiscard]] render::RenderScene MakeWallScene(bool WithWall, bool OcclusionCulling) {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
@@ -74,7 +72,6 @@ TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping occlusion culling test");
     }
 
-    // 1. Behind the wall: the boxes are culled, and the frame matches the one drawn without occlusion culling.
     TargetRenderer.SetRenderScene(MakeWallScene(true, false));
     const render::ImageRgba8 WallReference = RenderFrames(TargetRenderer, 2u);
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().OcclusionCullingRan);
@@ -88,8 +85,6 @@ TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing
     INFO("wall RMSE=" << WallDiff.Rmse << " MaxDelta=" << static_cast<i32>(WallDiff.MaxChannelDelta));
     CHECK(WallDiff.MaxChannelDelta <= 1u);
 
-    // 2. The wall disappears: last frame's visibility says the boxes are hidden, so only the late phase can draw
-    // them. They must show up in this very frame.
     TargetRenderer.SetRenderScene(MakeWallScene(false, true));
     const render::ImageRgba8 OpenCulled = RenderFrames(TargetRenderer, 1u);
     TargetRenderer.SetRenderScene(MakeWallScene(false, false));
@@ -97,7 +92,6 @@ TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing
     const render::ImageDiffResult OpenDiff = render::CompareGoldenImage(OpenCulled, OpenReference);
     INFO("open RMSE=" << OpenDiff.Rmse << " MaxDelta=" << static_cast<i32>(OpenDiff.MaxChannelDelta));
     CHECK(OpenDiff.MaxChannelDelta <= 1u);
-    // And the open scene really differs from the walled one (the boxes are on screen).
     CHECK(render::CompareGoldenImage(OpenReference, WallReference).MaxChannelDelta > 24u);
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();

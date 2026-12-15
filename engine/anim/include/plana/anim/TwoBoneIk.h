@@ -8,8 +8,6 @@
 
 namespace plana::anim {
 
-// Recomputes model-space and skinning matrices from local joint TRS poses for any valid DAG/tree
-// joint ordering.
 void ComputeModelAndSkinningMatrices(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const JointLocalTransform> LocalPoses,
@@ -17,7 +15,6 @@ void ComputeModelAndSkinningMatrices(
     std::vector<core::Mat4>& OutSkinningMatrices
 );
 
-// Zero-allocation overload reusing caller-provided VisitState scratch buffer.
 void ComputeModelAndSkinningMatrices(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const JointLocalTransform> LocalPoses,
@@ -37,7 +34,6 @@ void ComputeModelAndSkinningMatrices(
     std::vector<u8>* OptionalVisitScratch = nullptr
 );
 
-// Clamped-cone multi-bone Look-At IK solver distributing aim across UpperChest, Neck, Head, & Eyes.
 [[nodiscard]] bool SolveLookAtIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,

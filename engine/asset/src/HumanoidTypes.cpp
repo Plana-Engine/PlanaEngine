@@ -120,7 +120,6 @@ constexpr bool EqualsAlnumIgnoreCase(std::string_view Lhs, std::string_view Rhs)
     }
 }
 
-// A rotation stored as [w, x, y, z]; normalized, and identity when it has no length. Absent keeps OutQuat.
 void ReadQuatWxyz(core::JsonObjectReader& Reader, std::string_view Key, core::Quat& OutQuat) {
     std::optional<core::Vec4> Wxyz;
     Reader.Read(Key, Wxyz);
@@ -556,7 +555,6 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
         const core::Vec3 RotatedSegmentDirection =
             glm::normalize(AccumulatedParentSwing * (RawSegment / SegmentLength));
         const f32 CosAngle = glm::clamp(glm::dot(RotatedSegmentDirection, IdealDirectionModel), -1.0f, 1.0f);
-        // Only apply A-pose swing correction when limb deviates > 4 degrees from T-pose axis.
         core::Quat TotalSwing = AccumulatedParentSwing;
         if (CosAngle < std::cos(glm::radians(4.0f))) {
             const core::Quat ExtraSwing = ShortestArcQuat(RotatedSegmentDirection, IdealDirectionModel);
@@ -600,8 +598,6 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
         ApplySwingIfMapped(static_cast<HumanoidBoneId>(BIndex), RLowerSwing);
     }
 
-    // Feet keep their bind rotation: a model stands flat in its bind pose, so the swing that straightens the leg above
-    // must not tilt them.
     const core::Quat LThighSwing =
         CalibrateLimbSegment(HumanoidBoneId::LeftUpperLeg, HumanoidBoneId::LeftLowerLeg, DownAxis, IdentityQ);
     CalibrateLimbSegment(HumanoidBoneId::LeftLowerLeg, HumanoidBoneId::LeftFoot, DownAxis, LThighSwing);
@@ -695,7 +691,6 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
         } else if (Lower.starts_with("j_bip_r_")) {
             Lower = "right" + Lower.substr(8u);
         }
-        // Convert trailing .l/.r or _l/_r (Rigify / UE Mannequin) into leading left/right.
         if (Lower.size() > 2u && (Lower.ends_with(".l") || Lower.ends_with("_l"))) {
             Lower = "left" + Lower.substr(0u, Lower.size() - 2u);
         } else if (Lower.size() > 2u && (Lower.ends_with(".r") || Lower.ends_with("_r"))) {
@@ -772,7 +767,6 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
         if (Clean == "rightwrist") {
             return HumanoidBoneId::RightHand;
         }
-        // Mixamo, MPFB2 Game-Engine, UE Mannequin, & Quaternius UAL finger aliases
         struct FingerAlias {
             const char* Alias;
             HumanoidBoneId Target;
@@ -812,8 +806,6 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
             {"righthandpinky1", HumanoidBoneId::RightLittleProximal},
             {"righthandpinky2", HumanoidBoneId::RightLittleIntermediate},
             {"righthandpinky3", HumanoidBoneId::RightLittleDistal},
-            // MPFB2 Game-Engine / UE Mannequin (thumb_01_l..pinky_03_r ->
-            // leftthumb01..rightpinky03)
             {"leftthumb01", HumanoidBoneId::LeftThumbMetacarpal},
             {"leftthumb02", HumanoidBoneId::LeftThumbProximal},
             {"leftthumb03", HumanoidBoneId::LeftThumbDistal},
@@ -844,7 +836,6 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
             {"rightpinky01", HumanoidBoneId::RightLittleProximal},
             {"rightpinky02", HumanoidBoneId::RightLittleIntermediate},
             {"rightpinky03", HumanoidBoneId::RightLittleDistal},
-            // Rigify / non-zero-padded (f_index.01.L / thumb.1.L -> leftthumb1..rightpinky3)
             {"leftthumb1", HumanoidBoneId::LeftThumbMetacarpal},
             {"leftthumb2", HumanoidBoneId::LeftThumbProximal},
             {"leftthumb3", HumanoidBoneId::LeftThumbDistal},
@@ -904,7 +895,6 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
         Slot.TPoseModelRotation = Slot.BindModelRotation;
     }
 
-    // Only fall back to "root" as Hips when no explicit hips/pelvis/torso joint exists!
     HumanoidBoneMapping& HipsSlot = Avatar.Bones[static_cast<usize>(HumanoidBoneId::Hips)];
     if (!HipsSlot.IsMapped() && RootFallbackJoint >= 0) {
         const auto RIndex = static_cast<usize>(RootFallbackJoint);
@@ -1071,8 +1061,6 @@ void ReadSpring(core::JsonObjectReader& Reader, SpringBoneSpringDescription& Out
     Reader.ReadArray("joints", Out.Joints, ReadSpringJoint);
 }
 
-// Entries without a joint name are dropped; collider groups and springs keep only references to colliders and groups
-// that are kept, renumbered.
 void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& OutSet) {
     SpringBoneSource Source;
     Reader.ReadArray("colliders", Source.Colliders, ReadSpringCollider);
@@ -1206,7 +1194,6 @@ core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     std::string_view JsonText,
     const SkeletonAssetData* OptionalSkeleton
 ) {
-    // Comments are allowed: a model's hand-written override sidecar uses the same format.
     const core::Json Root = core::Json::Parse(JsonText).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "avatar");
     HumanoidAvatarData Parsed{};

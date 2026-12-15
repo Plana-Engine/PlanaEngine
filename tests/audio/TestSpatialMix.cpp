@@ -17,12 +17,10 @@ TEST_CASE("A sound is full up close, fades with distance and is silent from its 
     const audio::SpatialAttenuation Attenuation{.MinDistanceM = 1.0f, .MaxDistanceM = 11.0f};
     CHECK(audio::ComputeSpatialMix({0.0f, 0.0f, -0.5f}, Attenuation).Gain == 1.0f);
     CHECK(audio::ComputeSpatialMix({0.0f, 0.0f, -1.0f}, Attenuation).Gain == 1.0f);
-    // Inverse distance (1/2) times the fade to the max distance (9/10).
     CHECK(audio::ComputeSpatialMix({0.0f, 0.0f, -2.0f}, Attenuation).Gain == Catch::Approx(0.45f));
     CHECK(audio::ComputeSpatialMix({0.0f, 0.0f, -6.0f}, Attenuation).Gain == Catch::Approx(1.0f / 12.0f));
     CHECK(audio::ComputeSpatialMix({0.0f, 0.0f, -11.0f}, Attenuation).Gain == 0.0f);
     CHECK(audio::ComputeSpatialMix({0.0f, 0.0f, 20.0f}, Attenuation).Gain == 0.0f);
-    // A zero min distance still has a full-volume core.
     CHECK(audio::ComputeSpatialMix({0.0f, 0.0f, 0.0f}, {.MinDistanceM = 0.0f, .MaxDistanceM = 5.0f}).Gain == 1.0f);
 }
 
@@ -46,7 +44,6 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     constexpr u32 Frames = 800;
     constexpr usize Samples = usize{Frames} * 2u;
     constexpr usize LastLeft = (usize{Frames} - 1u) * 2u;
-    // A constant 0.5 in both channels.
     const core::Result<audio::AudioStreamHandle> Opened =
         Engine.OpenStreamFromPcm(std::vector<f32>(Samples, 0.5f), 2u, "constant");
     REQUIRE(Opened);
@@ -54,7 +51,6 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     REQUIRE(Engine.Play(*Opened));
     std::vector<f32> Mixed(Samples, 0.0f);
     REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
-    // Late frames, after any smoothing: the left side is gone and the right plays at half.
     CHECK(Mixed[LastLeft] == Catch::Approx(0.0f).margin(1.0e-6));
     CHECK(Mixed[LastLeft + 1u] == Catch::Approx(0.25f).margin(1.0e-6));
     const core::Json Streams = Engine.Inspect()["streams"];
@@ -63,7 +59,6 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     CHECK(Streams[usize{0}]["pan"].AsF32() == 1.0f);
     CHECK_FALSE(Engine.SetStreamMix(audio::AudioStreamHandle{.Value = 999u}, 1.0f, 0.0f));
 
-    // The mix that reaches past its last frame finds its end.
     CHECK_FALSE(Engine.IsAtEnd(*Opened));
     REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
     CHECK(Engine.IsAtEnd(*Opened));
@@ -71,7 +66,6 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
 }
 
 TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one passes", "[audio]") {
-    // The loudness (RMS of the left channel, late frames) of a tone at PitchHz, through a filter at CutoffHz or none.
     const auto Loudness = [](f32 PitchHz, f32 CutoffHz) {
         audio::AudioEngine Engine;
         REQUIRE(Engine.Initialize({}));
@@ -112,8 +106,6 @@ TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one pass
 }
 
 TEST_CASE("The effects bus adds a room tail that lasts as long as its decay, and nothing when it is dry", "[audio]") {
-    // The energy of the left channel in the window [FromSec, ToSec) after a single click played through the effects
-    // bus with the reverb at DecaySec and WetGain.
     const auto TailEnergy = [](f32 DecaySec, f32 WetGain, f32 FromSec, f32 ToSec) {
         audio::AudioEngine Engine;
         REQUIRE(Engine.Initialize({}));

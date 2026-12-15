@@ -68,7 +68,6 @@ std::string ExtractSpirvOpEntryPointName(const std::vector<u32>& Words) {
         if (WordCount == 0 || Cursor + WordCount > Words.size()) {
             break;
         }
-        // OpEntryPoint == 15: [Word0, ExecutionModel, EntryPointId, NameLiteral...]
         if (OpCode == 15u && WordCount >= 4u) {
             const auto* RawChars = reinterpret_cast<const char*>(&Words[Cursor + 3]);
             const usize MaxBytes = (WordCount - 3u) * sizeof(u32);
@@ -115,7 +114,6 @@ void ExtractStructFields(slang::TypeLayoutReflection* StructLayout, std::vector<
     }
 }
 
-// The element struct of a `StructuredBuffer<T>` or `StructuredBuffer<T>[]` parameter, or null for anything else.
 slang::TypeLayoutReflection* FindStructuredBufferElement(slang::TypeLayoutReflection* TypeLayout) {
     if (TypeLayout != nullptr && TypeLayout->getKind() == slang::TypeReflection::Kind::Array) {
         TypeLayout = TypeLayout->getElementTypeLayout();
@@ -316,7 +314,6 @@ struct ShaderCompiler::ImplState {
     bool Initialized = false;
     u64 CompiledCount = 0;
     u64 CacheHitCount = 0;
-    // Logged once: a read-only cache folder would otherwise warn for every shader.
     bool CacheWriteFailed = false;
     u64 FailedCount = 0;
 };

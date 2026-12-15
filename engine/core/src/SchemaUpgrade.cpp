@@ -26,7 +26,6 @@ Result<void> UpgradeSchemaVersion(Json& Root, std::span<const SchemaUpgradeStep>
     if (*Version == Current) {
         return {};
     }
-    // Steps change a copy, so a failed step leaves Root as it was.
     Json Upgraded = Root;
     for (i32 From = *Version; From < Current; ++From) {
         if (Result<void> Stepped = Steps[static_cast<usize>(From - 1)](Upgraded); !Stepped) {

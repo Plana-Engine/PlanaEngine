@@ -31,7 +31,6 @@ MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "toon_test_kit")
 HEAD_RADIUS = 0.11
 
 
-# ----------------------------------------------------------------------------- PNG / file helpers
 def write_png(path, width, height, pixels_rgba):
     """pixels_rgba: bytes of length width * height * 4 (row-major, top row first)."""
 
@@ -64,7 +63,6 @@ def smoothstep(edge0, edge1, value):
     return t * t * (3.0 - 2.0 * t)
 
 
-# ----------------------------------------------------------------------------- textures
 def build_face_sdf(size=256):
     """Threshold map authored for light arriving from +FaceRight (+U).
 
@@ -78,7 +76,6 @@ def build_face_sdf(size=256):
             y = 1.0 - ((py + 0.5) / size) * 2.0
             radius_squared = min(x * x + y * y, 0.9999)
             z = math.sqrt(1.0 - radius_squared)
-            # Sphere terminator: lit while x * sin(phi) + z * cos(phi) > 0.
             if x > 1e-4:
                 phi = math.pi - math.atan(z / x)
             elif x < -1e-4:
@@ -87,12 +84,9 @@ def build_face_sdf(size=256):
                 phi = math.pi * 0.5
             value = (1.0 - math.cos(phi)) * 0.5
 
-            # Anime stylization: the far cheek keeps a lit triangle longer (Rembrandt patch) and the
-            # nose casts an early shadow wedge toward the shadow side.
             cheek = math.exp(-(((x + 0.36) / 0.20) ** 2 + ((y + 0.16) / 0.17) ** 2))
             nose = math.exp(-(((x + 0.11) / 0.07) ** 2 + ((y + 0.06) / 0.15) ** 2))
             value = value + 0.16 * cheek - 0.13 * nose
-            # Flatten the forehead / chin falloff so the terminator sweeps as a clean vertical band.
             value = 0.82 * value + 0.18 * (0.5 + 0.5 * x)
             byte = to_byte(max(0.0, min(1.0, value)))
             base = (py * size + px) * 4
@@ -128,7 +122,6 @@ def build_matcap_gold(size=64):
             radius_squared = min(nx * nx + ny * ny, 1.0)
             nz = math.sqrt(1.0 - radius_squared)
             diffuse = max(nx * key[0] + ny * key[1] + nz * key[2], 0.0)
-            # reflect(-view, n) with view = (0, 0, 1)
             rx, ry, rz = 2.0 * nz * nx, 2.0 * nz * ny, 2.0 * nz * nz - 1.0
             highlight = max(rx * key[0] + ry * key[1] + rz * key[2], 0.0) ** 18.0
             band = smoothstep(0.35, 0.45, diffuse) * 0.25
@@ -152,7 +145,6 @@ def build_iris(size=64):
             iris_inner = (0.30, 0.62, 0.86)
             t = smoothstep(0.15, 0.62, r)
             iris = [iris_inner[i] + (iris_outer[i] - iris_inner[i]) * t for i in range(3)]
-            # Lower-half glow typical of anime irises.
             glow = max(0.0, -y) * (1.0 - smoothstep(0.2, 0.62, r)) * 0.35
             iris = [min(1.0, c + glow) for c in iris]
             pupil = 1.0 - smoothstep(0.16, 0.22, r)
@@ -164,7 +156,6 @@ def build_iris(size=64):
     return size, size, bytes(pixels)
 
 
-# ----------------------------------------------------------------------------- geometry
 class MeshBuilder:
     def __init__(self):
         self.positions = []
@@ -279,17 +270,14 @@ def add_quad(mesh, center, half_width, half_height, tilt):
 def build_parts():
     parts = []
 
-    # Face: full head sphere with front-projected UVs (FaceSdf lookup).
     face = MeshBuilder()
     add_sphere(face, (0.0, 0.0, 0.0), (HEAD_RADIUS, HEAD_RADIUS * 1.08, HEAD_RADIUS), 48, 32, uv_function=face_uv)
     parts.append(("Face", "Kit_Face_SKIN", face))
 
-    # Neck + bust (body skin).
     skin = MeshBuilder()
     add_cylinder(skin, -0.095, -0.155, 0.036, 0.042, 24)
     parts.append(("Neck", "Kit_Body_SKIN", skin))
 
-    # Hair: shell with bangs over the forehead; COLOR_0 alpha thins the outline toward the tips.
     hair = MeshBuilder()
 
     def hair_keep(direction):
@@ -313,7 +301,6 @@ def build_parts():
     )
     parts.append(("Hair", "Kit_Hair_HAIR", hair))
 
-    # Eyes (parallax iris discs) and eyebrows (alpha-blended quads) just in front of the face.
     eyes = MeshBuilder()
     for side in (-1.0, 1.0):
         add_disc(eyes, (side * 0.040, 0.004, 0.1035), 0.021, 24)
@@ -324,7 +311,6 @@ def build_parts():
         add_quad(brows, (side * 0.040, 0.036, 0.1010), 0.019, 0.0035, -side * 0.12)
     parts.append(("Brows", "Kit_FaceBrow_FACE", brows))
 
-    # Cloth torso (material ramp) and a metal buckle (MatCap + GGX).
     cloth = MeshBuilder()
     add_cylinder(cloth, -0.150, -0.200, 0.050, 0.118, 32)
     add_cylinder(cloth, -0.200, -0.470, 0.118, 0.104, 32)

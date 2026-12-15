@@ -34,8 +34,6 @@
 #include "plana/cooker/AudioCooker.h"
 #endif
 
-// Timeline playback on the audio clock (camera orbit, cuts, sun fields, pause, seek). Headless, no GPU.
-
 namespace {
 
 using namespace plana;
@@ -69,8 +67,6 @@ void AddChannel(
     Clip.Channels.push_back(Channel);
 }
 
-// Camera orbiting a target at 1 m height: yaw 0 -> 0.5 rad over 0..2 s, a cut at 2 s to yaw 1.5, then still.
-// FOV 30 -> 40 degrees over 0..2 s. Sun color red -> blue over 0..4 s; the sun shines straight down throughout.
 [[nodiscard]] asset::AnimationAssetData MakeStageClip() {
     asset::AnimationAssetData Clip{};
     Clip.LogicalPath = ClipPath;
@@ -134,14 +130,12 @@ struct Stage {
     return *Timeline;
 }
 
-// What runtime.timeline computed (time, length, load state), after the timeline's first tick.
 [[nodiscard]] const world::TimelineRuntimeComponent& GetTimelineRun(runtime::Runtime& Engine, const Stage& S) {
     const auto* TimelineRun = Engine.GetWorld().TryGet<world::TimelineRuntimeComponent>(S.Timeline);
     REQUIRE(TimelineRun != nullptr);
     return *TimelineRun;
 }
 
-// What the timeline keyed on its light this tick.
 [[nodiscard]] const world::DirectionalLightRuntimeComponent& GetKeyedSun(runtime::Runtime& Engine, const Stage& S) {
     const auto* Light = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(S.Sun);
     REQUIRE(Light != nullptr);
@@ -196,7 +190,6 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     const Stage S = BuildStage(Engine);
     GetTimeline(Engine, S).Playing = true;
 
-    // The first tick anchors at time 0; each further tick adds exactly 800 frames (1/60 s at 48 kHz).
     REQUIRE(Engine.StepFrames(61) == 61ULL);
     const world::TimelineRuntimeComponent& Timeline = GetTimelineRun(Engine, S);
     CHECK(Timeline.ClipReady);
@@ -211,26 +204,22 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(Actual.x == Catch::Approx(Expected.x).margin(1e-5f));
     CHECK(Actual.y == Catch::Approx(Expected.y).margin(1e-5f));
     CHECK(Actual.z == Catch::Approx(Expected.z).margin(1e-5f));
-    // The camera looks at the orbit target.
     const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera);
     const core::Vec3 ToTarget = glm::normalize(core::Vec3{0.0f, 1.0f, 0.0f} - Actual);
     CHECK(glm::dot(Transform->GetForward(), ToTarget) == Catch::Approx(1.0f).margin(1e-5f));
     CHECK(Transform->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
     const auto* Projection = Engine.GetWorld().TryGet<world::ProjectionComponent>(S.Camera);
     CHECK(Projection->FovYDeg.Value == Catch::Approx(35.0f));
-    // The sun's color keys go to the light's DirectionalLightRuntime; the DirectionalLight keeps its authored values.
     CHECK(GetKeyedSun(Engine, S).ColorKeyed);
     CHECK(GetKeyedSun(Engine, S).Color.x == Catch::Approx(0.75f));
     CHECK(GetKeyedSun(Engine, S).Color.z == Catch::Approx(0.25f));
     CHECK(
         Engine.GetWorld().Get<world::DirectionalLightComponent>(S.Sun).Color == world::DirectionalLightComponent{}.Color
     );
-    // The rotation keys turn the light, not its entity: its Transform keeps the authored rotation.
     REQUIRE(GetKeyedSun(Engine, S).RotationKeyed);
     CHECK((GetKeyedSun(Engine, S).Rotation * core::Axis::Forward).y == Catch::Approx(-1.0f).margin(1e-5f));
     CHECK(Engine.GetWorld().Get<world::TransformComponent>(S.Sun).Rotation == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 
-    // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
     const u32 CutSerialBefore = Engine.GetWorld().Get<world::CameraComponent>(S.Camera).CutSerial;
     REQUIRE(Engine.StepFrames(59) == 59ULL);
     CHECK(GetTimelineRun(Engine, S).CutCount == 0u);
@@ -246,7 +235,6 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     REQUIRE(Engine.StepFrames(10) == 10ULL);
     CHECK(GetTimelineRun(Engine, S).CutCount == 1u);
 
-    // Pause holds the time while the audio clock keeps running.
     GetTimeline(Engine, S).Playing = false;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const f32 Held = GetTimelineRun(Engine, S).TimeSec;
@@ -290,7 +278,6 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
         Engine.Shutdown();
         return Out;
     };
-    // Back from 3 s (after the cut) and forward from the start: same time, camera and sun afterwards.
     const Result FromLater = Run(181u);
     const Result FromStart = Run(2u);
     CHECK(FromLater.Time == Catch::Approx(1.7f).margin(1e-5f));
@@ -299,7 +286,6 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
     CHECK(FromLater.CameraRotation == FromStart.CameraRotation);
     CHECK(FromLater.SunColor == FromStart.SunColor);
     CHECK(FromLater.Seeks == 1u);
-    // A seek is a discontinuity: one camera cut, no extra cut for the 2 s key it jumped over.
     CHECK(FromLater.CutSerialDelta == 1u);
     CHECK(FromStart.CutSerialDelta == 1u);
 }
@@ -320,8 +306,6 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     };
     CHECK(MusicState()["playing"] == true);
 
-    // A seek while paused (TimelineSeekRequest with Timeline playing off) must silence the music, not only hold the
-    // time.
     SeekTimeline(Engine, S, 0.0f);
     GetTimeline(Engine, S).Playing = false;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -332,7 +316,6 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     CHECK(MusicState()["cursor_frames"].AsU64().value_or(0) == HeldCursor);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 0.0f);
 
-    // Playing again starts the music from the held time.
     GetTimeline(Engine, S).Playing = true;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(MusicState()["playing"] == true);
@@ -341,8 +324,6 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
 
 #if defined(PLANA_HAS_COOKER)
 TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[runtime][timeline][audio][cooker]") {
-    // The cooker files music under "engine://music/<stem>"; the timeline must find it through the manifest, not as a
-    // path.
     const std::filesystem::path TemporaryContent = test::MakeUniqueTemporaryPath("plana_timeline_music");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
@@ -384,11 +365,9 @@ TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline]") {
     const Stage S = BuildStage(Engine);
     GetTimeline(Engine, S).Playing = true;
 
-    // The first tick anchors at 0; 240 more reach the 4 s end exactly, which still plays.
     REQUIRE(Engine.StepFrames(241) == 241ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 4.0f);
     CHECK_FALSE(GetTimelineRun(Engine, S).AtEnd);
-    // The first tick past the end holds on the end (the game's Playing stays as it was).
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(GetTimelineRun(Engine, S).AtEnd);
     CHECK(GetTimeline(Engine, S).Playing);
@@ -396,7 +375,6 @@ TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline]") {
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 4.0f);
 
-    // A seek with play starts it again.
     SeekTimeline(Engine, S, 1.0f);
     GetTimeline(Engine, S).Playing = true;
     REQUIRE(Engine.StepFrames(31) == 31ULL);
@@ -419,20 +397,15 @@ TEST_CASE("Timeline music with a negative offset starts that much later", "[runt
         return Streams[0]["cursor_frames"].AsU64().value_or(0);
     };
 
-    // The first tick anchors timeline time 0 and opens the music; it must wait 0.5 s (30 ticks) of clock.
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     REQUIRE(GetTimelineRun(Engine, S).AudioReady);
-    // The music ends 0.5 s later on the timeline than in the file: 40.5 s.
     CHECK(GetTimelineRun(Engine, S).DurationSec == Catch::Approx(40.5f));
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 0.5f);
     CHECK(Cursor() == 0u);
-    // Timeline 0.5 s + one tick = music 1/60 s.
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Cursor() == 800u);
 
-    // A seek back into the waiting stretch waits again, from the music's first frame.
-    // The seek tick plus 15 more (12,000 frames) reach the music's start.
     SeekTimeline(Engine, S, 0.25f);
     REQUIRE(Engine.StepFrames(16) == 16ULL);
     CHECK(Cursor() == 0u);
@@ -463,12 +436,10 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Dancer);
     REQUIRE(Animator != nullptr);
     REQUIRE(Run != nullptr);
-    // The drive carries the timeline clip and time, and anim.prepare took it this tick.
     CHECK(Run->ExternalDriveApplied);
     CHECK(Run->ExternalClipPath.GetPath() == ClipPath);
     CHECK(Run->ExternalTimeSec == GetTimelineRun(Engine, S).TimeSec);
     CHECK(World.TakeRequests<anim::AnimationExternalDriveRequest>().empty());
-    // What the scene authored is untouched, so removing the timeline hands the dancer back as it was.
     CHECK(Animator->Playing);
     CHECK(Animator->StartTimeSec == 0.25f);
     CHECK_FALSE(World.Has<anim::AnimationClipPlayerComponent>(Dancer));
@@ -491,7 +462,6 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     const Stage S = BuildStage(Engine);
     asset::AssetManager& Assets = Engine.GetAssetManager();
 
-    // Two joints; the clip slides the child 0 -> 4 m along +X over 4 s. The authored Animator plays no clip.
     asset::SkeletonAssetData Skeleton{};
     Skeleton.RootJointIndex = 0u;
     Skeleton.Joints.push_back(asset::SkeletonJointDescription{.Name = "Root", .ParentIndex = -1});
@@ -541,11 +511,9 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     CHECK(TickX > 0.5f);
     CHECK(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
 
-    // A frame without a tick (or an offscreen capture) refreshes the pose with zero dt: it keeps the drive.
     test::RunAnimationTick(Engine.GetAnimationEngine(), World, Assets, Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
 
-    // Without the timeline the next tick hands the dancer back to its (empty) authored clip: bind pose.
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
@@ -576,8 +544,6 @@ TEST_CASE("Agents play, pause and seek a timeline with the shared edit tools", "
     const auto SetPlaying = [&Call, &TimelineUuid](bool Playing) {
         return Call("entity_patch", {{"uuid", TimelineUuid}, {"components", {{"Timeline", {{"playing", Playing}}}}}});
     };
-    // Every Timeline with its TimelineRuntime (world_query) and the audio clock (engine_state audio), as an agent
-    // reads them; this scene has one. Before its first tick there is no TimelineRuntime yet: zero time.
     const auto InspectTimelines = [&Call] {
         const core::Json Query = Call("world_query", core::Json::MakeObject());
         REQUIRE(Query.Contains("result"));
@@ -611,7 +577,6 @@ TEST_CASE("Agents play, pause and seek a timeline with the shared edit tools", "
         return core::Json{{"timelines", std::move(Timelines)}, {"audio_clock", Audio["result"]["clock"]}};
     };
 
-    // Before its first tick too.
     const core::Json First = InspectTimelines()["timelines"][usize{0}];
     CHECK(First["uuid"] == TimelineUuid);
     CHECK(First["time_sec"].AsF32().value_or(-1.0f) == 0.0f);
@@ -628,7 +593,6 @@ TEST_CASE("Agents play, pause and seek a timeline with the shared edit tools", "
     CHECK(Inspect["audio_clock"]["sample_rate"].AsU32().value_or(0) == 48000u);
     CHECK(Inspect["audio_clock"]["frames"].AsU64().value_or(0) > 0u);
 
-    // Seek and pause; the seek lands on the next tick and the time then holds.
     const core::Json Seek = Call(
         "world_send_request",
         {{"type", "TimelineSeekRequest"}, {"fields", {{"target", TimelineUuid}, {"time_sec", 3.0}}}}

@@ -2,7 +2,6 @@
 //
 // Textually included after LocalLighting.slang by shaders that declare BindlessShadowArrays and LocalShadowBuffers.
 
-// Sun shadow from the cascade that covers P (chosen by distance from the camera, 1 = lit).
 float SampleSunShadowAtPoint(GpuSceneGlobals Globals, float3 P) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
         return 1.0;
@@ -28,7 +27,6 @@ float SampleSunShadowAtPoint(GpuSceneGlobals Globals, float3 P) {
         .SampleCmpLevelZero(float3(Uv, float(CascadeIndex)), saturate(Ndc.z - 0.0005));
 }
 
-// Single-tap spot or point light shadow from the atlas (1 = lit, lights without tiles are lit).
 float SampleLocalShadowAtPoint(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P) {
     uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
     if (Tile == 0xFFFFFFFFu) {

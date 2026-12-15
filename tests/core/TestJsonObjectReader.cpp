@@ -30,7 +30,6 @@ struct SampleItem {
     f32 Weight = 1.0f;
 };
 
-// The first error of Reader after Finish, or "" when it succeeded.
 std::string FinishError(JsonObjectReader& Reader) {
     const plana::core::Result<void> Read = Reader.Finish();
     return Read ? std::string{} : Read.error().Message;
@@ -159,7 +158,6 @@ TEST_CASE("JsonObjectReader nested objects and arrays of objects report full pat
     CHECK(Items[0].Weight == 1.0f);
     CHECK(Items[1].Weight == 0.5f);
 
-    // An unknown key two levels down names its whole path, and the target vector stays as it was.
     const Json Typo = {{"items", {{{"clip", "a"}}, {{"clip", "b"}, {"wieght", 0.5}}}}};
     JsonObjectReader TypoReader(Typo, "graph");
     TypoReader.ReadArray("items", Items, ReadItem);
@@ -198,13 +196,11 @@ TEST_CASE("JsonObjectReader allow-unknown mode and raw passthrough", "[core][jso
     CHECK(Name == "hair");
     CHECK(Extras == Json{{"note", "kept"}});
 
-    // The same object in the default mode names the key nothing read.
     JsonObjectReader Strict(Object, "spring");
     Strict.Read("name", Name);
     Strict.ReadRaw("extras", Extras);
     CHECK(FinishError(Strict) == "spring: unknown key 'vendor_extension' (known: name, extras)");
 
-    // An object used as a map: every key is listed and read by name.
     const Json MapJson = {{"weights", {{"2", 0.5}, {"7", 1.0}}}};
     JsonObjectReader MapReader(MapJson, "morph");
     std::vector<std::pair<std::string, f32>> Weights;
@@ -218,7 +214,6 @@ TEST_CASE("JsonObjectReader allow-unknown mode and raw passthrough", "[core][jso
     CHECK(FinishError(MapReader).empty());
     CHECK(Weights == std::vector<std::pair<std::string, f32>>{{"2", 0.5f}, {"7", 1.0f}});
 
-    // Nested readers inherit the mode.
     const Json OuterJson = Json{{"inner", {{"extra", 1}}}};
     JsonObjectReader Outer(OuterJson, "outer", JsonObjectReader::UnknownKeys::Allow);
     Outer.ReadObject("inner", [](JsonObjectReader&) {});

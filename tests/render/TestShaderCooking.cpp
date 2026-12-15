@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-// Private renderer headers: the shader recipes and the cooked file names a shipping build reads.
 #include "RendererPipelines.h"
 #include "ShaderLoader.h"
 #include "TestTemporaryPath.h"
@@ -23,7 +22,6 @@ TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", 
     const plana::core::Result<plana::u32> Cooked = plana::render::CookShaders(Output.generic_string());
     REQUIRE(Cooked);
 
-    // Ray-query shaders are cooked too: the player's GPU decides at run time whether they are used.
     const plana::render::PipelineRegistry Recipes;
     std::set<std::string> FileNames;
     for (const plana::render::ShaderRecipe& Recipe : Recipes.GetShaderRecipes()) {

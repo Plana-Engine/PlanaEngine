@@ -23,7 +23,6 @@ namespace plana::agent {
 
 namespace {
 
-// Tells the undo journal what an entity_patch is about to change (after validation, before any mutation).
 void RecordPatchForUndo(
     AgentUndoJournal& Journal,
     const world::World& SourceWorld,
@@ -57,10 +56,6 @@ void RecordPatchForUndo(
     }
 }
 
-// Refuses a parent the hierarchy cannot hold: a ChildOf parent that is not alive, closes a cycle or nests deeper than
-// SyncTransforms resolves (World::ValidateParent), a parent on an entity with a root-only component (physics body,
-// socket, camera rig: their systems write world values into Transform), and look_at on a child (look_at aims in world
-// space; a child's rotation is relative to its parent). Entity is invalid for a spawn (nothing exists yet).
 core::Result<void> ValidateTransformParenting(
     const world::World& TargetWorld,
     world::EntityId Entity,
@@ -122,7 +117,6 @@ core::Result<void> ValidateTransformParenting(
 }  // namespace
 
 core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Params) {
-    // "ui" reads the UI's own world: its screens' entities with their computed boxes (NodeRuntime) and button states.
     const bool UiWorld = Params["world"].AsString() != nullptr && *Params["world"].AsString() == "ui";
     const world::World* Target = UiWorld ? TargetRuntime.GetUiWorld() : &TargetRuntime.GetWorld();
     if (Target == nullptr) {
@@ -130,7 +124,6 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
     }
     const world::World& WorldRef = *Target;
 
-    // The tool schema checks that the component lists are string arrays.
     std::vector<std::string> WithComponents;
     std::vector<std::string> WithoutComponents;
     if (Params.Contains("with_components")) {
@@ -228,7 +221,6 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
     };
 
     if (IncludeResources) {
-        // Tunings by the name tuning_patch takes, game resources by their type name, each its fields as JSON.
         core::Json Resources = core::Json::MakeObject();
         for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
             Resources[std::string(Slot.Name)] = WorldRef.TuningToJson(Slot.Name);
@@ -302,8 +294,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const core::Json& 
     return Response;
 }
 
-// Edits sync transforms right after they change the world (spawn, patch), so the anchor's GlobalTransform is current
-// here without a query writing anything.
 core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const core::Json& Params) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
     const core::Result<world::EntityId> Resolved = ResolveTargetEntity(TargetRuntime.GetWorld(), Params);
@@ -314,7 +304,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const core::J
     if (Anchor == nullptr) {
         return core::Fail(core::ErrorCode::InvalidData, "the anchor has no Transform, so there is no pose to place by");
     }
-    // The schema already checked the shape: position 3 numbers, rotation 4.
     const auto Number = [](const core::Json& Array, usize Index) {
         return Array[Index].AsF64().value_or(0.0);
     };
@@ -372,7 +361,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
         return core::Fail(std::move(Read).error());
     }
 
-    // spawn only creates: changing an existing entity is entity_patch, which records just the changed fields.
     if (ExplicitUuid.IsValid() && WorldRef.FindEntityByUuid(ExplicitUuid).IsValid()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -380,7 +368,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
         );
     }
 
-    // Phase 1: Validate components and look_at BEFORE creating or mutating any entity.
     if (Params.Contains("components") && !Params["components"].IsNull()) {
         if (core::Result<void> Valid =
                 WorldRef
@@ -417,8 +404,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
         return core::Fail(core::ErrorCode::Refused, std::move(RuleErrors));
     }
 
-    // Phase 2: Commit validated entity creation and component state. An entity made by editing gets a random Uuid
-    // (not the game's seeded sequence), so scenes edited in different sessions never share Uuids.
     const core::Uuid SpawnUuid = ExplicitUuid.IsValid() ? ExplicitUuid : core::Uuid::NewRandom();
     const world::EntityId Created = WorldRef.SpawnWithUuid(Name, SpawnUuid);
     if (!Created.IsValid()) {
@@ -464,7 +449,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityDespawn(const core::Json& 
     }
     const world::EntityId Target = *Resolved;
     const std::string DespawnedUuid = WorldRef.GetUuid(Target).ToString();
-    // Children go with their parent (World::Despawn), so each one is journaled and saved as despawned too.
     core::Json DespawnedUuids = core::Json::MakeArray();
     for (const world::EntityId Member : WorldRef.CollectWithDescendants(Target)) {
         if (UndoJournal != nullptr) {
@@ -488,7 +472,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     }
     const world::EntityId Target = *Resolved;
 
-    // Phase 1: Validate all patch fields BEFORE mutating Target (transactional patch).
     const bool HasSetName = Params.Contains("set_name") && !Params["set_name"].IsNull();
     AgentParamsReader Reader(Params);
     std::string NewName = HasSetName ? Reader.ReadString("set_name") : std::string{};
@@ -545,7 +528,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
         return core::Fail(core::ErrorCode::Refused, std::move(RuleErrors));
     }
 
-    // Phase 2: Commit validated mutations (the undo journal keeps the values they replace first).
     if (UndoJournal != nullptr) {
         RecordPatchForUndo(*UndoJournal, WorldRef, Target, HasSetName, ComponentPatch, RemoveNames, HasLookAt);
     }
@@ -554,7 +536,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
         NameEntry.Name = std::move(NewName);
     }
 
-    // Each applied change is recorded right away (values as set, before any tick) for scene_save.
     world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
     const core::Uuid TargetUuid = WorldRef.GetUuid(Target);
     if (HasSetName) {
@@ -598,7 +579,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
         SceneEdits.RecordFields(WorldRef, Target, "Transform", LookAtFields);
     }
 
-    // A body or character physics moves follows the edited Transform instead of keeping its own.
     if (HasLookAt || (ComponentPatch != nullptr && ComponentPatch->Contains("Transform"))) {
         TargetRuntime.FollowEditedTransform(Target);
     }
@@ -606,7 +586,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     WorldRef.SyncTransforms();
     core::Json Response = WorldRef.SerializeEntity(Target, core::FieldFilter::All);
     if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, Target, Instance)) {
-        // Shown before saving: scene_save writes this edit into the prefab, which every live instance then takes.
         Response["prefab_instance"] = core::Json{
             {"root_uuid", WorldRef.GetUuid(Instance.Root).ToString()},
             {"prefab", Instance.Prefab.GetPath()},
@@ -637,7 +616,6 @@ core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const core::Jso
 
 namespace {
 
-// "<Error> (message types: A, B)", so an agent that misspelled a type sees the right names.
 core::Error WithKnownMessageTypes(const world::World& WorldRef, core::Error Failure) {
     std::string Known;
     for (const core::TypeDescriptor* Description : WorldRef.GetMessageTypes()) {

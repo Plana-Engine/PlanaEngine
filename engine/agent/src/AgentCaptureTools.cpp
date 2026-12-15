@@ -60,8 +60,6 @@ std::string EncodeBase64(const std::vector<u8>& Bytes) {
     return Out;
 }
 
-// render_capture `visualization_mode`: switches the "render" Tuning mode for one capture and puts the previous mode
-// back when the capture is done (also on failure), so the capture is live-only like the rest of render_capture.
 class ScopedVisualizationMode final {
 public:
     explicit ScopedVisualizationMode(runtime::Runtime& InTarget)
@@ -74,7 +72,6 @@ public:
         }
     }
 
-    // Applies Params["visualization_mode"] when present; InvalidData naming the modes for an unknown one.
     [[nodiscard]] core::Result<void> Apply(const core::Json& Params) {
         if (!Params.Contains("visualization_mode")) {
             return {};
@@ -118,12 +115,8 @@ private:
     bool Active = false;
 };
 
-// Frames ApplyCaptureView runs at most while waiting for seeked timeline clips to finish loading.
 constexpr u32 MaxClipWaitFrames = 120;
 
-// Puts a captured view back on the scene that is already loaded: the world tuning resources, timeline times (seeked
-// and paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for
-// scene_save. Returns what was restored and warnings for what could not be.
 [[nodiscard]] core::Result<core::Json> ApplyCaptureView(runtime::Runtime& TargetRuntime, const core::Json& Metadata) {
     if (!Metadata.IsObject() || !Metadata.Contains("version") || !Metadata["version"].IsInteger()) {
         return core::Fail(core::ErrorCode::InvalidData, "capture metadata must be an object with an integer 'version'");
@@ -141,15 +134,12 @@ constexpr u32 MaxClipWaitFrames = 120;
     world::World& WorldRef = TargetRuntime.GetWorld();
     std::vector<std::string> Warnings;
 
-    // 1. Game-wide Tuning: every world tuning resource the capture names ("render": tone mapper, visualization mode,
-    // auto exposure, anti-aliasing, ...; "animation": LOD distances).
     if (Metadata.Contains("tuning") && Metadata["tuning"].IsObject()) {
         for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
             const std::string Domain(Slot.Name);
             if (!Metadata["tuning"].Contains(Domain)) {
                 continue;
             }
-            // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
             if (const core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Metadata["tuning"][Domain]);
                 !Patched) {
                 Warnings.push_back(std::format("{} tuning not restored: {}", Domain, Patched.error().Message));
@@ -157,7 +147,6 @@ constexpr u32 MaxClipWaitFrames = 120;
         }
     }
 
-    // 2. Timelines: seek to the captured time and hold there (paused), so the pose matches the picture.
     u32 TimelinesSeeked = 0;
     std::vector<world::EntityId> WaitForClips;
     if (Metadata.Contains("timelines") && Metadata["timelines"].IsArray()) {
@@ -190,8 +179,6 @@ constexpr u32 MaxClipWaitFrames = 120;
     }
     u32 FramesStepped = 0;
     if (TimelinesSeeked > 0) {
-        // A seek applies on the next tick (a paused simulation still runs it, with zero dt). Keep stepping (bounded)
-        // until the clips that pose the scene have loaded.
         while (FramesStepped < MaxClipWaitFrames && TargetRuntime.StepFrame()) {
             ++FramesStepped;
             bool AllReady = true;
@@ -205,7 +192,6 @@ constexpr u32 MaxClipWaitFrames = 120;
         }
     }
 
-    // 3. Camera last, so a timeline camera clip cannot move it again before the next capture.
     bool CameraRestored = false;
     std::string CameraUuid;
     if (Metadata.Contains("camera") && Metadata["camera"].IsObject()) {
@@ -223,7 +209,6 @@ constexpr u32 MaxClipWaitFrames = 120;
         if (!WorldRef.IsAlive(Target)) {
             Warnings.emplace_back("the loaded scene has no camera; camera not restored");
         } else if (CameraJson.Contains("components") && CameraJson["components"].IsObject()) {
-            // Not recorded in GetSceneEdits(): a restored view is live state that scene_save never writes.
             if (core::Result<void> Applied = WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"]);
                 !Applied) {
                 return core::Fail(core::ErrorCode::InvalidData, "camera: " + Applied.error().Message);
@@ -271,7 +256,6 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back offscreen RGBA8 frame");
     }
 
-    // Compute quick visual sanity telemetry (non-background pixels & mean luminance).
     u64 NonBackgroundPixels = 0;
     f64 LumaSum = 0.0;
     const usize PixelCount = static_cast<usize>(Captured.Width) * Captured.Height;
@@ -279,7 +263,6 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         const u8 R = Captured.Pixels[Px * 4 + 0];
         const u8 G = Captured.Pixels[Px * 4 + 1];
         const u8 B = Captured.Pixels[Px * 4 + 2];
-        // Clear color is roughly (13, 18, 28)
         if (std::abs(static_cast<i32>(R) - 13) > 4 || std::abs(static_cast<i32>(G) - 18) > 4 ||
             std::abs(static_cast<i32>(B) - 28) > 4) {
             ++NonBackgroundPixels;
@@ -299,7 +282,6 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         Captured.Pixels[CenterOffset + 3],
     });
 
-    // Reproduction info (scene, camera, tick, Tuning, build) inside the PNG for capture_read / capture_restore.
     const std::string CaptureMetadataText = core::ToCanonicalJsonText(TargetRuntime.BuildCaptureMetadata());
 
     std::string ResolvedOutputPath;
@@ -462,7 +444,6 @@ core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const core::Json&
     };
     Response["same_commit"] = !CapturedCommit.empty() && CapturedCommit == Build.Commit;
     Response["same_config"] = !CapturedConfig.empty() && CapturedConfig == Build.Config;
-    // Tick numbers and simulated time of the capture only line up with this run at the same tick rate.
     Response["same_tick_rate"] = Metadata["fixed_tick_hz"].AsU64() == TargetRuntime.GetConfig().Project.FixedTickHz;
     return Response;
 }

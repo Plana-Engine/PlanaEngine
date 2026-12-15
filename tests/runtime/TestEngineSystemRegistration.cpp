@@ -20,8 +20,6 @@ namespace {
 
 using RegisterFunction = std::function<plana::core::Result<void>(plana::world::SystemScheduler&)>;
 
-// For each name the module registers, a scheduler that already holds a system of that name refuses the module, and
-// the module's register function passes that failure up.
 void CheckEveryNameTaken(const RegisterFunction& Register, const std::vector<std::string>& Names) {
     for (const std::string& Name : Names) {
         INFO(Name);

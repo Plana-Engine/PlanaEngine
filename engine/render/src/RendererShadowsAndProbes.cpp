@@ -52,7 +52,6 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
     const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
     for (u32 Index = 0; Index < static_cast<u32>(Lights.size()); ++Index) {
         const RenderLocalLight& Light = Lights[Index];
-        // Skip lights whose reach cannot touch the view frustum.
         if (!Light.CastShadows || !IsLightSphereInFrustum(Index, Camera)) {
             continue;
         }
@@ -194,7 +193,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
     std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
 
-    // Directional Cascaded Shadow Map Depth Passes
     const u32 ShadowResolution = Shadows.ShadowMapResolution;
     for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
         const core::Mat4 CascadeMatrix = CascadeMatrices[CascadeIndex];
@@ -249,7 +247,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
         );
     }
 
-    // Local light shadow atlas, one viewport tile per shadowed spot and six per shadowed point light.
     if (!FrameLocalShadowViews.empty()) {
         RenderGraphLocalShadowAtlas = Graph.ImportTexture(
             "LocalShadowAtlas",
@@ -336,7 +333,6 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
 
     PLANA_PROFILE_SCOPE("Renderer::BakeIblEnvironment");
     (void)RhiDevice.ImmediateSubmit([&](rhi::CommandList& BakeCommand) {
-        // 1. Render SkyCube (4 mip levels x 6 faces)
         BakeCommand
             .TextureTransition(Ibl.SkyCubeTexture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
         BakeCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
@@ -376,7 +372,6 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
         BakeCommand
             .TextureTransition(Ibl.SkyCubeTexture, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
 
-        // 2. Convolve Diffuse Irradiance Cubemap (32x32 x 6 faces)
         BakeCommand.TextureTransition(
             Ibl.IrradianceCubeTexture,
             rhi::ResourceState::Undefined,
@@ -415,7 +410,6 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             rhi::ResourceState::ShaderRead
         );
 
-        // 3. Prefilter GGX Specular Cubemap (5 mip levels x 6 faces)
         BakeCommand.TextureTransition(
             Ibl.PrefilteredCubeTexture,
             rhi::ResourceState::Undefined,
@@ -459,7 +453,6 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             rhi::ResourceState::ShaderRead
         );
 
-        // 4. Integrate 2D Split-Sum BRDF LUT once
         if (!Ibl.BrdfLutBaked) {
             BakeCommand.TextureTransition(
                 Ibl.BrdfLutTexture,
@@ -621,7 +614,6 @@ void Renderer::ImplState::PrepareReflectionProbes(
     const std::vector<u32> SlotOfOrder = AssignReflectionProbeSlots(SceneProbes, Order, Probes.SlotEntityIds);
     const bool CaptureAllowed = Probes.QuietFrames >= ProbeQuietFramesBeforeCapture ||
         Probes.FramesSinceCapture >= ProbeMaxFramesBetweenCaptures;
-    // The shaders multiply probe light by the IBL intensity like sky light, but the capture already holds it.
     const f32 InverseIblIntensity = 1.0f / std::max(ActiveScene.Environment.IblIntensity, 1.0e-4f);
     for (usize OrderIndex = 0; OrderIndex < Order.size(); ++OrderIndex) {
         const RenderReflectionProbe& Probe = SceneProbes[Order[OrderIndex]];
@@ -716,9 +708,6 @@ void Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
     }
 }
 
-// Reflection probe capture. Each face renders the static geometry (double-sided, lit like the main view
-// with the shadow maps of this frame) and the sky into the scratch targets, then copies itself into a face of the
-// capture cube. AddReflectionProbeFilterPasses turns the capture cube into the probe's cubemaps.
 void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
     LastStats.ReflectionProbes = static_cast<u32>(Probes.CpuProbes.size());
     if (!Probes.Capture.Active) {
@@ -813,8 +802,6 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
     AddReflectionProbeFilterPasses(F);
 }
 
-// Capture cube -> SourceCube mips (box filter) -> the probe slot's irradiance cube and GGX prefiltered mips (the
-// sky IBL's bake modes 1 and 2). The last pass leaves both probe cubes readable for this frame's shading.
 void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
     ReflectionProbeSlot& Slot = Probes.Slots[Probes.Capture.SlotIndex];
     F.RenderGraphProbeSourceCube =
@@ -830,7 +817,6 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
         6u
     );
 
-    // One fullscreen pass per (target, mip, face); Setup declares the subresource written and the cube read.
     const auto AddCubeFacePass = [&](std::string Name,
                                      RenderGraphTextureHandle Target,
                                      RenderGraphTextureHandle Source,

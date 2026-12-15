@@ -57,7 +57,6 @@ ContentLengthHeader ParseContentLengthHeader(std::string_view Line, usize& OutLe
 }
 
 bool ExtractJsonRpcMessage(std::string& Buffer, std::string& OutPayload, bool& OutUsedHeaders) {
-    // Strip leading CR/LF keep-alive whitespace before message start.
     while (!Buffer.empty() && (Buffer.front() == '\r' || Buffer.front() == '\n')) {
         Buffer.erase(Buffer.begin());
     }
@@ -70,7 +69,6 @@ bool ExtractJsonRpcMessage(std::string& Buffer, std::string& OutPayload, bool& O
         if (HeaderEnd == std::string::npos) {
             return false;
         }
-        // Every header line is checked: a frame without exactly one well-formed Content-Length is dropped.
         std::string_view HeaderBlock(Buffer.data(), HeaderEnd);
         usize ContentLength = 0;
         usize ContentLengthCount = 0;

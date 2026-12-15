@@ -3,7 +3,6 @@
 //
 // Textually included after a `StructuredBuffer<float4> FroxelReadBuffers[]` declaration.
 
-// Matches GpuFogParams in RendererGpuTypes.h.
 struct GpuFogParams {
     float4x4 ViewToCameraRelative;
     float4x4 PreviousViewProjFromCurrent;
@@ -28,7 +27,6 @@ uint FroxelIndex(GpuFogParams Fog, uint X, uint Y, uint Z) {
     return (Z * Fog.GridY + Y) * Fog.GridX + X;
 }
 
-// View depth of a continuous slice coordinate (0 = near, GridZ = far).
 float SliceToDepth(GpuFogParams Fog, float Slice) {
     return Fog.DepthParams.x * exp(Slice / float(Fog.GridZ) * Fog.DepthParams.z);
 }
@@ -37,7 +35,6 @@ float DepthToSlice(GpuFogParams Fog, float Depth) {
     return log(max(Depth, Fog.DepthParams.x) / Fog.DepthParams.x) * Fog.DepthParams.w * float(Fog.GridZ);
 }
 
-// Trilinear read of a froxel buffer. Coordinate is in froxel units with cell centers at i + 0.5.
 float4 SampleFroxels(GpuFogParams Fog, uint BufferBindless, float3 Coordinate) {
     float3 C = Coordinate - 0.5;
     float3 MaxC = float3(float(Fog.GridX - 1u), float(Fog.GridY - 1u), float(Fog.GridZ - 1u));
@@ -59,9 +56,7 @@ float4 SampleFroxels(GpuFogParams Fog, uint BufferBindless, float3 Coordinate) {
     return R;
 }
 
-// Integrated (in-scatter, transmittance) in front of a continuous slice coordinate; Xy in froxel units.
 float4 SampleIntegratedVolume(GpuFogParams Fog, uint IntegratedBindless, float2 Xy, float Slice) {
-    // Integrated value z holds the column up to slice boundary z + 1.
     if (Slice < 1.0) {
         float4 First = SampleFroxels(Fog, IntegratedBindless, float3(Xy, 0.5));
         return lerp(float4(0.0, 0.0, 0.0, 1.0), First, Slice);
@@ -69,8 +64,6 @@ float4 SampleIntegratedVolume(GpuFogParams Fog, uint IntegratedBindless, float2 
     return SampleFroxels(Fog, IntegratedBindless, float3(Xy, Slice - 0.5));
 }
 
-// (in-scatter, transmittance) of the fog between the camera and ViewDepth at pixel PixelPosition: a rotated 4-tap
-// box about half a tile wide, all at the same slice, hides the trilinear tile grid.
 float4 FogInFrontOf(GpuFogParams Fog, uint IntegratedBindless, float2 PixelPosition, float ViewDepth) {
     float Slice = clamp(DepthToSlice(Fog, ViewDepth), 0.0, float(Fog.GridZ));
     float2 Xy = PixelPosition / float(Fog.TilePixels);

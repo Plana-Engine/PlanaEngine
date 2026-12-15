@@ -38,7 +38,6 @@ from pathlib import Path
 
 CACHE_FORMAT = "plana-clang-tidy-cache-v3"
 MSVC_DRIVERS = {"cl", "cl.exe", "clang-cl", "clang-cl.exe"}
-# English and localized `/showIncludes` lines look like "<word>: <words>: <path>".
 SHOW_INCLUDES_LINE = re.compile(r"^[^:]+:[^:]+:\s+(.*\S)\s*$")
 # The root as this script was invoked, which replayed output names; its resolved form (a Windows 8.3 short name such as
 # C:\Users\RUNNER~1 resolves to the long one) is matched too.
@@ -132,7 +131,6 @@ def gcc_dependencies(compile_command: list[str]) -> list[str]:
         text = Path(dependency_file).read_text(encoding="utf-8", errors="surrogateescape")
     text = text.replace("\\\r\n", " ").replace("\\\n", " ")
     _, _, rule = text.partition(": ")
-    # Make-style escaping: "\ " is a space inside a path.
     return [token.replace("\0", " ") for token in rule.replace("\\ ", "\0").split()]
 
 

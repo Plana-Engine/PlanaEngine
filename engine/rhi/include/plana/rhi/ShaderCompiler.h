@@ -23,7 +23,6 @@ enum class ShaderDescriptorKind : u8 {
     Sampler = 6,
 };
 
-// One field of a struct as the shader lays it out in memory (push constant block or buffer element).
 struct ReflectedStructField {
     std::string Name;
     u32 OffsetBytes = 0;
@@ -38,8 +37,6 @@ struct ReflectedBinding {
     u32 Set = 0;
     u32 Binding = 0;
     u32 Count = 1;
-    // `StructuredBuffer<T>` (or an array of them) with a struct `T`: the byte layout of one `T`, so tests can
-    // compare it with the C++ mirror struct. Empty for every other binding.
     u32 ElementStrideBytes = 0;
     std::vector<ReflectedStructField> ElementFields;
 
@@ -68,7 +65,6 @@ struct ShaderReflection {
 
     [[nodiscard]] bool operator==(const ShaderReflection&) const = default;
 
-    // Every field, so FromJson(ToJson()) equals the reflection (the shader cache stores it this way).
     [[nodiscard]] core::Json ToJson() const;
     [[nodiscard]] static core::Result<ShaderReflection> FromJson(const core::Json& Json);
 };

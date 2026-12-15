@@ -24,12 +24,8 @@
 
 using plana::operator""_id;
 
-// Game rules belong to game modules: an engine Runtime without one never runs game logic, and a game's own
-// input contexts decide what the character reads.
-
 namespace {
 
-// The actions of the "Dialogue" context the custom input game saw, for the test to read back.
 struct DialogueActionsSeenResource {
     static constexpr std::string_view ResourceName = "DialogueActionsSeen";
     bool SawInventoryKeyPressed = false;
@@ -86,7 +82,6 @@ TEST_CASE(
         }
 
         core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-            // The usual player controls: they must see no move or sprint while "Dialogue" is active.
             if (core::Result<void> Added = Systems.Add(
                     world::SystemPlacement{
                         .Name = "custom_input_module.player_character_input",
@@ -115,22 +110,17 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    // A game's input contexts are data: the "Dialogue" context and its choice as the active one, as a game's
-    // input_bindings.json would hold them. "contexts" is written whole, so the patch keeps the engine's contexts.
     core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings")["contexts"];
     Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
     const core::Json DialoguePatch{{"active_context", "Dialogue"}, {"contexts", std::move(Contexts)}};
     REQUIRE(Engine.PatchTuning("input_bindings", DialoguePatch));
 
-    // Verify VFS dynamic scene enumeration discovers all .scene.json files in sorted order.
     const std::vector<std::string> Scenes = Engine.GetVfs().ListFiles("engine://scenes", ".scene.json");
     CHECK(Scenes.size() >= 4u);
     CHECK(std::ranges::is_sorted(Scenes));
     CHECK(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
     CHECK(std::ranges::find(Scenes, "engine://scenes/lookdev_day.scene.json") != Scenes.end());
 
-    // Inject W + Left Shift (Default move / sprint) + KeyI + Digit1 via AgentDispatcher sim_step.
-    // The active "Dialogue" context has no move binding or sprint action, so VrmHeroine gets no move/sprint input.
     agent::AgentDispatcher Dispatcher(Engine);
     const core::Json Response = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -182,7 +172,6 @@ TEST_CASE(
     Control->SprintSpeedMps = 3.0f;
     Control->CrouchSpeedMps = 0.5f;
 
-    // A character no player controls is steered by other game code: the player's input leaves it alone.
     const world::EntityId Other = World.Spawn("OtherCharacter");
     World.AddOrReplace<world::TransformComponent>(Other).Position = core::WorldPosition64{6.0, 1.0, 6.0};
     World.AddOrReplace<physics::CharacterControllerComponent>(Other);
@@ -213,7 +202,6 @@ TEST_CASE(
     Play(2, core::Vec2{0.0f, 1.0f}, {platform::KeyCode::LeftShift});
     CHECK(CharacterOf(Player).MoveSpeedMps == 3.0f);
 
-    // Crouch: physics switches to the crouching capsule, and from then on the controls ask for the crouch speed.
     Play(10, core::Vec2{0.0f, 0.0f}, {platform::KeyCode::LeftControl});
     CHECK(CharacterOf(Player).Crouch);
     REQUIRE(World.Get<physics::CharacterControllerRuntimeComponent>(Player).UsingCrouchShape);
@@ -243,8 +231,6 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Config));
     world::World& World = Engine.GetWorld();
 
-    // Character A is the scene's VrmHeroine, steered by PlayerSlot0 (which joined when the scene loaded). Character B
-    // gets a slot 1 player; a third player steers nothing, and character C has no player.
     const world::EntityId CharacterA = World.FindEntityByName("VrmHeroine");
     REQUIRE(CharacterA.IsValid());
     auto* const PlayerA = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -290,7 +276,6 @@ TEST_CASE(
     const f32 YawA = YawOf(RigA);
     const f32 YawB = YawOf(RigB);
 
-    // Slot 1's input moves B only and turns only B's rig, for one tick.
     platform::ResolvedInputActions SlotOneInput{};
     SlotOneInput.MoveVector = core::Vec2{1.0f, 0.0f};
     SlotOneInput.LookDelta = core::Vec2{5.0f, 0.0f};
@@ -302,14 +287,12 @@ TEST_CASE(
     CHECK(YawOf(RigA) == YawA);
     CHECK(YawOf(RigB) != YawB);
 
-    // This machine's input (slot 0) moves A only, and slot 1 got nothing for this tick.
     StepWithLocalMove(core::Vec2{0.0f, 1.0f});
     CHECK(CharacterOf(CharacterA).MoveInput.y == 1.0f);
     CHECK(CharacterOf(CharacterB).MoveInput.x == 0.0f);
     CHECK(CharacterOf(CharacterB).MoveInput.y == 0.0f);
     CHECK(CharacterOf(CharacterC).MoveInput.y == 0.0f);
 
-    // Slot 0 is this machine's own input, and there are only MaxPlayerSlots slots.
     CHECK_FALSE(Engine.SubmitPlayerInput(0u, SlotOneInput));
     CHECK_FALSE(Engine.SubmitPlayerInput(gameplay::MaxPlayerSlots, SlotOneInput));
 
@@ -322,7 +305,6 @@ namespace {
 using PlayerOnlyWorld = plana::gameplay::GameWorld<
     plana::world::Reads<plana::gameplay::PlayerInputs, plana::gameplay::PlayerComponent>,
     plana::world::Writes<>>;
-// A game view is the engine's view; one that takes requests is not a game view (the registrar refuses it).
 static_assert(plana::gameplay::IsGameWorld<PlayerOnlyWorld>);
 static_assert(!plana::gameplay::IsGameWorld<plana::world::SystemWorld<
                   plana::world::Reads<>,
@@ -348,7 +330,6 @@ TEST_CASE("Game systems run only in fixed-tick stages and read input per player"
     REQUIRE_FALSE(NoRun);
     CHECK(NoRun.error().Message == "game system 'stage_game.empty' has no Run function");
     CHECK(Registrar.Add({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing));
-    // The scheduler refuses a second system with the same name.
     const core::Result<void> Twice =
         Registrar.Add({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing);
     REQUIRE_FALSE(Twice);

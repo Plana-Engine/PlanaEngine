@@ -10,7 +10,6 @@ add_library(plana_ui STATIC
     src/UiWorld.cpp
 )
 add_library(plana::ui ALIAS plana_ui)
-# Layout and the draw list run every rendered frame over every UI node.
 plana_optimize_in_debug(plana_ui)
 
 target_include_directories(plana_ui
@@ -24,9 +23,7 @@ target_link_libraries(plana_ui
         plana::world
     PRIVATE
         plana::compiler_options
-        # Hidden behind the layout system (src/UiLayout.cpp).
         yoga::yogacore
-        # Hidden behind the text service (src/UiText.cpp).
         Freetype::Freetype
         harfbuzz::harfbuzz
 )

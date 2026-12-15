@@ -48,7 +48,6 @@
 
 namespace {
 
-// Calls Method on a connected client; REQUIREs a response.
 plana::core::Json RequireCall(
     plana::agent::AgentIpcClient& Client,
     std::string_view Method,
@@ -81,8 +80,6 @@ plana::core::Json CallMcpTool(
     return Response["result"];
 }
 
-// A weightless dynamic body that drifts at a constant velocity: something the simulation moves, which scene saves leave
-// out. Its Collider comes from DriftCollider().
 [[nodiscard]] plana::core::Json DriftBody(const plana::core::Json& LinearVelocityMps) {
     return {{"gravity_factor", 0.0}, {"initial_linear_velocity_mps", LinearVelocityMps}, {"linear_damping", 0.0}};
 }
@@ -111,7 +108,6 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
 
     plana::agent::AgentIpcServer ServerA(RuntimeA);
     plana::agent::AgentIpcServer ServerB(RuntimeB);
-    // Token files go to a test-local directory; the clients find them there by port, as scripts/plana_mcp.py does.
     const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_tokens_multi");
     REQUIRE(ServerA.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
     REQUIRE(ServerB.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
@@ -147,7 +143,6 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     ResponseB = RequireCall(ClientB, "entity_spawn", {{"name", "BetaOnlyTruck"}});
     ResponseB = RequireCall(ClientB, "entity_spawn", {{"name", "BetaPedestrian"}});
 
-    // Verify complete state isolation across the two simultaneous instances.
     ResponseA = RequireCall(ClientA, "world_query", plana::core::Json::MakeObject());
     REQUIRE(ResponseA["result"]["total_alive"] == 1);
     REQUIRE(ResponseA["result"]["entities"][0]["name"] == "AlphaOnlyCar");
@@ -155,7 +150,6 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     ResponseB = RequireCall(ClientB, "world_query", plana::core::Json::MakeObject());
     REQUIRE(ResponseB["result"]["total_alive"] == 2);
 
-    // The agent server answers MCP itself (scripts/plana_mcp.py only relays lines to it).
     const plana::core::Json Initialized = RequireCall(ClientA, "initialize", {{"protocolVersion", "2025-06-18"}});
     CHECK(Initialized["result"]["protocolVersion"] == "2025-06-18");
     CHECK(Initialized["result"].StringOr("instructions").find("axis convention") != std::string::npos);
@@ -170,13 +164,11 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     REQUIRE_FALSE(InspectCall["isError"].AsBool().value_or(true));
     REQUIRE(InspectCall["structuredContent"]["instance_name"] == "instance-alpha");
 
-    // The newest started engine leaves its MCP description for a relay started while no engine runs.
     const plana::core::Json Catalog =
         plana::test::ReadJsonFile(plana::agent::GetAgentToolCatalogFilePath(TokenDirectory));
     CHECK(Catalog["tools"].Size() == Listed["result"]["tools"].Size());
     CHECK(Catalog["instructions"] == Initialized["result"]["instructions"]);
 
-    // An AI attached to a running instance can quit it through MCP.
     const plana::core::Json QuitCall = CallTool("engine_quit", plana::core::Json::MakeObject());
     REQUIRE_FALSE(QuitCall["isError"].AsBool().value_or(true));
     REQUIRE(QuitCall["structuredContent"]["quitting"] == true);
@@ -219,7 +211,6 @@ TEST_CASE("AgentIpcServer and AgentIpcClient say why they cannot start or connec
             .ends_with("cannot be bound (another process may hold it)")
     );
 
-    // A directory where the token file should go is a file, so the file cannot be written.
     std::ofstream(Tokens.Path / "blocked") << "not a directory";
     plana::agent::AgentIpcServer Blocked(Engine);
     CHECK(
@@ -272,7 +263,6 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     const auto InitializeResponse = plana::test::ParseJsonText(Line1);
     REQUIRE(InitializeResponse["id"] == 1);
     REQUIRE(InitializeResponse["result"]["serverInfo"]["name"] == "plana-engine");
-    // The handshake teaches agents the single axis convention (-Z forward for every entity, cameras included).
     REQUIRE(InitializeResponse["result"]["instructions"].IsString());
     CHECK(InitializeResponse["result"]["instructions"].AsString()->find("local -Z axis") != std::string::npos);
     CHECK(InitializeResponse["result"]["instructions"].AsString()->find("Exposure.ev100") != std::string::npos);
@@ -280,7 +270,6 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     const auto ToolsResponse = plana::test::ParseJsonText(Line2);
     REQUIRE(ToolsResponse["id"] == 2);
     REQUIRE(ToolsResponse["result"]["tools"].Size() >= 10);
-    // Quit and scene restart are listed like every other tool.
     bool ListsQuit = false;
     bool ListsReload = false;
     for (const auto& Tool : ToolsResponse["result"]["tools"].Elements()) {
@@ -291,7 +280,6 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     CHECK(ListsReload);
     REQUIRE(Dispatcher.IsQuitRequested());
 
-    // Malformed parameter types must return clean JSON-RPC InvalidParams (-32602), never throw
     const plana::core::Json BadParamResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 99},
@@ -300,7 +288,6 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     });
     REQUIRE(BadParamResponse.Contains("error"));
 
-    // Multi-header Content-Type + Content-Length framing must parse cleanly
     const std::string PingBody = R"({"jsonrpc":"2.0","id":4,"method":"ping"})";
     std::ostringstream HdrInputBuilder;
     HdrInputBuilder << "Content-Type: application/vscode-jsonrpc; charset=utf-8\r\n"
@@ -399,7 +386,6 @@ TEST_CASE("MCP stdio stops at a frame whose Content-Length is not a whole number
     (void)Bridge.RunStreamLoop(Input, Output);
     CHECK(Output.str().find(R"("id":4)") == std::string::npos);
 
-    // JSON-RPC text requests: parse errors, empty batches and batches answer on one line.
     const plana::core::Json ParseError = plana::test::ParseJsonText(Dispatcher.ExecuteRequestText("{not json"));
     CHECK(ParseError["error"]["code"] == -32700);
     const plana::core::Json EmptyBatch = plana::test::ParseJsonText(Dispatcher.ExecuteRequestText("[]"));
@@ -430,7 +416,6 @@ TEST_CASE(
     Config.Window.Height = 240;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    // Agent captures may only be written inside VFS mounts; this test's 'captures' mount is a temp folder.
     const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_captures");
     Config.CaptureDirectory = CaptureDirectory.string();
 
@@ -443,8 +428,6 @@ TEST_CASE(
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
     plana::agent::McpServerBridge Mcp(Dispatcher);
 
-    // 1. Handshake & hermetic baseline tuning via MCP (isolates test from developer live-tuning
-    // edits; anti-aliasing off like every golden)
     const auto InitializeResponse = Mcp.HandleMessage({
         {"jsonrpc", "2.0"},
         {"id", 1},
@@ -476,8 +459,6 @@ TEST_CASE(
                       .AsBool()
                       .value_or(true));
 
-    // 2. Spawn directional sun light, checker ground plane, spinning box, sphere, and initial
-    // camera purely via MCP tool calls on an empty scene! The sun shines along its entity's forward.
     const plana::core::Quat SunRotation = plana::core::RotationFacing(-plana::core::Vec3{0.52f, 0.80f, 0.42f});
     REQUIRE_FALSE(
         CallMcpTool(
@@ -488,7 +469,6 @@ TEST_CASE(
                 {"name", "Sun"},
                 {"components",
                  {
-                     // 27800 lux at the default camera EV100 14.5 keeps the golden's pre-exposed sun at 1.0.
                      {"Transform", {{"rotation", {SunRotation.w, SunRotation.x, SunRotation.y, SunRotation.z}}}},
                      {"DirectionalLight", {{"color", {1.0, 0.98, 0.92}}, {"illuminance_lux", 27800.0}}},
                  }},
@@ -581,19 +561,16 @@ TEST_CASE(
     REQUIRE_FALSE(SpawnCamera["isError"].AsBool().value_or(true));
     const std::string CameraUuid = *SpawnCamera["structuredContent"]["uuid"].AsString();
 
-    // 3. Step deterministic fixed-timestep simulation 10 frames via MCP.
     const auto StepResult = CallMcpTool(Mcp, 7, "sim_step", {{"frames", 10}});
     REQUIRE_FALSE(StepResult["isError"].AsBool().value_or(true));
     REQUIRE(StepResult["structuredContent"]["frames_executed"] == 10);
     REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
 
-    // Capture initial viewpoint PNG before moving camera.
     const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
     const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "captures/before_cam_move.png"}});
     REQUIRE_FALSE(CapBefore["isError"].AsBool().value_or(true));
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
-    // Physical and escaping output paths are rejected before anything is written.
     const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_outside_capture", ".png");
     for (const std::string& BadPath : {OutsidePng.generic_string(), std::string("captures/../../escape.png")}) {
         const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
@@ -603,7 +580,6 @@ TEST_CASE(
     REQUIRE_FALSE(std::filesystem::exists(OutsidePng));
     REQUIRE(CapBefore["structuredContent"]["non_background_pixels"].AsU64().value_or(0) > 5000);
 
-    // 4. Move camera via MCP entity_patch + add persistent debug world axes, then capture & verify!
     REQUIRE_FALSE(CallMcpTool(
                       Mcp,
                       9,
@@ -645,7 +621,6 @@ TEST_CASE(
     REQUIRE_FALSE(CapAfterFirst["isError"].AsBool().value_or(true));
     REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].AsString()->size() > 256);
 
-    // Verify camera move changed the rendered image significantly.
     plana::render::ImageRgba8 ImageBefore{};
     plana::render::ImageRgba8 ImageAfter{};
     REQUIRE(plana::render::LoadPng(BeforeCameraPng, ImageBefore));
@@ -656,7 +631,6 @@ TEST_CASE(
     const bool SoftwareRasterizer = EngineRuntime.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     plana::test::CheckGoldenImage("agent_scene_320x240.png", ImageAfter, SoftwareRasterizer);
 
-    // The same golden check through the MCP render_capture tool (golden_path), the way an agent verifies a frame.
     const plana::render::GoldenDiffThresholds Thresholds = plana::test::GetGoldenThresholds(SoftwareRasterizer);
     const auto GoldenVerify = CallMcpTool(
         Mcp,
@@ -672,7 +646,6 @@ TEST_CASE(
     REQUIRE_FALSE(GoldenVerify["isError"].AsBool().value_or(true));
     REQUIRE(GoldenVerify["structuredContent"]["golden_diff"]["passed"] == true);
 
-    // 5. Verify world_query & perf_inspect (CPU stages + GPU timestamps + 0 Validation errors)
     const auto QueryResult =
         CallMcpTool(Mcp, 13, "world_query", {{"with_components", {"Transform", "Mesh"}}, {"include_schemas", true}});
     REQUIRE(QueryResult["structuredContent"]["matched_count"] == 3);
@@ -694,7 +667,6 @@ TEST_CASE(
 
     EngineRuntime.Shutdown();
 
-    // 6. Verify CLI --rpc batch execution end-to-end
     const std::string RpcSpawn =
         R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"Mesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
     const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world_query","params":{"name":"CliBox"}})";
@@ -723,10 +695,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
 
-    // 1. Verify the MCP tool catalog: every tool names a dispatcher method (one snake_case name, no '.'), no
-    // duplicates, engine_state offers asset and world_query reads tunings and Timelines. No fixed tool count, so adding
-    // a tool needs
-    // no edit here.
     const auto Tools = Dispatcher.BuildToolCatalog();
     REQUIRE_FALSE(Tools.empty());
     std::vector<std::string> SeenNames;
@@ -739,7 +707,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         plana::i32 ProbeCode = 0;
         std::string ProbeError;
         if (Specification.Name != "engine_quit" && Specification.Name != "scene_clear") {
-            // Empty params: the call may be refused for missing arguments, but never as an unknown method.
             (void)plana::test::InvokeTool(
                 Dispatcher,
                 Specification.Name,
@@ -752,7 +719,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         }
     }
     {
-        // The old dotted spelling is not a second name: it is refused and the error points at the '_' name.
         plana::core::Json DottedResult;
         plana::i32 DottedCode = 0;
         std::string DottedError;
@@ -768,7 +734,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         );
         CHECK(DottedCode == -32601);
         CHECK(DottedError.find("'_'") != std::string::npos);
-        // The retired subsystem_inspect is refused too, and the error names the tools that replaced it.
         CHECK_FALSE(
             plana::test::InvokeTool(
                 Dispatcher,
@@ -815,7 +780,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     CHECK(WorldValues["result"]["resources"].Contains("animation"));
     CHECK(WorldValues["result"]["component_schemas"].Contains("Timeline"));
 
-    // 2. Spawn valid entity, then verify failed entity_patch & entity_spawn leave it untouched!
     const auto SpawnResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
@@ -833,7 +797,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     REQUIRE(SpawnResponse.Contains("result"));
     const std::string ActorUuid = *SpawnResponse["result"]["uuid"].AsString();
 
-    // Invalid second component in entity_patch must NOT apply set_name or first component!
     const auto BadPatchResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
@@ -851,7 +814,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     });
     REQUIRE(BadPatchResponse.Contains("error"));
 
-    // Invalid look_at on existing UUID in entity_spawn must NOT overwrite Name or Transform!
     const auto BadRespawn = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
@@ -876,7 +838,6 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     const auto& EntityJson = QueryActor["result"]["entities"][0];
     REQUIRE(EntityJson["name"] == "AtomicActor");
     REQUIRE(EntityJson["components"]["Tag"]["tag"] == "OriginalTag");
-    // world_query's "tag" filter matches the Tag component.
     for (const auto& [Tag, Expected] : {std::pair{"OriginalTag", 1u}, std::pair{"OtherTag", 0u}}) {
         const auto ByTag = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -912,7 +873,6 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
         Server.ServeUntilShutdown();
     });
 
-    // 1. The token file holds this run's random token.
     const std::string& Token = Server.GetAuthToken();
     REQUIRE(Token.size() == 64u);
     REQUIRE(Server.GetTokenFilePath() == plana::agent::GetAgentTokenFilePath(TokenDirectory, Port).string());
@@ -923,7 +883,6 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
 
     const std::string SpawnEvil = R"({"jsonrpc":"2.0","id":7,"method":"entity_spawn","params":{"name":"EvilBox"}})";
 
-    // 2. A wrong token is rejected.
     {
         plana::agent::AgentIpcClient Wrong;
         Wrong.SetAuthToken(std::string(64, 'f'));
@@ -932,7 +891,6 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
         REQUIRE(Rejected.error().Message.find("rejected") != std::string::npos);
     }
 
-    // 3. An RPC sent before agent.auth is answered with an auth error and the connection is closed.
     {
         plana::agent::AgentIpcClient Unauthenticated;
         REQUIRE(Unauthenticated.ConnectUnauthenticated(Port));
@@ -944,8 +902,6 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
         REQUIRE_FALSE(Unauthenticated.SendRawRequest(SpawnEvil));
     }
 
-    // 4. A browser-style POST whose body is a valid JSON-RPC line never runs: the connection drops at the request
-    //    line (also when it arrives after leading blank lines).
     for (const std::string_view Prefix : {std::string_view{}, std::string_view{"\r\n"}}) {
         plana::agent::AgentIpcClient Browser;
         REQUIRE(Browser.ConnectUnauthenticated(Port));
@@ -959,7 +915,6 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     REQUIRE(plana::agent::LooksLikeHttpRequest("\r\nOPTIONS * HTTP/1.1\r\n"));
     REQUIRE_FALSE(plana::agent::LooksLikeHttpRequest(R"({"jsonrpc":"2.0"})"));
 
-    // 5. The legitimate client finds the token file by port, and nothing from the rejected connections ran.
     plana::agent::AgentIpcClient Client;
     Client.SetTokenDirectory(TokenDirectory.string());
     REQUIRE(Client.Connect(Port));
@@ -1012,14 +967,12 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
         });
     };
 
-    // A logical path inside the writable content mount works for save and load.
     const plana::core::Json Saved = Call("scene_save", "engine://scenes/agent_ok.scene.json");
     INFO(plana::core::ToCompactJsonText(Saved));
     REQUIRE(Saved.Contains("result"));
     REQUIRE(std::filesystem::exists(TemporaryContent / "scenes" / "agent_ok.scene.json"));
     REQUIRE(Call("scene_load", "engine://scenes/agent_ok.scene.json").Contains("result"));
 
-    // Absolute, drive, UNC, '..' and CWD-relative physical paths are rejected for writes...
     const std::filesystem::path OutsideScene = Outside / "outside.scene.json";
     const std::array<std::string, 5> BadWrites = {
         OutsideScene.generic_string(),
@@ -1035,14 +988,12 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     }
     REQUIRE_FALSE(std::filesystem::exists(OutsideScene));
 
-    // ...and for reads, even when the physical file exists.
     std::filesystem::copy_file(TemporaryContent / "scenes" / "agent_ok.scene.json", OutsideScene, Ec);
     REQUIRE(std::filesystem::exists(OutsideScene));
     const plana::core::Json LoadOutside = Call("scene_load", OutsideScene.generic_string());
     INFO(plana::core::ToCompactJsonText(LoadOutside));
     REQUIRE(LoadOutside.Contains("error"));
 
-    // The VFS keeps accepting physical paths from trusted callers (CLI arguments, tests).
     REQUIRE(Engine.LoadScene(OutsideScene.generic_string()));
     REQUIRE(Engine.GetVfs().ResolveMountedWritePath(OutsideScene.generic_string()).empty());
     REQUIRE_FALSE(Engine.GetVfs().ResolveMountedWritePath("captures/shot.png").empty());
@@ -1060,7 +1011,6 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
 
-    // "Mover" drifts +X as a weightless body; "Post" stands still; "Crate" will lose a component.
     const plana::core::Json SceneJson = {
         {"schema_version", 5},
         {"scene_name", "agent_edits"},
@@ -1115,7 +1065,6 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
         return nullptr;
     };
 
-    // A spawned entity that also drifts, an authored move of "Post", a component removal on "Crate".
     (void)Invoke(
         "entity_spawn",
         {{"name", "Lamp"},
@@ -1136,14 +1085,12 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     );
     (void)Invoke("sim_step", {{"frames", 30}});
 
-    // The simulation really moved Mover and Lamp...
     plana::world::World& LiveWorld = Engine.GetWorld();
     const auto* MoverTransform =
         LiveWorld.TryGet<plana::world::TransformComponent>(LiveWorld.FindEntityByName("Mover"));
     REQUIRE(MoverTransform != nullptr);
     REQUIRE(MoverTransform->Position.X > 0.1);
 
-    // ...but the save keeps their authored positions and only the requested changes.
     const plana::core::Json SaveResult = Invoke("scene_save", {{"path", "engine://scenes/edits.scene.json"}});
     CHECK(SaveResult["skipped_uuids"].IsEmpty());
     CHECK(Engine.GetSceneEdits().IsEmpty());
@@ -1159,14 +1106,12 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     CHECK_FALSE((*Crate)["components"].Contains("Tag"));
     CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
 
-    // Destroying a saved entity removes it on the next save; a copy elsewhere keeps the change set.
     (void)Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Lamp")}});
     (void)Invoke("scene_save", {{"path", "engine://scenes/edits_copy.scene.json"}});
     CHECK_FALSE(Engine.GetSceneEdits().IsEmpty());
     CHECK(FindSaved(ReadSaved("edits_copy.scene.json"), "Lamp") == nullptr);
     CHECK(FindSaved(ReadSaved("edits.scene.json"), "Lamp") != nullptr);
 
-    // An entity created outside the change set (e.g. by a game system) is never saved by accident.
     const plana::world::EntityId Unrecorded = LiveWorld.Spawn("SpawnedByGame");
     (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(Unrecorded);
     (void)Invoke(
@@ -1209,7 +1154,6 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
         {{"name", "Parent"}, {"uuid", ParentUuid}, {"components", {{"Transform", plana::core::Json::MakeObject()}}}},
         Error
     ));
-    // A child's Transform is relative to its parent; its world pose (GlobalTransform) follows the parent.
     REQUIRE(Invoke(
         "entity_spawn",
         {{"name", "Child"},
@@ -1224,7 +1168,6 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
         Error
     ));
 
-    // look_at aims in world space, so it is refused on a child; a root-only component refuses the parent.
     CHECK_FALSE(Invoke("entity_patch", {{"uuid", ChildUuid}, {"look_at", {0.0, 0.0, 10.0}}}, Error));
     CHECK_FALSE(Invoke(
         "entity_patch",
@@ -1233,7 +1176,6 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     ));
     CHECK(Error.find("RigidBody") != std::string::npos);
 
-    // A parent nobody has, the entity itself, or a cycle are refused.
     CHECK_FALSE(Invoke(
         "entity_patch",
         {{"uuid", ChildUuid}, {"components", {{"ChildOf", {{"parent", "018f3a10-0000-4000-8000-0000000000ff"}}}}}},
@@ -1247,7 +1189,6 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     );
     CHECK(Error.find("cycle") != std::string::npos);
 
-    // Unparenting (zero Uuid) and then moving in world space is fine.
     CHECK(Invoke(
         "entity_patch",
         {{"uuid", ChildUuid}, {"components", {{"ChildOf", {{"parent", "00000000-0000-0000-0000-000000000000"}}}}}},
@@ -1283,7 +1224,6 @@ TEST_CASE("Agent entity targets are a uuid, never a name or an EntityId", "[agen
     std::string Error;
     REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}, {"uuid", CrateUuid}}, Error));
 
-    // A name never picks an entity (world_query finds its uuid), nor does an EntityId (not stable across runs).
     CHECK_FALSE(Invoke("entity_patch", {{"name", "Crate"}, {"set_name", "x"}}, Error));
     CHECK_FALSE(Invoke("entity_inspect", {{"name", "Crate"}}, Error));
     CHECK_FALSE(Invoke("entity_despawn", {{"name", "Crate"}}, Error));
@@ -1292,7 +1232,6 @@ TEST_CASE("Agent entity targets are a uuid, never a name or an EntityId", "[agen
     CHECK(Invoke("entity_patch", {{"uuid", CrateUuid}, {"set_name", "Found"}}, Error));
     CHECK(Engine.GetWorld().FindEntityByName("Found").IsValid());
 
-    // A malformed uuid, and one no live entity has.
     CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "not-a-uuid"}}, Error));
     CHECK(Error == "invalid 'uuid' format");
     CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "018f3a10-0000-4000-8000-0000000000b9"}}, Error));
@@ -1304,8 +1243,6 @@ TEST_CASE("Agent entity targets are a uuid, never a name or an EntityId", "[agen
 TEST_CASE("entity_spawn without a uuid gives a random one, not the game's seeded sequence", "[agent]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    // Two sessions with the same seed: seeded Uuids would repeat, so scenes edited in different sessions would
-    // share Uuids and collide once combined (prefabs, streaming cells).
     std::vector<std::string> SpawnedUuids;
     for (plana::i32 Session = 0; Session < 2; ++Session) {
         plana::runtime::Runtime Engine;
@@ -1350,13 +1287,11 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     std::string Error;
     REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}}, Error));
 
-    // A misspelled filter is refused, naming the key and the allowed ones (it never matches every entity).
     CHECK_FALSE(Invoke("world_query", {{"with_component", {"Transform"}}}, Error));
     CHECK(Error.find("'with_component'") != std::string::npos);
     CHECK(Error.find("with_components") != std::string::npos);
     CHECK(Invoke("world_query", {{"with_components", {"Transform"}}}, Error));
 
-    // Nested objects, value types and ranges are checked too.
     CHECK_FALSE(Invoke("sim_step", {{"frames", 1}, {"observe", {{"entity", true}}}}, Error));
     CHECK(Error.find("params.observe") != std::string::npos);
     CHECK_FALSE(Invoke("sim_step", {{"frames", "1"}}, Error));
@@ -1364,12 +1299,10 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     CHECK_FALSE(Invoke("sim_set_speed", {{"speed", 9.0}}, Error));
     CHECK_FALSE(Invoke("perf_inspect", {{"anything", 1}}, Error));
 
-    // The MCP catalog shows the same closed objects, so clients see which keys exist.
     for (const plana::agent::AgentToolSpecification& Tool : Dispatcher.BuildToolCatalog()) {
         INFO("tool " << Tool.Name);
         CHECK_FALSE(Tool.InputSchema["additionalProperties"].AsBool().value_or(true));
     }
-    // tuning_patch takes fields only inside 'patch'; the domain's reflection refuses unknown ones there.
     CHECK_FALSE(Invoke("tuning_patch", {{"domain", "render"}, {"exposure_compensation_ev", 1.0}}, Error));
     CHECK_FALSE(Invoke("tuning_patch", {{"domain", "render"}, {"patch", {{"no_such_field", 1.0}}}}, Error));
     CHECK(Error.find("no_such_field") != std::string::npos);
@@ -1379,8 +1312,6 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
 
 namespace {
 
-// A headless runtime on a temp content root holding scenes/agent.scene.json: "Mover" drifts +X as a weightless body,
-// "Post" stands still with only a Transform.
 struct AgentSceneFixture {
     std::filesystem::path TemporaryContent;
     plana::runtime::Runtime Engine;
@@ -1464,7 +1395,6 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
 
         (void)TryInvoke("sim_step", {{"frames", 30}}, Error);
 
-        // spawn never changes an existing entity: that would record its whole simulated state as new.
         CHECK_FALSE(TryInvoke(
             "entity_spawn",
             {{"uuid", "018f3a10-0000-4000-8000-0000000000c1"}, {"components", {{"Tag", {{"tag", "respawned"}}}}}},
@@ -1473,7 +1403,6 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         CHECK(Error.find("entity_patch") != std::string::npos);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        // A spawned entity that drifts, then gets one more field patched after ticks.
         REQUIRE(TryInvoke(
             "entity_spawn",
             {{"name", "Lamp"},
@@ -1492,7 +1421,6 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
             Error
         ));
 
-        // Mover: one changed field of a component the file has; its drifted position stays out.
         REQUIRE(TryInvoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
@@ -1500,7 +1428,6 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
             Error
         ));
 
-        // Post: a component a game system added (file lacks it) moved by the simulation, then one field patched.
         plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
         const plana::world::EntityId PostEntity = LiveWorld.FindEntityByName("Post");
         LiveWorld.AddOrReplace<plana::physics::ColliderComponent>(PostEntity);
@@ -1538,7 +1465,6 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
 
-        // Every tool states its kind at the end of its description; exactly the spawns and patch are edits.
         std::vector<std::string> EditTools;
         for (const plana::agent::AgentToolSpecification& Specification : Dispatcher.BuildToolCatalog()) {
             const std::string Tag = std::format("[{}:", plana::agent::AgentToolKindToString(Specification.Kind));
@@ -1553,7 +1479,6 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
             std::vector<std::string>{"entity_spawn", "prefab_spawn", "prefab_create", "entity_patch", "entity_despawn"}
         );
 
-        // Query and control tools leave the change set empty.
         const auto Invoke = [&Dispatcher](std::string_view Method, const plana::core::Json& Params) {
             plana::core::Json Result;
             plana::i32 ErrorCode = 0;
@@ -1571,7 +1496,6 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("sim_step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        // scene_clear empties the world and drops unsaved edits along with it.
         (void)Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
@@ -1606,7 +1530,6 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
         };
         plana::core::Json Result;
 
-        // Simulate, spawn and patch, then restart: everything is back to the file's starting state.
         REQUIRE(TryInvoke("sim_step", {{"frames", 30}}, Result));
         REQUIRE(MoverX() > 0.1);
         REQUIRE(TryInvoke("entity_spawn", {{"name", "Extra"}}, Result));
@@ -1616,7 +1539,6 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
              {"components", {{"Tag", {{"tag", "edited"}}}}}},
             Result
         ));
-        // Mover, Post, Extra and the Player of slot 0, which joined when the scene loaded.
         REQUIRE(LiveWorld.GetAliveEntityCount() == 4u);
 
         REQUIRE(TryInvoke("scene_reload", plana::core::Json::MakeObject(), Result));
@@ -1628,11 +1550,9 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
         CHECK_FALSE(LiveWorld.FindEntityByName("Extra").IsValid());
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        // The restarted scene simulates again like a fresh load.
         REQUIRE(TryInvoke("sim_step", {{"frames", 30}}, Result));
         CHECK(MoverX() > 0.1);
 
-        // After scene_clear no file is loaded, so there is nothing to restart.
         REQUIRE(TryInvoke("scene_clear", plana::core::Json::MakeObject(), Result));
         CHECK_FALSE(TryInvoke("scene_reload", plana::core::Json::MakeObject(), Result));
     }
@@ -1643,7 +1563,6 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
     {
         AgentSceneFixture Fixture("plana_agent_rebuild_restart");
         REQUIRE(Fixture.Start());
-        // The chat's own dispatcher and an external client's (--agent-port, --rpc) share the process's switch.
         plana::agent::AgentDispatcher ChatDispatcher(Fixture.Engine);
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
         const auto Switch = std::make_shared<plana::agent::RebuildRestartSwitch>();
@@ -1652,7 +1571,6 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        // Headless or plain runs have no host that rebuilds and relaunches: the command fails and quits nothing.
         CHECK_FALSE(
             plana::test::InvokeTool(
                 Dispatcher,
@@ -1677,7 +1595,6 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
         );
         CHECK_FALSE(Switch->TakeRequest());
 
-        // The chat marks it available: an external connection's request reaches the chat host.
         Switch->SetAvailable(true);
         REQUIRE(
             plana::test::InvokeTool(
@@ -1702,10 +1619,8 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
                 Error
             )
         );
-        // The chat closing drops a request it has not taken.
         Switch->SetAvailable(false);
         CHECK_FALSE(Switch->TakeRequest());
-        // A CLI run with --agent-port hands its server the process's switch (none without DevTools: refused).
         const std::array<std::string_view, 4> CliArgs = {"--agent-port", "0", "--frames", "1"};
         CHECK(plana::cli::RunCli(CliArgs) == 0);
         CHECK_FALSE(Dispatcher.IsQuitRequested());  // the chat host quits after the AI's reply, not the command
@@ -1715,7 +1630,6 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
         CHECK(std::ranges::any_of(Tools, [](const plana::agent::AgentToolSpecification& Tool) {
             return Tool.Name == "engine_rebuild_restart" && Tool.Kind == plana::agent::AgentToolKind::Control;
         }));
-        // Every listed tool carries its handler, and each name is listed once.
         CHECK(std::ranges::all_of(Tools, [](const plana::agent::AgentToolSpecification& Tool) {
             return Tool.Run != nullptr;
         }));
@@ -1733,8 +1647,6 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
         AgentSceneFixture Fixture(TemporaryName);
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
-        // A spawn without a uuid gets a random one (edit-made entity), so a replayed script carries the uuid the
-        // first run's entity_spawn answered with.
         const plana::core::Json Script = plana::core::Json::MakeArray({
             {{"method", "entity_spawn"},
              {"params",
@@ -1819,7 +1731,6 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         };
         const plana::f32 LodDistanceBefore = LodDistance();
 
-        // A turn that patches, renames, spawns and tunes, while the simulation runs.
         Journal.BeginTurn(Fixture.Engine);
         (void)Invoke(
             "entity_patch",
@@ -1859,7 +1770,6 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(PositionOf(Mover).X == MoverXAfterTurn);  // simulation progress stays
         CHECK(Journal.GetTurnCount() == 0u);
 
-        // Destroying an entity and removing a component come back too.
         Journal.BeginTurn(Fixture.Engine);
         (void)Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
         (void)Invoke(
@@ -1880,7 +1790,6 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Body->InitialLinearVelocityMps.x == 1.0f);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        // Destroying a parent takes its child along, and undo brings both back with the link intact.
         const plana::world::EntityId PostChild = LiveWorld.Spawn("PostLamp");
         (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild);
         LiveWorld.AddOrReplace<plana::world::ChildOfComponent>(PostChild).Parent = LiveWorld.MakeRef(RestoredPost);
@@ -1902,12 +1811,10 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         );
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        // A turn that only looks changes nothing and is not kept.
         Journal.BeginTurn(Fixture.Engine);
         (void)Invoke("world_query", plana::core::Json::MakeObject());
         CHECK_FALSE(Journal.EndTurn());
 
-        // Edits before a scene reload cannot come back; undo says so.
         Journal.BeginTurn(Fixture.Engine);
         (void)Invoke(
             "entity_patch",
@@ -1945,7 +1852,6 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
         CHECK(Result["lines"][0]["source"].AsString()->starts_with("TestAgentIpcAndMcp.cpp:"));
         const std::uint64_t Last = Result["last_sequence"].AsU64().value_or(0);
 
-        // Only lines after the cursor; info lines only when asked for.
         PLANA_LOG_INFO(Test, "log read info marker");
         REQUIRE(plana::test::InvokeTool(Dispatcher, "log_read", {{"after_sequence", Last}}, Result, ErrorCode, Error));
         for (const plana::core::Json& Line : Result["lines"].Elements()) {
@@ -2066,7 +1972,6 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
         REQUIRE(Sent.size() == 1);
         CHECK(LiveWorld.Resolve(Sent[0].Effect) == Mover);
 
-        // An unknown type names the registered ones; an unknown field is refused and nothing is queued.
         CHECK_FALSE(
             plana::test::InvokeTool(Dispatcher, "world_send_request", {{"type", "Jump"}}, Result, ErrorCode, Error)
         );
@@ -2103,7 +2008,6 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        // What a system wrote this tick, its entity a reference that reads back as the Mover's uuid.
         REQUIRE(Fixture.Engine.StepFrame());
         LiveWorld.WriteMessage(
             plana::physics::CollisionMessage{.EntityA = LiveWorld.MakeRef(Mover), .RelativeSpeedMps = 3.0f}
@@ -2124,7 +2028,6 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
         }
         CHECK(ReadBack);
 
-        // An unknown type names the registered ones.
         CHECK_FALSE(
             plana::test::InvokeTool(Dispatcher, "world_read_messages", {{"type", "Hit"}}, Result, ErrorCode, Error)
         );
@@ -2152,7 +2055,6 @@ TEST_CASE("sim_set_speed slows the simulation and is refused out of range", "[ag
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        // Mover goes 1 m/s; at half speed 60 deterministic frames move it half a meter.
         REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"speed", 0.5}}, Result, ErrorCode, Error));
         CHECK(Result["speed"] == 0.5);
         CHECK(Result["previous_speed"] == 1.0);
@@ -2160,7 +2062,6 @@ TEST_CASE("sim_set_speed slows the simulation and is refused out of range", "[ag
         REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_step", {{"frames", 60}}, Result, ErrorCode, Error));
         CHECK(MoverX() == Catch::Approx(0.5).margin(1.0e-6));
 
-        // The deterministic clock keeps one tick per frame under fast forward.
         REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"speed", 2.0}}, Result, ErrorCode, Error));
         REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_step", {{"frames", 60}}, Result, ErrorCode, Error));
         CHECK(MoverX() == Catch::Approx(1.5).margin(1.0e-6));

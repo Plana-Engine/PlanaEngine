@@ -23,7 +23,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     const bool DrawWireframe = ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
         Pipelines.PbrWireframePipeline.IsValid();
 
-    // HDR Opaque PBR + Skybox Pass (MRT: HdrSceneColor + VelocityBuffer + Depth)
     Graph.AddPass(
         "HdrPbrAndSkyboxPass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -43,7 +42,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (RenderGraphLocalShadowAtlas.IsValid()) {
                 Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
             }
-            // A probe captured this frame is sampled here.
             if (F.RenderGraphProbeIrradiance.IsValid()) {
                 Builder.ReadTexture(F.RenderGraphProbeIrradiance, rhi::ResourceState::ShaderRead);
                 Builder.ReadTexture(F.RenderGraphProbePrefiltered, rhi::ResourceState::ShaderRead);
@@ -103,7 +101,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                     LastStats.IndirectDrawMaxCount += PbrInstanceCount;
                 }
 
-                // Instances the late occlusion phase found newly visible.
                 const auto DrawLate = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
                     PassCommand.BindGraphicsPipeline(Pipeline);
                     PassCommand.PushConstants(Pipeline, &PbrPush, sizeof(PbrPush), 0);
@@ -135,7 +132,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 }
             }
 
-            // Skybox background at depth == 1.0 (unflipped fullscreen triangle)
             PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.SkyboxPipeline);
             SkyboxPushConstants SkyPush{};
@@ -147,8 +143,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     );
 }
 
-// Wireframe visualization mode: the triangle edges of every opaque instance (both cull slices) on top of the dark
-// surfaces the opaque draws just wrote.
 void Renderer::ImplState::DrawWireframeOverlay(
     rhi::CommandList& PassCommand,
     PbrPushConstants Push,
@@ -200,7 +194,6 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
-    // Optional: CharacterOutlinePass (inverted hull over the opaque Toon surfaces)
     if (OutlineInstanceCount > 0u) {
         LastStats.OutlineInstances = OutlineInstanceCount;
         Graph.AddPass(
@@ -241,9 +234,6 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
         );
     }
 
-    // Optional: Toon eye / eyebrow see-through over bangs. The prepass target is bound
-    // as the (read-only in practice) depth/stencil attachment: depth test off, stencil ==
-    // StencilRefHair, so only pixels whose front-most opaque surface is hair receive the blend.
     if (RunSeeThrough) {
         LastStats.SeeThroughDraws = static_cast<u32>(SeeThroughDraws.size());
         const f32 SeeThroughOpacity = std::clamp(ToonConfig.Shading.SeeThroughOpacity, 0.0f, 1.0f);
@@ -348,8 +338,6 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
         LastStats.ParticleEmitters = State.FrameEmitterCount;
     }
 
-    // The transparent surfaces and the particle sprites over the lit, fogged scene, back to front by runs.
-    // Each fogs itself at its own depth (ray-marched spot beams are not in front of them).
     u32 ParticleRun = 0;
     for (const TransparentRun& Step : F.TransparentRuns) {
         if (Step.ParticleEmitters) {
@@ -372,8 +360,6 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
     }
 }
 
-// Sorted back-to-front AlphaMode::Blend surfaces: one color attachment (the HDR color) and the depth for testing
-// only, so the velocity buffer is untouched.
 void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws) {
     const u32 RingSlot = F.RingSlot;
     const u32 ViewW = F.ViewW;

@@ -34,9 +34,6 @@ using SpawnPlayersWorld = gameplay::GameWorld<
     world::Writes<gameplay::PlayerComponent, gameplay::FirstPersonCameraComponent>,
     world::Sends<gameplay::OpenScreenRequest>>;
 
-// A joining player gets a FirstPersonCharacter at a free PlayerStart, and the scene's camera that rides on nobody yet
-// rides on it, with the crosshair on screen (still open from an earlier scene load, it stays as it is); without a free
-// start the player controls nothing.
 void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
     const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
     if (!Start) {
@@ -52,7 +49,6 @@ void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player)
         prefabs::FirstPersonCharacter(),
         world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
     );
-    // The player and its camera always take the new character together.
     Player.Controlled = Character;
     if (Camera.IsValid()) {
         WorldRef.Get<gameplay::FirstPersonCameraComponent>(Camera).Target = Character;
@@ -76,7 +72,6 @@ using HitsWorld = gameplay::GameWorld<
     world::Writes<ProjectileComponent>,
     world::Sends<>>;
 
-// Live balls of one launcher, for the MaxLiveProjectiles limit.
 struct LauncherBalls {
     world::EntityId Launcher{};
     u32 LiveCount = 0;
@@ -84,7 +79,6 @@ struct LauncherBalls {
     u32 OldestShotNumber = 0;
 };
 
-// Ages every ball, queues the expired ones for removal and returns the live balls per launcher.
 [[nodiscard]] std::vector<LauncherBalls> AgeProjectiles(FireWorld& WorldRef, f32 DeltaSec) {
     std::vector<LauncherBalls> Balls;
     WorldRef.Each<ProjectileComponent>([&](world::EntityId Entity, ProjectileComponent& Projectile) {
@@ -111,7 +105,6 @@ struct LauncherBalls {
     return Balls;
 }
 
-// The input of the player who steers the character the camera rides on; nullptr when no player steers it.
 [[nodiscard]] const platform::ResolvedInputActions* FindCameraPlayerInput(
     FireWorld& WorldRef,
     const gameplay::FirstPersonCameraComponent& Camera
@@ -126,8 +119,6 @@ struct LauncherBalls {
     return Player != nullptr ? &WorldRef.GetResource<gameplay::PlayerInputs>().ForPlayer(*Player) : nullptr;
 }
 
-// Queues the ball prefab of Launcher's latest shot in front of the camera, with the launcher's size, mass, speed and
-// lifetime; it enters at the world.apply_commands sync point, before physics, so it flies this tick.
 void SpawnBall(
     FireWorld& WorldRef,
     world::EntityId LauncherEntity,
@@ -153,7 +144,6 @@ void SpawnBall(
     WorldRef.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
 }
 
-// Removes expired balls, then fires a ball from every ready launcher whose player pressed the fire action.
 void FireProjectiles(FireWorld& WorldRef) {
     const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
     std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
@@ -188,7 +178,6 @@ void FireProjectiles(FireWorld& WorldRef) {
     });
 }
 
-// Records the first body each ball touched in the physics step that just ran.
 void RecordProjectileHits(HitsWorld& WorldRef) {
     for (const physics::CollisionMessage& Contact : WorldRef.ReadMessages<physics::CollisionMessage>()) {
         for (const physics::ContactSide& Side : physics::SidesOf(WorldRef, Contact)) {
@@ -200,7 +189,6 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
                 continue;
             }
             Projectile->FirstHit = WorldRef.MakeRef(OtherEntity);
-            // The debris flies back out of the other body.
             const core::Vec3 AwayFromSurface = -Side.NormalToOther;
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
             const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity);
@@ -273,14 +261,12 @@ void FirstPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
 }
 
 core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
-    // A joining player gets a character first, before the Input systems steer it.
     if (core::Result<void> Added =
             Systems.AddOnPlayerJoined({.Name = "first_person_sample.spawn_players"}, SpawnPlayer);
         !Added) {
         return Added;
     }
 
-    // Input: the player's keyboard and pad drive the player character.
     if (core::Result<void> Added = Systems.Add(
             {.Name = "first_person_sample.player_character_input", .Stage = world::SystemStage::Input},
             gameplay::ApplyPlayerCharacterInput
@@ -289,7 +275,6 @@ core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
         return Added;
     }
 
-    // PrePhysics, before the physics sync: a ball created this tick gets its body in the same physics step.
     if (core::Result<void> Added = Systems.Add(
             {.Name = "first_person_sample.fire_projectiles",
              .Stage = world::SystemStage::PrePhysics,
@@ -300,7 +285,6 @@ core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
         return Added;
     }
 
-    // PostPhysics: reads the contacts of the physics step that just ran.
     return Systems.Add(
         {.Name = "first_person_sample.projectile_hits", .Stage = world::SystemStage::PostPhysics},
         RecordProjectileHits

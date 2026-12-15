@@ -15,7 +15,6 @@ namespace {
 
 using namespace plana;
 
-// An absolute path to a program that does not exist, so no PATH search can find one.
 std::string MissingProgramPath() {
     return plana::test::MakeUniqueTemporaryPath("no_such_program", ".exe").generic_string();
 }
@@ -54,8 +53,6 @@ TEST_CASE("A child process that cannot start says why", "[platform][process]") {
 
 #if defined(_WIN32)
 TEST_CASE("A detached process gets this process's standard handles and no other", "[platform][process]") {
-    // An inheritable pipe stands for any handle this process holds (an agent server's listen socket): a child that
-    // inherited the write end would keep the pipe open while it runs.
     SECURITY_ATTRIBUTES Inheritable{
         .nLength = sizeof(SECURITY_ATTRIBUTES),
         .lpSecurityDescriptor = nullptr,
@@ -67,7 +64,6 @@ TEST_CASE("A detached process gets this process's standard handles and no other"
 
     const std::filesystem::path Command = R"(C:\Windows\System32\cmd.exe)";
     REQUIRE(std::filesystem::exists(Command));
-    // Lives about four seconds, longer than the check below takes.
     const core::Result<void> Launched = platform::LaunchDetachedProcess(
         platform::ProcessLaunchRequest{
             .ExecutablePath = Command.string(),

@@ -35,10 +35,6 @@ done < <(find "${BUILD_DIR}" -name '*.gcda' -print0)
 echo "Removed ${orphans} counts files without a notes file."
 python3 -m pip install --quiet gcovr==8.9 diff-cover==12.0.0
 
-# --gcov-ignore-parse-errors: gcov sometimes reports negative hit counts for lines run by several test processes at
-# once, and hit counts above gcovr's "suspicious" threshold for tight loops run very often (Uuid.h parsing); either
-# line is still counted as run. --merge-lines: a template's line is one line, run when any instance runs it (without it
-# the report lists the line once per instance and diff-cover counts an instance that never runs it as missed).
 gcovr --root . \
     --filter 'engine/' --filter 'tools/' --filter 'games/' \
     --merge-lines \

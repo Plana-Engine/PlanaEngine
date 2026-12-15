@@ -68,7 +68,6 @@ if ($PythonFiles.Count -gt 0) {
         & $Ruff check --no-cache --fix @PythonFiles
         if ($LASTEXITCODE -ne 0) { $PythonStatus = $LASTEXITCODE }
     }
-    # Spelled-out names (AGENTS.md rule `names`); reports only, in both modes.
     & $Python -B scripts/check_python_names.py -- @PythonFiles
     if ($LASTEXITCODE -ne 0) { $PythonStatus = 1 }
     if ($JsonStatus -eq 0) { $JsonStatus = $PythonStatus }

@@ -4,8 +4,6 @@ namespace plana::anim {
 
 namespace {
 
-// Samples a motion matching database clip and moves its root to the model origin facing forward (the capsule carries
-// the travel).
 void SampleMotionMatchingClip(
     const EvaluationWorkItem& Item,
     usize ClipIndex,
@@ -31,7 +29,6 @@ void SampleMotionMatchingClip(
     RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
 }
 
-// Capsule velocity, its extrapolated goal and the entity's turn rate, measured into the carried state.
 MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     LocomotionTrajectoryState& Motion = Item.Carried->Trajectory;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
@@ -42,7 +39,6 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     if (Motion.HasPrevious && SafeDeltaSec > 1e-5f) {
         Acceleration = (Velocity - Motion.PreviousVelocityMps) / SafeDeltaSec;
         const f32 MeasuredRate = core::WrapSignedRad(YawRad - Motion.PreviousYawRad) / SafeDeltaSec;
-        // Light smoothing: one tick of turn noise must not bend the whole predicted path.
         Motion.YawRateRadPerSec += (MeasuredRate - Motion.YawRateRadPerSec) * std::min(1.0f, SafeDeltaSec * 20.0f);
     }
     if (SafeDeltaSec > 0.0f || !Motion.HasPrevious) {
@@ -54,7 +50,6 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     const core::Vec2 Intent = Item.Input->LocalMoveInput;
     const f32 IntentLength = glm::length(Intent);
     if (Settings.PredictFromIntent && IntentLength > 0.1f) {
-        // Head where the input points (at the speed the capsule is reaching for), not along the current velocity.
         Goal = Intent / IntentLength * std::max(glm::length(Velocity), glm::length(Goal));
     } else if (Settings.PredictFromIntent) {
         Goal = core::Vec2{0.0f, 0.0f};
@@ -73,8 +68,6 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     return Query;
 }
 
-// Motion matching has no cycle phase: a footstep is the other foot becoming the lower one, which fires
-// the graph's locomotion_notifies marked with that foot. ModelMatrices is the pose just sampled.
 void EmitMotionMatchingFootsteps(
     EvaluationWorkItem& Item,
     std::span<const core::Mat4> ModelMatrices,
@@ -121,8 +114,6 @@ void EmitMotionMatchingFootsteps(
     }
 }
 
-// The playing clip's root travel from From to To (world [x, z]) for a root shown facing ShownYawRad: the travel in the
-// clip root's own frame at From, turned to the shown facing and scaled to the variant's stride.
 core::Vec2 ClipTravelShown(const MotionRoot& From, const MotionRoot& To, f32 ShownYawRad, f32 StrideScale) {
     const core::Vec3 Travel = To.PositionM - From.PositionM;
     const f32 FromCos = std::cos(From.YawRad);
@@ -135,8 +126,6 @@ core::Vec2 ClipTravelShown(const MotionRoot& From, const MotionRoot& To, f32 Sho
     };
 }
 
-// Root follow: moves the shown root by the playing clip's own root motion over this tick, takes off the capsule's
-// motion, and eases what is left back toward the capsule (clamped). Writes the offset Item applies after blending.
 void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
@@ -171,15 +160,11 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Motion.RootYawOffsetRad + core::WrapSignedRad(To.YawRad - From.YawRad) -
             core::WrapSignedRad(EntityYawRad - Motion.PreviousEntityYawRad)
         );
-        // Pull back toward the capsule, but (when limited) only a share of the clip's own motion this tick: a fast
-        // pull would drag a planted foot. A moving capsule also pulls slowly on top; a capsule standing still does not
-        // pull the body across the floor (it settles where the clip stopped and catches up once it moves again).
         const core::Vec2 Pull = Motion.RootOffsetM * (1.0f - std::exp2(-SafeDeltaSec / Settings.RootFollowHalfLifeSec));
         f32 YawPull = Motion.RootYawOffsetRad *
             (1.0f - std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec)));
         core::Vec2 LimitedPull = Pull;
         if (Settings.RootPullRatio > 0.0f) {
-            // Capsule travel per tick below which it stands still.
             constexpr f32 StandingTravelM = 1e-5f;
             const bool CapsuleMoves = glm::length(EntityPositionM - Motion.PreviousEntityPositionM) > StandingTravelM;
             const f32 MaxPullM = Settings.RootPullRatio * glm::length(Step) +
@@ -209,10 +194,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
 }
 
-// Hybrid blend space after motion matching: the shown root's offset from the capsule fades out with the root follow
-// half-lives instead of snapping onto the capsule (the blend space's clips carry no root motion of their own).
 void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    // Offset (m, rad) below which the shown root is on the capsule.
     constexpr f32 OnCapsule = 1e-3f;
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     if (!Motion.HasRootFollow || Item.MotionSettings == nullptr) {
@@ -235,7 +217,6 @@ void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
 }
 
-// The paths the locomotion debug draw shows (MotionMatchingState::PredictedPathWorldM, PlayingPathWorldM).
 void RecordDebugPaths(EvaluationWorkItem& Item) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
@@ -262,7 +243,6 @@ void RecordDebugPaths(EvaluationWorkItem& Item) {
     }
 }
 
-// Records where the character is shown (the capsule plus the root follow offset) for the past trajectory features.
 void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
@@ -275,10 +255,6 @@ void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     RecordMotionRootHistory(Motion.History, PositionM, YawRad, SafeDeltaSec);
 }
 
-// With root follow, the pose is matched from where it is shown: the predicted path is moved into the shown root's
-// frame. Standing still, the shown root stays where the clip stopped: asking it to walk the leftover offset back to
-// the capsule would pick shuffling turn-on-spot frames instead of a calm stance, so the offset fades out as the
-// predicted path shortens.
 void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectoryQuery& Trajectory) {
     const MotionMatchingState& Motion = Item.Carried->MotionMatching;
     if (!Motion.HasRootFollow || Item.MotionSettings->RootFollowHalfLifeSec <= 0.0f) {
@@ -302,7 +278,6 @@ void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectory
     }
 }
 
-// The playing clip's own root turn over this tick, for a character whose facing follows the animation.
 void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
@@ -322,12 +297,8 @@ void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 
 namespace {
 
-// Time between the two clip samples that measure a foot's velocity inside a clip, fixed so a clip reads the same
-// whatever the tick rate.
 constexpr f32 ClipProbeRateHz = 60.0f;
 
-// An AnimationGraph Animator standing on the ground whose graph's motion matching database is ready (known from the
-// state stage on, before the pose is marked animated).
 bool HasGroundedMotionDatabase(const EvaluationWorkItem& Item) noexcept {
     return Item.GraphPlayer != nullptr && Item.Graph != nullptr &&
         Item.Carried->ActiveState == LocomotionAnimationState::Grounded && Item.MotionDatabasePtr &&
@@ -350,9 +321,6 @@ void PredictLocomotionTrajectory(EvaluationWorkItem& Item) {
 
 namespace {
 
-// Model matrices of the joints the pose features read (hips, left foot, right foot) in Pose: the one measure of a pose
-// that every match against the pose shown (motion matching's fresh search, state clips, turn-arounds, the blend
-// space's phase) starts from.
 std::array<core::Mat4, 3> MeasureFeatureJoints(
     const EvaluationWorkItem& Item,
     std::span<const JointLocalTransform> Pose,
@@ -373,7 +341,6 @@ std::array<core::Mat4, 3> MeasureFeatureJoints(
     };
 }
 
-// Feet of Pose (and their velocity since PreviousPose) around the point under the hips.
 FootPoseFeature MeasureFootPose(
     const EvaluationWorkItem& Item,
     std::span<const JointLocalTransform> Pose,
@@ -396,14 +363,11 @@ FootPoseFeature MeasureFootPose(
     return Feature;
 }
 
-// The feet of the pose shown (the last tick's base pose) and their velocity since the one a tick before.
 FootPoseFeature MeasureShownFootPose(const EvaluationWorkItem& Item, f32 DeltaSec, AnimationWorkerScratch& Scratch) {
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     return MeasureFootPose(Item, TransitionSourcePose(Run, *Item.MeshRun), Run.PreviousLocalPoses, DeltaSec, Scratch);
 }
 
-// The pose shown (and the one a tick before) measured for a search that has no playing frame to start from;
-// nullopt before the character shows two poses.
 std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& Item, f32 DeltaSec) {
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const std::vector<JointLocalTransform>& Pose = TransitionSourcePose(Run, *Item.MeshRun);
@@ -413,8 +377,6 @@ std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& 
     AnimationWorkerScratch& Scratch = WorkerScratch();
     const std::array<core::Mat4, 3> Previous = MeasureFeatureJoints(Item, Run.PreviousLocalPoses, Scratch);
     const std::array<core::Mat4, 3> Now = MeasureFeatureJoints(Item, Pose, Scratch);
-    // The pose shown travels with the capsule (a jump's clips play in place): the previous pose sits where the capsule
-    // was a tick ago, as a database clip's own root motion would have put it.
     const core::Vec2 VelocityMps = Item.Input->LocalMoveVelocityMps;
     const core::Vec3 TravelM = core::Vec3{VelocityMps.x, 0.0f, VelocityMps.y} * DeltaSec;
     return MotionShownPose{
@@ -441,8 +403,6 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     Motion.JumpPending = false;
     if (Motion.TeleportSerial != Item.EntityTeleportSerial) {
-        // A teleport (TransformComponent::MarkTeleported) is no travel of the clip's and no path walked: the search
-        // starts anew and the shown root starts on the capsule at the new place.
         Motion.TeleportSerial = Item.EntityTeleportSerial;
         Motion.Active = false;
         Motion.History = MotionRootHistory{};
@@ -456,7 +416,6 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
 
     const bool ClipValid =
         Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
-    // Clip seconds per second of the variant playing.
     const f32 TimeScale = ClipValid ? Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale : 1.0f;
     if (ClipValid) {
         Motion.ClipTimeSec += SafeDeltaSec * TimeScale;
@@ -478,7 +437,6 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
             Trajectory,
             Query
         );
-        // Wanted gait from the speed the capsule is heading for (end of the predicted path).
         MotionGaitQuery Gait{};
         Gait.MinRemainingSec = Settings.MinRemainingSec;
         if (Settings.GaitMismatchCost > 0.0f) {
@@ -535,8 +493,6 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
 
 namespace {
 
-// Grounded pose by motion matching: plays the frame anim.motion_matching chose; a jump it decided this tick fades
-// over from the clip it left (inertialization).
 void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -544,13 +500,11 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     if (Motion.JumpPending && Motion.JumpFromValid && Motion.ClipIndex >= 0 && !Item.MeshRun->LocalPoses.empty() &&
         SafeDeltaSec > 0.0f) {
-        // Clip seconds per second of the clip left, and the frame jumped to.
         const f32 FromTimeScale = Database.Clips[static_cast<usize>(Motion.JumpFromClipIndex)].Variant.TimeScale;
         const MotionDatabaseFrame Target{
             .ClipIndex = static_cast<u32>(Motion.ClipIndex),
             .TimeSec = Motion.ClipTimeSec,
         };
-        // Source velocity: the old clip's own motion over this tick, carried onto the pose last shown.
         SampleMotionMatchingClip(
             Item,
             static_cast<usize>(Motion.JumpFromClipIndex),
@@ -567,7 +521,6 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         );
         Scratch.TransitionSource = TransitionSourcePose(Run, *Item.MeshRun);
         StepPoseBack(Scratch.PoseA, Scratch.PoseB, Scratch.TransitionSource, Scratch.TransitionSourcePrevious);
-        // The destination's own motion over the tick before it, so the jump keeps one velocity.
         SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.TransitionClipNow, Scratch);
         const f32 TargetTimeScale = Database.Clips[Target.ClipIndex].Variant.TimeScale;
         SampleMotionMatchingClip(
@@ -600,8 +553,6 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {
-        // Planar speed the pose itself shows (for stride warping): the raw hips velocity feature of the frame
-        // playing without the variant's stride scale, which stride warping adds back.
         const std::span<const f32> Row = Database.Row(static_cast<usize>(CurrentFrame));
         const usize X = MotionFeatureHipsVelocityOffset;
         const usize Z = MotionFeatureHipsVelocityOffset + 2;
@@ -609,14 +560,11 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Row[X] * Database.Scale[X] + Database.Offset[X],
             Row[Z] * Database.Scale[Z] + Database.Offset[Z]
         );
-        // With root follow the pose keeps its own stride (the shown root travels with it): no stride warping.
         Item.Carried->PoseOutput.ClipSpeedMps =
             Item.HasRootOffset ? 0.0f : FeatureSpeedMps / Playing.Variant.StrideScale();
     }
 }
 
-// Eases the 2D blend weights toward their new values through two lags in a row, so a change of speed or direction
-// starts and ends softly however close together the blend space's clips are.
 void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimatorRuntimeComponent& Run, std::vector<f32>& InOutWeights) {
     if (HalfLifeSec <= 1e-4f || Run.BlendWeights.size() != InOutWeights.size()) {
         Run.BlendWeights = InOutWeights;
@@ -631,8 +579,6 @@ void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimatorRuntimeComponent&
     InOutWeights = Run.BlendWeights;
 }
 
-// Turn-around clip pose at TimeSec with the clip's travel removed and the hips facing FacingYawRad (model space).
-// Returns the clip's own yaw.
 f32 SampleTurnAroundClip(
     const EvaluationWorkItem& Item,
     usize ClipIndex,
@@ -659,7 +605,6 @@ f32 SampleTurnAroundClip(
     return ClipYawRad;
 }
 
-// The clip that turns the way the character goes and the entry time whose feet are closest to the pose shown.
 void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     constexpr f32 EntryStepSec = 1.0f / 30.0f;
     AnimationWorkerScratch& Scratch = WorkerScratch();
@@ -668,7 +613,6 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     const FootPoseFeature Shown = MeasureShownFootPose(Item, SafeDeltaSec, Scratch);
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     TurnAroundState Best{};
-    // Walk clips come first, run clips after them.
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const bool Running = !Settings.RunClips.empty() && Item.Input->LocomotionSpeedMps >= Settings.RunSpeedMps;
     const usize FirstClip = Running ? Settings.Clips.size() : 0u;
@@ -768,12 +712,9 @@ bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) no
     return Turning;
 }
 
-// The active state's air pose (AnimationStateClipDescription::AirClipPath) blended over the state clip's pose: the air
-// clip is sampled by how fast the character rises or falls, so the rise, apex and fall fit any jump height.
 void BlendAirPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
-    // A paused animation (no time step) holds its pose.
     if (!Item.AirStateClip.Clip || !Motion.HasPreviousEntity || SafeDeltaSec <= 0.0f) {
         return;
     }
@@ -819,7 +760,6 @@ void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Run.LandingTimeSec += SafeDeltaSec;
 }
 
-// On the tick a state starts: where its clip starts. A character already on the way down skips the take-off.
 f32 StateStartSec(const EvaluationWorkItem& Item) {
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
     const bool Falling =
@@ -827,7 +767,6 @@ f32 StateStartSec(const EvaluationWorkItem& Item) {
     return Falling ? Item.FallStartSec : 0.0f;
 }
 
-// On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
 i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec) {
     constexpr f32 StepSec = 1.0f / ClipProbeRateHz;
     const AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -861,8 +800,6 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Safe
 
 namespace {
 
-// Velocity the blend space is asked for. A character with somewhere to go turns to face it, so it takes forward steps;
-// stride warping points them along the actual travel until the turn is done.
 core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
     const core::Vec2& VelocityMps = Input.LocalMoveVelocityMps;
     if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Input.LocomotionSpeedMps > 0.02f) {
@@ -874,8 +811,6 @@ core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
 
 }  // namespace
 
-// The walk cycle phase whose feet continue the last pose of a finished turn or jump. With Standing, only where the
-// feet are counts: the character starts to walk with one foot planted and the other passing it.
 void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing) {
     constexpr i32 PhaseSteps = 24;
     AnimationWorkerScratch& Scratch = WorkerScratch();
@@ -888,7 +823,6 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
         }
     }
     if (Run.BlendWeights.empty() || Standing) {
-        // Coming from another state or from standing: the cycle closest to the current velocity.
         const core::Vec2 VelocityMps = BlendSpaceVelocity(*Item.Input);
         f32 ClosestMps = std::numeric_limits<f32>::infinity();
         for (usize Index = 0; Index < Item.GraphSamples2D.size(); ++Index) {
@@ -922,9 +856,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
         FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch);
         if (Standing) {
             const core::Vec2& Intent = Item.Input->LocalMoveInput;
-            // Foot 0 is the left foot; [x, z] x is the character's right (core::Axis::Right).
             const usize Outer = Intent.x < 0.0f ? 0u : 1u;
-            // A start that turns steps out with the foot on that side, so the legs do not cross.
             if (std::abs(RemainingTurnRad(Intent)) > core::ToRadians(Item.Graph->FirstStepTurnDeg).Value &&
                 glm::dot(Candidate.VelocitiesMps[Outer], core::Axis::Forward) <=
                     glm::dot(Candidate.VelocitiesMps[1u - Outer], core::Axis::Forward)) {
@@ -942,7 +874,6 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
 
 namespace {
 
-// Walking off from standing starts the walk cycle at the step the standing feet can take.
 void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32 SafeDeltaSec) {
     constexpr f32 StartSpeedMps = 0.05f;
     constexpr f32 StandingWeight = 0.001f;
@@ -966,7 +897,6 @@ void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32
 
 }  // namespace
 
-// Hybrid source choice (MotionMatchingDescription::SteadyGaitBlend); see AnimationEvaluation.h.
 void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
@@ -993,15 +923,11 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     if (WantBlend == Motion.SteadyGaitBlend) {
         return;
     }
-    // Fade over from the pose last shown.
     Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
     Run.PendingInertialization = true;
     ++Motion.SourceSwitchCount;
     Motion.SteadyGaitBlend = WantBlend;
     Motion.SteadyGaitSec = 0.0f;
-    // Either way the source starts fresh: motion matching searches anew, the blend space picks the cycle phase whose
-    // feet continue the pose shown. The shown root keeps its offset from the capsule: the blend space fades it out,
-    // motion matching carries it on.
     Motion.Active = false;
     Motion.History = MotionRootHistory{};
     if (WantBlend) {
@@ -1010,8 +936,6 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     }
 }
 
-// Starts, advances and ends the turn-around clip; runs before the pose is sampled, so a change can snapshot the
-// pose last shown for the inertialized transition.
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
@@ -1019,7 +943,6 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Item.GraphPlayer != nullptr && !Run.PendingInertialization && Joints.Hips >= 0 && Joints.LeftFoot >= 0 &&
         Joints.RightFoot >= 0 && Item.MeshRun->LocalPoses.size() == Item.Skeleton->Joints.size() &&
         Run.PreviousLocalPoses.size() == Item.MeshRun->LocalPoses.size() && Item.MotionDatabasePtr == nullptr &&
-        // A hot reload may have taken clips away.
         std::cmp_less(Run.TurnAround.ClipIndex, Item.TurnAroundClips.size());
     if (!Usable) {
         Run.TurnAround = TurnAroundState{};
@@ -1045,9 +968,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             MatchPhaseToShownPose(Item, SafeDeltaSec);
         }
     }
-    // Moving one way and asked to go the other: a start from rest that has to turn first is not a turn-around.
     const bool Opposed = glm::dot(Item.Input->LocalMoveVelocityMps, Intent) < 0.0f;
-    // The clips turn upright: over crouched legs they would leave a planted foot out of reach.
     const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Item.Input->Crouching;
     if (!Run.TurnAround.Active && !Crouching && HasIntent && Opposed &&
         Item.Input->LocomotionSpeedMps >= Settings.MinSpeedMps &&
@@ -1064,7 +985,6 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 
 namespace {
 
-// Feet [left, right] that stand still on the clip's own ground at TimeSec.
 std::array<bool, 2> FindClipContacts(
     const EvaluationWorkItem& Item,
     const ResolvedClipRef& Clip,
@@ -1103,13 +1023,11 @@ std::array<bool, 2> FindClipContacts(
     return Contacts;
 }
 
-// Replaces the blend space pose while a turn-around plays.
 void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     const TurnAroundState& Turn = Item.Carried->TurnAround;
     if (!Turn.Active) {
         if (Turn.OwnsTransition) {
-            // Stride warping was off during the turn: bring it back over the blend instead of in one tick.
             Item.Carried->PoseOutput.ClipSpeedMps = std::lerp(
                 Item.Input->LocomotionSpeedMps,
                 Item.Carried->PoseOutput.ClipSpeedMps,
@@ -1137,7 +1055,6 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
 
 }  // namespace
 
-// AnimationGraph mode: 2D blend space (or motion matching) while grounded, otherwise the active state clip.
 void SampleAnimationGraphPose(
     EvaluationWorkItem& Item,
     f32 SafeDeltaSec,
@@ -1155,8 +1072,6 @@ void SampleAnimationGraphPose(
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
-        // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search. The shown
-        // root's offset from the capsule fades out meanwhile, so landing does not snap it by the distance flown.
         FadeMotionRootOffset(Item, SafeDeltaSec);
         Run.MotionMatching.Active = false;
         Run.MotionMatching.History = MotionRootHistory{};
@@ -1191,7 +1106,6 @@ void SampleAnimationGraphPose(
             Item.Carried->PoseOutput.ClipDirection = BlendedClipVelocity / Item.Carried->PoseOutput.ClipSpeedMps;
         }
 
-        // Phase-synchronized cycle duration across active 2D blend space clips.
         f32 WeightedDuration = 0.0f;
         f32 MovingWeightSum = 0.0f;
         for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
@@ -1211,7 +1125,6 @@ void SampleAnimationGraphPose(
             }
         }
 
-        // Emit deterministic footstep/locomotion notifies when phase crosses threshold.
         const f32 PlanarSpeed = std::max(Item.Input->LocomotionSpeedMps, glm::length(QueryVelocity));
         if (SafeDeltaSec > 0.0f) {
             for (const AnimationNotifyTriggerDescription& Notify : Item.Graph->LocomotionNotifies) {

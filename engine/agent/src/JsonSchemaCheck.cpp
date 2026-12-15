@@ -11,7 +11,6 @@ namespace plana::agent {
 
 namespace {
 
-// The JSON Schema name of a value's type, for error messages.
 [[nodiscard]] std::string_view SchemaTypeName(const core::Json& Value) {
     switch (Value.GetKind()) {
         case core::Json::Kind::Null:
@@ -123,7 +122,6 @@ namespace {
         );
     }
 
-    // Unknown keys are checked first: a misspelled or wrong key ('entity_id' for 'uuid') names itself.
     if (const auto RequiredIt = Schema.Find("required"); RequiredIt != nullptr && RequiredIt->IsArray()) {
         for (const core::Json& RequiredKey : RequiredIt->Elements()) {
             if (const std::string* Key = RequiredKey.AsString(); Key != nullptr && !Value.Contains(*Key)) {

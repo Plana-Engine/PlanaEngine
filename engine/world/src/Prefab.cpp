@@ -25,7 +25,6 @@ constexpr std::string_view ChildOfParentKey = "parent";
 
 using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
 
-// "'Barrel' (0f3c...)" for messages; unnamed entities show the uuid alone.
 [[nodiscard]] std::string DescribeEntity(const PrefabEntity& Entity) {
     if (Entity.Name.empty()) {
         return std::format("entity {}", Entity.LocalUuid.ToString());
@@ -33,9 +32,6 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
     return std::format("entity '{}' ({})", Entity.Name, Entity.LocalUuid.ToString());
 }
 
-// Calls Visit(ComponentName, FieldLabel, Linked, Slot) for every set entity link in Components: a Uuid field
-// (FieldLabel "target") or each element of a list of them ("targets[2]"). Slot is the JSON string holding the link,
-// writable when Components is.
 template <typename JsonType, typename VisitFunction>
 void ForEachEntityLink(const World& ComponentSource, JsonType& Components, VisitFunction&& Visit) {
     for (const auto& [ComponentName, Unused] : std::as_const(Components).Members()) {
@@ -146,7 +142,6 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
     return {};
 }
 
-// Fills LocalParentUuid from ChildOf.parent and checks that there is one root and every chain ends in it.
 [[nodiscard]] core::Result<void> LinkParents(std::vector<PrefabEntity>& Entities) {
     std::unordered_map<core::Uuid, usize, core::UuidHasher> IndexByUuid;
     for (usize Index = 0; Index < Entities.size(); ++Index) {
@@ -163,7 +158,6 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
         const core::Json* Parent = ChildOf != nullptr ? ChildOf->Find(ChildOfParentKey) : nullptr;
         const std::string* ParentText = Parent != nullptr ? Parent->AsString() : nullptr;
         if (ParentText != nullptr) {
-            // ValidateEntityComponentsJson already checked the uuid form.
             (void)core::Uuid::TryParse(*ParentText, Entity.LocalParentUuid);
         }
         if (!Entity.LocalParentUuid.IsValid()) {
@@ -204,7 +198,6 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
                     )
                 );
             }
-            // Every parent was found above.
             Current = Entities[IndexByUuid.find(Current)->second].LocalParentUuid;
         }
     }
@@ -265,7 +258,6 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
     return {};
 }
 
-// Root first, then breadth-first by parent; siblings keep their file order.
 [[nodiscard]] std::vector<PrefabEntity> SortParentsFirst(std::vector<PrefabEntity> Entities) {
     std::vector<PrefabEntity> Sorted;
     Sorted.reserve(Entities.size());
@@ -425,7 +417,6 @@ core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::Get(
 
 namespace {
 
-// Every instance Uuid must be free before anything is created.
 [[nodiscard]] core::Result<void> CheckInstanceUuidsFree(
     const World& Target,
     const PrefabTemplate& Template,
@@ -453,8 +444,6 @@ namespace {
     return {};
 }
 
-// Creates entity Index of one instance (Entries from MakePrefabInstanceEntities) with its name and components and
-// appends it to Created.
 [[nodiscard]] core::Result<void> CreateInstanceEntity(
     World& Target,
     const PrefabTemplate& Template,
@@ -532,7 +521,6 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
     for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
         Setter(Target, Root);
     }
-    // A root value set for this spawn may add a component whose required ones the prefab lacks, or one that conflicts.
     if (const std::string RuleErrors = Target.FindComponentRuleErrors(Root); !RuleErrors.empty()) {
         RollBack();
         return core::Fail(
@@ -553,7 +541,6 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
                 )
             );
         }
-        // Checked once the instance exists, so the prefab's own depth below its root counts against the limit too.
         if (const core::Result<void> Valid = Target.ValidateParent(Root, ParentUuid); !Valid) {
             RollBack();
             return core::Fail(
@@ -612,7 +599,6 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core
         return Free;
     }
     const core::Json Entries = MakePrefabInstanceEntities(Target, *Template, RootUuid);
-    // The root's own values come from the prefab; its placement and parent stay as the scene wrote them.
     const core::Json* const RootEntry = Entries.Element(0);
     const core::Json* const RootFound = RootEntry != nullptr ? RootEntry->Find("components") : nullptr;
     core::Json RootComponents = RootFound != nullptr ? *RootFound : core::Json::MakeObject();

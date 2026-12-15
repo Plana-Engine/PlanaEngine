@@ -206,7 +206,6 @@ YGWrap ToYoga(UiFlexWrap Value) {
     return YGWrapNoWrap;
 }
 
-// Edge lengths in Left, Top, Right, Bottom order (Edges).
 std::array<const UiLength*, 4> EdgeValues(const UiEdges& Value) {
     return {&Value.Left, &Value.Top, &Value.Right, &Value.Bottom};
 }
@@ -249,7 +248,6 @@ void ApplyEdges(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
                 YGNodeStyleSetMarginAuto(Node, Edge);
             }
         );
-        // Padding has no auto: it is no padding.
         SetLength(
             *Paddings[Index],
             Factor,
@@ -294,7 +292,6 @@ void ApplySizes(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
             YGNodeStyleSetHeightAuto(Node);
         }
     );
-    // A min or max of auto is no limit.
     SetLength(
         Style.MinWidth,
         Factor,
@@ -360,7 +357,6 @@ void ApplySizes(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
             YGNodeStyleSetFlexBasisAuto(Node);
         }
     );
-    // A gap of auto is no gap.
     SetLength(
         Style.RowGap,
         Factor,
@@ -403,7 +399,6 @@ void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
     YGNodeStyleSetAlignSelf(Node, ToYoga(Style.AlignSelf));
     YGNodeStyleSetAlignContent(Node, ToYoga(Style.AlignContent));
     YGNodeStyleSetJustifyContent(Node, ToYoga(Style.JustifyContent));
-    // Scroll lets the children keep their size past the box; Clip only cuts what is drawn.
     const bool Scrolls = Style.OverflowX == UiOverflow::Scroll || Style.OverflowY == UiOverflow::Scroll;
     const bool Clips = Style.OverflowX != UiOverflow::Visible || Style.OverflowY != UiOverflow::Visible;
     YGNodeStyleSetOverflow(Node, Scrolls ? YGOverflowScroll : (Clips ? YGOverflowHidden : YGOverflowVisible));
@@ -426,7 +421,6 @@ bool HasChildren(YGNodeRef Node, const std::vector<YGNodeRef>& Wanted) {
 
 struct LayoutTree {
     std::vector<world::EntityId> Roots;
-    // Children of each Node entity (by EntityId::Pack64), in ascending EntityId order: the order of the scene file.
     std::unordered_map<u64, std::vector<world::EntityId>> Children;
 };
 
@@ -446,7 +440,6 @@ LayoutTree CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f
         const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
         const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
         if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
-            // A Text node measures its text and lays out no children.
             if (!World.Has<TextComponent>(ParentEntity)) {
                 Tree.Children[ParentEntity.Pack64()].push_back(Entity);
             }
@@ -503,7 +496,6 @@ YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, fl
     for (const UiTextLine& Line : Lines) {
         WidestEm = std::max(WidestEm, Line.WidthEm);
     }
-    // Whole pixels up, so rounding the box never takes the room of the last character.
     f32 TextWidth = std::ceil(WidestEm * Item->EmPixels);
     if (WidthMode == YGMeasureModeExactly) {
         TextWidth = Width;
@@ -529,7 +521,6 @@ void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextServic
         const TextComponent* Source = World.TryGet<TextComponent>(Entity);
         const UiTextStyle* Style = Source != nullptr ? World.GetResource<UiStyles>().FindText(Source->Style) : nullptr;
         if (Style == nullptr) {
-            // Screen files cannot name a missing style; this is a code or agent edit, so the text is not shown.
             if (Source != nullptr && Text.ReportOnce("text style", Source->Style)) {
                 PLANA_LOG_ERROR(Ui, "Text style '{}' does not exist; the text is not shown", Source->Style.GetText());
             }
@@ -579,7 +570,6 @@ bool IsShownBy(const world::VisibilityComponent* Visibility, bool ParentShown) {
 
 struct PlaceFrame {
     world::EntityId Entity{};
-    // Where the parent's top-left is, its scroll already taken off.
     core::Vec2 ParentPositionPixels{0.0f, 0.0f};
     core::Vec2 ClipMinPixels{0.0f, 0.0f};
     core::Vec2 ClipMaxPixels{0.0f, 0.0f};
@@ -587,7 +577,6 @@ struct PlaceFrame {
     bool ParentDisplayed = true;
 };
 
-// How far the children of Node reach from its padding box's top-left, the padding on the far sides included.
 core::Vec2 MeasureContent(const LayoutTree& Tree, UiLayoutService& Layout, world::EntityId Entity, YGNodeRef Node) {
     core::Vec2 Far{0.0f, 0.0f};
     for (const world::EntityId Child : Tree.Children.at(Entity.Pack64())) {
@@ -612,7 +601,6 @@ core::Vec2 MeasureContent(const LayoutTree& Tree, UiLayoutService& Layout, world
     };
 }
 
-// The clip area of a Node's children: its own, cut on each clipping axis by its padding box.
 void ClipChildren(const NodeComponent& Style, const NodeRuntimeComponent& Placed, PlaceFrame& Child) {
     const core::Vec2 PaddingMin = Placed.PositionPixels + core::Vec2{Placed.BorderPixels.x, Placed.BorderPixels.y};
     const core::Vec2 PaddingMax =
@@ -627,8 +615,6 @@ void ClipChildren(const NodeComponent& Style, const NodeRuntimeComponent& Placed
     }
 }
 
-// The scroll a Scroll Node applies: its ScrollPosition (reference pixels) in display pixels, kept within how far the
-// content reaches past the padding box. Zero on an axis that does not scroll.
 core::Vec2 ApplyScroll(
     const NodeComponent& Style,
     const NodeRuntimeComponent& Placed,
@@ -648,8 +634,6 @@ core::Vec2 ApplyScroll(
     };
 }
 
-// Where a UiWorldAnchor's point is seen on the display, in display pixels; none while it is behind the camera, beyond
-// its MaxDistanceM, or when there is no camera.
 std::optional<core::Vec2> ProjectAnchor(
     const UiWorldAnchorComponent& Anchor,
     const UiWorldView& View,
@@ -670,7 +654,6 @@ std::optional<core::Vec2> ProjectAnchor(
     return core::Vec2{(Ndc.x + 1.0f) * 0.5f * DisplayPixels.x, (1.0f - Ndc.y) * 0.5f * DisplayPixels.y};
 }
 
-// False for a DropdownPopup whose Dropdown (its parent) is closed; true for every other Node.
 bool IsPopupOpen(LayoutWorld& World, world::EntityId Entity) {
     if (!World.Has<DropdownPopupComponent>(Entity)) {
         return true;
@@ -681,7 +664,6 @@ bool IsPopupOpen(LayoutWorld& World, world::EntityId Entity) {
     return Dropdown != nullptr && Dropdown->Open;
 }
 
-// Writes NodeRuntime of Root and everything below it, positions made absolute from Origin.
 void PlaceTree(
     LayoutWorld& World,
     UiLayoutService& Layout,
@@ -697,7 +679,6 @@ void PlaceTree(
     while (!Stack.empty()) {
         PlaceFrame Frame = Stack.back();
         Stack.pop_back();
-        // A GlobalZIndex node draws over its screen: its parents' Overflow does not clip it.
         if (World.Has<GlobalZIndexComponent>(Frame.Entity)) {
             Frame.ClipMinPixels = core::Vec2{0.0f, 0.0f};
             Frame.ClipMaxPixels = DisplayPixels;

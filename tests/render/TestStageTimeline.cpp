@@ -24,10 +24,6 @@
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
 
-// The stage timeline showcase: the night stage of TestStageLighting.cpp
-// driven by a cooked procedural VMD (camera shots with cuts, moon light keys) and a procedural test tone on the
-// audio clock.
-
 namespace {
 
 using namespace plana;
@@ -56,7 +52,6 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
     return *Timeline;
 }
 
-// What runtime.timeline computed (time, length, load state), after the timeline's first tick.
 [[nodiscard]] const world::TimelineRuntimeComponent& GetTimelineRun(runtime::Runtime& Engine) {
     const auto* TimelineRun =
         Engine.GetWorld().TryGet<world::TimelineRuntimeComponent>(FindNamed(Engine, "StageTimeline"));
@@ -65,7 +60,6 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 }
 
 [[nodiscard]] core::Vec3 OrbitPosition(core::Vec3 Target, core::Vec3 PitchYawRoll, f32 Distance) {
-    // The orbit angles turn about +Y, then +X, then +Z, as the cooked VMD channel stores them.
     const core::Quat Rotation = glm::angleAxis(PitchYawRoll.y, core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(PitchYawRoll.x, core::Vec3{1.0f, 0.0f, 0.0f}) *
         glm::angleAxis(PitchYawRoll.z, core::Vec3{0.0f, 0.0f, 1.0f});
@@ -82,7 +76,6 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
     };
 }
 
-// A 4-minute camera clip: 24 ten-second orbit shots with a hard cut between each.
 [[nodiscard]] asset::AnimationAssetData MakeLongClip() {
     asset::AnimationAssetData Clip{};
     Clip.LogicalPath = "engine://test/long_stage_timeline";
@@ -143,12 +136,10 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
         CHECK(GetTimeline(Engine).Playing);
     }
 
-    // First shot: wide orbit at yaw -0.25, 7.5 m.
     const core::Vec3 Start = CameraPosition(Engine);
     const core::Vec3 ExpectedStart = OrbitPosition({0.0f, 1.3f, 0.0f}, {0.1f, -0.25f, 0.0f}, 7.5f);
     CHECK(glm::distance(Start, ExpectedStart) < 2e-3f);
 
-    // The tick that reaches 10 s crosses the first cut and lands on the close shot.
     REQUIRE(Engine.StepFrames(599) == 599ULL);
     CHECK(GetTimelineRun(Engine).CutCount == 0u);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -162,7 +153,6 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     REQUIRE(Projection != nullptr);
     CHECK(Projection->FovYDeg.Value == Catch::Approx(30.0f).margin(1e-3f));
 
-    // Moon light keys: pink at 20 s.
     REQUIRE(Engine.StepFrames(600) == 600ULL);
     CHECK(GetTimelineRun(Engine).TimeSec == 20.0f);
     CHECK(GetTimelineRun(Engine).CutCount == 2u);
@@ -190,7 +180,6 @@ TEST_CASE(
     GetTimeline(Engine).ClipPath = core::AnimationClipPath("engine://test/long_stage_timeline");
     const world::EntityId Heroine = FindNamed(Engine, "VrmHeroine");
 
-    // 14,401 ticks: the first anchors at time 0, then 14,400 ticks are exactly 240 s of audio clock.
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     u64 Ticks = 1;
     while (Ticks < 14401u) {
@@ -217,7 +206,6 @@ TEST_CASE(
 }
 
 TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][stage][golden]") {
-    // Times on the timeline; 10 s + 2 frames is just after the first cut (the camera history reset on the cut).
     struct Shot {
         const char* Golden;
         f64 TimeSec;
@@ -235,8 +223,6 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
     const bool Software = Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     for (const Shot& Item : Shots) {
         INFO("golden " << Item.Golden);
-        // Seek 7 ticks early and play into the time, so fog history and auto exposure have 7 frames after the seek's
-        // cut.
         world::TimelineComponent& Timeline = GetTimeline(Engine);
         Engine.GetWorld().SendRequest(
             world::TimelineSeekRequest{

@@ -40,7 +40,6 @@ from check_open_pr_conflicts import (  # noqa: E402
     own_commits,
 )
 
-# Merged pull requests looked at for leftover commits: a stack is rebased soon after its lower pull request merges.
 RECENT_MERGED_PULL_REQUESTS = 40
 
 

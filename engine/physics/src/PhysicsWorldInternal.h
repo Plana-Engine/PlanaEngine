@@ -147,7 +147,6 @@ public:
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Object1, JPH::ObjectLayer Object2) const override {
         const PhysicsLayer LayerA = FromObjectLayer(Object1);
         const PhysicsLayer LayerB = FromObjectLayer(Object2);
-        // Hitbox volumes are query-only (raycast/sweep) and never participate in rigid-body solver.
         if (LayerA == PhysicsLayer::Hitbox || LayerB == PhysicsLayer::Hitbox) {
             return false;
         }
@@ -161,9 +160,6 @@ public:
             (LayerB == PhysicsLayer::TriggerSensor && LayerA == PhysicsLayer::StaticWorld)) {
             return false;
         }
-        // CharacterVirtual sweeps & pushes world geometry via ExtendedUpdate +
-        // CharacterVsCharacter; its inner body pairs in the rigid-body solver strictly with
-        // TriggerSensor volumes.
         if (LayerA == PhysicsLayer::Character || LayerB == PhysicsLayer::Character) {
             const PhysicsLayer Other = (LayerA == PhysicsLayer::Character) ? LayerB : LayerA;
             return Other == PhysicsLayer::TriggerSensor;
@@ -253,14 +249,11 @@ struct TrackedBodyRecord {
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
     core::Vec3 LastLinearVelocity{0.0f, 0.0f, 0.0f};
     core::Vec3 LastAngularVelocity{0.0f, 0.0f, 0.0f};
-    // A kinematic body was moved toward a new Transform last tick and still has the velocity that got it there.
     bool KinematicMoving = false;
-    // Where the body was created.
     core::WorldPosition64 StartPosition{};
     core::Quat StartRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
-// Whether the body is level geometry a navigation mesh is built from (PhysicsWorld::CollectNavigationTriangles).
 [[nodiscard]] bool IsNavigationGeometry(const TrackedBodyRecord& Record) noexcept;
 
 class WorldContactListener final : public JPH::ContactListener {
@@ -303,7 +296,6 @@ public:
 
 struct TrackedCharacterRecord {
     world::EntityId Entity{};
-    // The component the CharacterVirtual was last set up from; a changed one is applied again.
     CharacterControllerComponent ActiveTuning{};
 
     JPH::Ref<JPH::CharacterVirtual> Character;
@@ -313,8 +305,6 @@ struct TrackedCharacterRecord {
     core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
-    // Which capsule the CharacterVirtual currently holds (mirror of CharacterControllerComponent::UsingCrouchShape,
-    // which is the carried state; coyote / jump buffer timers live only on the component).
     bool AppliedCrouchShape = false;
     bool RegisteredInVsCharacter = false;
     CharacterMovementState CachedState = CharacterMovementState::Grounded;
@@ -324,7 +314,6 @@ struct TrackedCharacterRecord {
 struct TrackedRagdollRecord {
     world::EntityId Entity{};
     u32 GroupId = 1u;
-    // The Ragdoll component values the simulated bodies were last given.
     RagdollComponent ActiveTuning{};
     f32 ReferenceHipsHeightM = 0.92f;
     core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -342,11 +331,7 @@ struct JoltSimulationState {
     u64 AppliedSurfaceRevision = 0;
     u32 NextCharacterId = 1u;
     u32 NextRagdollGroupId = 1u;
-    // Collider mesh paths whose fallback (box, hull, skipped triangles) was already logged; a collider whose
-    // mesh failed is rebuilt every tick, so its warning is logged once.
     std::set<std::string, std::less<>> WarnedColliderMeshes;
-    // Ragdolls ActivateRagdoll started since the last physics.sync_from_world, with the velocity the character had:
-    // that sync marks their RagdollRuntime active and puts their CharacterControllerRuntime into the Ragdoll state.
     std::map<world::EntityId, core::Vec3> StartedRagdolls;
 
     std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)> JoltMaterials{};
@@ -385,15 +370,11 @@ struct JoltSimulationState {
 
 struct PhysicsWorld::ImplState {
     PhysicsWorldConfig Config{};
-    // The surface_materials tuning resource as the last sync_from_world read it, for this tick's step.
     SurfaceMaterialsTuningParams Surfaces{};
     u64 SurfacesRevision = 0;
-    // Counts changes to the navigation geometry (GetNavigationGeometryVersion); kept outside Sim so a rebuilt
-    // simulation never repeats an earlier value.
     u64 NavigationGeometryVersion = 0;
     std::unique_ptr<JoltSimulationState> Sim;
 
-    // Notes a change to this body (added, removed or reshaped), if it is navigation geometry.
     void NoteBodyChange(const TrackedBodyRecord& Record) noexcept {
         if (IsNavigationGeometry(Record)) {
             ++NavigationGeometryVersion;
@@ -405,7 +386,6 @@ struct PhysicsWorld::ImplState {
 
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
-// What SyncCharactersFromWorld reads: a capsule follows its enabled character.
 using CharacterSourceWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
@@ -414,7 +394,6 @@ using CharacterSourceWorld = world::SystemWorld<
         CharacterExternalControlComponent>,
     world::Writes<>>;
 void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld TargetWorld);
-// What StepCharacters touches: move input and requests in, the character's runtime state out.
 using CharacterStepWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
@@ -431,7 +410,6 @@ void StepCharacters(
     CharacterStepWorld TargetWorld,
     f64 FixedDeltaSec
 );
-// What SyncCharactersToWorld touches: a character's Transform follows its capsule unless something else drives it.
 using CharacterResultWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, CharacterExternalControlComponent, CharacterControllerRuntimeComponent>,
     world::Writes<world::TransformComponent>>;
@@ -455,7 +433,6 @@ void TeleportTrackedCharacter(
 
 void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedRagdolls(JoltSimulationState& Sim);
-// What SyncRagdollsFromWorld touches: ragdolls switched off or asked to get up hand the body back to the character.
 using RagdollSourceWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, RagdollComponent>,
     world::Writes<world::TransformComponent, CharacterControllerRuntimeComponent, RagdollRuntimeComponent>,

@@ -116,8 +116,6 @@ Json FieldDescriptor::BuildJsonSchema() const {
     }
 
     if (HasRange()) {
-        // The numbers themselves: the field, a vector's items, or a list's items (or their items, for a list of
-        // vectors).
         Json* Target = &Schema;
         while ((*Target)["type"] == "array") {
             Target = &(*Target)["items"];
@@ -177,7 +175,6 @@ Result<void> FieldDescriptor::CheckLimits(std::optional<f64> Min, std::optional<
         return {};
     };
     if (Value.IsArray()) {
-        // A vector's numbers, a list's values, or a list of vectors.
         for (const Json& Item : Value.Elements()) {
             if (Result<void> Within = Item.IsArray() ? CheckLimits(Min, Max, Item) : CheckOne(Item); !Within) {
                 return Within;
@@ -242,7 +239,6 @@ std::string JsonKeyFromCppName(std::string_view CppName) {
             const char Previous = CppName[Index - 1u];
             const bool NextIsLower =
                 Index + 1u < CppName.size() && CppName[Index + 1u] >= 'a' && CppName[Index + 1u] <= 'z';
-            // "MassKg" -> "mass_kg", "Vec3Value" -> "vec3_value", "HDRScale" -> "hdr_scale".
             if (IsLowerOrDigit(Previous) || (IsUpper(Previous) && NextIsLower)) {
                 Key.push_back('_');
             }

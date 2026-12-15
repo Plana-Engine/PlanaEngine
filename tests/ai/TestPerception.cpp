@@ -18,7 +18,6 @@ namespace {
 
 using namespace plana;
 
-// The observer at the origin looks down -Z (core::Axis::Forward) with the default senses: 15 m, 45 degrees each way.
 world::EntityId SpawnObserver(world::World& World) {
     const world::EntityId Observer = World.Spawn("Observer");
     World.AddOrReplace<world::TransformComponent>(Observer);
@@ -33,7 +32,6 @@ world::EntityId SpawnTarget(world::World& World, const char* Name, core::WorldPo
     return Target;
 }
 
-// A 4 m wide, 3 m high wall across the view at Z.
 void SpawnWall(world::World& World, f64 Z) {
     const world::EntityId Wall = World.Spawn("Wall");
     World.AddOrReplace<world::TransformComponent>(Wall).Position = {0.0, 1.5, Z};
@@ -46,7 +44,6 @@ const ai::PerceptionRuntimeComponent& Perception(const world::World& World, worl
     return *Found;
 }
 
-// The noise SendTestNoise sends each tick (a system takes no captures); RangeM 0 sends none.
 ai::NoiseRequest TestNoise{.RangeM = 0.0f};
 
 void SendTestNoise(world::SystemWorld<world::Reads<>, world::Writes<>, world::Sends<ai::NoiseRequest>>& View) {
@@ -68,7 +65,6 @@ TEST_CASE("An observer sees the nearest perceivable entity in its sight cone", "
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Far);
     CHECK(Perception(World, Observer).SeenPosition.Z == Catch::Approx(-10.0));
 
-    // A nearer one is seen instead; ones behind, too far or outside the cone are not.
     const world::EntityId Near = SpawnTarget(World, "Near", {1.0, 0.0, -4.0});
     SpawnTarget(World, "Behind", {0.0, 0.0, 2.0});
     SpawnTarget(World, "TooFar", {0.0, 0.0, -20.0});
@@ -76,7 +72,6 @@ TEST_CASE("An observer sees the nearest perceivable entity in its sight cone", "
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Near);
 
-    // Walking out of the cone, the nearer one is lost and the far one is seen again.
     World.Get<world::TransformComponent>(Near).Position = {6.0, 0.0, -2.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Far);
@@ -94,7 +89,6 @@ TEST_CASE("A collider between an observer and a target hides the target", "[ai][
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK_FALSE(World.Resolve(Perception(World, Observer).Seen).IsValid());
 
-    // Out from behind the wall it is seen.
     World.Get<world::TransformComponent>(Target).Position = {5.0, 0.0, -8.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Target);
@@ -113,31 +107,26 @@ TEST_CASE("An observer hears the loudest noise, fainter far away and through wal
         Engine,
         world::MakeSystem({.Name = "test.noise", .Stage = world::SystemStage::PrePhysics}, &SendTestNoise)
     );
-    // Behind the observer (hearing has no cone), at ear height, 2 m away from a 10 m noise: 0.8 of its loudness.
     TestNoise = {.Source = World.MakeRef(Maker), .Position = {0.0, 1.6, 2.0}, .RangeM = 10.0f};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Perception(World, Observer).HeardLevelFraction == Catch::Approx(0.8f));
     CHECK(World.Resolve(Perception(World, Observer).HeardSource) == Maker);
     CHECK(Perception(World, Observer).HeardPosition.Z == Catch::Approx(2.0));
 
-    // Past its range nothing is heard, and the last noise is forgotten.
     TestNoise.Position = {0.0, 1.6, 12.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Perception(World, Observer).HeardLevelFraction == 0.0f);
     CHECK_FALSE(World.Resolve(Perception(World, Observer).HeardSource).IsValid());
 
-    // 4 m away behind a wall: 0.6, halved by the wall.
     SpawnWall(World, 2.0);
     TestNoise.Position = {0.0, 1.6, 4.0};
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Perception(World, Observer).HeardLevelFraction == Catch::Approx(0.3f));
 
-    // Under the observer's threshold, it goes unheard: 0.1 through the wall is 0.05.
     TestNoise.Position = {0.0, 1.6, 9.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Perception(World, Observer).HeardLevelFraction == 0.0f);
 
-    // An observer never hears its own noise.
     TestNoise = {.Source = World.MakeRef(Observer), .Position = {0.0, 1.6, 1.0}, .RangeM = 10.0f};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Perception(World, Observer).HeardLevelFraction == 0.0f);

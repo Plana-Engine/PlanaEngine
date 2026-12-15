@@ -154,12 +154,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
                                   .rgb;
             Accumulated += min(Radiance, float3(16.0, 16.0, 16.0));
         }
-        // Cosine-weighted hemisphere estimator: E = (1/N) * sum(L_i) (the Pi cancels out when
-        // dividing irradiance by Pi for Lambertian diffuse, so store E/Pi directly).
         return float4(Accumulated / float(Samples), 1.0);
     }
 
-    // Mode 2: Split-Sum Specular Prefilter
     float Roughness = clamp(Push.SunDirectionAndRoughness.w, 0.0, 1.0);
     float3 N = Direction;
     float3 V = N;

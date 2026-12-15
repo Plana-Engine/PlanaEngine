@@ -78,16 +78,11 @@ const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
 
 namespace {
 
-// Adds Count particles to this frame's spawn of the emitter (the renderer replaces the oldest when the emitter is
-// full).
 void AddSpawn(ParticleEmitterState& State, u32 Count) {
     State.FrameSpawnCount += Count;
     State.SpawnedTotal += Count;
 }
 
-// Repeated bursts of one emitter over FrameDeltaSec. Every burst whose time has come starts now, counted at once
-// rather than one interval at a time, so neither a tiny interval nor a long frame makes many steps; one frame never
-// starts more particles than the emitter holds (the renderer would replace them before they are drawn).
 void EmitRepeatedBursts(const ParticleEmitterDescription& Emitter, ParticleEmitterState& State, f32 FrameDeltaSec) {
     if (State.NextBurstInSec <= 0.0f) {
         const f64 OverdueSec = -static_cast<f64>(State.NextBurstInSec);
@@ -96,14 +91,11 @@ void EmitRepeatedBursts(const ParticleEmitterDescription& Emitter, ParticleEmitt
         const f64 DueParticles =
             std::min(DueBursts * static_cast<f64>(Emitter.BurstCount), static_cast<f64>(Emitter.MaxParticles));
         AddSpawn(State, static_cast<u32>(DueParticles));
-        // The next burst after the last one due: in (0, interval].
         State.NextBurstInSec = static_cast<f32>(IntervalSec - std::fmod(OverdueSec, IntervalSec));
     }
     State.NextBurstInSec -= FrameDeltaSec;
 }
 
-// Continuous emission and repeated bursts of every emitter over FrameDeltaSec (a Once effect only inside each emitter's
-// duration).
 void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
         const ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
@@ -129,7 +121,6 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     }
 }
 
-// Pending bursts (a Once effect's start, ParticleBurstRequest); each one also restarts the emitter's burst interval.
 void EmitBursts(ParticleEffectInstance& Instance) {
     for (; Instance.PendingBursts > 0u; --Instance.PendingBursts) {
         for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
@@ -139,7 +130,6 @@ void EmitBursts(ParticleEffectInstance& Instance) {
     }
 }
 
-// Longest particle lifetime of any emitter: after this much time without spawning every particle has ended.
 [[nodiscard]] f32 GetLongestLifetimeSec(const ParticleEffectInstance& Instance) noexcept {
     f32 Longest = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
@@ -148,8 +138,6 @@ void EmitBursts(ParticleEffectInstance& Instance) {
     return Longest;
 }
 
-// When a Once effect's emission ends: its start burst only, or the longest duration of an emitter that emits over
-// time. Its particles then finish on their own after the entity is despawned.
 [[nodiscard]] f32 GetOnceEmissionEndSec(const ParticleEffectInstance& Instance) noexcept {
     f32 EndSec = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
@@ -215,9 +203,6 @@ u64 ParticleEffectInstance::GetSpawnedTotal() const noexcept {
     return Total;
 }
 
-// Picks up the instance's effect file when it is loaded or reloaded. Emitter states (and so the particles on the GPU)
-// are kept when the emitter names are the same (a hot reload that changes values), otherwise the instance starts
-// over.
 void ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
     if (!Instance.EffectPath.IsSet()) {
         return;
@@ -251,7 +236,6 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
     const world::FixedTime& Time = TargetWorld.GetResource<world::FixedTime>();
     const f32 TickSec = static_cast<f32>(Time.DeltaSec);
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
-    // Once effects still playing after this tick, per effect file, for max_instances.
     struct PlayingOnce {
         world::EntityId Entity;
         core::Uuid Id;
@@ -266,7 +250,6 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
             const core::Uuid Id = TargetWorld.GetUuid(Entity);
             ParticleEffectInstance& Instance = Instances.EntityInstances[Id];
             if (Instance.EffectPath != Component.EffectPath) {
-                // A Once effect starts with one burst of every emitter.
                 Instance = ParticleEffectInstance{
                     .Id = Id,
                     .EffectPath = Component.EffectPath,
@@ -291,7 +274,6 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
             if (!Component.Once || Time.IsPaused()) {
                 return;
             }
-            // A Once effect whose file is missing or invalid (logged by the library) ends at once.
             if ((Instance.Source == nullptr) || (Runtime.PlayedSec >= GetOnceEmissionEndSec(Instance))) {
                 TargetWorld.GetCommands().Despawn(Entity);
             } else {
@@ -300,7 +282,6 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
             Runtime.PlayedSec += TickSec;
         }
     );
-    // Over max_instances, the oldest Once effects end (their particles finish).
     for (auto& [Effect, Entries] : Playing) {
         if (Entries.size() <= Effect->MaxInstances) {
             continue;
@@ -329,7 +310,6 @@ void ParticleSimulation::AdvanceFrame(ParticleInstances& Instances, f32 FrameDel
         AdvanceInstance(Instance, Instances.FrameDeltaSec);
     }
 
-    // Detached instances go once their last particle has ended (by time, so this works without graphics too).
     std::erase_if(Instances.EntityInstances, [](const std::pair<const core::Uuid, ParticleEffectInstance>& Entry) {
         const ParticleEffectInstance& Instance = Entry.second;
         return Instance.Detached && Instance.DetachedAgeSec >= GetLongestLifetimeSec(Instance);
@@ -400,7 +380,6 @@ void StepParticles(ParticlesSystemWorld& World) {
 
 using ParticleFrameSystemWorld = world::SystemWorld<world::Reads<world::FrameTime>, world::Writes<ParticleInstances>>;
 
-// Particles are visual only (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game time.
 void AdvanceParticleFrame(ParticleFrameSystemWorld& World) {
     ParticleSimulation::AdvanceFrame(
         World.GetResource<ParticleInstances>(),

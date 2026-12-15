@@ -19,7 +19,6 @@ $ContentDir = Join-Path $RepoRoot "content"
 $LogDir = Join-Path $RepoRoot "scratch\logs"
 $EngineOutLog = Join-Path $LogDir "engine_live.log"
 $EngineErrLog = Join-Path $LogDir "engine_live_err.log"
-# Written by smoke_scenes.ps1 after each build: one error line per local scene that does not load.
 $FailedScenesLog = Join-Path $LogDir "local_scenes_failed.txt"
 
 if (-not ("PlanaConsoleTui" -as [type])) {
@@ -191,9 +190,7 @@ $Script:EngineProcess = $null
 $Script:EnginePort = 0
 $Script:EngineSceneLabel = ""
 $Script:EngineSceneRaw = ""
-# Why the last engine window closed with an error; shown in the menu header until the next scene opens.
 $Script:EngineFailure = ""
-# Last scene opened via "씬 열기" (and its game project, $null = plana.exe); "빠른 빌드 후 재실행" reopens it.
 $Script:LastSceneArg = ""
 $Script:LastSceneProject = $null
 
@@ -202,9 +199,6 @@ function Get-PlanaExe {
     return Join-Path $RepoRoot "build\$Preset\bin\plana.exe"
 }
 
-# Content-layer game projects: each games/*/ directory with a plana_project.json
-# descriptor (single source of truth, see cmake/PlanaGameProject.cmake). Scanning the source
-# descriptors keeps the menu correct before the first build; executables are built on demand.
 function Get-GameProjects {
     $Projects = @()
     foreach ($Root in @("games")) {
@@ -225,12 +219,10 @@ function Get-GameProjects {
                 Description  = [string]$Json.description
                 Executable   = [string]$Json.executable
                 DefaultScene = [string]$Json.default_scene
-                # The project's own content root (game:// inside its executable).
                 ContentDir   = (Join-Path $Dir.FullName "content")
             }
         }
     }
-    # No unary comma: callers also pipe this, and a wrapped array would reach them as one item.
     return $Projects
 }
 
@@ -248,7 +240,6 @@ function Find-ProjectByName {
     return $null
 }
 
-# Reads the optional `required_game_module` header of a .scene.json (empty = engine-only scene).
 function Get-SceneRequiredGameModule {
     param([string]$ScenePath)
     try {
@@ -263,9 +254,6 @@ function Get-TestsExe {
     return Join-Path $RepoRoot "build\$Preset\bin\plana_tests.exe"
 }
 
-# DevTools scene handoff: an engine that reopened itself in another game executable exits after starting
-# its successor (a child process that inherits the redirected log). Adopt that child so the menu, log
-# viewer and shutdown keep tracking the running engine.
 function Find-HandoffSuccessor {
     param([int]$ParentPid)
     try {
@@ -306,7 +294,6 @@ function Test-EngineAlive {
             $Script:EngineSceneLabel = $Successor.Label
             return $true
         }
-        # An adopted successor has no exit code to read ($null), so only the launcher's own engine reports one.
         $ExitCode = $Script:EngineProcess.ExitCode
         if ($null -ne $ExitCode -and $ExitCode -ne 0) {
             $Script:EngineFailure = Get-EngineFailureText -ExitCode $ExitCode
@@ -319,7 +306,6 @@ function Test-EngineAlive {
     return $false
 }
 
-# The engine's stdout/stderr go to these files for AI agents and scripts to read; the launcher shows no log window.
 function Initialize-LogSessionFiles {
     New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
     try {
@@ -379,7 +365,6 @@ function Test-InteractiveConsole {
 }
 
 function Wait-ForContinue {
-    # -Action runs (AI agents, shortcuts) have no menu to return to.
     if (-not [string]::IsNullOrWhiteSpace($Action)) { return }
     if (Test-InteractiveConsole) {
         Write-Host "`n메뉴로 돌아가려면 아무 키(Enter/Esc/Space)나 누르세요..." -ForegroundColor DarkGray
@@ -389,7 +374,6 @@ function Wait-ForContinue {
     }
 }
 
-# Console display width of one character: Hangul / CJK / full-width forms take 2 columns.
 function Get-CharColumns {
     param([char]$Ch)
     $Code = [int]$Ch
@@ -559,7 +543,6 @@ function Select-InteractiveMenu {
             $Ev = [PlanaConsoleTui]::ReadNextEvent()
             switch ($Ev.Kind) {
                 0 {
-                    # Idle tick (250ms): refresh dynamic enabled/disabled state if engine window opened/closed
                     if ($null -ne $GetItems) {
                         $UpdatedItems = @(& $GetItems)
                         $NewSig = Get-ItemsSignature -Items $UpdatedItems
@@ -574,7 +557,6 @@ function Select-InteractiveMenu {
                     }
                 }
                 1 {
-                    # Keyboard VirtualKey codes: 38=Up, 40=Down, 36=Home, 35=End, 13=Enter, 32=Space, 27=Esc
                     switch ($Ev.VirtualKey) {
                         38 {
                             $Selected = Find-NextEnabledIndex -Items $Items -StartIdx $Selected -Delta -1
@@ -629,7 +611,6 @@ function Select-InteractiveMenu {
                     }
                 }
                 2 {
-                    # Mouse hover over menu row
                     $RowIdx = $Ev.MouseY - $MenuStartRow
                     if ($RowIdx -ge 0 -and $RowIdx -lt $Items.Count -and $Ev.MouseX -ge 0 -and $Ev.MouseX -lt $BarCols) {
                         if ($Selected -ne $RowIdx) {
@@ -639,7 +620,6 @@ function Select-InteractiveMenu {
                     }
                 }
                 3 {
-                    # Mouse left-click on menu row
                     $RowIdx = $Ev.MouseY - $MenuStartRow
                     if ($RowIdx -ge 0 -and $RowIdx -lt $Items.Count -and $Ev.MouseX -ge 0 -and $Ev.MouseX -lt $BarCols) {
                         $Selected = $RowIdx
@@ -651,7 +631,6 @@ function Select-InteractiveMenu {
                     }
                 }
                 4 {
-                    # Mouse scroll wheel
                     if ($Ev.WheelDelta -gt 0) {
                         $Selected = Find-NextEnabledIndex -Items $Items -StartIdx $Selected -Delta -1
                     } else {
@@ -691,7 +670,6 @@ function Stop-RunningEngine {
         return
     }
 
-    # Closing the window quits the engine the way its close button does.
     $null = $Script:EngineProcess.CloseMainWindow()
 
     if (-not $Script:EngineProcess.WaitForExit(2500)) {
@@ -706,11 +684,6 @@ function Stop-RunningEngine {
     $Script:EngineSceneRaw = ""
 }
 
-# Builds $Preset when $Exe is missing or older than the sources. A running engine holds the
-# executable open, so it is closed first.
-# Runs scripts/build.ps1 attached straight to this console and returns its exit code. Calling it with `&` inside a
-# function sends its output into the function's return value: the build printed nothing and build.ps1, seeing
-# redirected output, skipped its "빌드 중 42%" progress line.
 function Invoke-BuildScript {
     param([string]$Preset, [switch]$SkipTests)
     $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$BuildScript`"", "-Preset", $Preset)
@@ -755,7 +728,6 @@ function Start-EngineWindow {
     param(
         [string]$SceneArg = "engine://scenes/default_sandbox.scene.json",
         [switch]$RebuildFirst,
-        # Game / sample project (from Get-GameProjects) whose executable hosts the scene; $null = plana.exe.
         $Project = $null
     )
 
@@ -793,7 +765,6 @@ function Start-EngineWindow {
     Initialize-LogSessionFiles
     $Script:EngineFailure = ""
 
-    # Scenes open in DevTools: its AI chat window is the main way to work while playing (ARCHITECTURE 3.6).
     $ArgList = @(
         "--devtools",
         "--scene", $SceneArg,
@@ -812,7 +783,6 @@ function Start-EngineWindow {
     # Without this, Windows PowerShell 5.1 leaves ExitCode empty after the process ends.
     $null = $Proc.Handle
 
-    # The engine listens on its agent port only once the scene has loaded; before that a load error ends the process.
     Write-Host "`n씬을 여는 중입니다..." -ForegroundColor Cyan
     $Deadline = (Get-Date).AddSeconds(60)
     while (-not $Proc.HasExited -and (Get-Date) -lt $Deadline -and -not (Test-LoopbackPortListening -Port $PortToUse)) {
@@ -843,8 +813,6 @@ function Invoke-ScenePicker {
     $ScenesDir = Join-Path $ContentDir "scenes"
     $LocalScenesDir = Join-Path $ContentDir "local\scenes"
     $SceneFiles = @()
-    # Committed scenes (content/scenes/, any depth) first, then gitignored local-only scenes under
-    # content/local/scenes/<asset>/, matching the DevTools "Load Scene" grouping.
     if (Test-Path $ScenesDir) {
         $SceneFiles += @(Get-ChildItem -File -Recurse -Path $ScenesDir -Filter "*.scene.json" | Sort-Object FullName)
     }
@@ -853,13 +821,10 @@ function Invoke-ScenePicker {
     }
 
     $SubItems = @()
-    # Scenes declaring `required_game_module` open in the executable of the game project with that name.
     $SceneProjects = @{}
-    # Menu item id -> --scene argument (engine scenes use their path as id; game scenes are "<project>|game://...").
     $SceneArgById = @{}
     $Idx = 1
     foreach ($File in $SceneFiles) {
-        # VFS logical path (engine://scenes/... or engine://local/scenes/...), the same form DevTools "Load Scene" uses.
         $SceneId = "engine://" + $File.FullName.Substring($ContentDir.Length + 1).Replace("\", "/")
         $IsLocal = $File.FullName.StartsWith($LocalScenesDir + "\", [System.StringComparison]::OrdinalIgnoreCase)
         if ($IsLocal) {
@@ -889,7 +854,6 @@ function Invoke-ScenePicker {
         }
         $Idx++
     }
-    # Each game project's own scenes (games/<name>/content/scenes/) only open in that project's executable.
     foreach ($Project in (Get-GameProjects)) {
         $GameScenesDir = Join-Path $Project.ContentDir "scenes"
         if (-not (Test-Path $GameScenesDir)) { continue }
@@ -996,17 +960,12 @@ $RenderMainHeader = {
 
 $RenderSandboxControls = {
     param([int]$Cols = 76)
-    # Engine-wide viewport controls only; game-specific controls belong to each game's own docs / in-game UI.
     Write-Host ("-" * $Cols) -ForegroundColor DarkCyan
     Write-Host (Format-FixedColumn -Text "  [3D 창 기본 조작]" -TargetColumns $Cols) -ForegroundColor Cyan
     Write-Host (Format-FixedColumn -Text "   우클릭 드래그: 시점 회전 | W/A/S/D: 이동 | Shift: 빠르게 이동" -TargetColumns $Cols) -ForegroundColor Gray
     Write-Host (Format-FixedColumn -Text "   우클릭 누른 채 E / Q: 위 / 아래로 이동" -TargetColumns $Cols) -ForegroundColor Gray
 }
 
-# Leftovers (AGENTS.md rule `workflow`): scripts/clean_build.py lists finished worktrees, idle build folders and
-# old captures with sizes. The header warns when they pile up; menu [5] shows the list. Listed leftovers are not deleted
-# automatically: the person checks the list and removes what they want by hand. Menu [5] also removes empty folders.
-# Python command line that runs clean_build.py ($null when no Python is installed).
 function Get-CleanBuildCommand {
     foreach ($Name in @("py", "python")) {
         $Command = Get-Command $Name -ErrorAction SilentlyContinue
@@ -1026,8 +985,6 @@ function Invoke-CleanBuildScript {
     return @(& $Command.Exe @CommandArgs @Arguments 2>$null)
 }
 
-# The --warn scan sums file sizes under build/ and can take a minute, so it runs in a hidden background process
-# while the menu is already on screen; Receive-BuildCleanupWarning picks up its line on the menu's idle tick.
 $Script:BuildCleanupWarning = ""
 $Script:BuildCleanupProcess = $null
 $Script:BuildCleanupOutput = ""
@@ -1065,7 +1022,6 @@ function Invoke-BuildCleanupMenu {
     }
     $Listing | ForEach-Object { Write-Host $_ }
     Write-Host "`n위 목록은 자동으로 지우지 않습니다. 확인한 뒤 필요 없는 것만 직접 지우세요." -ForegroundColor Yellow
-    # Empty folders hold nothing, so they are the one thing removed directly (outside .git and git-ignored folders).
     Write-Host "`n빈 폴더 지우기 (.git과 build 등 git이 무시하는 폴더는 건드리지 않음):" -ForegroundColor Cyan
     Invoke-CleanBuildScript -Arguments @("--remove-empty-dirs") | ForEach-Object { Write-Host $_ }
     Start-BuildCleanupWarning
@@ -1084,7 +1040,6 @@ function Get-MainMenuItems {
 }
 
 if ($Action -like "game:*") {
-    # -Action game:<project name>  (e.g. game:third_person_sample) opens a registered game / sample directly.
     $ProjectName = $Action.Substring(5)
     $Project = Get-GameProjects | Where-Object { $_.Name -eq $ProjectName } | Select-Object -First 1
     if ($null -eq $Project) {

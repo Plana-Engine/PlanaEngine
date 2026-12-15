@@ -37,10 +37,8 @@ public:
 
     struct Entry {
         YGNodeRef Node = nullptr;
-        // The style last given to Node, and the UiScale factor it was given at.
         NodeComponent Style{};
         f32 StyleFactor = 0.0f;
-        // Set by the frame that last saw the entity.
         u64 SeenFrame = 0;
     };
 
@@ -57,8 +55,6 @@ private:
     std::unordered_map<u64, Entry> Entries;
 };
 
-// The UI's images by cooked texture key, as the renderer answered (UiWorldConfig::ResolveImage). A cache only: what is
-// not in it is asked for again.
 class UiImageService {
 public:
     static constexpr std::string_view ServiceName = "UiImages";
@@ -66,7 +62,6 @@ public:
     explicit UiImageService(UiImageResolver InResolve)
         : Resolve(std::move(InResolve)) {}
 
-    // The image at Path, or null while the renderer has none for it.
     [[nodiscard]] const UiImageInfo* Find(const std::string& Path);
     [[nodiscard]] usize GetImageCount() const noexcept {
         return Images.size();
@@ -77,15 +72,12 @@ private:
     std::unordered_map<std::string, UiImageInfo> Images;
 };
 
-// The game World the UI reads (UiBind, UiList): set by UiWorld::SetGameWorld; null without one.
 struct UiGameWorld {
     static constexpr std::string_view ResourceName = "UiGameWorld";
 
     const world::World* Game = nullptr;
 };
 
-// The item a list template's "item" sources read when the template is the loaded screen itself: its "preview_item"
-// (UiPreviewItemKey), so a designer sees one item without a game list. Unset for other screens.
 struct UiPreviewItem {
     static constexpr std::string_view ResourceName = "UiPreviewItem";
 
@@ -93,36 +85,24 @@ struct UiPreviewItem {
 };
 
 inline constexpr std::string_view UiPreviewItemKey = "preview_item";
-// A screen file's input mode (UiInputMode) and a menu's cancel action (UiScreenLayer::CancelAction).
 inline constexpr std::string_view UiInputModeKey = "input_mode";
 inline constexpr std::string_view UiCancelActionKey = "cancel_action";
 
-// What a UiList template's "item" sources read: the kind of the list's array elements.
 struct UiListItemKind {
     core::FieldKind ElementKind = core::FieldKind::Object;
 };
 
-// Each UiList template file's checked JSON, by path.
 using UiListTemplates = std::unordered_map<std::string, core::Json>;
 
-// The kind of the elements of a list source: an array field of a game resource.
 [[nodiscard]] core::Result<core::FieldKind> FindListElementKind(const world::World* Game, const UiBindSource& Source);
-// That every binding of an entity's components (a screen file's JSON) has a target component on the entity and a
-// source that exists and fits it; Item is the list's item kind inside a template, null elsewhere.
 [[nodiscard]] core::Result<void> CheckEntityBindings(
     const core::Json& Components,
     const world::World* Game,
     const UiListItemKind* Item
 );
-// Makes and removes list items so each UiList has one template copy per item of its array. Run by UiWorld::Update
-// before the stages: spawning from a template file is a structural change no system view can queue.
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const world::World* Game);
-// One copy of a template's entities, its root a child of Parent; the root, or an invalid id for an empty template.
 [[nodiscard]] world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent);
 
-// Where a Slider's parts sit in display pixels, in its Node's layout box (UiTransform not applied). The track runs
-// across the content box (inside border and padding) at its middle; the thumb's center travels from TravelStart for
-// TravelPixels, half a thumb in from each end, so the thumb never leaves the box.
 struct SliderTrack {
     core::Vec2 Min{0.0f, 0.0f};
     core::Vec2 Size{0.0f, 0.0f};

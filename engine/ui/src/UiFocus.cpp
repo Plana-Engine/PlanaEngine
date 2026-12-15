@@ -43,8 +43,6 @@ using FocusWorld = world::SystemWorld<
         InputFocus,
         UiInputUse>>;
 
-// The options of a Dropdown: the Buttons among the children of its DropdownPopup child, in layout order (that of the
-// Node pool). Written as a template, so ui.focus and ui.button_look share it.
 template <typename WorldType>
 std::vector<world::EntityId> FindDropdownOptions(WorldType& World, world::EntityId Dropdown) {
     world::EntityId Popup{};
@@ -69,13 +67,9 @@ std::vector<world::EntityId> FindDropdownOptions(WorldType& World, world::Entity
     return Options;
 }
 
-// The Buttons that take input this frame: those of the top menu screen and the screens over it, or of every screen
-// when no menu is open (then only the pointer reaches them).
 struct InputTargets {
-    // The top menu screen, when one is open.
     const UiScreenLayer* Menu = nullptr;
     std::unordered_set<u64> Buttons;
-    // The Dropdown whose list is open: then only its options take input.
     world::EntityId OpenDropdown{};
     std::vector<world::EntityId> Options;
 };
@@ -111,7 +105,6 @@ InputTargets FindInputTargets(FocusWorld& World) {
             Targets.Buttons.insert(Entity.Pack64());
         }
     });
-    // An open list keeps its input while its Dropdown takes input, is shown and enabled; otherwise it closes.
     World.Each<DropdownRuntimeComponent>([&](world::EntityId Entity, DropdownRuntimeComponent& State) {
         const auto* Button = World.TryGet<ButtonComponent>(Entity);
         const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
@@ -143,7 +136,6 @@ core::Vec2 Center(const NodeRuntimeComponent& Placed) {
     return Placed.PositionPixels + (Placed.SizePixels * 0.5f);
 }
 
-// A Button the focus may go to: taking input, shown and not disabled.
 bool CanFocus(FocusWorld& World, const InputTargets& Targets, world::EntityId Entity) {
     const auto* Button = World.TryGet<ButtonComponent>(Entity);
     const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
@@ -151,8 +143,6 @@ bool CanFocus(FocusWorld& World, const InputTargets& Targets, world::EntityId En
         Placed->Shown;
 }
 
-// The topmost shown Button taking input under the pointer, disabled ones included (they take the click and do
-// nothing).
 world::EntityId FindPointed(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
     world::EntityId Pointed{};
     u32 TopIndex = 0;
@@ -171,7 +161,6 @@ world::EntityId FindPointed(FocusWorld& World, const InputTargets& Targets, cons
     return Pointed;
 }
 
-// The Button navigation moves to from From in Direction: the nearest one ahead, a sideways step counting double.
 world::EntityId FindNeighbor(
     FocusWorld& World,
     const InputTargets& Targets,
@@ -201,7 +190,6 @@ world::EntityId FindNeighbor(
     return Best;
 }
 
-// The top-left focusable Button: where navigation starts when nothing has the focus.
 world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
     world::EntityId First{};
     core::Vec2 FirstPosition{0.0f, 0.0f};
@@ -219,14 +207,12 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
     return First;
 }
 
-// Asks for the Button's UiAction, if it has one, with Value.
 void AskAction(FocusWorld& World, world::EntityId Button, f32 Value, UiInputUse& Use) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Button); Action != nullptr) {
         Use.Actions.push_back(UiRequestedAction{.Action = Action->Name, .Input = Value});
     }
 }
 
-// Plays the Button style's click sound, if it has one.
 void PlayClick(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
     const auto* Look = World.TryGet<ButtonComponent>(Button);
     const UiButtonStyle* Style = Look != nullptr ? World.GetResource<UiStyles>().FindButton(Look->Style) : nullptr;
@@ -235,8 +221,6 @@ void PlayClick(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
     }
 }
 
-// Opens or closes a Dropdown's list, the focus on the Dropdown (an open list moves it to the chosen option once that is
-// shown: TakeFocusToChosenOption).
 void SetDropdownOpen(FocusWorld& World, world::EntityId Dropdown, bool Open, InputFocus& Focus) {
     if (auto* State = World.TryGet<DropdownRuntimeComponent>(Dropdown); State != nullptr) {
         State->Open = Open;
@@ -244,8 +228,6 @@ void SetDropdownOpen(FocusWorld& World, world::EntityId Dropdown, bool Open, Inp
     Focus.Focused = World.MakeRef(Dropdown);
 }
 
-// While the open list's Dropdown has the focus, the focus goes to the chosen option, from the first frame the list is
-// laid out and shown. Returns what navigation acts on: the option, or nothing before it is shown.
 world::EntityId TakeFocusToChosenOption(FocusWorld& World, const InputTargets& Targets, InputFocus& Focus) {
     const u32 Selected = World.Get<DropdownComponent>(Targets.OpenDropdown).Selected;
     if (Selected >= Targets.Options.size() || !CanFocus(World, Targets, Targets.Options[Selected])) {
@@ -255,8 +237,6 @@ world::EntityId TakeFocusToChosenOption(FocusWorld& World, const InputTargets& T
     return Targets.Options[Selected];
 }
 
-// A click or confirm: a Checkbox flips, a Dropdown opens, an option of the open list is chosen, a plain Button asks for
-// its action; a Slider takes its value from the pointer or the arrows instead.
 void Activate(
     FocusWorld& World,
     const InputTargets& Targets,
@@ -283,8 +263,6 @@ void Activate(
     PlayClick(World, Button, Use);
 }
 
-// Sets the Slider to Asked (on its range and steps); a change asks for its action with the new value. True when the
-// value changed.
 bool SetSliderValue(FocusWorld& World, world::EntityId Entity, f32 Asked, UiInputUse& Use) {
     auto* Slider = World.TryGet<SliderComponent>(Entity);
     if (Slider == nullptr) {
@@ -299,7 +277,6 @@ bool SetSliderValue(FocusWorld& World, world::EntityId Entity, f32 Asked, UiInpu
     return true;
 }
 
-// The Slider value under the pointer's x.
 f32 SliderValueAt(FocusWorld& World, world::EntityId Entity, const SliderComponent& Slider, f32 PointerX) {
     const UiSliderStyle* Style = World.GetResource<UiStyles>().FindSlider(Slider.Style);
     const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
@@ -313,7 +290,6 @@ f32 SliderValueAt(FocusWorld& World, world::EntityId Entity, const SliderCompone
     return Slider.Min + (Fraction * (Slider.Max - Slider.Min));
 }
 
-// Left and right step a focused Slider: by its Step, or a tenth of its range without one. True when they did.
 bool StepSlider(FocusWorld& World, world::EntityId Entity, const UiInput& Input, UiInputUse& Use) {
     const auto* Slider = World.TryGet<SliderComponent>(Entity);
     if (Slider == nullptr || !(Input.LeftPressed || Input.RightPressed)) {
@@ -342,7 +318,6 @@ std::optional<core::Vec2> NavigationDirection(const UiInput& Input) {
     return std::nullopt;
 }
 
-// Keyboard and gamepad reach only an open menu: navigation, confirm and cancel.
 void Navigate(
     FocusWorld& World,
     const InputTargets& Targets,
@@ -375,7 +350,6 @@ void Navigate(
         Activate(World, Targets, Focused, Focus, Use);
         Use.NavigationUsed = true;
     }
-    // Cancel closes an open list before it reaches the menu.
     if (Input.CancelPressed && Targets.OpenDropdown.IsValid()) {
         SetDropdownOpen(World, Targets.OpenDropdown, false, Focus);
         Use.NavigationUsed = true;
@@ -393,7 +367,6 @@ void FocusSystem(FocusWorld& World) {
     InputTargets Targets = FindInputTargets(World);
     Use.AllInputUsed = Targets.Menu != nullptr;
 
-    // The press in progress: the Button the pointer went down on, while it stays down.
     world::EntityId Held{};
     World.Each<InteractionRuntimeComponent>([&](world::EntityId Entity, const InteractionRuntimeComponent& State) {
         if (State.Value == UiInteraction::Pressed) {
@@ -401,7 +374,6 @@ void FocusSystem(FocusWorld& World) {
         }
     });
     const world::EntityId Pointed = FindPointed(World, Targets, Input);
-    // A press outside an open list closes it, and is the list's.
     if (Input.PointerPressed && Targets.OpenDropdown.IsValid() && !Pointed.IsValid()) {
         Use.PointerUsed = true;
         SetDropdownOpen(World, Targets.OpenDropdown, false, Focus);
@@ -415,12 +387,10 @@ void FocusSystem(FocusWorld& World) {
             }
         }
     }
-    // A Slider held down follows the pointer, from the press until the release.
     if (const auto* Slider = Held.IsValid() ? World.TryGet<SliderComponent>(Held) : nullptr;
         Slider != nullptr && Input.PointerPresent) {
         SetSliderValue(World, Held, SliderValueAt(World, Held, *Slider, Input.PointerPixels.x), Use);
     }
-    // A click is down and up on the same Button, in one frame (a quick tap) or over several.
     if (Held.IsValid() && (Input.PointerReleased || !Input.PointerDown)) {
         Use.PointerUsed = true;
         if (Input.PointerReleased && Held == Pointed) {
@@ -431,7 +401,6 @@ void FocusSystem(FocusWorld& World) {
         Use.PointerUsed = true;
     }
 
-    // A click may have opened or closed a list.
     Targets = FindInputTargets(World);
     Navigate(World, Targets, Input, Focus, Use);
 
@@ -486,7 +455,6 @@ void ButtonLookSystem(ButtonLookWorld& World) {
             Panel->Style = Look.Panel;
         }
     });
-    // Each Dropdown's chosen option, then that option's text (its Text child's key and args).
     std::unordered_map<u64, world::EntityId> DropdownOfChosen;
     World.Each<DropdownComponent>([&](world::EntityId Entity, const DropdownComponent& Dropdown) {
         const std::vector<world::EntityId> Options = FindDropdownOptions(World, Entity);
@@ -503,7 +471,6 @@ void ButtonLookSystem(ButtonLookWorld& World) {
             }
         }
     );
-    // A Button's Text children take its look's text style, and a Dropdown's the chosen option's text.
     World.Each<TextComponent, world::ChildOfComponent>(
         [&](world::EntityId, TextComponent& Text, const world::ChildOfComponent& Parent) {
             const world::EntityId ParentEntity = World.Resolve(Parent.Parent);
@@ -530,7 +497,6 @@ core::Result<void> AddFocusSystems(UiScheduler& Systems) {
         !Added) {
         return Added;
     }
-    // After ui.bind, so a bound style never hides the button's look; before the text is resolved in its new style.
     return Systems.AddSystem(
         world::MakeSystem<UiStage>(
             {.Name = "ui.button_look", .Stage = UiStage::Prepare, .After = {"ui.bind"}, .Before = {"ui.text_resolve"}},

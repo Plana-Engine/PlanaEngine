@@ -32,7 +32,6 @@ struct PrimitiveExpectation {
     std::string_view MeshAssetPath;
     Vec3 MinCorner{};
     Vec3 MaxCorner{};
-    // Enclosed volume in m^3 (0 for the one-sided plane). Round shapes are polygons, so the check allows 3 %.
     f64 VolumeM3 = 0.0;
 };
 
@@ -87,7 +86,6 @@ TEST_CASE("Built-in primitive meshes are closed, outward-wound and sized like th
             MaxCorner = glm::max(MaxCorner, Vertex.Position);
             CHECK(glm::length(Vertex.Normal) == Catch::Approx(1.0f).margin(1e-4f));
             CHECK(Vertex.Uv.x >= -1e-5f);
-            // Round sides repeat the texture up to 3 times around (square texels); everything else stays in [0, 1].
             CHECK(Vertex.Uv.x <= 3.0f + 1e-5f);
             CHECK(Vertex.Uv.y >= -1e-5f);
             CHECK(Vertex.Uv.y <= 1.0f + 1e-5f);
@@ -97,8 +95,6 @@ TEST_CASE("Built-in primitive meshes are closed, outward-wound and sized like th
             CHECK(MaxCorner[Axis] == Catch::Approx(Expected.MaxCorner[Axis]).margin(1e-5f));
         }
 
-        // Every triangle faces the way its vertex normals point (counter-clockwise from outside), none is
-        // degenerate, and the signed volume (divergence theorem) is the solid's volume, so the surface is closed.
         f64 SignedVolumeM3 = 0.0;
         usize WrongWayTriangles = 0;
         usize DegenerateTriangles = 0;
@@ -124,7 +120,6 @@ TEST_CASE("Built-in primitive meshes are closed, outward-wound and sized like th
             SignedVolumeM3 += static_cast<f64>(glm::dot(P0, glm::cross(P1, P2))) / 6.0;
         }
         CHECK(WrongWayTriangles == 0);
-        // The sphere keeps its original pole triangles so the existing goldens stay byte-identical.
         if (Expected.MeshAssetPath != plana::asset::BuiltinSphereMeshPath) {
             CHECK(DegenerateTriangles == 0);
         }
@@ -144,7 +139,6 @@ TEST_CASE("Ramp rises toward local -Z, the forward axis", "[asset][primitives][c
     for (const plana::asset::BuiltinPrimitiveVertex& Vertex : Ramp.Vertices) {
         if (Vertex.Normal.y > 0.5f) {
             HasSlope = true;
-            // The walkable face looks up and back (+Z): its top edge is at -Z.
             CHECK(Vertex.Normal.z > 0.5f);
             CHECK(Vertex.Position.y == Catch::Approx(-Vertex.Position.z).margin(1e-5f));
         }
@@ -204,7 +198,6 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         return Entity;
     };
 
-    // A 2 m wide, 1 m tall, 4 m long ramp: slope height at local z is (0.5 - z / 4 m) m above its bottom.
     const plana::core::WorldPosition64 RampCenter{0.0, 0.5, 0.0};
     const plana::world::EntityId Ramp = AddStatic(
         "Ramp",
@@ -243,7 +236,6 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         return Physics.RaycastClosest(Query);
     };
 
-    // Ramp: low near +Z, high near -Z, slope normal tilted toward +Z.
     for (const f64 LocalZ : {-1.0, 0.0, 1.0}) {
         const plana::physics::RaycastHit Hit = CastDown(RampCenter.X, RampCenter.Z + LocalZ);
         REQUIRE(Hit.Hit);
@@ -252,7 +244,6 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         CHECK(Hit.Normal.z > 0.1f);
     }
 
-    // Cone: tip near the top center, lower toward the rim.
     const plana::physics::RaycastHit ConeTip = CastDown(ConeCenter.X, ConeCenter.Z);
     REQUIRE(ConeTip.Hit);
     CHECK(ConeTip.Entity == Cone);
@@ -262,7 +253,6 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
     CHECK(ConeSide.Entity == Cone);
     CHECK(ConeSide.Position.Y == Catch::Approx(0.5).margin(0.04));
 
-    // Cylinder as a triangle mesh: flat top at 1 m, nothing outside its 0.5 m radius.
     const plana::physics::RaycastHit CylinderTop = CastDown(CylinderCenter.X + 0.3, CylinderCenter.Z);
     REQUIRE(CylinderTop.Hit);
     CHECK(CylinderTop.Entity == Cylinder);

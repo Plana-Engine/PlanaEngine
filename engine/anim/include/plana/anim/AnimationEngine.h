@@ -45,21 +45,6 @@ struct AnimationLodThrottleConfig {
     f32 QuarterRateDistanceM = 55.0f;
 };
 
-// The animation of a tick runs as these systems, in this order (each its own scheduler system, so Inspect shows its
-// time and DevTools can turn one off: without anim.adjust the base pose is shown as sampled):
-// prepare: takes the animation requests, adds missing AnimatorRuntime, SkinnedMeshRuntime and SpringBoneRuntime
-// components, resolves assets, picks the entities
-//          evaluated this tick (distance throttling);
-// state:   advances the Animator clocks and the state machine (the state played, transition snapshot, turn-around);
-// trajectory: predicts the path of characters that use motion matching (AnimatorRuntimeComponent::Trajectory);
-// motion_matching: builds the query from that path and the frame playing, searches the database and decides a jump;
-// pose:    samples the base pose (clip, blend space or the motion matching frame, root motion, transition,
-//          upper-body layer);
-// adjust:  locomotion adjustments (lean, crouch, landing, stride warping, foot placement, foot lock), look-at and hand
-//          IK;
-// spring_bone: SpringBone secondary physics on the adjusted pose (SpringBoneRuntimeComponent), before the palette is
-//          used;
-// finish:  morphs and expressions, notifies, bone sockets.
 enum class AnimationStage : u8 {
     Prepare = 0,
     State = 1,
@@ -87,7 +72,6 @@ inline constexpr std::array<AnimationStageSystem, 8> AnimationStageOrder{{
     {.Stage = AnimationStage::Finish, .SystemName = "anim.finish"},
 }};
 
-// What every animation stage reads and writes: the animated entities' components and anim's runtime components.
 using AnimationStageWorld = world::SystemWorld<
     world::Reads<
         SkinnedMeshComponent,
@@ -113,8 +97,6 @@ using AnimationStageWorld = world::SystemWorld<
         SkinnedMeshRuntimeComponent,
         SpringBoneRuntimeComponent,
         world::BoneSocketRuntimeComponent>>;
-// anim.prepare: also where the entities and the viewer are, the bone sockets whose hosts it must pose, and this tick's
-// animation requests.
 using AnimationPrepareWorld = world::SystemWorld<
     world::Reads<
         SkinnedMeshComponent,
@@ -147,7 +129,6 @@ using AnimationPrepareWorld = world::SystemWorld<
         world::BoneSocketRuntimeComponent>,
     world::Sends<>,
     world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
-// anim.finish: also the bone sockets it places and the notifies it writes.
 using AnimationFinishWorld = world::SystemWorld<
     world::Reads<
         SkinnedMeshComponent,
@@ -177,7 +158,6 @@ using AnimationFinishWorld = world::SystemWorld<
         world::BoneSocketRuntimeComponent,
         AnimationNotifyMessage>>;
 
-// anim.ragdoll_pose: the ragdolled entity's skeleton and placement, and the pose it writes.
 using AnimationRagdollPoseWorld = world::SystemWorld<
     world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent>,
     world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent>>;
@@ -186,7 +166,6 @@ using AnimationRagdollPoseWorld = world::SystemWorld<
 // Server modes (zero RHI/Vulkan/Physics dependency).
 class AnimationEngine {
 public:
-    // An engine service (plana/world/EngineService.h): systems declare it in their view to use it.
     static constexpr std::string_view ServiceName = "AnimationEngine";
 
     AnimationEngine();
@@ -197,10 +176,7 @@ public:
 
     static void RegisterComponents(world::World& TargetWorld);
 
-    // Drops the per-entity caches (asset leases, rigs, scratch). Everything the next evaluation reads back lives in
-    // AnimatorRuntimeComponent, so this never changes the animation result.
     void ResetCaches();
-    // ResetCaches() plus the scene clock (SpringBone wind time). Call when the world itself is replaced.
     void ResetState();
 
     [[nodiscard]] AnimationGraphLibrary& GetAnimationGraphs() noexcept;
@@ -209,11 +185,6 @@ public:
     void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
     void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;
 
-    // The animation stages, one scheduler system each (anim.prepare ... anim.finish). Prepare picks the SkinnedMesh +
-    // Animator entities evaluated this tick; RunStage evaluates them for one of the stages between, in deterministic
-    // EntityId order (JobSystem::ParallelFor); Finish ends the tick. A stage whose stage before it has not run since
-    // the last prepare does nothing (finish then only places BoneSocket children). The world poses of bone socket
-    // children follow in world.sync_animated_transforms.
     void Prepare(
         AnimationPrepareWorld TargetWorld,
         asset::AssetManager& Assets,
@@ -223,8 +194,6 @@ public:
     void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
     void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs);
 
-    // anim.ragdoll_pose: puts physics-driven ragdoll world limb poses (AnimationRagdollPoseRequest) onto the entity's
-    // skeleton so GPU skinning, leaf bones, and subsequent Get-Up transitions stay continuous.
     void ApplyRagdollWorldPoses(
         AnimationRagdollPoseWorld TargetWorld,
         asset::AssetManager& Assets,
@@ -237,7 +206,6 @@ public:
     [[nodiscard]] core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
 private:
-    // The per-entity work of State..Finish; returns whether it ran (the stage it continues ran since the last prepare).
     [[nodiscard]] bool RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
 
     struct ImplState;

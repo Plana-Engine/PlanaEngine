@@ -22,7 +22,6 @@ constexpr std::array<std::string_view, 8> CueKeys = {
     "occluded_volume_db",
     "occluded_low_pass_hz"
 };
-// Below this a low-pass filter takes out nearly everything.
 constexpr f32 MinLowPassHz = 20.0f;
 
 core::Result<f32> ReadNumber(const core::Json& Root, std::string_view Key, f32 Default, f32 Minimum) {
@@ -43,7 +42,6 @@ core::Result<f32> ReadNumber(const core::Json& Root, std::string_view Key, f32 D
 }  // namespace
 
 SoundCueChoice ChooseSoundCuePlay(const SoundCueDescription& Cue, u32 Draw) {
-    // The low half picks the sound, the high half the volume, so the two do not move together.
     const u32 SoundCount = static_cast<u32>(std::max<usize>(Cue.Sounds.size(), 1u));
     const f32 VolumeFraction = static_cast<f32>(Draw >> 16u) / static_cast<f32>(std::numeric_limits<u16>::max());
     return SoundCueChoice{

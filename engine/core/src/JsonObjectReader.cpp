@@ -10,8 +10,6 @@ namespace plana::core {
 
 namespace {
 
-// Reads every element of Value with Convert (std::optional<ElementType>(const Json&)); nullopt when Value is not an
-// array or any element does not convert.
 template <typename ElementType, typename ConvertFunction>
 [[nodiscard]] std::optional<std::vector<ElementType>> JsonAsVector(const Json& Value, ConvertFunction Convert) {
     if (!Value.IsArray()) {
@@ -29,7 +27,6 @@ template <typename ElementType, typename ConvertFunction>
     return Parsed;
 }
 
-// True when Value is an array of exactly Out.size() numbers that stay finite as f32; fills Out.
 [[nodiscard]] bool JsonAsFloats(const Json& Value, std::span<f32> Out) {
     const std::span<const Json> Elements = Value.Elements();
     if (!Value.IsArray() || Elements.size() != Out.size()) {
@@ -334,7 +331,6 @@ Result<void> JsonObjectReader::Finish() {
     if (Error.empty()) {
         return {};
     }
-    // Qualified: the member Fail(Key, Message) would hide core::Fail.
     return core::Fail(ErrorCode::InvalidData, Error);
 }
 

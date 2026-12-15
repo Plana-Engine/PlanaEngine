@@ -38,7 +38,6 @@ struct KeysCollectedResource {
     }
 };
 
-// What the later system saw, for the test to read back.
 struct KeysSeenResource {
     static constexpr std::string_view ResourceName = "KeysSeen";
     u32 LastSeenCount = 0;
@@ -65,7 +64,6 @@ void ObserveKeys(ObserveWorld& World) {
     World.GetResource<KeysSeenResource>().LastSeenCount = World.GetResource<KeysCollectedResource>().Count;
 }
 
-// Counts one key per tick and lets a later system read the count.
 class KeyGameModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
@@ -108,7 +106,6 @@ TEST_CASE("A World registers a game resource once and Clear resets it", "[gamepl
     CHECK(Serialized["KeysCollected"]["count"].AsU64() == 3u);
     CHECK(Serialized["KeysCollected"]["all_found"].AsBool() == true);
 
-    // Registering again keeps one slot and puts the value back to its default.
     TargetWorld.RegisterGameResource<KeysCollectedResource>();
     CHECK(TargetWorld.GetGameResources().size() == 1u);
     CHECK(TargetWorld.TryGetResource<KeysCollectedResource>()->Count == 0u);
@@ -131,18 +128,15 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     REQUIRE(Engine.StepFrames(5) == 5);
     const KeysCollectedResource* Keys = Engine.GetWorld().TryGetResource<KeysCollectedResource>();
     REQUIRE(Keys != nullptr);
-    // One key per simulated tick, and the reader runs after the writer within each tick.
     CHECK(Keys->Count >= 3u);
     CHECK(Keys->AllFound);
     const auto* Seen = std::as_const(Engine.GetWorld()).TryGetResource<KeysSeenResource>();
     REQUIRE(Seen != nullptr);
     CHECK(Seen->LastSeenCount == Keys->Count);
-    // Nothing but the resource changes in an empty scene, so the hash moving means it is hashed.
     CHECK(Engine.ComputeSimulationStateHash() != HashBefore);
 
     CHECK(Engine.GetWorld().SerializeGameResources()["KeysCollected"]["count"].AsU64() == Keys->Count);
 
-    // A scene load starts the game over.
     Engine.ClearWorldScene();
     CHECK(Engine.GetWorld().TryGetResource<KeysCollectedResource>()->Count == 0u);
     Engine.Shutdown();
@@ -150,7 +144,6 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
 
 namespace {
 
-// A game's balance values: one set for the whole game, read by its systems, changed only through its tuning domain.
 struct KeyBalanceTuning {
     static constexpr std::string_view TuningName = "key_balance";
     u32 KeysToWin = 3;
@@ -165,7 +158,6 @@ struct KeyBalanceTuning {
     }
 };
 
-// The balance value the game's system last read, for the test to read back.
 struct KeyBalanceSeenResource {
     static constexpr std::string_view ResourceName = "KeyBalanceSeen";
     u32 SeenKeysToWin = 0;

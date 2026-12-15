@@ -74,8 +74,6 @@ using HumanoidPostPhysicsWorld = world::SystemWorld<
     world::Writes<anim::LocomotionInputRuntimeComponent, anim::FootPlacementRuntimeComponent, world::DebugDrawBuffer>,
     world::Sends<anim::AnimationRagdollPoseRequest>>;
 
-// Walking down stairs leaves the ground for a few ticks at every edge. That still looks like walking, for as long as
-// the character may still jump and the next step is below: walking off a ledge is a fall at once.
 bool LooksGrounded(
     const physics::PhysicsWorld& Physics,
     world::EntityId Entity,
@@ -97,8 +95,6 @@ bool LooksGrounded(
     return Physics.RaycastClosest(Ray).Hit;
 }
 
-// The body posture the animation plays and whether the feet stand on the ground (foot placement may plant them),
-// decided once per tick from the CharacterController (null without one) and the Ragdoll.
 struct BodyPosture {
     anim::LocomotionAnimationState Posture = anim::LocomotionAnimationState::Grounded;
     bool OnGround = true;
@@ -130,13 +126,11 @@ struct BodyPosture {
     if (CharacterRun == nullptr) {
         return BodyPosture{};
     }
-    // Moved by game code: the Animator's CustomStateName and actions decide what plays, and nothing plants the feet.
     if (ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) ||
         CharacterIn(physics::CharacterMovementState::ExternalControl)) {
         return BodyPosture{.Posture = anim::LocomotionAnimationState::Grounded, .OnGround = false};
     }
     const bool OnGround = LooksGrounded(Physics, Entity, Transform, *CharacterRun);
-    // The push-off before a delayed jump plays as part of the jump clip.
     const bool Airborne = CharacterRun->JumpTakeoffTimerSec > 0.0f || !OnGround;
     return BodyPosture{
         .Posture = Airborne ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded,
@@ -144,8 +138,6 @@ struct BodyPosture {
     };
 }
 
-// Writes each animated character's LocomotionInputRuntimeComponent: its CharacterController's movement and posture,
-// and the ragdoll posture of NPCs without a CharacterController. Values hold while nothing writes them.
 void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::PhysicsWorld& Physics) {
     ActiveWorld.Each<
         world::TransformComponent,
@@ -163,7 +155,6 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::
             glm::inverse(Transform.Rotation) * (CharacterRun.VelocityMps - CharacterRun.BlockedVelocityMps);
         Input.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
         Input.LocomotionSpeedMps = std::min(CharacterRun.HorizontalSpeedMps, glm::length(Input.LocalMoveVelocityMps));
-        // No CharacterMoveInput: no intent, so LocalMoveInput stays zero.
         Input.LocalMoveInput = core::Vec2{0.0f, 0.0f};
         if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
             const f32 ReferenceYaw = MoveIntent->ReferenceYawRad.Value;
@@ -179,7 +170,6 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::
         Input.OnGround = Body.OnGround;
     });
 
-    // Ragdoll posture of NPCs without a CharacterController.
     ActiveWorld
         .Each<world::TransformComponent, physics::RagdollRuntimeComponent, anim::LocomotionInputRuntimeComponent>(
             [&](world::EntityId Entity,
@@ -196,7 +186,6 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::
         );
 }
 
-// Sends where each active ragdoll put its limbs to the animation (anim.ragdoll_pose poses the skeleton with them).
 void SendRagdollPoses(HumanoidPostPhysicsWorld& ActiveWorld, const physics::PhysicsWorld& Physics) {
     ActiveWorld.Each<physics::RagdollComponent, physics::RagdollRuntimeComponent>(
         [&](world::EntityId Entity,
@@ -236,7 +225,6 @@ void SendRagdollPoses(HumanoidPostPhysicsWorld& ActiveWorld, const physics::Phys
     );
 }
 
-// Solve physics-raycast foot placement: FootPlacementComponent settings in, FootPlacementRuntimeComponent out.
 void SolveFootPlacement(
     HumanoidPostPhysicsWorld& ActiveWorld,
     const physics::PhysicsWorld& Physics,
@@ -261,7 +249,6 @@ void SolveFootPlacement(
             if (Animator == nullptr || Run == nullptr) {
                 return;
             }
-            // Planted only on the ground (as runtime decided this tick) and below the foot IK's top speed.
             const anim::LocomotionInputRuntimeComponent* Input =
                 ActiveWorld.TryGet<anim::LocomotionInputRuntimeComponent>(Entity);
             const bool GroundedEligible =
@@ -326,8 +313,6 @@ void SolveFootPlacement(
                 core::Vec3 RightNormal{0.0f, 1.0f, 0.0f};
                 const bool HitL = ProbeFoot(LeftFootXz, LeftDeltaY, LeftNormal);
                 const bool HitR = ProbeFoot(RightFootXz, RightDeltaY, RightNormal);
-                // A foot on a stair also stands on the tread under its toes, and a swinging foot rises before it
-                // reaches the edge of the next tread.
                 const core::Vec3 TravelMps{Input->LocalMoveVelocityMps.x, 0.0f, Input->LocalMoveVelocityMps.y};
                 const auto RaiseToToes = [&](const core::Vec3& FootModelXz,
                                              const core::Vec3& PreviousFootModel,
@@ -350,7 +335,6 @@ void SolveFootPlacement(
                     for (const core::Vec3& ProbeXz : {ToeModelXz, ToeModelXz + SwingAheadM}) {
                         f32 ToeDeltaY = 0.0f;
                         core::Vec3 ToeNormal{0.0f, 1.0f, 0.0f};
-                        // A probe that starts inside a wall or a crate reports its own start height.
                         if (ProbeFoot(ProbeXz, ToeDeltaY, ToeNormal) && ToeNormal.y > FlatNormal &&
                             ToeDeltaY < UpMargin - 0.01f) {
                             InOutDeltaY = std::max(InOutDeltaY, ToeDeltaY);
@@ -398,7 +382,6 @@ void SolveFootPlacement(
     );
 }
 
-// character.root_motion_handoff
 void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
         return;  // Nothing moves; anim.prepare keeps the motion for the next tick that does.
@@ -440,13 +423,11 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
     );
 }
 
-// character.ragdoll_activation
 void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
         return;  // The requests wait for the next tick that moves.
     }
     physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
-    // In entity order (like every other physics pass), impulses of one entity summed.
     std::map<world::EntityId, core::Vec3> Impulses;
     for (const physics::RagdollActivateRequest& Request : ActiveWorld.TakeRequests<physics::RagdollActivateRequest>()) {
         if (const world::EntityId Entity = ActiveWorld.Resolve(Request.Target); Entity.IsValid()) {
@@ -473,8 +454,6 @@ void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
     }
 }
 
-// character.humanoid_post_physics. A paused tick steps no physics, so there is nothing new to hand over: a character
-// physics never stepped would read as in the air, and probing the feet again from the IK-adjusted pose would move them.
 void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
         return;

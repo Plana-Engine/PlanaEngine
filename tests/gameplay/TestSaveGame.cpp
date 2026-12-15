@@ -37,7 +37,6 @@ enum class SaveFlowState : u8 {
     Playing,
 };
 
-// What the player has done so far.
 struct ProgressResource {
     static constexpr std::string_view ResourceName = "Progress";
     u32 KeysFound = 0;
@@ -69,12 +68,10 @@ public:
     }
 };
 
-// How often the room game's joined system ran, across scene loads (they reset every game resource).
 u32 RoomJoins = 0;
 
 using RoomJoinWorld = gameplay::GameWorld<world::Reads<world::NameComponent>, world::Writes<gameplay::PlayerComponent>>;
 
-// The joining player steers the scene's "Hero".
 void TakeHero(RoomJoinWorld& World, gameplay::PlayerComponent& Player) {
     ++RoomJoins;
     World.Each<world::NameComponent>([&](world::EntityId Entity, const world::NameComponent& Name) {
@@ -95,7 +92,6 @@ public:
     }
 };
 
-// A door, a key and the hero marked Saved, and a lamp that is not.
 constexpr std::string_view RoomScene = R"({
   "schema_version": 5,
   "scene_name": "save_rooms",
@@ -134,7 +130,6 @@ void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
     return core::Json::Parse(Text).value_or(core::Json());
 }
 
-// Error log lines since After that contain Text.
 [[nodiscard]] usize CountErrors(const runtime::Runtime& Engine, u64 After, std::string_view Text) {
     const core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(After, core::LogLevel::Error, 64);
     return static_cast<usize>(std::ranges::count_if(Logs.Entries, [Text](const core::LogHistoryEntry& Entry) {
@@ -173,7 +168,6 @@ TEST_CASE("SaveGameFromJson checks a save against the game before anything chang
     CHECK(Read->Scene.GetPath() == "engine://scenes/default_sandbox.scene.json");
     CHECK(Read->GameState == "Playing"_id);
     REQUIRE(Read->GameResources.size() == 1u);
-    // Nothing is in the World until the setters run.
     CHECK(TargetWorld.TryGetResource<ProgressResource>()->KeysFound == 4u);
     Read->GameResources.front()(TargetWorld);
     CHECK(TargetWorld.TryGetResource<ProgressResource>()->KeysFound == 2u);
@@ -228,7 +222,6 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     REQUIRE(State->Current == "Playing"_id);
 
-    // Save at the end of a tick.
     auto* Progress = LiveWorld.TryGetResource<ProgressResource>();
     Progress->KeysFound = 2;
     Progress->CellarDoorOpen = true;
@@ -245,7 +238,6 @@ TEST_CASE(
         }
     );
 
-    // Play on, then load: the scene is loaded again, the resources come back, and the state follows a tick later.
     Progress->KeysFound = 5;
     Progress->CellarDoorOpen = false;
     LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Title));
@@ -262,7 +254,6 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Playing"_id);
 
-    // Agents send the same requests by name.
     REQUIRE(LiveWorld.SendRequestJson("SaveGameRequest", {{"slot", "agent"}}));
     REQUIRE(Engine.StepFrame());
     CHECK(std::filesystem::exists(Saves.Path / "agent.save.json"));
@@ -311,7 +302,6 @@ TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay
         CHECK(LiveWorld.TryGetResource<ProgressResource>()->KeysFound == 3u);
     }
 
-    // A save needs a scene to name.
     Engine.ClearWorldScene();
     const u64 Start = Engine.GetLogHistory().GetLastSequence();
     LiveWorld.SendRequest(gameplay::SaveGameRequest{.Slot = "no_scene"_id});
@@ -341,7 +331,6 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     REQUIRE(RoomJoins == 1u);
 
-    // Play: the door moves, the key is picked up, the hero walks, the lamp is knocked over, an ember is spawned.
     MoveTo(LiveWorld, "Door", {0.0, 3.0, 0.0});
     REQUIRE(LiveWorld.Despawn(LiveWorld.FindEntityByName("Key")));
     MoveTo(LiveWorld, "Hero", {4.0, 0.0, 4.0});
@@ -361,7 +350,6 @@ TEST_CASE(
         core::Json::MakeArray({{{"slot", 0}, {"controlled", "00000000-0000-4000-8000-00000000000c"}}})
     );
 
-    // Play on, then load the save.
     MoveTo(LiveWorld, "Door", {0.0, 9.0, 0.0});
     REQUIRE(LiveWorld.Despawn(LiveWorld.FindEntityByName("Ember")));
     LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "rooms"_id});
@@ -369,14 +357,12 @@ TEST_CASE(
     CHECK(PositionOf(LiveWorld, "Door") == core::WorldPosition64{0.0, 3.0, 0.0});
     CHECK_FALSE(LiveWorld.FindEntityByName("Key").IsValid());
     CHECK(PositionOf(LiveWorld, "Hero") == core::WorldPosition64{4.0, 0.0, 4.0});
-    // What the game did not mark comes back as the scene file has it.
     CHECK(PositionOf(LiveWorld, "Lamp") == core::WorldPosition64{2.0, 0.0, 0.0});
     const world::EntityId Restored = LiveWorld.FindEntityByName("Ember");
     REQUIRE(Restored.IsValid());
     CHECK(LiveWorld.IsSpawnedAtRuntime(Restored));
     CHECK(PositionOf(LiveWorld, "Ember") == core::WorldPosition64{7.0, 0.0, 0.0});
 
-    // The player steers the hero again and did not join again: the game's joined system ran only for the first load.
     REQUIRE(Engine.StepFrame());
     CHECK(RoomJoins == 1u);
     usize Players = 0;
@@ -387,7 +373,6 @@ TEST_CASE(
     });
     CHECK(Players == 1u);
 
-    // A save that names a component this game does not have is refused before anything changes.
     core::Json Foreign = Written;
     Foreign["entities"][0]["components"]["Wobble"] = core::Json::MakeObject();
     WriteFile(Saves.Path / "foreign_entity.save.json", core::ToCompactJsonText(Foreign));

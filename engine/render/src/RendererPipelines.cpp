@@ -37,7 +37,6 @@ using rhi::ShaderStage;
     };
 }
 
-// A compute stage of the ray-traced probe GI (ShaderRecipe::NeedsRayQuery).
 [[nodiscard]] ShaderRecipe RayQueryStage(
     std::string_view ModuleName,
     std::string_view FileName,
@@ -52,7 +51,6 @@ using rhi::ShaderStage;
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 [[nodiscard]] std::vector<ShaderRecipe> BuildShaderRecipes() {
-    // Kept in the original startup order.
     return {
         Stage("DebugLine", "DebugLine.slang", "VertexMain", ShaderStage::Vertex, "DebugLineVS", &Shaders::DebugLineVs),
         Stage(
@@ -520,9 +518,6 @@ using rhi::ShaderStage;
     };
 }
 
-// Depth/stencil prepass: depth for Toon rim light / bangs shadow, stencil marks pixels whose front-most
-// opaque surface is hair so eyes & eyebrows can be blended through bangs afterwards. WriteNormalRoughness adds the
-// thin normal / roughness target screen-space reflections read.
 [[nodiscard]] rhi::GraphicsPipelineDescription PrepassDescription(
     const Shaders& S,
     rhi::CullMode Cull,
@@ -558,7 +553,6 @@ using rhi::ShaderStage;
     return Description;
 }
 
-// Eye / eyebrow see-through: alpha blended over bangs wherever the hair stencil is set.
 [[nodiscard]] rhi::GraphicsPipelineDescription SeeThroughDescription(
     const Shaders& S,
     rhi::CullMode Cull,
@@ -577,7 +571,6 @@ using rhi::ShaderStage;
     return Description;
 }
 
-// Full-screen pass: no vertex input, one color target, no depth.
 [[nodiscard]] rhi::GraphicsPipelineDescription FullscreenDescription(
     rhi::ShaderHandle Vs,
     rhi::ShaderHandle Fs,
@@ -621,7 +614,6 @@ using rhi::ShaderStage;
     };
 }
 
-// A probe GI compute pipeline (PipelineRecipe::NeedsRayQuery); every GI pass takes GiPushConstants.
 [[nodiscard]] PipelineRecipe RayQueryCompute(
     std::string_view Name,
     rhi::ComputePipelineHandle Pipes::* Slot,
@@ -743,9 +735,6 @@ using rhi::ShaderStage;
         };
     }));
 
-    // Sun cascades clamp depth so casters behind a cascade's near plane still land in it (pancaking). Local light
-    // tiles are perspective views around the light: with depth clamp, caster triangles that reach behind the light
-    // are lost from the tile (a wall taller than the light vanishes from its downward face) and light passes walls.
     const auto ShadowDepthDescription = [](const Shaders& S, bool DepthClamp, const char* DebugName) {
         return rhi::GraphicsPipelineDescription{
             .VertexShader = S.ShadowVs,
@@ -797,8 +786,6 @@ using rhi::ShaderStage;
     Out.push_back(Graphics("PbrDoubleSidedPipeline", &Pipes::PbrDoubleSidedPipeline, [](const Shaders& S) {
         return PbrOpaqueDescription(S, CullMode::None, "PbrDoubleSidedPipeline");
     }));
-    // Wireframe visualization mode: triangle edges drawn over the opaque surfaces (needs fillModeNonSolid, so a device
-    // without it only loses that mode).
     Out.push_back(Graphics(
         "PbrWireframePipeline",
         &Pipes::PbrWireframePipeline,
@@ -881,7 +868,6 @@ using rhi::ShaderStage;
         ));
     }
 
-    // CharacterOutlinePass: inverted hull (front-face culled) extruded along smoothed normals.
     Out.push_back(Graphics("CharacterOutlinePipeline", &Pipes::CharacterOutlinePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description =
             PbrOpaqueDescription(S, CullMode::Front, "CharacterOutlinePipeline");
@@ -935,7 +921,6 @@ using rhi::ShaderStage;
             );
         })
     );
-    // Screen-space AO + sun contact shadows: optional, a failure only turns the effect off.
     Out.push_back(Graphics(
         "ScreenOcclusionPipeline",
         &Pipes::ScreenOcclusionPipeline,
@@ -964,7 +949,6 @@ using rhi::ShaderStage;
         },
         false
     ));
-    // Screen-space reflections: optional, a failure only turns the effect off.
     Out.push_back(Graphics(
         "ScreenReflectionTracePipeline",
         &Pipes::ScreenReflectionTracePipeline,
@@ -1048,9 +1032,6 @@ using rhi::ShaderStage;
         Description.TransmittanceBlendEnable = true;
         return Description;
     }));
-    // Particle sprites: the HDR color and the TAA reactive mask (R8), no vertex input or depth attachment (the shader
-    // tests the scene depth itself), both blended as dst * a + src so additive and alpha-blended sprites share the
-    // pipeline.
     Out.push_back(Graphics("ParticlePipeline", &Pipes::ParticlePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description = FullscreenDescription(
             S.ParticleVs,

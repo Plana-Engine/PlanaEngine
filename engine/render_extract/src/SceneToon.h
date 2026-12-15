@@ -6,8 +6,6 @@
 
 namespace plana::render_extract {
 
-// The scene's toon look: the ToonComponent on its first environment entity (none = the component defaults). Source is
-// a World or a system view reading EnvironmentComponent and ToonComponent.
 template <typename SourceType>
 [[nodiscard]] ToonComponent FindSceneToon(const SourceType& Source) {
     ToonComponent Found{};

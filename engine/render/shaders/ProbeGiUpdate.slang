@@ -19,11 +19,8 @@ import PbrCommon;
 
 [[vk::push_constant]] ConstantBuffer<GiPushConstants> Push;
 
-// Share of a probe's rays that must hit back faces for it to count as inside a wall.
 static const float GiBackFaceShare = 0.25;
-// Sharpness of the distance texels' cosine lobe.
 static const float GiDistanceLobePower = 50.0;
-// Hysteresis when a texel's brightness changed by more than half: the probe follows within a few updates.
 static const float GiFastHysteresis = 0.8;
 
 groupshared float4 SharedRays[GiRaysPerProbe];
@@ -49,7 +46,6 @@ float MaxComponent(float3 Value) {
     return max(Value.x, max(Value.y, Value.z));
 }
 
-// Hysteresis of one irradiance texel: none before the probe's first update, less after a large change.
 float IrradianceHysteresis(float4 State, float3 Old, float3 New) {
     if (State.w < 0.5) {
         return 0.0;
@@ -110,7 +106,6 @@ void BlendDistanceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThrea
     GpuGiVolume Volume;
     uint3 Grid;
     FindGiProbe(Globals, Probe, Volume, Grid);
-    // Distances past the probe's neighbors never decide a visibility test; clamping them keeps the variance small.
     float MaxDistance = 1.5 * length(Volume.Spacing.xyz);
 
     float3 TexelDirection = GiTexelDirection(LocalId.xy, GiDistanceTexels);
@@ -160,7 +155,6 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
         float3 Direction = GiRayDirection(RayIndex, Push.RayRotation);
         if (Distance < 0.0) {
             ++BackFaceCount;
-            // The trace stored a back face's distance as -0.2 times the real one.
             float BackDistance = -Distance * 5.0;
             if (BackDistance < ClosestBackDistance) {
                 ClosestBackDistance = BackDistance;

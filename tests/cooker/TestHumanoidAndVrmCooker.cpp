@@ -131,7 +131,6 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 
     const usize JointCount = AllBones.size();  // 17 joints (nodes 0..16), mesh node = 17
 
-    // Compute world bind translations for inverseBindMatrices.
     std::vector<core::Vec3> WorldPosition(JointCount, core::Vec3{0.0f});
     std::vector<core::Mat4> InverseBind(JointCount, core::Mat4{1.0f});
     for (usize Index = 0; Index < JointCount; ++Index) {
@@ -145,7 +144,6 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         InverseBind[Index] = glm::translate(core::Mat4{1.0f}, -WorldPosition[Index]);
     }
 
-    // Simple 4-vertex quad on head facing -Z with 1 sparse morph target ("FaceSmile").
     const std::array<f32, 12> Positions = {
         -0.10f,
         1.50f,
@@ -212,11 +210,9 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     };
     const std::array<u16, 6> Indices = {0, 1, 2, 0, 2, 3};
 
-    // Sparse morph target: 2 modified vertices (indices 0 and 1).
     const std::array<u16, 2> SparseIndices = {0u, 1u};
     const std::array<f32, 6> SparseDeltaPosition = {-0.02f, 0.03f, -0.01f, 0.02f, 0.03f, -0.01f};
 
-    // Morph weight animation: the one target goes 0 -> 1 -> 0 over 1 second.
     const std::array<f32, 3> MorphKeyTimes = {0.0f, 0.5f, 1.0f};
     const std::array<f32, 3> MorphKeyWeights = {0.0f, 1.0f, 0.0f};
 
@@ -310,7 +306,6 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         {{"bufferView", 3}, {"componentType", 5126}, {"count", 4}, {"type", "VEC4"}},
         {{"bufferView", 4}, {"componentType", 5123}, {"count", 6}, {"type", "SCALAR"}},
         {{"bufferView", 5}, {"componentType", 5126}, {"count", JointCount}, {"type", "MAT4"}},
-        // Accessor 6: Sparse morph POSITION delta (no base bufferView, sparse count = 2)
         {{"componentType", 5126},
          {"count", 4},
          {"type", "VEC3"},
@@ -318,7 +313,6 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
          {"max", {0.02f, 0.03f, 0.0f}},
          {"sparse",
           {{"count", 2}, {"indices", {{"bufferView", 6}, {"componentType", 5123}}}, {"values", {{"bufferView", 7}}}}}},
-        // Accessors 7-8: morph weight animation key times and weights (1 target x 3 keys).
         {{"bufferView", 8},
          {"componentType", 5126},
          {"count", 3},
@@ -432,7 +426,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    // 1. Verify cooked official VRoid Studio female humanoid (vroid_sample_a)
     const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
     REQUIRE(VroidPrefab != nullptr);
     CHECK(VroidPrefab->SkeletonLogicalPath == "engine://models/vroid_sample_a/skeleton");
@@ -452,8 +445,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     CHECK(VroidAvatar->ReferenceHipsHeightM > 0.65f);
     CHECK(VroidAvatar->TotalHeightM > 1.40f);
 
-    // Verify all 5 standard humanoid sockets resolved valid joint indices and BackSocket sits
-    // behind the spine (+Z in character model space, which faces -Z) despite non-identity joint frames.
     const asset::SkeletonLease VroidSkeletonLease = Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton");
     const asset::SkeletonAssetPtr VroidSkeleton = Assets.GetSkeleton(VroidSkeletonLease);
     REQUIRE(VroidSkeleton != nullptr);
@@ -517,8 +508,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     CHECK(SawToonMaterial);
     CHECK(SawAlphaBlendMaterial);
 
-    // 2. Verify the MPFB2 53-bone A-pose animation skeleton (mpfb2_human, no meshes): auto-mapping, T-pose delta,
-    // and the humanoid clips.
     const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("engine://models/mpfb2_human");
     REQUIRE(CookedMpfbPrefab != nullptr);
     CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "engine://models/mpfb2_human/skeleton");
@@ -541,7 +530,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     const f32 FingerBindDotTPose = std::abs(glm::dot(LeftIndexMap.BindModelRotation, LeftIndexMap.TPoseModelRotation));
     CHECK(FingerBindDotTPose < 0.995f);
 
-    // Verify malformed / null-typed .avatar.json fields never throw.
     {
         const char* NullTypedJson = R"({
             "schema_version": "bad_type",
@@ -563,7 +551,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
         CHECK_FALSE(Malformed.error().Message.empty());
     }
 
-    // Verify cooked animation clip preserves ANJN target names and humanoid bone IDs.
     const asset::AnimationLease IdleLease = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
     const asset::AnimationAssetPtr IdleClip = Assets.GetAnimationEngine(IdleLease);
     REQUIRE(IdleClip != nullptr);
@@ -651,8 +638,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     }
     CHECK(SawMorphChannel);
 
-    // 5. Verify MPFB2 Game-Engine / Quaternius UAL 53-bone naming (root@Y=0 + pelvis@Y=0.95 +
-    // thumb_01_l..pinky_03_r + ARKit split eyeBlinkLeft/Right synthesis)!
     asset::SkeletonAssetData MpfbSkeleton{};
     MpfbSkeleton.LogicalPath = "mpfb_test/skeleton";
     const auto PushMpfbJoint = [&](const char* Name, i32 Parent, core::Vec3 LocalT) -> i32 {
@@ -740,9 +725,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     Jobs.Shutdown();
 }
 
-// The standard humanoid (docs/ARCHITECTURE.md "표준 휴머노이드"): the one mannequin samples and tests show, the
-// animation skeleton every clip is made for, and the default character capsule sized for the mannequin. A change to
-// the mannequin, the clips, or the capsule must keep this.
 TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][asset][humanoid][standard-humanoid]") {
     using namespace plana;
 
@@ -763,7 +745,6 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
             INFO(Label << " bone " << asset::HumanoidBoneIdToVrmName(Bone));
             CHECK(Avatar.Bones[BoneIndex].IsMapped() != ExpectedMissing);
         }
-        // Feet stand flat in the bind pose and stay so in the T-pose reference, however far the legs above swing.
         for (const asset::HumanoidBoneId Foot :
              {asset::HumanoidBoneId::LeftFoot,
               asset::HumanoidBoneId::RightFoot,
@@ -775,8 +756,6 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
         }
     };
 
-    // Standard mannequin (ual_mannequin, Quaternius UAL1, UE bone names): stands on Y = 0, 1.75 m tall (built by
-    // scripts/generate_ual_mannequin.py).
     const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("engine://models/ual_mannequin/avatar");
     REQUIRE(Avatar != nullptr);
     CheckHumanoidBones(*Avatar, "mannequin");
@@ -789,7 +768,6 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     CHECK(std::abs(Mesh->Header.BoundsMin[1]) < 0.02f);
     CHECK(std::abs(HeightM - 1.75f) < 0.02f);
 
-    // Animation skeleton (mpfb2_human, MPFB2 rig): holds the clips and no meshes, so it is never a second mannequin.
     const asset::HumanoidAvatarPtr ClipAvatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
     REQUIRE(ClipAvatar != nullptr);
     CheckHumanoidBones(*ClipAvatar, "animation skeleton");
@@ -797,7 +775,6 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     REQUIRE(ClipModel != nullptr);
     CHECK(ClipModel->Nodes.empty());
 
-    // Base clip set.
     for (const char* Clip :
          {"engine://models/mpfb2_human/anim_Idle",
           "engine://models/mpfb2_human/anim_WalkFwd",
@@ -808,7 +785,6 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
         CHECK(ClipHandle.IsValid());
     }
 
-    // Collision capsule (a CharacterController's defaults): covers the mannequin with at most 0.15 m above its head.
     const physics::CharacterControllerComponent Character{};
     const f32 CapsuleHeightM = 2.0f * (Character.CapsuleRadiusM + Character.StandingCapsuleHalfHeightM);
     CHECK(CapsuleHeightM >= HeightM);

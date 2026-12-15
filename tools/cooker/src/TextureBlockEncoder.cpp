@@ -26,7 +26,6 @@ core::Result<std::vector<u8>> EncodeTextureBlocks(
     DXGI_FORMAT BlockFormat = DXGI_FORMAT_UNKNOWN;
     switch (Target) {
         case asset::CookedPixelFormat::BC7Srgb:
-            // Both sides sRGB: the encoder keeps the stored values instead of converting them.
             SourceFormat = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
             BlockFormat = DXGI_FORMAT_BC7_UNORM_SRGB;
             break;
@@ -72,11 +71,9 @@ core::Result<std::vector<u8>> EncodeTextureBlocks(
                     .format = SourceFormat,
                     .rowPitch = RowBytes,
                     .slicePitch = RowBytes * Rows,
-                    // DirectXTex reads through a non-const pointer but does not write the source.
                     .pixels = const_cast<u8*>(Rgba8.data() + (RowBytes * FirstRow)),
                 };
                 DirectX::ScratchImage Encoded;
-                // BC7_QUICK tries only BC7 mode 6: about 20x faster than the full mode search, slightly lower quality.
                 Statuses[Strip] = DirectX::Compress(
                     Source,
                     BlockFormat,

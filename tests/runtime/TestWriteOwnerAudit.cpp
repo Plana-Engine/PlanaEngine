@@ -22,40 +22,27 @@
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
-// AGENTS.md rule `write-owner`: what an engine system computes lives in a <Name>RuntimeComponent that only its module
-// can write. This test plays scenes with every engine system watched and fails when one changes a reflected field of
-// any other component. Transform, Projection and Camera are owned per entity (PerEntityOwned): watching every system
-// (game ones too), it fails when anything but physics writes the Transform of an entity physics moves
-// (physics::TransformMovedByPhysics), when physics writes any other, or when two modules write one of them on the same
-// entity.
-
 namespace {
 
 using namespace plana;
 
 constexpr std::string_view TransformName = "Transform";
 
-// Components whose owner is chosen per entity: whoever drives that entity (physics for the Transform of what it moves;
-// for a camera its rig, the timeline or the game). Every other component without a write key is the game's alone.
 constexpr std::array<std::string_view, 3> PerEntityOwned{TransformName, "Projection", "Camera"};
 
 [[nodiscard]] bool IsPerEntityOwned(std::string_view Component) {
     return std::ranges::find(PerEntityOwned, Component) != PerEntityOwned.end();
 }
 
-// Engine systems are named "<module>.<system>"; the game module's systems start with "<game>." (the prefix the
-// runtime gives its GameSystemRegistrar), so every system without it is an engine one, whatever its module.
 [[nodiscard]] bool IsGameSystem(const runtime::Runtime& Engine, std::string_view Name) {
     const gameplay::IGameModule* Game = Engine.GetGameModule();
     return Game != nullptr && Name.starts_with(std::string(Game->GetName()) + '.');
 }
 
-// A system's module: its name up to the first dot ("physics.step" -> "physics", "my_game.move" -> "my_game").
 [[nodiscard]] std::string ModuleOf(std::string_view SystemName) {
     return std::string(SystemName.substr(0, SystemName.find('.')));
 }
 
-// Every reflected field of every component no module owns, by (component name, entity).
 using WorldSnapshot = std::map<std::pair<std::string, u64>, core::Json>;
 
 [[nodiscard]] std::set<u64> EntitiesMovedByPhysics(const world::World& WorldRef) {
@@ -86,8 +73,6 @@ using WorldSnapshot = std::map<std::pair<std::string, u64>, core::Json>;
     return Snapshot;
 }
 
-// Watches every system of Engine: collects the fields of components no module owns that each engine system changed,
-// and who wrote each entity's Transform.
 class EngineWriteRecorder final {
 public:
     explicit EngineWriteRecorder(runtime::Runtime& InEngine)
@@ -104,12 +89,8 @@ public:
     EngineWriteRecorder(EngineWriteRecorder&&) = delete;
     EngineWriteRecorder& operator=(EngineWriteRecorder&&) = delete;
 
-    // "<Component>.<Field>" -> the engine systems that changed it.
     std::map<std::string, std::set<std::string>> Written;
-    // (component, entity) -> the modules that wrote a per-entity owned component (a Transform only while physics did
-    // not move the entity).
     std::map<std::pair<std::string, u64>, std::set<std::string>> EntityWriters;
-    // Transform writes that broke the physics part of the rule.
     std::set<std::string> PhysicsOwnerProblems;
 
     [[nodiscard]] std::string DescribeEntity(u64 Packed) const {
@@ -254,7 +235,6 @@ TEST_CASE("Engine systems write only their own runtime components (showcase)", "
     const EngineWriteRecorder Recorder(Engine);
 
     for (i32 Tick = 0; Tick < 150; ++Tick) {
-        // Game-side writes between ticks (not watched): knock the heroine over once.
         if (Tick == 40) {
             WorldRef.SendRequest(
                 physics::RagdollActivateRequest{

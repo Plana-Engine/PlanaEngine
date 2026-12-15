@@ -33,7 +33,6 @@ class GaitClips(unittest.TestCase):
     def test_planted_ball_moves_back_at_the_clip_speed(self) -> None:
         for gait in gaits.GAITS:
             walker = gaits.Walker(gait, self.mannequin)
-            # Sole flat on the ground: the middle of the stance.
             first, last = 0.25 * gait.duty, 0.42 * gait.duty
             for side, offset in (("left", 0.0), ("right", 0.5)):
                 start = self.leg(walker, first + offset, side)[3]
@@ -47,7 +46,6 @@ class GaitClips(unittest.TestCase):
             for frame in range(gait.cycle_frames):
                 thigh, shin, _, ball = self.leg(walker, frame / gait.cycle_frames, "left")
                 self.assertGreater(ball[1], self.mannequin.ball_height_m["left"] - 0.008, f"{gait.name} {frame}")
-                # Positive when the shin points further back than the thigh.
                 self.assertGreater(thigh[2] * -shin[1] - shin[2] * -thigh[1], 0.0, f"{gait.name} {frame}")
 
     def test_loops_close(self) -> None:

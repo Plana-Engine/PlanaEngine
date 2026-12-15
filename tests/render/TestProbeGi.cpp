@@ -34,9 +34,6 @@ namespace {
     return Box;
 }
 
-// Two closed 6 x 3 x 6 m white rooms side by side, sharing the wall at x = 3.1, each with its own GI volume. No sky
-// light and no sun: the only light is a spot in room A shining straight down at the floor, so room A's ceiling gets
-// only light bounced off its floor and room B gets nothing at all. The camera stands in room CameraRoomX looking up.
 [[nodiscard]] render::RenderScene MakeTwoRooms(f64 CameraRoomX, bool GiEnabled) {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{CameraRoomX, 1.0, 0.0};
@@ -94,17 +91,14 @@ TEST_CASE("GI volume layout puts a probe in the middle of each cell of about the
     CHECK(Room.ProbeSpacingM.x == Catch::Approx(1.0f));
     CHECK(Room.ProbeSpacingM.y == Catch::Approx(1.0f));
     CHECK(Room.GetProbeCount() == 10u * 3u * 6u);
-    // Half a cell inside the box faces, which are usually walls.
     CHECK(Room.FirstProbeOffsetM.x == Catch::Approx(-4.5f));
     CHECK(Room.FirstProbeOffsetM.y == Catch::Approx(-1.0f));
 
-    // A size that is no multiple of the spacing cuts the box evenly.
     const render::GiVolumeLayout Uneven = render::ComputeGiVolumeLayout(core::Vec3{1.4f, 1.4f, 1.4f}, 1.0f);
     CHECK(Uneven.ProbeCounts[0] == 3u);
     CHECK(Uneven.ProbeSpacingM.x == Catch::Approx(2.8f / 3.0f));
     CHECK(Uneven.FirstProbeOffsetM.x == Catch::Approx(-1.4f + 1.4f / 3.0f));
 
-    // At least two cells per axis, at most GiMaxProbesPerAxis; a flat box still gets cells the shaders can divide by.
     const render::GiVolumeLayout Thin = render::ComputeGiVolumeLayout(core::Vec3{0.1f, 0.0f, 100.0f}, 1.0f);
     CHECK(Thin.ProbeCounts[0] == 2u);
     CHECK(Thin.ProbeSpacingM.x == Catch::Approx(0.1f));
@@ -120,10 +114,8 @@ TEST_CASE("GI volumes are used smallest first within the volume and probe budget
         MakeVolume(3u, core::Vec3{4.0f, 1.5f, 4.0f}),
         MakeVolume(4u, core::Vec3{2.0f, 1.5f, 2.0f}),
     };
-    // Equal boxes keep the scene order.
     CHECK(render::SelectGiVolumes(Volumes) == std::vector<u32>{1u, 3u, 2u, 0u});
 
-    // A volume past the probe budget is left out (here the smallest box, with 40^3 probes); the others still fit.
     Volumes.insert(Volumes.begin(), MakeVolume(5u, core::Vec3{2.0f, 2.0f, 2.0f}, 0.1f));
     const std::vector<u32> WithHuge = render::SelectGiVolumes(Volumes);
     CHECK(WithHuge == std::vector<u32>{2u, 4u, 3u, 1u});
@@ -136,12 +128,10 @@ TEST_CASE("GI probe updates walk round every probe and wrap", "[render][gi]") {
     CHECK(render::ScheduleGiProbeUpdates(0u, 64u, 3u).ProbeCount == 0u);
     CHECK(render::ScheduleGiProbeUpdates(100u, 0u, 3u).ProbeCount == 0u);
 
-    // Fewer probes than the budget: all of them every frame.
     const render::GiProbeUpdateRange Small = render::ScheduleGiProbeUpdates(100u, 2048u, 7u);
     CHECK(Small.ProbeCount == 100u);
     CHECK(Small.FirstProbe == 0u);
 
-    // 1000 probes, 300 a frame: four frames touch every probe at least once, continuing where the last stopped.
     std::set<u32> Updated;
     u32 Expected = 0u;
     for (u64 Frame = 0; Frame < 4u; ++Frame) {
@@ -175,7 +165,6 @@ TEST_CASE("Probe GI runs only on a device with ray queries", "[render][gi]") {
     CHECK(plana::test::GraphHasPass(TargetRenderer, "GiTracePass") == SupportsRayQuery);
     CHECK(plana::test::GraphHasPass(TargetRenderer, "GiRelocatePass") == SupportsRayQuery);
 
-    // Turned off by the setting: no GI pass on any device.
     TargetRenderer.SetRenderScene(MakeTwoRooms(0.0, false));
     REQUIRE(TargetRenderer.RenderFrame(true));
     CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "GiTracePass"));
@@ -210,10 +199,8 @@ TEST_CASE("Probe GI lights a room with bounced light and none leaks through its 
     (void)test::SaveTestImage("probe_gi_lit_room_on", LitRoomWithGi);
     (void)test::SaveTestImage("probe_gi_dark_room_on", DarkRoomWithGi);
 
-    // The ceiling over the spot gets no direct light: black without GI, lit by the floor's bounce with it.
     const double CeilingOff = plana::test::MeanLuma(LitRoomWithoutGi, 0, 0, 320, 240);
     const double CeilingOn = plana::test::MeanLuma(LitRoomWithGi, 0, 0, 320, 240);
-    // Room B's probes sit behind the shared wall from the light: nothing reaches its ceiling.
     const double DarkRoom = plana::test::MeanLuma(DarkRoomWithGi, 0, 0, 320, 240);
     INFO("lit room ceiling luma GI off=" << CeilingOff << " on=" << CeilingOn << ", dark room on=" << DarkRoom);
     CHECK(CeilingOff < 0.01);

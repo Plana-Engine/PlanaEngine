@@ -53,7 +53,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE(Graph != nullptr);
     REQUIRE(Graph->LocomotionSamples2D.size() >= 6u);
 
-    // 1. Verify 2D Gradient Band Interpolation partition-of-unity & exact sample reproduction.
     std::vector<f32> Weights;
     for (usize SampleIndex = 0; SampleIndex < Graph->LocomotionSamples2D.size(); ++SampleIndex) {
         anim::EvaluateBlendSpace2DWeights(
@@ -79,8 +78,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         }
     }
 
-    // 2. Cross-skeleton retargeting: VRoid heroine vroid_sample_a (T-pose) retargeting MPFB2
-    // 53-bone A-pose clips!
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
 
@@ -136,8 +133,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE(MpfbAvatar != nullptr);
     REQUIRE(VroidAvatar != nullptr);
 
-    // Proportional retargeting preserves distinct stature between 1.72m MPFB2 and 1.53m VRoid
-    // heroine during Idle.
     const i32 MpfbHead = MpfbAvatar->FindJointIndex(asset::HumanoidBoneId::Head);
     const i32 VroidHead = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::Head);
     REQUIRE(MpfbHead >= 0);
@@ -161,8 +156,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     const f32 VroidArmDirectionY = ComputeArmSlope(*VroidAvatar, VroidModel);
     CHECK(std::abs(MpfbArmDirectionY - VroidArmDirectionY) < 0.18f);
 
-    // Finger T-pose calibration keeps retargeted VRoid index finger aligned with forearm/hand
-    // rather than hyper-extending ~38 deg backward!
     {
         const i32 VroidElbow = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftLowerArm);
         const i32 VroidHand = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);
@@ -183,8 +176,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         CHECK(glm::dot(ForearmDirection, FingerDirection) > 0.55f);
     }
 
-    // Verify local-space additive blending exactness on non-identity reference joint rotations:
-    // Base == Ref with Weight == 1.0 must reproduce LayerPose exactly!
     {
         asset::SkeletonAssetData OneJointSkeleton{};
         OneJointSkeleton.Joints.push_back(
@@ -212,7 +203,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         CHECK(std::abs(glm::dot(BasePose[0].Rotation, ExpectedLayer)) == Catch::Approx(1.0f).margin(1e-5f));
     }
 
-    // 3. Upper-Body Bone Mask ("Wave") & Additive Layer ("HitRecoil") preserve lower-body pose!
     auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, VroidEntity);
     VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
     VroidMotion.LocomotionSpeedMps = 2.5f;
@@ -263,13 +253,11 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     CHECK(glm::distance(BaseFootPosition, AdditiveFootPosition) < 1e-4f);
     CHECK(std::abs(glm::dot(BaseChestRotation, AdditiveChestRotation)) < 0.999f);
 
-    // 4. Deterministic Locomotion Footstep Notifies & a baton on the right hand's BoneSocket.
     const world::EntityId Baton = World.Spawn("TestBaton");
     World.AddOrReplace<world::TransformComponent>(Baton).Position = core::WorldPosition64{0.0, 0.10, 0.0};
     World.AddOrReplace<world::ChildOfComponent>(Baton).Parent =
         World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"));
     World.AddOrReplace<world::BoneSocketComponent>(Baton).SocketName = "RightHandSocket";
-    // A plain child of the baton follows it like any other hierarchy.
     const world::EntityId Tip = World.Spawn("TestBatonTip");
     World.AddOrReplace<world::TransformComponent>(Tip).Position = core::WorldPosition64{0.0, 0.20, 0.0};
     World.AddOrReplace<world::ChildOfComponent>(Tip).Parent = World.MakeRef(Baton);
@@ -290,7 +278,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     }
     CHECK(SawLeftFootstep);
     CHECK(SawRightFootstep);
-    // The baton hangs from the hand, well above the ground; its own Transform stays the offset from the socket.
     REQUIRE(World.Get<world::BoneSocketRuntimeComponent>(Baton).Found);
     CHECK(World.Get<world::GlobalTransformComponent>(Baton).Position.Y > 0.60);
     CHECK(World.Get<world::TransformComponent>(Baton).Position.Y == 0.10);
@@ -351,7 +338,6 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
         "engine://test_retarget_pair/source_avatar",
         MakeHipsAvatar(SourceSkeletonPath, Identity)
     );
-    // Two avatars of the one target skeleton that map its hips differently.
     Assets.RegisterMemoryAvatar(
         "engine://test_retarget_pair/plain_avatar",
         MakeHipsAvatar(TargetSkeletonPath, Identity)
@@ -400,7 +386,6 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     const auto SameRotation = [](const core::Quat& A, const core::Quat& B) {
         return std::abs(glm::dot(A, B)) > 0.99999f;
     };
-    // Each avatar alone in its own engine: the reference pose.
     const auto PoseAlone = [&](const char* AvatarPath) {
         anim::AnimationEngine Engine;
         world::World World;
@@ -413,7 +398,6 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     const core::Quat TurnedAlone = PoseAlone("engine://test_retarget_pair/turned_avatar");
     REQUIRE_FALSE(SameRotation(PlainAlone, TurnedAlone));
 
-    // Both avatars in one engine: each keeps its own rig pair instead of sharing the first one built.
     anim::AnimationEngine Shared;
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
@@ -423,8 +407,6 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     CHECK(SameRotation(HipsRotation(World, Plain), PlainAlone));
     CHECK(SameRotation(HipsRotation(World, Turned), TurnedAlone));
 
-    // A clip whose source skeleton is not loaded (still loading, in a window) is not played on the target skeleton
-    // as it is: the target keeps its bind pose instead of taking the source's joint values.
     Assets.RegisterMemoryAvatar(
         "engine://test_retarget_pair/unloaded_source_avatar",
         MakeHipsAvatar("engine://test_retarget_pair/unloaded_skeleton", Identity)
@@ -510,8 +492,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
 
-    // 1. Trigger Root-Motion CustomState ("Rolling") -> verify capsule advances -Z (forward) while visual Hips XZ stays
-    // locked near character origin!
     const f64 StartZ = WorldRef.Get<world::TransformComponent>(Hero).Position.Z;
     auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
     REQUIRE(HeroAnimation != nullptr);
@@ -531,8 +511,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     REQUIRE(std::cmp_less(HipsIndex, HeroModelMatrices.size()));
     CHECK(std::abs(HeroModelMatrices[static_cast<usize>(HipsIndex)][3].z) < 0.12f);
 
-    // 1b. The non-looping "Rolling" action has no on_finish: it must automatically exit to
-    // Grounded once clip duration elapses (without getting stuck forever)!
     REQUIRE(Engine.StepFrames(36) == 36ULL);
     const auto* HeroRun = WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero);
     REQUIRE(HeroRun != nullptr);
@@ -541,8 +519,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     REQUIRE(WorldRef.TryGet<anim::AnimationGraphPlayerComponent>(Hero) != nullptr);
     CHECK(WorldRef.Get<anim::AnimationGraphPlayerComponent>(Hero).CustomStateName.empty());
 
-    // 1c. A one-shot upper-body layer ("HitRecoil") finishes by itself, resets its time, leaves the Animator
-    // untouched and can be sent again at once.
     const auto HeroUpperBody = [&WorldRef, Hero]() {
         return WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero);
     };
@@ -557,7 +533,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(HeroUpperBody().UpperBodyTimeSec == Catch::Approx(0.0f));
     CHECK(HeroAnimation->UpperBodyAction.empty());
 
-    // Send HitRecoil a second time.
     WorldRef.SendRequest(
         anim::AnimationUpperBodyActionRequest{.Target = WorldRef.MakeRef(Hero), .ActionName = "HitRecoil"}
     );
@@ -567,8 +542,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     REQUIRE(Engine.StepFrames(60) == 60ULL);
     CHECK(HeroUpperBody().UpperBodyActionName.empty());
 
-    // 1d. Transient Foot IK telemetry fields must be visible in world_query yet
-    // omitted from saved scene output!
     const core::Json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::Saved);
     REQUIRE(SavedHero.Contains("components"));
     REQUIRE(SavedHero["components"].Contains("FootPlacement"));
@@ -583,8 +556,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model"));
     CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
 
-    // 2. AgentDispatcher: the ragdoll body values on the entity (entity_patch)
-    // domain, entity_inspect.
     agent::AgentDispatcher Dispatcher(Engine);
     const core::Json EntityInspect = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -621,11 +592,9 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK_FALSE(RagdollMorphs.empty());
     CHECK_FALSE(plana::anim::FindPreviousMorphWeights(Engine.GetWorld(), Hero).empty());
 
-    // 4. Verify Root-Motion YawDeltaRad extraction and parent scale/rotation Hips compensation!
     {
         asset::SkeletonAssetData ScaledRootSkeleton{};
         ScaledRootSkeleton.RootJointIndex = 0u;
-        // Root joint has 0.01 scale (cm->m FBX style) and -90 deg X rotation (Z-up root bone)!
         ScaledRootSkeleton.Joints.push_back(
             asset::SkeletonJointDescription{
                 .Name = "ArmatureRoot",
@@ -634,7 +603,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
                 .BindScale = core::Vec3{0.01f, 0.01f, 0.01f},
             }
         );
-        // Under RotationX(-90) * Scale(0.01), local (0, 0, 94) maps to model (0, +0.94, 0)!
         ScaledRootSkeleton.Joints.push_back(
             asset::SkeletonJointDescription{
                 .Name = "Pelvis",
@@ -658,14 +626,11 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         }
         Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_scaled_rig/avatar", ScaledAvatar);
 
-        // Clip rotates Pelvis by +90 deg around model +Y over 1.0s!
         asset::AnimationAssetData TurnClip{};
         TurnClip.ClipName = "Turn90";
         TurnClip.DurationSec = 1.0f;
         TurnClip.KeyframeTimes = {0.0f, 1.0f};
         const core::Quat StartLocalRotation = glm::angleAxis(glm::radians(90.0f), core::Vec3{1.0f, 0.0f, 0.0f});
-        // ModelRotation = RotationX(-90) * LocalRotation; for ModelRotation = RotationY(+90), LocalRotation =
-        // RotationX(+90) * RotationY(+90).
         const core::Quat EndLocalRotation =
             glm::normalize(StartLocalRotation * glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}));
         TurnClip.KeyframeValues = {
@@ -704,8 +669,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
                 .Looping = false
             }
         );
-        // Pelvis offset is FootPlacement telemetry: pin it after the runtime ground probe (PostPhysics), before
-        // Animation.
         WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEntity).Enabled = false;
         {
             const test::ScopedTestSystem PinPelvis(
@@ -728,19 +691,14 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         }
         const core::Vec3 TurnForward =
             WorldRef.Get<world::TransformComponent>(TurnEntity).Rotation * core::Axis::Forward;
-        // +90 deg around +Y turns left: forward -Z -> -X!
         CHECK(TurnForward.x == Catch::Approx(-1.0f).margin(0.05f));
         CHECK(std::abs(TurnForward.z) < 0.08f);
-        // PelvisHeightOffsetM (-0.20m) under 0.01-scaled -90X root must place Pelvis at 0.94 - 0.20 = 0.74m!
         const auto TurnModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), TurnEntity);
         REQUIRE(TurnModelMatrices.size() == 2u);
         CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.74f).margin(0.02f));
         REQUIRE(WorldRef.Despawn(TurnEntity));
     }
 
-    // 5. Turning Root Motion must re-base clip-frame translation into the already-turned character frame:
-    // the clip turns +90 deg (facing -Z -> -X), THEN walks 1m along its new facing (clip-frame -X).
-    // The character must end ~1m along world -X (not world +Z, which the un-rebased delta produces).
     {
         asset::SkeletonAssetData TurnWalkSkeleton{};
         TurnWalkSkeleton.RootJointIndex = 0u;
@@ -773,29 +731,8 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         TurnWalkClip.DurationSec = 1.0f;
         TurnWalkClip.KeyframeTimes = {0.0f, 0.5f, 1.0f};
         TurnWalkClip.KeyframeValues = {
-            // Rotation (xyzw): 0 deg -> +90 deg yaw during [0, 0.5], then hold.
-            Yaw0.x,
-            Yaw0.y,
-            Yaw0.z,
-            Yaw0.w,
-            Yaw90.x,
-            Yaw90.y,
-            Yaw90.z,
-            Yaw90.w,
-            Yaw90.x,
-            Yaw90.y,
-            Yaw90.z,
-            Yaw90.w,
-            // Translation: hold during [0, 0.5], then 1m along clip-frame -X (the turned facing: +90 deg turns left).
-            0.0f,
-            0.94f,
-            0.0f,
-            0.0f,
-            0.94f,
-            0.0f,
-            -1.0f,
-            0.94f,
-            0.0f,
+            Yaw0.x,  Yaw0.y, Yaw0.z, Yaw0.w, Yaw90.x, Yaw90.y, Yaw90.z, Yaw90.w, Yaw90.x, Yaw90.y, Yaw90.z,
+            Yaw90.w, 0.0f,   0.94f,  0.0f,   0.0f,    0.94f,   0.0f,    -1.0f,   0.94f,   0.0f,
         };
         {
             asset::AnimationChannelBinaryDescription RotationChannel{};
@@ -846,9 +783,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         CHECK(Moved.x == Catch::Approx(-1.0).margin(0.06));
         CHECK(std::abs(Moved.z) < 0.06);
 
-        // 5b. Swapping the avatar re-resolves the Hips T-pose, so the cached clip-start yaw must be
-        // re-measured: with a T-pose yawed +90 deg the same clip still turns +90 deg (-X -> +Z) and then
-        // walks 1m along the new facing. A stale yaw base moves the character along world +X instead.
         asset::HumanoidAvatarData TurnedAvatar = TurnWalkAvatar;
         {
             auto& HipsMap = TurnedAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)];
@@ -899,7 +833,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     REQUIRE(PatchHeroRagdoll(84.0f).Contains("result"));
     CHECK(WorldRef.Get<physics::RagdollComponent>(Hero).TotalMassKg == Catch::Approx(84.0f));
 
-    // 3. The graph file is not a tuning domain: a changed document replaces it while the character plays.
     const anim::AnimationGraphLibrary& LoadedGraphs = Engine.GetAnimationEngine().GetAnimationGraphs();
     CHECK(LoadedGraphs.Contains(test::BlendSpaceGraph));
     REQUIRE(
@@ -959,7 +892,6 @@ TEST_CASE(
     REQUIRE(Rebuilt.StepFrames(12) == 12ULL);
     StartRoll(Reference);
     StartRoll(Rebuilt);
-    // Mid state transition: the cross-fade pose, state clock, and SpringBone tails are all carried state.
     REQUIRE(Reference.StepFrames(5) == 5ULL);
     REQUIRE(Rebuilt.StepFrames(5) == 5ULL);
 
@@ -972,7 +904,6 @@ TEST_CASE(
     REQUIRE(Shown != nullptr);
     CHECK_FALSE(Shown->LocalPoses.empty());
 
-    // The runtime component is visible to inspection but never written to a scene file.
     CHECK(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::All)["components"].Contains("AnimatorRuntime"));
     CHECK_FALSE(
         RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::Saved)["components"].Contains("AnimatorRuntime")
@@ -1092,7 +1023,6 @@ TEST_CASE(
     Assets.RegisterMemoryAvatar("engine://test_mmd_retarget/source_avatar", MakeAvatar(SourceSkeletonPath, Source, 0));
     Assets.RegisterMemoryAvatar("engine://test_mmd_retarget/target_avatar", MakeAvatar(TargetSkeletonPath, Target, 1));
 
-    // A forward kick of the thigh, as a clip of the source skeleton and as one cooked for the target itself.
     const core::Quat Kick = glm::angleAxis(-0.6f, core::Vec3{1.0f, 0.0f, 0.0f});
     const auto MakeKickClip = [&Kick](u32 ThighJoint, std::string SourceAvatarPath) {
         asset::AnimationAssetData Clip{};
@@ -1141,7 +1071,6 @@ TEST_CASE(
         return std::abs(glm::dot(A, B)) > 0.99999f;
     };
 
-    // Retargeted: the IK bone stays at bind, so solving its chain would pull the leg straight down again.
     CHECK(SameRotation(ThighRotationPlaying("engine://test_mmd_retarget/anim_Retargeted"), Kick));
     // The rig's own clip (a VMD) leaves its IK chain on, as MMD does: the leg goes back to the IK bone.
     CHECK_FALSE(SameRotation(ThighRotationPlaying("engine://test_mmd_retarget/anim_Own"), Kick));

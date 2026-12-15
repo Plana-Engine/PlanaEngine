@@ -1,7 +1,6 @@
 struct ToneMapPushConstants {
     uint HdrTextureBindless;
     uint ExposureBufferBindless;
-    // 0 = ACES, 1 = AgX, 2 = Neutral, 3 = GT (Uchimura), 4 = AgX Punchy, 5 = GT7, 6 = Tony McMapface
     uint ToneMapOperator;
     uint UseExposureBuffer;
     float ManualExposureScale;
@@ -43,7 +42,6 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     return Out;
 }
 
-// ACES Fitted (Stephen Hill RRT + ODT fit)
 float3 ToneMapAces(float3 Color) {
     const float3x3 AcesInputMatrix = float3x3(
         0.59719, 0.35458, 0.04823,
@@ -60,7 +58,6 @@ float3 ToneMapAces(float3 Color) {
     return saturate(mul(AcesOutputMatrix, A / B));
 }
 
-// AgX Minimal Approximation (Troy Sobotka / Benjamin Wrensch)
 float3 AgxDefaultContrastApprox(float3 X) {
     float3 X2 = X * X;
     float3 X4 = X2 * X2;
@@ -68,7 +65,6 @@ float3 AgxDefaultContrastApprox(float3 X) {
            0.1191 * X - 0.00232;
 }
 
-// Applies the AgX "Punchy" look (Sobotka's minimal look values) in AgX log space before the outset.
 float3 AgxPunchyLook(float3 Value) {
     const float Power = 1.35;
     const float Saturation = 1.4;
@@ -101,7 +97,6 @@ float3 ToneMapAgx(float3 Color, bool Punchy) {
     return saturate(pow(max(Value, float3(0.0, 0.0, 0.0)), 2.2));
 }
 
-// Khronos PBR Neutral Tone Mapper
 float3 ToneMapKhronosNeutral(float3 Color) {
     const float StartCompression = 0.8 - 0.04;
     const float Desaturation = 0.15;
@@ -123,7 +118,6 @@ float3 ToneMapKhronosNeutral(float3 Color) {
     return saturate(lerp(Color, float3(NewPeak, NewPeak, NewPeak), G));
 }
 
-// Gran Turismo (Hajime Uchimura) tone curve: linear mid section keeps flat anime colors intact.
 float3 ToneMapGt(float3 Color) {
     const float MaxBrightness = 1.0;
     const float ContrastA = 1.0;
@@ -249,8 +243,6 @@ float3 ToneMapGt7(float3 Color) {
     return saturate(mul(Rec2020ToRec709, min(Blended, float3(Peak, Peak, Peak)) / Peak));
 }
 
-// Samples an unwrapped 3D LUT strip (Size slices of Size x Size along +X) at a [0,1]^3 coordinate,
-// aligned to texel centers, with manual interpolation between the two blue slices.
 float3 SampleLutStrip(uint LutBindless, float Size, float3 Coordinate) {
     float3 Scaled = saturate(Coordinate) * (Size - 1.0);
     float Slice0 = floor(Scaled.b);
@@ -277,7 +269,6 @@ float3 ToneMapTonyMcMapface(float3 Color) {
     return SampleLutStrip(Push.TonyLutBindless, TonyLutSize, X / (X + 1.0));
 }
 
-// Stylized Shadow / Midtone / Highlight tints + saturation + contrast in display-linear space.
 float3 ApplyColorGrading(float3 Color) {
     float Luma = dot(Color, float3(0.2126, 0.7152, 0.0722));
     float ShadowPivot = max(Push.ShadowTintAndPivot.w, 1e-3);
@@ -308,7 +299,6 @@ float3 LinearToSrgb(float3 LinearCol) {
                   (Clamped.b <= 0.0031308) ? Low.b : High.b);
 }
 
-// Darkens toward the corners: 0 closer than VignetteStartFraction, VignetteStrength at the corners (distance 1).
 float VignetteFactor(float2 Uv) {
     float Distance = length(Uv - 0.5) * 1.41421356;
     return 1.0 - Push.VignetteStrength * smoothstep(Push.VignetteStartFraction, 1.0, Distance);
@@ -323,7 +313,6 @@ float GrainNoise(uint2 Pixel, uint Frame) {
     return float(Word) * (1.0 / 4294967296.0) - 0.5;
 }
 
-// Monochrome grain on the display image, strongest in the shadows and midtones and fading in the highlights.
 float3 ApplyFilmGrain(float3 Srgb, uint2 Pixel) {
     float Luma = dot(Srgb, float3(0.2126, 0.7152, 0.0722));
     float Grain = GrainNoise(Pixel, Push.FrameIndex) * Push.FilmGrainStrength * (1.0 - 0.7 * Luma);
@@ -340,8 +329,6 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
     }
 
-    // Bloom diffusion: lighten toward the wide unthresholded glow. A pixel already brighter than its surroundings
-    // keeps its value, darker neighbors of lit areas pick up a soft halo, so the frame never gets darker.
     if (Push.DiffusionTextureBindless != 0xFFFFFFFFu) {
         float3 Glow = BindlessTextures[NonUniformResourceIndex(Push.DiffusionTextureBindless)]
                           .SampleLevel(Input.Uv, 0.0)

@@ -100,10 +100,6 @@ void JobSystem::Shutdown() {
 }
 
 bool JobSystem::TryReserveInFlight(u32 JobCount, std::string_view Caller) {
-    // Count the jobs as in flight before the one AcceptingJobs check. Shutdown clears AcceptingJobs and then waits
-    // for InFlightJobs to reach zero before it clears Queues, so (both sides sequentially consistent) either this
-    // check sees the shutdown and backs out, or Shutdown sees these jobs and waits for them. The same check reports
-    // a refused dispatch, so every refusal is reported.
     InFlightJobs.fetch_add(JobCount, std::memory_order_seq_cst);
     const bool Accepting = AcceptingJobs.load(std::memory_order_seq_cst);
     if (Accepting) {
@@ -122,7 +118,6 @@ JobHandle JobSystem::Dispatch(std::function<void()> Job) {
     if (!Job || !TryReserveInFlight(1, "JobSystem::Dispatch")) {
         return JobHandle{};
     }
-    // Initialize sets WorkerCount before AcceptingJobs, and Shutdown clears it only after the reserved job is done.
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
 
     auto Counter = std::make_shared<JobCounter>();
@@ -157,7 +152,6 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
     if (JobCount == 0 || !JobBody || !TryReserveInFlight(JobCount, "JobSystem::DispatchBatch")) {
         return JobHandle{};
     }
-    // Initialize sets WorkerCount before AcceptingJobs, and Shutdown clears it only after the reserved jobs are done.
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
 
     auto Counter = std::make_shared<JobCounter>();
@@ -271,7 +265,6 @@ void JobSystem::WaitIdle() {
         IdleWaiters.fetch_sub(1, std::memory_order_seq_cst);
     });
 
-    // Sequentially consistent so Shutdown sees every job a racing TryReserveInFlight let through.
     while (InFlightJobs.load(std::memory_order_seq_cst) > TargetInFlight) {
         if (TryExecuteOneJob(CallerIndex)) {
             continue;
@@ -357,7 +350,6 @@ bool JobSystem::TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob) {
         }
     }
 
-    // 2. Work-stealing FIFO pop from other worker queues.
     const u32 StartOffset = (CallerWorkerIndex < Count) ? (CallerWorkerIndex + 1) : 0u;
     for (u32 Offset = 0; Offset < Count; ++Offset) {
         const u32 Victim = (StartOffset + Offset) % Count;
@@ -398,7 +390,6 @@ void JobSystem::ExecuteJob(JobItem& Job) {
 
         if (PreviousCounter == 1 || HasIdleWaiters) {
             {
-                // Taken and released so a waiter between its check and its wait cannot miss the notify.
                 std::scoped_lock Lock(WakeMutex);
             }
             CompletionCondition.notify_all();

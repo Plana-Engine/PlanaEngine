@@ -17,7 +17,6 @@ if(GIT_FOUND)
     )
     if(_head_result EQUAL 0 AND _head MATCHES "^[0-9a-f]+$")
         set(_commit "${_head}")
-        # Tracked files only: gitignored build output and untracked scratch files never mark the build dirty.
         execute_process(
             COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no
             WORKING_DIRECTORY "${PLANA_REPO_DIR}"

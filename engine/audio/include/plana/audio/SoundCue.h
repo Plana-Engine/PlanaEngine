@@ -34,18 +34,15 @@ struct SoundCueDescription {
     f32 VolumeDb = 0.0f;
     f32 VolumeVariationDb = 0.0f;
     SpatialAttenuation Attenuation{};
-    // Behind a wall (no straight line from the listener): this much quieter, and muffled above this frequency.
     f32 OccludedVolumeDb = -12.0f;
     f32 OccludedLowPassHz = 1000.0f;
 };
 
-// One play of a cue: which of its sounds and how loud.
 struct SoundCueChoice {
     usize SoundIndex = 0;
     f32 VolumeDb = 0.0f;
 };
 
-// The play that the random draw Draw (any u32, uniformly spread) makes of Cue (at least one sound).
 [[nodiscard]] SoundCueChoice ChooseSoundCuePlay(const SoundCueDescription& Cue, u32 Draw);
 
 struct SoundCueFormat {
@@ -55,7 +52,6 @@ struct SoundCueFormat {
     static void Inspect(const Document& Cue, core::Json& Out);
 };
 
-// Loaded cue files by logical path (`game://audio/door_open.soundcue.json`).
 using SoundCueLibrary = platform::JsonFileLibrary<SoundCueFormat>;
 
 }  // namespace plana::audio

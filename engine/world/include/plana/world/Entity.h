@@ -6,8 +6,6 @@
 
 namespace plana::world {
 
-// Generational entity handle preventing ABA use-after-destroy bugs across streaming & dynamic
-// spawns.
 struct EntityId {
     u32 Index = 0;
     u32 Generation = 0;

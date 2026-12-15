@@ -50,8 +50,6 @@ namespace plana::runtime {
 
 namespace {
 
-// The entities of the just loaded scene a save of Save.Scope speaks for: the ones it does not hold were despawned
-// while playing (a picked-up item). Game: what the game marked Saved, with its children. FastRestart: every one.
 [[nodiscard]] std::vector<world::EntityId> CollectCoveredEntities(
     const world::World& TargetWorld,
     gameplay::SaveScope Scope
@@ -72,9 +70,6 @@ namespace {
     return Covered;
 }
 
-// Puts a save game's values into the world its scene was just loaded into (plana/gameplay/SaveGame.h), before the
-// player joins. The save was checked against this game's types, so only what the scene file changed since can fail
-// here; that is logged and the rest goes on.
 void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents& Save) {
     for (const world::GameResourceSetter& Set : Save.GameResources) {
         Set(TargetWorld);
@@ -95,8 +90,6 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     for (const gameplay::SaveGameContents::Entity& Entry : Save.Entities) {
         world::EntityId Entity = TargetWorld.FindEntityByUuid(Entry.Id);
         if (Entity.IsValid()) {
-            // The components it had in the scene file and no longer had when saved (removable ones: engine state is
-            // its module's) go.
             std::vector<std::string> Dropped;
             for (const auto& [Name, Fields] : TargetWorld.SerializeEntity(Entity)["components"].Members()) {
                 if (!Entry.Components.Contains(Name) && TargetWorld.CheckComponentsRemovable(std::array{Name})) {
@@ -131,7 +124,6 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     for (const gameplay::SaveGameContents::Player& Player : Save.Players) {
         (void)RestorePlayer(TargetWorld, Player.Slot, world::EntityRef{.Id = Player.Controlled});
     }
-    // A Fast Restart goes on in the state the game was in, without entering it again (a save enters it next tick).
     if (auto* const State = TargetWorld.TryGetResource<gameplay::GameStateResource>();
         State != nullptr && Save.Scope == gameplay::SaveScope::FastRestart && !Save.GameState.IsEmpty()) {
         State->Current = Save.GameState;
@@ -185,7 +177,6 @@ core::Result<void> Runtime::LoadSceneJson(
 
     Self->ResetAfterWorldReplacement();
     if (Self->ViewerCamera.ScenePath != LogicalPath) {
-        // Another scene: the viewer camera starts again where its active camera is drawn.
         Self->ViewerCamera.Placed = false;
         Self->ViewerCamera.ScenePath = std::string(LogicalPath);
     }
@@ -200,7 +191,6 @@ core::Result<void> Runtime::LoadSceneJson(
             WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
         }
     }
-    // The scene is ready: this machine's player joins (the game's AddOnPlayerJoined systems run at the next tick).
     (void)JoinPlayer(Self->ActiveWorld, 0);
     CheckSceneGameModuleRequirement();
     return {};
@@ -257,7 +247,6 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
     if (!Path) {
         return core::Fail(std::move(Path).error());
     }
-    // Everything is read and checked before the running game is touched.
     std::string Text;
     if (!Self->Vfs.ReadText(*Path, Text)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}': no such save file", *Path));
@@ -339,7 +328,6 @@ void Runtime::ApplyPendingSceneLoad() {
     if (!Request.has_value()) {
         return;
     }
-    // A copy: LoadScene replaces the loaded path it would otherwise read from.
     const std::string Path = Request->Path.IsSet() ? Request->Path.GetPath() : GetLoadedScenePath();
     if (Path.empty()) {
         PLANA_LOG_ERROR(Runtime, "SceneLoadRequest refused: it names no scene and none is loaded");
@@ -378,9 +366,6 @@ core::Result<void> Runtime::SaveScene(
     std::vector<core::Uuid>* OutSkipped,
     std::vector<world::PrefabPatchBack>* OutPrefabs
 ) {
-    // Start from the loaded scene file as it is on disk now (other edits to it are kept), or from an empty
-    // scene with the world's header when nothing was loaded. Never from the live world: its values may have
-    // been moved by the simulation.
     core::Json Root;
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
     std::string BaseText;
@@ -409,7 +394,6 @@ core::Result<void> Runtime::SaveScene(
         }
     }
 
-    // Edits made inside prefab instances go to their prefab files (and from there to every live instance) first.
     world::SceneEditSet SceneOnlyEdits = Self->SceneEdits;
     core::Result<std::vector<world::PrefabPatchBack>> Taken =
         world::TakePrefabPatchBacks(Self->ActiveWorld, Self->Vfs, SceneOnlyEdits);
@@ -494,11 +478,9 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     if (auto* const Instances = ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         particles::ParticleSimulation::Clear(*Instances);
     }
-    // A player of the world just replaced may still wait here (nobody pressed Play).
     ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     SceneEdits.Clear();
     Extractor.MotionHistory.Clear();
-    // The sounds of the world just replaced end with it (an ambient loop, a one-shot still ringing); 2D ones play on.
     Sounds.ReleaseScene(Audio);
     Latch.Reset();
     Stepper.Reset();
@@ -544,7 +526,6 @@ u32 Runtime::PollShaderHotReload() {
     if (Events.empty()) {
         return 0;
     }
-    // Any change recompiles the whole set: modules import each other, so one file can affect every pipeline.
     const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
     if (!Result.Success) {
         PLANA_LOG_WARN(
@@ -592,7 +573,6 @@ core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
 
 void Runtime::ApplyPendingUiScreens() {
     PendingUiScreens Changes = std::exchange(Self->UiScreenChanges, PendingUiScreens{});
-    // A runtime without UI (a headless server) opens no screens.
     if (Self->Ui == nullptr) {
         return;
     }
@@ -616,8 +596,6 @@ u32 Runtime::PollHotReload() {
         return 0;
     }
 
-    // Particle effect, sound cue, animation graph and prefab files load on first use; watch each one once it has been
-    // read.
     std::vector<std::string> FirstReadPaths = Self->Particles.GetEffects().TakeNewlyReadPaths();
     std::ranges::move(Self->Sounds.GetCues().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     std::ranges::move(Self->Animation.GetAnimationGraphs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
@@ -748,7 +726,6 @@ u32 Runtime::PollHotReload() {
             if (const core::Result<void> Applied = ReplaceTuning(Domain->Name, Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
-                // The input recording keeps this change itself (tuning_changes), so it is no unrepeated Hot Reload.
                 ++Self->Recording.HotReloadEvents;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
             } else {

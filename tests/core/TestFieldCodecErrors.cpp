@@ -66,7 +66,6 @@ const plana::core::TypeDescriptor& DescribeRuntimeOnlyProbe() {
     return Descriptor;
 }
 
-// Not copyable, so its patches write in place instead of through a staged copy.
 struct MoveOnlyProbe {
     i32 Value = 0;
     std::unique_ptr<i32> Owned;
@@ -142,7 +141,6 @@ TEST_CASE("Field codecs refuse values of the wrong type or range by name", "[cor
 }
 
 TEST_CASE("A quaternion written and read back comes back the same", "[core][reflection]") {
-    // Normalized once from a hand-written value: unit to float precision, but normalizing it again would move it.
     const plana::core::Result<plana::core::Quat> First =
         FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({0.8284759, -0.3988189, -0.3542465, -0.1705302}));
     REQUIRE(First);
@@ -151,7 +149,6 @@ TEST_CASE("A quaternion written and read back comes back the same", "[core][refl
     REQUIRE(Again);
     CHECK(*Again == *First);
 
-    // A value that is not unit is still normalized.
     const plana::core::Result<plana::core::Quat> Scaled =
         FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({2.0, 0.0, 0.0, 0.0}));
     REQUIRE(Scaled);
@@ -187,7 +184,6 @@ TEST_CASE("Reflected patches refuse fields the context may not write", "[core][r
     CHECK(NoTarget.error().Code == ErrorCode::Internal);
     CHECK(NoTarget.error().Message == "FlagProbe: null target instance");
 
-    // A nested member reads through its own codec and names the flat key.
     CHECK(
         FailureMessage(Description.PatchFromJson(&Probe, {{"block_count", "many"}})) ==
         "FlagProbe.block_count: expected 32-bit signed integer"
@@ -231,7 +227,6 @@ TEST_CASE("A type that cannot be copied is patched in place", "[core][reflection
 
 namespace {
 
-// A value with its own descriptor, held whole by other fields (nested, in a name map, or optional).
 struct LimbProbe {
     f32 LengthM = 1.0f;
 

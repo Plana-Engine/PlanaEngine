@@ -57,7 +57,6 @@ u16 Float32ToFloat16(f32 Value) noexcept {
         return static_cast<u16>(Sign | (Mantissa >> 13u));
     }
     if (Exponent >= 31) {
-        // Clamp extreme HDR values (e.g. > 65504 sun disks) to max finite FP16 instead of Infinity.
         return static_cast<u16>(Sign | 0x7BFFu);
     }
     return static_cast<u16>(Sign | (static_cast<u32>(Exponent) << 10u) | (Mantissa >> 13u));
@@ -267,7 +266,6 @@ std::vector<u8> ConvertFloat32ToRgba16FBytes(std::span<const f32> Rgba32F) {
     return Bytes;
 }
 
-// Frees stbi pixel buffers on every return path.
 struct StbiImageFree {
     void operator()(void* Pixels) const noexcept {
         stbi_image_free(Pixels);
@@ -530,7 +528,6 @@ core::Result<CookedTexture> CookTextureFromBytes(
 
 namespace {
 
-// An IES light profile becomes its linear lookup texture without mips; any other image an sRGB color texture.
 core::Result<CookedTexture> CookImageSource(
     std::span<const u8> Source,
     std::string_view Extension,

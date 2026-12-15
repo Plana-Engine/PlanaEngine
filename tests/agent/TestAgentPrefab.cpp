@@ -26,14 +26,11 @@
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
-// prefab_spawn: an agent places a whole prefab instance, checked first, all or nothing. prefab_thumbnail renders one.
-
 namespace {
 
 constexpr const char* LampRootUuid = "3a0c6f1e-2b7d-4e59-8c14-6d2f9a0b7e31";
 constexpr const char* LampBulbUuid = "8e4b1d2c-5f6a-4b7e-9d03-1c2e3f4a5b6c";
 
-// A lamp: a post and a bulb one meter above it.
 [[nodiscard]] plana::core::Json MakeLampPrefab() {
     return {
         {"schema_version", 5},
@@ -114,7 +111,6 @@ TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns wi
     const auto* const BulbParent = ReadWorld.TryGet<world::ChildOfComponent>(Bulb);
     REQUIRE(BulbParent != nullptr);
     CHECK(BulbParent->Parent.Id == RootUuid);
-    // Only the instance root is an authored spawn: the scene file lists roots, loading brings in the rest.
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
 
     SECTION("the same root uuid twice spawns nothing") {
@@ -173,7 +169,6 @@ TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns wi
 
 namespace {
 
-// A lamp with something to see: a box post and a sphere bulb one meter above it.
 [[nodiscard]] plana::core::Json MakeVisibleLampPrefab() {
     plana::core::Json Prefab = MakeLampPrefab();
     Prefab["entities"][0]["components"]["Mesh"] = {{"mesh_asset_path", "engine://primitives/box"}};
@@ -218,7 +213,6 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     std::filesystem::create_directories(GameRoot.Path / "prefabs");
     std::ofstream(GameRoot.Path / "prefabs" / "lamp.prefab.json")
         << plana::core::ToCanonicalJsonText(MakeVisibleLampPrefab());
-    // No mesh at all, and a mesh that cannot be read.
     std::ofstream(GameRoot.Path / "prefabs" / "bare.prefab.json") << plana::core::ToCanonicalJsonText(MakeLampPrefab());
     plana::core::Json Unreadable = MakeVisibleLampPrefab();
     Unreadable["entities"][0]["components"]["Mesh"]["mesh_asset_path"] = "engine://models/no_such_mesh";
@@ -249,14 +243,12 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     );
     REQUIRE(Response.Contains("result"));
     const plana::core::Json& Result = Response["result"];
-    // The post's box and the bulb's sphere one meter above it.
     CHECK(Result["bounds_min"][1].AsF64().value_or(0.0) == Catch::Approx(-0.5));
     CHECK(Result["bounds_max"][1].AsF64().value_or(0.0) == Catch::Approx(1.5));
 
     render::ImageRgba8 Image{};
     REQUIRE(render::LoadPng(*Result["output_path"].AsString(), Image));
     CHECK(Image.Width == 128u);
-    // The prefab fills the middle: the center pixel is not the sky seen in the corner.
     const auto PixelAt = [&Image](u32 X, u32 Y) {
         const usize Offset = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
         return std::array<u8, 3>{Image.Pixels[Offset], Image.Pixels[Offset + 1u], Image.Pixels[Offset + 2u]};
@@ -331,7 +323,6 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     Dispatcher.SetUndoJournal(&Journal);
     world::World& WorldRef = Engine.GetWorld();
 
-    // A tower with a flag on top, placed and named in the scene.
     const world::EntityId Tower = WorldRef.Spawn("Tower");
     WorldRef.AddOrReplace<world::TransformComponent>(Tower).Position = plana::core::WorldPosition64{5.0, 0.0, 0.0};
     const world::EntityId Flag = WorldRef.Spawn("Flag");
@@ -358,7 +349,6 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     CHECK(std::filesystem::exists(GameRoot.Path / "prefabs" / "tower.prefab.json"));
     REQUIRE(Created["result"]["entity_uuids"].Size() == 2u);
 
-    // The tower is now an instance: same uuid, name and place; the flag is an instance member with a new uuid.
     const world::EntityId Instance = WorldRef.FindEntityByUuid(TowerUuid);
     REQUIRE(Instance.IsValid());
     CHECK(WorldRef.TryGet<world::PrefabComponent>(Instance) != nullptr);
@@ -370,7 +360,6 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
 
     SECTION("refusals change nothing") {
         const usize Alive = WorldRef.GetAliveEntityCount();
-        // An existing file, an entity already in an instance, a bad uuid, a bad path.
         CHECK(Create({{"uuid", TowerUuid.ToString()}, {"path", "game://prefabs/lamp.prefab.json"}}).Contains("error"));
         CHECK(Create({{"uuid", TowerUuid.ToString()}, {"path", "game://prefabs/again.prefab.json"}}).Contains("error"));
         CHECK(Create({{"uuid", "nope"}, {"path", "game://prefabs/x.prefab.json"}}).Contains("error"));
@@ -422,7 +411,6 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         return Dispatcher.ExecuteRequest({{"jsonrpc", "2.0"}, {"id", 1}, {"method", Method}, {"params", Params}});
     };
 
-    // Two lamps; the first one is edited.
     const plana::core::Json First = Call(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}});
     const plana::core::Json Second =
         Call(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}, {"position", {6.0, 0.0, 0.0}}});
@@ -439,7 +427,6 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
     };
 
     Journal.BeginTurn(Engine);
-    // The bulb moves up.
     const plana::core::Json Patched = Request(
         "entity_patch",
         {{"uuid", FirstBulb}, {"components", {{"Transform", {{"position", {0.0, 2.0, 0.0}}}}}}}
@@ -451,7 +438,6 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
     CHECK(SecondBulbHeight() == 1.0);
 
     SECTION("the prefab takes the edits, every instance follows, the scene keeps only the root's placement") {
-        // The root (an instance) gets a new component that links to its bulb, and moves itself.
         REQUIRE(Request(
                     "entity_patch",
                     {{"uuid", FirstRoot},
@@ -470,7 +456,6 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         const plana::core::Json Lamp = ReadJson(LampFile);
         REQUIRE(Lamp["entities"].Size() == 2u);
         CHECK(Lamp["entities"][1]["components"]["Transform"]["position"][1] == 2.0);
-        // The link to the instance's bulb became the prefab's own bulb uuid.
         CHECK(Lamp["entities"][0]["components"]["DepthOfField"]["focus_target"] == LampBulbUuid);
         CHECK(Lamp["entities"][0]["components"]["Transform"].IsEmpty());
         CHECK(SecondBulbHeight() == 2.0);
@@ -485,7 +470,6 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         }
         CHECK(Engine.GetSceneEdits().IsEmpty() == false);  // saved to a new file: the scene edits stay
 
-        // Undo puts the prefab file back (the scene file is not an undo target).
         const agent::AgentUndoResult Undone = Journal.UndoLastTurn(Engine);
         CHECK(Undone.PrefabFilesRestored == 1u);
         CHECK(ReadJson(LampFile)["entities"][1]["components"]["Transform"]["position"][1] == 1.0);
@@ -505,7 +489,6 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         REQUIRE(world::FindPrefabInstanceOf(WorldRef, Root, Info));
         CHECK(Info.Root == Root);
         CHECK(Info.LiveInstanceCount == 2u);
-        // A scene entity attached under an instance is not part of it.
         const world::EntityId Sign = WorldRef.Spawn("Sign");
         WorldRef.AddOrReplace<world::ChildOfComponent>(Sign).Parent = WorldRef.MakeRef(Root);
         CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, Sign, Info));
@@ -514,7 +497,6 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         REQUIRE(Journal.EndTurn());
     }
     SECTION("a prefab file that cannot take the edits refuses the save") {
-        // The bulb is gone from the file, the file is broken, the file is gone.
         plana::core::Json NoBulb = MakeLampPrefab();
         REQUIRE(NoBulb["entities"].EraseElement(1));
         for (const std::string& Text : {plana::core::ToCompactJsonText(NoBulb), std::string("{"), std::string()}) {

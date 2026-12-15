@@ -19,8 +19,6 @@ EXECUTABLE="$(plan_value executable)"
 LOG_PATH="$(plan_value log_path)"
 RESULT_PATH="$(plan_value result_path)"
 
-# 1. Wait for the engine to exit, so its executables can be relinked. One that has not exited after a minute is
-# stopped: it already quit, and a second engine would start beside it. The times go to the top of the log.
 WAIT_LINE=""
 ENGINE_STOPPED=false
 if [ "${WAIT_PID}" -gt 0 ] 2>/dev/null; then
@@ -42,7 +40,6 @@ now_ms() {
     python3 -c 'import time; print(int(time.time() * 1000))'
 }
 
-# 2. Build the targets from the plan.
 if [ -n "${WAIT_LINE}" ]; then
     printf '%s\n' "${WAIT_LINE}" >"${LOG_PATH}"
 else
@@ -65,8 +62,6 @@ else
     EXIT_CODE=$?
 fi
 
-# 3. Leave the result for the restarted engine (with the build time and when it starts, for the times the chat shows),
-# then start it (the previous executable after a failed build).
 LAUNCHED_MS="$(now_ms)"
 BUILD_MS=$((LAUNCHED_MS - BUILD_START_MS))
 printf '{"build_exit_code": %d, "engine_stopped": %s, "build_sec": %d.%03d, "launched_unix_ms": %s}\n' \

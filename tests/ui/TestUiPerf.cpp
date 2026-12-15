@@ -19,11 +19,8 @@ namespace {
 
 constexpr u32 PanelCount = 50;
 constexpr u32 RowsPerPanel = 19;
-// The rows that start on a 1920x1080 display: the last line of panels reaches past its bottom, and rows below it are
-// culled.
 constexpr usize DrawnRowCount = 880;
 
-// 1000 nodes: a root, 50 panels in a wrapping row, 19 colored rows in each (minus one to land on 1000).
 usize BuildThousandNodes(world::World& Entities) {
     Entities.TryGetResource<ui::UiStyles>()->PanelStyles.insert_or_assign(
         "gray"_id,
@@ -71,8 +68,6 @@ usize BuildThousandNodes(world::World& Entities) {
     return Count;
 }
 
-// Times are only logged: scripts/benchmark.ps1 -Benchmark Ui runs these tests in a Release build on the reference PC
-// and holds each logged time to its budget there, since hosted CI runners differ too much in speed.
 f64 MeasureUpdateMs(ui::UiWorld& Ui) {
     const auto Start = std::chrono::steady_clock::now();
     REQUIRE(
@@ -84,7 +79,6 @@ f64 MeasureUpdateMs(ui::UiWorld& Ui) {
 }  // namespace
 
 TEST_CASE("UI frame timing with 1000 nodes", "[ui][perf]") {
-    // The first layout of a fresh UI world, best of three worlds.
     f64 FirstMs = 1.0e9;
     for (u32 Run = 0; Run < 3; ++Run) {
         ui::UiWorld Fresh;
@@ -120,7 +114,6 @@ TEST_CASE("UI frame timing with 1000 nodes", "[ui][perf]") {
 
 namespace {
 
-// 500 text nodes in a wrapping row: a Hangul label and a number each ("아이템 17 x 3"), all different.
 void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
     world::World& Entities = Ui.GetWorld();
     ui::UiStringTable Table;
@@ -154,7 +147,6 @@ TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text]") {
     for (u32 Run = 0; Run < 3; ++Run) {
         ui::UiWorld Fresh(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()});
         REQUIRE(ui::RegisterUi(Fresh));
-        // Loads the font and rasterizes every glyph the texts use, so the measured frame only shapes and places.
         BuildTextNodes(Fresh, 10);
         (void)MeasureUpdateMs(Fresh);
         BuildTextNodes(Fresh, 500);
@@ -175,7 +167,6 @@ TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text]") {
 
 namespace {
 
-// The game state 1000 bindings read: one panel style name, switched every frame.
 struct PerformanceHudResource {
     static constexpr std::string_view ResourceName = "PerformanceHud";
     std::string RowStyle = "gray";
@@ -263,7 +254,6 @@ TEST_CASE("UI frame timing with a 1000-row list scrolling every frame", "[ui][pe
             ui::ScrollPositionComponent{.OffsetPixels = core::Vec2{0.0f, 4000.0f + (static_cast<f32>(Run) * 13.0f)}}
         );
         ScrolledMs = std::min(ScrolledMs, MeasureUpdateMs(Ui));
-        // 800 pixels of 40-pixel rows: 20, one more cut at an end, one more touching the other edge.
         REQUIRE(Ui.GetDrawList().Commands.size() <= 22u);
     }
     PLANA_LOG_INFO(Test, "UI scroll perf: 999 rows, {:.2f} ms", ScrolledMs);

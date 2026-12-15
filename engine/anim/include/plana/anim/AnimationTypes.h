@@ -14,7 +14,6 @@
 
 namespace plana::anim {
 
-// True when Index names one of Count joints (-1 is the "no joint / no parent" value).
 [[nodiscard]] constexpr bool IsValidJointIndex(i32 Index, usize Count) noexcept {
     return Index >= 0 && std::cmp_less(Index, Count);
 }
@@ -81,18 +80,13 @@ struct RootMotionDelta {
     bool Active = false;
     core::Vec3 LocalTranslationDelta{0.0f, 0.0f, 0.0f};
     f32 YawDeltaRad = 0.0f;
-    // How far the pose itself turned (a motion matching clip's own root turn), apart from Active root motion: a
-    // character whose facing follows the animation (CharacterController turn_follows_animation_blend) turns by it.
     bool TurnActive = false;
     f32 TurnYawDeltaRad = 0.0f;
 };
 
-// A clip notify that fired this tick (a footstep), written by anim.finish as a World message
-// (plana/world/Message.h); game systems read them with Reads<AnimationNotifyMessage> and WorldRef.ReadMessages.
 struct AnimationNotifyMessage {
     using IsMessage = std::true_type;
 
-    // The animated entity whose clip fired it; anim.finish sets it when it writes the message.
     world::EntityRef Source{};
     std::string EventName;
     f32 NormalizedPhase = 0.0f;
@@ -107,14 +101,11 @@ struct RagdollLimbWorldPose {
     core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
-// Reusable per-worker scratch buffers eliminating steady-state heap allocations in Step().
 struct AnimationWorkerScratch {
     std::vector<JointLocalTransform> PoseA;
     std::vector<JointLocalTransform> PoseB;
     std::vector<JointLocalTransform> PoseC;
     std::vector<JointLocalTransform> PoseD;
-    // A transition decided while sampling the pose (EvaluationWorkItem::PendingClipTransition): the pose last shown and
-    // where it was one tick before, and the destination clip's own pose one tick back from now and now.
     std::vector<JointLocalTransform> TransitionSource;
     std::vector<JointLocalTransform> TransitionSourcePrevious;
     std::vector<JointLocalTransform> TransitionClipPrevious;
@@ -126,7 +117,6 @@ struct AnimationWorkerScratch {
     std::vector<f32> BoneMask;
     std::vector<f32> BlendWeights;
     std::vector<u8> VisitState;
-    // Motion matching search: source clips not eligible this search (MotionGaitQuery::ExcludedSources).
     std::vector<u8> ExcludedMotionSources;
     // Set by SampleClipRetargeted each time it retargets a clip from another skeleton. A retargeted pose writes only
     // the humanoid bones and leaves an MMD rig's IK goal bones at bind, so the pose evaluation clears this before

@@ -9,8 +9,6 @@
 
 namespace plana::test {
 
-// Runtime config for a test without a GPU: headless, graphics off, repository content, no hot reload, loading
-// ScenePath when given. The fixed 60 Hz step and the deterministic clock are RuntimeConfig defaults.
 [[nodiscard]] inline runtime::RuntimeConfig MakeHeadlessConfig(
     std::string_view InstanceName,
     std::string_view ScenePath = {}
@@ -25,7 +23,6 @@ namespace plana::test {
     return Config;
 }
 
-// Runtime config for a GPU test that renders ScenePath headless at Width x Height (GPU validation on by default).
 [[nodiscard]] inline runtime::RuntimeConfig MakeGpuSceneConfig(
     std::string_view InstanceName,
     std::string_view ScenePath,

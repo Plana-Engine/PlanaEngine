@@ -43,7 +43,6 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
     );
     CHECK(World.FindComponentRuleErrors(world::EntityId{}, GraphCharacter).empty());
 
-    // Swapping one player for the other in one edit is allowed; adding the second is not.
     const world::EntityId Character = World.Spawn("Character");
     World.AddOrReplace<world::TransformComponent>(Character);
     World.AddOrReplace<world::MeshComponent>(Character);
@@ -55,7 +54,6 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
     const std::vector<std::string> RemoveGraph{"AnimationGraphPlayer"};
     CHECK(World.FindComponentRuleErrors(Character, AddClip, RemoveGraph).empty());
 
-    // C++ code that puts both on directly is caught by the per-tick recheck.
     CHECK(World.RecheckComponentRules().empty());
     World.AddOrReplace<anim::AnimationClipPlayerComponent>(Character);
     CHECK(
@@ -100,8 +98,6 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
     REQUIRE(Shown != nullptr);
     CHECK(Shown->LocalPoses.size() == StillPose.size());
 
-    // The bind pose: every joint's model matrix is its inverse bind matrix inverted, so the skinning palette is
-    // identity.
     for (const core::Mat4& Skin : Shown->SkinningMatrices) {
         for (i32 Column = 0; Column < 4; ++Column) {
             for (i32 Row = 0; Row < 4; ++Row) {
@@ -144,7 +140,6 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     CHECK(World.SerializeEntity(Heroine, core::FieldFilter::All)["components"].Contains("SpringBoneRuntime"));
     CHECK_FALSE(World.SerializeEntity(Heroine, core::FieldFilter::Saved)["components"].Contains("SpringBoneRuntime"));
 
-    // Dropping the caches keeps the swing (it is on the entity); removing the SpringBone removes it.
     const u32 ResetsBefore = SpringRun->Simulation.ResetCount;
     Animation.ResetCaches();
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);

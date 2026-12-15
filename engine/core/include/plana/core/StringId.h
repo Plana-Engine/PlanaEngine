@@ -23,14 +23,10 @@ namespace plana::core {
 
 class StringId final {
 public:
-    // The empty id, which names nothing.
     constexpr StringId() noexcept = default;
 
-    // The id of Text, recording Text for GetText. "" gives the empty id.
     [[nodiscard]] static StringId FromText(std::string_view Text) noexcept;
 
-    // The id that Text would get, computed without recording Text: only for code that must run at compile time. Code
-    // that runs at runtime uses FromText, and code names use the `_id` literal.
     [[nodiscard]] static consteval StringId HashOf(std::string_view Text) noexcept {
         return Text.empty() ? StringId{} : StringId{HashString64(Text)};
     }
@@ -43,8 +39,6 @@ public:
         return Value == 0;
     }
 
-    // The recorded text; "" for the empty id. An id whose text was never recorded in this process (one read back as a
-    // number) gives "".
     [[nodiscard]] std::string_view GetText() const noexcept;
 
     constexpr bool operator==(const StringId&) const noexcept = default;
@@ -59,14 +53,12 @@ private:
 
 struct StringIdHasher {
     [[nodiscard]] constexpr usize operator()(StringId Id) const noexcept {
-        // The value is already a well mixed hash.
         return static_cast<usize>(Id.GetValue());
     }
 };
 
 namespace detail {
 
-// The characters of a `_id` literal, as a template argument.
 template <usize Size>
 struct StringIdLiteralText {
     std::array<char, Size> Characters{};
@@ -84,7 +76,6 @@ struct StringIdLiteralText {
     }
 };
 
-// Records the text of each `_id` literal in the program before main, so GetText knows names that appear only in code.
 template <StringIdLiteralText Text>
 inline const StringId RecordedStringIdLiteral = StringId::FromText(Text.View());
 
@@ -94,13 +85,10 @@ inline const StringId RecordedStringIdLiteral = StringId::FromText(Text.View());
 
 namespace plana {
 
-// "jump"_id: the StringId of a name fixed in code, computed at compile time. Declared in namespace plana so code in
-// every plana:: module namespace finds it without a using declaration.
 template <core::detail::StringIdLiteralText Text>
 constexpr core::StringId operator""_id() noexcept {
     constexpr core::StringId Id = core::StringId::HashOf(Text.View());
     if (!std::is_constant_evaluated()) {
-        // Skipped at compile time; naming the variable makes every literal's text recorded at startup.
         static_cast<void>(core::detail::RecordedStringIdLiteral<Text>);
     }
     return Id;

@@ -13,8 +13,6 @@ if(NOT EXISTS "${ICON_PATH}")
     message(FATAL_ERROR "App icon missing: ${ICON_PATH}")
 endif()
 
-# ICONDIR: reserved u16 = 0, type u16 = 1 (icon), count u16; then 16-byte entries whose first byte is the width
-# (0 means 256).
 file(READ "${ICON_PATH}" ICON_HEADER LIMIT 6 HEX)
 if(NOT ICON_HEADER MATCHES "^00000100")
     message(FATAL_ERROR "${ICON_PATH} is not an .ico file (header ${ICON_HEADER})")

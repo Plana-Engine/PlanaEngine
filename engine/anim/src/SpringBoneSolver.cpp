@@ -12,18 +12,13 @@ namespace plana::anim {
 
 namespace {
 
-// ---- Solver math ----------------------------------------------------------------------------------
-
 constexpr f32 MinBoneLength = 1.0e-6f;
-// Locked rods ignore contacts this close to their head (as a share of the rod): swinging the whole rod to clear a
-// collider at its pivot would throw the far end around.
 constexpr f32 MinRodContactParam = 0.1f;
 
 [[nodiscard]] core::Vec3 TransformPoint(const core::Mat4& Matrix, const core::Vec3& Point) noexcept {
     return core::Vec3{Matrix * core::Vec4{Point, 1.0f}};
 }
 
-// Shortest-arc rotation taking unit vector From onto unit vector To.
 [[nodiscard]] core::Quat RotationBetween(const core::Vec3& From, const core::Vec3& To) noexcept {
     const f32 CosAngle = glm::dot(From, To);
     if (CosAngle >= 1.0f - 1.0e-7f) {
@@ -41,7 +36,6 @@ constexpr f32 MinRodContactParam = 0.1f;
     return glm::normalize(core::Quat{1.0f + CosAngle, Axis.x, Axis.y, Axis.z});
 }
 
-// Projects Tail back onto the bone-length sphere around JointPosition.
 [[nodiscard]] core::Vec3 ConstrainLength(
     const core::Vec3& Tail,
     const core::Vec3& JointPosition,
@@ -56,7 +50,6 @@ constexpr f32 MinRodContactParam = 0.1f;
     return JointPosition + Delta * (Length / std::sqrt(LengthSquared));
 }
 
-// Parameter in [0, 1] of the point on segment P0-P1 closest to segment Q0-Q1 (Q0 == Q1 for a sphere).
 f32 ClosestParamToSegment(
     const core::Vec3& P0,
     const core::Vec3& P1,
@@ -88,9 +81,6 @@ f32 ClosestParamToSegment(
     return S;
 }
 
-// Moves a tail that already lies on the bone-length sphere around JointPosition out of a collider while
-// staying on that sphere (exact for spheres; capsules converge over the collision iterations).
-// Returns true when the tail was inside the collider and got moved.
 bool ResolveColliderOnBoneSphere(
     const SpringBoneModelCollider& Collider,
     f32 JointHitRadius,
@@ -119,18 +109,15 @@ bool ResolveColliderOnBoneSphere(
     const core::Vec3 ToCollider = Closest - JointPosition;
     const f32 CenterDistance = glm::length(ToCollider);
     if (CenterDistance <= 1.0e-6f) {
-        // Collider centered on the joint itself: every tail direction is equally (in)valid.
         return false;
     }
     const core::Vec3 Axis = ToCollider / CenterDistance;
-    // Tail directions with cos(angle to Axis) <= CosLimit are outside the collider.
     const f32 CosLimit = (Length * Length + CenterDistance * CenterDistance - MinDistance * MinDistance) /
         (2.0f * Length * CenterDistance);
     if (CosLimit >= 1.0f) {
         return false;
     }
     if (CosLimit <= -1.0f) {
-        // The whole bone sphere is inside the collider: point straight away from it (when allowed).
         if (!AllowFlip) {
             return false;
         }
@@ -159,8 +146,6 @@ bool ResolveColliderOnBoneSphere(
     return true;
 }
 
-// Pulls a tail on the bone-length sphere back inside the cone of half angle MaxAngle around RestDirection.
-// Returns true when the tail was outside the cone.
 bool ClampSwingAngle(
     const core::Vec3& JointPosition,
     f32 Length,
@@ -177,7 +162,6 @@ bool ClampSwingAngle(
     core::Vec3 Perpendicular = TailDirection - RestDirection * CosTail;
     f32 PerpendicularLengthSquared = glm::dot(Perpendicular, Perpendicular);
     if (PerpendicularLengthSquared <= 1.0e-10f) {
-        // Tail flipped straight back: any side works; pick one deterministically.
         Perpendicular = glm::cross(RestDirection, core::Vec3{0.0f, 1.0f, 0.0f});
         PerpendicularLengthSquared = glm::dot(Perpendicular, Perpendicular);
         if (PerpendicularLengthSquared <= 1.0e-10f) {
@@ -191,8 +175,6 @@ bool ClampSwingAngle(
 }
 
 }  // namespace
-
-// ---- SpringBoneTuningParams -----------------------------------------------------------------------
 
 const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
@@ -315,8 +297,6 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
     return Descriptor;
 }
 
-// ---- Solver ---------------------------------------------------------------------------------------
-
 core::Vec3 EvaluateSpringBoneWind(
     const SpringBoneWindParams& Wind,
     f64 SimTimeSec,
@@ -329,8 +309,6 @@ core::Vec3 EvaluateSpringBoneWind(
     const core::Vec3 Direction = Wind.Direction / std::sqrt(DirectionLengthSquared);
     f32 Gust = 0.0f;
     if (Wind.GustStrength != 0.0f) {
-        // Travelling wave along the wind direction; the fixed inharmonic overtone only shapes the gust
-        // profile (keeps it from reading as a pure sine) and is intentionally not a balance parameter.
         constexpr f64 TwoPi = 2.0 * std::numbers::pi_v<f64>;
         const f64 Along = WorldPosition.x * static_cast<f64>(Direction.x) +
             WorldPosition.y * static_cast<f64>(Direction.y) + WorldPosition.z * static_cast<f64>(Direction.z);
@@ -364,7 +342,6 @@ void BuildSpringBoneRig(
         return Name.empty() ? -1 : Skeleton.FindJointIndexByName(Name);
     };
 
-    // Colliders (unresolvable ones are dropped).
     std::vector<i32> ColliderRemap(Description.Colliders.size(), -1);
     for (usize Index = 0; Index < Description.Colliders.size(); ++Index) {
         const asset::SpringBoneColliderDescription& Source = Description.Colliders[Index];
@@ -386,7 +363,6 @@ void BuildSpringBoneRig(
     std::vector<i32> SimIndexOfJoint(JointCount, -1);
     std::vector<u32> Chain;
     for (const asset::SpringBoneSpringDescription& Spring : Description.Springs) {
-        // Flatten this spring's collider groups into one de-duplicated reference range.
         const auto RefBegin = static_cast<u32>(OutRig.ColliderRefs.size());
         for (const u32 GroupIndex : Spring.ColliderGroupIndices) {
             if (GroupIndex >= Description.ColliderGroups.size()) {
@@ -405,8 +381,6 @@ void BuildSpringBoneRig(
         }
         const u32 RefCount = static_cast<u32>(OutRig.ColliderRefs.size()) - RefBegin;
 
-        // Resolve the chain up to its first broken link: each joint must be a direct child of the previous one
-        // so the animated local transforms along the chain define the bone axes.
         Chain.clear();
         for (const asset::SpringBoneJointDescription& Source : Spring.Joints) {
             const i32 JointIndex = ResolveJoint(Source.JointName, Source.JointIndex);
@@ -427,9 +401,6 @@ void BuildSpringBoneRig(
             if (IsLast && !HasVirtualTail) {
                 break;
             }
-            // A rigid joint keeps its animated pose relative to its parent: the previous swinging joint carries it.
-            // A chain that is rigid all the way down becomes one locked rod when it has colliders, so they can still
-            // push it aside; otherwise the animated parent carries a rigid run at the chain root.
             const bool Locked = Source.Rigid && Index == 0u && RefCount > 0u &&
                 std::all_of(Spring.Joints.begin(),
                             Spring.Joints.begin() + static_cast<std::ptrdiff_t>(Count - 1u),
@@ -445,8 +416,6 @@ void BuildSpringBoneRig(
             }
             SpringBoneSimJoint Destination{};
             Destination.JointIndex = Chain[Index];
-            // The tail is the next swinging joint; rigid joints up to it swing along with this one. Past the last
-            // swinging joint the tail is the chain's end: its last joint, or the virtual tail below it.
             usize TailIndex = Index;
             while (TailIndex + 1u < Count && (TailIndex == Index || Spring.Joints[TailIndex].Rigid)) {
                 ++TailIndex;
@@ -470,7 +439,6 @@ void BuildSpringBoneRig(
                 ? (Source.GravityDirection / std::sqrt(DirectionLengthSquared))
                 : core::Vec3{0.0f, -1.0f, 0.0f};
             Destination.DragForce = std::isfinite(Source.DragForce) ? std::clamp(Source.DragForce, 0.0f, 1.0f) : 0.5f;
-            // Limits at or beyond pi cannot bind; store them as unlimited.
             Destination.MaxAngleRad = (std::isfinite(Source.MaxAngleRad) && Source.MaxAngleRad > 0.0f &&
                                        Source.MaxAngleRad < std::numbers::pi_v<f32>)
                 ? Source.MaxAngleRad
@@ -515,7 +483,6 @@ void BuildSpringBoneRig(
         }
     }
 
-    // Parent-before-child ordering of every spring joint and all of their descendants.
     std::vector<u32> Depth(JointCount, 0u);
     for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
         u32 Hops = 0;
@@ -543,7 +510,6 @@ void BuildSpringBoneRig(
         }
     }
 
-    // Chain anchors: the nearest ancestor the solver never touches, so its matrix is the animated body pose.
     std::vector<i32> AnchorOfJoint(JointCount, -1);
     for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
         i32 Cursor = Skeleton.Joints[Joint.JointIndex].ParentIndex;
@@ -566,10 +532,6 @@ void BuildSpringBoneRig(
     std::vector<core::Mat4> BindModel;
     asset::ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
 
-    // Colliders on bones the solver moves follow the solved pose: StepSpringBones re-poses them right after the
-    // spring joint that drives them, so a joint only collides with the ones driven by a joint solved before it (an
-    // inner skirt is solved before the coat over it). The rest are dropped, as are moving colliders farther from the
-    // joint's tail in the bind pose than its bone length (they cannot reach it while both ride the same body).
     std::vector<i32> NodeRank(JointCount, -1);
     for (usize Rank = 0; Rank < OutRig.Nodes.size(); ++Rank) {
         NodeRank[OutRig.Nodes[Rank].JointIndex] = static_cast<i32>(Rank);
@@ -632,7 +594,6 @@ void BuildSpringBoneRig(
     }
     OutRig.ColliderRefs = std::move(JointRefs);
 
-    // Collider allowances from the bind pose.
     for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
         Joint.ColliderAllowanceBegin = static_cast<u32>(OutRig.ColliderAllowances.size());
         const u32 TailFrameJoint = Joint.TailPathCount > 0u
@@ -645,7 +606,6 @@ void BuildSpringBoneRig(
             const core::Mat4& ColliderMatrix = BindModel[Collider.JointIndex];
             const core::Vec3 PointA = TransformPoint(ColliderMatrix, Collider.Offset);
             const core::Vec3 Segment = TransformPoint(ColliderMatrix, Collider.Tail) - PointA;
-            // A locked rod collides along its whole length (see StepSpringBones), so measure at its closest point.
             const core::Vec3 Probe = Joint.Locked
                 ? glm::mix(BindHead, BindTail, ClosestParamToSegment(BindHead, BindTail, PointA, PointA + Segment))
                 : BindTail;
@@ -712,7 +672,6 @@ void StepSpringBones(
         return;
     }
 
-    // ---- Step scheduling: fixed tick split into substeps; throttled evaluations catch up -----------
     const f32 DeltaSec = (std::isfinite(Input.DeltaSec) && Input.DeltaSec > 0.0f) ? Input.DeltaSec : 0.0f;
     const f32 TickDeltaSec = (std::isfinite(Input.TickSec) && Input.TickSec > 0.0f) ? Input.TickSec : DeltaSec;
     u32 TickCount = 0;
@@ -724,7 +683,6 @@ void StepSpringBones(
     const u32 StepCount = TickCount * std::max(1u, Tuning.Substeps);
     const f32 SubstepDeltaSec = (StepCount > 0u) ? (DeltaSec / static_cast<f32>(StepCount)) : 0.0f;
     const f32 TickCountF = static_cast<f32>(TickCount);
-    // Time the ticks simulated now cover (a hitch beyond MaxCatchUpTicks counts as MaxCatchUpTicks ticks).
     const f32 SimulatedSec = TickCountF * TickDeltaSec;
 
     const f32 RawScale = std::abs(Input.EntityUniformScale);
@@ -733,7 +691,6 @@ void StepSpringBones(
     const core::Quat EntityRotation = Input.EntityWorldRotation;
     const core::Quat InverseEntityRotation = glm::conjugate(EntityRotation);
 
-    // ---- Inertia clamp: keep tails in world space while the character moves, up to a limit ---------
     if (Sim.SimInitialized && StepCount > 0u) {
         const core::DVec3 RootDelta = Input.EntityWorldPosition.OffsetFrom(Sim.PreviousEntityWorldPosition);
         const f64 RootDistance = std::sqrt(glm::dot(RootDelta, RootDelta));
@@ -779,8 +736,6 @@ void StepSpringBones(
             }
             const bool HasShift = ModelShift.x != 0.0f || ModelShift.y != 0.0f || ModelShift.z != 0.0f;
             if (RotationChanged || HasShift) {
-                // The last tick's animated pose moves with the tails: substeps then carry the joints along the
-                // character's (clamped) world motion instead of jumping.
                 for (usize Index = 0; Index < Sim.CurrentTails.size(); ++Index) {
                     Sim.CurrentTails[Index] = RelativeRotation * Sim.CurrentTails[Index] + ModelShift;
                     Sim.PreviousTails[Index] = RelativeRotation * Sim.PreviousTails[Index] + ModelShift;
@@ -794,15 +749,12 @@ void StepSpringBones(
             }
         }
     }
-    // A zero-dt evaluation (paused frame, offscreen capture) is read-only: it poses the joints from
-    // the held tails but never commits simulation state, so extra evaluations cannot change later ticks.
     const bool CommitState = StepCount > 0u;
     if (CommitState) {
         Sim.PreviousEntityWorldPosition = Input.EntityWorldPosition;
         Sim.PreviousEntityWorldRotation = EntityRotation;
     }
 
-    // ---- Colliders follow their bones (ones on solved joints again once their node is solved) -------
     const auto PoseCollider = [&](usize Index, const core::Mat4& BoneMatrix) {
         const SpringBoneRigCollider& Source = Rig.Colliders[Index];
         SpringBoneModelCollider& Destination = Sim.ModelColliders[Index];
@@ -817,8 +769,6 @@ void StepSpringBones(
     for (usize Index = 0; Index < Rig.Colliders.size(); ++Index) {
         PoseCollider(Index, ModelSpaceMatrices[Rig.Colliders[Index].JointIndex]);
     }
-    // Called before a spring joint's solved matrix is stored: the matrices below it still hold the animated pose, so
-    // the joint's solved-over-animated delta carries its driven colliders to where the solved bones will be.
     const auto PoseDrivenColliders =
         [&](const SpringBoneSimJoint& Joint, usize JIndex, const core::Mat4& SolvedMatrix) {
             if (Joint.DrivenColliderCount == 0u) {
@@ -848,11 +798,9 @@ void StepSpringBones(
     u32 AngleClamps = 0;
     f32 MaxAngularSpeed = 0.0f;
     const f32 InverseSubstepDeltaSec = (SubstepDeltaSec > 0.0f) ? (1.0f / SubstepDeltaSec) : 0.0f;
-    // Share of each anchor's animated motion that carries its chains along instead of becoming swing.
     const f32 AnchorCarry = 1.0f - std::clamp(Tuning.AnchorInertiaScale * Input.AnchorInertiaScale, 0.0f, 1.0f);
     const bool AnchorCarryActive = WasInitialized && StepCount > 0u && AnchorCarry > 0.0f;
 
-    // ---- Single parent-before-child pass: simulate spring joints, re-run FK on their descendants ---
     for (const SpringBoneRigNode& Node : Rig.Nodes) {
         const usize JIndex = Node.JointIndex;
         const i32 Parent = Skeleton.Joints[JIndex].ParentIndex;
@@ -870,7 +818,6 @@ void StepSpringBones(
         const auto SimIndex = static_cast<usize>(Node.SimJointIndex);
         const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
         const core::Vec3 JointPosition{RestMatrix[3]};
-        // Tail in this joint's frame: walk the tail path from its deepest joint up through the animated locals.
         core::Vec3 TailLocal = Joint.VirtualTailLocal;
         for (u32 Step = Joint.TailPathCount; Step > 0u; --Step) {
             const JointLocalTransform& PathLocal = LocalPoses[Rig.TailPaths[Joint.TailPathBegin + Step - 1u]];
@@ -931,7 +878,6 @@ void StepSpringBones(
                 Joint.PosePull > 0.0f ? 1.0f - std::pow(1.0f - Joint.PosePull, RetentionExponent) : 0.0f;
             const f32 CosMaxAngle = HasAngleLimit ? std::cos(Joint.MaxAngleRad) : -1.0f;
 
-            // Average swing of the side neighbors: already solved this tick, or the last tick's for the rest.
             const bool Linked = Joint.SideCount > 0u;
             core::Vec3 SideSwing{0.0f};
             if (Linked && WasInitialized) {
@@ -945,7 +891,6 @@ void StepSpringBones(
                 ? 1.0f - std::pow(1.0f - std::clamp(Tuning.SideShareFraction, 0.0f, 1.0f), RetentionExponent)
                 : 0.0f;
 
-            // The anchor's motion over this tick, interpolated like the joint heads below.
             bool CarryThisJoint = AnchorCarryActive && Joint.AnchorIndex >= 0;
             core::Vec3 AnchorPositionStart{0.0f};
             core::Vec3 AnchorPositionEnd{0.0f};
@@ -966,8 +911,6 @@ void StepSpringBones(
             }
 
             for (u32 Step = 0; Step < StepCount; ++Step) {
-                // The animated joint and colliders move linearly from the last tick's pose to this one across
-                // the substeps (the last substep lands exactly on this tick's pose).
                 const bool LastStep = Step + 1u == StepCount;
                 const f32 Alpha = LastStep ? 1.0f : static_cast<f32>(Step + 1u) * InverseStepCount;
                 const core::Vec3 Head = LastStep ? JointPosition : glm::mix(PreviousHead, JointPosition, Alpha);
@@ -980,8 +923,6 @@ void StepSpringBones(
                     }
                 }
                 if (CarryThisJoint) {
-                    // Move both tails by AnchorCarry of the anchor's step motion: that much of the body motion
-                    // carries the chain rigidly (velocity rotates along), only the rest is left behind as swing.
                     const f32 StartAlpha = static_cast<f32>(Step) * InverseStepCount;
                     const core::Vec3 PivotStart = glm::mix(AnchorPositionStart, AnchorPositionEnd, StartAlpha);
                     const core::Vec3 PivotEnd = glm::mix(AnchorPositionStart, AnchorPositionEnd, Alpha);
@@ -997,8 +938,6 @@ void StepSpringBones(
                 }
                 core::Vec3 Next = Head + StepRestDirection * Length;
                 if (Joint.Locked) {
-                    // Head back to the animated pose no faster than the tail speed cap: a rod held off the body
-                    // stays on the side it came from instead of being thrown through a collider it cannot clear.
                     const core::Vec3 Toward = Next - Current;
                     const f32 TowardLength = glm::length(Toward);
                     if (TowardLength > MaxInertia) {
@@ -1016,7 +955,6 @@ void StepSpringBones(
                         Inertia *= (InertiaLength > 0.0f) ? (MaxInertia / InertiaLength) : 0.0f;
                     }
                     core::Vec3 Moved = Current + Inertia + ForceStep + StepRestDirection * StiffnessStep;
-                    // KawaiiPhysics-style pull: close a share of the gap to the animated pose (after integration).
                     Moved += (Head + StepRestDirection * Length - Moved) * PullStep;
                     Next = ConstrainLength(Moved, Head, Length, StepRestDirection);
                 }
@@ -1041,17 +979,12 @@ void StepSpringBones(
                                 StepCollider.PointB = glm::mix(StartCollider.PointB, EndCollider.PointB, Alpha);
                                 StepCollider.Radius = glm::mix(StartCollider.Radius, EndCollider.Radius, Alpha);
                             }
-                            // Shrink the collider by the bind-pose overlap: first from the joint's hit radius,
-                            // then from the collider itself.
-                            // Linked strands clear the whole collider: their neighbors hold the cloth out with them.
                             const f32 Allowance =
                                 Linked ? 0.0f : Rig.ColliderAllowances[Joint.ColliderAllowanceBegin + Ref];
                             const f32 StepHitRadius = std::max(0.0f, HitRadius - Allowance);
                             StepCollider.Radius =
                                 std::max(0.0f, StepCollider.Radius - std::max(0.0f, Allowance - HitRadius));
                             if (Joint.Locked) {
-                                // A rod collides along its whole length: push its point closest to the collider
-                                // out and swing the rod about its head by the same rotation.
                                 const f32 Param =
                                     ClosestParamToSegment(Head, Next, StepCollider.PointA, StepCollider.PointB);
                                 const f32 ProbeLength = Length * Param;
@@ -1100,9 +1033,6 @@ void StepSpringBones(
                 Current = Next;
             }
         } else {
-            // Paused / zero-dt evaluation: hold the current swing on top of the refreshed pose. Tails that
-            // already sit on the bone are used as is (re-normalizing is not bit-idempotent), so evaluating
-            // an unchanged pose again reproduces the last tick's matrices exactly.
             const f32 HeldLength = glm::length(Current - JointPosition);
             if (!(std::abs(HeldLength - Length) <= Length * 1.0e-4f)) {
                 Current = ConstrainLength(Current, JointPosition, Length, RestDirection);

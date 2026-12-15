@@ -17,7 +17,6 @@ constexpr core::Vec3 AxisY{0.0f, 1.0f, 0.0f};
 constexpr core::Vec3 AxisZ{0.0f, 0.0f, 1.0f};
 constexpr f32 IkConvergedM = 1e-5f;
 
-// Euler XYZ (R = Rx(a) * Ry(b) * Rz(c)) of a rotation, and back.
 [[nodiscard]] core::Vec3 ToEulerXyz(const core::Quat& Rotation) noexcept {
     const glm::mat3 M = glm::mat3_cast(Rotation);
     const f32 SinB = std::clamp(M[2][0], -1.0f, 1.0f);
@@ -32,13 +31,11 @@ constexpr f32 IkConvergedM = 1e-5f;
     return glm::angleAxis(Angles.x, AxisX) * glm::angleAxis(Angles.y, AxisY) * glm::angleAxis(Angles.z, AxisZ);
 }
 
-// Slerp from identity by Ratio (negative ratios turn the other way).
 [[nodiscard]] core::Quat ScaleRotation(const core::Quat& Rotation, f32 Ratio) noexcept {
     const core::Quat Source = (Ratio < 0.0f) ? glm::conjugate(Rotation) : Rotation;
     return glm::normalize(glm::slerp(core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Source, std::abs(Ratio)));
 }
 
-// The hinge axis of a link whose limit leaves exactly one Euler axis free (a knee); -1 otherwise.
 [[nodiscard]] i32 HingeAxis(const asset::MmdIkLinkDescription& Link) noexcept {
     if (!Link.HasLimit) {
         return -1;
@@ -78,7 +75,6 @@ public:
         if (Scratch.ModelValid[Joint] != 0u) {
             return Scratch.Model[Joint];
         }
-        // Walk up to the first valid ancestor (or the root), then compose downwards.
         Path.clear();
         i32 Cursor = static_cast<i32>(Joint);
         while (Cursor >= 0 && Scratch.ModelValid[static_cast<usize>(Cursor)] == 0u && Path.size() <= Poses.size()) {
@@ -168,14 +164,12 @@ void ApplyAppend(
                 const auto AxisIndex = static_cast<glm::length_t>(Hinge);
                 core::Vec3 Axis{0.0f, 0.0f, 0.0f};
                 Axis[AxisIndex] = 1.0f;
-                // Turn whichever way brings the effector closer to the goal.
                 const f32 Forward = glm::dot(glm::angleAxis(Angle, Axis) * Effector, Target);
                 const f32 Backward = glm::dot(glm::angleAxis(-Angle, Axis) * Effector, Target);
                 f32 NewAngle = Scratch.PlaneAngle[Link.Joint] + ((Forward > Backward) ? Angle : -Angle);
                 const f32 Low = Link.LimitMin[AxisIndex];
                 const f32 High = Link.LimitMax[AxisIndex];
                 if (Iteration == 0u && (NewAngle < Low || NewAngle > High)) {
-                    // First step outside the hinge range: bend the allowed way instead (a straight knee).
                     if (-NewAngle >= Low && -NewAngle <= High) {
                         NewAngle = -NewAngle;
                     } else {
@@ -206,7 +200,6 @@ void ApplyAppend(
             break;
         }
     }
-    // Links keep their solved rotation as the base later append bones read.
     for (const asset::MmdIkLinkDescription& Link : Chain.Links) {
         Scratch.BaseRotation[Link.Joint] = Poses[Link.Joint].Rotation;
     }
@@ -291,7 +284,6 @@ void SampleMmdIkEnabled(
             static_cast<u64>(Channel.FirstValueIndex) + Channel.SampleCount > Clip.KeyframeValues.size()) {
             continue;
         }
-        // Step sampling (on / off never blends).
         const std::span<const f32> Times(Clip.KeyframeTimes.data() + Channel.FirstTimeIndex, Channel.SampleCount);
         const u32 Key = FindClipKeySegment(Times, Time, asset::AnimationInterpolation::Step).Frame0;
         const bool On = Clip.KeyframeValues[Channel.FirstValueIndex + Key] >= 0.5f;

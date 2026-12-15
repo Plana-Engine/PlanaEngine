@@ -23,7 +23,6 @@ struct CrashProbeResult {
     std::vector<std::filesystem::path> ReportFiles;
 };
 
-// Runs tests/support/CrashProbe.cpp in Mode with its reports going to Directory and waits up to 60 s for it to die.
 CrashProbeResult RunCrashProbe(const std::filesystem::path& Directory, const std::string& Mode) {
     plana::platform::ChildProcess Probe;
     REQUIRE(Probe.Start({.ExecutablePath = PLANA_TEST_CRASH_PROBE_PATH, .Arguments = {Directory.string(), Mode}}, {})
@@ -65,7 +64,6 @@ TEST_CASE("Callstack capture lists the calling frames", "[platform][crash]") {
     CHECK(Callstack.find("#0") != std::string::npos);
     CHECK(Callstack.find("#1") != std::string::npos);
 #if defined(_WIN32)
-    // Names come from plana_tests.pdb.
     CHECK(Callstack.find("plana_tests!") != std::string::npos);
 #endif
 }

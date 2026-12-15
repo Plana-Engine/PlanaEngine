@@ -56,7 +56,6 @@ TEST_CASE("A scene load drops the assets nothing holds once the next frame ends"
     const asset::MeshAssetHandle DroppedHandle = Dropped.Get();
     Dropped.Reset();
 
-    // Without a scene load nothing is collected; after one, the next frame drops it.
     REQUIRE(Engine.StepFrame());
     CHECK(Assets.GetMeshState(DroppedHandle) == asset::AssetLoadState::Ready);
     REQUIRE(Engine.LoadScene(SandboxScene));
@@ -84,7 +83,6 @@ TEST_CASE("Loading scenes back and forth keeps only what the current scene draws
     CHECK(Sandbox.CpuMeshes < Lookdev.CpuMeshes);
     CHECK(Sandbox.CpuTextures < Lookdev.CpuTextures);
 
-    // Going back loads the look-dev assets again, and a second round trip piles nothing up.
     REQUIRE(Engine.LoadScene(LookdevScene));
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(CountResidentAssets(Engine) == Lookdev);
@@ -102,7 +100,6 @@ TEST_CASE("A scene load keeps what the scene holds but does not draw yet", "[run
     REQUIRE(Engine.StepFrames(2) == 2);
     const ResidentAssets Drawn = CountResidentAssets(Engine);
 
-    // The same scene again with every mesh hidden before its first frame: nothing is drawn, nothing is released.
     REQUIRE(Engine.LoadScene(LookdevScene));
     world::World& LiveWorld = Engine.GetWorld();
     std::vector<world::EntityId> Meshes;

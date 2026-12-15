@@ -20,8 +20,6 @@
 
 namespace plana::test {
 
-// Runs the Animation stage once, DeltaSec of game time long (0: a frame without a tick, which only refreshes the
-// poses). Assets load synchronously.
 inline void RunAnimationTick(
     anim::AnimationEngine& Animation,
     world::World& World,

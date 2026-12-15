@@ -99,7 +99,6 @@ for _side_jp, _side_en in (("左", "Left"), ("右", "Right")):
     for _jp, _en in FINGER_NAMES.items():
         HUMANOID_BONE_NAMES[_side_jp + _jp] = _side_en + _en
 
-# Material name keywords (Japanese / Chinese) -> Toon part role. First match wins.
 ROLE_KEYWORDS = [
     ("Brow", ("睫", "眉", "二重", "まつ", "まゆ")),
     ("Eye", ("白目", "瞳", "目", "眼", "eye")),
@@ -110,7 +109,6 @@ ROLE_KEYWORDS = [
 PARALLAX_EXACT_NAMES = ("目", "瞳")
 BLEND_NAME_KEYWORDS = ("瞳光", "目影", "ハイライト")
 SPRING_PROFILES = [
-    # (bone-name prefix, stiffness, gravity power, drag, hit radius, collider group)
     ("Ext_Hair", 1.4, 0.06, 0.45, 0.012, "head"),
     ("QF", 1.6, 0.04, 0.50, 0.010, "head"),
     ("Ext_Earring", 0.6, 0.35, 0.30, 0.008, "head"),
@@ -428,7 +426,6 @@ def rigid_collider_segment(body):
         radius, half = body.size[0], body.size[1] * 0.5
         axis = euler_yxz_rotate(body.rotation, (0.0, 1.0, 0.0))
     else:
-        # Box -> capsule along its longest half extent, as thick as the second longest one.
         order = sorted(range(3), key=lambda i: body.size[i], reverse=True)
         radius = body.size[order[1]]
         half = max(0.0, body.size[order[0]] - radius)
@@ -599,7 +596,6 @@ def link_side_strands(model, node_of_bone, extension, prefix):
             continue
         if not all(model.bones[body.bone].name.startswith(prefix) for body in bodies):
             continue
-        # A branch of a chain is a chain of its own here, but still hangs from its parent bone.
         if model.bones[bodies[0].bone].parent == bodies[1].bone or model.bones[bodies[1].bone].parent == bodies[0].bone:
             continue
         nodes = [node_of_bone[body.bone] for body in bodies]
@@ -664,8 +660,6 @@ def build_prefix_spring_extension(model, node_of_bone, joint_names):
                     }
                 },
             )
-    # No pelvis collider: skirt chain roots sit inside the hips, so a hip sphere would push every
-    # root joint outward and flip the whole skirt up. Thigh capsules alone keep cloth off the legs.
 
     group_names = list(groups.keys())
     collider_groups = [{"name": name, "colliders": groups[name]} for name in group_names]
@@ -680,8 +674,6 @@ def build_prefix_spring_extension(model, node_of_bone, joint_names):
                 springs.append((chain, profile))
             return
         walk(chain, nexts[0], profile)
-        # A joint may belong to only one spring, so side branches start at the branch child itself
-        # (single leaf helper bones then form 1-joint chains and are dropped below).
         for branch in nexts[1:]:
             walk([], branch, profile)
 
@@ -724,7 +716,6 @@ def convert(input_path, output_directory, name, skip_materials, rigid_locked_joi
     source_directory = os.path.dirname(os.path.abspath(input_path))
     os.makedirs(output_directory, exist_ok=True)
 
-    # ---------------------------------------------------------------- textures (ASCII copies)
     texture_uris = {}
     diffuse_indices = {material.texture_index for material in model.materials}
     for index, relative in enumerate(model.textures):
@@ -750,7 +741,6 @@ def convert(input_path, output_directory, name, skip_materials, rigid_locked_joi
                 continue
             texture_uris[index] = (uri, target)
 
-    # ---------------------------------------------------------------- skeleton
     joint_names = []
     used = set()
     for index, bone in enumerate(model.bones):
@@ -786,7 +776,6 @@ def convert(input_path, output_directory, name, skip_materials, rigid_locked_joi
     joint_count = len(model.bones) + 1
     inverse_bind_accessor = builder.add_accessor(bytes(inverse_bind), 5126, joint_count, "MAT4")
 
-    # ---------------------------------------------------------------- materials / primitives
     vertex_morphs = [morph for morph in model.morphs if morph.kind == 1 and morph.vertex_offsets]
     target_of_morph = {}
     for index, morph in enumerate(model.morphs):

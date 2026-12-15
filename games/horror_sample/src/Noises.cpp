@@ -16,7 +16,6 @@ using RunningNoiseWorld = gameplay::GameWorld<
     world::Writes<>,
     world::Sends<ai::NoiseRequest>>;
 
-// Every running character is heard where it is this tick.
 void MakeRunningNoise(RunningNoiseWorld& WorldRef) {
     WorldRef.Each<RunningNoiseComponent, physics::CharacterControllerRuntimeComponent, world::TransformComponent>(
         [&](world::EntityId Entity,
@@ -61,7 +60,6 @@ void RegisterNoiseComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 core::Result<void> RegisterNoiseSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics, where the characters stand after this tick's moves; the chaser hears it next tick (ai.perceive).
     return Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.running_noise", .Stage = world::SystemStage::PostPhysics},

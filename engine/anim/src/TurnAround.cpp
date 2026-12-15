@@ -20,7 +20,6 @@ f32 RemainingTurnRad(const core::Vec2& LocalDirection) noexcept {
 }
 
 f32 ContinuousTurnRad(f32 YawRad, f32 StartYawRad, f32 TurnSign) noexcept {
-    // Wrapped around a quarter turn along the way, so a turn past 180 degrees does not jump back.
     const f32 Center = TurnSign * glm::half_pi<f32>();
     return Center + std::remainder(YawRad - StartYawRad - Center, glm::two_pi<f32>());
 }

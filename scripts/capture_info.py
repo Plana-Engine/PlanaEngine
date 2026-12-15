@@ -39,7 +39,6 @@ def read_capture_metadata(path):
         if key != CHUNK_KEY:
             continue
         if kind == b"iTXt":
-            # compression flag, compression method, language tag\0, translated keyword\0, text
             if len(rest) < 2 or rest[0] != 0:
                 return None
             rest = rest[2:].split(b"\x00", 2)[2]

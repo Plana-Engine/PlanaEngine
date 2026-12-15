@@ -29,8 +29,6 @@ using namespace plana;
 
 namespace {
 
-// A menu screen of three buttons in a column at x 100..500: resume (y 100..200, with a label), quit (y 300..400) and
-// a disabled one (y 500..600); a cancel press resumes.
 constexpr const char* Menu = R"({
   "schema_version": 5,
   "screen": "menu",
@@ -111,7 +109,6 @@ struct MenuWorld {
     }
 };
 
-// A game that counts the menu actions it hears.
 struct MenuLogResource {
     static constexpr std::string_view ResourceName = "MenuLog";
     u32 Resumed = 0;
@@ -154,7 +151,6 @@ public:
     }
 };
 
-// A game that opens the menu on its first tick and closes it when the menu asks to resume.
 struct ScreenFlowResource {
     static constexpr std::string_view ResourceName = "ScreenFlow";
     bool Opened = false;
@@ -182,7 +178,6 @@ void RunScreenFlow(ScreenGameWorld& World) {
     if (!Flow.Opened) {
         Flow.Opened = true;
         World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(MenuPath)});
-        // A screen that is not there is logged and skipped.
         World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath("engine://ui/missing.ui.json")});
     }
     for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
@@ -210,7 +205,6 @@ public:
     }
 };
 
-// One frame of input that presses and lets go of Key, with the pointer at PointerPixels.
 platform::InputFrame Tap(platform::KeyCode Key, core::Vec2 PointerPixels = {0.0f, 0.0f}) {
     platform::InputFrame Frame{};
     Frame.PointerPosition = PointerPixels;
@@ -245,7 +239,6 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     MenuWorld Test;
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::None);
 
-    // Hovering shows the hovered look and takes no input.
     const ui::UiInputUse Hover = Test.Pointer(OnResume, false, false, false);
     CHECK_FALSE(Hover.PointerUsed);
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
@@ -267,7 +260,6 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
 
     CHECK(Release.Sounds.empty());
 
-    // A quick tap, down and up within one frame, is a click too, and plays its style's click sound.
     const core::SoundCuePath Click("engine://audio/blip.soundcue.json");
     Test.Ui.GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound = Click;
     const ui::UiInputUse Tap = Test.Pointer(OnQuit, true, false, true);
@@ -275,18 +267,15 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Tap.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
     CHECK(Tap.Sounds == std::vector<core::SoundCuePath>{Click});
 
-    // Pressed on one button and let go over another: no click.
     CHECK(Test.Pointer(OnResume, true, true, false).PointerUsed);
     const ui::UiInputUse Moved = Test.Pointer(OnQuit, false, false, true);
     CHECK(Moved.PointerUsed);
     CHECK(Moved.Actions.empty());
     CHECK(Moved.Sounds.empty());
 
-    // A press on no button is the game's.
     CHECK_FALSE(Test.Pointer(OnNothing, true, true, false).PointerUsed);
     CHECK_FALSE(Test.Pointer(OnNothing, false, false, true).PointerUsed);
 
-    // A disabled button takes the click and asks for nothing.
     CHECK(Test.Pointer(OnLocked, true, true, false).PointerUsed);
     CHECK(Test.InteractionOf("locked") == ui::UiInteraction::None);
     CHECK(Test.Pointer(OnLocked, false, false, true).Actions.empty());
@@ -301,13 +290,11 @@ TEST_CASE(
     MenuWorld Test;
     CHECK_FALSE(Test.Focused().IsValid());
 
-    // Confirm with nothing focused does nothing; the open menu keeps all input from the game.
     const ui::UiInputUse Unfocused = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK_FALSE(Unfocused.NavigationUsed);
     CHECK(Unfocused.AllInputUsed);
     CHECK(Unfocused.Actions.empty());
 
-    // The first press focuses the top-left button.
     CHECK(Test.Ui.HandleInput(ui::UiInput{.DownPressed = true}).NavigationUsed);
     CHECK(Test.Focused() == Test.Find("resume"));
     Test.Update();
@@ -315,7 +302,6 @@ TEST_CASE(
 
     (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("quit"));
-    // The disabled button below never takes the focus.
     CHECK(Test.Ui.HandleInput(ui::UiInput{.DownPressed = true}).NavigationUsed);
     CHECK(Test.Focused() == Test.Find("quit"));
 
@@ -326,11 +312,9 @@ TEST_CASE(
     (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(Test.Focused() == Test.Find("resume"));
 
-    // A click moves the focus to the clicked button.
     (void)Test.Pointer(OnQuit, true, true, false);
     CHECK(Test.Focused() == Test.Find("quit"));
 
-    // Cancel sends the menu's cancel_action.
     CHECK(
         Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
         std::vector<ui::UiRequestedAction>{{"menu.resume"_id}}
@@ -377,7 +361,6 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
     REQUIRE(Engine.LoadUiScreen("engine://ui/menu.ui.json"));
     REQUIRE(Engine.StepFrame());
-    // The menu's buttons click with the blip.
     std::filesystem::create_directories(Content.Path / "audio", Ignored);
     for (const char* File : {"blip.soundcue.json", "blip.wav"}) {
         REQUIRE(
@@ -394,7 +377,6 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
         return *std::as_const(Engine.GetWorld()).TryGetResource<MenuLogResource>();
     };
 
-    // A click on a button: the game hears its action once, and the click plays in 2D.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnResume));
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(Log().Resumed == 1u);
@@ -402,7 +384,6 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     REQUIRE(Streams.Size() == 1u);
     CHECK(Streams[usize{0}]["pan"].AsF32() == 0.0f);
 
-    // Keyboard: the first arrow focuses the top button, the next moves down, and Enter presses it.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Enter));
@@ -410,12 +391,10 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     CHECK(Log().Quit == 1u);
     CHECK(Log().Resumed == 1u);
 
-    // Esc cancels the menu: its cancel_action.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Escape));
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Log().Resumed == 2u);
 
-    // A click on no button: no action.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnNothing));
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Log().Resumed == 2u);
@@ -448,7 +427,6 @@ TEST_CASE("The game opens a menu screen with a request and closes it when the me
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
 
-    // Esc cancels the menu; the game hears its cancel_action and closes it.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Escape));
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(std::as_const(Engine.GetWorld()).TryGetResource<ScreenFlowResource>()->Resumed == 1u);

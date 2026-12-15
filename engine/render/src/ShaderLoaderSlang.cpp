@@ -70,7 +70,6 @@ bool ShaderLoader::Initialize(const std::string& ConfiguredDirectory) {
         PLANA_LOG_ERROR(Render, "Could not locate Slang shader directory (PbrCommon.slang)");
         return false;
     }
-    // Compiled shaders are kept next to the executable, so each build (and worktree) has its own.
     const rhi::ShaderCompilerConfig CompilerConfig{
         .CacheDirectory = platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "shader_cache",
     };

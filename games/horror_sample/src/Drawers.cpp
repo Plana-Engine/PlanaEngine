@@ -17,7 +17,6 @@ using UseDrawersWorld = gameplay::GameWorld<
     world::Writes<DrawerComponent>,
     world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest>>;
 
-// Pulls out or pushes back every used drawer; one opened for the first time shows its contents where it opens to.
 void UseDrawers(UseDrawersWorld& WorldRef) {
     for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
         const world::EntityId Entity = WorldRef.Resolve(Interaction.Target);
@@ -27,7 +26,6 @@ void UseDrawers(UseDrawersWorld& WorldRef) {
             continue;
         }
         const bool ShowContents = OperateDrawer(*Drawer);
-        // The offset is in the parent's axes: the drawer's front, turned by its rest rotation.
         const core::Vec3 OpenOffsetM = (Rest->RestRotation * core::Axis::Forward) * Drawer->OpenDistanceM;
         WorldRef.SendRequest(
             gameplay::MoverMoveRequest{
@@ -82,8 +80,6 @@ void RegisterDrawerComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 core::Result<void> RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics, after the engine turned this tick's "interact" press into an InteractionMessage; the mover starts
-    // sliding the drawer in the next tick's PrePhysics.
     return Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.use_drawers",

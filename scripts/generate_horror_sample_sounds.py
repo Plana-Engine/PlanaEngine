@@ -164,14 +164,12 @@ SOUND_MAKERS = {
     "drawer_slide": drawer_slide,
     "key_pickup": key_pickup,
     "paper": paper,
-    # Three takes of one step, picked at random by the footstep cue so the chaser's steps do not repeat exactly.
     "footstep_1": footstep,
     "footstep_2": footstep,
     "footstep_3": footstep,
     "fridge_hum": fridge_hum,
     "drip": drip,
 }
-# The sound cues (`.soundcue.json`, plana/audio/SoundCue.h) the game names: cue name, its sounds, and its other keys.
 SOUND_CUES = {
     "door_open": (["door_open"], {"max_distance_m": 20.0}),
     "door_close": (["door_close"], {"max_distance_m": 25.0}),

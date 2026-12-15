@@ -28,7 +28,6 @@ constexpr const char* BarrelUuid = "22222222-2222-4222-8222-222222222222";
 constexpr const char* SightUuid = "33333333-3333-4333-8333-333333333333";
 constexpr const char* OutsideUuid = "44444444-4444-4444-8444-444444444444";
 
-// A world that knows every engine component, as a running game's does.
 struct ComponentWorld {
     plana::world::World World;
 
@@ -37,7 +36,6 @@ struct ComponentWorld {
     }
 };
 
-// A component that links a list of entities (a std::vector<EntityRef> field).
 struct WatchListComponent {
     std::vector<plana::world::EntityRef> Watched;
 
@@ -58,7 +56,6 @@ struct WatchListComponent {
     return {{"uuid", Uuid}, {"name", Name}, {"components", Components}};
 }
 
-// A gun: the root, a barrel child and a sight on the barrel; children come first in the file on purpose.
 [[nodiscard]] plana::core::Json MakeGunPrefab() {
     plana::core::Json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
     Sight["components"]["Camera"] = plana::core::Json::MakeObject();
@@ -69,7 +66,6 @@ struct WatchListComponent {
     };
 }
 
-// The gun with a WatchList on the root naming the barrel and the sight.
 [[nodiscard]] plana::core::Json MakeWatchingGunPrefab() {
     plana::core::Json Prefab = MakeGunPrefab();
     Prefab["entities"][2]["components"]["WatchList"] = {{"watched", {BarrelUuid, SightUuid}}};
@@ -85,7 +81,6 @@ struct WatchListComponent {
     return Read.error().Message;
 }
 
-// The checked gun prefab (or another document at its path); fails the test when it does not read.
 [[nodiscard]] PrefabTemplate ReadGun(const plana::world::World& Components, const plana::core::Json& Prefab) {
     plana::core::Result<PrefabTemplate> Read =
         plana::world::ReadPrefabJson(Components, PrefabPath("game://prefabs/gun.prefab.json"), Prefab);
@@ -139,7 +134,6 @@ TEST_CASE("Prefab: instance Uuids come from the instance root and links follow t
     CHECK(First[2]["components"]["DepthOfField"]["focus_target"] == Barrel);
     CHECK(First[2]["components"]["Transform"]["position"] == plana::core::Json{0.0, 1.0, 0.0});
 
-    // The same root always gives the same Uuids (reloads, replays); another root gives other ones.
     CHECK(plana::world::MakePrefabInstanceEntities(Components.World, Template, FirstRoot) == First);
     const plana::core::Json Second = plana::world::MakePrefabInstanceEntities(Components.World, Template, SecondRoot);
     CHECK(Second[1]["uuid"] != Barrel);
@@ -182,7 +176,6 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
         Prefab = MakeGunPrefab();
         Prefab["entities"][1]["components"]["ChildOf"]["parent"] = OutsideUuid;
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("not an entity of this prefab"));
-        // Barrel and Sight name each other: the chain never reaches the root.
         Prefab = MakeGunPrefab();
         Prefab["entities"][1]["components"]["ChildOf"]["parent"] = SightUuid;
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("cycle"));
@@ -224,7 +217,6 @@ TEST_CASE("Prefab: paths say where prefabs live and the codec refuses other stri
     CHECK_FALSE(
         plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/.prefab.json").empty()
     );
-    // The prefabs of gitignored local scenes.
     CHECK(
         plana::core::CheckAssetPathForm(
             plana::core::AssetPathKind::Prefab,
@@ -298,7 +290,6 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
 
 namespace {
 
-// A content root holding prefabs/gun.prefab.json, mounted as game://.
 struct PrefabContent {
     plana::test::ScopedTemporaryDirectory Directory{"prefab_spawn"};
     plana::platform::VirtualFileSystem Vfs;
@@ -359,7 +350,6 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     REQUIRE(World.TryGet<plana::world::ChildOfComponent>(Barrel) != nullptr);
     CHECK(World.Get<plana::world::ChildOfComponent>(Barrel).Parent.Id == Root.Id);
     CHECK(World.TryGet<plana::world::PrefabComponent>(Barrel) == nullptr);
-    // World poses are placed at the sync point: the spawn position and scale reach every instance entity.
     const auto* RootGlobal = World.TryGet<plana::world::GlobalTransformComponent>(RootEntity);
     REQUIRE(RootGlobal != nullptr);
     CHECK(RootGlobal->Position.Y == 2.0);
@@ -369,12 +359,10 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     CHECK(SightGlobal->Position.Y == 6.0);
     CHECK(SightGlobal->Position.Z == 3.0);
 
-    // The root Uuid comes from the seeded sequence: a second world with the same seed gets the same one.
     ComponentWorld Replay;
     Replay.World.GetPrefabs().SetFileSystem(&Content.Vfs);
     CHECK(Replay.World.GetCommands().SpawnPrefab(GunPrefab()).Id == Root.Id);
 
-    // Despawning the root takes the whole instance.
     World.GetCommands().Despawn(RootEntity);
     World.ApplyCommands();
     CHECK(World.GetAliveEntityCount() == 0u);
@@ -451,7 +439,6 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         REQUIRE(ChildOf != nullptr);
         CHECK(ChildOf->Parent.Id == HolsterUuid);
         CHECK(World.Get<plana::world::TransformComponent>(RootEntity).Position.Y == 0.1);
-        // Despawning the parent takes the instance with it.
         REQUIRE(World.Despawn(World.FindEntityByUuid(HolsterUuid)));
         CHECK(World.GetAliveEntityCount() == 0u);
     }
@@ -469,7 +456,6 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         CHECK(World.GetAliveEntityCount() == 1u);
     }
     SECTION("a parent so deep that the prefab's own levels pass the limit") {
-        // The gun's sight sits two levels below its root. Chain[Index] has Index ancestors.
         constexpr plana::u32 MaxDepth = plana::world::World::MaxTransformParentDepth;
         std::vector<plana::world::EntityId> Chain;
         for (plana::u32 Index = 0; Index + 1u < MaxDepth; ++Index) {
@@ -481,12 +467,10 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
             Chain.push_back(Link);
         }
         const plana::usize AliveBefore = World.GetAliveEntityCount();
-        // Under Chain[MaxDepth - 2] the root alone would fit, but the sight would be one level too deep.
         plana::world::PendingPrefabSpawn TooDeep{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
         TooDeep.Options.Parent = World.MakeRef(Chain[MaxDepth - 2u]);
         CHECK_THAT(SpawnError(TooDeep), ContainsSubstring("deepest descendant"));
         CHECK(World.GetAliveEntityCount() == AliveBefore);
-        // One level up the sight ends exactly at the limit.
         plana::world::PendingPrefabSpawn Fits{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
         Fits.Options.Parent = World.MakeRef(Chain[MaxDepth - 3u]);
         CHECK(plana::world::SpawnPrefabNow(World, Fits));

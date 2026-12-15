@@ -22,23 +22,16 @@ class GameSystemRegistrar;
 namespace plana::games::horror_sample {
 
 struct HidingSpotComponent {
-    // The wardrobe's door.
     world::EntityRef Door{};
-    // Horizontal distance from the spot within which a chaser that saw the player inside opens the door.
     f32 OpenReachM = 2.2f;
-    // How far in front of the spot, out through its door, that chaser walks to: past the reach of the door's swing.
     f32 FrontM = 1.8f;
-    // Live state: the chaser (its AI controller) that saw a player inside, until nobody is.
     world::EntityRef SeenInsideBy{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Whether a chaser that saw a player inside Spot opens its door: it hunts (chases or searches) and stands within
-// OpenReachM (DistanceM, horizontal).
 [[nodiscard]] bool OpensHidingSpot(const HidingSpotComponent& Spot, ChaserState State, f64 DistanceM);
 
-// Registers HidingSpotComponent and horror_sample.search_hiding_spots (PrePhysics, while Playing).
 void RegisterHidingComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterHidingSystems(gameplay::GameSystemRegistrar& Systems);
 

@@ -35,7 +35,6 @@ using namespace plana;
     return Config;
 }
 
-// Steps Ticks ticks holding "forward".
 void WalkForward(runtime::Runtime& Engine, i32 Ticks) {
     core::Json Inputs = core::Json::MakeArray();
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
@@ -75,7 +74,6 @@ TEST_CASE(
     const test::ScopedTemporaryDirectory Folder("plana_third_person_fast_restart");
     const std::string Snapshot = (Folder.Path / "fast_restart.json").string();
 
-    // The player walks forward for a second after settling.
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Original;
     REQUIRE(Original.Initialize(MakeSampleConfig(Module)));
@@ -84,8 +82,6 @@ TEST_CASE(
     WalkForward(Original, 60);
     const core::Json Written = ReadSnapshot(Original, Snapshot);
 
-    // A fresh runtime loads it: nothing is dropped, and written again it is the same file, so every saved field
-    // (engine state included) came back as it was.
     games::third_person_sample::ThirdPersonSampleModule RestartedModule;
     runtime::Runtime Restarted;
     REQUIRE(Restarted.Initialize(MakeSampleConfig(RestartedModule)));
@@ -96,8 +92,6 @@ TEST_CASE(
     const core::Json Rewritten = ReadSnapshot(Restarted, (Folder.Path / "rewritten.json").string());
     CHECK(Rewritten == Written);
 
-    // The next tick, with the same input, moves the restarted player the way the original one moves: physics, the
-    // camera and the animation go on from the restored state instead of starting again from rest.
     const core::DVec3 OriginalStart = PlayerPosition(Original);
     const core::DVec3 RestartedStart = PlayerPosition(Restarted);
     WalkForward(Original, 1);
@@ -109,7 +103,6 @@ TEST_CASE(
     INFO("original step " << OriginalLength << " m, restarted step " << RestartedLength << " m");
     REQUIRE(OriginalLength > 0.01);
     REQUIRE(RestartedLength > 0.5 * OriginalLength);
-    // Same direction within about 8 degrees.
     CHECK(glm::dot(OriginalStep, RestartedStep) / (OriginalLength * RestartedLength) > 0.99);
 
     Restarted.Shutdown();

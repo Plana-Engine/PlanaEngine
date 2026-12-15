@@ -24,19 +24,12 @@ enum class HorrorState : u8 {
     Escaped,
 };
 
-// Marks an exit: the entity's collider is a sensor (physics::SensorComponent), and a player character that comes into
-// it escapes.
 struct ExitZoneComponent {
-    // How long the escaped screen holds before the title comes back; it counts only once the player escaped.
     core::GameTimer TitleTimer{.DurationSec = 4.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Registers HorrorState, ExitZoneComponent and the flow systems: horror_sample.reach_exit (writes
-// PlayerEscapedMessage) and horror_sample.end_round (turns PlayerCaughtMessage / PlayerEscapedMessage into the state),
-// both while Playing, horror_sample.stop_characters (on leaving Playing), horror_sample.start_round (Title) and
-// horror_sample.return_to_title (Escaped).
 void RegisterFlowComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems);
 

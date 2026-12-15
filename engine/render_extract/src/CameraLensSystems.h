@@ -15,12 +15,8 @@
 
 namespace plana::render_extract {
 
-// Adds render_extract.camera_focus (listed in RenderExtract.h).
 [[nodiscard]] core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems);
 
-// The view-axis distance from the camera to its DepthOfField.FocusTarget entity; a humanoid's focus point is its face
-// center (head joint lifted by the scene ToonComponent's FaceCenterHeightM). Source is a World or a system view reading
-// GlobalTransform, SkinnedMeshRuntime and LeaderPose.
 template <typename SourceType>
 [[nodiscard]] bool ComputeCameraFocusTargetDistance(
     const SourceType& Source,
@@ -60,7 +56,6 @@ template <typename SourceType>
     if (!std::isfinite(Distance)) {
         return false;
     }
-    // Targets beside or behind the camera clamp to the closest focusable distance.
     OutDistanceM = std::max(0.05f, Distance);
     return true;
 }

@@ -22,8 +22,6 @@ TEST_CASE("SidesOf gives each entity of a contact its own side, the normal point
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
 
-    // A crate dropped on a floor: whichever of the two physics calls EntityA, the crate's side points down into the
-    // floor and the floor's side up into the crate.
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = core::Vec3{5.0f, 0.5f, 5.0f};

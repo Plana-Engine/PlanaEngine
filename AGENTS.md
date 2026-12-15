@@ -87,7 +87,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 ### 3.1 Unchecked: Only Review Catches These
 
 - **Single Source of Truth** (`single-source-of-truth`): Update `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` in the same change when boundaries or milestone plans change.
-  Rules stay short and sit in the group the section 3 intro names; examples and procedures go in the check's comment or error message, or in a comment at the code they govern, never in both; ARCHITECTURE keeps only module boundaries, data flow and cross-module principles, never how a feature works.
+  Rules stay short and sit in the group the section 3 intro names; examples and procedures go in the check's error message; ARCHITECTURE keeps only module boundaries, data flow and cross-module principles, never how a feature works.
   Cite a rule by its slug (AGENTS.md rule `header-isolation`), never a number; to drop a rule, delete it and fix every citation of its slug.
   Research notes go in `docs/research/`: reference only, never the source of a decision.
 - **People and Agents Share Editor Commands** (`shared-editor-commands`): Every engine command (world edits, data-file values, run control, captures and replays) is one registered command that both DevTools and agents (`plana::agent`/MCP) reach: what an agent can do, a person can do, and the other way round.

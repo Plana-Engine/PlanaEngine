@@ -20,8 +20,6 @@ using UseDoorsWorld = gameplay::GameWorld<
     world::Writes<DoorComponent>,
     world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest, ai::NoiseRequest>>;
 
-// User uses the door entity Target: it opens or closes when the user may operate it (moving to its open pose or back
-// to rest), and is heard either way.
 void UseDoor(UseDoorsWorld& WorldRef, world::EntityRef User, world::EntityRef Target) {
     auto* Door = WorldRef.TryGet<DoorComponent>(WorldRef.Resolve(Target));
     if (Door == nullptr) {
@@ -49,7 +47,6 @@ void UseDoor(UseDoorsWorld& WorldRef, world::EntityRef User, world::EntityRef Ta
     WorldRef.SendRequest(Move);
 }
 
-// Opens or closes every door a player used, and opens the doors in the chaser's way.
 void UseDoors(UseDoorsWorld& WorldRef) {
     for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
         UseDoor(WorldRef, Interaction.Interactor, Interaction.Target);
@@ -102,8 +99,6 @@ void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics, after the engine turned this tick's "interact" press into an InteractionMessage; the mover starts
-    // turning the door in the next tick's PrePhysics.
     return Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.use_doors",

@@ -9,7 +9,6 @@
 
 namespace plana::anim {
 
-// What anim.skeleton_debug_draw reads: shown skinned meshes, their poses and foot targets.
 using SkeletonDebugDrawWorld = world::SystemWorld<
     world::Reads<
         world::DebugDrawParams,
@@ -21,8 +20,6 @@ using SkeletonDebugDrawWorld = world::SystemWorld<
         FootPlacementRuntimeComponent>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager>>;
 
-// anim.skeleton_debug_draw (Extract), with world::DebugDrawParams::HumanoidSkeleton on: humanoid skeleton bones, bone
-// sockets, and active foot IK targets and normals.
 void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld);
 
 }  // namespace plana::anim

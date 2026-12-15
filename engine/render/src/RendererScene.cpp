@@ -169,9 +169,6 @@ void Renderer::ImplState::AppendObjectInstances(
             );
         }
 
-        // Select mesh LOD [0..LodCount-1] from camera distance and LodBias (using character
-        // root distance on skinned/modular parts so all outfit slots transition in
-        // lockstep; other submeshes use the distance to their bounds, see MeshLodDistance).
         u32 ChosenLod = 0u;
         if (Object.ForcedLodLevel >= 0) {
             ChosenLod = std::min(static_cast<u32>(Object.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
@@ -204,7 +201,6 @@ void Renderer::ImplState::AppendObjectInstances(
             InstanceFlags |= interop::InstanceFlagAlphaBlend;
         }
 
-        // Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
         const GpuMaterialData* MaterialData = AssetCache.FindMaterialData(Slice.MaterialIndex);
         u32 EffectiveShadingModel = (MaterialData != nullptr) ? MaterialData->ShadingModel : 0u;
         if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
@@ -246,7 +242,6 @@ void Renderer::ImplState::AppendObjectInstances(
             ? (PreviousPaletteBase + Object.PreviousBonePaletteOffset)
             : Object.BonePaletteOffset;
 
-        // Skip morph vertex accumulation on distant LOD2/LOD3 characters (>= 26m).
         u32 SubActiveMorphOffset = 0u;
         u32 SubActiveMorphCount = 0u;
         if (Slice.MorphTargetCount > 0u && ChosenLod < 2u) {
@@ -280,8 +275,6 @@ void Renderer::ImplState::AppendObjectInstances(
         Instance.ActiveMorphOffset = SubActiveMorphOffset;
         Instance.ActiveMorphCount = SubActiveMorphCount;
         if (IsToon) {
-            // Head frame: explicit (humanoid head bone) or derived from the object transform
-            // (core::Axis forward and right of the model, origin = head center).
             core::Vec3 FaceCenter = ObjectRootCameraRelative;
             core::Vec3 FaceForward = core::Mat3{CameraRelativeModel} * core::Axis::Forward;
             core::Vec3 FaceRight = core::Mat3{CameraRelativeModel} * core::Axis::Right;
@@ -429,7 +422,6 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         Pipelines.ScreenOcclusionPipeline.IsValid() && Pipelines.ScreenOcclusionDenoisePipeline.IsValid() &&
         Targets.ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
         Targets.ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
-    // Screen-space reflections read last frame's TAA output and rely on TAA to average their noise.
     const RenderScreenReflectionSettings& ReflectionConfig = ActiveScene.PostProcess.ScreenReflections;
     const bool WantsScreenReflections = !CpuInstances.empty() &&
         ReflectionConfig.Quality != ScreenReflectionQuality::Off && ReflectionConfig.MaxRoughness > 0.0f &&
@@ -445,7 +437,6 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
          WantsScreenOcclusion || WantsScreenReflections);
     RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
-    // UploadPbrFrameData drops it again when there is no TAA history to read (first frame, resize, camera cut).
     F.RunScreenReflections = RunDepthPrepass && WantsScreenReflections;
     F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
@@ -461,8 +452,6 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     return true;
 }
 
-// Copies this frame's instances, bone palettes (current then previous) and active morph channels into the
-// ring slot's upload buffers.
 void Renderer::ImplState::UploadInstanceBuffers(const FrameState& F) {
     const std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
     const std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
@@ -539,14 +528,10 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         const f32 JitterY = (HaltonSequence(SampleIndex, 3u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewH));
         JitteredProj[2][0] += JitterX;
         JitteredProj[2][1] += JitterY;
-        // Clip x/y gain Jitter * viewZ while clip w = -viewZ, so NDC moves by -Jitter.
         ScreenJitterNdc = core::Vec2{-JitterX, -JitterY};
     }
     const core::Mat4 JitteredViewProj = JitteredProj * Camera.ComputeCameraRelativeView();
 
-    // PreviousCameraRelativeModel in GpuInstanceData already subtracts PreviousCameraOrigin, and
-    // CameraData::ComputeCameraRelativeView() is pure rotation around (0,0,0), so
-    // PreviousUnjitteredViewProj requires no extra camera-origin translation!
     const core::Mat4 PreviousAdjustedViewProj =
         CameraHistory.HasPreviousCamera ? CameraHistory.PreviousUnjitteredViewProj : UnjitteredViewProj;
 
@@ -581,7 +566,6 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
     Globals.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
 
-    // Camera + Toon look block. Pixel-authored widths scale with the viewport height.
     const f32 ViewWf = static_cast<f32>(std::max(1u, ViewW));
     const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
     const f32 PixelScale = ViewHf / std::max(1.0f, ToonConfig.OutlineReferenceHeightPixels);
@@ -662,7 +646,6 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.PrepassDepthBindless = RunDepthPrepass ? Targets.PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
     Globals.ScreenOcclusionBindless =
         RunScreenOcclusion ? Targets.ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
-    // After any resize in BeginFrame: the targets and the TAA history are those of this frame's size.
     if (F.RunScreenReflections) {
         const ScreenReflectionTraceShape Shape =
             ScreenReflectionTraceShapeFor(ActiveScene.PostProcess.ScreenReflections.Quality);
@@ -677,17 +660,14 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {
         return false;
     }
-    // After PrepareParticles, which decides whether the mesh particle instances get filled in this frame.
     HideIdleParticleMeshInstances(F);
     UploadInstanceBuffers(F);
-    // Transparent surfaces and particles are drawn after the fog apply pass and fog themselves at their own depth.
     const u32 FogDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     if (VolumetricFog.FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
         Globals.FogParamsBindless = VolumetricFog.FogParamsRing.Bindless[RingSlot];
         Globals.FogIntegratedBindless = VolumetricFog.FogIntegratedBindless;
     }
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
-    // After the reflection probes, whose capture faces light with the sky and probes only (one bounce).
     if (!PrepareProbeGi(F, Globals)) {
         return false;
     }
@@ -806,7 +786,6 @@ f32 Renderer::ImplState::ResolveLightTextureSlot(const std::string& TexturePath)
     if (!TexturePath.empty() && Assets != nullptr) {
         Texture = AssetCache.ResolveTexture(*Assets, TexturePath, true);
     }
-    // Index + 1 as a float (exact below 2^24 slots), so 0 means none.
     return Texture == rhi::Device::InvalidBindlessIndex ? 0.0f : static_cast<f32>(Texture + 1u);
 }
 

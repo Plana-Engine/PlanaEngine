@@ -56,9 +56,6 @@ namespace {
     return Out;
 }
 
-// Engine content never declares `required_game_module` (CTest plana_content_paths_check), so the mismatch
-// tests write a temp copy of an engine scene that declares the third person sample's module. Loaded by its
-// physical path, so no game:// mount is needed when the module is absent.
 [[nodiscard]] std::filesystem::path WriteSceneRequiringThirdPersonSample() {
     plana::core::Json Scene =
         ReadJsonFile(std::filesystem::path(PLANA_TEST_SCENE_DIR) / "humanoid_showcase.scene.json");
@@ -104,7 +101,6 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     REQUIRE(world::SceneSerializer::FromJson(Loaded, Saved));
     CHECK(Loaded.GetRequiredGameModule() == "third_person_sample");
 
-    // Engine-only scenes keep the header absent so existing scene files do not churn on save.
     world::World EngineOnly;
     EngineOnly.SetSceneName("engine_only");
     CHECK_FALSE(world::SceneSerializer::ToJson(EngineOnly).Contains("required_game_module"));
@@ -131,7 +127,6 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         CHECK(Inspect["game_module"]["scene_required"] == "third_person_sample");
         CHECK(Inspect["game_module"]["scene_mismatch"] == true);
 
-        // Clearing to an empty scene drops the requirement.
         Engine.ClearWorldScene("empty");
         CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
         CHECK(Engine.GetWorld().GetRequiredGameModule().empty());
@@ -145,7 +140,6 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         REQUIRE(Engine.Initialize(Config));
         CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
         CHECK(Engine.Inspect()["game_module"]["active"] == "third_person_sample");
-        // Captures record the same one name.
         CHECK(Engine.BuildCaptureMetadata()["game_module"] == "third_person_sample");
         Engine.Shutdown();
     }
@@ -180,7 +174,6 @@ TEST_CASE(
             CHECK_FALSE(Description[Key].AsString()->empty());
         }
         CHECK(Description["name"] == DescriptorPath.parent_path().filename().string());
-        // Project-wide settings (runtime::GameProjectConfig), every one required.
         for (const char* Key :
              {"fixed_tick_hz",
               "gravity_mps2",
@@ -200,9 +193,6 @@ TEST_CASE(
         }
         CHECK(DefaultListed);
 
-        // The default scene exists and, when it declares a required game module, names this project's.
-        // default_scene carries an explicit content-root prefix: engine:// is the root content/ folder, game://
-        // this project's own content/ folder.
         constexpr std::string_view EnginePrefix = "engine://";
         constexpr std::string_view GamePrefix = "game://";
         const std::string DefaultScene = *Description["default_scene"].AsString();
@@ -215,17 +205,13 @@ TEST_CASE(
         }
         REQUIRE(std::filesystem::exists(ScenePath));
         const plana::core::Json Scene = ReadJsonFile(ScenePath);
-        // A project's own scenes must name their game, otherwise DevTools in another executable would open them in
-        // place (game rules inactive) instead of handing off to this project's executable.
         REQUIRE(Scene.Contains("required_game_module"));
         CHECK(Scene["required_game_module"] == Description["name"]);
     }
 
-    // The third person sample descriptor names the module its generated main() instantiates.
     const plana::core::Json ThirdPerson =
         ReadJsonFile(GetSourceRoot() / "games/third_person_sample/plana_project.json");
     const plana::games::third_person_sample::ThirdPersonSampleModule Module;
-    // One name for the game: the module's name is its project folder, whose content/ becomes game:// when it runs.
     CHECK(ThirdPerson["name"] == std::string(Module.GetName()));
     CHECK_FALSE(ThirdPerson.Contains("game_module"));
     CHECK(ThirdPerson["module_class"] == "plana::games::third_person_sample::ThirdPersonSampleModule");
@@ -256,8 +242,6 @@ TEST_CASE(
 }
 
 TEST_CASE("Configure-time staged content mirrors the source content tree", "[games][guardrails][content]") {
-    // <bin>/content is mounted under the source content/ by the VFS overlay, so a staged file whose source was
-    // moved or deleted would surface as a duplicate (e.g. a scene listed twice in DevTools "Load Scene").
     const std::filesystem::path Staged(PLANA_TEST_STAGED_CONTENT_DIR);
     if (!std::filesystem::is_directory(Staged)) {
         SKIP("No staged content directory in this build");
@@ -323,7 +307,6 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         CHECK(devtools::FindProjectExecutable(Registry, "").empty());
         CHECK(devtools::FindProjectExecutable(plana::core::Json::MakeArray(), "third_person_sample").empty());
 
-        // Other projects' own scenes come from each registry entry's content_dir; the running project is skipped.
         plana::core::Json WithContent = Registry;
         WithContent["projects"][0]["content_dir"] =
             (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string();
@@ -358,7 +341,6 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
                 "--maximized"
             }
         );
-        // The successor is a game executable: its argument policy must accept exactly these flags.
         const std::vector<std::string_view> Views(Args.begin(), Args.end());
         const plana::core::Result<launch::LaunchOptions> Parsed = launch::ParseArgs(Views);
         if (!Parsed) {
@@ -379,7 +361,6 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
             PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
         }
 
-        // Registry written next to the test so the lookup does not depend on which game targets were built.
         const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_handoff_test");
         std::filesystem::create_directories(TemporaryDirectory);
         const std::filesystem::path FakeExe = TemporaryDirectory / "plana_third_person_sample.exe";
@@ -398,13 +379,11 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         devtools::DevToolsSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
-        // Engine-only scenes run here: no handoff.
         const core::Result<void> SameProcess = Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json");
         REQUIRE_FALSE(SameProcess);
         CHECK(SameProcess.error().Code == core::ErrorCode::Refused);
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
 
-        // The third person sample's own scenes are listed for handoff; this engine-only process cannot read them.
         const std::vector<devtools::GameProjectScene> Others = Session.ListOtherProjectScenes();
         const auto GameScene = std::ranges::find_if(Others, [](const devtools::GameProjectScene& Other) {
             return Other.ScenePath == "game://scenes/third_person_sample.scene.json";
@@ -424,7 +403,6 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         CHECK(Request.Arguments[0] == "--devtools");
         CHECK(Request.Arguments[2] == "game://scenes/third_person_sample.scene.json");
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
-        // The current process stops so the successor can take over the agent port and GPU.
         CHECK(Engine.GetPlatform().PollEvents(0, 0.0f).QuitRequested);
 
         Session.Shutdown();

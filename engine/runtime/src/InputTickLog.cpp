@@ -16,7 +16,6 @@ namespace plana::runtime {
 
 namespace {
 
-// Bit equality (two NaNs of different payloads never share a run): a replay must hand systems the same bits.
 [[nodiscard]] bool SameBits(f32 Lhs, f32 Rhs) noexcept {
     return std::bit_cast<u32>(Lhs) == std::bit_cast<u32>(Rhs);
 }
@@ -54,7 +53,6 @@ namespace {
     return true;
 }
 
-// Compares bits instead of adding +0, which compilers may fold away when they ignore signed zeros.
 [[nodiscard]] f32 WithoutNegativeZero(f32 Value) noexcept {
     return std::bit_cast<u32>(Value) == 0x80000000u ? 0.0f : Value;
 }

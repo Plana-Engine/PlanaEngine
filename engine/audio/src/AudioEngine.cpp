@@ -48,13 +48,11 @@ struct StreamState {
     ma_audio_buffer Buffer{};
     std::unique_ptr<PaudioSource> Paudio;
     ma_sound Sound{};
-    // A low-pass filter between the sound and the engine's output, made by the first SetStreamLowPass.
     ma_lpf_node LowPass{};
     f32 LowPassCutoffHz = 0.0f;
     bool SourceReady = false;
     bool SoundReady = false;
     bool LowPassReady = false;
-    // Plays through the effects bus (its room reverb) instead of straight to the output.
     bool ToEffects = false;
     // A seek miniaudio applies on the next read; the cursor reports it until then.
     std::optional<u64> PendingSeek;
@@ -131,7 +129,6 @@ struct AudioEngine::Impl {
     ma_engine Engine{};
     bool Initialized = false;
     u32 NextStreamId = 1;
-    // Ordered by handle so Inspect() lists streams in a stable order.
     std::map<u32, std::unique_ptr<StreamState>> Streams;
     std::vector<f32> DiscardBuffer;
     std::unique_ptr<Reverb> Room;
@@ -147,12 +144,10 @@ struct AudioEngine::Impl {
     bool OutputSuspended = false;
     u64 RefillFrames = 0;
 #if !defined(MA_NO_DEVICE_IO)
-    // ma_device_init fills it; allocated only while a device is open.
     std::unique_ptr<ma_device> Device;
 #endif
     bool DeviceRunning = false;
 
-    // Where a stream's chain (its low-pass, else its sound) ends: the effects bus or the output.
     [[nodiscard]] ma_node* OutputOf(const StreamState& Stream) {
         return Stream.ToEffects ? static_cast<ma_node*>(&Effects) : ma_engine_get_endpoint(&Engine);
     }
@@ -162,10 +157,7 @@ struct AudioEngine::Impl {
         return (Found != Streams.end()) ? Found->second.get() : nullptr;
     }
 
-    // Attaches an ma_sound to a stream whose data source is ready and registers it.
     [[nodiscard]] core::Result<AudioStreamHandle> Register(std::unique_ptr<StreamState> NewStream) {
-        // No pitch (every source runs at the engine rate: .paudio only opens on a 48 kHz engine, decoders are
-        // created at the engine rate) and no spatialization: a stream plays back sample-exact.
         const ma_result Result = ma_sound_init_from_data_source(
             &Engine,
             NewStream->GetDataSource(),
@@ -276,7 +268,6 @@ core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromMemory(
     auto NewStream = std::make_unique<StreamState>();
     NewStream->Name = std::string(DebugName);
     if (IsAssetContainer(EncodedBytes)) {
-        // .paudio is always 48 kHz and plays without resampling, so it needs an engine at that rate.
         if (Self->Config.SampleRate != core::AudioSampleRateHz) {
             return core::Fail(
                 core::ErrorCode::Unsupported,
@@ -368,7 +359,6 @@ bool AudioEngine::Play(AudioStreamHandle Stream, u64 DelayFrames) {
     if (Found == nullptr) {
         return false;
     }
-    // Always set the start time, so a delay from an earlier Play never lingers.
     ma_sound_set_start_time_in_pcm_frames(&Found->Sound, ma_engine_get_time_in_pcm_frames(&Self->Engine) + DelayFrames);
     return ma_sound_start(&Found->Sound) == MA_SUCCESS;
 }
@@ -416,7 +406,6 @@ bool AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
     if (Found == nullptr || !(CutoffHz > 0.0f)) {
         return false;
     }
-    // Below the Nyquist frequency, where the filter is defined.
     const f64 Cutoff = std::min<f64>(CutoffHz, 0.45 * static_cast<f64>(Self->Config.SampleRate));
     ma_lpf_node_config Config = ma_lpf_node_config_init(Self->Config.Channels, Self->Config.SampleRate, Cutoff, 2u);
     if (!Found->LowPassReady) {
@@ -467,7 +456,6 @@ u64 AudioEngine::GetStreamCursorFrames(AudioStreamHandle Stream) const {
     if (Found->PendingSeek.has_value()) {
         return *Found->PendingSeek;
     }
-    // The source has been read ahead by the frames still waiting in the sound's processing cache.
     ma_uint64 Cursor = 0;
     (void)ma_data_source_get_cursor_in_pcm_frames(Found->GetDataSource(), &Cursor);
     return Cursor - std::min<ma_uint64>(Cursor, Found->Sound.processingCacheFramesRemaining);
@@ -499,8 +487,6 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
     }
     ma_uint64 FramesRead = 0;
     (void)ma_engine_read_pcm_frames(&Self->Engine, Target, FrameCount, &FramesRead);
-    // The node graph always produces the requested frames (silence when nothing plays); keep the clock exact
-    // even if a read comes up short.
     if (FramesRead < FrameCount) {
         std::fill(Target + (FramesRead * Self->Config.Channels), Target + Samples, 0.0f);
         (void)ma_engine_set_time_in_pcm_frames(

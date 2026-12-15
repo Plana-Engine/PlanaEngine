@@ -56,7 +56,6 @@ TEST_CASE("FixedTimestepStepper accumulates deterministically and clamps spiral 
     const auto Result3 = Stepper.Advance(1.0);
     REQUIRE(Result3.Ticks == 4);
     REQUIRE(Stepper.GetTotalTicks() == 5);
-    // Owed 1 s, kept 4 ticks: the rest is reported as dropped.
     REQUIRE(Result3.DroppedSec == Catch::Approx(1.0 - (4.0 / 60.0)).margin(1e-9));
 }
 
@@ -96,7 +95,6 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
 TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][random][guardrails]") {
     using plana::core::RandomStream;
 
-    // Same keys -> same sequence; any key change -> a different one (GameWorld::MakeTickRandom keys).
     RandomStream First = RandomStream::FromKeys({1U, 42U, 7U});
     RandomStream Second = RandomStream::FromKeys({1U, 42U, 7U});
     RandomStream OtherTick = RandomStream::FromKeys({1U, 43U, 7U});
@@ -106,7 +104,6 @@ TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][r
     CHECK(FirstValue != OtherTick.NextU64());
     CHECK(FirstValue != Swapped.NextU64());
 
-    // Fixed reference value so a platform or compiler difference shows up as a test failure.
     static_assert(RandomStream::FromKeys({0U}).NextU64() == 0xA706DD2F4D197E6FULL);
 
     RandomStream Stream = RandomStream::FromKeys({99U});
@@ -137,7 +134,6 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     Add(LogLevel::Info, "four");
     Add(LogLevel::Warn, "five");
 
-    // Capacity 3: lines 1 and 2 are gone and reported as dropped.
     const plana::core::LogHistoryReadResult All = History.Read(0, LogLevel::Debug, 10);
     REQUIRE(All.Entries.size() == 3u);
     CHECK(All.Entries.front().Message == "three");
@@ -146,18 +142,15 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(All.DroppedCount == 2u);
     CHECK(All.Entries.front().Source.empty());  // no source location given
 
-    // Level filter and limit keep the newest matches.
     const plana::core::LogHistoryReadResult Problems = History.Read(0, LogLevel::Warn, 1);
     REQUIRE(Problems.Entries.size() == 1u);
     CHECK(Problems.Entries.front().Message == "five");
     CHECK(Problems.OmittedCount == 1u);
 
-    // Reading after the last sequence returns nothing new.
     CHECK(History.Read(All.LastSequence, LogLevel::Debug, 10).Entries.empty());
     CHECK(History.CountAfter(3, LogLevel::Warn) == 1u);
     CHECK(History.CountAfter(0, LogLevel::Error) == 1u);
 
-    // Lines logged through the Logger reach the history, with the source file of warnings.
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     PLANA_LOG_WARN(Test, "log history marker {}", 7);
     const plana::core::LogHistoryReadResult Logged = History.Read(5, LogLevel::Warn, 10);
@@ -220,7 +213,6 @@ using plana::core::StringIdHasher;
 
 inline constexpr StringId Jump = "jump"_id;
 
-// A std::string or a C string never turns into a StringId by itself: mixing names and text is a compile error.
 static_assert(!std::is_constructible_v<StringId, std::string>);
 static_assert(!std::is_convertible_v<const char*, StringId>);
 static_assert(!std::is_convertible_v<std::string_view, StringId>);
@@ -233,7 +225,6 @@ static_assert(StringId{}.IsEmpty());
 }  // namespace
 
 TEST_CASE("StringId values are the FNV-1a hash of the text, the same in every run", "[core][string_id]") {
-    // Known answers: replays, saves and network messages store these numbers, so they must never change.
     CHECK(Jump.GetValue() == 0xeb1776ddf832a4cdULL);
     CHECK(StringId::FromText("default").GetValue() == 0xebada5168620c5feULL);
 }
@@ -249,7 +240,6 @@ TEST_CASE("StringId from text equals the literal and gives its text back", "[cor
 }
 
 TEST_CASE("StringId literals record their text before main", "[core][string_id]") {
-    // This name appears nowhere else and never goes through FromText.
     constexpr StringId OnlyInCode = "string_id_test_only_in_code"_id;
 
     CHECK(OnlyInCode.GetText() == "string_id_test_only_in_code");

@@ -20,7 +20,6 @@ constexpr std::string_view HudPath = "game://ui/hud.ui.json";
 constexpr std::string_view PausePath = "game://ui/pause.ui.json";
 constexpr std::string_view OptionsPath = "game://ui/options.ui.json";
 
-// A HUD (input mode "game") with one button at x 100..500, y 100..200, drawn with a high ZIndex.
 constexpr const char* Hud = R"({
   "schema_version": 5,
   "screen": "hud",
@@ -34,7 +33,6 @@ constexpr const char* Hud = R"({
   ]
 })";
 
-// A pause menu with two buttons, resume over the HUD's button (y 100..200) and options (y 300..400); cancel resumes.
 constexpr const char* Pause = R"({
   "schema_version": 5,
   "screen": "pause",
@@ -54,7 +52,6 @@ constexpr const char* Pause = R"({
   ]
 })";
 
-// An options menu with one button, without a cancel action.
 constexpr const char* Options = R"({
   "schema_version": 5,
   "screen": "options",
@@ -130,7 +127,6 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     StackWorld Test;
     Test.Open(HudPath, Hud);
 
-    // The HUD alone: the pointer clicks its button (which takes the focus), the keyboard stays the game's.
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"hud.map"_id});
     const ui::UiInputUse HudKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true, .ConfirmPressed = true});
     CHECK_FALSE(HudKeys.NavigationUsed);
@@ -138,7 +134,6 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     CHECK(HudKeys.Actions.empty());
     CHECK(Test.Focused() == Test.Find("hud_map"));
 
-    // The pause menu opens without a focus, over the HUD; its button above the HUD's takes the click.
     Test.Open(PausePath, Pause);
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{std::string(HudPath), std::string(PausePath)});
     CHECK_FALSE(Test.Focused().IsValid());
@@ -153,7 +148,6 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
         Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
         std::vector<ui::UiRequestedAction>{{"pause.resume"_id}}
     );
-    // Opening the open menu again leaves it as it is: still on top, once, with its focus.
     CHECK(Test.Ui.OpenScreen(PausePath, Parse(Pause)));
     Test.Update();
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{std::string(HudPath), std::string(PausePath)});
@@ -163,7 +157,6 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     Test.Update();
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{std::string(HudPath)});
     CHECK_FALSE(Test.Find("pause_resume").IsValid());
-    // The focus is back where it was on the HUD.
     CHECK(Test.Focused() == Test.Find("hud_map"));
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"hud.map"_id});
     CHECK_FALSE(Test.Ui.CloseScreen(PausePath));
@@ -177,14 +170,12 @@ TEST_CASE("Closing a menu gives the focus back to where it was on the menu under
     const world::EntityId OptionsButton = Test.Find("pause_options");
     REQUIRE(Test.Focused() == OptionsButton);
 
-    // The options menu starts without a focus, and the pause menu's buttons under it take none.
     Test.Open(OptionsPath, Options);
     CHECK_FALSE(Test.Focused().IsValid());
     (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("options_back"));
     CHECK(Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions.empty());
 
-    // A reload of the screen under it keeps both screens and its entities.
     REQUIRE(Test.Ui.ReloadScreen(PausePath, Parse(Pause)));
     CHECK(Test.Ui.GetOpenScreens().size() == 2u);
     CHECK(Test.Find("pause_options") == OptionsButton);
@@ -204,7 +195,6 @@ TEST_CASE("A screen's input mode and cancel action are checked when it opens", "
     };
     CHECK(Test.Ui.OpenScreen("game://ui/a.ui.json", WithHeader(R"("input_mode": "game")")));
     CHECK_FALSE(Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("input_mode": "hud")")));
-    // A cancel action belongs to a menu, and the game handles it.
     CHECK_FALSE(Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("cancel_action": "pause.resume")")));
     CHECK_FALSE(
         Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("input_mode": "menu", "cancel_action": "pause.quit")"))
@@ -218,7 +208,6 @@ TEST_CASE("A screen's input mode and cancel action are checked when it opens", "
 }
 
 TEST_CASE("Inspect lists the open screens and the focused button", "[ui][screen][stack]") {
-    // A UI world without RegisterUi has no screens and no focus.
     const ui::UiWorld Empty;
     CHECK(Empty.Inspect()["screens"].Size() == 0u);
     CHECK(Empty.Inspect()["focus"].IsNull());

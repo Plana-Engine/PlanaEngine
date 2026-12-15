@@ -14,7 +14,6 @@ namespace plana::ai {
 
 namespace {
 
-// The flag every walkable polygon carries, so the default query filter takes it.
 constexpr u16 WalkableFlag = 1;
 // Recast's usual region and detail settings (RecastDemo's solo mesh), in cells and cell sizes.
 constexpr i32 MinRegionCells = 8 * 8;
@@ -24,11 +23,10 @@ constexpr f32 MaxSimplificationErrorCells = 1.3f;
 constexpr i32 MaxVerticesPerPolygon = 6;
 constexpr f32 DetailSampleDistanceCells = 6.0f;
 constexpr f32 DetailSampleMaxErrorCells = 1.0f;
-// The longest corridor of polygons and of corners a path query keeps.
 constexpr i32 MaxPathPolygons = 512;
 constexpr i32 MaxPathCorners = 512;
 constexpr i32 MaxQueryNodes = 4096;
-// Samples across the floor per walker radius (NavigationMeshConfig).
+// Recast's advice for indoor levels: three cells per walker radius, so erosion keeps exactly the radius.
 constexpr i32 RadiusCells = 3;
 
 template <typename T, void (*Free)(T*)>
@@ -165,7 +163,6 @@ struct NavigationMesh::Impl {
     dtQueryFilter Filter;
     u32 PolygonCount = 0;
 
-    // The half size of the box a query point is matched to the mesh within.
     [[nodiscard]] std::array<f32, 3> SearchHalfExtents() const {
         return {Config.AgentRadiusM * 2.0f, Config.AgentHeightM, Config.AgentRadiusM * 2.0f};
     }
@@ -273,7 +270,6 @@ std::vector<core::Vec3> NavigationMesh::FindPath(const core::Vec3& From, const c
             MaxPathPolygons
         )) ||
         CorridorCount == 0 || Corridor[static_cast<usize>(CorridorCount - 1)] != End->first) {
-        // No way through, or only part of the way (Detour then ends at the closest polygon it reached).
         return {};
     }
     std::array<f32, static_cast<usize>(MaxPathCorners) * 3> Corners{};

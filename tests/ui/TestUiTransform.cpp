@@ -72,7 +72,6 @@ ui::NodeComponent Box(f32 WidthPixels, f32 HeightPixels) {
     return Node;
 }
 
-// A full-screen root with 100 pixels of padding; its children start at (100, 100).
 world::EntityId SpawnRoot(TransformTestWorld& Test) {
     ui::NodeComponent Root{};
     Root.Width = ui::UiLength::Percent(100.0f);
@@ -96,7 +95,6 @@ bool Near(f32 Value, f32 Expected) {
 TEST_CASE("A UiTransform moves, scales and turns a Node and its children after layout", "[ui][transform]") {
     TransformTestWorld Test;
     const world::EntityId Root = SpawnRoot(Test);
-    // A 200x100 parent at (100, 100), center (200, 150); a 50x50 child at its top-left, center (125, 125).
     const world::EntityId Parent = Test.Spawn(Box(200.0f, 100.0f), Root);
     const world::EntityId Child = Test.Spawn(Box(50.0f, 50.0f), Parent);
     Test.Entities().AddOrReplace<ui::UiTransformComponent>(
@@ -109,18 +107,14 @@ TEST_CASE("A UiTransform moves, scales and turns a Node and its children after l
     );
     Test.Update();
 
-    // Layout is untouched.
     CHECK(Test.Placed(Parent).PositionPixels == core::Vec2{100.0f, 100.0f});
     CHECK(Test.Placed(Child).PositionPixels == core::Vec2{100.0f, 100.0f});
     CHECK(Near(Test.Placed(Parent).DrawCenterPixels, core::Vec2{250.0f, 150.0f}));
     CHECK(Test.Placed(Parent).DrawScale == core::Vec2{2.0f, 2.0f});
-    // The child sat 75 left and 25 above the parent's center: twice as far, turned a quarter clockwise, it is 50
-    // right and 150 above the parent's new center.
     CHECK(Near(Test.Placed(Child).DrawCenterPixels, core::Vec2{300.0f, 0.0f}));
     CHECK(Test.Placed(Child).DrawScale == core::Vec2{2.0f, 2.0f});
     CHECK(Near(Test.Placed(Child).DrawRotation.Value, core::ToRadians(core::Degrees{90.0f}).Value));
 
-    // Without a transform everything draws where layout put it.
     REQUIRE(Test.Entities().Remove<ui::UiTransformComponent>(Parent));
     Test.Update();
     CHECK(Near(Test.Placed(Child).DrawCenterPixels, core::Vec2{125.0f, 125.0f}));
@@ -177,13 +171,11 @@ TEST_CASE("A UiTransition eases a new opacity and transform on the UI clock", "[
         Node,
         ui::UiTransitionComponent{.DurationSec = 1.0f, .Easing = ui::UiEasing::Linear}
     );
-    // The first frame shows the values at once.
     Test.Update();
     CHECK(Test.Shown(Node).Opacity == 1.0f);
 
     Test.Entities().Get<ui::UiOpacityComponent>(Node).Value = 0.0f;
     Test.Entities().Get<ui::UiTransformComponent>(Node).TranslationPixels = core::Vec2{100.0f, 0.0f};
-    // The change starts easing on the frame that sees it.
     Test.Update(0.5);
     CHECK(Test.Shown(Node).Opacity == 1.0f);
     Test.Update(0.5);
@@ -192,7 +184,6 @@ TEST_CASE("A UiTransition eases a new opacity and transform on the UI clock", "[
     CHECK(Near(Test.Placed(Node).DrawOpacity, 0.5f));
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{200.0f, 150.0f}));
 
-    // A new target midway eases on from what shows.
     Test.Entities().Get<ui::UiOpacityComponent>(Node).Value = 1.0f;
     Test.Update(0.0);
     Test.Update(0.5);
@@ -228,7 +219,6 @@ TEST_CASE("A UiTransition eases style colors, fading a color the new style lacks
     Test.Entities().Get<ui::PanelComponent>(Node).Style = Bare;
     Test.Update(0.0);
     Test.Update(0.5);
-    // Blue fading out, not turning black.
     CHECK(Near(Test.Shown(Node).FillColor.b, 1.0f));
     CHECK(Near(Test.Shown(Node).FillColor.a, 0.5f));
     Test.Update(1.0);

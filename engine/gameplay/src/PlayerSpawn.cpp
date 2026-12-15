@@ -11,7 +11,6 @@ namespace plana::gameplay {
 
 namespace {
 
-// True when a player controls a character standing within PlayerStartOccupiedRadiusM of Start.
 [[nodiscard]] bool IsStartTaken(PlayerStartWorld World, const world::TransformComponent& Start) {
     bool Taken = false;
     World.Each<PlayerComponent>([&](world::EntityId /*Player*/, const PlayerComponent& Player) {
@@ -25,7 +24,6 @@ namespace {
 using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<world::FixedTime>, world::Writes<JoinedPlayers>>;
 
 void EndPlayerJoins(EndPlayerJoinsWorld& World) {
-    // The game's joined systems did not run on a paused tick: the players wait for the next tick that moves.
     if (World.GetResource<world::FixedTime>().IsPaused()) {
         return;
     }

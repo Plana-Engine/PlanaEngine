@@ -18,7 +18,6 @@ using ReadMemosWorld = gameplay::GameWorld<
     world::Writes<MemoLogComponent, MemoReadMessage>,
     world::Sends<world::SoundPlayRequest>>;
 
-// Every used memo is read by the character that used it.
 void ReadMemos(ReadMemosWorld& WorldRef) {
     for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
         const auto* Memo = WorldRef.TryGet<MemoComponent>(WorldRef.Resolve(Interaction.Target));
@@ -70,7 +69,6 @@ void RegisterMemoComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 core::Result<void> RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics, after the engine turned this tick's "interact" press into an InteractionMessage.
     return Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.read_memos",

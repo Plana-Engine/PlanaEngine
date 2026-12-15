@@ -29,16 +29,12 @@ namespace {
 using AudioUpdateWorld =
     world::SystemWorld<world::Reads<world::FixedTime>, world::Writes<world::AudioClock, audio::AudioEngine>>;
 
-// A paused tick (FixedTime::DeltaSec 0) mixes nothing; a single step while paused mixes exactly one tick.
 void UpdateAudio(AudioUpdateWorld& World) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     if (!Audio.IsInitialized()) {
         return;
     }
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
-    // Ticks follow the wall clock, so only a real-time tick mixes audio at the sound card's rate. Any other speed
-    // (paused, slow motion, fast forward) would under- or overfill the output ring: it plays silence until real time
-    // resumes. The clock and timelines advance the same either way.
     if (Audio.IsDeviceRunning()) {
         Audio.SetOutputSuspended(!Time.RealTime, audio::ComputeTargetBufferedFrames(Time.StepSec));
     }
@@ -58,7 +54,6 @@ using FootstepsWorld = world::SystemWorld<
     world::Sends<world::SoundPlayRequest>,
     world::Takes<>>;
 
-// A footstep sound at each animated entity that puts a foot down this tick and has a FootstepSoundComponent.
 void PlayFootsteps(FootstepsWorld& World) {
     for (const anim::AnimationNotifyMessage& Notify : World.ReadMessages<anim::AnimationNotifyMessage>()) {
         const auto* Footsteps = World.TryGet<world::FootstepSoundComponent>(World.Resolve(Notify.Source));
@@ -80,8 +75,6 @@ using PlaySoundsWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<world::SoundPlayRequest>>;
 
-// The encoded bytes of Sound, read once (a cooked sound is named by its manifest key, anything else is a file); empty
-// when it cannot be read.
 const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& Assets, const core::SoundPath& Sound) {
     const std::string& Path = Sound.GetPath();
     if (const auto Found = Sounds.GetFiles().find(Path); Found != Sounds.GetFiles().end()) {
@@ -96,8 +89,6 @@ const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& A
     return Sounds.GetFiles().emplace(Path, std::move(Bytes)).first->second;
 }
 
-// Starts one play of a requested cue at its emitter, or in 2D (Looping: over and over); dropped (with a warning) when
-// a spatial sound's emitter is gone or the cue or the file is missing.
 std::optional<audio::AudioStreamHandle> StartSound(
     PlaySoundsWorld& World,
     const world::SoundPlayRequest& Request,
@@ -146,15 +137,12 @@ std::optional<audio::AudioStreamHandle> StartSound(
     return *Opened;
 }
 
-// A random wait between an ambient sound's plays.
 f32 DrawAmbientWait(SoundPlayer& Sounds, const world::AmbientSoundComponent& Ambient) {
     const f32 Fraction = static_cast<f32>(Sounds.NextDraw()) / static_cast<f32>(std::numeric_limits<u32>::max());
     const f32 Low = std::min(Ambient.MinIntervalSec, Ambient.MaxIntervalSec);
     return Low + (Fraction * (std::max(Ambient.MinIntervalSec, Ambient.MaxIntervalSec) - Low));
 }
 
-// Whether an ambient sound at Entity would be heard: the listener is within its cue's MaxDistanceM (with no active
-// camera every sound plays centered, so every ambient sound is heard).
 bool IsAmbientInRange(
     PlaySoundsWorld& World,
     world::EntityId Entity,
@@ -173,7 +161,6 @@ bool IsAmbientInRange(
     return glm::length(core::Vec3{Place->Position.OffsetFrom(Listener->Position)}) < Cue->Attenuation.MaxDistanceM;
 }
 
-// Stops an ambient emitter's loop, if it has one.
 void StopAmbientLoop(SoundPlayer& Sounds, audio::AudioEngine& Audio, AmbientEmitter& Emitter) {
     if (!Emitter.Loop.IsValid()) {
         return;
@@ -185,9 +172,6 @@ void StopAmbientLoop(SoundPlayer& Sounds, audio::AudioEngine& Audio, AmbientEmit
     Emitter.Loop = audio::AudioStreamHandle{};
 }
 
-// Starts and times the ambient sounds of entities with a world::AmbientSoundComponent while the listener is in their
-// range (a loop starts when the listener comes into range and stops when it leaves; a recurring sound skips the plays
-// that fall out of range), and stops the loops of entities that lost the component (or are gone).
 void UpdateAmbientSounds(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec) {
     SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
@@ -229,15 +213,10 @@ void UpdateAmbientSounds(PlaySoundsWorld& World, const world::GlobalTransformCom
     });
 }
 
-// How long a sound takes to go fully behind a wall or come out (smooths the change so it does not click).
 constexpr f32 OcclusionChangeSec = 0.15f;
-// The line of sight stops this short of the emitter, so the furniture an emitter sits in (a drawer in its desk) does
-// not hide it.
 constexpr f64 OcclusionEmitterClearanceM = 0.5;
-// The cutoff of a sound in the open: above what anyone hears, so the filter changes nothing.
 constexpr f32 OpenLowPassHz = 20000.0f;
 
-// Whether something solid (static world or a prop, not a character) stands between the listener and the emitter.
 bool IsBehindWall(
     const physics::PhysicsWorld& Physics,
     const core::WorldPosition64& Listener,
@@ -262,10 +241,8 @@ bool IsBehindWall(
     return Hit.Hit;
 }
 
-// How long the room reverb takes to come in or fade out when the camera crosses into or out of a zone.
 constexpr f32 ReverbChangeSec = 0.3f;
 
-// The smallest reverb zone whose box holds Listener, or null.
 const world::ReverbZoneComponent* FindReverbZone(PlaySoundsWorld& World, const core::WorldPosition64& Listener) {
     const world::ReverbZoneComponent* Found = nullptr;
     f32 FoundVolume = 0.0f;
@@ -288,7 +265,6 @@ const world::ReverbZoneComponent* FindReverbZone(PlaySoundsWorld& World, const c
     return Found;
 }
 
-// Moves the room reverb toward the zone the camera is in (dry outside every zone).
 void UpdateRoomReverb(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec) {
     SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
     const world::ReverbZoneComponent* Zone = Listener != nullptr ? FindReverbZone(World, Listener->Position) : nullptr;
@@ -303,8 +279,6 @@ void UpdateRoomReverb(PlaySoundsWorld& World, const world::GlobalTransformCompon
     World.GetResource<audio::AudioEngine>().SetEffectsReverb(Sounds.GetReverbDecaySec(), Wet);
 }
 
-// Starts the tick's sounds, then places every playing sound around the active camera (with no active camera they play
-// centered at full volume), muffles the ones behind a wall and closes the ones that played to their end.
 void PlaySounds(PlaySoundsWorld& World) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     if (!Audio.IsInitialized()) {
@@ -347,7 +321,6 @@ void PlaySounds(PlaySoundsWorld& World) {
             Voice.Occlusion =
                 Target > Before ? std::min(Target, Before + OcclusionStep) : std::max(Target, Before - OcclusionStep);
             if (Voice.Occlusion > 0.0f || Before > 0.0f) {
-                // Between the open and the occluded cutoff on a log scale, as pitch is heard.
                 const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Voice.Occlusion);
                 (void)Audio.SetStreamLowPass(Voice.Stream, CutoffHz);
             }
@@ -361,7 +334,6 @@ void PlaySounds(PlaySoundsWorld& World) {
 }  // namespace
 
 u32 SoundPlayer::NextDraw() noexcept {
-    // A counter through a 32-bit integer hash (lowbias32): well spread draws in the same order on every run.
     u32 Value = ++DrawCount;
     Value ^= Value >> 16u;
     Value *= 0x7FEB352Du;

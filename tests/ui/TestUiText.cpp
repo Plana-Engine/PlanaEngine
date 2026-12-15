@@ -32,7 +32,6 @@ struct TextTestWorld {
         : Ui(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader(), .GlyphAtlasSizePixels = AtlasSizePixels}) {
         REQUIRE(ui::RegisterUi(Ui));
         REQUIRE(Ui.LoadStyles());
-        // A root fills the display; its children keep the size of their text.
         ui::NodeComponent RootNode{};
         RootNode.Width = ui::UiLength::Percent(100.0f);
         RootNode.Height = ui::UiLength::Percent(100.0f);
@@ -55,7 +54,6 @@ struct TextTestWorld {
         Entities().SetResource(std::move(*Table));
     }
 
-    // A text node in the root column; Width none: as wide as its text.
     world::EntityId SpawnText(
         const std::string& Key,
         std::optional<f32> WidthPixels = std::nullopt,
@@ -132,7 +130,6 @@ TEST_CASE("Text args read and write as an object of strings, numbers and boolean
     CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(Nested));
     CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(core::Json("text")));
 
-    // Text has no field for the words themselves or their look: a key, its arguments and a style name.
     const core::TypeDescriptor& Text = ui::TextComponent::DescribeType();
     REQUIRE(Text.Fields.size() == 3u);
     CHECK(Text.Fields[0].JsonKey == "key");
@@ -174,7 +171,6 @@ TEST_CASE("A text node is as large as its text, and a narrower node wraps it", "
     const ui::TextRuntimeComponent& One = Test.Laid(Line);
     CHECK(One.LineCount == 1u);
     CHECK(One.Glyphs.size() == 17u);
-    // The engine's body style: 32 px, lines 1.25 em apart.
     CHECK(One.SizePixels.y == Approx(40.0f));
     CHECK(Test.Placed(Line).SizePixels.x >= One.SizePixels.x);
     CHECK(Test.Placed(Line).SizePixels.x <= One.SizePixels.x + 1.0f);
@@ -185,7 +181,6 @@ TEST_CASE("A text node is as large as its text, and a narrower node wraps it", "
     CHECK(Wrapped.SizePixels.x <= 241.0f);
     CHECK(Test.Placed(Long).SizePixels.y == Approx(40.0f * static_cast<f32>(Wrapped.LineCount)));
     for (const core::UiQuad& Glyph : Wrapped.Glyphs) {
-        // Quads carry the distance field's margin (a sixth of an em) beyond the outline.
         CHECK(Glyph.Min.x >= -6.0f);
         CHECK(Glyph.Min.x + Glyph.Size.x <= 247.0f);
         CHECK(Glyph.UvMin.x >= 0.0f);
@@ -196,7 +191,6 @@ TEST_CASE("A text node is as large as its text, and a narrower node wraps it", "
 TEST_CASE("Text lines break at spaces, between Hangul syllables, at line breaks or nowhere", "[ui][text]") {
     TextTestWorld Test;
     Test.SetStrings(R"({"words": "alpha beta", "hangul": "가나다라마바사아자차카타", "lines": "첫 줄\n\n셋째 줄"})");
-    // Narrower than "alpha beta", wider than "alpha b".
     const world::EntityId ByWord = Test.SpawnText("words", 130.0f);
     const world::EntityId ByCharacter =
         Test.SpawnText("words", 130.0f, ui::TextLayoutComponent{.LineBreak = ui::UiLineBreak::AnyCharacter});
@@ -206,7 +200,6 @@ TEST_CASE("Text lines break at spaces, between Hangul syllables, at line breaks 
     const world::EntityId Lines = Test.SpawnText("lines");
     Test.Update();
 
-    // "alpha" | "beta" against "alpha b" | "eta".
     CHECK(Test.Laid(ByWord).LineCount == 2u);
     CHECK(Test.Laid(ByCharacter).LineCount == 2u);
     CHECK(Test.Laid(ByCharacter).SizePixels.x > Test.Laid(ByWord).SizePixels.x);
@@ -241,13 +234,11 @@ TEST_CASE("Text scales with UiScale and its font size", "[ui][text]") {
     Test.Update();
     const f32 Width = Test.Laid(Label).SizePixels.x;
 
-    // Switching the style is how a text changes its look.
     Test.Entities().Get<ui::TextComponent>(Label).Style =
         test::AddTextStyle(Test.Ui, "big", ui::UiTextStyle{.SizePixels = 64.0f});
     Test.Update();
     CHECK(Test.Laid(Label).SizePixels.x == Approx(Width * 2.0f));
 
-    // Half the reference resolution: half the pixels.
     REQUIRE(Test.Ui.Update(ui::UiFrameOptions{.DeltaSec = 0.0, .DisplayWidthPixels = 960, .DisplayHeightPixels = 540}));
     CHECK(Test.Laid(Label).SizePixels.x == Approx(Width));
     CHECK(Test.Laid(Label).SizePixels.y == Approx(40.0f));
@@ -267,12 +258,10 @@ TEST_CASE("Glyphs a Text's font lacks or cannot load come from the default font"
 }
 
 TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][text]") {
-    // Room for a few dozen glyphs: new syllables every frame fill it within a few frames.
     TextTestWorld Test(320);
     const world::EntityId Label = Test.SpawnText("text");
     const std::u8string Syllables =
         u8"가나다라마바사아자차카타파하거너더러머버서어저처커터퍼허고노도로모보소오조초코토포호";
-    // Each Hangul syllable is three UTF-8 bytes.
     const usize SyllableCount = Syllables.size() / 3u;
     usize LastGlyphCount = 0;
     bool Emptied = false;
@@ -282,7 +271,6 @@ TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][tex
         Table.Strings["text"_id] = std::string(Six.begin(), Six.end());
         Test.Entities().SetResource(std::move(Table));
         Test.Update();
-        // Every glyph of the frame is drawn, whether or not the atlas was emptied for it.
         CHECK(Test.Laid(Label).Glyphs.size() == 6u);
         const usize GlyphCount = Test.Ui.Inspect()["atlas_glyphs"].AsU64().value_or(0);
         Emptied = GlyphCount < LastGlyphCount;

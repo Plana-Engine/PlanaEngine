@@ -22,8 +22,6 @@ class AssetTable {
 public:
     using DataPtr = std::shared_ptr<const DataType>;
 
-    // Looks `Key` up and, if it names a live slot, takes one reference on it. When `AliasKey` is
-    // non-empty the hit is also recorded under that key. Returns an invalid handle on a miss.
     [[nodiscard]] HandleType Acquire(const std::string& Key, const std::string& AliasKey = {}) {
         const auto Found = ByKey.find(Key);
         if (Found == ByKey.end()) {
@@ -41,8 +39,6 @@ public:
         return Handle;
     }
 
-    // Allocates a slot in the Loading state holding one reference, reachable through `Key` and
-    // (when non-empty) `CookedPath`.
     [[nodiscard]] HandleType BeginLoad(const std::string& Key, const std::string& CookedPath) {
         const u32 Index = AllocateSlot();
         Slot& Fresh = Slots[Index];
@@ -61,8 +57,6 @@ public:
         return Handle;
     }
 
-    // Finishes a BeginLoad. A null `Data` marks the slot Failed; otherwise it becomes Ready and is
-    // additionally reachable through its content hash. A handle that went stale meanwhile is ignored.
     void CompleteLoad(HandleType Handle, DataPtr Data, const core::Uuid& ContentHash) {
         Slot* Live = FindLive(Handle);
         if (Live == nullptr) {
@@ -79,15 +73,10 @@ public:
         }
     }
 
-    // Publishes in-memory data under `Key` as Ready with one new reference. Re-registering an
-    // existing key replaces the data and bumps the generation, so earlier handles go stale while
-    // every key of that slot follows the new handle.
     [[nodiscard]] HandleType RegisterMemory(const std::string& Key, DataPtr Data) {
         if (const auto Existing = ByKey.find(Key); Existing != ByKey.end()) {
             const u32 Index = Existing->second.Index;
             Slot& Reused = Slots[Index];
-            // Old handles go stale with the generation, so the references they held go with them: the
-            // releases of their leases are ignored, and a count carried over would never reach zero.
             BumpGeneration(Reused);
             Reused.RefCount = 1;
             Reused.LoadJob = {};
@@ -144,13 +133,11 @@ public:
         return (Live != nullptr) ? Live->State : AssetLoadState::Unloaded;
     }
 
-    // Null unless the handle is live and Ready.
     [[nodiscard]] DataPtr Get(HandleType Handle) const {
         const Slot* Live = FindLive(Handle);
         return (Live != nullptr && Live->State == AssetLoadState::Ready) ? Live->Data : nullptr;
     }
 
-    // Ready data reachable through `Key`, without taking a reference. Null on a miss.
     [[nodiscard]] DataPtr FindReady(const std::string& Key) const {
         const auto Found = ByKey.find(Key);
         return (Found != ByKey.end()) ? Get(Found->second) : nullptr;
@@ -161,7 +148,6 @@ public:
         return (Live != nullptr) ? Live->RefCount : 0u;
     }
 
-    // Frees every Failed slot regardless of references, so a later request retries the load.
     void PurgeFailed() {
         for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
             if (Slots[Index].Alive && Slots[Index].State == AssetLoadState::Failed) {
@@ -171,7 +157,6 @@ public:
         }
     }
 
-    // Frees every slot with no references that is not mid-load. Returns how many were freed.
     u32 CollectUnreferenced() {
         u32 Evicted = 0;
         for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
@@ -237,7 +222,6 @@ private:
         return static_cast<u32>(Slots.size() - 1u);
     }
 
-    // Generation 0 is the invalid handle, so wrap-around skips it.
     static void BumpGeneration(Slot& Target) {
         ++Target.Generation;
         if (Target.Generation == 0) {

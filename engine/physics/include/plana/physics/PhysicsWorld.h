@@ -40,7 +40,6 @@ struct PhysicsDebugDrawSettings {
     f64 MaxDistance = 150.0;
 };
 
-// What PhysicsWorld::EmitDebugDraw reads: the colliders and characters it draws.
 using PhysicsDebugDrawWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
@@ -53,12 +52,9 @@ using PhysicsDebugDrawWorld = world::SystemWorld<
         CharacterExternalControlComponent>,
     world::Writes<>>;
 
-// What PhysicsWorld::ActivateRagdoll reads: where the entity is and its ragdoll settings.
 using RagdollActivationWorld =
     world::SystemWorld<world::Reads<world::TransformComponent, RagdollComponent>, world::Writes<>>;
 
-// What PhysicsWorld::SyncFromWorld (physics.sync_from_world) reads and writes: bodies, characters and ragdolls follow
-// their components, and teleports, velocities and get-up requests reach them.
 using PhysicsSourceWorld = world::SystemWorld<
     world::Reads<
         RigidBodyComponent,
@@ -76,8 +72,6 @@ using PhysicsSourceWorld = world::SystemWorld<
         RagdollRuntimeComponent>,
     world::Sends<>,
     world::Takes<TeleportRequest, SetVelocityRequest, RagdollRecoverRequest>>;
-// What PhysicsWorld::Step (physics.step) reads and writes: characters move as asked, the step's contacts become
-// CollisionMessages and what came into or left each sensor Sensor*Messages.
 using PhysicsStepWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
@@ -95,8 +89,6 @@ using PhysicsStepWorld = world::SystemWorld<
         SensorExitedMessage>,
     world::Sends<>,
     world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
-// What PhysicsWorld::SyncToWorld (physics.sync_to_world) reads and writes: where the step left bodies, characters and
-// ragdolls goes back into their Transform and runtime components.
 using PhysicsResultWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, CharacterExternalControlComponent, RagdollComponent>,
     world::Writes<
@@ -104,7 +96,6 @@ using PhysicsResultWorld = world::SystemWorld<
         RigidBodyRuntimeComponent,
         CharacterControllerRuntimeComponent,
         RagdollRuntimeComponent>>;
-// What a ragdoll touches while it settles and gets up (PhysicsWorld::DeactivateRagdollToRecovery).
 using RagdollRecoveryWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, RagdollComponent>,
     world::Writes<world::TransformComponent, CharacterControllerRuntimeComponent, RagdollRuntimeComponent>>;
@@ -114,7 +105,6 @@ using RagdollRecoveryWorld = world::SystemWorld<
 // concurrently inside a single process for multi-instance netcode and deterministic verification.
 class PhysicsWorld {
 public:
-    // An engine service (plana/world/EngineService.h): systems declare it in their view to call it.
     static constexpr std::string_view ServiceName = "PhysicsWorld";
 
     PhysicsWorld();
@@ -162,24 +152,15 @@ public:
     // physics.step (SystemStage::Physics): Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
     void Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec);
 
-    // physics.sync_to_world (SystemStage::TransformSync): Copies 64-bit RVec3/Quat transforms and velocities back to
-    // ECS.
     void SyncToWorld(PhysicsResultWorld TargetWorld);
 
-    // Queries
     [[nodiscard]] RaycastHit RaycastClosest(const RaycastQuery& Query) const;
     [[nodiscard]] std::vector<RaycastHit> RaycastAll(const RaycastQuery& Query) const;
     [[nodiscard]] SweepHit SweepSphereClosest(const SphereSweepQuery& Query) const;
     [[nodiscard]] SweepHit SweepCapsuleClosest(const CapsuleSweepQuery& Query) const;
-    // The world-space triangles of the level a navigation mesh is built from (three positions per triangle,
-    // counter-clockwise seen from outside), in entity order: every static collider that is not a sensor, and every
-    // kinematic one resting away from where it was created (an open door, so agents walk around its leaf). A kinematic
-    // body still where it started (a closed door) or moving is left out, and so are dynamic bodies.
     [[nodiscard]] std::vector<core::Vec3> CollectNavigationTriangles() const;
-    // Changes whenever CollectNavigationTriangles would give something else, so a navigation mesh is rebuilt only then.
     [[nodiscard]] u64 GetNavigationGeometryVersion() const noexcept;
 
-    // Impulse, force and velocity helpers
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
     void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);
     [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const;
@@ -187,10 +168,8 @@ public:
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;
     void ActivateBody(world::EntityId Entity);
 
-    // Contacts and trigger overlaps of the last step (also written as CollisionMessage World messages).
     [[nodiscard]] usize GetLastStepContactCount() const noexcept;
 
-    // Emits GPU-independent WorldPosition64 debug lines into DebugDrawBuffer (zero plana::render dep).
     void EmitDebugDraw(
         PhysicsDebugDrawWorld TargetWorld,
         world::DebugDrawBuffer& OutDebugDraw,
@@ -213,13 +192,8 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-// True when physics moves Entity and so owns its Transform (AGENTS.md rule `write-owner`): an enabled dynamic rigid
-// body with an enabled collider, an enabled character without CharacterExternalControl, or an active ragdoll. Move such
-// an entity with a TeleportRequest; any other entity's Transform belongs to whoever moves it.
 [[nodiscard]] bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity);
 
-// For editing tools that set an entity's Transform as scene data (agent entity_patch, undo): when physics moves
-// Entity, sends a TeleportRequest to that Transform so the body follows the edit. Game code sends TeleportRequest.
 void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity);
 
 }  // namespace plana::physics

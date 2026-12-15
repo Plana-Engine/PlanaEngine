@@ -22,12 +22,10 @@ namespace plana::cooker {
 
 namespace {
 
-// Mono stays mono; everything else becomes stereo (the engine mixes in stereo).
 [[nodiscard]] u32 TargetChannels(u32 SourceChannels) noexcept {
     return (SourceChannels == 1u) ? 1u : 2u;
 }
 
-// Converts interleaved 16-bit PCM at any rate and channel count to 48 kHz float with TargetChannels.
 [[nodiscard]] core::Result<DecodedAudio> ConvertPcm16(std::span<const i16> Samples, u32 Channels, u32 SampleRate) {
     const u32 OutChannels = TargetChannels(Channels);
     const ma_data_converter_config Config = ma_data_converter_config_init(
@@ -66,7 +64,6 @@ namespace {
 }
 
 [[nodiscard]] core::Result<DecodedAudio> DecodeWithMiniaudio(std::span<const u8> EncodedBytes) {
-    // Probe the source channel count first, then decode straight to 48 kHz float with the target channel count.
     ma_decoder Probe{};
     const ma_decoder_config ProbeConfig = ma_decoder_config_init(ma_format_f32, 0, 0);
     if (ma_decoder_init_memory(EncodedBytes.data(), EncodedBytes.size(), &ProbeConfig, &Probe) != MA_SUCCESS) {
@@ -177,7 +174,6 @@ core::Result<CookedAudio> CookAudioData(
     const u64 TotalFrames = Audio.GetFrameCount();
     const u64 PreSkip = static_cast<u64>(std::max<opus_int32>(Lookahead, 0));
     constexpr u32 FramesPerPacket = asset::PaudioOpusFramesPerPacket;
-    // Enough packets that every output frame (encoded frame + PreSkip) is covered.
     const u64 PacketCount64 = (TotalFrames + PreSkip + FramesPerPacket - 1u) / FramesPerPacket;
     if (PacketCount64 > 0xFFFFFFFFu) {
         return core::Fail(core::ErrorCode::Unsupported, "audio is too long");

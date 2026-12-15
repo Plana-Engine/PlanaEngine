@@ -60,12 +60,10 @@ struct Radians {
     }
 };
 
-// Linear blend from A (T = 0) to B (T = 1), the same arithmetic as glm::mix.
 [[nodiscard]] constexpr Degrees Lerp(Degrees A, Degrees B, f32 T) {
     return Degrees{(A.Value * (1.0f - T)) + (B.Value * T)};
 }
 
-// Same constants as glm::radians / glm::degrees, so switching to these keeps results bit-identical.
 [[nodiscard]] constexpr Radians ToRadians(Degrees Angle) {
     return Radians{Angle.Value * static_cast<f32>(0.01745329251994329576923690768489)};
 }
@@ -74,12 +72,10 @@ struct Radians {
     return Degrees{Angle.Value * static_cast<f32>(57.295779513082320876798154814105)};
 }
 
-// The same angle wrapped into [-180, 180] degrees.
 [[nodiscard]] inline Degrees WrapSigned(Degrees Angle) noexcept {
     return Degrees{std::remainder(Angle.Value, 360.0f)};
 }
 
-// The same angle wrapped into [-pi, pi] radians; the f32 form is for math code that keeps radians in plain floats.
 [[nodiscard]] inline f32 WrapSignedRad(f32 AngleRad) noexcept {
     return std::remainder(AngleRad, 6.28318530717958647692f);
 }

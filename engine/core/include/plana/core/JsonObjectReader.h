@@ -33,16 +33,12 @@ namespace plana::core {
 
 class JsonObjectReader final {
 public:
-    // Reject: Finish fails on a key nothing read (the engine's own formats). Allow: other keys are ignored (foreign
-    // formats that add fields we do not use).
     enum class UnknownKeys : u8 {
         Reject,
         Allow,
     };
 
-    // Path names the object in error messages ("profiles.default.states.jump").
     JsonObjectReader(const Json& InObject, std::string InPath, UnknownKeys InUnknownKeys = UnknownKeys::Reject);
-    // The reader keeps a reference to the object: a temporary would dangle.
     JsonObjectReader(Json&& InObject, std::string InPath, UnknownKeys InUnknownKeys = UnknownKeys::Reject) = delete;
 
     void Read(std::string_view Key, bool& InOutValue);
@@ -56,13 +52,11 @@ public:
     void Read(std::string_view Key, Vec2& InOutValue);
     void Read(std::string_view Key, Vec3& InOutValue);
     void Read(std::string_view Key, Vec4& InOutValue);
-    // Arrays of one scalar type; any element of another type fails the whole key and leaves InOutValue unchanged.
     void Read(std::string_view Key, std::vector<std::string>& InOutValue);
     void Read(std::string_view Key, std::vector<f32>& InOutValue);
     void Read(std::string_view Key, std::vector<i32>& InOutValue);
     void Read(std::string_view Key, std::vector<u32>& InOutValue);
 
-    // An enum by its enumerator name (core::EnumFromName: exact, case-sensitive, never "Count").
     template <typename EnumType>
         requires std::is_enum_v<EnumType>
     void Read(std::string_view Key, EnumType& InOutValue) {
@@ -75,7 +69,6 @@ public:
         }
     }
 
-    // Sets OutValue only when Key is present, so "absent" and "present with the default value" stay apart.
     template <typename ValueType>
     void Read(std::string_view Key, std::optional<ValueType>& OutValue) {
         if (Has(Key)) {
@@ -88,8 +81,6 @@ public:
         }
     }
 
-    // The nested object Key, read by Parse(JsonObjectReader& Child) with the same UnknownKeys mode; nothing happens
-    // when Key is absent. The child's errors become this reader's.
     template <typename ParseFunction>
     void ReadObject(std::string_view Key, ParseFunction&& Parse) {
         if (const Json* Value = TakeObject(Key)) {
@@ -99,8 +90,6 @@ public:
         }
     }
 
-    // The array of objects Key, each read into a new ElementType by Parse(JsonObjectReader& Item, ElementType& Out).
-    // InOutValue is replaced only when every element parsed.
     template <typename ElementType, typename ParseFunction>
     void ReadArray(std::string_view Key, std::vector<ElementType>& InOutValue, ParseFunction&& Parse) {
         if (const Json* Value = TakeArray(Key)) {
@@ -118,18 +107,12 @@ public:
         }
     }
 
-    // A copy of Key's value as it is, for data kept and written back without being understood (scene fields of
-    // unknown components, extension blocks). Absent keys leave OutValue unchanged.
     void ReadRaw(std::string_view Key, Json& OutValue);
 
-    // True when the object holds Key (does not mark it as read).
     [[nodiscard]] bool Has(std::string_view Key) const;
 
-    // Every key of the object (sorted), for objects used as maps ("target_weights": {"3": 0.5}). Read each with
-    // Read(Key, ...); nothing is marked as read here.
     [[nodiscard]] std::vector<std::string> Keys() const;
 
-    // Like Read, but a missing key is an error.
     template <typename ValueType>
     void ReadRequired(std::string_view Key, ValueType& OutValue) {
         if (!Has(Key)) {
@@ -139,10 +122,8 @@ public:
         Read(Key, OutValue);
     }
 
-    // The raw value of Key for nested parsing (marked as read), or null when the key is absent.
     [[nodiscard]] const Json* Find(std::string_view Key);
 
-    // Records an error for Key (the first error wins); use it for checks the typed Read calls cannot express.
     void Fail(std::string_view Key, std::string_view Message);
 
     [[nodiscard]] std::string ChildPath(std::string_view Key) const;
@@ -152,7 +133,6 @@ public:
         return !Error.empty();
     }
 
-    // InvalidData with the first error when any read failed or the object holds a key nothing read.
     [[nodiscard]] Result<void> Finish();
 
 private:
@@ -160,7 +140,6 @@ private:
     [[nodiscard]] const std::string* TakeString(std::string_view Key);
     [[nodiscard]] const Json* TakeObject(std::string_view Key);
     [[nodiscard]] const Json* TakeArray(std::string_view Key);
-    // Copies Child's first error (unknown keys included) into this reader.
     void Absorb(JsonObjectReader& Child);
     void FailUnknownName(std::string_view Key, std::string_view Name, std::span<const std::string_view> Known);
 

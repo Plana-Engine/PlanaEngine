@@ -32,9 +32,6 @@ namespace plana::asset {
 
 namespace {
 
-// An asset key names its content root: "engine://models/pbr_test_kit/mesh_0" or "game://models/<name>/mesh_0".
-// Every other spelling (a bare "pbr_test_kit/mesh_0", a content hash, backslashes) is refused and logged once, so
-// each asset has exactly one name. Returns Key, or an empty string when Key is empty or refused.
 std::string CheckAssetKey(std::string_view Key) {
     if (Key.empty()) {
         return {};
@@ -60,7 +57,6 @@ std::string CheckAssetKey(std::string_view Key) {
     return {};
 }
 
-// Cooked name tables (mesh material slots, animation channel targets) are a top-level JSON array of strings.
 [[nodiscard]] core::Result<void> ReadCookedStringArray(
     std::span<const u8> Bytes,
     std::string_view What,
@@ -76,7 +72,6 @@ std::string CheckAssetKey(std::string_view Key) {
     return {};
 }
 
-// Cooked JSON metadata chunks are one object the cooker writes; ReadFields reads every key it holds.
 template <typename ReadFunction>
 [[nodiscard]] core::Result<void> ReadCookedMetadata(std::span<const u8> Bytes, ReadFunction&& ReadFields) {
     const core::Json Root = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
@@ -88,7 +83,6 @@ template <typename ReadFunction>
     return {};
 }
 
-// A cooked container that breaks the format, with what is wrong.
 core::Unexpected Malformed(std::string Message) {
     return core::Fail(core::ErrorCode::InvalidData, std::move(Message));
 }
@@ -100,8 +94,6 @@ bool AllFinite(const RangeType& Values) {
     });
 }
 
-// The header and chunk table of the cooked container at CookedPath, checked against the file's size and against the
-// kinds the caller reads.
 core::Result<AssetContainerDirectory> ReadContainerDirectory(
     const platform::VirtualFileSystem& Vfs,
     std::string_view CookedPath,
@@ -112,8 +104,6 @@ core::Result<AssetContainerDirectory> ReadContainerDirectory(
         return core::Fail(core::ErrorCode::NotFound, "no such cooked file");
     }
 
-    // Step 1: the fixed 64-byte header, whose chunk count sizes the second read. The count is capped, so a forged one
-    // never allocates more than a full directory; ParseAssetContainerDirectory checks the header itself.
     std::array<u8, sizeof(AssetContainerHeader)> HeaderBuffer{};
     usize BytesRead = 0;
     if (!Vfs.ReadRange(CookedPath, 0, HeaderBuffer.size(), HeaderBuffer, BytesRead) ||
@@ -125,7 +115,6 @@ core::Result<AssetContainerDirectory> ReadContainerDirectory(
     const u64 PrefixSize = sizeof(AssetContainerHeader) +
         static_cast<u64>(std::min(ProbeChunkCount, MaxAssetContainerChunks)) * sizeof(AssetChunkEntry);
 
-    // Step 2: header + chunk directory prefix.
     std::vector<u8> PrefixBytes(static_cast<usize>(std::min(PrefixSize, ActualFileBytes)));
     if (!Vfs.ReadRange(CookedPath, 0, PrefixBytes.size(), PrefixBytes, BytesRead) || BytesRead != PrefixBytes.size()) {
         return core::Fail(core::ErrorCode::IoFailed, "the chunk table could not be read");
@@ -146,8 +135,6 @@ core::Result<AssetContainerDirectory> ReadContainerDirectory(
     return Directory;
 }
 
-// Reads the chunks of one container and keeps the first failure, so a parser reads every table it needs and checks
-// once (Finish), like core::JsonObjectReader. After a failure every read returns an empty value.
 class ContainerChunkReader final {
 public:
     ContainerChunkReader(
@@ -159,7 +146,6 @@ public:
         , CookedPath(InCookedPath)
         , Chunks(InChunks) {}
 
-    // The fixed-size struct at the start of the required chunk ChunkId.
     template <typename PodType>
     [[nodiscard]] PodType Header(u32 ChunkId) {
         const std::vector<u8> Bytes = RequiredBytes(ChunkId);
@@ -171,7 +157,6 @@ public:
         return *Pod;
     }
 
-    // The required chunk ChunkId as exactly Count entries of ElementType.
     template <typename ElementType>
     [[nodiscard]] std::vector<ElementType> Array(u32 ChunkId, u64 Count) {
         const AssetChunkEntry* Entry = Require(ChunkId);
@@ -187,26 +172,21 @@ public:
         return Entries<ElementType>(Payload(*Entry));
     }
 
-    // The whole chunk ChunkId as entries of ElementType; empty when the container has no such chunk.
     template <typename ElementType>
     [[nodiscard]] std::vector<ElementType> OptionalArray(u32 ChunkId) {
         return Entries<ElementType>(OptionalBytes(ChunkId));
     }
 
-    // The payload of the required chunk ChunkId.
     [[nodiscard]] std::vector<u8> RequiredBytes(u32 ChunkId) {
         const AssetChunkEntry* Entry = Require(ChunkId);
         return Entry == nullptr ? std::vector<u8>{} : Payload(*Entry);
     }
 
-    // The payload of the chunk ChunkId; empty when the container has no such chunk.
     [[nodiscard]] std::vector<u8> OptionalBytes(u32 ChunkId) {
         const AssetChunkEntry* Entry = FindChunkEntry(Chunks, ChunkId);
         return Entry == nullptr ? std::vector<u8>{} : Payload(*Entry);
     }
 
-    // The payload of Entry, one of this container's chunks (its range lies inside the file: ReadContainerDirectory
-    // checked it).
     [[nodiscard]] std::vector<u8> Payload(const AssetChunkEntry& Entry) {
         std::vector<u8> Bytes(Failure ? 0u : static_cast<usize>(Entry.SizeBytes), 0u);
         usize BytesRead = 0;
@@ -222,7 +202,6 @@ public:
         return Bytes;
     }
 
-    // Records Message as the failure when Condition is false (only the first failure is kept).
     void Check(bool Condition, std::string_view Message) {
         if (!Condition) {
             Refuse(std::string(Message));
@@ -269,7 +248,6 @@ private:
     std::optional<core::Error> Failure;
 };
 
-// Every submesh's LODs index only its own vertices.
 core::Result<void> CheckSubmeshes(const MeshAssetData& Mesh) {
     for (const SubmeshBinaryDescription& Sub : Mesh.Submeshes) {
         if (Sub.LodCount == 0 || Sub.LodCount > MaxMeshLods ||
@@ -293,7 +271,6 @@ core::Result<void> CheckSubmeshes(const MeshAssetData& Mesh) {
     return {};
 }
 
-// The morph target tables of a mesh whose header has HasMorphTargets.
 core::Result<void> ReadMorphTargets(ContainerChunkReader& Reader, MeshAssetData& Mesh) {
     const MeshHeaderBinaryDescription& MeshHdr = Mesh.Header;
     Reader.Check(MeshHdr.MorphTargetCount > 0 && MeshHdr.MorphTargetCount <= 512u, "morph target count is not 1..512");
@@ -417,7 +394,6 @@ core::Result<TextureAssetData> ParseTextureContainerFromVfs(
     Texture.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
     Texture.Header = TextureHdr;
 
-    // Stream each subresource chunk independently via ReadRange (coarse-to-fine mip friendly).
     for (const AssetChunkEntry& Entry : Directory->Chunks) {
         if (Entry.ChunkId != ChunkTextureMip) {
             continue;
@@ -472,7 +448,6 @@ core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
     }
 
     MaterialAssetData Material{};
-    // Older, shorter layouts are accepted (DecodeMaterialBinaryDescription).
     if (!DecodeMaterialBinaryDescription(HdrBytes, Material.Description)) {
         return Malformed(std::format("a material header of {} bytes", HdrBytes.size()));
     }
@@ -514,7 +489,6 @@ core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
     return Material;
 }
 
-// One cooked joint, or why it is malformed.
 core::Result<SkeletonJointDescription> ReadSkeletonJoint(
     const SkeletonJointBinaryDescription& Source,
     u32 Index,
@@ -604,7 +578,6 @@ core::Result<SkeletonAssetData> ParseSkeletonContainerFromVfs(
     return Skeleton;
 }
 
-// The values per sample of one channel, or 0 when its target, interpolation or arity is out of range.
 u32 AnimationChannelStride(const AnimationChannelBinaryDescription& Ch) {
     if (static_cast<u8>(Ch.TargetProperty) > static_cast<u8>(AnimationTargetProperty::IkEnabled) ||
         static_cast<u8>(Ch.Interpolation) > static_cast<u8>(AnimationInterpolation::Linear)) {
@@ -628,7 +601,6 @@ u32 AnimationChannelStride(const AnimationChannelBinaryDescription& Ch) {
     return 0u;
 }
 
-// Every channel's samples lie inside the key tables, in time order.
 core::Result<void> CheckAnimationChannels(const AnimationAssetData& Animation) {
     for (usize ChannelIndex = 0; ChannelIndex < Animation.Channels.size(); ++ChannelIndex) {
         const AnimationChannelBinaryDescription& Ch = Animation.Channels[ChannelIndex];
@@ -713,8 +685,6 @@ core::Result<AnimationAssetData> ParseAnimationContainerFromVfs(
     return Animation;
 }
 
-// The folder that holds a manifest's own folder. The cooker writes each cooked path from there ("cooked/<hash>.passet"
-// beside "cooked/asset_manifest.json"), so a game's "game://cooked/asset_manifest.json" routes into "game://cooked/".
 [[nodiscard]] std::string_view ManifestRootOf(std::string_view ManifestLogicalPath) {
     const usize FileSlash = ManifestLogicalPath.rfind('/');
     if (FileSlash == std::string_view::npos) {
@@ -724,8 +694,6 @@ core::Result<AnimationAssetData> ParseAnimationContainerFromVfs(
     return FolderSlash == std::string_view::npos ? std::string_view{} : ManifestLogicalPath.substr(0, FolderSlash + 1);
 }
 
-// `assets`: asset key -> cooked path below ManifestRoot, written as the path itself (avatars) or as the cooker's entry
-// object.
 void ReadManifestAssets(
     core::JsonObjectReader& Assets,
     std::string_view ManifestRoot,
@@ -769,7 +737,6 @@ void ReadManifestModelNode(core::JsonObjectReader& Reader, CookedModelNodeDescri
     }
 }
 
-// `models`: model key -> its cooked prefab (nodes with mesh, skeleton and material slots).
 void ReadManifestModels(core::JsonObjectReader& Models, std::unordered_map<std::string, CookedModelEntry>& OutModels) {
     for (const std::string& ModelKey : Models.Keys()) {
         CookedModelEntry Entry{};
@@ -812,8 +779,6 @@ struct AssetManager::ImplState {
     mutable std::mutex TableMutex;
 
     std::unordered_map<std::string, std::string> LogicalToCookedPath;
-    // FindModelPrefab hands out plain pointers, so an entry never changes: a reloaded manifest puts a new entry in and
-    // keeps the old one in RetiredModelPrefabs until Shutdown.
     std::unordered_map<std::string, std::unique_ptr<const CookedModelEntry>> ModelPrefabs;
     std::vector<std::unique_ptr<const CookedModelEntry>> RetiredModelPrefabs;
     std::unordered_map<std::string, HumanoidAvatarPtr> AvatarsByKey;
@@ -832,9 +797,6 @@ struct AssetManager::ImplState {
     std::atomic<u64> CompletedAsyncLoads{0};
     std::atomic<u64> FailedLoads{0};
 
-    // Counts one async request as pending before the one AcceptingRequests check, like JobSystem::TryReserveInFlight.
-    // Shutdown clears AcceptingRequests and then waits for PendingAsyncLoads to reach zero, so (both sides
-    // sequentially consistent) either this check sees the shutdown and backs out, or Shutdown waits for the request.
     [[nodiscard]] bool TryReservePendingLoad() noexcept {
         PendingAsyncLoads.fetch_add(1, std::memory_order_seq_cst);
         if (AcceptingRequests.load(std::memory_order_seq_cst)) {
@@ -870,7 +832,6 @@ struct AssetManager::ImplState {
         return CleanKey;
     }
 
-    // Ready skeleton stored under `Key` or under its cooked route. Caller holds TableMutex.
     [[nodiscard]] SkeletonAssetPtr FindReadySkeletonUnlocked(const std::string& Key) const {
         if (SkeletonAssetPtr Direct = Skeletons.FindReady(Key); Direct != nullptr) {
             return Direct;
@@ -879,8 +840,6 @@ struct AssetManager::ImplState {
         return CookedKey.empty() ? nullptr : Skeletons.FindReady(CookedKey);
     }
 
-    // Returns a retained handle for `RawKey`: the cached slot when the key (or its cooked route) is
-    // already known, otherwise a new Loading slot whose container `Parse` reads on a worker job.
     template <typename DataType, typename HandleType, typename ParseFunction>
     [[nodiscard]] HandleType RequestAsync(
         AssetTable<DataType, HandleType>& Table,
@@ -935,7 +894,6 @@ struct AssetManager::ImplState {
             const std::string Failure = Ok ? std::string() : Parsed.error().Message;
             std::shared_ptr<DataType> Data = Ok ? std::make_shared<DataType>(std::move(Parsed).value()) : nullptr;
 
-            // Counted and logged before the load completes, so a caller woken by the completion already sees both.
             if (Ok) {
                 CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
             } else {
@@ -974,7 +932,6 @@ struct AssetManager::ImplState {
         return Handle;
     }
 
-    // Blocks until `Handle` leaves the Loading state.
     template <typename DataType, typename HandleType>
     void WaitUntilLoaded(const AssetTable<DataType, HandleType>& Table, HandleType Handle) {
         while (true) {
@@ -1137,7 +1094,6 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         }
         Impl->AvatarsByKey.clear();
 
-        // Purge any previously Failed slots so newly cooked assets automatically retry on demand.
         Impl->Meshes.PurgeFailed();
         Impl->Textures.PurgeFailed();
         Impl->Materials.PurgeFailed();
@@ -1605,7 +1561,6 @@ void AssetManager::WaitAllPending() {
         Impl->Jobs->Wait(Job);
     }
 
-    // Drain any nested jobs enqueued during callbacks.
     while (Impl->PendingAsyncLoads.load(std::memory_order_seq_cst) > 0) {
         Impl->Jobs->WaitIdle();
     }

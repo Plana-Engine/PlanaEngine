@@ -26,14 +26,10 @@ using render::VisualizationMode;
 
 struct VisualizationMenuEntry {
     VisualizationMode Mode = VisualizationMode::Lit;
-    // Alt+<Key> selects the mode; ImGuiKey_None for none. Numbers follow Unreal's viewport view modes.
     ImGuiKey Key = ImGuiKey_None;
-    // Draws a separator above this entry (start of a group).
     bool StartsGroup = false;
 };
 
-// Menu order and groups: lighting, material, geometry, performance, Toon. A mode missing here is still listed at the
-// end of the menu (from the reflected enum), so adding a mode never hides it.
 constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
     {.Mode = VisualizationMode::Lit, .Key = ImGuiKey_4},
     {.Mode = VisualizationMode::Unlit, .Key = ImGuiKey_3},
@@ -67,7 +63,6 @@ const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& E
     return Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
 }
 
-// The DevTools edit of the "render" tuning domain, sent through Runtime::PatchTuning like its Tuning panel fields.
 void EditRender(runtime::Runtime& Engine, const std::function<void(render_extract::RenderTuningParams&)>& Edit) {
     render_extract::RenderTuningParams Copy = RenderParams(Engine);
     Edit(Copy);
@@ -149,7 +144,6 @@ const world::DebugDrawParams& ShownDebugDraw(const runtime::Runtime& Engine) {
     return Engine.GetWorld().GetTuning<world::DebugDrawParams>();
 }
 
-// The DevTools edit of the "debug_draw" tuning domain, sent through Runtime::PatchTuning.
 void SetDebugDraw(runtime::Runtime& Engine, const world::DebugDrawParams& Shown) {
     (void)Engine.PatchTuning(
         world::DebugDrawParams::TuningName,

@@ -22,33 +22,23 @@ namespace plana::games::horror_sample {
 struct KeyRingComponent;
 
 struct DoorComponent {
-    // The key that unlocks it ("office_key"); empty = never locked.
     core::StringId RequiredKey;
-    // How far it swings open about its hinge.
     core::Degrees OpenAngleDeg{100.0f};
-    // Played at the door when it opens, closes, or refuses a user without its key.
     core::SoundCuePath OpenSound;
     core::SoundCuePath CloseSound;
     core::SoundCuePath LockedSound;
-    // How far the chaser hears the door used (ai::NoiseRequest).
     f32 NoiseRangeM = 10.0f;
 
-    // Live state: opened once with its key, and open now.
     bool Unlocked = false;
     bool Open = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Whether a user carrying Ring may open or close Door.
 [[nodiscard]] bool CanOperateDoor(const DoorComponent& Door, const KeyRingComponent& Ring);
 
-// What using the door does: flips Open and, the first time a locked door opens, sets Unlocked. Returns false (and
-// changes nothing) when CanOperateDoor refuses.
 [[nodiscard]] bool OperateDoor(DoorComponent& Door, const KeyRingComponent& Ring);
 
-// Registers DoorComponent and the horror_sample.use_doors system (PostPhysics, after gameplay.interaction, while
-// Playing).
 void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems);
 

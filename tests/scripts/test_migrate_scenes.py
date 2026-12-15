@@ -275,8 +275,6 @@ class MigrateScenesTest(unittest.TestCase):
                 "scale": [2.0, 4.0, 1.0],
             },
         )
-        # Position and rotation were already parent-relative in local_offset / local_rotation; the scale was a world
-        # scale, so it is divided by the parent's. Version 5 then turns the world to face -Z.
         self.assertEqual(
             child,
             {
@@ -285,7 +283,6 @@ class MigrateScenesTest(unittest.TestCase):
                 "scale": [0.5, 0.5, 3.0],
             },
         )
-        # The parent moved from Transform.parent_uuid to its own ChildOf component; a zero parent is no ChildOf.
         self.assertNotIn("ChildOf", scene["entities"][0]["components"])
         self.assertEqual(scene["entities"][1]["components"]["ChildOf"], {"parent": parent})
         before = json.dumps(scene, sort_keys=True)
@@ -294,8 +291,6 @@ class MigrateScenesTest(unittest.TestCase):
         self.assertEqual(json.dumps(scene, sort_keys=True), before)
 
     def test_turns_v4_scenes_to_face_negative_z(self):
-        # Version 5 turns the whole world 180 degrees about +Y: points and directions become (-x, y, -z), rotations
-        # (w, x, y, z) become (w, -x, y, -z), so a yaw stays the same number. Colors, scales and extents keep theirs.
         scene = {
             "schema_version": 4,
             "entities": [
@@ -426,7 +421,6 @@ class MigrateScenesTest(unittest.TestCase):
             manual["entities"][1]["components"]["DepthOfField"], {"focus_target": migrate_scenes.ZERO_UUID}
         )
         self.assertEqual(unblurred["entities"][1]["components"], {"Camera": {}})
-        # A scene that names no profile (post_process_component already ran on it) keeps its lens.
         migrated = {"entities": [{"components": {"Environment": {}}}, {"components": {"DepthOfField": {}}}]}
         migrate_scenes.depth_of_field_presence(migrated)
         self.assertEqual(migrated["entities"][1]["components"], {"DepthOfField": {}})
@@ -639,7 +633,6 @@ class MigrateScenesTest(unittest.TestCase):
         for _ in range(2):  # a second run changes nothing
             migrate_scenes.directional_light_rotation(scene)
         components = [entity["components"] for entity in scene["entities"]]
-        # A sun straight up: the light faces straight down.
         self.assertEqual(components[0]["DirectionalLight"], {"enabled": True})
         self.assertEqual(components[0]["Transform"]["rotation"], [0.7071068, -0.7071068, 0.0, 0.0])
         self.assertEqual(components[0]["Transform"]["position"], [0.0, 0.0, 0.0])
@@ -647,7 +640,6 @@ class MigrateScenesTest(unittest.TestCase):
             components[1]["Transform"]["rotation"],
             migrate_scenes.facing_rotation([0.55, -0.80, 0.65]),
         )
-        # A sun behind (+Z): the light faces -Z, the identity rotation; the position stays.
         self.assertEqual(components[2]["Transform"], {"position": [1.0, 2.0, 3.0], "rotation": [1.0, 0.0, 0.0, 0.0]})
 
     def test_entity_tag_becomes_the_tag_component(self):
@@ -721,26 +713,22 @@ class MigrateScenesTest(unittest.TestCase):
         entries = {entry["name"]: entry for entry in scene["entities"]}
         self.assertTrue(all("Prefab" in entry["components"] for entry in entries.values()))
 
-        # A link stays in the scene on the referrer's instance; its prefab cannot know the target, and both keep uuids.
         self.assertEqual(entries["Cam"]["uuid"], camera)
         self.assertEqual(entries["Cam"]["components"]["DepthOfField"], {"focus_target": target})
         camera_root = by_name["cam.prefab.json"]["entities"][0]
         self.assertEqual(camera_root["components"]["DepthOfField"]["focus_target"], migrate_scenes.ZERO_UUID)
         self.assertEqual(entries["Hero"]["uuid"], target)
 
-        # Root-only entities that match apart from placement share one prefab; each instance keeps its placement.
         crate = "engine://prefabs/tests/yard/crate.prefab.json"
         self.assertEqual(entries["Crate1"]["components"]["Prefab"]["path"], crate)
         self.assertEqual(entries["Crate2"]["components"]["Prefab"]["path"], crate)
         self.assertEqual(entries["Crate1"]["components"]["Transform"], transform)
 
-        # The rest of a kind goes into one bundle, as children keeping their uuids.
         lights = by_name["lights.prefab.json"]["entities"]
         self.assertEqual([entity["uuid"] for entity in lights[1:]], [sun, lamp, bulb])
         self.assertTrue(all(entity["components"]["ChildOf"]["parent"] == lights[0]["uuid"] for entity in lights[1:]))
         self.assertNotIn("Sun", entries)
 
-        # A second run finds nothing to move.
         self.assertEqual(migrate_scenes.split_into_prefabs(scene, Path("tests/scenes/yard.scene.json")), {})
 
     def test_split_refuses_inline_entities_with_a_parent(self):

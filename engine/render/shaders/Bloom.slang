@@ -70,7 +70,6 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         if (Push.ExposureBufferBindless != 0xFFFFFFFFu) {
             Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
         }
-        // Soft-knee threshold evaluated on exposed brightness; output stays scene-referred.
         float Brightness = max(Color.r, max(Color.g, Color.b)) * Exposure;
         float Knee = max(Push.Threshold * Push.SoftKnee, 1e-4);
         float Soft = clamp(Brightness - Push.Threshold + Knee, 0.0, 2.0 * Knee);

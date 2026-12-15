@@ -23,11 +23,9 @@ struct ParticlePushConstants {
     uint GlobalsBufferBindless;
     uint DrawBufferBindless;
     uint DepthTextureBindless;
-    // Particle slots of this draw run's emitters (the most sprites it can have).
     uint SlotCount;
     uint SortKeyBufferBindless;
     uint StatsBufferBindless;
-    // Stats words of this draw run: its sprite count and its first sorted pair (ParticleSimulate.slang).
     uint RunCountWord;
     uint RunFirstWord;
     float4 CameraRight;
@@ -36,7 +34,6 @@ struct ParticlePushConstants {
     uint RibbonBufferBindless;
 };
 
-// Matches GpuParticle in RendererGpuTypes.h (written by ParticleSimulate.slang).
 struct GpuParticle {
     float4 PositionAndSize;    // camera-relative center, diameter in meters
     float4 RadianceAndOpacity; // pre-exposed radiance (emitted and reflected light), a = opacity
@@ -44,7 +41,6 @@ struct GpuParticle {
     uint4 Sprite;              // bindless texture (0xFFFFFFFF = round dot), columns | rows << 16, frame, flag bits
 };
 
-// Matches GpuParticleRibbonSegment in RendererGpuTypes.h (written by ParticleSimulate.slang).
 struct GpuParticleRibbonSegment {
     float4 NewerAndCoordinate;      // camera-relative newer point, w = texture u (its life fraction)
     float4 OlderAndCoordinate;      // camera-relative older point, w = texture u
@@ -55,11 +51,9 @@ struct GpuParticleRibbonSegment {
     uint4 Texture;                  // bindless texture (0xFFFFFFFF = soft strip), flag bits
 };
 
-// GpuParticle.Sprite.w and GpuParticleRibbonSegment.Texture.y bits (ParticleFlag* in RendererGpuTypes.h).
 static const uint ParticleFlagAdditive = 2u;
 static const uint ParticleFlagRibbon = 4u;
 static const uint ParticleRibbonDrawBit = 0x80000000u;
-// Sprites fade in over this distance in front of the near plane, so one passing the camera never fills the view.
 static const float NearFadeDistanceM = 0.25;
 static const uint NoTexture = 0xFFFFFFFFu;
 
@@ -84,9 +78,7 @@ struct ParticleVertexOutput {
     float4 Position : SV_Position;
     [[vk::location(0)]] float2 Corner : TEXCOORD0;
     [[vk::location(1)]] float4 RadianceAndOpacity : COLOR0;
-    // x = view depth of this vertex, y = soft fade distance, z = 1 for additive
     [[vk::location(2)]] float3 DepthFadeAndBlend : TEXCOORD1;
-    // x = texture, y = columns | rows << 16, z = frame (as float bits), w = flag bits
     [[vk::location(3)]] nointerpolation uint4 Sprite : TEXCOORD2;
 };
 
@@ -105,7 +97,6 @@ ParticleVertexOutput HiddenVertex() {
     return Out;
 }
 
-// Vertex Corner of a ribbon segment: corner x -1 is the newer end, +1 the older; y is the side.
 ParticleVertexOutput RibbonVertex(GpuSceneGlobals Globals, uint SegmentIndex, float2 Corner) {
     GpuParticleRibbonSegment Segment = RibbonBuffers[NonUniformResourceIndex(Push.RibbonBufferBindless)][SegmentIndex];
     bool Newer = Corner.x < 0.0;
@@ -116,7 +107,6 @@ ParticleVertexOutput RibbonVertex(GpuSceneGlobals Globals, uint SegmentIndex, fl
 
     ParticleVertexOutput Out;
     Out.Position = mul(Globals.CameraRelativeViewProj, float4(Position, 1.0));
-    // SpriteShape reads u = Corner.x * 0.5 + 0.5.
     Out.Corner = float2(End.w * 2.0 - 1.0, Corner.y);
     Out.RadianceAndOpacity = float4(Radiance.rgb, saturate(Radiance.a));
     Out.DepthFadeAndBlend = float3(
@@ -146,7 +136,6 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     float Radius = Particle.PositionAndSize.w * 0.5;
     float3 Center = Particle.PositionAndSize.xyz;
     float3 Stretch = Particle.StretchAndRotation.xyz;
-    // Motion across the view (the part toward or away from the camera does not lengthen the sprite).
     float3 ViewDirection = normalize(Center);
     float3 Across = Stretch - ViewDirection * dot(Stretch, ViewDirection);
     float AcrossLength = length(Across);
@@ -154,7 +143,6 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     float3 AxisY;
     float HalfLength = Radius;
     if (AcrossLength > Radius * 0.05) {
-        // Long axis along the motion: half the stretch plus the radius, centered half the stretch behind.
         AxisY = Across / AcrossLength;
         AxisX = normalize(cross(ViewDirection, AxisY));
         HalfLength = Radius + AcrossLength * 0.5;
@@ -180,17 +168,14 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     return Out;
 }
 
-// Texture uv of corner uv Uv inside flipbook frame Frame (frames left to right, then top to bottom).
 float2 FlipbookUv(float2 Uv, uint Frame, uint Columns, uint Rows) {
     float2 Cell = float2(float(Frame % Columns), float((Frame / Columns) % Rows));
     return (Cell + Uv) / float2(float(Columns), float(Rows));
 }
 
-// rgb = color multiplier, a = coverage of the sprite at this fragment.
 float4 SpriteShape(ParticleVertexOutput Input) {
     if (Input.Sprite.x == NoTexture) {
         if ((Input.Sprite.w & ParticleFlagRibbon) != 0u) {
-            // Soft toward both edges of the strip, even along it.
             return float4(1.0, 1.0, 1.0, saturate(1.0 - Input.Corner.y * Input.Corner.y));
         }
         float RadiusSquared = dot(Input.Corner, Input.Corner);
@@ -204,7 +189,6 @@ float4 SpriteShape(ParticleVertexOutput Input) {
     uint First = uint(Frame) % FrameCount;
     uint Second = (First + 1u) % FrameCount;
     float Blend = frac(Frame);
-    // Corner y = +1 is the top of the sprite, which is the top (v = 0) of the frame.
     float2 Uv = float2(Input.Corner.x * 0.5 + 0.5, 0.5 - Input.Corner.y * 0.5);
     Sampler2D Texture = BindlessTextures[NonUniformResourceIndex(Input.Sprite.x)];
     float4 Sample = Texture.Sample(FlipbookUv(Uv, First, Columns, Rows));
@@ -221,7 +205,6 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     float Near = Globals.CameraParams.x;
     float Far = Globals.CameraParams.y;
 
-    // Soft particles: fade out toward the opaque surface behind the sprite, and out completely in front of it.
     float2 Uv = Input.Position.xy * Globals.ViewportSizeAndInverse.zw;
     float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
     float SceneViewDepth = (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
@@ -237,8 +220,6 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     float Transmittance = Additive ? 1.0 : 1.0 - Alpha;
     float3 Color = Input.RadianceAndOpacity.rgb * Shape.rgb;
     if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
-        // The color behind is fogged already. Alpha-blended sprites add T * color + in-scatter over it (as the
-        // transparent surfaces do); additive ones only add light, which the fog in front dims by T.
         GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
         float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ParticleViewDepth);
         Color *= saturate(Volume.a);

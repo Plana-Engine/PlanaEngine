@@ -20,10 +20,8 @@ namespace plana::gameplay {
 
 namespace {
 
-// This tick's CameraAimRequests with their camera entity resolved.
 using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
 
-// The last CameraAimRequest for Camera this tick, or nullptr.
 [[nodiscard]] const CameraAimRequest* FindAim(const ResolvedAims& Aims, world::EntityId Camera) noexcept {
     const CameraAimRequest* Found = nullptr;
     for (const auto& [Entity, Aim] : Aims) {
@@ -34,7 +32,6 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
     return Found;
 }
 
-// The entity a spring arm orbits: ThirdPersonCamera.PivotOverride when set (and placed), else the target.
 template <typename SourceType>
 [[nodiscard]] world::EntityId ResolveOrbitPivot(
     const SourceType& SourceWorld,
@@ -47,8 +44,6 @@ template <typename SourceType>
         : TargetEntity;
 }
 
-// Where a spring arm along -LookDirection from PivotWorld may reach before StaticWorld geometry: DesiredArmM, or the
-// sweep hit minus a small gap (at least MinWallClearanceDistanceM).
 [[nodiscard]] f32 SweepAllowedArm(
     const physics::PhysicsWorld& Physics,
     const core::WorldPosition64& PivotWorld,
@@ -78,8 +73,6 @@ template <typename SourceType>
     return std::max(Rig.MinWallClearanceDistanceM, static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f);
 }
 
-// This tick's look input of the player who steers Target (PlayerComponent.Controlled); zero when no player does, so a
-// rig follows only its own player's mouse or stick, and on a paused tick, so a pause menu does not turn the camera.
 template <typename SourceType>
 [[nodiscard]] core::Vec2 PlayerLookDelta(
     const SourceType& SourceWorld,
@@ -95,15 +88,12 @@ template <typename SourceType>
                                                               : core::Vec2{0.0f, 0.0f};
 }
 
-// True when this machine's player (slot 0, whose look the frame has not handed to a tick yet) steers Target.
 template <typename SourceType>
 [[nodiscard]] bool IsLocalPlayerTarget(const SourceType& SourceWorld, world::EntityId Target) {
     const auto* const Player = SourceWorld.template TryGet<PlayerComponent>(FindControllingPlayer(SourceWorld, Target));
     return Player != nullptr && Player->Slot == 0u;
 }
 
-// Turns a rig's look by LookDelta input units (a positive x turns right, a positive y looks down); Rig is either rig
-// component (ThirdPersonCameraComponent, FirstPersonCameraComponent).
 template <typename RigComponent>
 void TurnLook(
     core::Degrees& YawDeg,
@@ -122,16 +112,12 @@ void TurnLook(
     );
 }
 
-// Same look convention as the spring arm (core::YawPitchForward): yaw 0 faces core::Axis::Forward, a positive yaw
-// turns left, positive pitch looks down.
 void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degrees YawDeg, core::Degrees PitchDeg) {
     const core::Vec3 LookDirection =
         core::YawPitchForward(core::ToRadians(YawDeg).Value, core::ToRadians(PitchDeg).Value);
     CameraTransform.SetLookAt(CameraTransform.Position.Translated(LookDirection));
 }
 
-// Places every enabled first-person camera at its target's eyes and turns it by the look input. Returns how many
-// cameras were updated; OutMouseLockCount counts those with LockMouse.
 [[nodiscard]] u32 StepFirstPersonCameras(
     CameraRigStepWorld& TargetWorld,
     const PlayerInputs& Inputs,
@@ -162,7 +148,6 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
             if (TargetTransform == nullptr) {
                 return;
             }
-            // Another character to ride on (a respawn): the look starts over and the camera jumps there at once.
             if (Look->Followed.Id != ReadWorld.GetUuid(TargetEntity)) {
                 if (Look->Followed.IsSet()) {
                     Look->YawDeg = Rig.StartYawDeg;
@@ -346,8 +331,6 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
             if (TargetTransform == nullptr) {
                 return;
             }
-            // Another entity to follow (a respawn): the rig starts over as on its first tick and the camera jumps
-            // there.
             if (RigRun.Followed.Id != TargetWorld.GetUuid(TargetEntity)) {
                 if (RigRun.Followed.IsSet()) {
                     RigRun.HasStarted = false;
@@ -371,7 +354,6 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
             }
             TurnLook(RigRun.OrbitYawDeg, RigRun.OrbitPitchDeg, PlayerLookDelta(TargetWorld, Inputs, TargetEntity), Rig);
 
-            // Resolve the active pivot entity (defaults to the target unless game logic set PivotOverride this tick).
             const world::EntityId ActivePivotEntity = ResolveOrbitPivot(TargetWorld, Rig, TargetEntity);
             const world::TransformComponent* PivotTransform =
                 TargetWorld.TryGet<world::TransformComponent>(ActivePivotEntity);
@@ -399,7 +381,6 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
             );
 
             if (AllowedArmM < RigRun.CurrentArmLengthM) {
-                // Clamp immediately on wall impact so camera never clips inside geometry.
                 RigRun.CurrentArmLengthM = AllowedArmM;
             } else {
                 const f32 RecoverAlpha = 1.0f - std::exp(-Rig.CollisionRecoverRatePerSec * SafeDeltaSec);
@@ -452,7 +433,6 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(CameraEntity);
     const auto* RigRun = SourceWorld.TryGet<ThirdPersonCameraRuntimeComponent>(CameraEntity);
     const auto* CameraTransform = SourceWorld.TryGet<world::TransformComponent>(CameraEntity);
-    // The rig places a camera in world space, so a camera under a parent (ChildOf) is left as the tick drew it.
     if (Rig == nullptr || !Rig->Enabled || RigRun == nullptr || !RigRun->HasStarted || CameraTransform == nullptr ||
         SourceWorld.TryGet<world::ChildOfComponent>(CameraEntity) != nullptr) {
         return std::nullopt;
@@ -463,7 +443,6 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     }
     const world::EntityId PivotEntity = ResolveOrbitPivot(SourceWorld, *Rig, TargetEntity);
 
-    // The pivot the tick's camera looks at, carried along with the pivot as drawn this frame.
     const f32 TickYawRad = core::ToRadians(RigRun->OrbitYawDeg).Value;
     const core::Vec3 TickDirection = core::YawPitchForward(TickYawRad, core::ToRadians(RigRun->OrbitPitchDeg).Value);
     core::Degrees YawDeg = RigRun->OrbitYawDeg;
@@ -479,8 +458,6 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
             .Translated(PivotDrawOffset)
             .Translated(ShoulderShift);
 
-    // The arm never reaches past a wall in the turned direction, and otherwise keeps the tick's length (it grows back
-    // after a wall only in ticks).
     bool Occluded = false;
     const f32 AllowedArmM = SweepAllowedArm(
         Physics,

@@ -21,7 +21,6 @@ constexpr usize Dx10HeaderBytes = 20;
 }  // namespace
 
 core::Result<DecodedLut3D> DecodeRgb9e5DdsLut(std::span<const u8> Bytes) {
-    // A header field past the end of a short file reads as 0, which no check below accepts.
     const auto ReadU32 = [Bytes](usize Offset) {
         return core::ReadPod<u32>(Bytes, Offset).value_or(0u);
     };

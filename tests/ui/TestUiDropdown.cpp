@@ -34,8 +34,6 @@ struct LanguageResource {
     }
 };
 
-// A menu: a language dropdown (x 100..500, y 100..160) inside a clipping row, its three-option list opening below it
-// (y 160..340, 60 each), and an apply button (x 250..650, y 200..260) that the open list partly covers.
 constexpr const char* LanguageMenu = R"({
   "schema_version": 5,
   "screen": "language",
@@ -95,7 +93,6 @@ core::Json Parse(std::string_view Text) {
     return std::move(Parsed).value_or(core::Json());
 }
 
-// LanguageMenu with Old replaced by New.
 core::Json Edited(std::string_view Old, std::string_view New) {
     std::string Text(LanguageMenu);
     const usize At = Text.find(Old);
@@ -175,7 +172,6 @@ constexpr core::Vec2 OnApplyUncovered{600.0f, 230.0f};
 
 TEST_CASE("A dropdown opens its list over the screen and asks for the chosen option's index", "[ui][dropdown]") {
     LanguageWorld Test;
-    // Closed, the list is not shown and the face shows the chosen option's text.
     CHECK_FALSE(Test.Placed("popup").Shown);
     CHECK(Test.Face().Key == "lang.en"_id);
 
@@ -184,16 +180,13 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Test.Open());
     Test.Update();
     CHECK(Test.Placed("popup").Shown);
-    // The focus goes to the chosen option on the first frame the list is shown.
     CHECK(Test.Focused() == Test.Find("language"));
     (void)Test.Keys(ui::UiInput{});
     CHECK(Test.Focused() == Test.Find("english"));
     CHECK(Test.Placed("korean").PositionPixels == core::Vec2{100.0f, 220.0f});
-    // Its clipping row does not cut the list, and the list draws over the apply button.
     CHECK(Test.Placed("popup").ClipMaxPixels == core::Vec2{1920.0f, 1080.0f});
     CHECK(Test.Placed("korean").StackIndex > Test.Placed("apply").StackIndex);
 
-    // The list covers the apply button: the click is the option's.
     const ui::UiInputUse Chosen = Test.Click(OnKorean);
     CHECK(Chosen.Actions == Actions{{.Action = "settings.language"_id, .Input = 1.0f}});
     CHECK_FALSE(Test.Open());
@@ -204,22 +197,18 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Test.Face().Key == "lang.ko"_id);
     CHECK(Test.Face().Args.Find("region") != nullptr);
 
-    // Closed again, the apply button takes clicks.
     CHECK(Test.Click(OnKorean).Actions == Actions{{.Action = "settings.apply"_id}});
 }
 
 TEST_CASE("While a dropdown's list is open only its options take input", "[ui][dropdown][focus]") {
     LanguageWorld Test;
 
-    // A press outside the open list closes it and asks for nothing, not even of the button it lands on.
     (void)Test.Click(OnDropdown);
     const ui::UiInputUse Outside = Test.Click(OnApplyUncovered);
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
     CHECK_FALSE(Test.Open());
 
-    // Keyboard (closing gave the focus back to the dropdown): confirm opens with the focus on the chosen option,
-    // navigation stays in the list.
     REQUIRE(Test.Focused() == Test.Find("language"));
     (void)Test.Keys(ui::UiInput{.ConfirmPressed = true});
     Test.Update();
@@ -231,7 +220,6 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     (void)Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("japanese"));
 
-    // Cancel closes the list before the menu's cancel_action.
     const ui::UiInputUse Cancelled = Test.Keys(ui::UiInput{.CancelPressed = true});
     CHECK(Cancelled.Actions.empty());
     CHECK_FALSE(Test.Open());
@@ -266,11 +254,8 @@ TEST_CASE("A bound dropdown shows the game's choice", "[ui][dropdown][bind]") {
 TEST_CASE("A dropdown loads only with one list child, and a list only under a dropdown", "[ui][dropdown]") {
     LanguageWorld Test;
     constexpr std::string_view Path = "game://ui/language.ui.json";
-    // A list without GlobalZIndex.
     CHECK_FALSE(Test.Ui.LoadScreen(Path, Edited(R"("GlobalZIndex": {"value": 1},)", "")));
-    // A dropdown without a list.
     CHECK_FALSE(Test.Ui.LoadScreen(Path, Edited(R"("DropdownPopup": {},)", "")));
-    // A list under something that is not a dropdown.
     CHECK_FALSE(Test.Ui.LoadScreen(
         Path,
         Edited(

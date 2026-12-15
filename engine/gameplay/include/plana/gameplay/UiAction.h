@@ -25,28 +25,22 @@ class World;
 
 namespace plana::gameplay {
 
-// A UI button with UiAction Action was pressed. Taken by gameplay.ui_actions.
 struct UiActionRequest {
     core::StringId Action;
-    // What the widget asks for: a Slider's new value, a Checkbox's 1 (checked) or 0; 0 from a plain Button.
     f32 Input = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Written by gameplay.ui_actions on the tick it takes a UiActionRequest, also while a state pauses the game (a pause
-// menu's buttons).
 struct UiActionMessage {
     using IsMessage = std::true_type;
 
     core::StringId Action;
-    // UiActionRequest::Input.
     f32 Input = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The UI actions the game handles (GameComponentRegistrar::RegisterUiAction), sorted by id.
 struct UiActionNames {
     static constexpr std::string_view ResourceName = "UiActionNames";
 
@@ -55,14 +49,9 @@ struct UiActionNames {
     [[nodiscard]] bool Has(core::StringId Name) const;
 };
 
-// Registers UiActionRequest, UiActionMessage and an empty UiActionNames (Runtime::RegisterEngineComponents).
 void RegisterUiActionTypes(world::World& TargetWorld);
-// Adds Name to the World's UiActionNames; an empty name or one with spaces is refused.
 [[nodiscard]] core::Result<void> AddUiActionName(world::World& TargetWorld, std::string_view Name);
 
-// The UI action system (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders it.
-//   gameplay.ui_actions (Input): takes UiActionRequest and writes UiActionMessage; while tools pause the game the
-//   requests wait
 [[nodiscard]] core::Result<void> AddUiActionSystems(world::SystemScheduler& Systems);
 
 }  // namespace plana::gameplay

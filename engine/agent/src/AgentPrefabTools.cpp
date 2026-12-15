@@ -37,7 +37,6 @@ namespace plana::agent {
 
 namespace {
 
-// Reads an optional WorldPosition64 param: empty when it is absent, InvalidData when it is malformed.
 core::Result<std::optional<core::WorldPosition64>> ReadOptionalPosition(
     const core::Json& Params,
     std::string_view Key
@@ -53,7 +52,6 @@ core::Result<std::optional<core::WorldPosition64>> ReadOptionalPosition(
     return std::optional<core::WorldPosition64>{*Position};
 }
 
-// Smallest box around every point added, in world meters.
 struct WorldBox {
     core::DVec3 Min{std::numeric_limits<f64>::max()};
     core::DVec3 Max{std::numeric_limits<f64>::lowest()};
@@ -67,8 +65,6 @@ struct WorldBox {
     }
 };
 
-// Local bounds of a static mesh: built-in primitives from their geometry, cooked meshes from their header. A mesh that
-// cannot be read leaves OutMin/OutMax as they are.
 void ReadLocalMeshBounds(
     asset::AssetManager& Assets,
     const std::string& MeshPath,
@@ -94,8 +90,6 @@ void ReadLocalMeshBounds(
     OutMax = core::Vec3{Mesh->Header.BoundsMax[0], Mesh->Header.BoundsMax[1], Mesh->Header.BoundsMax[2]};
 }
 
-// World box around the visible static meshes of Entities (their GlobalTransform must be current). With no mesh at all
-// it is a 1 m box around the first entity, so a prefab without a mesh still gets a view.
 WorldBox ComputeVisibleBounds(
     world::World& WorldRef,
     asset::AssetManager& Assets,
@@ -109,7 +103,6 @@ WorldBox ComputeVisibleBounds(
             continue;
         }
         const core::DVec3 Origin{Global->Position.X, Global->Position.Y, Global->Position.Z};
-        // A mesh that cannot be read counts as a 1 m box.
         core::Vec3 LocalMin{-0.5f};
         core::Vec3 LocalMax{0.5f};
         ReadLocalMeshBounds(Assets, Mesh->MeshAssetPath.GetPath(), LocalMin, LocalMax);
@@ -154,7 +147,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
             return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
         }
     } else {
-        // An instance placed by editing gets a random root Uuid (not the game's seeded sequence), like entity_spawn.
         Spawn.RootUuid = core::Uuid::NewRandom();
     }
     Spawn.Options.Name = Params.StringOr("name", "");
@@ -186,8 +178,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
         );
     }
 
-    // Reads and checks the whole prefab and every instance Uuid before anything is created; a refusal leaves the world
-    // untouched.
     if (core::Result<void> Spawned = world::SpawnPrefabNow(WorldRef, Spawn); !Spawned) {
         return core::Fail(std::move(Spawned).error());
     }
@@ -197,8 +187,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
     }
     WorldRef.SyncTransforms();
 
-    // The scene file gets the instance root only (loading brings in the rest); undoing the root's spawn despawns
-    // the whole instance with it.
     TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Root);
     if (UndoJournal != nullptr) {
         UndoJournal->AfterEntitySpawned(WorldRef, Root);
@@ -244,7 +232,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
             "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json"
         );
     }
-    // Like every agent file path: only a logical path inside a writable VFS mount, never an absolute or '..' path.
     const std::string ResolvedOutput = TargetRuntime.GetVfs().ResolveMountedWritePath(OutputPath);
     if (ResolvedOutput.empty()) {
         return core::Fail(
@@ -262,8 +249,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     const std::vector<world::EntityId> Instance = WorldRef.CollectWithDescendants(Root);
     const WorldBox Box = ComputeVisibleBounds(WorldRef, TargetRuntime.GetAssetManager(), Instance);
 
-    // Seen from the front (-Z side, the way a prefab faces), a little from the right and above, at the distance where
-    // the bounding sphere just fits the vertical field of view.
     const core::DVec3 Center = (Box.Min + Box.Max) * 0.5;
     const f64 Radius = std::max(0.05, glm::length(Box.Max - Box.Min) * 0.5);
     const world::ProjectionComponent* const Projection = WorldRef.TryGet<world::ProjectionComponent>(Camera);
@@ -280,7 +265,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     render::ImageRgba8 Image{};
     const bool Captured = TargetRuntime.RenderAndCaptureOffscreen(Image);
 
-    // The world is left as it was: the instance goes and the camera moves back.
     WorldRef.Get<world::TransformComponent>(Camera) = SavedCamera;
     (void)WorldRef.Despawn(Root);
     WorldRef.SyncTransforms();
@@ -338,7 +322,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
     }
     core::Json Prefab = *std::move(Built);
 
-    // The instance that replaces the selection keeps its uuid, name, placement and parent.
     world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(PathText), .RootUuid = RootUuid};
     if (const auto* const Placement = WorldRef.TryGet<world::TransformComponent>(Root)) {
         Spawn.Options.Position = Placement->Position;
@@ -360,7 +343,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("prefab"));
     }
-    // The file must read back as a valid prefab before the selection becomes an instance of it.
     if (const auto ReadBack = WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab); !ReadBack) {
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
@@ -386,7 +368,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
     }
     const world::EntityId Instance = WorldRef.FindEntityByUuid(RootUuid);
     WorldRef.SyncTransforms();
-    // The scene keeps the instance root only; loading brings in the rest from the new file.
     TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Instance);
     if (UndoJournal != nullptr) {
         UndoJournal->AfterEntitySpawned(WorldRef, Instance);

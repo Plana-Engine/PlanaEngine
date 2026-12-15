@@ -40,7 +40,6 @@ bool Renderer::ImplState::EnsureScreenReflectionTargets(u32 Width, u32 Height) {
             DestroyScreenReflectionTargets();
             return false;
         }
-        // Linear: the forward pass samples a half-resolution result at full resolution.
         Targets.ScreenReflectionBindless[Index] =
             RhiDevice.RegisterBindlessTexture(Targets.ScreenReflection[Index], LinearClampSampler);
     }
@@ -68,7 +67,6 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     const u32 OutputH = Targets.ScreenReflectionHeight;
     const CameraData& Camera = F.Camera;
 
-    // Last frame's TAA output: the history slot this frame's TAA pass reads (AddTaaAndDofPasses).
     const u32 PreviousIndex = 1u - static_cast<u32>(RenderedFrames % 2ULL);
     F.RenderGraphTaaPrevious = Graph.ImportTexture(
         "TaaHistoryPrevious",

@@ -14,7 +14,6 @@
 
 namespace plana::anim {
 
-// The two keys around a time and the blend between them (Alpha 0: Frame0 only).
 struct ClipKeySegment {
     u32 Frame0 = 0;
     u32 Frame1 = 0;
@@ -29,18 +28,14 @@ struct ClipKeySegment {
     asset::AnimationInterpolation Interpolation
 ) noexcept;
 
-// Clip-local time: wrapped into [0, Duration) when Looping, else clamped to [0, Duration]. 0 for a non-finite time or a
-// clip without a duration.
 [[nodiscard]] f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSec, bool Looping) noexcept;
 
-// Index of the first channel with this property and target name (any name when TargetName is empty).
 [[nodiscard]] std::optional<usize> FindClipChannel(
     const asset::AnimationAssetData& Clip,
     asset::AnimationTargetProperty Property,
     std::string_view TargetName = {}
 ) noexcept;
 
-// Writes min(ValueArity, Out.size()) values of channel ChannelIndex at TimeSec. False for a malformed channel.
 [[nodiscard]] bool SampleClipChannel(
     const asset::AnimationAssetData& Clip,
     usize ChannelIndex,
@@ -48,7 +43,6 @@ struct ClipKeySegment {
     std::span<f32> Out
 ) noexcept;
 
-// Number of cut times T with From < T <= To (forward playback crossing a cut).
 [[nodiscard]] u32 CountClipCutsCrossed(const asset::AnimationAssetData& Clip, f32 From, f32 To) noexcept;
 
 }  // namespace plana::anim

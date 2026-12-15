@@ -57,8 +57,6 @@ void HarvestFrameTimestamps(DeviceImplState& State, FrameSyncSlot& Frame) {
     }
 }
 
-// A frame that acquired a swapchain image ends without presenting it: the acquire semaphore is still signaled,
-// so wait for the queue, replace that semaphore with a fresh one and recreate the swapchain before the next frame.
 void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame) {
     (void)vkQueueWaitIdle(State.GraphicsQueue);
     vkDestroySemaphore(State.LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
@@ -100,7 +98,6 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
         return false;
     }
 
-    // The timeline value advances only once the submit succeeds.
     const u64 PreviousTimelineValue = Impl->NextTimelineValue;
     const u64 SignalValue = PreviousTimelineValue + 1ULL;
 
@@ -129,7 +126,6 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
     Submit2.signalSemaphoreInfoCount = 1;
     Submit2.pSignalSemaphoreInfos = &SignalSubmit;
 
-    // A failed submit leaves the fence it reset unsignaled: the device is lost (DeviceLost) and submits no more work.
     (void)vkResetFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence);
     Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Impl->ImmediateFence) != VK_SUCCESS;
     if (Impl->DeviceLost) {
@@ -138,7 +134,6 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
     }
     Impl->NextTimelineValue = SignalValue;
 
-    // An open frame command buffer submits after this one: what the frame retired waits for the frame's own value.
     if (Impl->FrameActive) {
         for (DeferredDeletionEntry& Item : Impl->PendingDeletions) {
             if (Item.RetireTimelineValue == SignalValue) {
@@ -255,8 +250,6 @@ bool Device::EndFrame(CommandList& Command) {
 
     FrameSyncSlot& Frame = Impl->Frames[Impl->CurrentFrameSlot];
 
-    // Ensure swapchain image is transitioned to PRESENT_SRC_KHR even if caller submitted an empty
-    // frame without BlitToSwapchain.
     if (Impl->Swapchain != VK_NULL_HANDLE && Impl->AcquiredSwapchainImageIndex < Impl->SwapchainImages.size() &&
         !Impl->SwapchainImageReadyToPresent[Impl->AcquiredSwapchainImageIndex]) {
         VkImageMemoryBarrier2 ToPresent{};
@@ -304,7 +297,6 @@ bool Device::EndFrame(CommandList& Command) {
         return false;
     }
 
-    // The timeline value advances only once the submit succeeds.
     const u64 PreviousTimelineValue = Impl->NextTimelineValue;
     const u64 TimelineValue = PreviousTimelineValue + 1ULL;
 
@@ -358,8 +350,6 @@ bool Device::EndFrame(CommandList& Command) {
     Submit2.signalSemaphoreInfoCount = static_cast<u32>(SignalSemaphores.size());
     Submit2.pSignalSemaphoreInfos = SignalSemaphores.data();
 
-    // A failed submit leaves the in-flight fence it reset unsignaled, so the next BeginFrame would wait on it forever:
-    // the device is lost (DeviceLost) and submits no more work. The acquired swapchain image is never presented.
     (void)vkResetFences(Impl->LogicalDevice, 1, &Frame.InFlightFence);
     Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Frame.InFlightFence) != VK_SUCCESS;
     if (Impl->DeviceLost) {

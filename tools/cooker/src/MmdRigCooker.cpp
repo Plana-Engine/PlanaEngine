@@ -53,8 +53,6 @@ struct MmdSource {
     std::vector<MmdAppendSource> Append;
 };
 
-// Keys of the converter's format that the rig does not use, named one by one so a misspelled key still fails: names
-// (`name_sjis` and `morphs` are read by VmdCooker, `name` is for people) and tables kept for later readers.
 void SkipKeysReadElsewhere(core::JsonObjectReader& Reader, std::initializer_list<std::string_view> Keys) {
     for (const std::string_view Key : Keys) {
         (void)Reader.Find(Key);
@@ -92,7 +90,6 @@ void ReadMmdSource(core::JsonObjectReader& Reader, MmdSource& Out) {
     });
 }
 
-// Nodes outside the cooked skeleton have no joint.
 [[nodiscard]] std::optional<u32> JointOfNode(
     const std::optional<u32>& Node,
     const std::unordered_map<usize, u32>& NodeToJoint
@@ -139,8 +136,6 @@ std::vector<u32> BuildEvaluationOrder(
     return Joints;
 }
 
-// A chain whose IK joint, effector or any link is outside the cooked skeleton is dropped. A link limit needs both
-// limit_min and limit_max.
 std::optional<asset::MmdIkChainDescription> BuildIkChain(
     const MmdIkSource& Source,
     const std::unordered_map<usize, u32>& NodeToJoint

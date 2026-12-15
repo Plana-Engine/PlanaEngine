@@ -131,7 +131,6 @@ def tracked_python_files():
     output = subprocess.run(
         ["git", "ls-files", "--", "*.py"], cwd=ROOT, check=True, capture_output=True, text=True
     ).stdout
-    # A file deleted in the working tree but not yet in the index is skipped.
     return [line for line in output.splitlines() if line and os.path.isfile(os.path.join(ROOT, line))]
 
 

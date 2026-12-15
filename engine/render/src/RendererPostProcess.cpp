@@ -57,7 +57,6 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
     RenderPostProcessSettings& PostConfig = F.PostConfig;
     bool& RawVisualizationMode = F.RawVisualizationMode;
 
-    // Optional: Temporal Anti-Aliasing (TAA) Resolve Pass
     RenderGraphResolvedHdr = RenderGraphHdrColor;
     ResolvedHdrBindless = Targets.HdrSceneBindless;
     AaMode = ActiveScene.PostProcess.AntiAliasing;
@@ -70,7 +69,6 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
             Targets.TaaHistory[CurrentIndex],
             Targets.TaaHistoryStates[CurrentIndex]
         );
-        // Screen-space reflections imported it already this frame (AddScreenReflectionPasses).
         const RenderGraphTextureHandle RenderGraphTaaPrevious = F.RenderGraphTaaPrevious.IsValid()
             ? F.RenderGraphTaaPrevious
             : Graph.ImportTexture(
@@ -123,8 +121,6 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
         Targets.TaaHistoryValid = false;
     }
 
-    // Data visualization modes (normals, material, occlusion, Toon terms, ...) show raw shader values: no exposure,
-    // bloom, depth of field or color grading, and a near-identity tone curve (IsRawVisualizationMode).
     PostConfig = ActiveScene.PostProcess;
     RawVisualizationMode = IsRawVisualizationMode(PostConfig.VisualizationMode);
     if (RawVisualizationMode) {
@@ -135,7 +131,6 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
         PostConfig.ToneMapper = ToneMapOperator::Neutral;
     }
 
-    // Optional: Physically based Bokeh Depth of Field (thin-lens CoC from scene depth)
     const RenderDepthOfFieldSettings& DofConfig = PostConfig.DepthOfField;
     const u32 DofDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     if (DofConfig.Enabled && Targets.DofColor.IsValid() && DofDepthBindless != rhi::Device::InvalidBindlessIndex) {
@@ -195,7 +190,6 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
         return;
     }
 
-    // Optional: Motion blur reconstruction along the velocity buffer (MotionBlur.slang).
     F.RenderGraphMotionBlurColor =
         Graph.ImportTexture("MotionBlurColor", Targets.MotionBlurColor, Targets.MotionBlurColorState);
     LastStats.MotionBlurRendered = true;
@@ -251,7 +245,6 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     u32& ResolvedHdrBindless = F.ResolvedHdrBindless;
     RenderPostProcessSettings& PostConfig = F.PostConfig;
 
-    // Auto-Exposure Luminance Histogram + Temporal Adaptation Compute Passes
     const bool ForceInstant = !AutoExposure.ExposureInitialized || PostConfig.ForceInstantExposure;
     const f32 FrameDeltaSec = std::clamp(ActiveScene.DeltaSec, 1.0f / 240.0f, 0.25f);
 
@@ -302,7 +295,6 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     );
     AutoExposure.ExposureInitialized = true;
 
-    // Optional: Mip-chain Dual-Kawase Bloom (prefilter -> downsample -> upsample)
     const RenderBloomSettings& BloomConfig = PostConfig.Bloom;
     if (!BloomConfig.Enabled) {
         return;
@@ -323,8 +315,6 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
         LastStats.BloomMipsRendered = F.BloomFrame.LevelsUsed;
     }
 
-    // Optional: Bloom diffusion, the same chain without a threshold. Tone mapping lightens the frame
-    // toward this wide glow, so every lit area gets a soft halo, not only the pixels above the bloom threshold.
     if (BloomConfig.DiffusionStrength > 0.0f) {
         if (Targets.DiffusionChain.MipCount == 0u) {
             CreateBloomChain(Targets.DiffusionChain, "BloomDiffusion", ViewW, ViewH);
@@ -475,7 +465,6 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     const u32 BloomResultBindless = BloomFrame.ResultBindless;
     const u32 DiffusionResultBindless = DiffusionFrame.ResultBindless;
 
-    // Tone Mapping (ACES / AgX / Khronos Neutral / GT) + Bloom composite + Color Grading
     const bool RunFxaa = (AaMode == AntiAliasingMode::Fxaa);
     RenderGraphLdrTemporary = RunFxaa
         ? Graph.ImportTexture("LdrToneMappedTemporary", Targets.LdrPostTemporary, Targets.LdrTemporaryState)
@@ -555,7 +544,6 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
         }
     );
 
-    // Optional: FXAA Anti-Aliasing Pass
     if (RunFxaa) {
         Graph.AddPass(
             "FxaaPass",

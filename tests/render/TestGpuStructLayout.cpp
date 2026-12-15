@@ -60,7 +60,6 @@ void RequireSameLayout(
     const plana::rhi::ReflectedBinding* Binding = FindBinding(Reflection, BindingName);
     REQUIRE(Binding != nullptr);
     CHECK(Binding->ElementStrideBytes == CppSizeBytes);
-    // A field added on one side only, or added to both but not to the list below, fails here.
     REQUIRE(Binding->ElementFields.size() == CppFields.size());
     for (std::size_t Index = 0; Index < CppFields.size(); ++Index) {
         const plana::rhi::ReflectedStructField& Slang = Binding->ElementFields[Index];
@@ -98,7 +97,6 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
     plana::rhi::ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
 
-    // Same declarations as PbrLit.slang; the body touches every buffer so none can be dropped from the layout.
     const char* ProbeSource = R"(
         import PbrCommon;
 

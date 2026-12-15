@@ -33,27 +33,18 @@
 
 namespace plana::gameplay {
 
-// A place a joining player's character may start: its Transform's position and facing (the entity faces local -Z).
-// No fields; FindPlayerStart picks among them.
 struct PlayerStartComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The players that joined and whose AddOnPlayerJoined systems have not run yet: the engine adds this machine's player
-// when a scene is ready (later a network join too); gameplay.end_player_joins empties it at the start of the next
-// moving tick's Input stage, right after the game's joined systems. On paused ticks the players wait here.
 struct JoinedPlayers {
-    // Name when declared as a World resource in a system's access.
     static constexpr std::string_view ResourceName = "JoinedPlayers";
 
     std::vector<world::EntityRef> Players;
 };
 
-// A PlayerStart is taken while a player's character stands within this distance of it, about two human capsule
-// diameters, so two joining players never start inside each other.
 inline constexpr f64 PlayerStartOccupiedRadiusM = 1.0;
 
-// What FindPlayerStart reads: the starts, where entities are, and which characters players control.
 using PlayerStartWorld =
     world::SystemWorld<world::Reads<PlayerStartComponent, world::TransformComponent, PlayerComponent>, world::Writes<>>;
 
@@ -65,10 +56,6 @@ using PlayerStartWorld =
 // in the tick that despawns it.
 [[nodiscard]] std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World);
 
-// gameplay.end_player_joins (Input stage): empties JoinedPlayers after the game's AddOnPlayerJoined systems.
-// gameplay.player_start_debug_draw (Extract), with world::DebugDrawParams::PlayerStarts on and until the scene first
-// plays: each PlayerStart as the capsule of a character standing there (a CharacterController's default size) and an
-// arrow toward its facing.
 [[nodiscard]] core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems);
 
 }  // namespace plana::gameplay

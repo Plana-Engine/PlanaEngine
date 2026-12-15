@@ -16,7 +16,6 @@ SpatialMix ComputeSpatialMix(const core::Vec3& ListenerRelative, const SpatialAt
         const f32 Fade = (MaxDistanceM - DistanceM) / (MaxDistanceM - MinDistanceM);
         Mix.Gain = (MinDistanceM / DistanceM) * Fade;
     }
-    // Only the side-to-side part pans: a sound straight ahead, behind, above or below stays centered.
     if (DistanceM > 0.0f) {
         Mix.Pan = std::clamp(ListenerRelative.x / DistanceM, -1.0f, 1.0f);
     }

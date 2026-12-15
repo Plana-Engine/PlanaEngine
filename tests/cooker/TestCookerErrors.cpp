@@ -20,8 +20,6 @@
 #include "plana/cooker/VmdCooker.h"
 #endif
 
-// Cooker failures come back as core::Result errors: the kind of failure, and a message naming the input.
-
 #if defined(PLANA_HAS_COOKER)
 namespace {
 
@@ -44,7 +42,6 @@ void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
     Out << Text;
 }
 
-// A 16-bit mono 48 kHz WAV of FrameCount silent frames.
 std::vector<u8> SilentWav(u32 FrameCount = 0u) {
     std::vector<u8> Bytes;
     const auto PutText = [&](std::string_view Text) {
@@ -131,7 +128,6 @@ TEST_CASE("Image decoding and texture cooking fail with the reason", "[cooker][t
     const std::array<u8, 4> Garbage{1u, 2u, 3u, 4u};
     const core::Result<cooker::DecodedImageRgba> Undecodable = cooker::DecodeImageBytes(Garbage);
     REQUIRE_FALSE(Undecodable);
-    // stb_image's own reason, not the fallback text used when it gives none.
     CHECK(Undecodable.error().Message != "stbi_load_from_memory failed");
 
     test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_image");
@@ -170,7 +166,6 @@ TEST_CASE("Image decoding and texture cooking fail with the reason", "[cooker][t
         core::ErrorCode::IoFailed,
         "cannot open image"
     );
-    // The image's path goes in front of the decoder's reason.
     WriteFile(Temporary.Path / "bad.png", "not a png");
     const core::Result<cooker::ImageCookSummary> Bad =
         cooker::CookImageFile((Temporary.Path / "bad.png").string(), Out, "", true, false);
@@ -215,7 +210,6 @@ TEST_CASE("A cook names the cooked file or manifest it cannot write", "[cooker][
     const std::filesystem::path Source = Temporary.Path / "tone.wav";
     WriteFile(Source, std::string_view(reinterpret_cast<const char*>(Wav.data()), Wav.size()));
 
-    // The output directory is a file, so the cooked file has no folder to go in.
     const std::filesystem::path FileNotFolder = Temporary.Path / "not_a_folder";
     WriteFile(FileNotFolder, "x");
     CheckFails(
@@ -224,7 +218,6 @@ TEST_CASE("A cook names the cooked file or manifest it cannot write", "[cooker][
         "failed writing cooked file"
     );
 
-    // A folder with a file in it, named like the manifest, cannot be replaced by the manifest.
     const std::filesystem::path Cooked = Temporary.Path / "cooked";
     std::filesystem::create_directories(Cooked / "asset_manifest.json");
     WriteFile(Cooked / "asset_manifest.json" / "keep.txt", "x");

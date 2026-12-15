@@ -22,7 +22,6 @@ TEST_CASE("plana --rpc playtest_run exits with code 5 when the scenario misses i
     const plana::test::ScopedConsoleSilence Silence;
     const plana::test::ScopedTemporaryDirectory Content("plana_cli_playtest");
     std::filesystem::create_directories(Content.Path / "playtests");
-    // One second of an empty world: the frame count reaches 60, never 6000.
     const auto WriteScenario = [&Content](const char* Name, plana::i32 FramesAtLeast) {
         const plana::core::Json Scenario{
             {"schema_version", 1},

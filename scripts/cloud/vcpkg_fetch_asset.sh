@@ -8,7 +8,6 @@ set -euo pipefail
 url="$1"
 dst="$3"
 
-# $1 repository URL, $2 ref, $3 directory prefix inside the tarball.
 git_archive() {
     local tmp
     tmp="$(mktemp -d)"

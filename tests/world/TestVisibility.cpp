@@ -28,7 +28,6 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
     const world::EntityId Shown = SpawnPlaced(World, "Shown", Child);
     World.AddOrReplace<world::VisibilityComponent>(Shown).Value = world::Visibility::Visible;
 
-    // Every placed entity gets a GlobalVisibility with its Transform; without a Visibility it is visible.
     REQUIRE(World.Has<world::GlobalVisibilityComponent>(Root));
     World.SyncTransforms();
     for (const world::EntityId Entity : {Root, Child, Grandchild, Shown}) {
@@ -42,15 +41,12 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
     CHECK_FALSE(World.IsVisible(Grandchild));
     CHECK(World.IsVisible(Shown));
 
-    // Inherited is the same as no Visibility; showing the root again shows its subtree.
     World.AddOrReplace<world::VisibilityComponent>(Child).Value = world::Visibility::Inherited;
     REQUIRE(World.Remove<world::VisibilityComponent>(Root));
     World.SyncTransforms();
     CHECK(World.IsVisible(Child));
     CHECK(World.IsVisible(Grandchild));
 
-    // A Transform added to a Hidden entity starts hidden before the next SyncTransforms; without a Transform the entity
-    // has no GlobalVisibility and counts as visible.
     const world::EntityId Late = World.Spawn("Late");
     World.AddOrReplace<world::VisibilityComponent>(Late).Value = world::Visibility::Hidden;
     World.AddOrReplace<world::TransformComponent>(Late);

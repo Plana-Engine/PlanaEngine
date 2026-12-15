@@ -48,7 +48,6 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // 1. Verify HdrTransparentPbrPass executed inside RenderGraph v2 for AlphaMode::Blend visors.
     const core::Json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
     REQUIRE(GraphJson.Contains("scheduled_passes"));
     bool FoundTransparentPass = false;
@@ -60,8 +59,6 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     }
     CHECK(FoundTransparentPass);
 
-    // 2. Verify modular parts (one SkinnedMesh entity per part, LeaderPose -> body) share the body's single
-    // palette: the VRoid face, body and hair meshes as parts of one skeleton-only body.
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId HeroEntity = WorldRef.FindEntityByName("VrmHeroine");
     const world::EntityId MannequinEntity = WorldRef.FindEntityByName("Mannequin");
@@ -109,7 +106,6 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
             if (FirstBoneOffset == 0xFFFFFFFFu) {
                 FirstBoneOffset = Object.BonePaletteOffset;
             } else if (CheckSharedPalette) {
-                // Every part points to the exact same BonePaletteOffset (zero bone copy!).
                 CHECK(Object.BonePaletteOffset == FirstBoneOffset);
             }
             ++Count;
@@ -120,7 +116,6 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     CHECK(CountModularPartObjects(ExtractedScene, true) == 3u);
     CHECK_FALSE(ExtractedScene.MorphChannels.empty());
 
-    // Incompatible cross-rig part mesh (mannequin part on the VRoid skeleton) must be rejected cleanly!
     WorldRef.Get<world::MeshComponent>(ModularParts.back()).MeshAssetPath =
         core::MeshPath("engine://models/ual_mannequin/mesh_0");
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
@@ -130,7 +125,6 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     }
     REQUIRE(WorldRef.Despawn(ModularBody));
 
-    // 4. Verify SelectionOutline on morphed+skinned VrmHeroine and Skeleton Debug Draw lines!
     TargetRenderer->SetSelectedEntityId(HeroEntity.Pack64());
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"humanoid_skeleton", true}}));
     render::ImageRgba8 OutlineCaptured{};
@@ -139,13 +133,11 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     TargetRenderer->SetSelectedEntityId(0ULL);
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"humanoid_skeleton", false}}));
 
-    // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on VrmHeroine (eyes ~1.41 m)!
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
     REQUIRE(CameraEntity.IsValid());
     const core::WorldPosition64 HeroPosition = WorldRef.Get<world::TransformComponent>(HeroEntity).Position;
     WorldRef.Get<world::TransformComponent>(CameraEntity).Position =
         core::WorldPosition64{HeroPosition.X, HeroPosition.Y + 1.38, HeroPosition.Z - 0.55};
-    // Look down world +Z at the face: cameras face local -Z, so turn 180 deg about +Y.
     WorldRef.Get<world::TransformComponent>(CameraEntity).Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
     WorldRef.Get<anim::LookAtIkComponent>(HeroEntity).Enabled = false;
     WorldRef.Get<anim::AnimatorComponent>(HeroEntity).Playing = false;
@@ -208,8 +200,6 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
 
     world::World& WorldRef = Engine.GetWorld();
 
-    // Camera looking toward world +Z (camera turned 180 deg about +Y, since entities face local -Z) and pitched
-    // 8 deg down, across a 56-character (8 cols x 7 rows) formation spanning 5m..65m.
     const world::EntityId CameraEntity = WorldRef.Spawn("CrowdCamera");
     auto& CameraTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
     CameraTransform.Position = core::WorldPosition64{0.0, 3.2, -6.0};
@@ -271,18 +261,15 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
     REQUIRE(Engine.PatchTuning("animation", core::Json{{"enable_lod_throttling", true}}));
     REQUIRE(Engine.PatchTuning("render", core::Json{{"force_mesh_lod", -1}}));
 
-    // Warm up streaming + PSOs + IBL bake.
     REQUIRE(Engine.StepFrames(6) == 6ULL);
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // Automatic distance Mesh + Animation LOD.
     REQUIRE(Engine.StepFrames(12) == 12ULL);
     const u32 LodTriangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;
     INFO("56-Humanoid crowd LodTriangles=" << LodTriangles);
     CHECK(TargetRenderer->GetLastFrameStats().InstancesSubmitted >= 56u);
 
-    // Force all 56 humanoids to LOD0 and verify automatic distance LOD reduced triangle count!
     REQUIRE(Engine.PatchTuning("render", core::Json{{"force_mesh_lod", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     const u32 ForcedLod0Triangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;

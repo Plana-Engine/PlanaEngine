@@ -42,7 +42,6 @@ TEST_CASE(
 
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
 
-    // The prepare stage adds the component; the leader's holds its palette, the follower shows the leader's.
     const auto* LeaderRun = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Leader);
     const auto* FollowerRun = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Follower);
     REQUIRE(LeaderRun != nullptr);
@@ -57,12 +56,10 @@ TEST_CASE(
     CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == LeaderRun->SkinningMatrices.size());
     CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 3ULL);
 
-    // Dropping the caches keeps what other modules read: it lives on the entity.
     Animation.ResetCaches();
     CHECK(anim::FindEntityAvatar(World, Leader) != nullptr);
     CHECK_FALSE(anim::FindSkinningPalette(World, Leader).empty());
 
-    // A despawned entity and one that lost its SkinnedMesh leave the caches on the next prepare stage.
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 3ULL);
     REQUIRE(World.Despawn(Extra));

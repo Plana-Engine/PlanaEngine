@@ -23,7 +23,6 @@ compiler_version() {
     fi
 }
 
-# Each version is read on its own line so a missing tool fails the step instead of hashing an empty string.
 compiler=$(compiler_version "$@")
 cmake_version=$(cmake --version | head -n 1)
 {

@@ -82,9 +82,6 @@ std::optional<CameraRigView> ResolveThirdPersonDrawView(
     );
 }
 
-// A first-person camera drawn between ticks looks where the look input no tick has taken yet already turned it (mouse
-// and stick), so turning the view waits for no tick; the tick that takes the input turns the rig the same way. Its
-// position still blends. nullopt (draw the blended rotation) for any other camera.
 std::optional<core::Quat> ResolveFirstPersonDrawLook(
     const DrawnCameraSystemWorld& World,
     const core::Vec2& PendingLook,
@@ -97,11 +94,9 @@ std::optional<core::Quat> ResolveFirstPersonDrawLook(
     if (Local == nullptr || !Turned.has_value()) {
         return std::nullopt;
     }
-    // The rig turns the local rotation; a parent's rotation (ChildOf) stays as the tick has it.
     return glm::normalize(TickTransform.Rotation * glm::inverse(Local->Rotation) * *Turned);
 }
 
-// gameplay.drawn_camera
 void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
     world::DrawnCamera& Drawn = World.GetResource<world::DrawnCamera>();
     Drawn = world::DrawnCamera{};

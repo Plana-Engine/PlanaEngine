@@ -28,23 +28,13 @@
 
 namespace plana::core {
 
-// What kind of failure, for callers that act differently on it (and for tests, which should compare the code rather
-// than the wording of the message). One shared list for every module: pick the closest kind and say the rest in the
-// message.
 enum class ErrorCode : u8 {
-    // a file, asset, entity, key or command that does not exist
     NotFound,
-    // input that exists but is malformed or out of range (parse errors, schema mismatches)
     InvalidData,
-    // a valid request this build, device or format version cannot do
     Unsupported,
-    // the operating system refused or failed a read or write
     IoFailed,
-    // the GPU device or another external device stopped working
     DeviceLost,
-    // the request is not allowed in the current state (wrong mode, owned component, duplicate uuid)
     Refused,
-    // stopped on purpose before it finished
     Cancelled,
     // an engine invariant broke: a bug, not bad input
     Internal,
@@ -52,11 +42,8 @@ enum class ErrorCode : u8 {
 
 struct Error {
     ErrorCode Code = ErrorCode::Internal;
-    // Read by people and agents in logs: say what failed and with which input. Each caller that passes the error
-    // up puts its own context in front (WithContext).
     std::string Message;
 
-    // "<Context>: <Message>", so the full chain reads from the outermost caller down to the first failure.
     [[nodiscard]] Error WithContext(std::string_view Context) const& {
         return Error{.Code = Code, .Message = std::string(Context) + ": " + Message};
     }
@@ -69,8 +56,6 @@ struct Error {
 template <typename T>
 class Result;
 
-// The failure side of a Result while it is being returned. Only core::Fail makes one and only Result reads it, so a
-// std::unexpected or a bare Error does not compile as a failure.
 class Unexpected final {
     explicit Unexpected(Error InFailure)
         : Failure(std::move(InFailure)) {}
@@ -87,18 +72,15 @@ class Unexpected final {
     return Unexpected(Error{.Code = Code, .Message = std::move(Message)});
 }
 
-// Passes an error from a callee up, usually with context: return core::Fail(Loaded.error().WithContext("scene"));
 [[nodiscard]] inline Unexpected Fail(Error Failure) {
     return Unexpected(std::move(Failure));
 }
 
-// Result<void> is a call with nothing to return but more than one way to fail: `return {};` is success.
 template <typename T>
 class [[nodiscard]] Result final {
     static_assert(!std::is_reference_v<T>, "Result holds values; return a pointer for a reference");
     static_assert(!std::is_same_v<std::remove_cv_t<T>, Error>, "Result<Error> cannot tell failure from success");
 
-    // T&, const T& and T&&, or void for Result<void>, where `void&` would not compile even in an unused declaration.
     using Reference = std::add_lvalue_reference_t<T>;
     using ConstReference = std::add_lvalue_reference_t<const T>;
     using RvalueReference = std::add_rvalue_reference_t<T>;
@@ -179,7 +161,6 @@ public:
         return &value();
     }
 
-    // The value, or Fallback when this is a failure (the error is dropped: log it first if it matters).
     template <typename SelfType, typename FallbackType>
         requires(!std::is_void_v<T>)
     [[nodiscard]] T value_or(  // NOLINT(readability-identifier-naming): std::expected name

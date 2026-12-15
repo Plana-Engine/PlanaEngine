@@ -21,7 +21,6 @@ namespace {
 
 constexpr std::string_view ReplayFileSuffix = ".replay.json";
 
-// Local wall-clock time as yyyyMMdd_HHmmss, so replay file names sort by when they were saved.
 std::string MakeLocalTimeStamp() {
     const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm Local{};
@@ -41,7 +40,6 @@ std::string MakeLocalTimeStamp() {
     );
 }
 
-// captures/replays/replay_<stamp>.replay.json, or with _2, _3, ... when several land in the same second.
 std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
     const std::string Stamp = MakeLocalTimeStamp();
     for (i32 Suffix = 1; Suffix < 100; ++Suffix) {
@@ -117,7 +115,6 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
         };
     }
 
-    // play
     const auto& Path = *Params["path"].AsString();
     const bool RunToEnd = Params["run_to_end"].AsBool().value_or(false);
     if (RunToEnd && Params.Contains("watch_last_sec")) {
@@ -150,7 +147,6 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
     core::Json Response = *std::move(Started);
     Response["path"] = Path;
     if (RunToEnd) {
-        // Catch-up runs many ticks per frame, so this many frames always reach the end.
         const u64 MaxFrames = Response["tick_count"].AsU64().value_or(0) + 2u;
         for (u64 Frame = 0; Frame < MaxFrames && TargetRuntime.IsReplayActive(); ++Frame) {
             if (!TargetRuntime.StepFrame()) {

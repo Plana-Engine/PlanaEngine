@@ -11,14 +11,12 @@ namespace plana::core {
 
 namespace {
 
-// The text of every recorded id. Entries are never removed, so a view of one stays valid for the whole process.
 struct StringIdTextTable {
     std::shared_mutex Mutex;
     std::unordered_map<u64, std::string> Texts;
 };
 
 StringIdTextTable& GetTextTable() noexcept {
-    // Built on first use: `_id` literals record their text during static initialization, in any order.
     static StringIdTextTable Table;
     return Table;
 }

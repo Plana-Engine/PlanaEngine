@@ -56,15 +56,12 @@ class CleanBuildTest(unittest.TestCase):
             build = os.path.join(repo, "build")
             scratch = os.path.join(repo, "scratch")
             trees = os.path.join(os.path.realpath(temporary), "repo.worktrees")
-            # Merged branch: its tip is in main.
             git(repo, "branch", "merged-work")
             git(repo, "worktree", "add", "-q", os.path.join(trees, "merged"), "merged-work")
-            # Branch with a commit main does not have: in use.
             git(repo, "worktree", "add", "-q", "-b", "active-work", os.path.join(trees, "active"))
             write(os.path.join(trees, "active", "new.txt"))
             git(os.path.join(trees, "active"), "add", ".")
             git(os.path.join(trees, "active"), "commit", "-q", "-m", "work")
-            # Merged, but with an uncommitted file: never removed. Older worktrees in build/ are still listed.
             git(repo, "branch", "dirty-work")
             git(repo, "worktree", "add", "-q", os.path.join(build, "wt_dirty"), "dirty-work")
             write(os.path.join(build, "wt_dirty", "unsaved.txt"))
@@ -140,16 +137,13 @@ class CleanBuildTest(unittest.TestCase):
 
             merged = add_tree("merged", "-b", "merged-work")
             git(merged, "push", "-q", "-u", "origin", "merged-work")
-            # Fresh branch cut from origin/main (tracks it): looks merged, but work is about to start there.
             fresh = add_tree("fresh", "-b", "fresh-work", start="origin/main")
-            # Squash-merged PR: a commit main lacks, pushed, then the remote branch deleted.
             squashed = add_tree("squashed", "-b", "squashed-work")
             write(os.path.join(squashed, "change.txt"))
             git(squashed, "add", ".")
             git(squashed, "commit", "-q", "-m", "work")
             git(squashed, "push", "-q", "-u", "origin", "squashed-work")
             git(repo, "push", "-q", "origin", "--delete", "squashed-work")
-            # Never pushed: a local experiment.
             experiment = add_tree("experiment", "-b", "experiment-work")
             write(os.path.join(experiment, "idea.txt"))
             git(experiment, "add", ".")
@@ -160,7 +154,6 @@ class CleanBuildTest(unittest.TestCase):
             write(os.path.join(repo, "scratch", "measure.py"), age_sec=OLD_SEC)
             write(os.path.join(repo, "build", "old-preset", "CMakeCache.txt"), age_sec=OLD_SEC)
 
-            # A link inside a finished worktree (content/local junction on a PC): only the link goes.
             shared = os.path.join(base, "shared_models")
             write(os.path.join(shared, "model.bin"))
             link = os.path.join(merged, "content", "local")

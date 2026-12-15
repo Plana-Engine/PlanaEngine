@@ -4,14 +4,10 @@ namespace plana::render {
 
 namespace {
 
-// Share of a probe's old light each update keeps (ProbeGiUpdate.slang lowers it after a large change).
 constexpr f32 GiHysteresis = 0.95f;
-// Instance flags whose geometry the GI rays do not see: deformed meshes (their bottom-level structure would be the
-// rest pose), see-through surfaces and particles.
 constexpr u32 GiSkippedInstanceFlags = interop::InstanceFlagHasSkinning | interop::InstanceFlagHasMorph |
     interop::InstanceFlagAlphaBlend | interop::InstanceFlagParticle;
 
-// Row-major 3x4 object-to-camera-relative transform of an instance.
 [[nodiscard]] std::array<f32, 12> ToRowMajor3x4(const core::Mat4& Model) {
     const core::Mat4 Rows = glm::transpose(Model);
     std::array<f32, 12> Result{};
@@ -19,7 +15,6 @@ constexpr u32 GiSkippedInstanceFlags = interop::InstanceFlagHasSkinning | intero
     return Result;
 }
 
-// A well-spread rotation per frame (Shoemake's uniform quaternion from a Halton point), quaternion xyzw.
 [[nodiscard]] core::Vec4 GiRayRotation(u64 FrameIndex) {
     const auto Index = static_cast<u32>((FrameIndex % 4096ULL) + 1ULL);
     const f32 U1 = HaltonSequence(Index, 2u);
@@ -55,7 +50,6 @@ bool Renderer::ImplState::EnsureProbeGiTopLevel(u32 InstanceCount) {
         return true;
     }
     if (ProbeGi.TopLevel.IsValid()) {
-        // The scene descriptor must not change under a frame still in flight.
         RhiDevice.WaitIdle();
         RhiDevice.DestroyAccelerationStructure(ProbeGi.TopLevel);
     }
@@ -117,7 +111,6 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
     }
     PLANA_PROFILE_SCOPE("Renderer::PrepareProbeGi");
 
-    // Probe grids, smallest volumes first.
     const std::vector<u32> Selected = SelectGiVolumes(ActiveScene.GiVolumes);
     std::vector<GiVolumeKey> Keys;
     Keys.reserve(Selected.size());
@@ -162,13 +155,11 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
         !ProbeGi.VolumeRing.Ensure(RhiDevice, VolumeBytes, "GiVolumes")) {
         return false;
     }
-    // A new buffer holds garbage, and the trace reads the probe maps before the blends write them.
     ProbeGi.ResetProbes = ProbeGi.ResetProbes || ProbeGi.Irradiance.State == rhi::ResourceState::Undefined ||
         ProbeGi.Distance.State == rhi::ResourceState::Undefined ||
         ProbeGi.ProbeStates.State == rhi::ResourceState::Undefined;
     ProbeGi.VolumeRing.Upload(RhiDevice, F.RingSlot, ProbeGi.CpuVolumes.data(), VolumeBytes);
 
-    // The static instances the rays see; bottom-level structures of slices drawn for the first time build this frame.
     if (AssetCache.GetGeometryRevision() != ProbeGi.GeometryRevision) {
         ReleaseProbeGiBottomLevels();
         ProbeGi.GeometryRevision = AssetCache.GetGeometryRevision();
@@ -235,7 +226,6 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Push.Hysteresis = GiHysteresis;
     const u32 ProbeCount = ProbeGi.Update.ProbeCount;
 
-    // A new probe layout starts every probe without light or history (state w = 0) at its grid point.
     if (ProbeGi.ResetProbes) {
         Graph.AddPass(
             "GiResetProbesPass",
@@ -251,7 +241,6 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
             }
         );
     }
-    // Builds the new bottom-level structures and this frame's top-level one, then traces the probes' rays.
     Graph.AddPass(
         "GiTracePass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -304,7 +293,6 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
             PassCommand.Dispatch(1u, ProbeCount);
         }
     );
-    // After both blends, which read the probe states this pass rewrites.
     Graph.AddPass(
         "GiRelocatePass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -319,7 +307,6 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
             PassCommand.Dispatch((ProbeCount + 31u) / 32u);
         }
     );
-    // Every PBR surface pass reads the probe maps and states last (DeclarePbrGeometryReads); the rays end read too.
     ProbeGi.Irradiance.State = rhi::ResourceState::ShaderRead;
     ProbeGi.Distance.State = rhi::ResourceState::ShaderRead;
     ProbeGi.ProbeStates.State = rhi::ResourceState::ShaderRead;

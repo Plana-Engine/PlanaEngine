@@ -26,7 +26,6 @@ TEST_CASE("Json builds objects and arrays and keeps members sorted", "[core]") {
     CHECK(std::next(Entry.Members().begin(), 1)->first == "hidden");
     CHECK(std::next(Entry.Members().begin(), 4)->first == "tags");
 
-    // Braces holding [string, value] pairs make an object; anything else an array.
     CHECK(Json{1, 2, 3}.IsArray());
     CHECK(Json{{"a", 1}, {2, 3}}.IsArray());
     CHECK(Json{}.IsNull());
@@ -37,11 +36,9 @@ TEST_CASE("Json builds objects and arrays and keeps members sorted", "[core]") {
     CHECK(Json("").IsEmpty());
     CHECK_FALSE(Json(0).IsEmpty());
 
-    // Containers of values become arrays.
     CHECK(Json(std::vector<std::string>{"a", "b"}) == Json::MakeArray({"a", "b"}));
     CHECK(Json(std::array<f32, 2>{1.0f, 2.0f}) == Json::MakeArray({1.0, 2.0}));
 
-    // Writing into null makes the container; Erase removes a member.
     Json Built;
     Built["a"]["b"] = 1;
     CHECK(Built == Json{{"a", Json{{"b", 1}}}});
@@ -149,11 +146,9 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     CHECK(Error.find("parse error") != std::string::npos);
     CHECK_FALSE(Json::Parse("[1] trailing").has_value());
     CHECK_FALSE(Json::Parse("").has_value());
-    // Content files carry // and /* */ comments.
     const Json Commented = Json::Parse("// header\n{\"a\": 1 /* inline */}").value_or(Json());
     CHECK(Commented.Find("a")->AsI32() == 1);
 
-    // Text writers keep their output.
     CHECK(
         core::ToCompactJsonText(Json{{"b", 1}, {"a", Json{1.5, "x", nullptr, false}}}) ==
         R"({"a":[1.5,"x",null,false],"b":1})"
@@ -188,7 +183,6 @@ TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite f
     CHECK(core::ToCompactJsonText(Json("tab\there")) == "\"tab\\there\"");
     CHECK_FALSE(Json::Parse("{").has_value());
 
-    // Inside a braced list, {X} is a one-element array on every compiler, also when X is a Json.
     const Json Item{{"x", 1}};
     const Json Wrapped{{"items", {Item}}};
     REQUIRE(Wrapped["items"].IsArray());
@@ -243,7 +237,6 @@ TEST_CASE("Json member references stay valid while other members are added", "[c
 
 namespace {
 
-// Value is an rvalue when ValueType is Json (a temporary) and an lvalue when it is Json& or const Json&.
 template <typename ValueType>
 concept HasElementsView = requires(ValueType&& Value) { std::forward<ValueType>(Value).Elements(); };
 template <typename ValueType>

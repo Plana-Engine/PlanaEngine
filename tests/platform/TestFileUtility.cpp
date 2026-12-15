@@ -14,7 +14,6 @@ TEST_CASE("Atomic file writes say which step failed", "[platform][file]") {
     plana::test::ScopedTemporaryDirectory Temporary("plana_file_utility_errors");
     const std::string Text = "text";
 
-    // A folder on the way is a file, so the temporary file cannot be created.
     std::ofstream(Temporary.Path / "file") << "not a folder";
     const std::filesystem::path UnderFile = Temporary.Path / "file" / "target.txt";
     CHECK(
@@ -22,7 +21,6 @@ TEST_CASE("Atomic file writes say which step failed", "[platform][file]") {
             .ends_with("cannot be created")
     );
 
-    // The target is a folder that holds a file, so the temporary file cannot take its place.
     const std::filesystem::path Folder = Temporary.Path / "folder";
     std::filesystem::create_directories(Folder);
     std::ofstream(Folder / "inside.txt") << "kept";

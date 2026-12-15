@@ -101,7 +101,6 @@ TEST_CASE("Agent target entity resolves by uuid only", "[agent][params]") {
     CHECK(CodeOf({{"uuid", "00000000-0000-0000-0000-00000000abcd"}}) == core::ErrorCode::NotFound);
     CHECK(CodeOf(core::Json::MakeObject()) == core::ErrorCode::InvalidData);
 
-    // A name never picks an entity, even a unique one: world_query finds its uuid.
     const core::Result<world::EntityId> ByName = agent::ResolveTargetEntity(TargetWorld, {{"name", "Crate"}});
     REQUIRE_FALSE(ByName.has_value());
     CHECK(ByName.error().Message.find("world_query") != std::string::npos);

@@ -44,12 +44,9 @@ struct RagdollPartBlueprint {
     core::Vec3 ChildTPoseSecondaryAxis = core::Axis::Forward;
 };
 
-// Anatomical neutral shoulder cone axis (~40 deg downward A-pose from horizontal T-pose) so
-// arms can both hang straight down at the sides and raise above horizontal without cone popping.
 constexpr f32 ShoulderNeutralCos = 0.76604444f;
 constexpr f32 ShoulderNeutralSin = -0.64278761f;
 
-// Model-space T-pose values (AGENTS.md rule `axis-convention`): the character faces -Z, so its left side is -X.
 constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints = {{
     RagdollPartBlueprint{
         .Name = "Hips",
@@ -430,14 +427,11 @@ bool PhysicsWorld::ActivateRagdoll(
     JoltSimulationState& Sim = *Impl->Sim;
     DestroyTrackedRagdoll(Sim, Entity);
 
-    // An entity without a Ragdoll component falls with the component's default body.
     const RagdollComponent Tuning = Ragdoll != nullptr ? *Ragdoll : RagdollComponent{};
     const core::WorldPosition64 EntityOrigin = Transform->Position;
     const core::Quat EntityRotation = SafeNormalizeQuat(Transform->Rotation);
     const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
 
-    // Suspend CharacterVirtual cleanly when Ragdoll takes over physics ownership. The runtime components (ragdoll and
-    // character) follow in the next physics.sync_from_world.
     SetTrackedCharacterPresence(Sim, Entity, false);
     Sim.StartedRagdolls.insert_or_assign(Entity, InheritedVelocity);
 
@@ -465,7 +459,6 @@ bool PhysicsWorld::ActivateRagdoll(
             );
         }
     }
-    // Disable overlapping torso/pelvis/thigh/shoulder pairs so adjacent limbs never bind.
     GroupFilter->DisableCollision(0u, 2u);
     GroupFilter->DisableCollision(7u, 9u);
     GroupFilter->DisableCollision(3u, 0u);
@@ -531,7 +524,6 @@ bool PhysicsWorld::ActivateRagdoll(
 
         core::Vec3 EndModel = BroadPhase.DefaultEndModel * AbsoluteScale;
         if (Index == 2u && JointIndex >= 0) {
-            // Extend head capsule toward crown along canonical character +Y (compensated for rig bone roll).
             EndModel = StartModel + (CanonicalDeltaModelRotation * core::Vec3{0.0f, 0.21f * AbsoluteScale.y, 0.0f});
         } else if (EndJointIndex >= 0 && EndJointIndex != JointIndex) {
             const core::Mat4& EndMatrix = ModelSpaceMatrices[static_cast<usize>(EndJointIndex)];
@@ -649,8 +641,6 @@ bool PhysicsWorld::ActivateRagdoll(
                 Hinge->mLimitsMin = core::ToRadians(Tuning.HingeMinAngleDeg).Value;
                 Hinge->mLimitsMax = core::ToRadians(MaxBendDeg).Value;
                 Hinge->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm * Tuning.HingeFrictionScale;
-                // Elbows and knees take hard hits on landing: more position solver steps than the world default keep
-                // them from bending backwards past the limit for a tick.
                 Hinge->mNumPositionStepsOverride = 16;
                 Part.mToParent = Hinge;
             }
@@ -711,7 +701,6 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld,
     const core::Vec3 PelvisForwardWorld = PelvisCanonicalRotation * core::Axis::Forward;
     const bool IsProneFaceDown = (PelvisForwardWorld.y < 0.0f);
 
-    // Derive upright facing yaw from spine direction (or pelvis forward when vertical).
     const core::DVec3 SpineDelta = ChestPosition.OffsetFrom(PelvisPosition);
     core::Vec2 FacingXz{static_cast<f32>(SpineDelta.x), static_cast<f32>(SpineDelta.z)};
     if (!IsProneFaceDown) {
@@ -723,7 +712,6 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld,
     const f32 UprightYaw = (glm::dot(FacingXz, FacingXz) > 1e-6f) ? core::YawOfXz(FacingXz) : 0.0f;
     const core::Quat UprightRotation = glm::angleAxis(UprightYaw, core::Vec3{0.0f, 1.0f, 0.0f});
 
-    // Snap upright root to supporting floor beneath settled pelvis.
     const f64 GroundFallbackOffset = static_cast<f64>(Record.ActiveTuning.FallbackGroundOffsetM);
     core::WorldPosition64 GroundOrigin{PelvisPosition.X, PelvisPosition.Y - GroundFallbackOffset, PelvisPosition.Z};
     RaycastQuery FloorRay{};
@@ -950,8 +938,6 @@ void SyncRagdollsToWorld(
         const core::WorldPosition64 PelvisPosition = Record.LimbPoses[0].WorldPosition;
         const core::WorldPosition64 ChestPosition = Record.LimbPoses[1].WorldPosition;
 
-        // Keep ECS Transform upright under the ragdoll pelvis so CameraRig, LOD, and frustum
-        // culling follow the tumbling ragdoll without wild camera roll/pitch!
         const f64 GroundFallbackOffset = static_cast<f64>(Record.ActiveTuning.FallbackGroundOffsetM);
         core::WorldPosition64 GroundedOrigin{
             PelvisPosition.X,
@@ -990,9 +976,6 @@ void SyncRagdollsToWorld(
             }
         }
 
-        // Compute dynamic world bounding sphere radius around Transform.Position so frustum culling
-        // never clips splayed ragdoll limbs: the farthest limb origin (at least 1.2 m) plus 0.45 m for the limb's
-        // own extent.
         constexpr f32 MinLimbReachM = 1.2f;
         constexpr f32 LimbExtentPaddingM = 0.45f;
         f32 MaxLimbDistanceSquared = MinLimbReachM * MinLimbReachM;
