@@ -71,7 +71,7 @@ TEST_CASE("A scene save leaves out what the running game made and unsets links t
     const core::Json* AuthoredLink = FindEntry(Saved, World.GetUuid(OnAuthored));
     REQUIRE(MadeLink != nullptr);
     REQUIRE(AuthoredLink != nullptr);
-    CHECK((*MadeLink)["components"]["DepthOfField"].StringOr("focus_target") == UnsetUuid);
+    CHECK((*MadeLink)["components"]["DepthOfField"].StringOr("focus_target", UnsetUuid) == UnsetUuid);
     CHECK((*AuthoredLink)["components"]["DepthOfField"].StringOr("focus_target") == World.GetUuid(Authored).ToString());
 
     world::SceneEditSet Edits;

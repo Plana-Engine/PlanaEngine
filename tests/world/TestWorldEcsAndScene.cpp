@@ -153,6 +153,7 @@ TEST_CASE("Scene files hold only the fields that differ from a fresh component",
     const auto Crate = SourceWorld.Spawn("Crate");
     SourceWorld.AddOrReplace<plana::world::TransformComponent>(Crate).Position =
         plana::core::WorldPosition64{1.0, 2.0, 3.0};
+    SourceWorld.AddOrReplace<plana::world::MeshComponent>(Crate);
     SourceWorld.AddOrReplace<plana::world::MaterialOverrideComponent>(Crate).TintColor =
         plana::core::Vec4{0.5f, 0.5f, 0.5f, 1.0f};
     SourceWorld.AddOrReplace<plana::world::TagComponent>(Crate);
@@ -164,6 +165,8 @@ TEST_CASE("Scene files hold only the fields that differ from a fresh component",
     CHECK(Components["MaterialOverride"].Contains("tint_color"));
     REQUIRE(Components.Contains("Tag"));
     CHECK(Components["Tag"].IsEmpty());
+    REQUIRE(Components.Contains("Mesh"));
+    CHECK(Components["Mesh"].IsEmpty());
 
     plana::world::World ReloadedWorld(0x5151ULL);
     REQUIRE(plana::world::SceneSerializer::FromJson(ReloadedWorld, Saved));
