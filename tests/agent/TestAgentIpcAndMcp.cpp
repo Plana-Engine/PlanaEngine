@@ -35,6 +35,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/particles/ParticleComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -469,7 +470,7 @@ TEST_CASE(
                 {"name", "Sun"},
                 {"components",
                  {
-                     {"Transform", {{"rotation", {SunRotation.w, SunRotation.x, SunRotation.y, SunRotation.z}}}},
+                     {"Transform", {{"rotation", plana::core::FieldCodec<plana::core::Quat>::ToJson(SunRotation)}}},
                      {"DirectionalLight", {{"color", {1.0, 0.98, 0.92}}, {"illuminance_lux", 27800.0}}},
                  }},
             }

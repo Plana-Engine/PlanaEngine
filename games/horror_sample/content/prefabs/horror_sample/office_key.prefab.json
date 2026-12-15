@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "KeyItem",
-      "uuid": "35a62fad-df7e-5f42-9fd1-be4e9e06b527",
       "components": {
         "Transform": {},
         "Collider": {
@@ -24,10 +23,9 @@
     },
     {
       "name": "KeyMesh",
-      "uuid": "c828e6b5-6758-5a77-8cdc-9f7b8720c3ee",
       "components": {
         "ChildOf": {
-          "parent": "35a62fad-df7e-5f42-9fd1-be4e9e06b527"
+          "parent": "KeyItem"
         },
         "MaterialOverride": {
           "tint_color": [0.85, 0.68, 0.22, 1.0]

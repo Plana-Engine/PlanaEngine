@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "FirstPersonCharacter",
-      "uuid": "115d0623-9ebb-4494-99dc-ab5a25c0c039",
       "components": {
         "CharacterController": {},
         "CharacterMoveInput": {},

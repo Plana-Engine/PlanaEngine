@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "ImpactDebris",
-      "uuid": "6e37f711-1cd5-40bb-ab86-dca597ad23bb",
       "components": {
         "Transform": {},
         "ParticleEffect": {

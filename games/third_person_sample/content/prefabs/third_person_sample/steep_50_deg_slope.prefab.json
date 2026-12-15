@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Steep50DegSlope",
-      "uuid": "1871cb83-7856-5e6f-86b5-5f83e4da3479",
       "components": {
         "Transform": {},
         "Collider": {

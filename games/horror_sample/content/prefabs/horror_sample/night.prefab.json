@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Night",
-      "uuid": "6682649b-8b50-5324-8514-bf6d0ce9f748",
       "components": {
         "Transform": {},
         "DirectionalLight": {

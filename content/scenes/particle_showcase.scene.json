@@ -4,32 +4,29 @@
   "entities": [
     {
       "name": "MainCamera",
-      "uuid": "5d2ff463-c6b5-5b84-8391-28bada5d9f5e",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/particle_showcase/main_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 6.0, -16.5],
-          "rotation": [0.0, 0.0, 0.9930728, 0.1175004]
+          "rotation": [-13.4957, 180.0, 0.0]
         }
       }
     },
     {
       "name": "DuskSky",
-      "uuid": "2f44ac8c-ab7a-5bf3-aa27-714f27f4c7d4",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/particle_showcase/dusk_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.9459135, -0.2516473, 0.1978647, 0.0526392]
+          "rotation": [-29.7954, 23.6294, 0.0]
         }
       }
     },
     {
       "name": "Props",
-      "uuid": "fb84f5b2-aae0-5f54-a42b-0f07eb8f5785",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -39,7 +36,6 @@
     },
     {
       "name": "Effects",
-      "uuid": "cc2a6bdf-baf2-5515-8feb-5e171fdf5967",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -49,7 +45,6 @@
     },
     {
       "name": "Lights",
-      "uuid": "341b98c7-ae17-50af-abce-fa475affad2d",
       "components": {
         "Transform": {},
         "Prefab": {

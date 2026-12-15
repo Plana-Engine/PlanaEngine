@@ -5,19 +5,17 @@
   "entities": [
     {
       "name": "SunAndSky",
-      "uuid": "397a92ee-3651-5d39-afd3-f7ab9e15e176",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.8284759, -0.3988189, -0.3542465, -0.1705302]
+          "rotation": [-51.4113, -46.302, 0.0]
         }
       }
     },
     {
       "name": "Ground",
-      "uuid": "c9af3d1a-68e3-5901-8584-6307e7611130",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/ground.prefab.json"
@@ -30,7 +28,6 @@
     },
     {
       "name": "PlayerCamera",
-      "uuid": "05188581-2d6b-521a-b232-5b984a1b528e",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/player_camera.prefab.json"
@@ -42,11 +39,10 @@
     },
     {
       "name": "Gun",
-      "uuid": "325ff433-fd8c-4ba7-aedf-1b8a46566d46",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "05188581-2d6b-521a-b232-5b984a1b528e"
+          "parent": "PlayerCamera"
         },
         "Prefab": {
           "path": "game://prefabs/first_person_gun.prefab.json"
@@ -55,7 +51,6 @@
     },
     {
       "name": "WallBlock1_1",
-      "uuid": "b1efb434-4a05-5f62-93ce-070b528c5aca",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -68,7 +63,6 @@
     },
     {
       "name": "WallBlock1_2",
-      "uuid": "33b23949-6d9f-5703-bbe8-3a04ac49a642",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -81,7 +75,6 @@
     },
     {
       "name": "WallBlock1_3",
-      "uuid": "5cbff02f-7cdc-5c09-84b8-5433160f308d",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -94,7 +87,6 @@
     },
     {
       "name": "WallBlock1_4",
-      "uuid": "b00afa13-c13e-5d61-b952-ccc519446e70",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -107,7 +99,6 @@
     },
     {
       "name": "WallBlock1_5",
-      "uuid": "c02392f7-6e18-5c08-bcad-16905058b9eb",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -120,7 +111,6 @@
     },
     {
       "name": "WallBlock1_6",
-      "uuid": "631de6b5-9ad6-5ad0-8fd5-cb6381e260fc",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -133,7 +123,6 @@
     },
     {
       "name": "WallBlock2_1",
-      "uuid": "22e7b532-3930-5058-be6b-d141fd219b3c",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -146,7 +135,6 @@
     },
     {
       "name": "WallBlock2_2",
-      "uuid": "693b6335-404a-52ef-a6fb-83000d854fb9",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -159,7 +147,6 @@
     },
     {
       "name": "WallBlock2_3",
-      "uuid": "59021c29-9336-51b3-b41c-2f5d31e96ddf",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -172,7 +159,6 @@
     },
     {
       "name": "WallBlock2_4",
-      "uuid": "cbf961b4-a9e0-5720-a4a0-dcda9a5e66d8",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -185,7 +171,6 @@
     },
     {
       "name": "WallBlock2_5",
-      "uuid": "f816acbe-f416-5c3d-a75f-6395d97febdf",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -198,7 +183,6 @@
     },
     {
       "name": "WallBlock2_6",
-      "uuid": "68d4b42c-0b96-537b-bac5-b7bc8b488445",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -211,7 +195,6 @@
     },
     {
       "name": "WallBlock3_1",
-      "uuid": "2fe8eb6c-6781-5d80-81c6-c9592d4d1093",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -224,7 +207,6 @@
     },
     {
       "name": "WallBlock3_2",
-      "uuid": "974e0ec8-8ee3-56c8-b0d5-bb94437815dd",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -237,7 +219,6 @@
     },
     {
       "name": "WallBlock3_3",
-      "uuid": "06a5caf3-438a-5bf4-9ede-804bcf4a2ede",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -250,7 +231,6 @@
     },
     {
       "name": "WallBlock3_4",
-      "uuid": "38b2826b-4229-55b2-8b22-4a7d66af65aa",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -263,7 +243,6 @@
     },
     {
       "name": "WallBlock3_5",
-      "uuid": "89fcc085-11db-5595-8412-a819834a48a8",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -276,7 +255,6 @@
     },
     {
       "name": "WallBlock3_6",
-      "uuid": "b5d275fe-1950-554f-acb1-09e3949f2d12",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -289,7 +267,6 @@
     },
     {
       "name": "WallBlock4_1",
-      "uuid": "df2cd527-e76b-5d2c-a3ed-6a25e7595748",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -302,7 +279,6 @@
     },
     {
       "name": "WallBlock4_2",
-      "uuid": "a6caed3b-e4e5-5ba8-b279-7ae3c604f2c6",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -315,7 +291,6 @@
     },
     {
       "name": "WallBlock4_3",
-      "uuid": "08554e3c-d906-5172-9b28-b5929544bac6",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -328,7 +303,6 @@
     },
     {
       "name": "WallBlock4_4",
-      "uuid": "9ea68382-0082-59ff-9b1b-da9590fee4fb",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -341,7 +315,6 @@
     },
     {
       "name": "WallBlock4_5",
-      "uuid": "7f01f12e-f5c5-5b8f-9aae-13622dc68dd1",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -354,7 +327,6 @@
     },
     {
       "name": "WallBlock4_6",
-      "uuid": "0f2c0cf2-f1e1-5f4c-ba1e-99f241d26ea8",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -367,7 +339,6 @@
     },
     {
       "name": "PyramidBlock1_1",
-      "uuid": "eb43b20d-378e-5aa6-957e-93fa541187ce",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -380,7 +351,6 @@
     },
     {
       "name": "PyramidBlock1_2",
-      "uuid": "c3c4e83a-1f50-5a64-bd8e-8cb7affad128",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -393,7 +363,6 @@
     },
     {
       "name": "PyramidBlock1_3",
-      "uuid": "b0f40f81-ed3c-5cd2-b0e6-b223c4fceeb5",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -406,7 +375,6 @@
     },
     {
       "name": "PyramidBlock1_4",
-      "uuid": "6cadc8c7-fb66-59c6-acda-ea02c4dcb19c",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -419,7 +387,6 @@
     },
     {
       "name": "PyramidBlock2_1",
-      "uuid": "f6185ef6-43cd-5f62-8018-4e7a3ab06754",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -432,7 +399,6 @@
     },
     {
       "name": "PyramidBlock2_2",
-      "uuid": "84e3748c-f8ab-53cc-87a5-41f76d224af2",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -445,7 +411,6 @@
     },
     {
       "name": "PyramidBlock2_3",
-      "uuid": "68dfa2b2-724d-562e-80fb-06c872c6ed44",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -458,7 +423,6 @@
     },
     {
       "name": "PyramidBlock3_1",
-      "uuid": "5a138ad6-1d3a-5cfc-b069-d70b5b85d899",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -471,7 +435,6 @@
     },
     {
       "name": "PyramidBlock3_2",
-      "uuid": "1d2d2ec6-3af3-5d97-8a3a-6166b57a7746",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
@@ -484,7 +447,6 @@
     },
     {
       "name": "PyramidBlock4_1",
-      "uuid": "2bab8629-bde1-5cc8-bf56-9d2be57b8bfb",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
@@ -497,7 +459,6 @@
     },
     {
       "name": "TowerBlock1",
-      "uuid": "8475742b-3bee-5a58-a2b7-091b9d27229d",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/tower_block.prefab.json"
@@ -510,7 +471,6 @@
     },
     {
       "name": "TowerBlock2",
-      "uuid": "967bdd23-3052-5e7a-bafd-ddd0d19ae566",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/tower_block_2.prefab.json"
@@ -523,7 +483,6 @@
     },
     {
       "name": "TowerBlock3",
-      "uuid": "75c2f8fb-2854-5f31-abf6-76e2450580ac",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/tower_block.prefab.json"
@@ -536,7 +495,6 @@
     },
     {
       "name": "TowerBlock4",
-      "uuid": "fddd850e-0495-586d-a54d-f570b40e7fe7",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/tower_block_2.prefab.json"
@@ -549,7 +507,6 @@
     },
     {
       "name": "TowerBlock5",
-      "uuid": "6e8d9b08-5f12-58e8-9e89-1723448736cd",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/tower_block.prefab.json"
@@ -562,7 +519,6 @@
     },
     {
       "name": "TowerBlock6",
-      "uuid": "c186097b-7191-5583-80b9-9204451a8532",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/tower_block_2.prefab.json"
@@ -575,7 +531,6 @@
     },
     {
       "name": "BalconyRamp",
-      "uuid": "fd51d757-4f68-583e-a4d6-97d0c54d2318",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/balcony_ramp.prefab.json"
@@ -588,7 +543,6 @@
     },
     {
       "name": "Balcony",
-      "uuid": "24f6b99f-bf06-599e-81a0-a9a03b57a7e7",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/balcony.prefab.json"
@@ -601,7 +555,6 @@
     },
     {
       "name": "PillarLeft",
-      "uuid": "9cf806fb-e7b3-5a16-b3f7-287b7b9d110f",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/pillar.prefab.json"
@@ -614,7 +567,6 @@
     },
     {
       "name": "PillarRight",
-      "uuid": "9ba789df-b84c-518f-b965-b2a896fe84d6",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/pillar.prefab.json"
@@ -627,7 +579,6 @@
     },
     {
       "name": "Backstop",
-      "uuid": "810ebe1f-9397-5b04-9671-99a9183ee1a4",
       "components": {
         "Prefab": {
           "path": "game://prefabs/first_person_sample/backstop.prefab.json"
@@ -640,7 +591,6 @@
     },
     {
       "name": "PlayerStart",
-      "uuid": "60e9f145-e7fc-457b-b083-3258043a2ba6",
       "components": {
         "Transform": {},
         "Prefab": {

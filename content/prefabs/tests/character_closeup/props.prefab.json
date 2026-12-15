@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Props",
-      "uuid": "8df679db-d0a0-59f4-95f3-cb98d441985d",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "StudioFloor",
-      "uuid": "96ae56f4-375f-50e4-a57b-cf78783f3db2",
       "components": {
         "ChildOf": {
-          "parent": "8df679db-d0a0-59f4-95f3-cb98d441985d"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
@@ -31,10 +29,9 @@
     },
     {
       "name": "BackdropWall",
-      "uuid": "93166c42-83ec-5428-aef1-49aabe5ed451",
       "components": {
         "ChildOf": {
-          "parent": "8df679db-d0a0-59f4-95f3-cb98d441985d"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.78, 0.72, 0.8, 1.0]
@@ -50,10 +47,9 @@
     },
     {
       "name": "BustPedestal",
-      "uuid": "544784cf-de7a-5853-b5e4-949ed52df5a7",
       "components": {
         "ChildOf": {
-          "parent": "8df679db-d0a0-59f4-95f3-cb98d441985d"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.3, 0.3, 0.36, 1.0]
@@ -69,10 +65,9 @@
     },
     {
       "name": "ToonTestKitBust",
-      "uuid": "b82793cf-f3d2-5f9b-9a65-29ede6702079",
       "components": {
         "ChildOf": {
-          "parent": "8df679db-d0a0-59f4-95f3-cb98d441985d"
+          "parent": "Props"
         },
         "Mesh": {
           "mesh_asset_path": "engine://models/toon_test_kit"

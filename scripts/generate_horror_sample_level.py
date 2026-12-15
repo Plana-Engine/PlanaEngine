@@ -10,12 +10,11 @@ The level is a closed hotel ground floor, 36 x 20 m (x -18..18, z -10..10), 3 m 
 the middle, where the player starts), the kitchen on the west side and the laundry on the east side; 11 rooms in all.
 Every room has one door onto the corridor. The office (north-west) needs the office key, which lies in the bar (core
 middle); the access card lies in the office and opens the kitchen; the kitchen's back door leads out to the loading
-dock. Entity uuids are derived from entity names, so running the script again keeps them.
+dock. Entities have no "uuid" in the files: the engine derives it from the name, and links name their entity.
 """
 
 import os
 import sys
-import uuid
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from format_json import write_canonical  # noqa: E402
@@ -23,7 +22,6 @@ from format_json import write_canonical  # noqa: E402
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 GAME_CONTENT = os.path.join(ROOT, "games", "horror_sample", "content")
 PREFAB_FOLDER = "horror_sample"
-UUID_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "plana://games/horror_sample")
 
 WALL_HEIGHT_M = 3.0
 WALL_THICKNESS_M = 0.2
@@ -31,14 +29,13 @@ DOOR_OPENING_WIDTH_M = 1.1
 DOOR_WIDTH_M = 1.0
 DOOR_HEIGHT_M = 2.1
 DOOR_THICKNESS_M = 0.06
-IDENTITY = [1.0, 0.0, 0.0, 0.0]
-HALF_TURN_SINE = 0.70710677
+IDENTITY = [0.0, 0.0, 0.0]
 
 DOOR_ROTATIONS = {
     "-z": IDENTITY,
-    "+z": [0.0, 0.0, 1.0, 0.0],
-    "-x": [HALF_TURN_SINE, 0.0, HALF_TURN_SINE, 0.0],
-    "+x": [HALF_TURN_SINE, 0.0, -HALF_TURN_SINE, 0.0],
+    "+z": [0.0, 180.0, 0.0],
+    "-x": [0.0, 90.0, 0.0],
+    "+x": [0.0, -90.0, 0.0],
 }
 DOOR_PANEL_DIRECTIONS = {"-z": (1.0, 0.0), "+z": (-1.0, 0.0), "-x": (0.0, -1.0), "+x": (0.0, 1.0)}
 
@@ -158,10 +155,6 @@ def sound(name):
     return f"game://audio/{name}.soundcue.json"
 
 
-def make_uuid(name):
-    return str(uuid.uuid5(UUID_NAMESPACE, name))
-
-
 def transform(position=(0.0, 0.0, 0.0), rotation=None, scale=(1.0, 1.0, 1.0)):
     return {
         "position": [round(value, 4) for value in position],
@@ -196,15 +189,15 @@ def prefab_document(scene_name, entities):
     }
 
 
-def entity(name, components, prefab_name=None):
-    return {"name": name, "uuid": make_uuid(f"{prefab_name or 'scene'}/{name}"), "components": components}
+def entity(name, components):
+    return {"name": name, "components": components}
 
 
 def static_box_prefab(name, tint, surface="Concrete"):
     """A static unit box (collider and mesh) that the scene sizes with its Transform scale."""
     components = {"Collider": box_collider(surface=surface), "Transform": transform()}
     components.update(box_mesh(tint))
-    return prefab_document(name, [entity(name, components, name)])
+    return prefab_document(name, [entity(name, components)])
 
 
 def door_prefab(name, required_key, tint, noise_range_m=10.0):
@@ -231,14 +224,13 @@ def door_prefab(name, required_key, tint, noise_range_m=10.0):
             "RigidBody": {"layer": "DynamicProp", "motion_kind": "Kinematic"},
             "Transform": transform(),
         },
-        name,
     )
     panel_components = {
-        "ChildOf": {"parent": root["uuid"]},
+        "ChildOf": {"parent": root["name"]},
         "Transform": transform((half_width, half_height, 0.0), scale=(DOOR_WIDTH_M, DOOR_HEIGHT_M, DOOR_THICKNESS_M)),
     }
     panel_components.update(box_mesh(tint))
-    return prefab_document(name, [root, entity("DoorPanel", panel_components, name)])
+    return prefab_document(name, [root, entity("DoorPanel", panel_components)])
 
 
 def key_prefab(name, key, prompt, tint):
@@ -252,14 +244,13 @@ def key_prefab(name, key, prompt, tint):
             "KeyPickup": {"key": key, "pick_up_sound": sound("key_pickup")},
             "Transform": transform(),
         },
-        name,
     )
     mesh_components = {
-        "ChildOf": {"parent": root["uuid"]},
+        "ChildOf": {"parent": root["name"]},
         "Transform": transform((0.0, 0.015, 0.0), scale=(0.12, 0.03, 0.06)),
     }
     mesh_components.update(box_mesh(tint))
-    return prefab_document(name, [root, entity("KeyMesh", mesh_components, name)])
+    return prefab_document(name, [root, entity("KeyMesh", mesh_components)])
 
 
 def memo_prefab(name, memo, text):
@@ -273,14 +264,13 @@ def memo_prefab(name, memo, text):
             "Memo": {"memo": memo, "read_sound": sound("paper"), "text": text},
             "Transform": transform(),
         },
-        name,
     )
     mesh_components = {
-        "ChildOf": {"parent": root["uuid"]},
+        "ChildOf": {"parent": root["name"]},
         "Transform": transform((0.0, 0.003, 0.0), scale=(0.21, 0.006, 0.297)),
     }
     mesh_components.update(box_mesh([0.86, 0.84, 0.76, 1.0]))
-    return prefab_document(name, [root, entity("MemoMesh", mesh_components, name)])
+    return prefab_document(name, [root, entity("MemoMesh", mesh_components)])
 
 
 def drawer_prefab(name, contents, tint):
@@ -301,14 +291,13 @@ def drawer_prefab(name, contents, tint):
             "RigidBody": {"layer": "DynamicProp", "motion_kind": "Kinematic"},
             "Transform": transform(),
         },
-        name,
     )
     box_components = {
-        "ChildOf": {"parent": root["uuid"]},
+        "ChildOf": {"parent": root["name"]},
         "Transform": transform((0.0, -height / 2.0, 0.0), scale=DRAWER_SIZE_M),
     }
     box_components.update(box_mesh(tint))
-    return prefab_document(name, [root, entity("DrawerBox", box_components, name)])
+    return prefab_document(name, [root, entity("DrawerBox", box_components)])
 
 
 def make_prefabs():
@@ -326,7 +315,7 @@ def make_prefabs():
         "access_card": key_prefab("access_card", "access_card", "prompt.take_access_card", [0.2, 0.55, 0.9, 1.0]),
         "office_drawer": drawer_prefab("office_drawer", "access_card", [0.3, 0.2, 0.13, 1.0]),
         "player_start": prefab_document(
-            "player_start", [entity("PlayerStart", {"PlayerStart": {}, "Transform": transform()}, "player_start")]
+            "player_start", [entity("PlayerStart", {"PlayerStart": {}, "Transform": transform()})]
         ),
     }
     floor = entity(
@@ -341,7 +330,6 @@ def make_prefabs():
             "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://primitives/plane"},
             "Transform": transform(),
         },
-        "floor",
     )
     for prefab, memo, text in MEMOS:
         prefabs[prefab] = memo_prefab(prefab, memo, text)
@@ -363,7 +351,6 @@ def make_prefabs():
             },
             "Transform": transform(),
         },
-        "night",
     )
     prefabs["night"] = prefab_document("night", [night])
     emergency_light = entity(
@@ -372,7 +359,6 @@ def make_prefabs():
             "PointLight": {"cast_shadows": True, "color": [1.0, 0.42, 0.3], "intensity_lm": 150.0, "range_m": 7.0},
             "Transform": transform(),
         },
-        "emergency_light",
     )
     prefabs["emergency_light"] = prefab_document("emergency_light", [emergency_light])
     camera = entity(
@@ -384,7 +370,6 @@ def make_prefabs():
             "Projection": {"far_plane_m": 120.0, "fov_y_deg": 75.0, "near_plane_m": 0.05},
             "Transform": transform(),
         },
-        "player_camera",
     )
     prefabs["player_camera"] = prefab_document("player_camera", [camera])
     flashlight = entity(
@@ -400,7 +385,6 @@ def make_prefabs():
             },
             "Transform": transform(),
         },
-        "flashlight",
     )
     prefabs["flashlight"] = prefab_document("flashlight", [flashlight])
     for name, values in REVERBS.items():
@@ -410,7 +394,6 @@ def make_prefabs():
                 entity(
                     "ReverbZone",
                     {"ReverbZone": {"half_extents_m": [0.5, 0.5, 0.5], **values}, "Transform": transform()},
-                    name,
                 )
             ],
         )
@@ -420,7 +403,6 @@ def make_prefabs():
             entity(
                 "FridgeHum",
                 {"AmbientSound": {"cue": sound("fridge_hum"), "looping": True}, "Transform": transform()},
-                "fridge_hum",
             )
         ],
     )
@@ -438,16 +420,15 @@ def make_prefabs():
                     },
                     "Transform": transform(),
                 },
-                "dripping_pipe",
             )
         ],
     )
     prefabs["chaser_start"] = prefab_document(
-        "chaser_start", [entity("ChaserStart", {"ChaserStart": {}, "Transform": transform()}, "chaser_start")]
+        "chaser_start", [entity("ChaserStart", {"ChaserStart": {}, "Transform": transform()})]
     )
     prefabs["chaser_patrol_point"] = prefab_document(
         "chaser_patrol_point",
-        [entity("ChaserPatrolPoint", {"ChaserPatrolPoint": {}, "Transform": transform()}, "chaser_patrol_point")],
+        [entity("ChaserPatrolPoint", {"ChaserPatrolPoint": {}, "Transform": transform()})],
     )
     inside_width, inside_height, inside_depth = WARDROBE_INSIDE_M
     prefabs["hiding_spot"] = prefab_document(
@@ -464,7 +445,6 @@ def make_prefabs():
                     "Sensor": {},
                     "Transform": transform(),
                 },
-                "hiding_spot",
             )
         ],
     )
@@ -479,7 +459,6 @@ def make_prefabs():
                     "Sensor": {},
                     "Transform": transform(),
                 },
-                "exit_zone",
             )
         ],
     )
@@ -527,7 +506,7 @@ def instance(name, prefab, position=(0.0, 0.0, 0.0), rotation=None, scale=(1.0, 
     }
     if parent is not None:
         components["ChildOf"] = {"parent": parent}
-    return {"name": name, "uuid": make_uuid(f"scene/{name}"), "components": components}
+    return {"name": name, "components": components}
 
 
 def door_instance(name, line, center, swing, prefab):
@@ -556,8 +535,8 @@ def wardrobe_instances(name, center, facing):
     ]
     entities = [instance(f"{name}{part}", "wardrobe_board", position, scale=size) for part, position, size in boards]
     door = door_instance(f"{name}Door", ("z", z + front * depth / 2.0), x, facing, "wardrobe_door")
-    spot = instance(f"{name}Inside", "hiding_spot", (x, 0.0, z), IDENTITY if facing == "-z" else [0.0, 0.0, 1.0, 0.0])
-    spot["components"]["HidingSpot"] = {"door": door["uuid"]}
+    spot = instance(f"{name}Inside", "hiding_spot", (x, 0.0, z), IDENTITY if facing == "-z" else [0.0, 180.0, 0.0])
+    spot["components"]["HidingSpot"] = {"door": door["name"]}
     return entities + [door, spot]
 
 
@@ -583,7 +562,7 @@ def make_scene():
     )
     camera = instance("PlayerCamera", "player_camera", (PLAYER_START[0], 1.6, PLAYER_START[1]))
     entities.append(camera)
-    entities.append(instance("Flashlight", "flashlight", (0.18, -0.12, 0.0), parent=camera["uuid"]))
+    entities.append(instance("Flashlight", "flashlight", (0.18, -0.12, 0.0), parent=camera["name"]))
     entities.append(instance("PlayerStart", "player_start", (PLAYER_START[0], 0.0, PLAYER_START[1])))
     for index, (line, extent) in enumerate(WALLS):
         for piece, (center, size) in enumerate(wall_boxes(line, extent)):
@@ -614,7 +593,7 @@ def make_scene():
         for index, (x, z) in enumerate(CHASER_PATROL)
     ]
     for index, point in enumerate(patrol):
-        point["components"]["ChaserPatrolPoint"] = {"next": patrol[(index + 1) % len(patrol)]["uuid"]}
+        point["components"]["ChaserPatrolPoint"] = {"next": patrol[(index + 1) % len(patrol)]["name"]}
     entities.extend(patrol)
     for name, center, facing in WARDROBES:
         entities.extend(wardrobe_instances(name, center, facing))
@@ -657,7 +636,6 @@ def make_character_prefab():
             "RunningNoise": {"min_speed_mps": 3.0, "range_m": 12.0},
             "Transform": transform(),
         },
-        "horror_character",
     )
     return prefab_document("horror_character", [character])
 
@@ -694,7 +672,6 @@ def make_chaser_prefab():
             },
             "Transform": transform(),
         },
-        "chaser",
     )
     return prefab_document("chaser", [chaser])
 
@@ -715,7 +692,6 @@ def make_chaser_controller_prefab():
                 "restart_timer": {"duration_sec": 2.0},
             },
         },
-        "chaser_controller",
     )
     return prefab_document("chaser_controller", [controller])
 

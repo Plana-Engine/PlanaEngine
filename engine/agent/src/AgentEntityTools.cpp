@@ -314,22 +314,18 @@ core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const core::J
         const core::DVec3 LocalPosition{Number(Local, 0), Number(Local, 1), Number(Local, 2)};
         core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
         if (const core::Json* Rotation = Point.Find("rotation")) {
-            LocalRotation = core::Quat{
-                static_cast<f32>(Number(*Rotation, 0)),
-                static_cast<f32>(Number(*Rotation, 1)),
-                static_cast<f32>(Number(*Rotation, 2)),
-                static_cast<f32>(Number(*Rotation, 3)),
-            };
-            if (glm::length(LocalRotation) < 1.0e-6f) {
-                return core::Fail(core::ErrorCode::InvalidData, "a point's rotation [w, x, y, z] must not be zero");
+            core::Result<core::Quat> Parsed = core::FieldCodec<core::Quat>::FromJson(*Rotation);
+            if (!Parsed) {
+                return core::Fail(std::move(Parsed).error().WithContext("a point's rotation"));
             }
+            LocalRotation = *Parsed;
         }
         const core::WorldPosition64 Position = Anchor->Position.Translated(AnchorRotation * LocalPosition);
-        const core::Quat Rotation = glm::normalize(Anchor->Rotation * glm::normalize(LocalRotation));
+        const core::Quat Rotation = glm::normalize(Anchor->Rotation * LocalRotation);
         WorldPoints.PushBack(
             core::Json{
                 {"position", {Position.X, Position.Y, Position.Z}},
-                {"rotation", {Rotation.w, Rotation.x, Rotation.y, Rotation.z}},
+                {"rotation", core::FieldCodec<core::Quat>::ToJson(Rotation)},
             }
         );
     }

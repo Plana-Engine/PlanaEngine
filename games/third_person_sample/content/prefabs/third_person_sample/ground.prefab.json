@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Ground",
-      "uuid": "a61ace15-22c1-5071-b0ad-4f3efb5d30bb",
       "components": {
         "Transform": {},
         "Collider": {

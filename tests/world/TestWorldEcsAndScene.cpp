@@ -248,9 +248,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
                {"uv_scale", {1.0, 1.0}}}},
              {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
              {"Transform",
-              {{"position", {250004.0, 121.0, -180000.0}},
-               {"rotation", {1.0, 0.0, 0.0, 0.0}},
-               {"scale", {1.0, 1.0, 1.0}}}},
+              {{"position", {250004.0, 121.0, -180000.0}}, {"rotation", {0.0, 0.0, 0.0}}, {"scale", {1.0, 1.0, 1.0}}}},
          }},
     });
     REQUIRE(EngineRuntime.GetVfs()
@@ -346,7 +344,7 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
 
     const plana::core::Json CurrentCamera = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
-         "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
+         "components": {"Camera": {}, "Transform": {"rotation": [0.0, 180.0, 0.0]}}}]})");
     REQUIRE(plana::world::SceneSerializer::FromJson(SceneWorld, CurrentCamera));
     const auto* CameraTransform =
         SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCamera"));

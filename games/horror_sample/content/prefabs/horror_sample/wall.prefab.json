@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "wall",
-      "uuid": "d5b37576-4973-5801-aa81-e6d13f2c301a",
       "components": {
         "Transform": {},
         "Collider": {

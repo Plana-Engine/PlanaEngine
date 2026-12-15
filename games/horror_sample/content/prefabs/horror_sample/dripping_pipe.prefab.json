@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "DrippingPipe",
-      "uuid": "fa291d6b-4ca0-5913-9817-2591f257890a",
       "components": {
         "Transform": {},
         "AmbientSound": {

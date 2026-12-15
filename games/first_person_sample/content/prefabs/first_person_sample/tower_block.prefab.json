@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "TowerBlock",
-      "uuid": "a06fc0fe-e30c-55a9-b45e-3b6dfd1e5d60",
       "components": {
         "Transform": {},
         "Collider": {

@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Lights",
-      "uuid": "e0e48bc5-c872-50a1-9954-d56f70ff2f54",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "SunAndSky",
-      "uuid": "a17ce4ec-f8e4-56cd-805c-41dd55b77d1f",
       "components": {
         "ChildOf": {
-          "parent": "e0e48bc5-c872-50a1-9954-d56f70ff2f54"
+          "parent": "Lights"
         },
         "DirectionalLight": {
           "color": [1.0, 0.93, 0.82],
@@ -33,16 +31,15 @@
           "tag": "Environment"
         },
         "Transform": {
-          "rotation": [0.2169821, -0.0755325, -0.919151, -0.3199609]
+          "rotation": [-38.3865, -153.435, 0.0]
         }
       }
     },
     {
       "name": "CourtyardProbe",
-      "uuid": "05d9df74-7eba-5a1e-ac0f-c474b27e1fca",
       "components": {
         "ChildOf": {
-          "parent": "e0e48bc5-c872-50a1-9954-d56f70ff2f54"
+          "parent": "Lights"
         },
         "ReflectionProbe": {
           "blend_distance_m": 0.5,

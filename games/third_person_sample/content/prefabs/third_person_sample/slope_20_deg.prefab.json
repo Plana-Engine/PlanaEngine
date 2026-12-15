@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Slope20Deg",
-      "uuid": "9edd4022-a8a1-51cf-89b6-a545d36199d0",
       "components": {
         "Transform": {},
         "Collider": {

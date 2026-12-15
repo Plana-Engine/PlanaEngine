@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ThumbnailCamera",
-      "uuid": "fec1db78-2e04-57d8-877d-ba68ee9343d5",
       "components": {
         "Camera": {},
         "Exposure": {},

@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Character",
-      "uuid": "af20617e-f27f-5fe9-b2c6-51ec34cfbeda",
       "components": {
         "Animator": {},
         "Transform": {},

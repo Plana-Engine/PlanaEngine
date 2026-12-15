@@ -336,7 +336,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
         Spawn.Options.Name = Name->Name;
     }
 
-    world::SceneSerializer::DropDefaultFields(WorldRef, Prefab);
+    world::SceneSerializer::ToFileForm(WorldRef, Prefab);
     if (UndoJournal != nullptr) {
         UndoJournal->BeforePrefabFileWrite(Physical);
     }

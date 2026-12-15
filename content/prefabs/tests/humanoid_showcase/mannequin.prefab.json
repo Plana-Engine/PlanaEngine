@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Mannequin",
-      "uuid": "2224ee06-f7ec-554c-946c-4455ac8993d7",
       "components": {
         "Ragdoll": {},
         "Transform": {},

@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "StageTimeline",
-      "uuid": "580b36d4-32ad-5658-bec7-2d7d3ed8dab0",
       "components": {
         "Transform": {},
         "Tag": {

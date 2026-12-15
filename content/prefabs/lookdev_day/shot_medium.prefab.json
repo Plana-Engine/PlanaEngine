@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShotMedium",
-      "uuid": "b6d7897a-96d9-5b2d-85fc-a3181bffb2c4",
       "components": {
         "Camera": {},
         "Exposure": {},

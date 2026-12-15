@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "ExitZone",
-      "uuid": "55bd4219-f5fa-52c3-866a-4c0e322f97b0",
       "components": {
         "Sensor": {},
         "Transform": {},

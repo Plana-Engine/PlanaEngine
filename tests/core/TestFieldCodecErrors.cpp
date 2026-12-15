@@ -119,11 +119,12 @@ TEST_CASE("Field codecs refuse values of the wrong type or range by name", "[cor
     );
     CHECK(
         FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json("identity"))) ==
-        "expected [w, x, y, z] quaternion array"
+        "expected [pitch, yaw, roll] in degrees (x, y, z axes, applied yaw, then pitch, then roll); a 4-number "
+        "quaternion is not accepted (convert old files with python scripts/migrate_scenes.py)"
     );
     CHECK(
-        FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({1.0, 0.0, 0.0, 1.0e300}))) ==
-        "expected finite [w, x, y, z] quaternion array"
+        FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({0.0, 0.0, 1.0e300}))) ==
+        "expected finite [pitch, yaw, roll] in degrees"
     );
     CHECK(
         FailureMessage(FieldCodec<plana::core::WorldPosition64>::FromJson(Json::MakeArray({1.0, 2.0}))) ==
@@ -140,19 +141,16 @@ TEST_CASE("Field codecs refuse values of the wrong type or range by name", "[cor
     );
 }
 
-TEST_CASE("A quaternion written and read back comes back the same", "[core][reflection]") {
+TEST_CASE("A rotation written and read back comes back the same", "[core][reflection]") {
     const plana::core::Result<plana::core::Quat> First =
-        FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({0.8284759, -0.3988189, -0.3542465, -0.1705302}));
+        FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({-36.8936, -136.5208, 12.25}));
     REQUIRE(First);
     const plana::core::Result<plana::core::Quat> Again =
         FieldCodec<plana::core::Quat>::FromJson(FieldCodec<plana::core::Quat>::ToJson(*First));
     REQUIRE(Again);
     CHECK(*Again == *First);
 
-    const plana::core::Result<plana::core::Quat> Scaled =
-        FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({2.0, 0.0, 0.0, 0.0}));
-    REQUIRE(Scaled);
-    CHECK(*Scaled == plana::core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    CHECK_FALSE(FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({1.0, 0.0, 0.0, 0.0})));
 }
 
 TEST_CASE("Reflected patches refuse fields the context may not write", "[core][reflection]") {

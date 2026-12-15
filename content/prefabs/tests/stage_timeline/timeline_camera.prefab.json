@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "TimelineCamera",
-      "uuid": "139f6e6b-8991-5d41-b4f0-1948e890bec5",
       "components": {
         "Camera": {},
         "FreeFlyCamera": {},

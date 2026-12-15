@@ -45,7 +45,7 @@ struct PrefabTemplate {
 [[nodiscard]] core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
     const core::PrefabPath& Path,
-    const core::Json& RootJson
+    const core::Json& FileJson
 );
 
 [[nodiscard]] core::Result<PrefabTemplate> ReadPrefabFile(

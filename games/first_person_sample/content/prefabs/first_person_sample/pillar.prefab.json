@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Pillar",
-      "uuid": "30ce9b95-4f93-5d4b-bf19-4da744457d03",
       "components": {
         "Transform": {},
         "Collider": {

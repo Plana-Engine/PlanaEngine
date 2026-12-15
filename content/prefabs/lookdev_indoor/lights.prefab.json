@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Lights",
-      "uuid": "0cd9b596-3e09-59a1-85aa-803645084373",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "SunAndSky",
-      "uuid": "0aecd1a1-0a91-559e-96ac-4ac5960ad6b8",
       "components": {
         "ChildOf": {
-          "parent": "0cd9b596-3e09-59a1-85aa-803645084373"
+          "parent": "Lights"
         },
         "DirectionalLight": {
           "color": [1.0, 1.0, 1.0],
@@ -33,16 +31,15 @@
           "tag": "Environment"
         },
         "Transform": {
-          "rotation": [0.3513578, -0.1171999, -0.8811492, -0.2939185]
+          "rotation": [-36.8936, -136.5208, 0.0]
         }
       }
     },
     {
       "name": "CeilingSpot",
-      "uuid": "ccdc517d-6b9c-52f6-9e07-c08da2c70976",
       "components": {
         "ChildOf": {
-          "parent": "0cd9b596-3e09-59a1-85aa-803645084373"
+          "parent": "Lights"
         },
         "SpotLight": {
           "cast_shadows": true,
@@ -55,16 +52,15 @@
         },
         "Transform": {
           "position": [-0.9, 2.8, -1.6],
-          "rotation": [-0.2372961, 0.0888975, 0.9058796, 0.3393669]
+          "rotation": [-41.0746, -150.6423, 0.0]
         }
       }
     },
     {
       "name": "TableLamp",
-      "uuid": "81b140be-1a78-5fab-a697-03fa8b41d78d",
       "components": {
         "ChildOf": {
-          "parent": "0cd9b596-3e09-59a1-85aa-803645084373"
+          "parent": "Lights"
         },
         "PointLight": {
           "color": [1.0, 0.75, 0.5],

@@ -283,8 +283,12 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
 core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
     const core::PrefabPath& Path,
-    const core::Json& RootJson
+    const core::Json& FileJson
 ) {
+    core::Json RootJson = FileJson;
+    if (core::Result<void> Resolved = SceneSerializer::ResolveFileNames(ComponentSource, RootJson); !Resolved) {
+        return core::Fail(std::move(Resolved).error());
+    }
     PrefabTemplate Parsed;
     Parsed.Path = Path;
     std::vector<PrefabEntity> Entities;

@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Floor",
-      "uuid": "a7f8b8d9-89f6-5036-bf62-0b9bfae69abf",
       "components": {
         "Transform": {},
         "Collider": {

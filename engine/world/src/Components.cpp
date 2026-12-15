@@ -40,7 +40,8 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
                 "Rotation",
                 &TransformComponent::Rotation,
                 core::FieldFlags::None,
-                "Unit quaternion [w, x, y, z], relative to the ChildOf parent when it has one"
+                "Degrees [pitch, yaw, roll] (applied yaw, then pitch, then roll), relative to the ChildOf parent when "
+                "it has one"
             )
             .Field(
                 "Scale",
@@ -130,7 +131,7 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
                 "Rotation",
                 &GlobalTransformComponent::Rotation,
                 core::FieldFlags::None,
-                "World unit quaternion [w, x, y, z]"
+                "World rotation, degrees [pitch, yaw, roll]"
             )
             .Field(
                 "Scale",

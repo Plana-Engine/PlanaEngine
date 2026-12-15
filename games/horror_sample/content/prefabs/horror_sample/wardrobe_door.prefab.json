@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Door",
-      "uuid": "f700912b-6845-51d4-9d12-7e10921be5df",
       "components": {
         "Transform": {},
         "Collider": {
@@ -33,10 +32,9 @@
     },
     {
       "name": "DoorPanel",
-      "uuid": "8ee893f8-bfd4-5df2-b4e3-a641b25d5364",
       "components": {
         "ChildOf": {
-          "parent": "f700912b-6845-51d4-9d12-7e10921be5df"
+          "parent": "Door"
         },
         "MaterialOverride": {
           "tint_color": [0.3, 0.22, 0.15, 1.0]

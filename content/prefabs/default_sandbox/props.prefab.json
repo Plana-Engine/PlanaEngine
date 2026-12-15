@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Props",
-      "uuid": "8a94d1ab-c4e7-5262-a08f-a4377b2b1d27",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "GroundPlane",
-      "uuid": "0766c878-ebd6-5304-8316-9b5df617536f",
       "components": {
         "ChildOf": {
-          "parent": "8a94d1ab-c4e7-5262-a08f-a4377b2b1d27"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
@@ -34,10 +32,9 @@
     },
     {
       "name": "CenterBox",
-      "uuid": "94576c6d-8c3b-5a5a-a7ab-9eefe134d15e",
       "components": {
         "ChildOf": {
-          "parent": "8a94d1ab-c4e7-5262-a08f-a4377b2b1d27"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
@@ -57,10 +54,9 @@
     },
     {
       "name": "HeroSphere",
-      "uuid": "764eb2ea-8eca-5a49-ab89-595930202d37",
       "components": {
         "ChildOf": {
-          "parent": "8a94d1ab-c4e7-5262-a08f-a4377b2b1d27"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",

@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "wardrobe_board",
-      "uuid": "54406cfa-40c6-565b-8008-7166753e0f00",
       "components": {
         "Transform": {},
         "Collider": {

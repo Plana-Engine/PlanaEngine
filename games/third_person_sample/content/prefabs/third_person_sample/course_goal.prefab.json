@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "CourseGoal",
-      "uuid": "f80fe0d7-ab41-504e-9d24-7a449cb37dd0",
       "components": {
         "CourseGoal": {},
         "Sensor": {},

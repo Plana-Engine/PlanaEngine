@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Lights",
-      "uuid": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "FireLight",
-      "uuid": "5b41e3eb-dcf3-573e-9fc7-e413ad5f03cf",
       "components": {
         "ChildOf": {
-          "parent": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d"
+          "parent": "Lights"
         },
         "PointLight": {
           "cast_shadows": true,
@@ -31,10 +29,9 @@
     },
     {
       "name": "AuraLight",
-      "uuid": "6e7ee36f-30c3-571e-9051-87f9468c98ef",
       "components": {
         "ChildOf": {
-          "parent": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d"
+          "parent": "Lights"
         },
         "PointLight": {
           "cast_shadows": true,
@@ -52,10 +49,9 @@
     },
     {
       "name": "PillarLight",
-      "uuid": "d39fadff-1209-5971-8c5c-9c8814d29032",
       "components": {
         "ChildOf": {
-          "parent": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d"
+          "parent": "Lights"
         },
         "PointLight": {
           "cast_shadows": true,
@@ -73,10 +69,9 @@
     },
     {
       "name": "FountainLight",
-      "uuid": "d054192f-dfda-5a69-ba8d-150958511d7f",
       "components": {
         "ChildOf": {
-          "parent": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d"
+          "parent": "Lights"
         },
         "PointLight": {
           "cast_shadows": true,
@@ -94,10 +89,9 @@
     },
     {
       "name": "WorkLight",
-      "uuid": "a8d2cbda-a6dd-5a6b-8f6c-8f54235597ba",
       "components": {
         "ChildOf": {
-          "parent": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d"
+          "parent": "Lights"
         },
         "PointLight": {
           "cast_shadows": true,
@@ -115,10 +109,9 @@
     },
     {
       "name": "DummyLight",
-      "uuid": "e510c926-ebfa-592a-b984-15cac724be4b",
       "components": {
         "ChildOf": {
-          "parent": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d"
+          "parent": "Lights"
         },
         "PointLight": {
           "cast_shadows": true,
@@ -136,10 +129,9 @@
     },
     {
       "name": "CraterLight",
-      "uuid": "b2e9d37b-37bd-5bf2-8774-5dbd5f2163c0",
       "components": {
         "ChildOf": {
-          "parent": "b38c8ebd-a831-5586-b9f2-41b10ea4c55d"
+          "parent": "Lights"
         },
         "PointLight": {
           "cast_shadows": true,

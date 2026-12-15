@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "ChaserPatrolPoint",
-      "uuid": "c881db42-5e9c-56cd-813b-c5bd3609612e",
       "components": {
         "ChaserPatrolPoint": {},
         "Transform": {}

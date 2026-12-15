@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShotFloor",
-      "uuid": "ba493253-4a45-5038-b510-5df9a9c402d2",
       "components": {
         "Transform": {},
         "Camera": {

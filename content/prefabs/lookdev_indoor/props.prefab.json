@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Props",
-      "uuid": "5694b54f-aaf9-5590-8bda-8a1064a70b60",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "BackWall",
-      "uuid": "52e045aa-efbf-5c1d-b76f-152dc87522c9",
       "components": {
         "ChildOf": {
-          "parent": "5694b54f-aaf9-5590-8bda-8a1064a70b60"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.42, 0.4, 0.37, 1.0]
@@ -30,10 +28,9 @@
     },
     {
       "name": "SideWall",
-      "uuid": "004fa141-f223-5a7b-a447-f9677f5a0a1b",
       "components": {
         "ChildOf": {
-          "parent": "5694b54f-aaf9-5590-8bda-8a1064a70b60"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.42, 0.4, 0.37, 1.0]
@@ -49,10 +46,9 @@
     },
     {
       "name": "Floor",
-      "uuid": "d1284de5-d116-5269-81a0-4195b3fc6d28",
       "components": {
         "ChildOf": {
-          "parent": "5694b54f-aaf9-5590-8bda-8a1064a70b60"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.18, 0.18, 0.18, 1.0]
@@ -67,10 +63,9 @@
     },
     {
       "name": "LookDevKit",
-      "uuid": "6d1536e7-9b77-5c39-953a-d914e854633e",
       "components": {
         "ChildOf": {
-          "parent": "5694b54f-aaf9-5590-8bda-8a1064a70b60"
+          "parent": "Props"
         },
         "Mesh": {
           "mesh_asset_path": "engine://models/lookdev_kit"
