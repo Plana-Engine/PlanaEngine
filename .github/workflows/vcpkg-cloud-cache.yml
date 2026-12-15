@@ -1,0 +1,41 @@
+name: vcpkg cloud cache
+
+# Builds every vcpkg port the way a Claude cloud session does (scripts/cloud/vcpkg.sh) and uploads the binaries to the
+# GitHub Packages NuGet feed, so cloud sessions download them instead of building them for ~40 minutes. Runs when the
+# ports or that setup change on main, weekly (an Ubuntu compiler update changes the ports' ABI hashes) and on demand.
+# A port already in the feed is downloaded, not rebuilt. Not a required check, and separate from the Actions cache.
+on:
+  push:
+    branches: [main]
+    paths:
+      - vcpkg.json
+      - cmake/vcpkg-overlays/**
+      - scripts/cloud/**
+      - .github/workflows/vcpkg-cloud-cache.yml
+  schedule:
+    - cron: "37 18 * * 0" # Monday 03:37 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: vcpkg-cloud-cache
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Build and upload vcpkg ports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Configuring the preset installs every port; readwrite uploads the ones the feed lacks.
+      - name: Build vcpkg ports for the cloud cache
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PLANA_VCPKG_CACHE: readwrite
+        run: scripts/cloud/vcpkg.sh cmake --preset headless-debug
