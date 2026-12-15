@@ -197,6 +197,8 @@ TEST_CASE(
     cli::MovieRecorder Skipping;
     REQUIRE(Skipping.Start(EngineRuntime, Parent.Path / "skipping"));
     REQUIRE(Skipping.IsRecording());
+    REQUIRE(Skipping.CaptureNewFrames());
+    REQUIRE(Skipping.GetFramesWritten() == 0u);
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(!Skipping.CaptureNewFrames());
