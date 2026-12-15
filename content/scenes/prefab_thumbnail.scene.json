@@ -11,7 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 1.0, -4.0],
-          "rotation": [0.0, 0.0, 1.0, 0.0]
+          "rotation": [0.0, 180.0, 0.0]
         }
       }
     },
@@ -23,7 +23,7 @@
           "path": "engine://prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.3110785, -0.1274815, 0.8714577, 0.3571275]
+          "rotation": [-44.5681, 140.7106, 0.0]
         }
       }
     }

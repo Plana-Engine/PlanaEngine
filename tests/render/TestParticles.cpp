@@ -22,6 +22,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Reflection.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/particles/ParticleEffect.h"
 #include "plana/particles/ParticleSimulation.h"
@@ -1509,7 +1510,7 @@ namespace {
           {"Mesh", {{"cast_shadows", true}, {"mesh_asset_path", std::format("engine://primitives/{}", Shape)}}},
           {"Transform",
            {{"position", {Position.x, Position.y, Position.z}},
-            {"rotation", {1.0, 0.0, 0.0, 0.0}},
+            {"rotation", {0.0, 0.0, 0.0}},
             {"scale", {Scale.x, Scale.y, Scale.z}}}}}},
     };
 }
@@ -1526,7 +1527,7 @@ namespace {
           {"FreeFlyCamera", core::Json::MakeObject()},
           {"Projection", {{"far_plane_m", 100.0}, {"fov_y_deg", 50.0}, {"near_plane_m", 0.1}}},
           {"Transform",
-           {{"position", {-0.4, 2.2, -5.5}}, {"rotation", {0.0, 0.0, 0.9830, 0.1836}}, {"scale", {1.0, 1.0, 1.0}}}}}},
+           {{"position", {-0.4, 2.2, -5.5}}, {"rotation", {-21.1591, 180.0, 0.0}}, {"scale", {1.0, 1.0, 1.0}}}}}},
     });
     Entities.PushBack({
         {"name", "DuskSky"},
@@ -1538,7 +1539,7 @@ namespace {
             {"shadow_cascade_count", 4},
             {"shadow_max_distance_m", 40.0},
             {"shadow_normal_bias", 0.02}}},
-          {"Transform", {{"rotation", {SunRotation.w, SunRotation.x, SunRotation.y, SunRotation.z}}}},
+          {"Transform", {{"rotation", core::FieldCodec<core::Quat>::ToJson(SunRotation)}}},
           {"Environment",
            {{"ground_color", {0.03, 0.03, 0.035}},
             {"sky_horizon_color", {0.2, 0.16, 0.22}},
@@ -1556,10 +1557,7 @@ namespace {
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a05"},
         {"components",
          {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}, {"enabled", true}}},
-          {"Transform",
-           {{"position", {-0.3, 1.6, 0.0}},
-            {"rotation", {0.7071068, 0.7071068, 0.0, 0.0}},
-            {"scale", {1.0, 1.0, 1.0}}}}}},
+          {"Transform", {{"position", {-0.3, 1.6, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}, {"scale", {1.0, 1.0, 1.0}}}}}},
     });
     return {{"scene_name", "particle_depth_collision"}, {"schema_version", 5}, {"entities", std::move(Entities)}};
 }

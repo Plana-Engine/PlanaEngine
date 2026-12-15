@@ -11,7 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
-          "rotation": [0.0, 0.0, 0.98901587, 0.14780942]
+          "rotation": [-17.0, 180.0, 0.0]
         }
       }
     },
@@ -23,7 +23,7 @@
           "path": "engine://prefabs/tests/volumetric_beams/night_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999]
+          "rotation": [-59.5345, -143.1301, 0.0]
         }
       }
     },
@@ -48,7 +48,7 @@
         },
         "Transform": {
           "position": [0.0, 4.5, 0.0],
-          "rotation": [0.7071068, -0.7071068, 0.0, 0.0]
+          "rotation": [-90.0, 0.0, 0.0]
         }
       }
     }

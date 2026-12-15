@@ -143,6 +143,30 @@ struct Axis {
     return Rotation / std::sqrt(LengthSquared);
 }
 
+// The text form of a rotation (scene and prefab files, saves, agent tools): degrees [pitch, yaw, roll] about the
+// x, y and z axes, right-hand rule (positive pitch tilts -Z forward up, positive yaw turns it left), applied yaw first,
+// then pitch, then roll (Godot's YXZ order).
+[[nodiscard]] inline Quat QuatFromPitchYawRollDeg(const Vec3& PitchYawRollDeg) noexcept {
+    const Vec3 Radians = glm::radians(PitchYawRollDeg);
+    return glm::angleAxis(Radians.y, Axis::Up) * glm::angleAxis(Radians.x, Axis::Right) *
+        glm::angleAxis(Radians.z, Vec3{0.0f, 0.0f, 1.0f});
+}
+
+[[nodiscard]] inline Vec3 PitchYawRollDegOf(const Quat& Rotation) noexcept {
+    const glm::dmat3 M = glm::mat3_cast(glm::dquat(glm::normalize(Rotation)));
+    const f64 SinPitch = std::clamp(-M[2][1], -1.0, 1.0);
+    const f64 Pitch = std::asin(SinPitch);
+    f64 Yaw = 0.0;
+    f64 Roll = 0.0;
+    if (std::abs(SinPitch) < 0.9999999) {
+        Yaw = std::atan2(M[2][0], M[2][2]);
+        Roll = std::atan2(M[0][1], M[1][1]);
+    } else {
+        Yaw = std::atan2(-M[0][2], M[0][0]);
+    }
+    return Vec3{glm::degrees(Pitch), glm::degrees(Yaw), glm::degrees(Roll)};
+}
+
 [[nodiscard]] inline Quat SlerpShortest(const Quat& A, const Quat& B, f32 Alpha) noexcept {
     const f32 Clamped = std::clamp(Alpha, 0.0f, 1.0f);
     const Quat SafeB = (glm::dot(A, B) < 0.0f) ? -B : B;

@@ -11,7 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 1.48, -3.35],
-          "rotation": [0.0, 0.0, 0.9969173, 0.0784591]
+          "rotation": [-9.0, 180.0, 0.0]
         }
       }
     },
@@ -23,7 +23,7 @@
           "path": "engine://prefabs/tests/humanoid_showcase/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.3260486, -0.1385425, -0.8606707, -0.3657107]
+          "rotation": [-46.0426, -138.5035, 0.0]
         }
       }
     },
@@ -61,7 +61,7 @@
         },
         "Transform": {
           "position": [3.2, 0.22, 1.0],
-          "rotation": [0.99254615, 0.12186934, 0.0, 0.0],
+          "rotation": [14.0, 0.0, 0.0],
           "scale": [1.8, 0.3, 3.2]
         }
       }

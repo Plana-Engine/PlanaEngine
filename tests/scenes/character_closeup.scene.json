@@ -14,7 +14,7 @@
         },
         "Transform": {
           "position": [0.2, 1.38, -0.72],
-          "rotation": [-0.1254382, 0.0043336, 0.9915004, 0.0342541]
+          "rotation": [-3.9573, -165.5792, 0.0]
         }
       }
     },
@@ -26,7 +26,7 @@
           "path": "engine://prefabs/tests/character_closeup/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.3513578, -0.1171999, -0.8811492, -0.2939185]
+          "rotation": [-36.8936, -136.5208, 0.0]
         }
       }
     },

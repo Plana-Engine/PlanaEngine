@@ -39,13 +39,13 @@ Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<En
             break;
         case FieldKind::Vector3:
         case FieldKind::WorldPosition64:
+        case FieldKind::Quaternion:
             Schema["type"] = "array";
             Schema["items"] = Json{{"type", "number"}};
             Schema["minItems"] = 3;
             Schema["maxItems"] = 3;
             break;
         case FieldKind::Vector4:
-        case FieldKind::Quaternion:
             Schema["type"] = "array";
             Schema["items"] = Json{{"type", "number"}};
             Schema["minItems"] = 4;

@@ -23,7 +23,7 @@
           "path": "game://prefabs/third_person_sample/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.8284759, -0.3988189, -0.3542465, -0.1705302]
+          "rotation": [-51.4113, -46.302, 0.0]
         }
       }
     },
@@ -217,7 +217,7 @@
         },
         "Transform": {
           "position": [-7.0, 0.6, -10.3485],
-          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "rotation": [0.0, 180.0, 0.0],
           "scale": [3.0, 1.2, 3.297]
         }
       }

@@ -250,21 +250,16 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 break;
             }
             case core::FieldKind::Quaternion: {
-                core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-                if (CurrentValue.IsArray() && CurrentValue.Size() == 4) {
-                    Rotation.w = CurrentValue[0].AsF32().value_or(0.0f);
-                    Rotation.x = CurrentValue[1].AsF32().value_or(0.0f);
-                    Rotation.y = CurrentValue[2].AsF32().value_or(0.0f);
-                    Rotation.z = CurrentValue[3].AsF32().value_or(0.0f);
+                std::array<f32, 3> Degrees = {0.0f, 0.0f, 0.0f};
+                if (CurrentValue.IsArray() && CurrentValue.Size() == 3) {
+                    Degrees[0] = CurrentValue[0].AsF32().value_or(0.0f);
+                    Degrees[1] = CurrentValue[1].AsF32().value_or(0.0f);
+                    Degrees[2] = CurrentValue[2].AsF32().value_or(0.0f);
                 }
-                core::Vec3 EulerDeg = glm::degrees(glm::eulerAngles(glm::normalize(Rotation)));
-                std::array<f32, 3> RawEuler = {EulerDeg.x, EulerDeg.y, EulerDeg.z};
-                const std::string Label = Field.CppName + " (Deg)";
-                if (ImGui::DragFloat3(Label.c_str(), RawEuler.data(), 0.5f)) {
-                    const core::Quat Updated =
-                        glm::quat(glm::radians(core::Vec3{RawEuler[0], RawEuler[1], RawEuler[2]}));
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Updated.w, Updated.x, Updated.y, Updated.z})
-                                     .has_value();
+                const std::string Label = Field.CppName + " (pitch, yaw, roll deg)";
+                if (ImGui::DragFloat3(Label.c_str(), Degrees.data(), 0.5f)) {
+                    AnyEdited |=
+                        Field.WriteJson(RawInstance, core::Json{Degrees[0], Degrees[1], Degrees[2]}).has_value();
                 }
                 break;
             }

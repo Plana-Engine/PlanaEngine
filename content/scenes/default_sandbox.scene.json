@@ -11,7 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 2.8, -6.8],
-          "rotation": [0.0, 0.0, 0.9807853, 0.1950903]
+          "rotation": [-22.5, 180.0, 0.0]
         }
       }
     },
@@ -23,7 +23,7 @@
           "path": "engine://prefabs/default_sandbox/sun_light.prefab.json"
         },
         "Transform": {
-          "rotation": [0.4237515, -0.2030924, -0.796015, -0.381508]
+          "rotation": [-51.2142, -123.9436, 0.0]
         }
       }
     },

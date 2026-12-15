@@ -31,14 +31,13 @@ DOOR_OPENING_WIDTH_M = 1.1
 DOOR_WIDTH_M = 1.0
 DOOR_HEIGHT_M = 2.1
 DOOR_THICKNESS_M = 0.06
-IDENTITY = [1.0, 0.0, 0.0, 0.0]
-HALF_TURN_SINE = 0.70710677
+IDENTITY = [0.0, 0.0, 0.0]
 
 DOOR_ROTATIONS = {
     "-z": IDENTITY,
-    "+z": [0.0, 0.0, 1.0, 0.0],
-    "-x": [HALF_TURN_SINE, 0.0, HALF_TURN_SINE, 0.0],
-    "+x": [HALF_TURN_SINE, 0.0, -HALF_TURN_SINE, 0.0],
+    "+z": [0.0, 180.0, 0.0],
+    "-x": [0.0, 90.0, 0.0],
+    "+x": [0.0, -90.0, 0.0],
 }
 DOOR_PANEL_DIRECTIONS = {"-z": (1.0, 0.0), "+z": (-1.0, 0.0), "-x": (0.0, -1.0), "+x": (0.0, 1.0)}
 
@@ -556,7 +555,7 @@ def wardrobe_instances(name, center, facing):
     ]
     entities = [instance(f"{name}{part}", "wardrobe_board", position, scale=size) for part, position, size in boards]
     door = door_instance(f"{name}Door", ("z", z + front * depth / 2.0), x, facing, "wardrobe_door")
-    spot = instance(f"{name}Inside", "hiding_spot", (x, 0.0, z), IDENTITY if facing == "-z" else [0.0, 0.0, 1.0, 0.0])
+    spot = instance(f"{name}Inside", "hiding_spot", (x, 0.0, z), IDENTITY if facing == "-z" else [0.0, 180.0, 0.0])
     spot["components"]["HidingSpot"] = {"door": door["uuid"]}
     return entities + [door, spot]
 

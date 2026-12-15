@@ -11,6 +11,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -21,7 +22,7 @@ namespace {
 using namespace plana;
 
 core::Json QuatJson(const core::Quat& Rotation) {
-    return core::Json{Rotation.w, Rotation.x, Rotation.y, Rotation.z};
+    return core::FieldCodec<core::Quat>::ToJson(Rotation);
 }
 
 core::DVec3 PositionOf(const core::Json& Point) {
@@ -34,13 +35,7 @@ core::DVec3 PositionOf(const core::Json& Point) {
 }
 
 core::Quat RotationOf(const core::Json& Point) {
-    const core::Json& Rotation = Point["rotation"];
-    return core::Quat{
-        Rotation[usize{0}].AsF32().value_or(0.0f),
-        Rotation[usize{1}].AsF32().value_or(0.0f),
-        Rotation[usize{2}].AsF32().value_or(0.0f),
-        Rotation[usize{3}].AsF32().value_or(0.0f),
-    };
+    return core::FieldCodec<core::Quat>::FromJson(Point["rotation"]).value_or(core::Quat{0.0f, 0.0f, 0.0f, 0.0f});
 }
 
 void CheckNear(const core::DVec3& Actual, const core::DVec3& Expected) {
@@ -143,8 +138,8 @@ TEST_CASE("entity_local_to_world places points in an anchor's space", "[agent]")
         CHECK_FALSE(Refused({{"uuid", Anchor}, {"points", {{{"position", {0.0, 1.0}}}}}}).empty());
         CHECK(
             Refused(
-                {{"uuid", Anchor}, {"points", {{{"position", {0.0, 0.0, 0.0}}, {"rotation", {0.0, 0.0, 0.0, 0.0}}}}}}
-            ).find("must not be zero") != std::string::npos
+                {{"uuid", Anchor}, {"points", {{{"position", {0.0, 0.0, 0.0}}, {"rotation", {1.0, 0.0, 0.0, 0.0}}}}}}
+            ).find("rotation") != std::string::npos
         );
     }
 

@@ -45,9 +45,37 @@ def _cross(a, b):
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 
 
+def pitch_yaw_roll_degrees(quaternion):
+    """Degrees [pitch, yaw, roll] of a quaternion [w, x, y, z], as the engine writes a rotation
+    (core::PitchYawRollDegOf and FieldCodec<Quat>): x, y, z axes, right-hand rule, applied yaw, then pitch, then
+    roll; rounded to 1e-4 and -180 written as 180."""
+    w, x, y, z = normalize(quaternion)
+    m21 = 2.0 * (y * z - w * x)
+    m20 = 2.0 * (x * z + w * y)
+    m22 = 1.0 - 2.0 * (x * x + y * y)
+    m01 = 2.0 * (x * y + w * z)
+    m11 = 1.0 - 2.0 * (x * x + z * z)
+    m02 = 2.0 * (x * z - w * y)
+    m00 = 1.0 - 2.0 * (y * y + z * z)
+    sin_pitch = max(-1.0, min(1.0, -m21))
+    pitch = math.asin(sin_pitch)
+    if abs(sin_pitch) < 0.9999999:
+        yaw = math.atan2(m20, m22)
+        roll = math.atan2(m01, m11)
+    else:
+        yaw = math.atan2(-m02, m00)
+        roll = 0.0
+
+    def text_value(radians):
+        degrees = round(math.degrees(radians), 4) + 0.0
+        return 180.0 if degrees == -180.0 else degrees
+
+    return [text_value(pitch), text_value(yaw), text_value(roll)]
+
+
 def facing_rotation(forward):
-    """Quaternion [w, x, y, z] turning the engine's forward (-Z) onto forward without roll (core::RotationFacing):
-    up stays as close to +Y as it can, and straight up or down -Z takes its place."""
+    """Rotation [pitch, yaw, roll] in degrees turning the engine's forward (-Z) onto forward without roll
+    (core::RotationFacing): up stays as close to +Y as it can, and straight up or down -Z takes its place."""
     back = [-c for c in normalize(forward)]
     up_hint = [0.0, 0.0, -1.0] if abs(back[1]) > 0.9999 else [0.0, 1.0, 0.0]
     right = normalize(_cross(up_hint, back))
@@ -70,7 +98,7 @@ def facing_rotation(forward):
         quaternion = [(m10 - m01) / s, (m02 + m20) / s, (m12 + m21) / s, 0.25 * s]
     if quaternion[0] < 0.0:
         quaternion = [-c for c in quaternion]
-    return [round(c, 7) + 0.0 for c in normalize(quaternion)]
+    return pitch_yaw_roll_degrees(quaternion)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -253,6 +281,28 @@ def turn_to_negative_z_forward(scene: dict) -> None:
         components = entity.get("components", {})
         for name, component in components.items():
             components[name] = turned_value(name, component)
+
+
+def rotation_value_in_degrees(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            is_quaternion = (
+                "rotation" in key
+                and isinstance(child, list)
+                and len(child) == 4
+                and all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in child)
+            )
+            value[key] = pitch_yaw_roll_degrees(child) if is_quaternion else rotation_value_in_degrees(child)
+    elif isinstance(value, list):
+        return [rotation_value_in_degrees(item) for item in value]
+    return value
+
+
+def rotation_degrees(scene: dict) -> None:
+    """A rotation (Transform.rotation, Collider.local_rotation, ...) was a quaternion [w, x, y, z]; it is degrees
+    [pitch, yaw, roll] (pitch_yaw_roll_degrees)."""
+    for entity in scene.get("entities", []):
+        rotation_value_in_degrees(entity.get("components", {}))
 
 
 ASSET_FIELDS = {
@@ -629,7 +679,7 @@ def character_move_input(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
-IDENTITY_ROTATION = [1.0, 0.0, 0.0, 0.0]
+IDENTITY_ROTATION = [0.0, 0.0, 0.0]
 
 
 def bone_socket_children(scene: dict) -> None:
@@ -991,6 +1041,7 @@ def sensor_component(scene: dict) -> None:
 
 STEPS = [
     set_current_schema_version,
+    rotation_degrees,
     rename_fields,
     rename_values,
     prefix_asset_keys,
@@ -1046,7 +1097,7 @@ BUNDLE_KINDS = [
     ("Environment", "environment"),
     ("Mesh", "props"),
 ]
-IDENTITY_TRANSFORM = {"position": [0.0, 0.0, 0.0], "rotation": [1.0, 0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]}
+IDENTITY_TRANSFORM = {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]}
 PREFAB_NAMESPACE = uuid.UUID("6f1d4f5e-5a7b-4c0e-9a51-2c4b8f1e7d33")
 
 

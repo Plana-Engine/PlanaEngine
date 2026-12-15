@@ -14,7 +14,7 @@
         },
         "Transform": {
           "position": [-1.6, 1.75, -6.8],
-          "rotation": [-0.1152619, 0.0024738, 0.9931034, 0.0213145]
+          "rotation": [-2.459, -166.7595, 0.0]
         }
       }
     },
@@ -26,7 +26,7 @@
           "path": "engine://prefabs/tests/stage_timeline/night_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999]
+          "rotation": [-59.5345, -143.1301, 0.0]
         }
       }
     },

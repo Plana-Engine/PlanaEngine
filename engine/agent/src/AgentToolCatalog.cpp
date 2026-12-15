@@ -123,11 +123,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    const core::Json QuaternionSchema{
+    const core::Json RotationSchema{
         {"type", "array"},
         {"items", {{"type", "number"}}},
-        {"minItems", 4},
-        {"maxItems", 4},
+        {"minItems", 3},
+        {"maxItems", 3},
     };
     Tools.push_back(
         AgentToolSpecification{
@@ -138,8 +138,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "Turn points given in an anchor entity's own space into world values to put into entity_spawn, "
                 "prefab_spawn or entity_patch as they are: 'in front of X by 2 m' is position [0, 0, -2] (the "
                 "anchor faces local -Z, right is +X, up is +Y). Uses the anchor's whole world rotation (a tilted "
-                "camera's front is where it looks) and never its scale: offsets are meters. rotation [w, x, y, z] "
-                "turns a point relative to the anchor (left out: the anchor's own)",
+                "camera's front is where it looks) and never its scale: offsets are meters. rotation [pitch, yaw, "
+                "roll] "
+                "in degrees turns a point relative to the anchor (left out: the anchor's own)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -150,7 +151,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                        {"minItems", 1},
                        {"items",
                         {{"type", "object"},
-                         {"properties", {{"position", WorldPositionSchema}, {"rotation", QuaternionSchema}}},
+                         {"properties", {{"position", WorldPositionSchema}, {"rotation", RotationSchema}}},
                          {"required", {"position"}}}}}},
                  }},
                 {"required", {"uuid", "points"}},

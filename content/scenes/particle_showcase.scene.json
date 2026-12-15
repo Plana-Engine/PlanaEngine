@@ -11,7 +11,7 @@
         },
         "Transform": {
           "position": [0.0, 6.0, -16.5],
-          "rotation": [0.0, 0.0, 0.9930728, 0.1175004]
+          "rotation": [-13.4957, 180.0, 0.0]
         }
       }
     },
@@ -23,7 +23,7 @@
           "path": "engine://prefabs/particle_showcase/dusk_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [0.9459135, -0.2516473, 0.1978647, 0.0526392]
+          "rotation": [-29.7954, 23.6294, 0.0]
         }
       }
     },
