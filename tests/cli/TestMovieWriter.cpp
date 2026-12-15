@@ -108,6 +108,9 @@ TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli]
 
     REQUIRE(!cli::WriteWavPcm16(FilePath, std::span<const f32>(Samples).first(5), 2, 48000));
     REQUIRE(!cli::WriteWavPcm16(FilePath, Samples, 0, 48000));
+    const core::Result<void> IntoFolder = cli::WriteWavPcm16(Directory.Path, Samples, 2, 48000);
+    REQUIRE_FALSE(IntoFolder);
+    CHECK(IntoFolder.error().Code == core::ErrorCode::IoFailed);
 }
 
 TEST_CASE(

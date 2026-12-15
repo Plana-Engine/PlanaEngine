@@ -123,3 +123,26 @@ TEST_CASE("A .pak is refused when it is damaged or two sources give one path", "
 
     std::filesystem::remove_all(Root, Ec);
 }
+
+TEST_CASE("VFS reads say which file failed and why", "[platform][vfs]") {
+    const plana::test::ScopedTemporaryDirectory Root("plana_vfs_read_errors");
+    WriteTestFile(Root.Path / "empty.txt", "");
+    WriteTestFile(Root.Path / "ten.txt", "0123456789");
+    plana::platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = Root.Path.generic_string()}));
+
+    CHECK(Vfs.ReadText("engine://empty.txt").value_or("x").empty());
+    const plana::core::Result<std::string> Missing = Vfs.ReadText("engine://absent.txt");
+    REQUIRE_FALSE(Missing);
+    CHECK(Missing.error().Code == plana::core::ErrorCode::NotFound);
+    CHECK(Missing.error().Message == "'engine://absent.txt': file not found");
+
+    std::array<u8, 2> Small{};
+    const plana::core::Result<usize> TooSmall = Vfs.ReadRange("engine://ten.txt", 0, 4, Small);
+    REQUIRE_FALSE(TooSmall);
+    CHECK(TooSmall.error().Message.find("smaller than the 4 asked for") != std::string::npos);
+    const plana::core::Result<usize> PastEnd = Vfs.ReadRange("engine://ten.txt", 11, 1, Small);
+    REQUIRE_FALSE(PastEnd);
+    CHECK(PastEnd.error().Message.find("past the end") != std::string::npos);
+    CHECK(Vfs.ReadRange("engine://absent.txt", 0, 1, Small).error().Code == plana::core::ErrorCode::NotFound);
+}

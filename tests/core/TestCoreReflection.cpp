@@ -261,9 +261,9 @@ TEST_CASE(
     REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 10})"));
     REQUIRE(Vfs.Exists("engine://config/test_live.json"));
 
-    const plana::core::Result<std::string> ReadBackRead = Vfs.ReadText("engine://config/test_live.json");
-    REQUIRE(ReadBackRead);
-    const std::string& ReadBack = *ReadBackRead;
+    const plana::core::Result<std::string> LiveRead = Vfs.ReadText("engine://config/test_live.json");
+    REQUIRE(LiveRead);
+    const std::string& ReadBack = *LiveRead;
     REQUIRE(ReadBack == R"({"speed": 10})");
 
     const std::string PhysicalPath = Vfs.ResolveReadPath("engine://config/test_live.json");
@@ -301,9 +301,9 @@ TEST_CASE(
     // UTF-8 non-ASCII (Korean) logical paths round-trip cleanly on Windows & Linux.
     const std::string Utf8Logical = "engine://scenes/한글_유니코드_테스트.json";
     REQUIRE(Vfs.WriteTextAtomic(Utf8Logical, R"({"utf8_ok": true})"));
-    const plana::core::Result<std::string> Utf8ReadRead = Vfs.ReadText(Utf8Logical);
-    REQUIRE(Utf8ReadRead);
-    const std::string& Utf8Read = *Utf8ReadRead;
+    const plana::core::Result<std::string> Utf8Text = Vfs.ReadText(Utf8Logical);
+    REQUIRE(Utf8Text);
+    const std::string& Utf8Read = *Utf8Text;
     REQUIRE(Utf8Read == R"({"utf8_ok": true})");
 
     Vfs.Shutdown();
