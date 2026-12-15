@@ -14,19 +14,11 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
         )
             .MarkRuntimeOnly()
             .MarkRootOnly()
-            .Field(
-                "Slot",
-                &PlayerComponent::Slot,
-                core::FieldFlags::None,
-                "Input slot: 0 = this machine's keyboard, mouse and pad; others from Runtime::SubmitPlayerInput"
-            )
+            .Field("Slot", &PlayerComponent::Slot)
+            .Describe("Input slot: 0 = this machine's keyboard, mouse and pad; others from Runtime::SubmitPlayerInput")
             .AtMost(static_cast<f64>(MaxPlayerSlots - 1))
-            .Field(
-                "Controlled",
-                &PlayerComponent::Controlled,
-                core::FieldFlags::None,
-                "Uuid of the entity this player steers now; unset = none"
-            )
+            .Field("Controlled", &PlayerComponent::Controlled)
+            .Describe("Uuid of the entity this player steers now; unset = none")
             .Build();
     return Descriptor;
 }

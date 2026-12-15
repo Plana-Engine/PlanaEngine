@@ -49,7 +49,6 @@
       ],
       "render": {
         "type": "Sprite",
-        "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "texture": "engine://particles/textures/leaf"
       },

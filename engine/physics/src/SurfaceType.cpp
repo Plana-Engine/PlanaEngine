@@ -42,347 +42,135 @@ namespace {
 
 void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Builder) {
     using Self = SurfaceMaterialsTuningParams;
-    Builder
-        .Field(
-            "Default.Friction",
-            &Self::Default,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Default: Coulomb friction coefficient"
-        )
+    Builder.Field("Default.Friction", &Self::Default, &SurfaceMaterialParams::Friction)
+        .Describe("Default: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Default.Restitution",
-            &Self::Default,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Default: elastic bounce [0..1]"
-        )
+        .Field("Default.Restitution", &Self::Default, &SurfaceMaterialParams::Restitution)
+        .Describe("Default: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Default.TractionScale",
-            &Self::Default,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Default: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Default.TractionScale", &Self::Default, &SurfaceMaterialParams::TractionScale)
+        .Describe("Default: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Asphalt.Friction",
-            &Self::Asphalt,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Asphalt: Coulomb friction coefficient"
-        )
+        .Field("Asphalt.Friction", &Self::Asphalt, &SurfaceMaterialParams::Friction)
+        .Describe("Asphalt: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Asphalt.Restitution",
-            &Self::Asphalt,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Asphalt: elastic bounce [0..1]"
-        )
+        .Field("Asphalt.Restitution", &Self::Asphalt, &SurfaceMaterialParams::Restitution)
+        .Describe("Asphalt: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Asphalt.TractionScale",
-            &Self::Asphalt,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Asphalt: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Asphalt.TractionScale", &Self::Asphalt, &SurfaceMaterialParams::TractionScale)
+        .Describe("Asphalt: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Concrete.Friction",
-            &Self::Concrete,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Concrete: Coulomb friction coefficient"
-        )
+        .Field("Concrete.Friction", &Self::Concrete, &SurfaceMaterialParams::Friction)
+        .Describe("Concrete: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Concrete.Restitution",
-            &Self::Concrete,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Concrete: elastic bounce [0..1]"
-        )
+        .Field("Concrete.Restitution", &Self::Concrete, &SurfaceMaterialParams::Restitution)
+        .Describe("Concrete: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Concrete.TractionScale",
-            &Self::Concrete,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Concrete: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Concrete.TractionScale", &Self::Concrete, &SurfaceMaterialParams::TractionScale)
+        .Describe("Concrete: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Dirt.Friction",
-            &Self::Dirt,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Dirt: Coulomb friction coefficient"
-        )
+        .Field("Dirt.Friction", &Self::Dirt, &SurfaceMaterialParams::Friction)
+        .Describe("Dirt: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Dirt.Restitution",
-            &Self::Dirt,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Dirt: elastic bounce [0..1]"
-        )
+        .Field("Dirt.Restitution", &Self::Dirt, &SurfaceMaterialParams::Restitution)
+        .Describe("Dirt: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Dirt.TractionScale",
-            &Self::Dirt,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Dirt: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Dirt.TractionScale", &Self::Dirt, &SurfaceMaterialParams::TractionScale)
+        .Describe("Dirt: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Grass.Friction",
-            &Self::Grass,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Grass: Coulomb friction coefficient"
-        )
+        .Field("Grass.Friction", &Self::Grass, &SurfaceMaterialParams::Friction)
+        .Describe("Grass: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Grass.Restitution",
-            &Self::Grass,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Grass: elastic bounce [0..1]"
-        )
+        .Field("Grass.Restitution", &Self::Grass, &SurfaceMaterialParams::Restitution)
+        .Describe("Grass: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Grass.TractionScale",
-            &Self::Grass,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Grass: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Grass.TractionScale", &Self::Grass, &SurfaceMaterialParams::TractionScale)
+        .Describe("Grass: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Gravel.Friction",
-            &Self::Gravel,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Gravel: Coulomb friction coefficient"
-        )
+        .Field("Gravel.Friction", &Self::Gravel, &SurfaceMaterialParams::Friction)
+        .Describe("Gravel: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Gravel.Restitution",
-            &Self::Gravel,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Gravel: elastic bounce [0..1]"
-        )
+        .Field("Gravel.Restitution", &Self::Gravel, &SurfaceMaterialParams::Restitution)
+        .Describe("Gravel: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Gravel.TractionScale",
-            &Self::Gravel,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Gravel: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Gravel.TractionScale", &Self::Gravel, &SurfaceMaterialParams::TractionScale)
+        .Describe("Gravel: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Sand.Friction",
-            &Self::Sand,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Sand: Coulomb friction coefficient"
-        )
+        .Field("Sand.Friction", &Self::Sand, &SurfaceMaterialParams::Friction)
+        .Describe("Sand: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Sand.Restitution",
-            &Self::Sand,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Sand: elastic bounce [0..1]"
-        )
+        .Field("Sand.Restitution", &Self::Sand, &SurfaceMaterialParams::Restitution)
+        .Describe("Sand: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Sand.TractionScale",
-            &Self::Sand,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Sand: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Sand.TractionScale", &Self::Sand, &SurfaceMaterialParams::TractionScale)
+        .Describe("Sand: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01);
 }
 
 void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Builder) {
     using Self = SurfaceMaterialsTuningParams;
-    Builder
-        .Field(
-            "Metal.Friction",
-            &Self::Metal,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Metal: Coulomb friction coefficient"
-        )
+    Builder.Field("Metal.Friction", &Self::Metal, &SurfaceMaterialParams::Friction)
+        .Describe("Metal: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Metal.Restitution",
-            &Self::Metal,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Metal: elastic bounce [0..1]"
-        )
+        .Field("Metal.Restitution", &Self::Metal, &SurfaceMaterialParams::Restitution)
+        .Describe("Metal: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Metal.TractionScale",
-            &Self::Metal,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Metal: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Metal.TractionScale", &Self::Metal, &SurfaceMaterialParams::TractionScale)
+        .Describe("Metal: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Wood.Friction",
-            &Self::Wood,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Wood: Coulomb friction coefficient"
-        )
+        .Field("Wood.Friction", &Self::Wood, &SurfaceMaterialParams::Friction)
+        .Describe("Wood: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Wood.Restitution",
-            &Self::Wood,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Wood: elastic bounce [0..1]"
-        )
+        .Field("Wood.Restitution", &Self::Wood, &SurfaceMaterialParams::Restitution)
+        .Describe("Wood: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Wood.TractionScale",
-            &Self::Wood,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Wood: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Wood.TractionScale", &Self::Wood, &SurfaceMaterialParams::TractionScale)
+        .Describe("Wood: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Glass.Friction",
-            &Self::Glass,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Glass: Coulomb friction coefficient"
-        )
+        .Field("Glass.Friction", &Self::Glass, &SurfaceMaterialParams::Friction)
+        .Describe("Glass: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Glass.Restitution",
-            &Self::Glass,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Glass: elastic bounce [0..1]"
-        )
+        .Field("Glass.Restitution", &Self::Glass, &SurfaceMaterialParams::Restitution)
+        .Describe("Glass: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Glass.TractionScale",
-            &Self::Glass,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Glass: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Glass.TractionScale", &Self::Glass, &SurfaceMaterialParams::TractionScale)
+        .Describe("Glass: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Water.Friction",
-            &Self::Water,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Water: Coulomb friction coefficient"
-        )
+        .Field("Water.Friction", &Self::Water, &SurfaceMaterialParams::Friction)
+        .Describe("Water: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Water.Restitution",
-            &Self::Water,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Water: elastic bounce [0..1]"
-        )
+        .Field("Water.Restitution", &Self::Water, &SurfaceMaterialParams::Restitution)
+        .Describe("Water: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Water.TractionScale",
-            &Self::Water,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Water: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Water.TractionScale", &Self::Water, &SurfaceMaterialParams::TractionScale)
+        .Describe("Water: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Ice.Friction",
-            &Self::Ice,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Ice: Coulomb friction coefficient"
-        )
+        .Field("Ice.Friction", &Self::Ice, &SurfaceMaterialParams::Friction)
+        .Describe("Ice: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Ice.Restitution",
-            &Self::Ice,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Ice: elastic bounce [0..1]"
-        )
+        .Field("Ice.Restitution", &Self::Ice, &SurfaceMaterialParams::Restitution)
+        .Describe("Ice: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Ice.TractionScale",
-            &Self::Ice,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Ice: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Ice.TractionScale", &Self::Ice, &SurfaceMaterialParams::TractionScale)
+        .Describe("Ice: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Rubber.Friction",
-            &Self::Rubber,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Rubber: Coulomb friction coefficient"
-        )
+        .Field("Rubber.Friction", &Self::Rubber, &SurfaceMaterialParams::Friction)
+        .Describe("Rubber: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Rubber.Restitution",
-            &Self::Rubber,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Rubber: elastic bounce [0..1]"
-        )
+        .Field("Rubber.Restitution", &Self::Rubber, &SurfaceMaterialParams::Restitution)
+        .Describe("Rubber: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Rubber.TractionScale",
-            &Self::Rubber,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Rubber: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Rubber.TractionScale", &Self::Rubber, &SurfaceMaterialParams::TractionScale)
+        .Describe("Rubber: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01)
-        .Field(
-            "Character.Friction",
-            &Self::Character,
-            &SurfaceMaterialParams::Friction,
-            core::FieldFlags::None,
-            "Character: Coulomb friction coefficient"
-        )
+        .Field("Character.Friction", &Self::Character, &SurfaceMaterialParams::Friction)
+        .Describe("Character: Coulomb friction coefficient")
         .AtLeast(0.0)
-        .Field(
-            "Character.Restitution",
-            &Self::Character,
-            &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::None,
-            "Character: elastic bounce [0..1]"
-        )
+        .Field("Character.Restitution", &Self::Character, &SurfaceMaterialParams::Restitution)
+        .Describe("Character: elastic bounce [0..1]")
         .Range(0.0, 1.0)
-        .Field(
-            "Character.TractionScale",
-            &Self::Character,
-            &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::None,
-            "Character: scales a character's ground acceleration and deceleration"
-        )
+        .Field("Character.TractionScale", &Self::Character, &SurfaceMaterialParams::TractionScale)
+        .Describe("Character: scales a character's ground acceleration and deceleration")
         .AtLeast(0.01);
 }
 

@@ -465,7 +465,7 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
     SolveFootPlacement(
         ActiveWorld,
         Physics,
-        static_cast<f32>(ActiveWorld.GetResource<world::FixedTime>().DeltaSec),
+        ActiveWorld.GetResource<world::FixedTime>().DeltaSec,
         ActiveWorld.GetResource<world::DebugDrawParams>().HumanoidSkeleton
     );
 }

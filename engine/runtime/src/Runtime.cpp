@@ -435,7 +435,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->ActiveWorld.SetResource(
             world::FixedTime{
                 .StepSec = Self->Config.GetFixedTimestepSec(),
-                .DeltaSec = Self->Config.GetFixedTimestepSec(),
+                .DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec()),
                 .Deterministic = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless),
             }
         );

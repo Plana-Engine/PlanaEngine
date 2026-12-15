@@ -184,16 +184,11 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &ThirdPersonCameraComponent::Enabled)
-            .Field(
-                "Target",
-                &ThirdPersonCameraComponent::Target,
-                core::FieldFlags::None,
-                "Uuid of the entity the camera follows"
-            )
-            .Field(
-                "PivotOverride",
-                &ThirdPersonCameraComponent::PivotOverride,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly,
+            .Field("Target", &ThirdPersonCameraComponent::Target)
+            .Describe("Uuid of the entity the camera follows")
+            .Field("PivotOverride", &ThirdPersonCameraComponent::PivotOverride)
+            .ReadOnly()
+            .Describe(
                 "Entity game logic points the camera at instead of the target (e.g. a moving platform the player "
                 "rides); "
                 "unset = the target"
@@ -248,12 +243,8 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
             .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &FirstPersonCameraComponent::Enabled)
-            .Field(
-                "Target",
-                &FirstPersonCameraComponent::Target,
-                core::FieldFlags::None,
-                "Uuid of the character the camera rides on"
-            )
+            .Field("Target", &FirstPersonCameraComponent::Target)
+            .Describe("Uuid of the character the camera rides on")
             .Field("LockMouse", &FirstPersonCameraComponent::LockMouse)
             .Field("EyeOffsetM", &FirstPersonCameraComponent::EyeOffsetM)
             .Field("StartYawDeg", &FirstPersonCameraComponent::StartYawDeg)
@@ -286,7 +277,8 @@ const core::TypeDescriptor& FirstPersonCameraRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& CameraAimRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CameraAimRequest>("CameraAimRequest", "Turns a camera rig to look along a yaw and pitch")
-            .Field("Camera", &CameraAimRequest::Camera, core::FieldFlags::None, "Uuid of the camera rig entity")
+            .Field("Camera", &CameraAimRequest::Camera)
+            .Describe("Uuid of the camera rig entity")
             .Field("YawDeg", &CameraAimRequest::YawDeg)
             .Field("PitchDeg", &CameraAimRequest::PitchDeg)
             .Build();
@@ -305,7 +297,7 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("CameraRigEngine::Step");
     const physics::PhysicsWorld& Physics = TargetWorld.GetResource<physics::PhysicsWorld>();
     const PlayerInputs& Inputs = TargetWorld.GetResource<PlayerInputs>();
-    const f32 SafeDeltaSec = std::max(0.0f, static_cast<f32>(TargetWorld.GetResource<world::FixedTime>().DeltaSec));
+    const f32 SafeDeltaSec = std::max(0.0f, TargetWorld.GetResource<world::FixedTime>().DeltaSec);
     u32 ActiveCount = 0;
     u32 MouseLockCount = 0;
 

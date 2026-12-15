@@ -19,20 +19,13 @@ namespace plana::gameplay {
 const core::TypeDescriptor& InteractableComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractableComponent>("Interactable", "Something a player can look at and use")
-            .Field(
-                "Prompt",
-                &InteractableComponent::Prompt,
-                core::FieldFlags::None,
-                "Localization string-table key of the prompt shown while it is focused"
-            )
-            .Field(
-                "MaxDistanceM",
-                &InteractableComponent::MaxDistanceM,
-                core::FieldFlags::None,
-                "How close the interactor must be"
-            )
+            .Field("Prompt", &InteractableComponent::Prompt)
+            .Describe("Localization string-table key of the prompt shown while it is focused")
+            .Field("MaxDistanceM", &InteractableComponent::MaxDistanceM)
+            .Describe("How close the interactor must be")
             .AtLeast(0.0)
-            .Field("Enabled", &InteractableComponent::Enabled, core::FieldFlags::None, "Off: not interactable")
+            .Field("Enabled", &InteractableComponent::Enabled)
+            .Describe("Off: not interactable")
             .Build();
     return Descriptor;
 }
@@ -40,19 +33,11 @@ const core::TypeDescriptor& InteractableComponent::DescribeType() {
 const core::TypeDescriptor& InteractorComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractorComponent>("Interactor", "A character that uses interactables")
-            .Field(
-                "ReachM",
-                &InteractorComponent::ReachM,
-                core::FieldFlags::None,
-                "Farthest an interactable can be from the interactor"
-            )
+            .Field("ReachM", &InteractorComponent::ReachM)
+            .Describe("Farthest an interactable can be from the interactor")
             .AtLeast(0.0)
-            .Field(
-                "ProbeRadiusM",
-                &InteractorComponent::ProbeRadiusM,
-                core::FieldFlags::None,
-                "Radius of the look sweep"
-            )
+            .Field("ProbeRadiusM", &InteractorComponent::ProbeRadiusM)
+            .Describe("Radius of the look sweep")
             .AtLeast(0.0)
             .Build();
     return Descriptor;
@@ -74,14 +59,12 @@ const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& InteractionMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractionMessage>("InteractionMessage", "A player used the interactable they focus")
-            .Field("Player", &InteractionMessage::Player, core::FieldFlags::None, "Uuid of the player")
-            .Field(
-                "Interactor",
-                &InteractionMessage::Interactor,
-                core::FieldFlags::None,
-                "Uuid of the character that interacts"
-            )
-            .Field("Target", &InteractionMessage::Target, core::FieldFlags::None, "Uuid of the interactable used")
+            .Field("Player", &InteractionMessage::Player)
+            .Describe("Uuid of the player")
+            .Field("Interactor", &InteractionMessage::Interactor)
+            .Describe("Uuid of the character that interacts")
+            .Field("Target", &InteractionMessage::Target)
+            .Describe("Uuid of the interactable used")
             .Build();
     return Descriptor;
 }

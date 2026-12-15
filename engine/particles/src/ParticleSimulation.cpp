@@ -26,19 +26,12 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
             "bursts requested by game code. Particles are visual only and are not entities"
         )
             .Requires<world::TransformComponent>()
-            .Field("Enabled", &ParticleEffectComponent::Enabled, core::FieldFlags::None, "Effect is emitting")
-            .Field(
-                "EffectPath",
-                &ParticleEffectComponent::EffectPath,
-                core::FieldFlags::None,
-                "Content path of the .particle.json effect file"
-            )
-            .Field(
-                "Once",
-                &ParticleEffectComponent::Once,
-                core::FieldFlags::None,
-                "Plays the effect once (a burst, then each emitter's duration) and despawns the entity"
-            )
+            .Field("Enabled", &ParticleEffectComponent::Enabled)
+            .Describe("Effect is emitting")
+            .Field("EffectPath", &ParticleEffectComponent::EffectPath)
+            .Describe("Content path of the .particle.json effect file")
+            .Field("Once", &ParticleEffectComponent::Once)
+            .Describe("Plays the effect once (a burst, then each emitter's duration) and despawns the entity")
             .Build();
     return Description;
 }
@@ -49,12 +42,9 @@ const core::TypeDescriptor& ParticleEffectRuntimeComponent::DescribeType() {
             "ParticleEffectRuntime",
             "Fixed-tick time a Once particle effect has played (written by particles.step)"
         )
-            .Field(
-                "PlayedSec",
-                &ParticleEffectRuntimeComponent::PlayedSec,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly,
-                "Seconds the Once effect has played"
-            )
+            .Field("PlayedSec", &ParticleEffectRuntimeComponent::PlayedSec)
+            .ReadOnly()
+            .Describe("Seconds the Once effect has played")
             .Build();
     return Description;
 }
@@ -66,13 +56,13 @@ void ParticleSimulation::RegisterComponents(world::World& TargetWorld) {
 }
 
 const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<ParticleBurstRequest>(
-            "ParticleBurstRequest",
-            "One burst of every emitter of the ParticleEffect on an entity"
-        )
-            .Field("Effect", &ParticleBurstRequest::Effect, core::FieldFlags::None, "Entity with a ParticleEffect")
-            .Build();
+    static const core::TypeDescriptor Description = core::TypeBuilder<ParticleBurstRequest>(
+                                                        "ParticleBurstRequest",
+                                                        "One burst of every emitter of the ParticleEffect on an entity"
+    )
+                                                        .Field("Effect", &ParticleBurstRequest::Effect)
+                                                        .Describe("Entity with a ParticleEffect")
+                                                        .Build();
     return Description;
 }
 
@@ -234,7 +224,7 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
         Instance.Detached = true;
     }
     const world::FixedTime& Time = TargetWorld.GetResource<world::FixedTime>();
-    const f32 TickSec = static_cast<f32>(Time.DeltaSec);
+    const f32 TickSec = Time.DeltaSec;
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
     struct PlayingOnce {
         world::EntityId Entity;

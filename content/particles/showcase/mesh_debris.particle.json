@@ -190,7 +190,6 @@
       ],
       "render": {
         "type": "Sprite",
-        "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "texture": "engine://particles/textures/smoke_puff_4x4",
         "flipbook": {

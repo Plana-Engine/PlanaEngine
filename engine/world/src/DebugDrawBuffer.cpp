@@ -13,48 +13,25 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
     using Self = DebugDrawParams;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>("DebugDrawParams", "Which debug lines the viewport draws")
-            .Field(
-                "WorldOriginAxes",
-                &Self::WorldOriginAxes,
-                core::FieldFlags::None,
-                "RGB axes at the world origin (0,0,0)"
-            )
-            .Field("PhysicsColliders", &Self::PhysicsColliders, core::FieldFlags::None, "Jolt collider wireframes")
-            .Field(
-                "PhysicsContacts",
-                &Self::PhysicsContacts,
-                core::FieldFlags::None,
-                "Jolt collision contact points and normals"
-            )
-            .Field(
-                "PhysicsVelocities",
-                &Self::PhysicsVelocities,
-                core::FieldFlags::None,
-                "Linear velocity vectors of dynamic bodies and characters"
-            )
-            .Field(
-                "PhysicsConstraints",
-                &Self::PhysicsConstraints,
-                core::FieldFlags::None,
-                "Physics constraint wireframes"
-            )
-            .Field(
-                "HumanoidSkeleton",
-                &Self::HumanoidSkeleton,
-                core::FieldFlags::None,
-                "Humanoid skeleton joints, bone sockets and foot IK probes"
-            )
-            .Field(
-                "Locomotion",
-                &Self::Locomotion,
-                core::FieldFlags::None,
+            .Field("WorldOriginAxes", &Self::WorldOriginAxes)
+            .Describe("RGB axes at the world origin (0,0,0)")
+            .Field("PhysicsColliders", &Self::PhysicsColliders)
+            .Describe("Jolt collider wireframes")
+            .Field("PhysicsContacts", &Self::PhysicsContacts)
+            .Describe("Jolt collision contact points and normals")
+            .Field("PhysicsVelocities", &Self::PhysicsVelocities)
+            .Describe("Linear velocity vectors of dynamic bodies and characters")
+            .Field("PhysicsConstraints", &Self::PhysicsConstraints)
+            .Describe("Physics constraint wireframes")
+            .Field("HumanoidSkeleton", &Self::HumanoidSkeleton)
+            .Describe("Humanoid skeleton joints, bone sockets and foot IK probes")
+            .Field("Locomotion", &Self::Locomotion)
+            .Describe(
                 "Each character's move input, predicted and playing motion matching paths, body offset from the "
                 "capsule, pinned feet and foot IK targets"
             )
-            .Field(
-                "PlayerStarts",
-                &Self::PlayerStarts,
-                core::FieldFlags::None,
+            .Field("PlayerStarts", &Self::PlayerStarts)
+            .Describe(
                 "Each PlayerStart as the capsule of a character starting there (character tuning's default profile) "
                 "and an arrow toward its facing"
             )
