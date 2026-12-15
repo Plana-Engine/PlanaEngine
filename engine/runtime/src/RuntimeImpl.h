@@ -109,6 +109,7 @@ struct Runtime::Impl {
 
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
     gameplay::PlayerInputs SubmittedPlayerInputs;
+    bool PlayerInputSubmitted = false;
     InputLatch Latch;
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
@@ -157,7 +158,7 @@ struct Runtime::Impl {
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         core::Json UnrepeatedChanges = core::Json::MakeArray();
-        core::Json TuningChanges = core::Json::MakeArray();
+        core::Json RepeatedChanges = core::Json::MakeArray();
         InputTickLog Ticks;
     };
     InputRecordingState Recording;
@@ -167,8 +168,8 @@ struct Runtime::Impl {
         std::string Source;
         InputTickLog Ticks;
         u64 NextTick = 0;
-        core::Json TuningChanges = core::Json::MakeArray();
-        usize NextTuningChange = 0;
+        core::Json RepeatedChanges = core::Json::MakeArray();
+        usize NextRepeatedChange = 0;
         u64 FastUntilTick = 0;
         std::string ExpectedStateHash;
         std::string Phase = "idle";

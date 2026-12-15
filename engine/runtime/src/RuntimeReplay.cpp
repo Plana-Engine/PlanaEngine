@@ -29,7 +29,7 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr u64 ReplaySchemaVersion = 2;  // 2: start_instance_edits
+constexpr u64 ReplaySchemaVersion = 3;  // 3: repeated_changes (tuning and requests)
 constexpr f64 MaxRecordingSec = 3600.0;
 constexpr u32 ReplayCatchUpTicksPerFrame = 600;
 constexpr usize MaxUnrepeatedChanges = 64;
@@ -129,7 +129,7 @@ void Runtime::BeginInputRecording() {
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         Recording.Tuning[std::string(Slot.Name)] = world::TuningFileJson(Self->ActiveWorld, Slot.Name);
     }
-    Recording.TuningChanges = core::Json::MakeArray();
+    Recording.RepeatedChanges = core::Json::MakeArray();
     const auto* const GameState = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>();
     Recording.StartGameState = GameState != nullptr ? GameState->Current : core::StringId{};
     Recording.WorldSeed = Self->ActiveWorld.GetDeterministicSeed();
@@ -142,6 +142,7 @@ void Runtime::BeginInputRecording() {
 
 void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
+    const bool PlayerInputSubmitted = std::exchange(Self->PlayerInputSubmitted, false);
     if (Recording.StartPending) {
         if (SimDeltaSec == 0.0) {
             return;
@@ -161,6 +162,9 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         Changes.emplace_back("hot_reload");
         Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
     }
+    if (PlayerInputSubmitted) {
+        Changes.emplace_back("player_input");
+    }
     for (std::string& Change : Changes) {
         if (Recording.UnrepeatedChanges.Size() < MaxUnrepeatedChanges) {
             Recording.UnrepeatedChanges.PushBack(
@@ -171,13 +175,13 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
     (void)Recording.Ticks.Append(Actions, SimDeltaSec);
 }
 
-void Runtime::RecordTuningChange(core::Json Change) {
+void Runtime::RecordRepeatedChange(core::Json Change) {
     Impl::InputRecordingState& Recording = Self->Recording;
     if (Recording.StartPending) {
         return;
     }
     Change["tick"] = Recording.Ticks.GetTickCount();
-    Recording.TuningChanges.PushBack(std::move(Change));
+    Recording.RepeatedChanges.PushBack(std::move(Change));
 }
 
 core::Result<core::Json> Runtime::BuildInputRecording() {
@@ -200,7 +204,7 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
         {"game_module", Module != nullptr ? std::string(Module->GetName()) : std::string()},
         {"end_state_hash", ComputeSimulationStateHash()},
         {"unrepeated_changes", Recording.UnrepeatedChanges},
-        {"tuning_changes", Recording.TuningChanges},
+        {"repeated_changes", Recording.RepeatedChanges},
         {"ticks", Recording.Ticks.ToJson(Self->Config.GetFixedTimestepSec())},
     };
     core::Json Prefabs = core::Json::MakeObject();
@@ -308,9 +312,9 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
             Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Restored.error().Message));
         }
     }
-    const core::Json* const TuningChanges = Recording.Find("tuning_changes");
-    if (TuningChanges != nullptr && !TuningChanges->IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, "replay file: 'tuning_changes' must be an array");
+    const core::Json* const RepeatedChanges = Recording.Find("repeated_changes");
+    if (RepeatedChanges != nullptr && !RepeatedChanges->IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: 'repeated_changes' must be an array");
     }
     CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
     const core::Json& StartScene = Recording["start_scene"];
@@ -350,8 +354,8 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
 
     Impl::ReplayState& Replay = Self->Replay;
     Replay.Ticks = std::move(Ticks);
-    Replay.TuningChanges = TuningChanges != nullptr ? *TuningChanges : core::Json::MakeArray();
-    Replay.NextTuningChange = 0;
+    Replay.RepeatedChanges = RepeatedChanges != nullptr ? *RepeatedChanges : core::Json::MakeArray();
+    Replay.NextRepeatedChange = 0;
     Replay.Active = true;
     Replay.Phase = "playing";
     Replay.NextTick = 0;
@@ -422,10 +426,17 @@ u32 Runtime::GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept {
 
 void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec) {
     Impl::ReplayState& Replay = Self->Replay;
-    for (; Replay.NextTuningChange < Replay.TuningChanges.Size(); ++Replay.NextTuningChange) {
-        const core::Json& Change = Replay.TuningChanges[Replay.NextTuningChange];
+    for (; Replay.NextRepeatedChange < Replay.RepeatedChanges.Size(); ++Replay.NextRepeatedChange) {
+        const core::Json& Change = Replay.RepeatedChanges[Replay.NextRepeatedChange];
         if (Change["tick"].AsU64().value_or(0) > Replay.NextTick) {
             break;
+        }
+        if (Change.Contains("request")) {
+            const std::string TypeName = Change.StringOr("request");
+            if (const core::Result<void> Sent = SendRequestJson(TypeName, Change["fields"]); !Sent) {
+                PLANA_LOG_WARN(Runtime, "Replay could not send request '{}': {}", TypeName, Sent.error().Message);
+            }
+            continue;
         }
         const std::string Domain = Change.StringOr("domain");
         std::string Problem;

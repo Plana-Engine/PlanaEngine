@@ -143,7 +143,16 @@ bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& 
         return false;
     }
     Self->SubmittedPlayerInputs.Slots[Slot] = Actions;
+    Self->PlayerInputSubmitted = true;
     return true;
+}
+
+core::Result<void> Runtime::SendRequestJson(std::string_view TypeName, const core::Json& Fields) {
+    if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
+        return Sent;
+    }
+    RecordRepeatedChange(core::Json{{"request", TypeName}, {"fields", Fields}});
+    return {};
 }
 
 void Runtime::SetSimulationPaused(bool Paused) noexcept {
@@ -288,10 +297,6 @@ world::SystemScheduler& Runtime::GetSystemScheduler() noexcept {
 
 const world::SystemScheduler& Runtime::GetSystemScheduler() const noexcept {
     return Self->Systems;
-}
-
-gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() noexcept {
-    return Self->CameraRig;
 }
 
 const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {

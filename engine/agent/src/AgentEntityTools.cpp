@@ -606,7 +606,7 @@ core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const core::Jso
         return core::Fail(std::move(Read).error());
     }
     const core::Json Fields = Params.Contains("fields") ? Params["fields"] : core::Json::MakeObject();
-    if (core::Result<void> Sent = WorldRef.SendRequestJson(TypeName, Fields); !Sent) {
+    if (core::Result<void> Sent = TargetRuntime.SendRequestJson(TypeName, Fields); !Sent) {
         const std::string& Error = Sent.error().Message;
         std::string Known;
         for (const core::TypeDescriptor* Description : WorldRef.GetRequestTypes()) {
