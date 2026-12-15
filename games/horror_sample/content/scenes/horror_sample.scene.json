@@ -861,9 +861,25 @@
         "Prefab": {
           "path": "game://prefabs/horror_sample/chaser_start.prefab.json"
         },
+        "SequencePlayer": {
+          "bindings": {
+            "Camera": "ChaserRevealCamera"
+          }
+        },
         "Transform": {
           "position": [13.0, 0.0, 0.0],
-          "rotation": [0.0, 90.0, 0.0]
+          "rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "ChaserRevealCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/chaser_reveal_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [13.0, 1.45, 4.6]
         }
       }
     },

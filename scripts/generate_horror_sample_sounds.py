@@ -157,6 +157,20 @@ def drip(random_source):
     return samples
 
 
+def chaser_sting(random_source):
+    """The chaser's reveal: a low swell under a dissonant pair of tones, with a hiss that rises and cuts off."""
+    count = frames(4.0)
+    hiss = low_pass(noise(random_source, count), 3000.0)
+    samples = []
+    for frame in range(count):
+        t = frame / SAMPLE_RATE_HZ
+        swell = min(1.0, t / 2.5) * envelope(frame, count, 0.05, 0.8)
+        tone = 0.45 * math.sin(2.0 * math.pi * 55.0 * t) + 0.25 * math.sin(2.0 * math.pi * 58.3 * t)
+        tone += 0.15 * math.sin(2.0 * math.pi * 311.0 * t) + 0.12 * math.sin(2.0 * math.pi * 329.6 * t)
+        samples.append(0.5 * swell * (tone + 0.3 * hiss[frame]))
+    return samples
+
+
 SOUND_MAKERS = {
     "door_open": door_open,
     "door_close": door_close,
@@ -169,6 +183,7 @@ SOUND_MAKERS = {
     "footstep_3": footstep,
     "fridge_hum": fridge_hum,
     "drip": drip,
+    "chaser_sting": chaser_sting,
 }
 SOUND_CUES = {
     "door_open": (["door_open"], {"max_distance_m": 20.0}),

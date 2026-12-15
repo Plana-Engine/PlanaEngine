@@ -19,6 +19,7 @@
 #include "plana/games/horror_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/world/Components.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
@@ -27,11 +28,19 @@ namespace plana::games::horror_sample {
 namespace {
 
 using AppearWorld = gameplay::GameWorld<
-    world::Reads<KeyPickedUpMessage, ChaserStartComponent, ChaserComponent, world::TransformComponent>,
-    world::Writes<>>;
+    world::Reads<
+        KeyPickedUpMessage,
+        ChaserStartComponent,
+        ChaserComponent,
+        world::TransformComponent,
+        world::SequencePlayerComponent>,
+    world::Writes<>,
+    world::Sends<world::SequencePlayRequest>>;
 using SteerWorld = gameplay::GameWorld<
     world::Reads<
         ai::AiControllerComponent,
+        ChaserStartComponent,
+        world::SequencePlayerRuntimeComponent,
         ChaserPatrolPointComponent,
         world::TransformComponent,
         ai::BehaviorRuntimeComponent,
@@ -96,10 +105,22 @@ void ChaserAppears(AppearWorld& WorldRef) {
         prefabs::Chaser(),
         world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation, .Name = "Chaser"}
     );
+    const bool Reveals = WorldRef.Has<world::SequencePlayerComponent>(Start);
     WorldRef.GetCommands().SpawnPrefab(
         prefabs::ChaserController(),
-        world::PrefabSpawnOptions{}.SetRootField(&ai::AiControllerComponent::Controlled, Body)
+        world::PrefabSpawnOptions{}
+            .SetRootField(&ai::AiControllerComponent::Controlled, Body)
+            .SetRootField(&ChaserComponent::WaitsForReveal, Reveals)
     );
+    if (Reveals) {
+        WorldRef.SendRequest(world::SequencePlayRequest{.Target = WorldRef.MakeRef(Start), .TimeSec = 0.0f});
+    }
+}
+
+// True while the reveal cutscene on the ChaserStart marker has not played to its end.
+[[nodiscard]] bool RevealPlaying(SteerWorld& WorldRef) {
+    const auto* Reveal = WorldRef.TryGet<world::SequencePlayerRuntimeComponent>(WorldRef.Find<ChaserStartComponent>());
+    return Reveal == nullptr || !Reveal->Started || Reveal->IsRunning();
 }
 
 constexpr f64 ChaseRetargetM = 0.5;
@@ -132,6 +153,12 @@ void SteerChaser(SteerWorld& WorldRef) {
             const auto* Transform = WorldRef.TryGet<world::TransformComponent>(Body);
             if (Move == nullptr || Transform == nullptr) {
                 return;
+            }
+            if (Chaser.WaitsForReveal) {
+                Chaser.WaitsForReveal = RevealPlaying(WorldRef);
+                if (Chaser.WaitsForReveal) {
+                    return;
+                }
             }
             const auto* Behavior = WorldRef.TryGet<ai::BehaviorRuntimeComponent>(Controller);
             const ChaserState State = ChaserStateOf(Behavior != nullptr ? Behavior->State : core::StringId{});
@@ -298,6 +325,7 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
             .Field("PatrolStop", &ChaserComponent::PatrolStop, StateFlags)
             .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition, StateFlags)
+            .Field("WaitsForReveal", &ChaserComponent::WaitsForReveal, StateFlags)
             .Build();
     return Descriptor;
 }
