@@ -558,6 +558,24 @@ TEST_CASE("Horror Sample: reach holds at its edge and away from the origin", "[h
     CHECK_FALSE(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.5}, true));
 }
 
+TEST_CASE("Horror Sample: a search walks to where the chaser lost the player, then around it", "[horror_sample]") {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    ChaserComponent Chaser{.SearchSpotDistanceM = 2.0f};
+    Chaser.LastKnownPosition = {8.0, 0.0, 4.0};
+    const auto At = [&](u32 Spot) {
+        const core::WorldPosition64 Position = SearchSpotPosition(Chaser, Spot);
+        return std::vector<f64>{Position.X, Position.Y, Position.Z};
+    };
+    CHECK(At(0) == std::vector<f64>{8.0, 0.0, 4.0});
+    CHECK(At(1) == std::vector<f64>{8.0, 0.0, 2.0});  // Forward (-Z).
+    CHECK(At(2) == std::vector<f64>{10.0, 0.0, 4.0});  // Right (+X).
+    CHECK(At(3) == std::vector<f64>{8.0, 0.0, 6.0});
+    CHECK(At(4) == std::vector<f64>{6.0, 0.0, 4.0});
+    CHECK(At(5) == At(1));
+}
+
 TEST_CASE(
     "Horror Sample: the first key brings the chaser and saves a checkpoint; a catch ends the round and loads it",
     "[horror_sample][game_project]"

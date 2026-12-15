@@ -1,5 +1,6 @@
 #include "plana/games/horror_sample/Chaser.h"
 
+#include <array>
 #include <cmath>
 #include <optional>
 
@@ -124,6 +125,7 @@ void ChaserAppears(AppearWorld& WorldRef) {
 }
 
 constexpr f64 ChaseRetargetM = 0.5;
+constexpr u32 SearchSpotsAround = 4;
 constexpr f64 RetargetM = 0.05;
 constexpr f64 DoorReachM = 1.0;
 constexpr f64 DoorHandleHeightM = 1.0;
@@ -175,6 +177,16 @@ void SteerChaser(SteerWorld& WorldRef) {
             const bool Walking = Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle;
             core::WorldPosition64 Destination = Chaser.LastKnownPosition;
             f64 ToleranceM = State == ChaserState::Chase ? ChaseRetargetM : RetargetM;
+            if (State != ChaserState::Search) {
+                Chaser.SearchSpot = 0;
+            } else {
+                const bool AtSpot = Walking && Walk->Status != ai::NavigationAgentStatus::Moving &&
+                    Walk->Destination.DistanceTo(SearchSpotPosition(Chaser, Chaser.SearchSpot)) <= RetargetM;
+                if (AtSpot) {
+                    Chaser.SearchSpot = Chaser.SearchSpot % SearchSpotsAround + 1u;
+                }
+                Destination = SearchSpotPosition(Chaser, Chaser.SearchSpot);
+            }
             if (State == ChaserState::Patrol) {
                 world::EntityId Stop = WorldRef.Resolve(Chaser.PatrolStop);
                 if (!Stop.IsValid()) {
@@ -322,9 +334,12 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("CatchDistanceM", &ChaserComponent::CatchDistanceM)
             .AtLeast(0.0)
+            .Field("SearchSpotDistanceM", &ChaserComponent::SearchSpotDistanceM)
+            .AtLeast(0.0)
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
             .Field("PatrolStop", &ChaserComponent::PatrolStop, StateFlags)
             .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition, StateFlags)
+            .Field("SearchSpot", &ChaserComponent::SearchSpot, StateFlags)
             .Field("WaitsForReveal", &ChaserComponent::WaitsForReveal, StateFlags)
             .Build();
     return Descriptor;
@@ -349,6 +364,20 @@ f32 ChaserSpeedMps(const ChaserComponent& Chaser, ChaserState State) {
             return Chaser.PatrolSpeedMps;
     }
     return Chaser.PatrolSpeedMps;
+}
+
+core::WorldPosition64 SearchSpotPosition(const ChaserComponent& Chaser, u32 Spot) {
+    if (Spot == 0u) {
+        return Chaser.LastKnownPosition;
+    }
+    static constexpr std::array<core::Vec3, SearchSpotsAround> Directions{
+        core::Axis::Forward,
+        core::Axis::Right,
+        -core::Axis::Forward,
+        -core::Axis::Right,
+    };
+    const core::Vec3 Offset = Directions[(Spot - 1u) % SearchSpotsAround] * Chaser.SearchSpotDistanceM;
+    return Chaser.LastKnownPosition.Translated(core::DVec3{Offset});
 }
 
 bool IsCatching(

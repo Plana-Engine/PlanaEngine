@@ -10,7 +10,8 @@
 // on the navigation mesh:
 //   patrol: from the nearest ChaserPatrolPoint marker on along their Next links, at PatrolSpeedMps
 //   chase:  to where it last saw a player character, at ChaseSpeedMps; 8 s without sight it searches
-//   search: to where it last saw or heard something, at PatrolSpeedMps; 15 s later it patrols again
+//   search: to where it last saw or heard something, then to SearchSpotPosition()'s four spots around it in turn,
+//           at PatrolSpeedMps; 15 s later it patrols again
 // It opens the unlocked doors in its way (Doors.h) and the wardrobe it saw the player hide in (Hiding.h). Seeing the
 // player within CatchDistanceM, it catches them and the round goes to HorrorState::Caught.
 
@@ -44,9 +45,12 @@ struct ChaserComponent {
     f32 PatrolSpeedMps = 1.2f;
     f32 ChaseSpeedMps = 1.9f;
     f32 CatchDistanceM = 1.2f;
+    f32 SearchSpotDistanceM = 2.0f;
     core::GameTimer RestartTimer{.DurationSec = 2.0f};
     world::EntityRef PatrolStop{};
     core::WorldPosition64 LastKnownPosition{0.0, 0.0, 0.0};
+    // Searching: the spot walked to now (0 = LastKnownPosition, then 1-4 around it, again from 1).
+    u32 SearchSpot = 0;
     // Stands still until the reveal cutscene ends; not saved, so a loaded chaser moves at once.
     bool WaitsForReveal = false;
 
@@ -61,6 +65,10 @@ enum class ChaserState : u8 {
 [[nodiscard]] ChaserState ChaserStateOf(core::StringId State);
 
 [[nodiscard]] f32 ChaserSpeedMps(const ChaserComponent& Chaser, ChaserState State);
+
+// Where a search walks: spot 0 is LastKnownPosition, spots 1-4 are SearchSpotDistanceM away from it to the
+// forward (-Z), right, back and left; later spots go round again.
+[[nodiscard]] core::WorldPosition64 SearchSpotPosition(const ChaserComponent& Chaser, u32 Spot);
 
 [[nodiscard]] bool IsCatching(
     const ChaserComponent& Chaser,
