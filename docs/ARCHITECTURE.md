@@ -311,7 +311,8 @@ flowchart TD
   게임은 자기 메시지(`world::GameMessage`)만 등록하고 쓰며, 엔진 메시지는 그 모듈만 씁니다.
   게임은 자기 요청 타입은 두지 않습니다: 게임끼리는 컴포넌트 필드와 메시지로 충분합니다.
 - **`Hot Reload`와 Fast Restart**: 데이터·셰이더·UI 변경은 `Hot Reload`로 반영하고, 셰이더는 전체가 컴파일에 성공할 때만 바꿉니다.
-  C++ 변경은 DLL 대신 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart, 예정 M21).
+  C++ 변경은 DLL 대신 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart).
+  Fast Restart는 M17 세이브와 같은 길(`plana/gameplay/SaveGame.h`)을 더 넓은 범위로 쓰고, 이 빌드에 없는 컴포넌트·필드는 버리고 보고합니다.
 - **런타임 조율 계층 (`plana::runtime`)**: 초기화·프레임 루프·종료 순서를 소유하는 Composition Root입니다.
   시뮬레이션 객체는 전역 싱글턴 없이 인스턴스가 소유해(AGENTS.md 규칙 `no-singletons`), 한 프로세스에서 Runtime 여럿을 돌려 멀티플레이를 디버깅할 수 있습니다.
   CLI, DevTools, 에이전트, 게임, 서버가 모두 같은 `Runtime`을 `RuntimeConfig`만 바꿔 돌리고, 서버는 렌더링·오디오·UI 초기화를 건너뜁니다.
@@ -346,7 +347,7 @@ flowchart TD
   중계는 엔진 실행 파일을 잡지 않으므로 세션이 열려 있어도 재빌드가 막히지 않습니다.
 - **DevTools AI 채팅 (주 작업 방식)**: DevTools가 사용자의 로컬 AI 코딩 에이전트를 Agent Client Protocol로 연결하고 같은 엔진의 MCP를 넘깁니다.
   엔진은 LLM을 직접 부르지 않고 API 키도 다루지 않습니다.
-  재빌드 후 재시작(`engine_rebuild_restart`), AI 답변 하나 되돌리기, 로그 읽기가 있고, 멈춘 자리에서 이어 하기는 M21 Fast Restart입니다.
+  재빌드 후 재시작(`engine_rebuild_restart`, Fast Restart로 멈춘 자리에서 이어 감), AI 답변 하나 되돌리기, 로그 읽기가 있습니다.
 - **IPC 인증 & 경로 제한**: 실행마다 만든 토큰이 첫 메시지여야 하고, RPC의 파일 경로는 VFS 안의 논리 경로만 받습니다.
   위협 모델은 웹 페이지와 다른 OS 계정입니다.
 - **DevTools 경계 & Scope Cap (`plana::devtools`)**: DevTools는 실행 중인 게임 위에서 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 보고 고치는 곳이고, `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠집니다.
