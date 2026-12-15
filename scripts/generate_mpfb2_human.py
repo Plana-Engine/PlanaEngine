@@ -226,13 +226,11 @@ def clip_attributions(data_clips: dict) -> str:
 
 def main() -> None:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
-    # Downloaded CC0 MPFB2 source data, kept beside the GLB it produces (gitignored, re-fetched on demand).
     cache_directory = repo_root / "content" / "models" / "mpfb2_human" / "source"
     output_directory = repo_root / "content" / "models" / "mpfb2_human"
     output_directory.mkdir(parents=True, exist_ok=True)
     ensure_raw_files(cache_directory)
 
-    # 1. Parse base.obj (positions in decimeters, and the vertices of each named group: the joint cubes)
     raw_vertices: list[list[float]] = []
     group_vertex_sets: dict[str, set[int]] = {}
     current_group = "default"
@@ -249,7 +247,6 @@ def main() -> None:
                 for t in line.split()[1:]:
                     group_vertex_sets.setdefault(current_group, set()).add(int(t.split("/")[0]) - 1)
 
-    # 2. Bake MPFB2 adult young male macro targets onto raw_vertices (still in decimeters)
     macro_recipes = [
         ("male_avg.target.gz", 0.85),
         ("cauc_male.target.gz", 0.50),
@@ -263,14 +260,12 @@ def main() -> None:
                 raw_vertices[vi][1] += dy
                 raw_vertices[vi][2] += dz
 
-    # Convert decimeters -> meters (+Y Up, +Z Forward) and ground soles at Y = 0.0!
     body_min_y_dm = min(v[1] for v in raw_vertices[:13380])
     tights_min_y_dm = min(raw_vertices[vi][1] for vi in group_vertex_sets["helper-tights"])
     floor_y_dm = min(body_min_y_dm, tights_min_y_dm)
 
     vertices_m = [[v[0] * 0.1, (v[1] - floor_y_dm) * 0.1, v[2] * 0.1] for v in raw_vertices]
 
-    # 3. Build 53-bone MPFB2 Game-Engine skeleton from rig.game_engine.json & joint-* cubes
     rig_json = json.loads((cache_directory / "rig.game_engine.json").read_text(encoding="utf-8"))
 
     def resolve_endpoint(endpoint: dict) -> list[float]:
@@ -338,7 +333,6 @@ def main() -> None:
         bone_world_position.append(head_p)
         bone_world_rotation.append(rotation_q)
 
-    # Local bind transforms for all 53 joints
     bone_bind_local_t: list[list[float]] = []
     bone_bind_local_r: list[list[float]] = []
     for bidx in range(len(ordered_bones)):
@@ -413,7 +407,6 @@ def main() -> None:
             node_object["children"] = children_map[bidx]
         nodes.append(node_object)
 
-    # 4. Calibrate T-pose model rotations (matching HumanoidAutoMapper.cpp) & bake the humanoid clips
     bone_tpose_rotation = [list(q) for q in bone_world_rotation]
     cos_4deg = math.cos(math.radians(4.0))
 
@@ -509,7 +502,6 @@ def main() -> None:
                 for finger in ("thumb", "index", "middle", "ring", "pinky")
                 for i in (1, 2, 3)
             }
-            # The bind pose already bends each finger a little towards the palm; keep bending about that axis.
             bend = [0.0, 0.0, 0.0]
             for finger in ("index", "middle", "ring"):
                 first = v_sub(joints[f"{finger}_2"], joints[f"{finger}_1"])
@@ -517,7 +509,6 @@ def main() -> None:
             for finger, angles in curl_deg.items():
                 for i, angle_deg in enumerate(angles, start=1):
                     curl(f"{finger}_0{i}_{side}", bend, angle_deg)
-            # The thumb closes towards the index finger instead of pointing away from the hand.
             thumb = v_sub(joints["thumb_3"], joints["thumb_1"])
             closing = v_cross(thumb, v_sub(joints["index_3"], joints["thumb_1"]))
             for i, angle_deg in ((1, 22), (2, 10), (3, 8)):
@@ -551,7 +542,6 @@ def main() -> None:
                 ]
             )
 
-            # 1) Accumulate T-pose model-space rotation deltas down the humanoid hierarchy
             delta_model = [ident_q for _ in range(len(ordered_bones))]
             target_model_rotation = [ident_q for _ in range(len(ordered_bones))]
 
@@ -603,7 +593,6 @@ def main() -> None:
             samplers.append({"input": time_accessor, "output": rotation_accessor, "interpolation": "LINEAR"})
             channels.append({"sampler": s_i, "target": {"node": bidx, "path": "rotation"}})
 
-        # The relaxed hand never moves, so two keys per finger joint are enough.
         hold_times = [0.0, duration]
         hold_accessor = push_accessor(push_bytes(struct.pack("<2f", *hold_times)), 5126, 2, "SCALAR", [0.0], [duration])
         for bidx, rotation in finger_rotations.items():
@@ -680,7 +669,6 @@ def main() -> None:
         rots["rightLowerLeg"] = quat_euler_xyz(1.3 * math.sin(ph * math.pi), 0.0, 0.0)
         return [0.0, 0.18 * remaining + 0.94 * (1.0 - remaining), 0.0], rots
 
-    # Clips retargeted or authored into clips/ (scripts/retarget_humanoid_clips.py, author_*_clips.py).
     clips_directory = output_directory / "clips"
     data_clips = {}
     for path in sorted(clips_directory.glob("*.json.gz")):

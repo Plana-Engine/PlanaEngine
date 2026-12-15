@@ -16,16 +16,6 @@
 
 namespace plana::platform {
 
-// Content files of one JSON format by logical path (`game://particles/muzzle_flash.particle.json`), parsed once and
-// shared read-only. Files load on first use from the virtual file system; a file that fails to load is remembered with
-// its error (and retried only when reloaded). FormatTraits declares the format:
-//
-//   struct ParticleEffectFormat {
-//       using Document = ParticleEffectDescription;
-//       static constexpr std::string_view Name = "Particle effect";   // for messages
-//       static core::Result<Document> Parse(const core::Json& Root, std::string_view Path);
-//       static void Inspect(const Document& Loaded, core::Json& Out);  // adds keys to the file's inspect entry
-//   };
 template <typename FormatTraits>
 class JsonFileLibrary {
 public:
@@ -35,7 +25,6 @@ public:
         Files = InFiles;
     }
 
-    // The document at Path, loading it on first use. Null when the file is missing or invalid (logged once).
     [[nodiscard]] std::shared_ptr<const Document> Get(std::string_view Path) {
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {
             return Found->second.Loaded;
@@ -64,8 +53,6 @@ public:
         return Added.Loaded;
     }
 
-    // Replaces (or adds) the document at Path from parsed JSON: hot reload and tests. On failure the previous document
-    // stays.
     [[nodiscard]] core::Result<void> FromJson(std::string_view Path, const core::Json& Root) {
         core::Result<Document> Parsed = FormatTraits::Parse(Root, Path);
         if (!Parsed) {
@@ -84,7 +71,6 @@ public:
         return Entries.contains(Path);
     }
 
-    // Paths read from files since the last call (the runtime watches them for hot reload).
     [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths() {
         return std::exchange(NewlyReadPaths, {});
     }

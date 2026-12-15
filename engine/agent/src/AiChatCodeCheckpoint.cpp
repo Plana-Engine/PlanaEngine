@@ -25,7 +25,6 @@ namespace {
 
 constexpr std::chrono::seconds GitTimeout{30};
 
-// Runs git in the repository, waits for it and returns its stdout lines.
 [[nodiscard]] core::Result<std::vector<std::string>> RunGit(
     std::string_view RepositoryRoot,
     std::vector<std::string> Arguments
@@ -68,7 +67,6 @@ constexpr std::chrono::seconds GitTimeout{30};
         OutLines.push_back(std::move(Line));
     }
     if (*ExitCode != 0) {
-        // Arguments[2] is the git command after the leading "-c core.quotepath=off".
         std::string Message = std::format("git {} failed", Arguments[2]);
         for (const std::string& Line : Process.TakeErrorLines()) {
             ErrorLines.push_back(Line);
@@ -81,7 +79,6 @@ constexpr std::chrono::seconds GitTimeout{30};
     return OutLines;
 }
 
-// Undoes git's C-style quoting of a path ("a\"b" -> a"b, \t, \n, \\ and \ooo octal bytes).
 [[nodiscard]] std::string UnquoteGitPath(std::string_view Text) {
     if (Text.size() < 2u || Text.front() != '"' || Text.back() != '"') {
         return std::string(Text);
@@ -113,7 +110,6 @@ constexpr std::chrono::seconds GitTimeout{30};
     return Out;
 }
 
-// `git status` entries: repository-relative path -> two-letter status ("??", " M", "A ", ...).
 [[nodiscard]] core::Result<std::map<std::string, std::string>> ReadStatus(std::string_view RepositoryRoot) {
     core::Result<std::vector<std::string>> Lines =
         RunGit(RepositoryRoot, {"status", "--porcelain=v1", "--untracked-files=all", "--no-renames"});
@@ -277,7 +273,6 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
             }
             Changed.Origin = Before->Exists ? AiChatFileOrigin::Saved : AiChatFileOrigin::Missing;
         } else {
-            // Matched the last commit before the turn. New files show as untracked (??) or added (A).
             const std::string& Code = StatusAfter[Path];
             Changed.Origin =
                 (Code == "??" || Code.front() == 'A') ? AiChatFileOrigin::Missing : AiChatFileOrigin::Committed;

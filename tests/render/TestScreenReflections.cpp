@@ -16,8 +16,6 @@ using namespace plana;
 
 namespace {
 
-// A red box standing on a wide gray floor, seen from above and in front: the floor in front of the box reflects it.
-// Both use the built-in solid material (roughness 0.55).
 [[nodiscard]] render::RenderScene MakeFloorScene(
     render::AntiAliasingMode AntiAliasing,
     render::ScreenReflectionQuality Quality,
@@ -50,8 +48,6 @@ namespace {
     return Scene;
 }
 
-// Renders FrameCount frames of the scene (TAA needs one frame of history before reflections run) and captures the
-// last one.
 [[nodiscard]] render::ImageRgba8 RenderFloor(
     render::Renderer& TargetRenderer,
     const render::RenderScene& Scene,
@@ -97,7 +93,6 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     const u32 Lit = static_cast<u32>(render::VisualizationMode::Lit);
     const u32 ReflectionsView = static_cast<u32>(render::VisualizationMode::ScreenReflections);
 
-    // 1. Off: no reflection pass, and the prepass draws without the normal / roughness target.
     const render::ImageRgba8 Off = RenderFloor(
         TargetRenderer,
         MakeFloorScene(render::AntiAliasingMode::Taa, render::ScreenReflectionQuality::Off, Lit),
@@ -106,7 +101,6 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "ScreenReflectionTracePass"));
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().ScreenReflectionsRendered);
 
-    // 2. Without TAA there is no history to read: nothing runs.
     (void)RenderFloor(
         TargetRenderer,
         MakeFloorScene(render::AntiAliasingMode::Fxaa, render::ScreenReflectionQuality::Medium, Lit),
@@ -115,7 +109,6 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "ScreenReflectionTracePass"));
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().ScreenReflectionsRendered);
 
-    // 3. TAA: the first frame after the switch has no history yet, later frames trace and resolve.
     (void)RenderFloor(
         TargetRenderer,
         MakeFloorScene(render::AntiAliasingMode::Taa, render::ScreenReflectionQuality::Medium, Lit),
@@ -137,7 +130,6 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     INFO("Reflections RMSE=" << Diff.Rmse << " MaxDelta=" << static_cast<i32>(Diff.MaxChannelDelta));
     CHECK(Diff.MaxChannelDelta > 8u);
 
-    // 4. The visualization mode shows where rays hit: the floor around the box, not the whole screen.
     const render::ImageRgba8 Hits = RenderFloor(
         TargetRenderer,
         MakeFloorScene(render::AntiAliasingMode::Taa, render::ScreenReflectionQuality::Medium, ReflectionsView),
@@ -149,7 +141,6 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     CHECK(HitShare > 0.01);
     CHECK(HitShare < 0.9);
 
-    // 5. High traces at full resolution.
     (void)RenderFloor(
         TargetRenderer,
         MakeFloorScene(render::AntiAliasingMode::Taa, render::ScreenReflectionQuality::High, Lit),
@@ -176,7 +167,6 @@ TEST_CASE("Render tuning applies screen-space reflection settings", "[render][ru
             {"screen_reflection_thickness_m", 0.3},
         }
     ));
-    // The ray budget and the look's values fill one settings struct.
     render::RenderPostProcessSettings Applied{};
     Target.GetTuning<render_extract::RenderTuningParams>().ApplyTo(Applied);
     CHECK(Applied.ScreenReflections.Quality == render::ScreenReflectionQuality::High);

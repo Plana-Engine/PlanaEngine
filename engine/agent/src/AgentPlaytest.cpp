@@ -30,7 +30,6 @@ namespace {
 
 constexpr std::string_view PlaytestFileSuffix = ".playtest.json";
 constexpr u32 PlaytestSchemaVersion = 1;
-// How often the steps that hold an input until something happens look again (and turn the view again).
 constexpr f64 ResteerIntervalSec = 0.1;
 
 enum class PlaytestAction : u8 {
@@ -49,9 +48,6 @@ enum class CheckCompare : u8 {
     AtMost,
 };
 
-// One value read with an agent tool and compared: {"tool", "params", "path" (a JSON Pointer into the tool's result),
-// and one of "equals" / "not_equals" / "at_least" / "at_most"}. at_least and at_most compare numbers, and the length
-// of an array or object.
 struct PlaytestCheck {
     std::string Tool;
     core::Json Params = core::Json::MakeObject();
@@ -64,9 +60,7 @@ struct PlaytestStep {
     PlaytestAction Do = PlaytestAction::Step;
     std::string Label;
     f64 DurationSec = 0.0;
-    // One sim_step inputs[] entry (keys, actions, axes, ...), held every frame of the step.
     core::Json Input = core::Json::MakeObject();
-    // Actions pressed again every ResteerIntervalSec while the step holds Input (a held action is only one press).
     std::vector<std::string> Press;
     std::optional<core::Vec3> Position;
     std::string Entity;
@@ -79,16 +73,12 @@ struct PlaytestStep {
 
 struct PlaytestScenario {
     std::string Title;
-    // Loaded before the first step when set; otherwise the scenario plays the scene already running.
     std::string Scene;
-    // Checked after every step and while a step holds its input: the run fails as soon as one is true.
     std::vector<PlaytestCheck> FailIf;
     std::vector<PlaytestStep> Steps;
-    // All true at the end = passed.
     std::vector<PlaytestCheck> Goal;
 };
 
-// Checks read with query tools only: a check that stepped, edited or ran a scenario would change what it checks.
 void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::vector<AgentToolSpecification>& Tools) {
     Reader.ReadRequired("tool", Out.Tool);
     if (!Out.Tool.empty()) {
@@ -202,7 +192,6 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
     }
 }
 
-// Tools: the dispatcher's tool catalog, which says what each tool a check names may change.
 [[nodiscard]] core::Result<PlaytestScenario> ParseScenario(
     const core::Json& Root,
     std::string_view Path,
@@ -237,7 +226,6 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
     return Scenario;
 }
 
-// The value at a JSON Pointer ("" = the whole value), or null when the path names nothing.
 [[nodiscard]] const core::Json* FindAtPointer(const core::Json& Root, std::string_view Pointer) {
     const core::Json* At = &Root;
     while (!Pointer.empty()) {
@@ -280,7 +268,6 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
     return "equals";
 }
 
-// Plays one scenario on a dispatcher; every step goes through the agent tools, as an AI playing over MCP would.
 class PlaytestRun final {
 public:
     PlaytestRun(AgentDispatcher& InDispatcher, const runtime::Runtime& Engine)
@@ -375,7 +362,6 @@ private:
         return std::max<u64>(1u, static_cast<u64>(std::ceil(DurationSec / FrameSec - 1e-9)));
     }
 
-    // Runs Frames frames, the first with First and the rest with Rest (null = no input).
     [[nodiscard]] core::Result<void> Advance(u64 Frames, const core::Json& First, const core::Json& Rest) {
         core::Json Inputs = core::Json::MakeArray();
         core::Json Head = First;
@@ -394,7 +380,6 @@ private:
         return {};
     }
 
-    // The first frame of each interval a step holds its input: Input with the step's Press actions added.
     [[nodiscard]] static core::Json PressFrame(const PlaytestStep& Step) {
         core::Json Frame = Step.Input;
         for (const std::string& Action : Step.Press) {
@@ -403,10 +388,6 @@ private:
         return Frame;
     }
 
-    // Holds the step's input in intervals of at most ResteerIntervalSec for at most LimitSec, pressing its Press
-    // actions again and checking fail_if after each interval. Before each interval, and once more after the last frame
-    // LimitSec allows, Probe(InOutFirstFrame) says whether the step is done; it may add to the interval's first frame
-    // (PressFrame(Step)). True = done in time.
     template <typename ProbeFunction>
     [[nodiscard]] core::Result<bool> HoldUntil(const PlaytestStep& Step, f64 LimitSec, ProbeFunction&& Probe) {
         const u64 Interval = FramesFor(ResteerIntervalSec);
@@ -483,7 +464,6 @@ private:
         return {};
     }
 
-    // The one entity world_query finds for Params, as {uuid, name, components}.
     [[nodiscard]] core::Result<core::Json> QueryOne(const core::Json& Params, std::string_view What) {
         core::Result<core::Json> Found = Call("world_query", Params);
         if (!Found) {
@@ -512,8 +492,6 @@ private:
         return core::Vec3{static_cast<f32>(*X), static_cast<f32>(*Y), static_cast<f32>(*Z)};
     }
 
-    // Where the player's character stands and where its camera looks, read as an agent reads them: the Player's
-    // Controlled character, and the FirstPersonCamera or ThirdPersonCamera rig whose Target it is.
     struct PlayerView {
         std::string CharacterUuid;
         core::Vec3 Feet{0.0f};
@@ -557,7 +535,6 @@ private:
                 if (!Eye || Rotation.Size() != 4u) {
                     return core::Fail(core::ErrorCode::NotFound, "the player camera has no GlobalTransform");
                 }
-                // Quaternions are written [w, x, y, z] (core::FieldCodec<Quat>).
                 const core::Quat Turn{
                     Rotation[0].AsF32().value_or(1.0f),
                     Rotation[1].AsF32().value_or(0.0f),
@@ -579,7 +556,6 @@ private:
         );
     }
 
-    // The point a step aims at: its Position, or its Entity's GlobalTransform position.
     [[nodiscard]] core::Result<core::Vec3> ResolveTarget(const PlaytestStep& Step) {
         if (Step.Position.has_value()) {
             return *Step.Position;
@@ -599,8 +575,6 @@ private:
         return *At;
     }
 
-    // The look_delta that turns View to look along Direction (Level: turn only, keep the pitch), as a mouse would: a
-    // positive x turns right, a positive y looks down.
     [[nodiscard]] static core::Json LookToward(const PlayerView& View, const core::Vec3& Direction, bool Level) {
         const core::Vec3 Wanted = core::SafeNormalize(Direction, View.Forward);
         const f32 TurnDeg =

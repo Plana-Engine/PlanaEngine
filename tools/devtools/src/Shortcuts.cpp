@@ -109,7 +109,6 @@ const DevToolsShortcut& FindShortcut(DevToolsCommand Command) {
             return Shortcut;
         }
     }
-    // Every command has a row (test "DevTools shortcut table"); the first row keeps a missing one harmless.
     return DevToolsShortcuts.front();
 }
 
@@ -128,7 +127,6 @@ std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& 
         );
     }
     AppendViewShortcuts(Rows);
-    // Handled by the engine window itself (engine/platform Platform.cpp, tools/cli ScreenshotKey), not by DevTools.
     Rows.push_back({.Group = "Window", .Keys = "F12 / PrintScreen", .Action = "Screenshot to captures/ and clipboard"});
     AppendInputBindings(Rows, Inputs);
     return Rows;

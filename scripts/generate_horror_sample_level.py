@@ -34,19 +34,14 @@ DOOR_THICKNESS_M = 0.06
 IDENTITY = [1.0, 0.0, 0.0, 0.0]
 HALF_TURN_SINE = 0.70710677
 
-# A door's rotation turns its local -Z (the side it swings toward) into the room it opens into; its panel runs along
-# its local +X from the hinge. Keyed by the world direction the door swings toward.
 DOOR_ROTATIONS = {
     "-z": IDENTITY,
     "+z": [0.0, 0.0, 1.0, 0.0],
     "-x": [HALF_TURN_SINE, 0.0, HALF_TURN_SINE, 0.0],
     "+x": [HALF_TURN_SINE, 0.0, -HALF_TURN_SINE, 0.0],
 }
-# Where the panel's local +X points in the world for each swing, to put the hinge at one edge of the opening.
 DOOR_PANEL_DIRECTIONS = {"-z": (1.0, 0.0), "+z": (-1.0, 0.0), "-x": (0.0, -1.0), "+x": (0.0, 1.0)}
 
-# Rooms: name, x range, z range. Doors: name, the wall line ("x" or "z" and its value), the center along the wall, the
-# direction it swings toward (into its room) and its prefab (which lock it has).
 ROOMS = [
     ("Office", (-18, -6), (-10, -6)),
     ("Lounge", (-6, 6), (-10, -6)),
@@ -74,10 +69,7 @@ DOORS = [
     ("LinenRoomDoor", ("z", 4.0), 8.0, "-z", "door"),
     ("LoadingDockDoor", ("x", -18.0), 3.0, "-x", "door"),
 ]
-# Wall lines: axis and value of the line, and the range it runs along the other axis. Door openings are cut where a
-# door stands on the same line.
 WALLS = [
-    # Outer walls; the loading dock is a walled yard west of the kitchen (x -22..-18, z 0..6), open to the sky.
     (("z", -10.0), (-18.0, 18.0)),
     (("z", 10.0), (-18.0, 18.0)),
     (("x", -18.0), (-10.0, 10.0)),
@@ -85,7 +77,6 @@ WALLS = [
     (("z", 0.0), (-22.0, -18.0)),
     (("z", 6.0), (-22.0, -18.0)),
     (("x", -22.0), (0.0, 6.0)),
-    # The corridor's outer side and the walls between the outer rooms.
     (("z", -6.0), (-18.0, 18.0)),
     (("z", 6.0), (-18.0, 18.0)),
     (("x", -14.0), (-6.0, 6.0)),
@@ -94,7 +85,6 @@ WALLS = [
     (("x", 6.0), (-10.0, -6.0)),
     (("x", -6.0), (6.0, 10.0)),
     (("x", 6.0), (6.0, 10.0)),
-    # The core: its outer walls and the walls between its three rooms.
     (("z", -4.0), (-12.0, 12.0)),
     (("z", 4.0), (-12.0, 12.0)),
     (("x", -12.0), (-4.0, 4.0)),
@@ -102,8 +92,6 @@ WALLS = [
     (("x", -4.0), (-4.0, 4.0)),
     (("x", 4.0), (-4.0, 4.0)),
 ]
-# Tables and what lies on them: name, position of the table's center on the floor, and the item prefabs with their
-# offset along the table's width (x).
 TABLES = [
     ("BarCounter", (0.0, -1.0), [("office_key", 0.0)]),
     ("OfficeDesk", (-14.0, -8.0), [("manager_memo", 0.2)]),
@@ -111,11 +99,8 @@ TABLES = [
     ("KitchenWorktop", (-16.8, -3.0), [("kitchen_memo", 0.0)]),
 ]
 TABLE_SIZE_M = (1.4, 0.8, 0.7)
-# The office desk's drawer, under its top on the east side (facing +X, its front 5 cm proud of the desk), holds the
-# access card.
 DRAWER_SIZE_M = (0.5, 0.12, 0.6)
 OFFICE_DRAWER_FRONT_X = -13.25
-# The memos: prefab, memo name and what it says.
 MEMOS = [
     (
         "front_desk_memo",
@@ -133,7 +118,6 @@ MEMOS = [
         "주방: 하역장 문은 뒷문 밖입니다. 출입 카드가 있어야 주방 문이 열립니다.",
     ),
 ]
-# Dim emergency lights under the ceiling: the corridor's corners, the lobby and the loading dock.
 EMERGENCY_LIGHTS = [
     ("EmergencyLightNorthWest", (-13.0, -5.0)),
     ("EmergencyLightNorthEast", (13.0, -5.0)),
@@ -141,8 +125,6 @@ EMERGENCY_LIGHTS = [
     ("EmergencyLightSouthEast", (13.0, 5.0)),
     ("EmergencyLightLobby", (-4.0, 9.0)),
 ]
-# How each kind of room rings (world::ReverbZoneComponent): a reverb prefab and its decay and loudness. The corridor's
-# zone covers the whole hotel, so a room's own smaller zone wins inside it; the yard outside is dry.
 REVERBS = {
     "reverb_room": {"decay_sec": 0.6, "wet_db": -16.0},
     "reverb_tiled": {"decay_sec": 1.1, "wet_db": -12.0},
@@ -150,13 +132,10 @@ REVERBS = {
 }
 TILED_ROOMS = {"Kitchen", "Laundry"}
 CORRIDOR_ZONE = ((-18.0, 18.0), (-10.0, 10.0))
-# Sounds of places (world::AmbientSoundComponent): name, prefab, position on the floor and height.
 AMBIENT_SOUNDS = [
     ("KitchenFridge", "fridge_hum", (-17.4, 4.5), 0.9),
     ("LaundryDrip", "dripping_pipe", (17.4, -5.0), 2.2),
 ]
-# Wardrobes to hide in: name, the center of the inside on the floor and the direction its door faces (into its room);
-# each stands with its back to a room wall. Inside they are 1 m wide, 0.9 m deep and as tall as a door.
 WARDROBES = [
     ("Wardrobe101", (-15.0, 9.4), "-z"),
     ("Wardrobe102", (15.0, 9.4), "-z"),
@@ -166,11 +145,8 @@ WARDROBES = [
 WARDROBE_INSIDE_M = (DOOR_WIDTH_M, DOOR_HEIGHT_M, 0.9)
 WARDROBE_BOARD_M = 0.05
 PLAYER_START = (0.0, 9.0)
-# The chaser appears in the east corridor, facing west, when the first key is picked up.
 CHASER_START = (13.0, 0.0)
-# The chaser's patrol: round the ring corridor's corners, each stop linking the next (Chaser.cpp walks them in a loop).
 CHASER_PATROL = [(13.0, -5.0), (-13.0, -5.0), (-13.0, 5.0), (13.0, 5.0)]
-# The exit: the loading-dock yard past the kitchen's back door.
 EXIT_ZONE_CENTER = (-20.0, 1.5, 3.0)
 EXIT_ZONE_HALF_EXTENTS = (1.8, 1.5, 2.8)
 CEILING_EXTENT = ((-18.0, 18.0), (-10.0, 10.0))
@@ -373,8 +349,6 @@ def make_prefabs():
     night = entity(
         "Night",
         {
-            # Moonlight for the loading dock; indoors the ceiling shades it and the sky's ambient light is too weak to
-            # see by, so the flashlight and the emergency lights carry the rooms.
             "DirectionalLight": {
                 "color": [0.7, 0.78, 1.0],
                 "illuminance_lux": 0.3,
@@ -429,7 +403,6 @@ def make_prefabs():
         "flashlight",
     )
     prefabs["flashlight"] = prefab_document("flashlight", [flashlight])
-    # A reverb zone's box is a unit cube that the scene instance scales to its room.
     for name, values in REVERBS.items():
         prefabs[name] = prefab_document(
             name,
@@ -483,7 +456,6 @@ def make_prefabs():
             entity(
                 "HidingSpot",
                 {
-                    # A little smaller than the inside, so a chaser standing at the open door is not in it.
                     "Collider": box_collider(
                         (inside_width / 2.0 - 0.05, inside_height / 2.0, inside_depth / 2.0 - 0.05),
                         (0.0, inside_height / 2.0, 0.0),
@@ -584,7 +556,6 @@ def wardrobe_instances(name, center, facing):
     ]
     entities = [instance(f"{name}{part}", "wardrobe_board", position, scale=size) for part, position, size in boards]
     door = door_instance(f"{name}Door", ("z", z + front * depth / 2.0), x, facing, "wardrobe_door")
-    # The spot faces out through its door: identity faces -Z.
     spot = instance(f"{name}Inside", "hiding_spot", (x, 0.0, z), IDENTITY if facing == "-z" else [0.0, 0.0, 1.0, 0.0])
     spot["components"]["HidingSpot"] = {"door": door["uuid"]}
     return entities + [door, spot]
@@ -612,9 +583,7 @@ def make_scene():
     )
     camera = instance("PlayerCamera", "player_camera", (PLAYER_START[0], 1.6, PLAYER_START[1]))
     entities.append(camera)
-    # The flashlight rides on the camera, a little right of and below the eye, so its shadows show.
     entities.append(instance("Flashlight", "flashlight", (0.18, -0.12, 0.0), parent=camera["uuid"]))
-    # The player starts in the lobby facing north, toward the corridor (yaw 0 faces -Z).
     entities.append(instance("PlayerStart", "player_start", (PLAYER_START[0], 0.0, PLAYER_START[1])))
     for index, (line, extent) in enumerate(WALLS):
         for piece, (center, size) in enumerate(wall_boxes(line, extent)):
@@ -628,7 +597,6 @@ def make_scene():
         )
         for item, offset in items:
             entities.append(instance(f"{item.title().replace('_', '')}Item", item, (x + offset, table_height, z)))
-    # Yaw -90 degrees turns the drawer's front (-Z) toward +X; its front stands a little out of the desk's east side.
     drawer_depth = DRAWER_SIZE_M[2]
     entities.append(
         instance(
@@ -638,7 +606,6 @@ def make_scene():
             DOOR_ROTATIONS["+x"],
         )
     )
-    # Yaw +90 degrees turns the marker's forward (-Z) toward -X, down the corridor.
     entities.append(
         instance("ChaserStart", "chaser_start", (CHASER_START[0], 0.0, CHASER_START[1]), DOOR_ROTATIONS["-x"])
     )

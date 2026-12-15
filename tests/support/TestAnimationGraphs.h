@@ -19,11 +19,9 @@ inline constexpr std::string_view BlendSpaceGraph = "engine://animation_graphs/h
 inline constexpr std::string_view HybridGraph = "engine://animation_graphs/humanoid_hybrid.animgraph.json";
 inline constexpr std::string_view MotionMatchingGraph =
     "engine://animation_graphs/humanoid_motion_matching.animgraph.json";
-// Motion matching without the turn takes, root follow and gait rules of MotionMatchingGraph.
 inline constexpr std::string_view BasicMotionMatchingGraph =
     "engine://animation_graphs/humanoid_motion_matching_basic.animgraph.json";
 
-// Loads the graph file at Path with Patch merged over it (JSON merge patch) into Graphs under the same path.
 [[nodiscard]] inline core::Result<void> LoadPatchedGraph(
     anim::AnimationGraphLibrary& Graphs,
     const platform::VirtualFileSystem& Vfs,

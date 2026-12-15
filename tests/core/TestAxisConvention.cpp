@@ -4,9 +4,6 @@
 
 #include "plana/core/Math.h"
 
-// The engine's one axis convention (AGENTS.md rule `axis-convention`): right-handed, +Y up, forward -Z, right +X,
-// and a positive yaw turns left.
-
 namespace {
 
 using namespace plana;
@@ -25,7 +22,6 @@ TEST_CASE("The engine faces -Z with +X on its right and +Y up, right-handed", "[
     CheckNear(core::Axis::Forward, core::Vec3{0.0f, 0.0f, -1.0f});
     CheckNear(core::Axis::Right, core::Vec3{1.0f, 0.0f, 0.0f});
     CheckNear(core::Axis::Up, core::Vec3{0.0f, 1.0f, 0.0f});
-    // Right-handed: right x up points backward (+Z), out of the screen toward a camera's eye.
     CheckNear(glm::cross(core::Axis::Right, core::Axis::Up), -core::Axis::Forward);
     CheckNear(glm::cross(core::Axis::Forward, core::Axis::Up), core::Axis::Right);
 }
@@ -56,7 +52,6 @@ TEST_CASE("A positive pitch looks down, a rotation about the left axis", "[core]
 }
 
 TEST_CASE("RotationFacing turns forward onto a direction without roll", "[core]") {
-    // Identity for forward itself, a yaw for a level direction.
     CheckNear(core::RotationFacing(core::Axis::Forward * 2.0f) * core::Axis::Up, core::Axis::Up);
     CheckNear(core::RotationFacing(core::YawForward(0.8f)) * core::Axis::Forward, core::YawForward(0.8f));
     for (const core::Vec3 Direction : {core::Vec3{0.3f, -0.8f, 0.5f}, core::Vec3{-0.55f, 0.8f, -0.65f}}) {
@@ -65,7 +60,6 @@ TEST_CASE("RotationFacing turns forward onto a direction without roll", "[core]"
         CHECK((Rotation * core::Axis::Right).y == Catch::Approx(0.0f).margin(1e-6f));
         CHECK((Rotation * core::Axis::Up).y > 0.0f);
     }
-    // Straight down (a noon sun's light) and a zero-length direction stay well defined.
     CheckNear(core::RotationFacing(-core::Axis::Up) * core::Axis::Forward, -core::Axis::Up);
     CheckNear(core::RotationFacing(core::Vec3{0.0f, 0.0f, 0.0f}) * core::Axis::Forward, core::Axis::Forward);
 }

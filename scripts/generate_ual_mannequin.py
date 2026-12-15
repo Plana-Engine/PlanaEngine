@@ -70,7 +70,6 @@ def main() -> None:
     max_y = max(source["accessors"][i]["max"][1] for i in position_indices)
     scale = HEIGHT_M / (max_y - min_y)
 
-    # Copy only the mesh and skin accessors into a new buffer, scaling positions and bind translations.
     out_blob = bytearray()
     out_views: list[dict] = []
     out_accessors: list[dict] = []

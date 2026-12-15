@@ -5,7 +5,6 @@
 namespace plana::gameplay {
 
 void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
-    // An editor's marker: gone once the scene plays.
     if (!World.GetResource<world::DebugDrawParams>().PlayerStarts ||
         World.GetResource<world::FrameTime>().SceneStarted) {
         return;
@@ -21,7 +20,6 @@ void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
         const core::WorldPosition64 Center = Start.Position.Translated(core::Axis::Up * (Radius + CylinderHalfHeight));
         const core::Vec3 Forward = Start.GetForward();
         Debug.AddWireCapsule(Center, Radius, CylinderHalfHeight, Start.Rotation, Color);
-        // From the capsule's front, so the arrow does not cross the capsule.
         const core::WorldPosition64 Front = Center.Translated(Forward * Radius);
         Debug.AddArrow(Front, Front.Translated(Forward * 0.65f), 0.25f, Color);
     });

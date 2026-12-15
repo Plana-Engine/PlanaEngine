@@ -11,8 +11,6 @@ namespace plana::world {
 
 namespace {
 
-// The entity's scene entry as SceneSerializer writes it (saved fields, runtime-only components left out; an
-// instance root keeps only what SceneSerializer::SceneComponentsOf keeps).
 [[nodiscard]] core::Json MakeEntry(const World& SourceWorld, EntityId Entity) {
     const core::Json Full = SourceWorld.SerializeEntity(Entity);
     const core::Json* Components = Full.Find("components");
@@ -31,13 +29,10 @@ namespace {
 
 void SceneEditSet::RecordSpawn(const World& SourceWorld, EntityId Entity) {
     ++RecordCount;
-    // An entity the running game made is in no scene file (World::IsSpawnedAtRuntime).
     if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
         return;
     }
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
-    // Destroyed and spawned again under the same uuid (prefab_create turns an entity into a prefab instance): the
-    // file entry is replaced, and destroying it again still removes it from the file.
     const bool ReplacesFileEntry = Edits.Destroyed || Edits.ReplacesFileEntry;
     Edits = EntityEdits{};
     Edits.Spawned = true;
@@ -52,11 +47,9 @@ void SceneEditSet::RecordFields(
     std::span<const std::string> Fields
 ) {
     ++RecordCount;
-    // An entity the running game made is in no scene file (World::IsSpawnedAtRuntime).
     if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
         return;
     }
-    // Every saved component, an instance root's prefab components too: saving moves those to the prefab file.
     const core::Json Full = SourceWorld.SerializeEntity(Entity);
     const std::string ComponentName(Component);
     const core::Json* Components = Full.Find("components");
@@ -69,13 +62,9 @@ void SceneEditSet::RecordFields(
 
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
     if (Edits.RemovedComponents.erase(ComponentName) > 0) {
-        // Removed and added back: the component was just made from its defaults and this request, and the file's old
-        // object must not show through, so every field is written.
         Edits.ChangedFields[ComponentName] = std::move(Whole);
         return;
     }
-    // Only the named fields are copied: the rest of the component may already hold values the simulation moved
-    // (a spawned entity after ticks, a component a game system added). Fields left out load as their defaults.
     core::Json& Changed =
         Edits.Spawned ? Edits.Header["components"][ComponentName] : Edits.ChangedFields[ComponentName];
     if (!Changed.IsObject()) {
@@ -90,7 +79,6 @@ void SceneEditSet::RecordFields(
 
 void SceneEditSet::RecordName(const World& SourceWorld, EntityId Entity) {
     ++RecordCount;
-    // An entity the running game made is in no scene file (World::IsSpawnedAtRuntime).
     if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
         return;
     }
@@ -141,7 +129,6 @@ void SceneEditSet::ApplyTo(core::Json& SceneRoot, std::vector<core::Uuid>& OutSk
     }
     core::Json& FileEntities = SceneRoot["entities"];
 
-    // Index of the file entry with this uuid, or the entity count when there is none.
     const auto FindEntryIndex = [&FileEntities](const core::Uuid& Id) -> usize {
         usize Index = 0;
         for (const core::Json& Entry : std::as_const(FileEntities).Elements()) {
@@ -191,7 +178,6 @@ void SceneEditSet::ApplyTo(core::Json& SceneRoot, std::vector<core::Uuid>& OutSk
             (void)Stored.Erase(Removed);
         }
         for (const auto& [Component, Fields] : Edits.ChangedFields) {
-            // A component the file lacks gets only the changed fields; loading fills the rest with defaults.
             if (!Stored.Contains(Component) || !Stored[Component].IsObject()) {
                 Stored[Component] = core::Json::MakeObject();
             }

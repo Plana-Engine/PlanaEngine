@@ -80,7 +80,6 @@ TEST_CASE("A movie folder must be new or empty", "[cli][movie]") {
     const std::filesystem::path Fresh = Parent.Path / "fresh" / "clip";
     REQUIRE(cli::PrepareMovieDirectory(Fresh));
     CHECK(std::filesystem::is_directory(Fresh));
-    // An existing empty folder is fine.
     CHECK(cli::PrepareMovieDirectory(Fresh));
 
     std::ofstream(Fresh / "frame_000000.png") << "x";
@@ -136,7 +135,6 @@ TEST_CASE(
     }
     EngineRuntime.ClearWorldScene("empty");
 
-    // A constant signal that starts exactly at written frame ToneStartFrame: every sample before it is silent.
     audio::AudioEngine& Audio = EngineRuntime.GetAudioEngine();
     const u32 SampleRate = Audio.GetSampleRate();
     const auto FrameAudio = static_cast<u64>(std::llround(Config.GetFixedTimestepSec() * SampleRate));
@@ -187,13 +185,11 @@ TEST_CASE(
     REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
     REQUIRE(Description["capture_metadata"].IsObject());
 
-    // Frames of two runs never mix: a folder that already holds files is refused.
     const cli::MovieWriteResult Again =
         cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Directory, .Frames = 1});
     REQUIRE(!Again.Ok);
     REQUIRE(CountFrames(Directory) == Frames);
 
-    // A recorder that misses a frame fails: that frame's picture is gone.
     cli::MovieRecorder Skipping;
     REQUIRE(Skipping.Start(EngineRuntime, Parent.Path / "skipping"));
     REQUIRE(Skipping.IsRecording());
@@ -204,7 +200,6 @@ TEST_CASE(
     REQUIRE(!Skipping.Finish().Ok);
     EngineRuntime.Shutdown();
 
-    // The CLI path: plana --write-movie <DIR>.
     const std::filesystem::path CliDirectory = Parent.Path / "cli_clip";
     const std::string CliDirectoryText = CliDirectory.string();
     const std::array<std::string_view, 9> Args = {
@@ -270,7 +265,6 @@ TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render
         EngineRuntime.Shutdown();
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the review clip");
     }
-    // 4 s at 60 Hz: long enough to hear the tone against the camera cuts.
     const cli::MovieWriteResult Result = cli::WriteMovie(
         EngineRuntime,
         cli::MovieWriteOptions{.Directory = Directory, .Frames = 240, .WarmupFrames = 0}

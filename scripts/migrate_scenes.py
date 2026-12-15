@@ -52,7 +52,6 @@ def facing_rotation(forward):
     up_hint = [0.0, 0.0, -1.0] if abs(back[1]) > 0.9999 else [0.0, 1.0, 0.0]
     right = normalize(_cross(up_hint, back))
     up = _cross(back, right)
-    # Columns right, up, back; Shepperd's method picks the largest diagonal term for precision.
     m00, m10, m20 = right
     m01, m11, m21 = up
     m02, m12, m22 = back
@@ -77,9 +76,7 @@ def facing_rotation(forward):
 ROOT = Path(__file__).resolve().parent.parent
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
-# Component -> {old key: new key, or None when the field was removed}.
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
-    # The impact effect is a prefab with a Once ParticleEffect now (the effect file path has no prefab to map to).
     "ProjectileLauncher": {
         "impact_effect_path": None,
     },
@@ -91,42 +88,32 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "run_clip_path": None,
         "run_reference_speed_mps": None,
         "state_blend_duration": None,
-        # A state of the animation graph says how fast it blends in (enter_half_life_sec).
         "takeoff_transition_half_life_sec": None,
         "transition_mode": None,
         "walk_clip_path": None,
         "walk_reference_speed_mps": None,
-        # Engine-written playback state moved to the runtime-only AnimatorRuntime component (after the renames above):
-        # the authored clock is now only where the entity starts.
         "current_time_sec": "start_time_sec",
         "locomotion_speed_mps": None,
     },
     "Camera": {
         "focus_target_uuid": "focus_target",
     },
-    # Distances and angular velocities name their unit.
     "DirectionalLight": {
         "shadow_max_distance": "shadow_max_distance_m",
-        # The sun's shadow map size is the render tuning's (render.json sun_shadow_map_resolution).
         "shadow_map_resolution": None,
     },
     "KinematicMotion": {
         "angular_velocity_rad": "angular_velocity_rad_per_sec",
     },
-    # Bumped by MarkRecapture() like Camera.cut_serial.
     "ReflectionProbe": {
         "recapture_counter": "recapture_serial",
-        # Probe GI lights rooms; a hand-set brightness per probe is no longer needed.
         "intensity_scale": None,
     },
-    # A body's velocity moved to the runtime-only RigidBodyRuntime component: the authored value is where it starts.
     "RigidBody": {
         "angular_velocity_rad": "initial_angular_velocity_rad",
         "linear_velocity": "initial_linear_velocity_mps",
         "initial_angular_velocity_rad": "initial_angular_velocity_rad_per_sec",
     },
-    # It replaces the pivot the rig follows; "focus" is only the lens focus (DepthOfField). The rig values are its own
-    # fields now (they were the one "default" profile of the camera tuning domain), so tuning_profile goes.
     "ThirdPersonCamera": {
         "focus": "pivot_override",
         "tuning_profile": None,
@@ -137,15 +124,11 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
     },
-    # The ragdoll body values are its own fields now (they were the one "default" profile of the ragdoll tuning
-    # domain), so tuning_profile goes.
     "Ragdoll": {
         "tuning_profile": None,
     },
-    # Horror sample: the restart delay is the chaser's RestartTimer (GameTimer); an exit zone is a Sensor collider.
     "Chaser": {
         "restart_delay_sec": None,
-        # The chaser walks at two speeds now: patrol and chase (its old single speed was the chase speed).
         "walk_speed_mps": "chase_speed_mps",
     },
     "ExitZone": {
@@ -157,7 +140,6 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     },
 }
 
-# Component -> {current field key: {old value: new value}}.
 RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {
     "Animator": {"mode": {"LocomotionBlend": "AnimationGraph"}},
 }
@@ -228,8 +210,6 @@ def transform_local_only(scene: dict) -> None:
             continue
         transform["position"] = offset
         transform["rotation"] = rotation
-        # v3 scaled the offset by the parent's scale but never the child; v4 multiplies down the chain, and a v3 scale
-        # was already the world scale.
         parent_scale = old_scales.get(parent)
         if parent_scale is not None:
             scale = transform.get("scale", [1.0, 1.0, 1.0])
@@ -238,7 +218,6 @@ def transform_local_only(scene: dict) -> None:
             ]
 
 
-# Three-number fields that are not directions or places: they stay as they are when the scene turns.
 UNTURNED_VECTOR_WORDS = ("color", "radiance", "scale", "extents", "albedo", "tint")
 
 
@@ -276,7 +255,6 @@ def turn_to_negative_z_forward(scene: dict) -> None:
             components[name] = turned_value(name, component)
 
 
-# Scene fields that hold an asset key or a content path (snake_case of the reflected *Path fields).
 ASSET_FIELDS = {
     "audio_path",
     "avatar_asset_path",
@@ -318,7 +296,6 @@ def prefix_asset_keys(scene: dict) -> None:
                     fields[key] = prefixed_asset_key(fields[key])
 
 
-# Old asset key -> new asset key, for engine content files that were renamed.
 RENAMED_ASSET_KEYS = {
     "engine://audio/m8_stage_tone.wav": "engine://audio/stage_timeline_tone.wav",
     "engine://music/m8_stage_tone": "engine://music/stage_timeline_tone",
@@ -359,7 +336,6 @@ def animator_custom_state_only(scene: dict) -> None:
             animator["custom_state_name"] = "OverrideClip"
 
 
-# Old game module names -> the game's one name (its games/<name>/ folder).
 RENAMED_GAMES = {
     "FirstPersonSample": "first_person_sample",
     "ThirdPersonSample": "third_person_sample",
@@ -526,7 +502,6 @@ def free_fly_camera_presence(scene: dict) -> None:
             del components["FreeFlyCamera"]
 
 
-# The post_process profiles whose dof_enabled was true when that switch left content/config/post_process.json.
 DEPTH_OF_FIELD_PROFILES = ("character_closeup", "stage_show")
 
 
@@ -556,7 +531,6 @@ def depth_of_field_presence(scene: dict) -> None:
             lens["focus_target"] = ZERO_UUID
 
 
-# Animator fields that moved to the component of the player that reads them (old key -> new key).
 CLIP_PLAYER_FIELDS = {"clip_asset_path": "clip_asset_path", "looping": "looping"}
 GRAPH_PLAYER_FIELDS = {
     "animation_graph_profile": "profile",
@@ -587,8 +561,6 @@ def animator_players(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
-# StaticMesh / SkeletalMesh material fields that moved to MaterialOverride (old key -> new key), and the new
-# component's defaults (world::MaterialOverrideComponent).
 MATERIAL_OVERRIDE_FIELDS = {
     "material_override_path": "material_asset_path",
     "tint_color": "tint_color",
@@ -716,8 +688,6 @@ def tag_component(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
-# The profiles of the removed "post_process" tuning domain (content/config/post_process.json when the profiles became
-# the PostProcess component), each written over the component defaults.
 OLD_POST_PROCESS_PROFILES: dict[str, dict] = {
     "character_closeup": {
         "ao_enabled": True,
@@ -754,8 +724,6 @@ OLD_POST_PROCESS_PROFILES: dict[str, dict] = {
 }
 
 
-# The fog profiles of the removed "environment" tuning domain (content/config/environment.json when the profiles
-# became the Fog component), each written over the component defaults.
 OLD_FOG_PROFILES: dict[str, dict] = {
     "light_haze": {
         "ambient_radiance": [0.01, 0.012, 0.018],
@@ -907,8 +875,6 @@ def fog_component(scene: dict) -> None:
         entity["components"] = dict(sorted(components.items()))
 
 
-# The look profiles of the removed "toon" tuning domain (content/config/toon.json when the profiles became the Toon
-# component), each written over the component defaults.
 OLD_TOON_PROFILES: dict[str, dict] = {
     "closeup": {
         "shading_hair_shadow_offset_pixels": 9.0,
@@ -937,11 +903,9 @@ def toon_component(scene: dict) -> None:
         entity["components"] = dict(sorted(components.items()))
 
 
-# Components that left the engine with nothing taking their place (after rename_components: one was renamed first).
 DROPPED_COMPONENTS = ("DebugWireBox", "KinematicMotion", "RenderInterpolation")
 
 
-# What each named profile of the old character tuning domain set apart from the CharacterController defaults.
 OLD_CHARACTER_PROFILES: dict[str, dict] = {
     "default": {},
     "third_person": {
@@ -986,7 +950,6 @@ def character_controller_fields(scene: dict) -> None:
             character.setdefault(key, value)
 
 
-# The graph file each named profile of the old animation graph config (content/config/animation_graph.json) became.
 OLD_ANIMATION_GRAPH_PROFILES = {
     "default": "engine://animation_graphs/humanoid_blend_space.animgraph.json",
     "hybrid_o3de": "engine://animation_graphs/humanoid_hybrid.animgraph.json",
@@ -1026,7 +989,6 @@ def sensor_component(scene: dict) -> None:
             components.setdefault("Sensor", {})
 
 
-# Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
     rename_fields,
@@ -1062,8 +1024,6 @@ STEPS = [
 ]
 
 
-# Components that only a root entity may hold (TypeBuilder::MarkRootOnly in the engine): an entity with one of them
-# becomes the root of its own prefab instead of a child of a bundle.
 ROOT_ONLY_COMPONENTS = {
     "Animator",
     "CharacterController",
@@ -1077,7 +1037,6 @@ ROOT_ONLY_COMPONENTS = {
     "ThirdPersonCamera",
     "Toon",
 }
-# Bundle kinds, by the first component an entity holds in this order; the rest go to "props".
 BUNDLE_KINDS = [
     ("DirectionalLight", "lights"),
     ("PointLight", "lights"),
@@ -1220,7 +1179,6 @@ def split_into_prefabs(scene: dict, scene_path: Path) -> dict[Path, dict]:
 
     replacement: dict[str, list[dict]] = {}
 
-    # Roots: one prefab per set of components apart from Transform and reference fields.
     roots = [entity for entity in inline if stays_root(entity)]
     names_of_signature: dict[str, list[str]] = {}
     for entity in roots:
@@ -1241,7 +1199,6 @@ def split_into_prefabs(scene: dict, scene_path: Path) -> dict[Path, dict]:
             instance_entry(entity["uuid"], entity["name"], transform, shared[signature], references[entity["uuid"]])
         ]
 
-    # The rest: bundles by kind.
     def kind_of(entity: dict) -> str:
         components = entity.get("components", {})
         return next((kind for component, kind in BUNDLE_KINDS if component in components), "props")

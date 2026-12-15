@@ -39,34 +39,21 @@ namespace plana::gameplay {
 
 struct ThirdPersonCameraComponent {
     bool Enabled = true;
-    // The entity the camera follows (saved as its Uuid). Game code sets it, usually to the character it gives a player;
-    // a new Target starts the rig over (ThirdPersonCameraRuntime.Followed).
     world::EntityRef Target{};
 
-    // Optional entity that replaces Target as the pivot the rig follows, set by game logic every tick (e.g. a moving
-    // platform the player rides). When set and alive, pivot/velocity/heading follow PivotOverride and both Target and
-    // PivotOverride are ignored by spring-arm wall probes.
     world::EntityRef PivotOverride{};
 
-    // Window mode: lock the mouse while this rig is active so look needs no held button (switching to another window
-    // unlocks it, a click in the view locks it again). Off = look by dragging with the right mouse button.
     bool LockMouse = false;
 
-    // Look direction the rig starts with; after that the rig owns it (ThirdPersonCameraRuntime.OrbitYawDeg) and a
-    // game turns it with a CameraAimRequest. Positive pitch looks down.
     core::Degrees StartYawDeg{0.0f};
     core::Degrees StartPitchDeg{16.0f};
 
-    // The spring arm: its length, the pivot it orbits (offset from the followed entity's feet, in world axes) and the
-    // over-the-shoulder shift (x along the camera's right, y up).
     f32 ArmLengthM = 3.60f;
     core::Vec3 PivotOffsetM{0.0f, 1.52f, 0.0f};
     core::Vec3 ShoulderOffsetM{0.36f, 0.06f, 0.0f};
-    // Wall avoidance: the swept sphere, the shortest arm a wall leaves and how fast the arm grows back after one.
     f32 ProbeSphereRadiusM = 0.22f;
     f32 MinWallClearanceDistanceM = 0.45f;
     f32 CollisionRecoverRatePerSec = 7.5f;
-    // Look limits (PitchMinDeg is never above 0 and PitchMaxDeg never below, so the range is never empty) and turning.
     core::Degrees PitchMinDeg{-52.0f};
     core::Degrees PitchMaxDeg{70.0f};
     f32 LookSensitivityDegPerUnit = 0.22f;
@@ -77,42 +64,28 @@ struct ThirdPersonCameraComponent {
 
 struct GameplayWriteKey;
 
-// What the spring-arm rig computes for a ThirdPersonCameraComponent entity (runtime only, never saved): the camera rig
-// adds it and is its only writer (AGENTS.md rule `write-owner`).
 struct ThirdPersonCameraRuntimeComponent {
     using WriteKey = GameplayWriteKey;
     using RuntimeOf = ThirdPersonCameraComponent;
 
-    // Look direction (positive pitch looks down), turned by the look input and CameraAimRequest.
     core::Degrees OrbitYawDeg{0.0f};
     core::Degrees OrbitPitchDeg{16.0f};
     f32 CurrentArmLengthM = 3.60f;
     bool WallOccluded = false;
-    // False until the rig's first tick (and again for a new Target), which starts the look and arm from the component.
     bool HasStarted = false;
-    // The Target the rig followed last tick; when the rig gets another one (a respawn) it starts over at once.
     world::EntityRef Followed{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// First-person camera (on an entity with Camera; it sets the Projection field of view when there is one): sits at
-// the target's eye position and turns with the look input. The target character's
-// CharacterMoveInput.ReferenceYawRad follows the camera yaw, so movement is relative to where the player looks (the
-// game's input system sets it, see ApplyPlayerCharacterInput).
 struct FirstPersonCameraComponent {
     bool Enabled = true;
-    // The character the camera rides on (saved as its Uuid). Game code sets it, as ThirdPersonCamera.Target.
     world::EntityRef Target{};
-    // Same as ThirdPersonCamera.LockMouse; first-person look is usually played with the mouse locked.
     bool LockMouse = true;
-    // Eye position relative to the target's Transform position (the character's feet), in world axes.
     core::Vec3 EyeOffsetM{0.0f, 1.6f, 0.0f};
 
-    // Look direction the camera starts with, as ThirdPersonCamera.StartYawDeg.
     core::Degrees StartYawDeg{0.0f};
     core::Degrees StartPitchDeg{0.0f};
-    // Look limits and turning, as on ThirdPersonCamera, and the field of view.
     core::Degrees PitchMinDeg{-85.0f};
     core::Degrees PitchMaxDeg{85.0f};
     f32 LookSensitivityDegPerUnit = 0.22f;
@@ -121,8 +94,6 @@ struct FirstPersonCameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// What the first-person rig computes for a FirstPersonCameraComponent entity (runtime only, never saved): its look
-// direction, turned by the look input and CameraAimRequest. Positive pitch looks down.
 struct FirstPersonCameraRuntimeComponent {
     using WriteKey = GameplayWriteKey;
     using RuntimeOf = FirstPersonCameraComponent;
@@ -130,14 +101,11 @@ struct FirstPersonCameraRuntimeComponent {
     core::Degrees YawDeg{0.0f};
     core::Degrees PitchDeg{0.0f};
     bool HasStarted = false;
-    // As ThirdPersonCameraRuntime.Followed: another Target starts the look over.
     world::EntityRef Followed{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Turns a ThirdPersonCamera or FirstPersonCamera rig to look along YawDeg / PitchDeg (positive pitch looks down; the
-// pitch is kept inside the rig's limits). Taken by gameplay.camera_rig.
 struct CameraAimRequest {
     world::EntityRef Camera{};
     core::Degrees YawDeg{0.0f};
@@ -146,28 +114,19 @@ struct CameraAimRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Where a rig places its camera for one drawn frame (CameraRigEngine::ResolveThirdPersonView).
 struct CameraRigView {
     core::WorldPosition64 Position{};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
-// What the runtime knows of this frame's camera that the world does not (it collects the input and runs the free-fly
-// controls), set before the frame's stages: a World resource gameplay.drawn_camera reads.
 struct DrawnCameraInput {
     static constexpr std::string_view ResourceName = "DrawnCameraInput";
-    // Set by the runtime each frame; no system writes it (AGENTS.md rule `write-owner`).
     using WriteKey = runtime::RuntimeWriteKey;
 
-    // Look input the next tick will take (this machine's slot 0 player; zero when the frame shows the latest tick): a
-    // rig camera drawn between ticks already turns by it.
     core::Vec2 PendingLook{0.0f, 0.0f};
-    // A FreeFlyCamera moves every frame on the wall clock, not in ticks (off on the deterministic clock): it is drawn
-    // where it is.
     bool FreeFlyMovesPerFrame = false;
 };
 
-// What a camera rig step reads and writes: the rigs, the cameras they move and the players whose look turns them.
 using CameraRigStepWorld = world::SystemWorld<
     world::Reads<
         world::CameraComponent,
@@ -185,8 +144,6 @@ using CameraRigStepWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<CameraAimRequest>>;
 
-// What the camera drawn between ticks reads of its rig (CameraRigEngine::ResolveFirstPersonLook and the rest): the
-// rigs, their last tick and the players who steer their targets.
 using CameraRigDrawWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
@@ -202,29 +159,18 @@ using CameraRigDrawWorld = world::SystemWorld<
 // entity) and the first-person camera. Their values are fields of the rig components.
 class CameraRigEngine {
 public:
-    // An engine service (plana/world/EngineService.h): gameplay.camera_rig reaches it through its view.
     static constexpr std::string_view ServiceName = "CameraRigEngine";
 
     static void RegisterComponents(world::World& TargetWorld);
 
-    // Updates all enabled ThirdPersonCameraComponent and FirstPersonCameraComponent entities deterministically by the
-    // tick's FixedTime. A rig turns by the look input (PlayerInputs) of the player who steers its Target
-    // (PlayerComponent.Controlled), none without one. Returns true if at least one camera rig updated.
     [[nodiscard]] bool Step(CameraRigStepWorld TargetWorld);
 
-    // The local rotation an enabled first-person rig on CameraEntity would have after its last Step turned it by
-    // PendingLookDelta more (this machine's look input no tick has taken yet; only when the slot 0 player steers its
-    // Target), for the camera drawn between ticks; nullopt for any other camera. Reads the world only.
     [[nodiscard]] std::optional<core::Quat> ResolveFirstPersonLook(
         CameraRigDrawWorld SourceWorld,
         world::EntityId CameraEntity,
         const core::Vec2& PendingLookDelta
     ) const;
 
-    // Where an enabled spring arm on CameraEntity would place the camera after its last Step turned it by
-    // PendingLookDelta more (as for ResolveFirstPersonLook) and its pivot moved by PivotDrawOffset (the pivot as drawn
-    // between ticks minus its tick place), sweeping the arm against walls again; nullopt for any other camera or one
-    // under a parent. Reads only.
     [[nodiscard]] std::optional<CameraRigView> ResolveThirdPersonView(
         CameraRigDrawWorld SourceWorld,
         const physics::PhysicsWorld& Physics,
@@ -232,14 +178,11 @@ public:
         const core::Vec2& PendingLookDelta,
         const core::DVec3& PivotDrawOffset
     ) const;
-    // The entity a spring arm on CameraEntity orbits (its PivotOverride, else its Target); invalid for any other
-    // camera.
     [[nodiscard]] world::EntityId FindThirdPersonPivot(
         CameraRigDrawWorld SourceWorld,
         world::EntityId CameraEntity
     ) const;
 
-    // True when a rig updated by the last Step asked for the mouse to be locked (LockMouse).
     [[nodiscard]] bool WantsMouseLock() const noexcept {
         return LastMouseLockRigCount > 0u;
     }

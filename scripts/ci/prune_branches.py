@@ -135,7 +135,6 @@ def main(arguments: list[str] | None = None) -> int:
     owner = options.repository.split("/")[0]
     now = datetime.datetime.now(datetime.timezone.utc)
 
-    # Caches are listed before branches, so a branch made during the run already shows in the branch listing.
     caches = get_pages(f"repos/{options.repository}/actions/caches", "actions_caches")
     branches = get_pages(f"repos/{options.repository}/branches")
     if branches is None:

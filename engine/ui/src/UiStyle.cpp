@@ -18,7 +18,6 @@ namespace {
 constexpr std::array<std::string_view, 6> Sections =
     {"palette", "text_styles", "panel_styles", "button_styles", "checkbox_styles", "slider_styles"};
 
-// Each section of every file, merged by name: a later file's entry replaces an earlier one's.
 core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const core::Json> Files) {
     std::array<core::Json, Sections.size()> Merged;
     for (core::Json& Section : Merged) {
@@ -52,7 +51,6 @@ core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const
     return Merged;
 }
 
-// Reads the palette color named by Key into Out; an unknown color name is an error.
 void ReadColor(
     core::JsonObjectReader& Reader,
     std::string_view Key,
@@ -194,7 +192,6 @@ core::Result<void> ReadButtonStyles(const core::Json& Section, UiStyles& Styles)
     return {};
 }
 
-// Reads the panel style named by Key into Out; a name that is not a panel style is an error.
 void ReadPanelName(core::JsonObjectReader& Reader, std::string_view Key, const UiStyles& Styles, core::StringId& Out) {
     std::string Name;
     Reader.ReadRequired(Key, Name);
@@ -310,8 +307,6 @@ core::Result<UiStyles> UiStyles::FromJson(std::span<const core::Json> Files) {
         return core::Fail(std::move(Merged).error());
     }
     UiStyles Styles;
-    // Colors first, then what names them: text and panel styles, then buttons, checkboxes and sliders, which name
-    // those.
     if (core::Result<void> Read = ReadPalette((*Merged)[0], Styles); !Read) {
         return core::Fail(std::move(Read).error());
     }

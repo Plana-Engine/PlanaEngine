@@ -32,7 +32,6 @@ namespace {
 
 constexpr const char* PrefabPayloadType = "PLANA_PREFAB";
 constexpr f32 TileSize = 96.0f;
-// Where a drop that hits nothing places the prefab, along the view ray.
 constexpr f64 MissDistanceM = 10.0;
 constexpr f64 DropRayLengthM = 500.0;
 constexpr std::string_view ThumbnailStageScene = "engine://scenes/prefab_thumbnail.scene.json";
@@ -40,7 +39,6 @@ constexpr std::string_view ThumbnailFolder = "captures/thumbnails";
 constexpr u32 ThumbnailPixels = 128;
 constexpr f32 TileLabelHeight = 18.0f;
 
-// "game://prefabs/props/lamp.prefab.json" -> "lamp".
 [[nodiscard]] std::string TileLabel(const core::PrefabPath& Prefab) {
     std::string_view Name = Prefab.GetPath();
     if (const usize Slash = Name.rfind('/'); Slash != std::string_view::npos) {
@@ -52,12 +50,10 @@ constexpr f32 TileLabelHeight = 18.0f;
     return std::string(Name);
 }
 
-// "lamp-<path hash>-": every thumbnail of one prefab file starts with this, whatever its content.
 [[nodiscard]] std::string ThumbnailPrefix(const core::PrefabPath& Prefab) {
     return std::format("{}-{:08x}-", TileLabel(Prefab), core::HashString64(Prefab.GetPath()) & 0xFFFFFFFFULL);
 }
 
-// Deletes older thumbnails of the same prefab file (other content hashes) next to KeepPath.
 void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_view Prefix) {
     std::error_code Error;
     for (const std::filesystem::directory_entry& Entry :
@@ -97,7 +93,6 @@ void ContentBrowserPanel::Refresh() {
     }
     Listed = true;
 
-    // Each prefab's thumbnail file is named by its content hash; a changed prefab gets a new file and a new render.
     std::map<std::string, Thumbnail, std::less<>> Previous = std::move(Thumbnails);
     Thumbnails.clear();
     world::World& WorldRef = RuntimePtr->GetWorld();
@@ -171,7 +166,6 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
     std::error_code DirectoryError;
     std::filesystem::create_directories(ImagePath.parent_path(), DirectoryError);
 
-    // The render process writes into its own 'captures' mount, pointed at the thumbnail folder.
     const core::Json Request{
         {"jsonrpc", "2.0"},
         {"id", 1},
@@ -196,7 +190,6 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
             core::ToCompactJsonText(Request),
         },
     };
-    // The render process sees the same content as this one.
     const runtime::RuntimeConfig& Config = RuntimePtr->GetConfig();
     if (!Config.ContentRootDirectory.empty()) {
         Launch.Arguments.emplace_back("--content-root");

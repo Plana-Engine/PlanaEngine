@@ -36,8 +36,6 @@ namespace {
     const core::Vec3 U = FromDirection / std::sqrt(FromLengthSquared);
     const core::Vec3 V = ToDirection / std::sqrt(ToLengthSquared);
     const f32 CosTheta = glm::dot(U, V);
-    // The half-way form below stays exact for tiny angles (no dead zone: a 0.25 degree swing still moves a 0.8 m
-    // leg's foot by 3.5 mm, which a pinned foot would show as sliding); only opposite vectors need a picked axis.
     if (CosTheta <= -0.99999f) {
         core::Vec3 Orthogonal = glm::cross(core::Vec3{1.0f, 0.0f, 0.0f}, U);
         if (glm::dot(Orthogonal, Orthogonal) < 1e-6f) {
@@ -183,7 +181,6 @@ bool SolveTwoBoneIk(
         return false;
     }
 
-    // 1. Bend MidJoint so |C - A| matches ClampedDistance via law of cosines.
     const f32 CosCurrentInterior = std::clamp(
         (LengthAb * LengthAb + LengthBc * LengthBc - CurrentAcLength * CurrentAcLength) / (2.0f * LengthAb * LengthBc),
         -1.0f,
@@ -220,8 +217,6 @@ bool SolveTwoBoneIk(
         OptionalVisitScratch
     );
 
-    // 2. Swing RootJoint so updated A->C aligns with A->TargetModelPosition, then twist around A->Target
-    // so the mid-joint (knee/elbow) aligns with PoleVectorModelDirection.
     const core::Vec3 PostBendB{InOutModelMatrices[MidIndex][3]};
     const core::Vec3 PostBendC{InOutModelMatrices[EndIndex][3]};
     const core::Quat SwingModel = SafeRotationBetweenVectors(PostBendC - PositionA, ToTarget);
@@ -344,8 +339,6 @@ bool SolveLookAtIk(
         return false;
     }
 
-    // Character faces core::Axis::Forward in model space; decompose desired look direction into clamped yaw/pitch
-    // (positive pitch looks down: a turn about the character's left axis).
     const core::Vec3 LeftAxis = -core::Axis::Right;
     const core::Vec3 Direction = ToTarget / Distance;
     const f32 RawYaw = core::YawOf(Direction);
@@ -357,7 +350,6 @@ bool SolveLookAtIk(
     const f32 MaxYaw = std::clamp(SafeMaxYaw, 0.05f, 2.4f);
     const f32 MaxPitch = std::clamp(SafeMaxPitch, 0.05f, 1.45f);
 
-    // Smoothly attenuate weight when target moves behind the character's rear hemisphere.
     f32 RearFade = 1.0f;
     if (std::abs(RawYaw) > MaxYaw) {
         RearFade = std::clamp(1.0f - (std::abs(RawYaw) - MaxYaw) / 0.85f, 0.0f, 1.0f);
@@ -370,8 +362,6 @@ bool SolveLookAtIk(
     const f32 ClampedYaw = std::clamp(RawYaw, -MaxYaw, MaxYaw);
     const f32 ClampedPitch = std::clamp(RawPitch, -MaxPitch, MaxPitch);
 
-    // Compute aim delta relative to the animated head's current gaze orientation so clips with
-    // pre-rotated heads converge onto ClampedYaw/ClampedPitch instead of overshooting!
     const core::Quat RefHeadModelRotation = Target.HasHeadTPoseModelRotation
         ? glm::normalize(Target.HeadTPoseModelRotation)
         : ComputeBindModelRotation(Skeleton, HeadIndex);
@@ -420,7 +410,6 @@ bool SolveLookAtIk(
     ApplyModelAimDelta(Target.NeckJointIndex, NeckShare);
     ApplyModelAimDelta(Target.HeadJointIndex, HeadShare);
 
-    // Subtle residual eye convergence (up to 12 deg) when eye bones exist.
     const f32 EyeYaw = std::clamp(RawYaw - ClampedYaw, -0.21f, 0.21f);
     const f32 EyePitch = std::clamp(RawPitch - ClampedPitch, -0.18f, 0.18f);
     if (std::abs(EyeYaw) > 1e-3f || std::abs(EyePitch) > 1e-3f) {

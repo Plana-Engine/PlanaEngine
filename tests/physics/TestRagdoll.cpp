@@ -26,7 +26,6 @@
 
 namespace {
 
-// What physics wrote for Entity, looked up each time (adding or removing a component moves pool storage).
 const plana::physics::RagdollRuntimeComponent& RagdollRunOf(
     const plana::world::World& WorldRef,
     plana::world::EntityId Entity
@@ -55,17 +54,14 @@ const plana::physics::CharacterControllerRuntimeComponent& CharacterRunOf(
         Frame.DeltaSec = 1.0f / 60.0f;
 
         if (Index < 120u) {
-            // Diagonal 2D BlendSpace strafing + slight camera pan.
             Frame.MoveAxis = core::Vec2{0.75f, 0.85f};
             Frame.LookDelta = core::Vec2{0.25f, 0.0f};
         } else if (Index >= 120u && Index < 210u) {
-            // Reverse + left strafe transition + jump on tick 140.
             Frame.MoveAxis = core::Vec2{-0.65f, -0.80f};
             if (Index == 140u) {
                 Frame.SetKeyDown(platform::KeyCode::Space, true);
             }
         } else if (Index >= 620u && Index < 910u) {
-            // Post-ragdoll-recovery sprint & curve!
             Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
             Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
         } else if (Index >= 910u) {
@@ -81,12 +77,9 @@ TEST_CASE("A ragdoll widens the drawn mesh's culling bounds only while it moves 
     using plana::physics::RagdollState;
     plana::physics::RagdollRuntimeComponent Ragdoll{.CurrentBoundsRadiusM = 1.4f};
 
-    // Standing or animated: the mesh's own bounds.
     CHECK(Ragdoll.GetDrawBoundsRadiusM() == 0.0f);
-    // Simulating: the limbs' reach.
     Ragdoll.State = RagdollState::ActivePhysics;
     CHECK(Ragdoll.GetDrawBoundsRadiusM() == 1.4f);
-    // Getting up: at least the recovering radius, more when the limbs reached further.
     Ragdoll.State = RagdollState::RecoveringBack;
     CHECK(Ragdoll.GetDrawBoundsRadiusM() == plana::physics::RagdollRecoveringBoundsRadiusM);
     Ragdoll.State = RagdollState::RecoveringFront;
@@ -124,7 +117,6 @@ TEST_CASE(
     REQUIRE(Hero.IsValid());
     REQUIRE(Bravo.IsValid());
 
-    // The joint limits checked below are the component defaults, which the timing edits leave as they are.
     const physics::RagdollComponent DefaultBody{};
     const auto VerifyElbowLimitsAndProneSupine = [&](world::EntityId Entity, f64 BaseX) {
         const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Entity);
@@ -148,8 +140,6 @@ TEST_CASE(
         Ragdoll->GetUpDurationSec = 0.35f;
         Ragdoll->AutoRecoverWhenSettled = true;
 
-        // Case A: Forward push (-Z) from upright facing -Z -> must land prone (RecoveringFront)
-        // with upright yaw still facing -Z, and elbow bend/twist strictly bounded throughout!
         W.SendRequest(
             physics::TeleportRequest{
                 .Target = W.MakeRef(Entity),
@@ -182,14 +172,12 @@ TEST_CASE(
                 const core::Quat LLowerCanonical = glm::normalize(Poses[4].WorldRotation * InverseLLowerT);
                 const core::Quat RelativeL = glm::normalize(glm::inverse(LUpperCanonical) * LLowerCanonical);
 
-                // In canonical T-pose (facing -Z), left forearm axis is -X and flexion rotates -X -> -Z around -Y.
                 const core::Vec3 ForearmDirection = RelativeL * core::Vec3{-1.0f, 0.0f, 0.0f};
                 const f32 BendRad = std::atan2(-ForearmDirection.z, -ForearmDirection.x);
                 MaxLeftBendRad = std::max(MaxLeftBendRad, BendRad);
                 MinLeftBendRad = std::min(MinLeftBendRad, BendRad);
                 MaxOutOfPlaneDeflection = std::max(MaxOutOfPlaneDeflection, std::abs(ForearmDirection.y));
 
-                // Undo pure flexion around -Y and measure residual forearm axial twist around the forearm (X).
                 const core::Quat PureFlex = glm::angleAxis(BendRad, core::Vec3{0.0f, -1.0f, 0.0f});
                 const core::Quat ResidualTwist = glm::normalize(glm::inverse(PureFlex) * RelativeL);
                 const core::Vec3 TwistedUp = ResidualTwist * core::Vec3{0.0f, 1.0f, 0.0f};
@@ -220,8 +208,6 @@ TEST_CASE(
         CHECK(MaxForearmTwistSin < 0.20f);
         CHECK(ObservedRecoveryA == physics::RagdollState::RecoveringFront);
 
-        // Wait until fully back to Inactive/Grounded, then test Case B: Backward push (+Z) ->
-        // must land supine (RecoveringBack) while STILL facing -Z!
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         W.SendRequest(
             physics::TeleportRequest{
@@ -285,8 +271,6 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     world::World& WorldRef = Engine.GetWorld();
     physics::PhysicsWorld& Physics = Engine.GetPhysicsWorld();
 
-    // 1. Verify PhysicsLayer::Hitbox responds to explicit Hitbox raycasts while never blocking
-    // rigid-body simulation or StaticWorld/Character queries!
     const world::EntityId HitboxEntity = WorldRef.Spawn("HeadHitbox");
     WorldRef.AddOrReplace<world::TransformComponent>(HitboxEntity).Position = core::WorldPosition64{-8.0, 2.0, 0.0};
     auto& HitboxRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(HitboxEntity);
@@ -322,11 +306,8 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     CHECK(HitboxResult.Entity == HitboxEntity);
 
     REQUIRE(Engine.StepFrames(45) == 45ULL);
-    // Falling dynamic prop fell right through the y=2.0 Hitbox sphere down toward the floor!
     CHECK(WorldRef.Get<world::TransformComponent>(FallingProp).Position.Y < 1.2);
 
-    // 2. A hard hit (the impulse a car at 15 m/s gives a pedestrian) triggers the 11-limb JPH::Ragdoll -> settles ->
-    // GetUp recovery! Deciding that a hit knocks a character down is game logic; the engine only acts on the request.
     const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
 
@@ -365,7 +346,6 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     CHECK(CharacterRunOf(WorldRef, Hero).State == physics::CharacterMovementState::Ragdoll);
     CHECK(RagdollRunOf(WorldRef, Hero).CurrentBoundsRadiusM >= 0.45f);
 
-    // Observe settle -> RecoveringFront/RecoveringBack -> Grounded!
     bool SawRecoveryPhase = false;
     bool ReturnedToGrounded = false;
     for (plana::i32 Tick = 0; Tick < 260; ++Tick) {
@@ -415,7 +395,6 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     CHECK(RagdollRunOf(WorldRef, Hero).State == physics::RagdollState::Inactive);
     CHECK(CharacterRunOf(WorldRef, Hero).State != physics::CharacterMovementState::Ragdoll);
 
-    // Re-enable, trigger again, then Remove<RagdollComponent> while active!
     HeroRagdoll->Enabled = true;
     WorldRef.SendRequest(physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero)});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -462,7 +441,6 @@ TEST_CASE(
 
         for (usize Tick = 0; Tick < Script.size(); ++Tick) {
             if (Tick == 150u) {
-                // Trigger Root-Motion CustomState ("Rolling") on VrmHeroine!
                 W.SendRequest(anim::AnimationActionRequest{.Target = W.MakeRef(Hero), .StateName = "Rolling"});
                 W.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
             }

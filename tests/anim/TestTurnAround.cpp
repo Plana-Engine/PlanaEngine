@@ -29,12 +29,10 @@ using namespace plana;
 
 TEST_CASE("Turn-around math: turn direction, turns past 180 degrees and foot distance", "[anim][turnaround]") {
     const f32 HalfPi = glm::half_pi<f32>();
-    // Intent [x, z] in the character frame (forward -Z, right +X): a positive turn is a left turn.
     CHECK(anim::RemainingTurnRad(core::Vec2{0.0f, -1.0f}) == Catch::Approx(0.0f).margin(1e-6f));
     CHECK(anim::RemainingTurnRad(core::Vec2{-1.0f, 0.0f}) == Catch::Approx(HalfPi));
     CHECK(anim::RemainingTurnRad(core::Vec2{1.0f, 0.0f}) == Catch::Approx(-HalfPi));
 
-    // A clip that turned 200 degrees left reads as 200, not as 160 right.
     const f32 Turned = glm::radians(200.0f);
     CHECK(anim::ContinuousTurnRad(Turned - glm::two_pi<f32>(), 0.0f, 1.0f) == Catch::Approx(Turned));
     CHECK(anim::ContinuousTurnRad(glm::two_pi<f32>() - Turned, 0.0f, -1.0f) == Catch::Approx(-Turned));
@@ -74,8 +72,6 @@ namespace {
 
 constexpr f32 TickSec = 1.0f / 60.0f;
 
-// The standard animation skeleton driven the way the character controller does: velocity and facing change at fixed
-// rates.
 struct MannequinDriver {
     core::JobSystem Jobs;
     platform::VirtualFileSystem Vfs;
@@ -114,7 +110,6 @@ struct MannequinDriver {
             YawRad += std::clamp(GoalYaw - YawRad, -TurnStep, TurnStep);
         }
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
-        // SpeedZMps runs along yaw 0's forward (world -Z); a negative speed runs back toward +Z.
         Transform->Rotation = glm::angleAxis(YawRad, core::Axis::Up);
         Transform->Position = Transform->Position.Translated(core::Axis::Forward * (SpeedZMps * TickSec));
         const auto ToLocal = [&](f32 ForwardSpeed) {
@@ -135,7 +130,6 @@ struct MannequinDriver {
         return core::Vec3{plana::anim::FindModelSpaceMatrices(World, Entity)[static_cast<usize>(Joint)][3]};
     }
 
-    // World yaw of the pelvis, from the line between the hip joints.
     f32 PelvisYawRad() const {
         const core::Vec3 ToLeft =
             BoneModel(asset::HumanoidBoneId::LeftUpperLeg) - BoneModel(asset::HumanoidBoneId::RightUpperLeg);
@@ -159,7 +153,6 @@ TEST_CASE(
         const f32 DurationSec =
             Driver.Animation.GetAnimationGraphs().Get(test::BlendSpaceGraph)->TurnAround.DurationSec;
         REQUIRE(Driver.Step(-SpeedMps).TurnAround.Active);
-        // The body turns behind the capsule, which is round after a third of a second.
         for (i32 Tick = 0; Tick < 10; ++Tick) {
             Driver.Step(-SpeedMps);
         }
@@ -202,7 +195,6 @@ TEST_CASE(
     );
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);
 
-    // A crouching character turns on its walking steps.
     MannequinDriver Crouched;
     Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity);
     Crouched.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Crouched.Entity)
@@ -221,7 +213,6 @@ TEST_CASE(
 ) {
     const plana::test::ScopedConsoleSilence Quiet;
     MannequinDriver Driver;
-    // Accelerating hard: the spine leans into it.
     for (i32 Tick = 0; Tick < 18; ++Tick) {
         Driver.Step(4.0f);
     }
@@ -252,7 +243,6 @@ TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on t
     CHECK(Chosen[0]);
     CHECK(Chosen[1]);
 
-    // From a standstill the state's normal clip plays.
     MannequinDriver Standing;
     Standing.Step(0.0f);
     Standing.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Standing.Entity).Posture =

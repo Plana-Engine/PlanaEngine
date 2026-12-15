@@ -35,7 +35,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
 
-    // The shipped bindings file: its values over the defaults, as the input_bindings tuning domain loads it.
     std::string BindingsText;
     REQUIRE(Vfs.ReadText("engine://config/input_bindings.json", BindingsText));
     const core::Json BindingsFile = core::Json::Parse(BindingsText).value_or(core::Json());
@@ -47,7 +46,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     u64 Revision = 1;
     platform::InputActionMap ActionMap;
 
-    // Shipped FreeCamera context binds Unreal-style viewport fly keys (queried without switching context).
     {
         const auto KeyFrame = [](platform::KeyCode Key) {
             platform::InputFrame Frame{};
@@ -117,20 +115,17 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
         CHECK(Bindings.ActiveContext == "Default"_id);
     }
 
-    // 1. Sub-deadzone stick noise must collapse to exact zero.
     const plana::core::Vec2 NoiseStick =
         platform::InputActionMap::ApplyStickDeadzoneAndCurve(plana::core::Vec2{0.05f, -0.06f}, 0.14f, 0.04f, 1.6f);
     CHECK(NoiseStick.x == 0.0f);
     CHECK(NoiseStick.y == 0.0f);
 
-    // Axial snap: pure forward push with tiny X drift snaps X to 0.
     const plana::core::Vec2 PureForward =
         platform::InputActionMap::ApplyStickDeadzoneAndCurve(plana::core::Vec2{0.02f, 0.90f}, 0.14f, 0.04f, 1.6f);
     CHECK(PureForward.x == 0.0f);
     CHECK(PureForward.y > 0.75f);
     CHECK(PureForward.y <= 1.0f);
 
-    // Full deflection reaches unit magnitude monotonically.
     const plana::core::Vec2 HalfPush =
         platform::InputActionMap::ApplyStickDeadzoneAndCurve(plana::core::Vec2{0.55f, 0.0f}, 0.14f, 0.04f, 1.6f);
     const plana::core::Vec2 FullPush =
@@ -139,7 +134,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(HalfPush.x < FullPush.x);
     CHECK(FullPush.x == Catch::Approx(1.0f).margin(1e-4f));
 
-    // 2. Default context evaluation (WASD + Jump + Interact, custom axes stay 0).
     platform::InputFrame Frame1{};
     Frame1.Tick = 1;
     Frame1.DeltaSec = 1.0f / 60.0f;
@@ -154,7 +148,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(FootResolved.WasActionPressed("jump"_id));
     CHECK(FootResolved.WasActionPressed("interact"_id));
 
-    // Move keys alone produce the move vector (no analog input).
     platform::InputFrame KeyMoveFrame{};
     KeyMoveFrame.SetKeyDown(platform::KeyCode::KeyW, true);
     KeyMoveFrame.SetKeyDown(platform::KeyCode::KeyD, true);
@@ -163,7 +156,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(KeyMoveResolved.MoveVector.y == Catch::Approx(0.70710678f));
     CHECK(FootResolved.Axes.empty());  // No custom axis is defined yet.
 
-    // 3. A game-defined context ("CustomMount") added to the bindings; evaluate axes/actions.
     platform::InputContextBindings CustomContext{};
     CustomContext.Actions["boost"_id] = {{platform::KeyCode::KeyB, platform::KeyCode::GamepadEast}};
     platform::InputAxisBinding ForwardAxis{};
@@ -179,7 +171,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CustomContext.Axes["turn"_id] = TurnAxis;
     Bindings.Contexts["CustomMount"_id] = std::move(CustomContext);
     ++Revision;
-    // Sorted, so the DevTools Shortcuts window lists contexts in a stable order.
     REQUIRE(
         Bindings.ListContextNames() ==
         std::vector<core::StringId>{"CustomMount"_id, "Default"_id, "FreeCamera"_id, "Ui"_id}
@@ -202,7 +193,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(CustomResolved.IsActionDown("boost"_id));
     CHECK(CustomResolved.MoveVector.y == 0.0f);
 
-    // 4. The "Ui" context: gameplay axes and the camera stop, ui_confirm routes.
     Bindings.ActiveContext = "Ui"_id;
     platform::InputFrame Frame3 = Frame2;
     Frame3.LookDelta = plana::core::Vec2{4.0f, 2.0f};
@@ -217,13 +207,11 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(UiBlocked.LookDelta.x == 0.0f);
     Bindings.ActiveContext = "CustomMount"_id;
 
-    // 5. Transactional JSON patch (as tuning_patch writes it) & invalid rollback.
     const core::Json BeforeBadPatch = BindingsDescriptor.ToJson(&Bindings);
     const plana::core::Json BadPatch = {{"active_context", "Default"}, {"gamepad", {{"radial_deadzone", 2.0f}}}};
     CHECK_FALSE(BindingsDescriptor.PatchFromJson(&Bindings, BadPatch));
     CHECK(BindingsDescriptor.ToJson(&Bindings) == BeforeBadPatch);
 
-    // A "contexts" patch replaces every context: the patch lists the ones it keeps.
     core::Json Contexts = BeforeBadPatch["contexts"];
     Contexts["RpgMenu"] = core::Json{
         {"camera_look", false},
@@ -245,7 +233,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     REQUIRE(Bindings.FindContext("RpgMenu"_id) != nullptr);
     CHECK_FALSE(Bindings.FindContext("RpgMenu"_id)->Move.has_value());
 
-    // 6. Verify arbitrary raw KeyCode bindings (KeyI, Digit1, Tab, Equals/Minus) evaluate and round-trip cleanly.
     Bindings.ActiveContext = "RpgMenu"_id;
     platform::InputFrame RawKeyFrame{};
     RawKeyFrame.Tick = 3;
@@ -289,7 +276,6 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     VehicleContext.Axes["steer"_id] = Steer;
     Bindings.Contexts["Vehicle"_id] = std::move(VehicleContext);
 
-    // Active context ("Default") wins; the binding is written into the frame.
     platform::InputFrame Frame{};
     const core::Result<core::StringId> JumpContext =
         platform::InputActionMap::ApplyActionToFrame(Bindings, "jump"_id, Frame);
@@ -297,21 +283,18 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(*JumpContext == "Default"_id);
     CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
-    // A name only another context defines still resolves (staged before a context switch).
     const core::Result<core::StringId> HandbrakeContext =
         platform::InputActionMap::ApplyActionToFrame(Bindings, "handbrake"_id, Frame);
     REQUIRE(HandbrakeContext);
     CHECK(*HandbrakeContext == "Vehicle"_id);
     CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
-    // Analog channel keeps fractional values; values are clamped to the axis range.
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "throttle"_id, 0.4f, Frame));
     CHECK(Frame.RightTrigger == Catch::Approx(0.4f));
     platform::InputFrame Clamped{};
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "throttle"_id, 3.0f, Clamped));
     CHECK(Clamped.RightTrigger == Catch::Approx(1.0f));
 
-    // Digital-only axis falls back to the first positive / negative key.
     platform::InputFrame SteerFrame{};
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "steer"_id, -0.7f, SteerFrame));
     CHECK(SteerFrame.IsKeyDown(platform::KeyCode::KeyA));
@@ -325,7 +308,6 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(Last["active_context"] == "Vehicle");
     CHECK(Last["axes"]["throttle"].AsF32().value_or(0.0f) == Catch::Approx(0.4f));
 
-    // Unknown names fail and list what exists.
     platform::InputFrame Untouched{};
     const core::Result<core::StringId> UnknownAction =
         platform::InputActionMap::ApplyActionToFrame(Bindings, "teleport"_id, Untouched);
@@ -371,7 +353,6 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(MeshSkeletonData != nullptr);
     REQUIRE(SkeletonData != nullptr);
 
-    // Verify cooked skinning vertex stream integrity (standard mannequin mesh on its own skeleton).
     CHECK((MeshData->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
     REQUIRE(MeshData->SkinVertices.size() == MeshData->Vertices.size());
     for (const asset::SkinnedVertexBinary& Sv : MeshData->SkinVertices) {
@@ -390,7 +371,6 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(CalfIndex >= 0);
     REQUIRE(FootIndex >= 0);
 
-    // Verify the AnimationEngine blend space (idle -> run) & custom state transition.
     world::World World;
     anim::AnimationEngine AnimationEngine;
     AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
@@ -425,8 +405,6 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     }
     CHECK(ThighDiff > 0.05f);
 
-    // Transition into a custom state the graph does not have (OverrideClipPath plays) and step until the transition
-    // has faded.
     GraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
     GraphPlayer.CustomStateName = "RunOverride";
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
@@ -435,7 +413,6 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const auto OverridePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(OverridePalette.size() == JointCount);
 
-    // Verify analytic 2-Bone IK converges the left foot (thigh -> calf -> foot) onto target.
     const auto IdleClip = Assets.GetAnimationEngine(IdleH);
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
@@ -494,8 +471,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         const auto Calf = static_cast<usize>(CalfIndex);
         const auto Foot = static_cast<usize>(FootIndex);
 
-        // Sample Walk clip at mid-stride where the knee is already pre-bent, plus force an
-        // explicit 50-degree knee bend to stress non-straight initial interior angles.
         std::vector<anim::JointLocalTransform> LocalPoses;
         std::vector<plana::core::Mat4> ModelMatrices;
         std::vector<plana::core::Mat4> SkinMatrices;
@@ -531,8 +506,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         CHECK(glm::length(SolvedFootForward - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeForward.z < HipPosition.z - 0.05f);  // Forward is -Z.
 
-        // Now solve with PoleVectorModelDirection pointing +X and verify knee swings toward +X while
-        // keeping the end effector locked on DesiredFootPosition.
         IkTarget.PoleVectorModelDirection = plana::core::Vec3{1.0f, 0.0f, 0.0f};
         REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
         const plana::core::Vec3 SolvedKneeRight{ModelMatrices[Calf][3]};
@@ -540,7 +513,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         CHECK(glm::length(SolvedFootRight - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeRight.x > HipPosition.x + 0.05f);
 
-        // 2. NaN and +Inf sample times must never crash or produce non-finite transforms.
         anim::SampleAnimationClip(*SkeletonData, *WalkClip, std::numeric_limits<f32>::quiet_NaN(), true, LocalPoses);
         for (const anim::JointLocalTransform& Joint : LocalPoses) {
             CHECK(std::isfinite(Joint.Translation.x));
@@ -555,8 +527,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         (void)Assets.CollectUnreferenced();
     }
 
-    // 3. AnimationEngine retains Skeleton & Animation handles across CollectUnreferenced() and
-    // releases them when the entity is destroyed.
     world::World World;
     anim::AnimationEngine AnimationEngine;
     AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
@@ -572,13 +542,10 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     NpcGraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
     NpcGraphPlayer.CustomStateName = "RunOverride";
 
-    // Step 0 should start directly in RunOverride (no transition from Grounded) and
-    // retain asset handles inside AnimationEngine.
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Assets.CollectUnreferenced() == 0u);
     REQUIRE_FALSE(plana::anim::FindSkinningPalette(World, Npc).empty());
 
-    // The next prepare stage drops the caches of despawned entities, releasing their leases.
     REQUIRE(World.Despawn(Npc));
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Assets.CollectUnreferenced() >= 2u);
@@ -603,13 +570,11 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
 
     const plana::platform::ResolvedInputActions Resolved =
         ActionMap.Evaluate(Bindings, 1, plana::platform::InputFrame{});
-    // Names of an inactive context are known: they read as released / 0 without an assert.
     CHECK_FALSE(Resolved.IsActionDown("boost"_id));
     CHECK(Resolved.GetAxis("throttle"_id) == 0.0f);
     CHECK_FALSE(Resolved.WasActionPressed("jump"_id));
     CHECK(Messages.empty());
 
-    // A typo is reported instead of silently reading as released / 0.
     CHECK_FALSE(Resolved.IsActionDown("bost"_id));
     CHECK(Resolved.GetAxis("throtle"_id) == 0.0f);
     REQUIRE(Messages.size() == 2u);
@@ -624,7 +589,6 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
 
 namespace {
 
-// One joint whose translation x follows x = t^2 (keys every KeySpacingSec over one second).
 plana::asset::AnimationAssetData MakeParabolaClip(plana::f32 KeySpacingSec) {
     plana::asset::AnimationAssetData Clip;
     Clip.DurationSec = 1.0f;
@@ -655,13 +619,10 @@ plana::f32 SampleParabolaX(const plana::asset::AnimationAssetData& Clip, plana::
 }  // namespace
 
 TEST_CASE("Captured-rate linear keys are sampled on a curve; dense and sparse keys stay straight", "[anim]") {
-    // Halfway between keys at 0.5 and 0.5 + spacing: a straight line lies above the parabola by spacing^2 / 4, the
-    // curve through the neighbouring keys hits it.
     const plana::f32 Captured = 1.0f / 30.0f;
     const plana::f32 Mid = 0.5f + (Captured * 0.5f);
     const plana::asset::AnimationAssetData CapturedClip = MakeParabolaClip(Captured);
     CHECK(SampleParabolaX(CapturedClip, Mid) == Catch::Approx(Mid * Mid).margin(1e-5));
-    // On a key the curve passes through it.
     CHECK(SampleParabolaX(CapturedClip, 0.5f) == Catch::Approx(0.25f).margin(1e-5));
 
     for (const plana::f32 Spacing : {1.0f / 60.0f, 1.0f / 10.0f}) {
@@ -693,7 +654,6 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         };
         Animation.SetLodThrottleConfig(Throttle);
         Animation.SetViewerWorldPosition(plana::core::WorldPosition64{0.0, 0.0, 0.0});
-        // Near the viewer, exactly at the half-rate distance and exactly at the quarter-rate distance.
         for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
             const world::EntityId Npc = World.Spawn("ThrottledNpc");
             World.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, DistanceM};
@@ -704,11 +664,9 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc).Graph =
                 core::AnimationGraphPath(test::BlendSpaceGraph);
         }
-        // The first tick evaluates everyone (no pose yet to hold).
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
         CHECK(Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u) == 0u);
 
-        // Over four ticks the half-rate animator skips two and the quarter-rate one three.
         u32 ThrottledSum = 0;
         for (i32 Tick = 0; Tick < 4; ++Tick) {
             test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
@@ -717,7 +675,6 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         CHECK(ThrottledSum == 5u);
         CHECK(Animation.Inspect()["steps_executed"].AsU64().value_or(0ULL) == 5ULL);
 
-        // A zero-dt refresh evaluates everyone and does not move the throttle phase.
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
         CHECK(Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u) == 0u);
         CHECK(Animation.Inspect()["steps_executed"].AsU64().value_or(0ULL) == 5ULL);
@@ -733,7 +690,6 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         World.AddOrReplace<anim::SkinnedMeshComponent>(Statue).SkeletonAssetPath =
             core::SkeletonPath("engine://models/mpfb2_human/skeleton");
 
-        // With anim.state turned off, anim.pose and anim.finish (which needs the pose) leave the entity unposed.
         World.SetService(Assets);
         World.SetService(Jobs);
         World.SetResource(world::FixedTime{.Deterministic = true});
@@ -745,7 +701,6 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         REQUIRE(Systems.RunStage(world::SystemStage::Animation, Context));
         CHECK(plana::anim::FindModelSpaceMatrices(World, Statue).empty());
 
-        // Every stage in order poses it (the bind pose: it has no Animator).
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
         CHECK_FALSE(plana::anim::FindModelSpaceMatrices(World, Statue).empty());
     }
@@ -780,7 +735,6 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
         }
         return Weight;
     };
-    // A quarter into the blink the eyes are sin(pi / 4) closed.
     test::RunAnimationTick(Animation, World, Assets, Jobs, 0.05f);
     const auto BlinkTimerSec = [&] {
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Face);
@@ -789,11 +743,9 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
     };
     CHECK(BlinkTimerSec() == Catch::Approx(0.05f).margin(1e-5));
     CHECK(BlinkWeight() == Catch::Approx(0.70710678f).margin(0.01));
-    // After the blink the eyes stay open until the next interval.
     test::RunAnimationTick(Animation, World, Assets, Jobs, 0.25f);
     CHECK(BlinkTimerSec() == Catch::Approx(0.30f).margin(1e-5));
     CHECK(BlinkWeight() == Catch::Approx(0.0f).margin(1e-3));
-    // The timer wraps at the interval.
     test::RunAnimationTick(Animation, World, Assets, Jobs, 0.75f);
     CHECK(BlinkTimerSec() == Catch::Approx(0.05f).margin(1e-4));
 }

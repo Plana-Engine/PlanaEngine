@@ -13,8 +13,6 @@
 #include "plana/world/AudioClock.h"
 #include "plana/world/World.h"
 
-// The runtime's `audio.update` system and the world::AudioClock resource. Headless, no GPU, no sound card.
-
 namespace {
 
 using namespace plana;
@@ -41,7 +39,6 @@ TEST_CASE("Audio clock covers whole ticks and carries fractions", "[runtime][aud
     }
     CHECK(Total == 48000ULL * 240ULL);
 
-    // 1/144 s is 333.33 frames: ticks take 333 or 334 and never drift.
     world::AudioClock Odd{};
     u64 OddTotal = 0;
     for (u32 Tick = 0; Tick < 1440u; ++Tick) {
@@ -65,7 +62,6 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     CHECK(ClockFrames(Engine) == 8000u);
     CHECK(Engine.GetAudioEngine().GetClockFrames() == 8000u);
 
-    // Paused ticks mix nothing; a single step mixes exactly one tick.
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     CHECK(ClockFrames(Engine) == 8000u);
@@ -74,13 +70,11 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     CHECK(ClockFrames(Engine) == 8800u);
     Engine.SetSimulationPaused(false);
 
-    // Half play speed: half the frames per tick.
     Engine.SetPlaySpeed(0.5);
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(ClockFrames(Engine) == 8800u + (4u * 400u));
     Engine.SetPlaySpeed(1.0);
 
-    // A playing stream advances with the clock.
     const core::Result<audio::AudioStreamHandle> MusicOpened =
         Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 2ULL, 0.25f), 2u, "tone");
     if (!MusicOpened) {
@@ -100,7 +94,6 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     CHECK(Audio["clock"]["sample_rate"] == 48000u);
     REQUIRE(Audio["streams"].Size() == 1u);
 
-    // audio.update is the first Input system, ahead of everything that reads the time.
     const core::Json& InputStage = Json["systems"]["stages"]["Input"];
     REQUIRE_FALSE(InputStage.IsEmpty());
     CHECK(InputStage[0]["name"] == "audio.update");

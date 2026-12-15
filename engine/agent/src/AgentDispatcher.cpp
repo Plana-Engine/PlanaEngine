@@ -119,7 +119,6 @@ core::Result<core::Json> AgentDispatcher::InvokeMethod(
         }
         return core::Fail(Code, std::move(Message));
     };
-    // Every handler reads Params as an object; ExecuteRequest and the MCP bridge pass {} when params are absent.
     if (!Params.IsObject()) {
         return Refuse(
             RpcInvalidParams,

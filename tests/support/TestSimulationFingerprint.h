@@ -21,10 +21,6 @@
 
 namespace plana::test {
 
-// Every reflected field of every live entity and of every game resource (persistent fields and derived
-// telemetry such as velocities and animator state) plus each entity's evaluated model-space pose, which carries the
-// hidden animation and SpringBone state. ToCompactJsonText prints floats as shortest round-trip text, so equal strings
-// mean bit-equal values.
 [[nodiscard]] inline std::string FingerprintSimulationState(const runtime::Runtime& Engine) {
     const world::World& SimWorld = Engine.GetWorld();
     core::Json Entities = core::Json::MakeArray();
@@ -45,7 +41,6 @@ namespace plana::test {
     return core::ToCompactJsonText(State);
 }
 
-// Appends "path: expected -> actual" for each differing leaf under Path, up to Limit lines.
 inline void AppendJsonDifferences(
     const core::Json& Expected,
     const core::Json& Actual,
@@ -79,8 +74,6 @@ inline void AppendJsonDifferences(
     );
 }
 
-// Checks two fingerprints are equal; on a difference the failure lists the first differing fields (path: expected ->
-// actual) instead of two long strings.
 inline void CheckFingerprintsEqual(const std::string& Expected, const std::string& Actual, std::string_view What) {
     REQUIRE_FALSE(Expected.empty());
     const bool Identical = (Expected == Actual);

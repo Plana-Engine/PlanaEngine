@@ -38,7 +38,6 @@ void ParticleSlotAllocator::Free(u32 Offset, u32 Count) {
     }
     auto Next = std::ranges::lower_bound(FreeRanges, Offset, {}, &FreeRange::Offset);
     Next = FreeRanges.insert(Next, FreeRange{.Offset = Offset, .Count = Count});
-    // Merge with the following range, then with the preceding one.
     if (const auto After = std::next(Next); After != FreeRanges.end() && Next->Offset + Next->Count == After->Offset) {
         Next->Count += After->Count;
         FreeRanges.erase(After);

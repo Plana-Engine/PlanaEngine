@@ -73,9 +73,6 @@ HUMANOID_PARENT = {
 HUMANOID_ORDER = list(HUMANOID_PARENT.keys())
 
 
-# ----------------------------------------------------------------------------------------------- math
-
-
 def v_add(a: Vector, b: Vector) -> Vector:
     return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 
@@ -194,9 +191,6 @@ def q_euler_axis(axis_letter: str, deg: float) -> Quat:
     return q_axis_angle(axis, math.radians(deg))
 
 
-# ----------------------------------------------------------------------------------------------- source skeletons
-
-
 class Take:
     """A source skeleton with sampled local transforms (frames x joints)."""
 
@@ -261,7 +255,6 @@ def read_bvh(path: pathlib.Path, target_fps: float) -> Take:
             break
         else:
             index += 1
-    # The stack holds -2 for End Site blocks; parents of real joints never point at them.
     frame_count = int(tokens[index + 1])  # "Frames: N"
     frame_time = float(tokens[index + 4])  # "Frame Time: t"
     index += 5
@@ -296,9 +289,7 @@ def read_bvh(path: pathlib.Path, target_fps: float) -> Take:
     return take
 
 
-# CMU motion capture: ASF lengths are in units of 1/0.45 inch.
 ASF_LENGTH_UNIT_M = 0.0254 / 0.45
-# CMU bone names start with l or r for the side: lfemur, rhumerus.
 ASF_SIDED_PARTS = (
     "hipjoint",
     "femur",
@@ -374,7 +365,6 @@ def read_asf_amc(skeleton_path: pathlib.Path, motion_path: pathlib.Path, source_
 
     take = Take()
     joint_of: dict[str, int] = {}
-    # Per ASF bone: the joint that turns it, and the axis frame its AMC angles are given in.
     turning: dict[str, int] = {}
     frames_of: dict[str, Quat] = {}
 
@@ -529,7 +519,6 @@ def read_glb_take(path: pathlib.Path, animation_name: str, target_fps: float) ->
     take.names = [nodes[n].get("name", f"node{n}") for n in ordered]
     take.rest_translation = [list(nodes[n].get("translation", [0.0, 0.0, 0.0])) for n in ordered]
     take.rest_rotation = [q_normalize(list(nodes[n].get("rotation", [0.0, 0.0, 0.0, 1.0]))) for n in ordered]
-    # Fold the armature node above the root (often a 0.01 scale or a Z-up fix) into the root joint.
     root_position, root_rotation, root_scale = node_world_of_ancestors(document, ordered[0])
     animation = next((a for a in document.get("animations", []) if a.get("name") == animation_name), None)
     if animation is None:
@@ -573,7 +562,6 @@ def read_glb_take(path: pathlib.Path, animation_name: str, target_fps: float) ->
                 rotations[joint] = q_slerp(q_normalize(a), q_normalize(b), alpha)
         take.frame_translation.append(translations)
         take.frame_rotation.append(rotations)
-    # The root joint carries the armature transform.
     take.rest_translation[0] = v_add(
         root_position, v_scale(q_rotate(root_rotation, take.rest_translation[0]), root_scale)
     )
@@ -583,16 +571,12 @@ def read_glb_take(path: pathlib.Path, animation_name: str, target_fps: float) ->
             root_position, v_scale(q_rotate(root_rotation, take.frame_translation[frame][0]), root_scale)
         )
         take.frame_rotation[frame][0] = q_normalize(q_multiply(root_rotation, take.frame_rotation[frame][0]))
-    # Uniform scale applies to every child offset too.
     if abs(root_scale - 1.0) > 1e-6:
         for joint in range(1, len(take.names)):
             take.rest_translation[joint] = v_scale(take.rest_translation[joint], root_scale)
             for frame in range(len(take.frame_translation)):
                 take.frame_translation[frame][joint] = v_scale(take.frame_translation[frame][joint], root_scale)
     return take
-
-
-# ----------------------------------------------------------------------------------------------- humanoid mapping
 
 
 def side_of(name: str) -> str:
@@ -636,7 +620,6 @@ def map_humanoid(take: Take, rest_positions: list[Vector]) -> dict[str, int]:
     for side, prefix in (("left", "left"), ("right", "right")):
         leg_root = next(c for c in big_children if side_of(take.names[c]) == side)
         chain = main_chain(leg_root, 4)
-        # Some rigs put a hip/pelvis helper above the thigh: skip joints that barely move away from their parent.
         while len(chain) >= 2 and v_length(v_sub(rest_positions[chain[1]], rest_positions[chain[0]])) < 1e-4:
             chain = main_chain(chain[1], 4)
         for vrm_name, joint in zip(("UpperLeg", "LowerLeg", "Foot", "Toes"), chain, strict=False):
@@ -667,7 +650,6 @@ def map_humanoid(take: Take, rest_positions: list[Vector]) -> dict[str, int]:
         mapping["neck"] = neck_chain[0]
         if len(neck_chain) > 1:
             mapping["head"] = neck_chain[1]
-        # Rigs with two neck joints (neck_01, neck_02, head): a joint named head a few levels down is the head.
         level = [neck_chain[0]]
         for _ in range(3):
             level = [c for j in level for c in children[j]]
@@ -683,10 +665,6 @@ def map_humanoid(take: Take, rest_positions: list[Vector]) -> dict[str, int]:
     return mapping
 
 
-# ----------------------------------------------------------------------------------------------- target mannequin
-
-
-# Mannequin node of each torso bone, hips to head.
 TORSO_NODES = [
     ("spine", "spine_01"),
     ("chest", "spine_02"),
@@ -714,7 +692,6 @@ class Mannequin:
         self.ankle_height_m = 0.5 * (positions[index["foot_l"]][1] + positions[index["foot_r"]][1])
         self.leg_length_m = self.pelvis_height_m - self.ankle_height_m
 
-        # Leg geometry for ground_feet: pelvis to hip joint, segment lengths, ankle to ball, standing ball height.
         self.hip_offset: dict[str, Vector] = {}
         self.leg_lengths: dict[str, tuple[float, float]] = {}
         self.foot_length: dict[str, float] = {}
@@ -736,7 +713,6 @@ class Mannequin:
             raw = direction(a, b)
             return ideal if v_dot(raw, ideal) < cos_4deg else raw
 
-        # Segment directions of the builder's calibrated T-pose (it swings a segment only when it is > 4 deg off).
         self.segment_direction = {
             ("leftUpperArm", "leftLowerArm"): calibrated("upperarm_l", "lowerarm_l", [1.0, 0.0, 0.0]),
             ("leftLowerArm", "leftHand"): calibrated("lowerarm_l", "hand_l", [1.0, 0.0, 0.0]),
@@ -747,15 +723,11 @@ class Mannequin:
             ("rightUpperLeg", "rightLowerLeg"): calibrated("thigh_r", "calf_r", [0.0, -1.0, 0.0]),
             ("rightLowerLeg", "rightFoot"): calibrated("calf_r", "foot_r", [0.0, -1.0, 0.0]),
         }
-        # The builder keeps the torso at its bind pose (spine and neck lean as modelled).
         self.pelvis_to_spine = v_sub(positions[index["spine_01"]], positions[index["pelvis"]])
         self.segment_offset = {
             (a, b): v_sub(positions[index[node_b]], positions[index[node_a]])
             for (a, node_a), (b, node_b) in zip(TORSO_NODES, TORSO_NODES[1:], strict=False)
         }
-        # The builder swings thigh and calf onto the T-pose but leaves foot and ball at their bind rotation. The
-        # retarget calibrates the source foot in the swung frame and then undoes that swing (FootCorrection), so a
-        # source foot lands where the builder's T-pose expects it.
         self.foot_correction: dict[str, Quat] = {}
         for side, suffix in (("left", "l"), ("right", "r")):
             swing = q_identity()
@@ -767,9 +739,6 @@ class Mannequin:
                 swing, direction(f"foot_{suffix}", f"ball_{suffix}")
             )
             self.foot_correction[side] = q_conj(swing)
-
-
-# ----------------------------------------------------------------------------------------------- retarget
 
 
 class HumanoidMotion:
@@ -844,7 +813,6 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
     rest_world_b = [to_basis_rotation(q) for q in rest_world]
     rest_position_b = [q_rotate(basis, p) for p in rest_positions]
 
-    # T-pose calibration of the source: swing each limb segment onto the mannequin's T-pose direction.
     t_pose = {vrm: rest_world_b[joint] for vrm, joint in mapping.items()}
     for chain in (
         ("leftUpperArm", "leftLowerArm", "leftHand"),
@@ -866,8 +834,6 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
             t_pose[parent_bone] = q_normalize(q_multiply(swing, rest_world_b[mapping[parent_bone]]))
             t_pose[child_bone] = q_normalize(q_multiply(swing, rest_world_b[mapping[child_bone]]))
 
-    # Torso: swing each source spine and neck segment onto the mannequin's, so a source rest pose with a straight
-    # neck does not tilt the mannequin's forward-leaning neck further (the head keeps the neck's swing).
     torso = [bone for bone in ("spine", "chest", "upperChest", "neck", "head") if bone in mapping]
     swing = q_identity()
     for parent_bone, child_bone in zip(torso, torso[1:], strict=False):
@@ -885,7 +851,6 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
             if bone in t_pose:
                 t_pose[bone] = q_normalize(q_multiply(mannequin.foot_correction[side], t_pose[bone]))
 
-    # Scale: source leg length -> mannequin leg length.
     source_leg = 0.5 * (
         (rest_position_b[mapping["hips"]][1] - rest_position_b[mapping["leftFoot"]][1])
         + (rest_position_b[mapping["hips"]][1] - rest_position_b[mapping["rightFoot"]][1])
@@ -910,7 +875,6 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
             min(q_rotate(basis, positions[mapping["leftFoot"]])[1], q_rotate(basis, positions[mapping["rightFoot"]])[1])
             * scale
         )
-    # Ground: planted ankles of the take sit at the mannequin's rest ankle height.
     planted = sorted(ankle_heights)[max(0, len(ankle_heights) // 20)]
     lift = mannequin.ankle_height_m - planted
     for hips in motion.hips:
@@ -1006,7 +970,6 @@ def leg_segments(hips: Vector, pose: dict[str, Quat], mannequin: Mannequin, side
     lower_world = q_multiply(upper_world, pose[lower])
     foot_world = q_multiply(lower_world, pose[foot])
     upper_length, lower_length = mannequin.leg_lengths[side]
-    # The foot's delta applies to its bind direction (see foot_correction).
     bind_foot = q_rotate(mannequin.foot_correction[side], mannequin.segment_direction[(foot, f"{side}Toes")])
     return (
         v_add(hips, q_rotate(pose["hips"], mannequin.hip_offset[side])),
@@ -1114,7 +1077,6 @@ def relax_stance(hips: list[Vector], locals_: list[dict[str, Quat]], mannequin: 
             hip, thigh, shin, _, _ = leg_segments(hips[frame], pose, mannequin, side)
             ankles[side] = v_add(hip, v_add(thigh, shin))
 
-        # Pelvis over the left leg, right side lower; the spine bends back up and tips the shoulders the other way.
         tilt = q_axis_angle(z_axis, pelvis_tilt_rad)
         pose["hips"] = q_normalize(q_multiply(tilt, pose["hips"]))
         pose["spine"] = q_normalize(q_multiply(q_axis_angle(z_axis, -0.8 * pelvis_tilt_rad), pose["spine"]))
@@ -1127,7 +1089,6 @@ def relax_stance(hips: list[Vector], locals_: list[dict[str, Quat]], mannequin: 
             target = v_add(ankles[side], right_foot_offset) if side == "right" else ankles[side]
             stand_leg(pose, side, hip, target, foot_yaw_rad[side], mannequin)
 
-        # Breathing in lifts the chest and shoulders; the head stays level.
         lift = math.radians(2.2) * breath
         pose["chest"] = q_normalize(q_multiply(q_axis_angle(x_axis, -lift), pose["chest"]))
         pose["neck"] = q_normalize(q_multiply(q_axis_angle(x_axis, 0.8 * lift), pose["neck"]))
@@ -1137,15 +1098,12 @@ def relax_stance(hips: list[Vector], locals_: list[dict[str, Quat]], mannequin: 
             world = q_identity()
             for bone in ("hips", "spine", "chest", "upperChest", f"{side}Shoulder"):
                 world = q_multiply(world, pose[bone])
-            # Upper arm a little back and off the body, forearm hanging forward from it (world axes).
             upper = q_multiply(world, pose[f"{side}UpperArm"])
             lower = q_multiply(upper, pose[f"{side}LowerArm"])
             hand = q_multiply(lower, pose[f"{side}Hand"])
             swing = q_multiply(q_axis_angle(z_axis, sign * math.radians(2.0)), q_axis_angle(x_axis, math.radians(5.0)))
             bend = q_multiply(q_axis_angle(x_axis, -math.radians(13.0)), swing)
             upper, lower, hand = q_multiply(swing, upper), q_multiply(bend, lower), q_multiply(bend, hand)
-            # Forearm turned so both palms face the thighs, a little back (captures leave them anywhere from 20 to
-            # 50 degrees back, unevenly). Across the T-pose palm, index to little finger points back (-Z).
             axis = q_rotate(lower, mannequin.segment_direction[(f"{side}LowerArm", f"{side}Hand")])
             across = q_rotate(hand, [0.0, 0.0, -1.0])
             wanted = [sign * math.sin(palm_back_rad), 0.0, -math.cos(palm_back_rad)]
@@ -1277,14 +1235,12 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
     for k in range(len(hips)):
         alpha = k / span if span > 0 else 0.0
         if in_place:
-            # Remove the straight-line travel and the start offset; keep the sway around it.
             hips[k][0] -= origin[0] + travel[0] * alpha
             hips[k][2] -= origin[2] + travel[2] * alpha
         else:
             hips[k][0] -= origin[0]
             hips[k][2] -= origin[2]
     if loop and span > 0:
-        # Spread the seam residual over the clip so the last frame equals the first.
         residual = {bone: q_log(q_multiply(locals_[-1][bone], q_conj(locals_[0][bone]))) for bone in HUMANOID_ORDER}
         height_residual = hips[-1][1] - hips[0][1]
         for k in range(len(hips)):
@@ -1297,8 +1253,6 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
         if in_place:
             hips[-1] = list(hips[0])
     if loop and clip_source.get("align_gait", clip_source.get("find_loop", True)) and span > 1:
-        # Start every locomotion loop at the same gait event (left foot furthest along the travel direction), so
-        # clips blended with a shared phase keep their legs in step. The loop is closed, so rotating it is seamless.
         travel_direction = clip_source.get("travel", [0.0, 1.0])
         yaws_now = unwrapped_yaws(motion)
 
@@ -1312,8 +1266,6 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
         hips = hips[strike:span] + hips[:strike] + [list(hips[strike])]
         locals_ = locals_[strike:span] + locals_[:strike] + [dict(locals_[strike])]
     if "hips_offset_m" in clip_source:
-        # Sources whose feet are shaped differently walk a little above the ground: lower the whole take (meters on
-        # the mannequin, before the hips are normalized).
         for frame in hips:
             frame[1] += clip_source["hips_offset_m"]
     if clip_source.get("ground_feet", False):
@@ -1329,9 +1281,6 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
                 "rotations": {bone: [round(c, 5) for c in locals_[k][bone]] for bone in HUMANOID_ORDER},
             }
         )
-    # Jump phases: the character controller's own arc lifts the character, so the take's hips rise would add to it.
-    # A takeoff keeps its push-off dip up to hold_hips_height_from_sec and then holds that height; an air clip's hips
-    # height runs straight from its first frame's to its last frame's.
     hold_from = clip_source.get("hold_hips_height_from_sec")
     if hold_from is not None:
         held = frames_out[round(hold_from * motion.fps)]["hips"][1]
@@ -1356,7 +1305,6 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
 def repeat_loop(clip: dict, duration_sec: float, mannequin: Mannequin) -> dict:
     """A looping in-place clip played over and over for about duration_sec (at least twice) as one take that travels at
     the clip's velocity: a motion matching database searches takes, and a short loop alone has too few frames."""
-    # Clip hips are in units of the standing hips height (build_clip), the velocity in meters.
     to_normalized = STANDING_HIPS_NORMALIZED / mannequin.pelvis_height_m
     cycle = clip["frames"]
     cycle_frames = len(cycle) - 1
@@ -1452,7 +1400,6 @@ def main() -> None:
             clip = repeat_loop(clip, entry["repeat_sec"], mannequin)
         clips = [clip, mirror_clip(clip)] if entry.get("mirror", False) else [clip]
         for built in clips:
-            # Stored gzip-compressed: the motion matching takes are several MB of JSON each.
             text = json.dumps(built, separators=(",", ":")) + "\n"
             out_path = args.out / f"{built['name']}.json.gz"
             out_path.write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))

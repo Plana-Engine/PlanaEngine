@@ -20,10 +20,7 @@ import subprocess
 import sys
 import time
 
-# Characters with a meaning in a Catch2 test specification; a backslash makes the next character literal.
 TEST_SPECIFICATION_SPECIAL_CHARACTERS = '\\"[],~*!'
-# Catch2 exits with 4 when every test case it ran skipped (a GPU test without a GPU); catch_discover_tests gives CTest
-# the same code as SKIP_RETURN_CODE, so a skipped test case is not a failure there either.
 ALL_SKIPPED_EXIT_CODE = 4
 
 
@@ -73,8 +70,6 @@ def main() -> int:
         if failed and stop_at_first_failure:
             break
         run_count += 1
-        # --warn UnmatchedTestSpec: a name the escaped specification does not match fails instead of passing with
-        # zero test cases.
         try:
             run = subprocess.run(
                 [program, *options, "--warn", "UnmatchedTestSpec", exact_name_specification(name)],

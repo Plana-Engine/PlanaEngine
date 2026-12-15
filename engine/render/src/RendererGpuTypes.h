@@ -31,7 +31,6 @@ struct GpuActiveMorphChannel {
 };
 static_assert(sizeof(GpuActiveMorphChannel) == 16, "GpuActiveMorphChannel must be 16 bytes");
 
-// Matches `GpuInstanceData` in `PbrCommon.slang` (272 bytes).
 struct GpuInstanceData {
     core::Mat4 CameraRelativeModel{1.0f};
     core::Mat4 PreviousCameraRelativeModel{1.0f};
@@ -58,7 +57,6 @@ struct GpuInstanceData {
 };
 static_assert(sizeof(GpuInstanceData) == 272, "GpuInstanceData must be 272 bytes");
 
-// Instance bits 1..3 are asset::MeshVertexFlags bits 0..2 shifted up (see ShaderInterop.h).
 static_assert(
     (asset::MeshVertexFlags::HasExtraStream << interop::InstanceVertexFlagsShift) == interop::InstanceFlagHasExtra
 );
@@ -67,15 +65,11 @@ static_assert(
     (asset::MeshVertexFlags::HasTextureCoordinate1 << interop::InstanceVertexFlagsShift) == interop::InstanceFlagUv1
 );
 
-// Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
 
-// Thin normal / roughness target of the prepass (rgb = world normal, a = roughness) and the screen-space reflection
-// targets (rgb = reflected radiance, a = confidence).
 inline constexpr rhi::Format PrepassNormalRoughnessFormat = rhi::Format::RGBA16Float;
 inline constexpr rhi::Format ScreenReflectionFormat = rhi::Format::RGBA16Float;
 
-// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1184 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
@@ -108,11 +102,8 @@ struct GpuSceneGlobals {
     u32 BonePaletteBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 MorphDeltaBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ActiveMorphBufferBindless = rhi::Device::InvalidBindlessIndex;
-    // RG16F screen-space occlusion (ScreenOcclusion.slang): r = AO visibility, g = sun contact shadow visibility,
-    // sampled at the pixel's own screen position. Invalid = both off.
     u32 ScreenOcclusionBindless = rhi::Device::InvalidBindlessIndex;
 
-    // Camera + Toon look block (304 bytes).
     core::Mat4 CameraRelativeView{1.0f};
     core::Vec4 ViewportSizeAndInverse{1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
     core::Vec4 CameraParams{0.1f, 1000.0f, 0.52f, 16.0f / 9.0f};
@@ -133,7 +124,6 @@ struct GpuSceneGlobals {
     u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
     f32 ToonScreenAoStrength = 0.5f;
 
-    // Clustered local lights block (48 bytes). LocalLightCount == 0 skips every local light code path.
     u32 LocalLightBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ClusterGridBindless = rhi::Device::InvalidBindlessIndex;
     u32 ClusterLightIndexBindless = rhi::Device::InvalidBindlessIndex;
@@ -144,44 +134,32 @@ struct GpuSceneGlobals {
     u32 ToonKeyLightIndex = 0xFFFFFFFFu;
     core::Vec4 ClusterZParams{0.0f, 0.0f, 0.0f, 0.0f};
 
-    // Spot light shadow atlas block (16 bytes).
     u32 LocalShadowBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
     u32 LocalShadowCount = 0;
     f32 LocalShadowAtlasTexel = 0.0f;
 
-    // Toon character indirect-light + self-shadow block (32 bytes).
     core::Vec4 ToonIndirectParams{0.35f, 1.0f, 0.45f, 0.6f};
     core::Vec4 ToonIndirectRangeAndSelfShadow{0.6f, 1.25f, 0.5f, 0.0f};
 
-    // Toon light limit + rim direction block (16 bytes).
     core::Vec4 ToonLightLimitParams{1.0f, 1.0f, 0.0f, 0.0f};
 
-    // Reflection probe block (16 bytes). ReflectionProbeCount == 0 = the sky IBL lights everything.
     u32 ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ReflectionProbeCount = 0;
-    // RGBA16F screen-space reflections (ScreenReflections.slang): rgb = reflected radiance, a = confidence, sampled
-    // at the pixel's own screen position. Invalid = off this frame.
     u32 ScreenReflectionBindless = rhi::Device::InvalidBindlessIndex;
     u32 ReflectionProbeReserved1 = 0;
-    // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
-    // a reflection probe is captured.
     core::Vec4 ShadingEyePosition{0.0f, 0.0f, 0.0f, 0.0f};
 
-    // Volumetric fog block (16 bytes): read by transparent surfaces and particles drawn after the fog apply pass.
     u32 FogParamsBindless = rhi::Device::InvalidBindlessIndex;
     u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
     u32 FogReserved0 = 0;
     u32 FogReserved1 = 0;
 
-    // Clustered decals block (16 bytes): binned into the local light cluster grid. DecalCount == 0 skips decals.
     u32 DecalBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 DecalClusterGridBindless = rhi::Device::InvalidBindlessIndex;
     u32 DecalClusterIndexBindless = rhi::Device::InvalidBindlessIndex;
     u32 DecalCount = 0;
 
-    // Realtime probe GI block (32 bytes, ProbeGi.slang). GiVolumeCount == 0 = the sky IBL and reflection probes light
-    // diffuse surfaces.
     u32 GiVolumeBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 GiVolumeCount = 0;
     u32 GiIrradianceBindless = rhi::Device::InvalidBindlessIndex;
@@ -193,34 +171,23 @@ struct GpuSceneGlobals {
 };
 static_assert(sizeof(GpuSceneGlobals) == 1184, "GpuSceneGlobals must be 1184 bytes");
 
-// Matches `GpuGiVolume` in `PbrCommon.slang` (48 bytes).
 struct GpuGiVolume {
-    // xyz = camera-relative position of probe (0, 0, 0).
     core::Vec4 Origin{0.0f, 0.0f, 0.0f, 0.0f};
-    // xyz = distance between neighboring probes along each axis in meters.
     core::Vec4 Spacing{1.0f, 1.0f, 1.0f, 0.0f};
-    // Probes per axis, then the index of probe (0, 0, 0) in the probe buffers.
     std::array<u32, 4> CountsAndFirst{2u, 2u, 2u, 0u};
 };
 static_assert(sizeof(GpuGiVolume) == 48, "GpuGiVolume must be 48 bytes");
 
-// Matches `GiPushConstants` in `ProbeGi.slang` (64 bytes): the push constants of every probe GI pass.
 struct GiPushConstants {
     u32 GlobalsBufferBindless = rhi::Device::InvalidBindlessIndex;
-    // One float4 per traced ray: rgb = radiance, w = hit distance (negative = a back face, miss = GiMissDistance).
     u32 RayBufferBindless = rhi::Device::InvalidBindlessIndex;
-    // This frame's GpuInstanceData; a hit's acceleration structure instance custom index is its instance index.
     u32 InstanceBufferBindless = rhi::Device::InvalidBindlessIndex;
-    // GpuAssetCache's vertex (asset::PbrStaticVertex) and index (u32) arenas.
     u32 VertexBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 IndexBufferBindless = rhi::Device::InvalidBindlessIndex;
-    // Probes re-traced this frame: ProbeCount from FirstProbe on, wrapping at TotalProbes.
     u32 TotalProbes = 0;
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
-    // Rotation of this frame's ray directions (quaternion xyzw), so successive updates cover new directions.
     core::Vec4 RayRotation{0.0f, 0.0f, 0.0f, 1.0f};
-    // Share of a probe's old light an update keeps once it has history.
     f32 Hysteresis = 0.95f;
     u32 Reserved0 = 0;
     u32 Reserved1 = 0;
@@ -228,11 +195,8 @@ struct GiPushConstants {
 };
 static_assert(sizeof(GiPushConstants) == 64, "GiPushConstants must be 64 bytes");
 
-// Matches `GpuReflectionProbe` in `PbrCommon.slang` (48 bytes). Positions are camera-relative.
 struct GpuReflectionProbe {
-    // xyz = box center (= capture point), w = blend distance in meters.
     core::Vec4 CenterAndBlendDistance{0.0f, 0.0f, 0.0f, 1.0f};
-    // xyz = box half extents in meters, w = 1 / IBL intensity (the captured light is used as is).
     core::Vec4 HalfExtentsAndIntensity{1.0f, 1.0f, 1.0f, 1.0f};
     u32 PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
     u32 IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
@@ -241,7 +205,6 @@ struct GpuReflectionProbe {
 };
 static_assert(sizeof(GpuReflectionProbe) == 48, "GpuReflectionProbe must be 48 bytes");
 
-// Matches `ReflectionProbeCapturePushConstants` in `ReflectionProbeCapture.slang`.
 struct ReflectionProbeCapturePushConstants {
     core::Mat4 FaceViewProj{1.0f};
     u32 Mode = 0;
@@ -254,46 +217,28 @@ static_assert(
     "ReflectionProbeCapturePushConstants must be 80 bytes"
 );
 
-// Matches `GpuLocalLight` in `PbrCommon.slang` (96 bytes). Positions are camera-relative.
 struct GpuLocalLight {
     core::Vec4 PositionAndRange{0.0f, 0.0f, 0.0f, 1.0f};
-    // rgb = Color * Intensity, w = type (0 point, 1 spot).
     core::Vec4 RadianceAndType{0.0f, 0.0f, 0.0f, 0.0f};
-    // xyz = unit spot direction, w = cos(outer half-angle).
     core::Vec4 DirectionAndCosOuter{0.0f, 0.0f, -1.0f, -1.0f};
-    // x = cos(inner half-angle), y = 1 / (cosInner - cosOuter), z = VolumetricScale,
-    // w = shadow atlas tile index (GpuLocalShadow), -1 when the light has no tile this frame.
     core::Vec4 SpotParams{1.0f, 1.0f, 1.0f, -1.0f};
-    // xyz = unit spot right (the cookie's +U axis), w = cookie bindless texture index + 1 (0 = no cookie).
     core::Vec4 CookieRightAndTexture{1.0f, 0.0f, 0.0f, 0.0f};
-    // x = IES profile bindless texture index + 1 (0 = no profile), yzw unused.
     core::Vec4 IesProfile{0.0f, 0.0f, 0.0f, 0.0f};
 };
 static_assert(sizeof(GpuLocalLight) == 96, "GpuLocalLight must be 96 bytes");
 
-// Matches `GpuDecal` in `PbrCommon.slang` (96 bytes): one projected decal box, camera-relative. A point P lies in the
-// box when dot(P - Center, axis) is within [-1, 1] for each scaled axis.
 struct GpuDecal {
-    // xyz = local +X / half width, w = base color bindless texture index + 1 (0 = none: the decal covers its whole
-    // box).
     core::Vec4 RightAndTexture{1.0f, 0.0f, 0.0f, 0.0f};
-    // xyz = local +Y / half height.
     core::Vec4 Up{0.0f, 1.0f, 0.0f, 0.0f};
-    // xyz = projection direction (local -Z) / half depth.
     core::Vec4 Forward{0.0f, 0.0f, -1.0f, 0.0f};
-    // xyz = box center.
     core::Vec4 Center{0.0f, 0.0f, 0.0f, 0.0f};
-    // rgb = tint, a = opacity.
     core::Vec4 ColorAndOpacity{1.0f, 1.0f, 1.0f, 1.0f};
-    // x = target roughness, y = roughness blend, z = cos(fade start angle), w = cos(fade end angle).
     core::Vec4 Params{0.5f, 0.0f, 0.5f, 0.17f};
 };
 static_assert(sizeof(GpuDecal) == 96, "GpuDecal must be 96 bytes");
 
-// Matches `GpuLocalShadow` in `PbrCommon.slang` (80 bytes): one spot light shadow atlas tile.
 struct GpuLocalShadow {
     core::Mat4 CameraRelativeViewProj{1.0f};
-    // xy = tile origin, zw = tile size, in atlas UV.
     core::Vec4 AtlasRect{0.0f, 0.0f, 1.0f, 1.0f};
 };
 static_assert(sizeof(GpuLocalShadow) == 80, "GpuLocalShadow must be 80 bytes");
@@ -311,7 +256,6 @@ struct CullPushConstants {
 };
 static_assert(sizeof(CullPushConstants) == 128, "CullPushConstants must be 128 bytes");
 
-// Matches `GpuOcclusionCullParams` in `OcclusionCulling.slang` (272 bytes, uploaded per frame).
 struct GpuOcclusionCullParams {
     std::array<core::Vec4, 6> FrustumPlanes{};
     core::Mat4 ViewProj{1.0f};
@@ -326,7 +270,6 @@ struct GpuOcclusionCullParams {
 };
 static_assert(sizeof(GpuOcclusionCullParams) == 272, "GpuOcclusionCullParams must be 272 bytes");
 
-// Matches `OcclusionCullPushConstants` in `OcclusionCulling.slang`.
 struct OcclusionCullPushConstants {
     u32 ParamsBufferBindless = 0;
     u32 InstanceBufferBindless = 0;
@@ -339,7 +282,6 @@ struct OcclusionCullPushConstants {
 };
 static_assert(sizeof(OcclusionCullPushConstants) == 32, "OcclusionCullPushConstants must be 32 bytes");
 
-// Matches `DepthPyramidBuildPushConstants` in `OcclusionCulling.slang`.
 struct DepthPyramidBuildPushConstants {
     u32 SourceDepthBindless = 0;
     u32 DepthPyramidBufferBindless = 0;
@@ -417,10 +359,8 @@ struct ExposurePushConstants {
     f32 MaxExposureScale = 4.0f;
 };
 
-// Matches `GpuFogParams` in `Volumetrics.slang`: froxel grid, fog medium and beam list of one frame.
 struct GpuFogParams {
     core::Mat4 ViewToCameraRelative{1.0f};
-    // Previous frame's unjittered view-projection applied to current camera-relative positions.
     core::Mat4 PreviousViewProjFromCurrent{1.0f};
     u32 GridX = 1;
     u32 GridY = 1;
@@ -434,7 +374,6 @@ struct GpuFogParams {
     u32 BeamCount = 0;
     u32 BeamSteps = 24;
     u32 FrameIndex = 0;
-    // Bits 0..1: render::SpotBeamMethod of the beams. Bit 2: XY sub-tile jitter (with temporal reuse).
     u32 Flags = 0;
     std::array<u32, 64> BeamLightIndices{};
 };
@@ -447,24 +386,17 @@ struct VolumetricPushConstants {
     u32 ScatterPreviousBindless = 0;
     u32 IntegratedBindless = 0;
     u32 DepthTextureBindless = 0;
-    // This frame's injected froxels before the temporal pass.
     u32 RawBindless = 0;
 };
 
-// Matches GpuParticle in Particles.slang (64 bytes). Positions are camera-relative.
 struct GpuParticle {
     core::Vec4 PositionAndSize{0.0f, 0.0f, 0.0f, 0.1f};  // xyz = center, w = diameter in meters
-    // rgb = pre-exposed radiance (emitted and reflected light), a = opacity
     core::Vec4 RadianceAndOpacity{0.0f, 0.0f, 0.0f, 1.0f};
-    // xyz = motion over the stretch time (0 = camera-facing), w = sprite angle (radians)
     core::Vec4 StretchAndRotation{0.0f, 0.0f, 0.0f, 0.0f};
-    // bindless texture (ParticleNoTexture = round dot), flipbook columns | rows << 16, frame (float bits), flags
     std::array<u32, 4> Sprite{};
 };
 static_assert(sizeof(GpuParticle) == 64, "GpuParticle must be 64 bytes");
 
-// Matches GpuParticleRibbonSegment in Particles.slang (112 bytes): the strip between two neighboring particles of a
-// ribbon emitter. Positions are camera-relative; a side is the half-width offset across the strip at that end.
 struct GpuParticleRibbonSegment {
     core::Vec4 NewerAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = newer point, w = texture u (its life fraction)
     core::Vec4 OlderAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = older point, w = texture u
@@ -476,26 +408,18 @@ struct GpuParticleRibbonSegment {
 };
 static_assert(sizeof(GpuParticleRibbonSegment) == 112, "GpuParticleRibbonSegment must be 112 bytes");
 
-// GpuParticleEmitter.Keys[3] and GpuParticle.Sprite[3] bits (keep in sync with ParticleSimulate.slang and
-// Particles.slang).
 inline constexpr u32 ParticleFlagLit = 1u;
 inline constexpr u32 ParticleFlagAdditive = 2u;
-// The emitter draws one ribbon through its particles (GpuParticleRibbonSegment) instead of sprites.
 inline constexpr u32 ParticleFlagRibbon = 4u;
-// Each particle is an opaque mesh instance written by MeshUpdateMain (GpuParticleEmitter.MeshInstances).
 inline constexpr u32 ParticleFlagMesh = 8u;
-// Set in the draw index of a sort pair that names a ribbon segment (ParticleRibbonSegments) instead of a sprite.
 inline constexpr u32 ParticleRibbonDrawBit = 0x80000000u;
-// GpuParticleEmitter.Texture[0] of an untextured emitter.
 inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
-// Matches GpuParticleEmitter in ParticleSimulate.slang (480 bytes): one RenderParticleEmitter of this frame.
 struct GpuParticleEmitter {
     core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
     core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
     core::Vec4 AxisAndConeAngle{0.0f, 0.0f, -1.0f, 0.0f};  // xyz = unit axis, w = cone half-angle (radians)
     core::Vec4 SpeedAndLifetime{0.0f, 0.0f, 1.0f, 1.0f};  // speed min/max (m/s), lifetime min/max (s)
-    // size min/max (m), pre-exposed emissive scale, velocity stretch (s)
     core::Vec4 SizeAndEmissive{0.1f, 0.1f, 0.0f, 0.0f};
     core::Vec4 ColorMin{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec4 ColorMax{1.0f, 1.0f, 1.0f, 1.0f};
@@ -506,20 +430,14 @@ struct GpuParticleEmitter {
     std::array<core::Vec4, 2> ColorKeyLifeFractions{};
     std::array<core::Vec4, 8> ColorKeys{};
     core::Vec4 Rotation{0.0f, 0.0f, 0.0f, 0.0f};  // angle min/max (radians), turn rate min/max (radians per second)
-    // x = flipbook frames per second (0 = once over the lifetime), y = 1 for a random start frame
     core::Vec4 Flipbook{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 4> Texture{ParticleNoTexture, 1u, 1u, 0u};  // bindless texture, flipbook columns, rows, draw run
-    // xyz = spawn origin of the last frame that spawned, relative to the anchor (a ribbon spreads this frame's spawns
-    // from there to SpawnOffsetAndRadius.xyz)
     core::Vec4 PreviousSpawnOffset{0.0f, 0.0f, 0.0f, 0.0f};
-    // Depth buffer collision: bounce, friction, lifetime loss, surface thickness (m); thickness 0 = no collision
     core::Vec4 DepthCollision{0.0f, 0.0f, 0.0f, 0.0f};
-    // Mesh emitter: first instance in this frame's instance buffer, instances per particle (its submeshes; 0 = none)
     std::array<u32, 4> MeshInstances{};
 };
 static_assert(sizeof(GpuParticleEmitter) == 480, "GpuParticleEmitter must be 480 bytes");
 
-// Matches GpuParticleState in ParticleSimulate.slang (48 bytes): one particle slot (all zeros = dead).
 struct GpuParticleState {
     core::Vec4 OffsetAndAge{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 VelocityAndLifetime{0.0f, 0.0f, 0.0f, 0.0f};
@@ -527,7 +445,6 @@ struct GpuParticleState {
 };
 static_assert(sizeof(GpuParticleState) == 48, "GpuParticleState must be 48 bytes");
 
-// Matches ParticleSimulatePushConstants in ParticleSimulate.slang.
 struct ParticleSimulatePushConstants {
     u32 EmitterBufferBindless = 0;
     u32 StateBufferBindless = 0;
@@ -539,20 +456,12 @@ struct ParticleSimulatePushConstants {
     u32 SortBlockSize = 0;
     u32 SortCompareDistance = 0;
     f32 DeltaSec = 0.0f;
-    // Scene globals for the light on lit particles.
     u32 GlobalsBufferBindless = 0;
-    // Draw runs of this frame's emitters (TransparentOrder.h).
     u32 RunCount = 0;
-    // Ribbon segments, indexed like the sprites (InvalidBindlessIndex while no emitter is a ribbon).
     u32 RibbonBufferBindless = 0xFFFFFFFFu;
-    // Scene depth that DepthCollision emitters bounce off.
     u32 DepthTextureBindless = 0;
-    // This frame's scene instances (mesh particles write theirs).
     u32 InstanceBufferBindless = 0xFFFFFFFFu;
-    // 1 = the mesh emitter pass before culling, 0 = the sprite and ribbon pass after the opaque passes.
     u32 MeshPass = 0;
-    // The camera's move since the last frame (current origin relative to the previous one), split so the struct
-    // stays tightly packed.
     f32 CameraMoveX = 0.0f;
     f32 CameraMoveY = 0.0f;
     f32 CameraMoveZ = 0.0f;
@@ -566,13 +475,11 @@ struct ParticlePushConstants {
     u32 SlotCount = 0;
     u32 SortKeyBufferBindless = 0;
     u32 StatsBufferBindless = 0;
-    // Stats words of this draw run: its sprite count and its first sorted pair.
     u32 RunCountWord = 0;
     u32 RunFirstWord = 0;
     core::Vec4 CameraRight{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 CameraUp{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec4 CameraForward{0.0f, 0.0f, -1.0f, 0.0f};
-    // Ribbon segments (ParticleSimulatePushConstants::RibbonBufferBindless).
     u32 RibbonBufferBindless = 0xFFFFFFFFu;
 };
 static_assert(sizeof(ParticlePushConstants) == 84, "ParticlePushConstants must be 84 bytes");
@@ -584,7 +491,6 @@ struct TaaPushConstants {
     u32 ResetHistory = 0;
     core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 BlendFactor = 0.10f;
-    // Particle coverage of this frame (Particles.slang output 1); InvalidBindlessIndex = none.
     u32 ReactiveBindless = 0xFFFFFFFFu;
 };
 
@@ -616,7 +522,6 @@ struct ToneMapPushConstants {
 // 128 bytes is the push constant size every Vulkan device guarantees.
 static_assert(sizeof(ToneMapPushConstants) == 128, "ToneMapPushConstants must be 128 bytes");
 
-// Matches `DofPushConstants` in `DepthOfField.slang`.
 struct DofPushConstants {
     u32 HdrTextureBindless = 0;
     u32 DepthTextureBindless = 0;
@@ -632,7 +537,6 @@ struct DofPushConstants {
 };
 static_assert(sizeof(DofPushConstants) == 48, "DofPushConstants must be 48 bytes");
 
-// Matches `MotionBlurPushConstants` in `MotionBlur.slang`.
 struct MotionBlurPushConstants {
     u32 HdrTextureBindless = 0;
     u32 VelocityBindless = 0;
@@ -651,7 +555,6 @@ struct MotionBlurPushConstants {
 };
 static_assert(sizeof(MotionBlurPushConstants) == 64, "MotionBlurPushConstants must be 64 bytes");
 
-// Matches `ScreenOcclusionPushConstants` in `ScreenOcclusion.slang`.
 struct ScreenOcclusionPushConstants {
     u32 DepthBindless = 0;
     u32 SourceBindless = 0;
@@ -676,7 +579,6 @@ static_assert(sizeof(ScreenOcclusionPushConstants) == 96, "ScreenOcclusionPushCo
 inline constexpr u32 ScreenOcclusionFlagAo = 1u;
 inline constexpr u32 ScreenOcclusionFlagContact = 2u;
 
-// Matches `ScreenReflectionPushConstants` in `ScreenReflections.slang`.
 struct ScreenReflectionPushConstants {
     u32 GlobalsBindless = 0;
     u32 DepthBindless = 0;
@@ -686,7 +588,6 @@ struct ScreenReflectionPushConstants {
     u32 StepCount = 32;
     u32 NoiseFrame = 0;
     f32 MaxRoughness = 0.5f;
-    // Prepass depth and normal targets (full resolution) and the reflection target this pass writes.
     core::Vec2 DepthInverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     core::Vec2 OutputInverseResolution{1.0f / 640.0f, 1.0f / 360.0f};
     f32 NearPlane = 0.1f;
@@ -696,12 +597,10 @@ struct ScreenReflectionPushConstants {
     f32 MaxDistanceM = 30.0f;
     f32 ThicknessM = 0.15f;
     core::Vec2 JitterNdc{0.0f, 0.0f};
-    // xyz = this frame's camera origin minus last frame's (meters), to reproject hits into the TAA history.
     core::Vec4 CameraOriginDelta{0.0f, 0.0f, 0.0f, 0.0f};
 };
 static_assert(sizeof(ScreenReflectionPushConstants) == 96, "ScreenReflectionPushConstants must be 96 bytes");
 
-// Matches `BloomPushConstants` in `Bloom.slang`.
 struct BloomPushConstants {
     u32 SourceTextureBindless = 0;
     u32 AddTextureBindless = rhi::Device::InvalidBindlessIndex;
@@ -723,7 +622,6 @@ struct FxaaPushConstants {
     core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
 };
 
-// Overlay2D.slang push constants: one core::UiDrawCommand (its shape kind and core::UiRect) per draw.
 struct OverlayPushConstants {
     core::Vec2 Scale{1.0f, 1.0f};
     core::Vec2 Translate{-1.0f, -1.0f};
@@ -736,7 +634,6 @@ struct OverlayPushConstants {
     f32 BorderWidth = 0.0f;
     u32 BorderColorRgba8 = 0;
     u32 GradientEndColorRgba8 = 0;
-    // UiRect::Rotation: the shader turns pixels back by it to measure the rectangle.
     f32 RectRotationRadians = 0.0f;
 };
 static_assert(sizeof(OverlayPushConstants) == 80, "OverlayPushConstants must match Overlay2D.slang");

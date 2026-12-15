@@ -63,7 +63,6 @@ struct PlayerCharacter {
     core::WorldPosition64 Position{};
 };
 
-// The player character nearest to From.
 [[nodiscard]] std::optional<PlayerCharacter> NearestPlayerCharacter(
     CatchWorld& WorldRef,
     const core::WorldPosition64& From
@@ -80,7 +79,6 @@ struct PlayerCharacter {
     return Nearest;
 }
 
-// The chaser comes with the first key picked up, at the ChaserStart marker: its body, and its controller steering it.
 void ChaserAppears(AppearWorld& WorldRef) {
     if (WorldRef.ReadMessages<KeyPickedUpMessage>().empty() || WorldRef.Find<ChaserComponent>().IsValid()) {
         return;
@@ -100,15 +98,11 @@ void ChaserAppears(AppearWorld& WorldRef) {
     );
 }
 
-// How far the destination it walks to may drift before it is sent again: a chased player moves every tick, and a new
-// way each tick would only cost path searches.
 constexpr f64 ChaseRetargetM = 0.5;
 constexpr f64 RetargetM = 0.05;
-// How far ahead of the chaser a closed door counts as in its way, at the height of a door handle.
 constexpr f64 DoorReachM = 1.0;
 constexpr f64 DoorHandleHeightM = 1.0;
 
-// The patrol stop nearest to From; nothing when the scene has none.
 [[nodiscard]] world::EntityId NearestPatrolStop(SteerWorld& WorldRef, const core::WorldPosition64& From) {
     world::EntityId Nearest{};
     f64 NearestM = 0.0;
@@ -126,8 +120,6 @@ constexpr f64 DoorHandleHeightM = 1.0;
     return Nearest;
 }
 
-// Each chaser's controller walks its body where its state sends it: the patrol stops in turn, or where it last saw or
-// heard something.
 void SteerChaser(SteerWorld& WorldRef) {
     WorldRef.Each<ai::AiControllerComponent, ChaserComponent>(
         [&](world::EntityId Controller, const ai::AiControllerComponent& Steers, ChaserComponent& Chaser) {
@@ -184,7 +176,6 @@ void SteerChaser(SteerWorld& WorldRef) {
     );
 }
 
-// Whether Door shuts a hiding spot: the chaser opens one only when it saw the player hide (Hiding.h).
 [[nodiscard]] bool ShutsHidingSpot(OpenDoorsWorld& WorldRef, world::EntityId Door) {
     bool Shuts = false;
     WorldRef.Each<HidingSpotComponent>([&](world::EntityId /*Entity*/, const HidingSpotComponent& Spot) {
@@ -193,8 +184,6 @@ void SteerChaser(SteerWorld& WorldRef) {
     return Shuts;
 }
 
-// A closed door the chaser may open, right in the way it walks, is opened (horror_sample.use_doors); a wardrobe's door
-// is not, as its way may end in one.
 void ChaserOpensDoors(OpenDoorsWorld& WorldRef) {
     const gameplay::GamePhysics& Physics = WorldRef.GetResource<gameplay::GamePhysics>();
     const KeyRingComponent NoKeys{};
@@ -232,7 +221,6 @@ void ChaserOpensDoors(OpenDoorsWorld& WorldRef) {
     });
 }
 
-// A chaser that sees a player character within reach catches it (the round ends in horror_sample.end_round).
 void Catch(CatchWorld& WorldRef) {
     WorldRef.Each<ai::AiControllerComponent, ChaserComponent>(
         [&](world::EntityId /*Controller*/, const ai::AiControllerComponent& Steers, const ChaserComponent& Chaser) {
@@ -253,7 +241,6 @@ void Catch(CatchWorld& WorldRef) {
     );
 }
 
-// After the caught pause the scene starts again, back in Playing.
 void RestartAfterCatch(RestartWorld& WorldRef) {
     const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
     bool Restart = false;
@@ -347,8 +334,6 @@ void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics; reading KeyPickedUpMessage puts it after horror_sample.pick_up_keys. The chaser enters at the next
-    // sync point.
     if (core::Result<void> Added = Systems.AddInState(
             HorrorState::Playing,
             {.Name = "horror_sample.chaser_appears", .Stage = world::SystemStage::PostPhysics},
@@ -358,8 +343,6 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
         return Added;
     }
 
-    // Input, like the player's: where the chaser walks and how fast, for ai.follow_paths before this tick's physics
-    // step (its state is the one ai.run_behaviors left last tick).
     if (core::Result<void> Added = Systems.AddInState(
             HorrorState::Playing,
             {.Name = "horror_sample.steer_chaser", .Stage = world::SystemStage::Input},
@@ -369,8 +352,6 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
         return Added;
     }
 
-    // PrePhysics, on the way ai.follow_paths planned: horror_sample.use_doors opens the door in this tick's
-    // PostPhysics.
     if (core::Result<void> Added = Systems.AddInState(
             HorrorState::Playing,
             {.Name = "horror_sample.chaser_opens_doors", .Stage = world::SystemStage::PrePhysics},
@@ -380,7 +361,6 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
         return Added;
     }
 
-    // PostPhysics: where everyone stands after this tick's moves.
     if (core::Result<void> Added = Systems.AddInState(
             HorrorState::Playing,
             {.Name = "horror_sample.catch", .Stage = world::SystemStage::PostPhysics},

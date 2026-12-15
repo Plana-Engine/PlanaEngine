@@ -69,7 +69,6 @@ constexpr const char* HudScreen = R"({
   ]
 })";
 
-// One slot: a panel with the item's name as its text key.
 constexpr const char* SlotTemplate = R"({
   "schema_version": 5,
   "screen": "slot",
@@ -126,7 +125,6 @@ struct BindTestWorld {
         ));
     }
 
-    // The text keys of the inventory's items, in order.
     std::vector<std::string> ItemKeys() {
         std::vector<std::string> Keys;
         const auto* Items = Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Find(InventoryUuid));
@@ -236,13 +234,11 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     Test.Hud().Items = {"sword", "shield", "potion"};
     Test.Update();
     CHECK(Test.ItemKeys() == std::vector<std::string>{"sword", "shield", "potion"});
-    // Two entities (slot and label) per item.
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == ScreenEntities + 6u);
     const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryUuid));
     REQUIRE(Items != nullptr);
     CHECK(Items->ItemCount == 3u);
     const world::EntityId First = Test.Ui.GetWorld().Resolve(Items->Items.front());
-    // The slots are laid out in item order, one under the other.
     const auto* FirstBox = Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(First);
     const auto* SecondBox =
         Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Test.Ui.GetWorld().Resolve(Items->Items[1]));
@@ -250,7 +246,6 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     REQUIRE(SecondBox != nullptr);
     CHECK(SecondBox->PositionPixels.y == FirstBox->PositionPixels.y + 40.0f);
 
-    // An item changes in place; the list shrinks from the end, keeping the first copy.
     Test.Hud().Items = {"axe"};
     Test.Update();
     CHECK(Test.ItemKeys() == std::vector<std::string>{"axe"});
@@ -271,31 +266,21 @@ TEST_CASE("A screen with a broken binding or list is refused", "[ui][bind]") {
     BindTestWorld Test;
 
     const char* Broken = GENERATE(
-        // A resource the game does not have.
         R"({"Node": {}, "Text": {"key": "a", "style": "body"},
             "UiBind": {"bindings": [{"to": "Text.key", "from": "Score.value"}]}})",
-        // A field the resource does not have.
         R"({"Node": {}, "Text": {"key": "a", "style": "body"},
             "UiBind": {"bindings": [{"to": "Text.key", "from": "Hud.score"}]}})",
-        // A number into a text key.
         R"({"Node": {}, "Text": {"key": "a", "style": "body"},
             "UiBind": {"bindings": [{"to": "Text.key", "from": "Hud.ammo"}]}})",
-        // A vector into a text argument.
         R"({"Node": {}, "Text": {"key": "a", "style": "body"},
             "UiBind": {"bindings": [{"to": "Text.args.aim", "from": "Hud.aim_offset"}]}})",
-        // A string into Visibility.
         R"({"Node": {}, "Visibility": {"value": "Inherited"},
             "UiBind": {"bindings": [{"to": "Visibility.value", "from": "Hud.prompt"}]}})",
-        // A target component the entity does not have.
         R"({"Node": {}, "UiBind": {"bindings": [{"to": "Panel.style", "from": "Hud.panel_style"}]}})",
-        // A list item outside a list template.
         R"({"Node": {}, "Text": {"key": "a", "style": "body"},
             "UiBind": {"bindings": [{"to": "Text.key", "from": "item"}]}})",
-        // A list over a field that is not an array.
         R"({"Node": {}, "UiList": {"from": "Hud.ammo", "template": "game://ui/slot.ui.json"}})",
-        // A list without its template file.
         R"({"Node": {}, "UiList": {"from": "Hud.items", "template": "game://ui/missing.ui.json"}})",
-        // A list over the list item.
         R"({"Node": {}, "UiList": {"from": "item", "template": "game://ui/slot.ui.json"}})"
     );
     INFO(Broken);
@@ -308,20 +293,15 @@ TEST_CASE("A screen whose list template is broken is refused", "[ui][bind]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     BindTestWorld Test;
     Test.Template = GENERATE(
-        // Two roots.
         R"({"schema_version": 5, "screen": "slot", "entities": [
             {"components": {"Node": {}}}, {"components": {"Node": {}}}]})",
-        // A member of an item that is a string.
         R"({"schema_version": 5, "screen": "slot", "entities": [{"components": {
             "Node": {}, "Text": {"key": "a", "style": "body"},
             "UiBind": {"bindings": [{"to": "Text.key", "from": "item.name"}]}}}]})",
-        // A style that does not exist.
         R"({"schema_version": 5, "screen": "slot", "entities": [{"components": {
             "Node": {}, "Panel": {"style": "missing"}}}]})",
-        // A list inside the item.
         R"({"schema_version": 5, "screen": "slot", "entities": [{"components": {
             "Node": {}, "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"}}}]})",
-        // Not JSON.
         R"({"schema_version": 5,)"
     );
     INFO(Test.Template);
@@ -339,7 +319,6 @@ TEST_CASE("Bindings need the game world", "[ui][bind]") {
 
 TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][preview]") {
     BindTestWorld Test;
-    // Without a preview item its "item" sources have nothing to read: it is only a list's template.
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Parse(SlotTemplate)));
 
     core::Json Previewed = Parse(SlotTemplate);
@@ -349,14 +328,11 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
     const world::EntityId Label = Test.Find("6f6b0c64-0000-4000-8000-0000000000a2");
     CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Key == "sword"_id);
 
-    // A preview item is one item: its kind is checked against the bindings like a list's (a number cannot be a text
-    // key), and an array is no item.
     Previewed["preview_item"] = 3;
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
     Previewed["preview_item"] = core::Json::Parse("[1, 2]").value_or(core::Json());
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
 
-    // In a list the template shows the game's items, never its preview item.
     Previewed["preview_item"] = "sword";
     Test.Template = core::ToCompactJsonText(Previewed);
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));

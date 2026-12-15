@@ -24,7 +24,6 @@ namespace {
 constexpr u32 IconTexture = 41u;
 constexpr u32 FrameTexture = 42u;
 
-// Two images: a 16x16 icon and a 48x48 frame; anything else does not load.
 std::optional<ui::UiImageInfo> ResolveTestImage(std::string_view Path) {
     if (Path == "game://ui/icon.png") {
         return ui::UiImageInfo{.BindlessTextureIndex = IconTexture, .SizePixels = core::Vec2{16.0f, 16.0f}};
@@ -87,7 +86,6 @@ ui::NodeComponent Box(f32 WidthPixels, f32 HeightPixels) {
     return Node;
 }
 
-// A 200x300 column at (100, 100) with a 10-pixel border, scrolling vertically, holding 10 rows 50 pixels high.
 struct ScrollList {
     world::EntityId List;
     std::vector<world::EntityId> Rows;
@@ -121,7 +119,6 @@ TEST_CASE("A scrolling Node moves its children by its ScrollPosition, kept insid
     ScrollTestWorld Test;
     const ScrollList List = MakeScrollList(Test, ui::UiOverflow::Scroll);
     Test.Update();
-    // 10 rows of 50: 500 pixels of content in a 280-pixel padding box.
     CHECK(Test.Placed(List.List).ContentSizePixels.y == 500.0f);
     CHECK(Test.Placed(List.List).ScrollOffsetPixels.y == 0.0f);
     CHECK(Test.Placed(List.Rows[0]).PositionPixels.y == 110.0f);
@@ -131,13 +128,11 @@ TEST_CASE("A scrolling Node moves its children by its ScrollPosition, kept insid
         ui::ScrollPositionComponent{.OffsetPixels = core::Vec2{30.0f, 120.0f}}
     );
     Test.Update();
-    // Only Y scrolls; the rows moved up by 120.
     CHECK(Test.Placed(List.List).ScrollOffsetPixels == core::Vec2{0.0f, 120.0f});
     CHECK(Test.Placed(List.Rows[0]).PositionPixels.y == -10.0f);
     CHECK(Test.Placed(List.Rows[0]).PositionPixels.x == 110.0f);
     CHECK(Test.Placed(List.Rows[3]).PositionPixels.y == 140.0f);
 
-    // Past the end stops at the last row: 500 - 280.
     Test.Entities().AddOrReplace<ui::ScrollPositionComponent>(
         List.List,
         ui::ScrollPositionComponent{.OffsetPixels = core::Vec2{0.0f, 9000.0f}}
@@ -164,14 +159,10 @@ TEST_CASE("Clipping cuts children to the padding box and skips those outside it"
     );
     Test.Update();
     const ui::NodeRuntimeComponent& Row = Test.Placed(List.Rows[0]);
-    // Only Y scrolls, so only Y clips.
     CHECK(Row.ClipMinPixels == core::Vec2{0.0f, 110.0f});
     CHECK(Row.ClipMaxPixels == core::Vec2{1920.0f, 390.0f});
-    // The list itself clips to the display only.
     CHECK(Test.Placed(List.List).ClipMaxPixels == core::Vec2{1920.0f, 1080.0f});
 
-    // Rows reach from 35 to 535 against a box from 110 to 390: row 0 (35..85) is wholly above it, rows 1 to 7 show
-    // (85..435), rows 8 and 9 are wholly below it.
     const core::UiDrawList& Drawn = Test.Ui.GetDrawList();
     REQUIRE(Drawn.Commands.size() == 7u);
     for (const core::UiDrawCommand& Command : Drawn.Commands) {
@@ -204,10 +195,8 @@ TEST_CASE("Overflow Clip cuts without scrolling, one axis at a time", "[ui][scro
     );
     Test.Update();
     CHECK(Test.Placed(List.List).ScrollOffsetPixels.y == 0.0f);
-    // X is Visible: the clip keeps the display's width.
     CHECK(Test.Placed(List.Rows[0]).ClipMinPixels == core::Vec2{0.0f, 110.0f});
     CHECK(Test.Placed(List.Rows[0]).ClipMaxPixels == core::Vec2{1920.0f, 390.0f});
-    // Rows 0 to 5 start inside 110..390.
     CHECK(Test.Ui.GetDrawList().Commands.size() == 6u);
 }
 
@@ -220,7 +209,6 @@ TEST_CASE("Nested clipping Nodes clip to where both boxes overlap", "[ui][scroll
     Test.Entities().AddOrReplace<ui::NodeComponent>(List.Rows[0], Inner);
     const world::EntityId Leaf = Test.Spawn(Box(400.0f, 100.0f), List.Rows[0]);
     Test.Update();
-    // The list clips only Y, so X stops at the row's own right edge, past the list's.
     CHECK(Test.Placed(Leaf).ClipMinPixels == core::Vec2{110.0f, 110.0f});
     CHECK(Test.Placed(Leaf).ClipMaxPixels == core::Vec2{410.0f, 140.0f});
 }
@@ -241,7 +229,6 @@ TEST_CASE("An ImageNode draws its image over its box once the renderer has it", 
     CHECK(Drawn.Commands[0].BindlessTextureIndex == IconTexture);
     CHECK(Drawn.Commands[0].Rect.Size == core::Vec2{64.0f, 64.0f});
 
-    // A found image is asked for once; a missing one again each frame.
     Test.Update();
     CHECK(std::ranges::count(Test.Asked, std::string("game://ui/icon.png")) == 1);
     CHECK(std::ranges::count(Test.Asked, std::string("game://ui/missing.png")) == 2);

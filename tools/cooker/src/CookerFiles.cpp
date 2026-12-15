@@ -82,8 +82,6 @@ core::Json LoadManifest(const std::filesystem::path& ManifestFile) {
     }
     const std::string ExistingText{std::istreambuf_iterator<char>(Existing), std::istreambuf_iterator<char>()};
     const core::Json Parsed = core::Json::Parse(ExistingText).value_or(core::Json());
-    // A manifest of another version (keys without engine:// / game://) is dropped: its assets are cooked again.
-    // A broken or foreign file is dropped the same way.
     core::JsonObjectReader Reader(Parsed, "asset manifest");
     u32 SchemaVersion = 0;
     core::Json Assets = core::Json::MakeObject();

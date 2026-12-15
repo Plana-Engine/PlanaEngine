@@ -30,7 +30,6 @@ TEST_CASE("UiDrawList::AddRect appends one Rect quad clipped to the display by d
     REQUIRE(List.Indices.size() == 12u);
     REQUIRE(List.Commands.size() == 2u);
 
-    // First quad: corners clockwise from Rect.Min, UVs spanning 0..1, the fill color on every vertex.
     CHECK(List.Vertices[0].Position == core::Vec2{10.0f, 20.0f});
     CHECK(List.Vertices[1].Position == core::Vec2{40.0f, 20.0f});
     CHECK(List.Vertices[2].Position == core::Vec2{40.0f, 60.0f});
@@ -51,7 +50,6 @@ TEST_CASE("UiDrawList::AddRect appends one Rect quad clipped to the display by d
     CHECK(First.Scissor.Width == 320u);
     CHECK(First.Scissor.Height == 240u);
 
-    // Second quad: offsets past the first, its own UVs, texture and scissor.
     const core::UiDrawCommand& Second = List.Commands[1];
     CHECK(Second.FirstIndex == 6u);
     CHECK(Second.VertexOffset == 4);
@@ -74,7 +72,6 @@ TEST_CASE("UiDrawList::AddNineSlice keeps the corners at their size and stretche
     core::UiDrawList List{};
     List.DisplayWidth = 320;
     List.DisplayHeight = 240;
-    // A 32x32 image with 8-pixel corners over a 100x50 box at scale 2: corners 16 display pixels.
     List.AddNineSlice(
         core::UiNineSliceDrawOptions{
             .Min = core::Vec2{10.0f, 20.0f},
@@ -91,10 +88,8 @@ TEST_CASE("UiDrawList::AddNineSlice keeps the corners at their size and stretche
     CHECK(List.Commands[0].BindlessTextureIndex == 5u);
     CHECK(List.Commands[0].Scissor.Width == 320u);
     REQUIRE(List.Vertices.size() == 16u);
-    // Row 1, column 1: the inner corner of the top-left slice.
     CHECK(List.Vertices[5].Position == core::Vec2{26.0f, 36.0f});
     CHECK(List.Vertices[5].Uv == core::Vec2{0.25f, 0.25f});
-    // Row 2, column 2: the inner corner of the bottom-right slice.
     CHECK(List.Vertices[10].Position == core::Vec2{94.0f, 54.0f});
     CHECK(List.Vertices[10].Uv == core::Vec2{0.75f, 0.75f});
     CHECK(List.Vertices[15].Position == core::Vec2{110.0f, 70.0f});
@@ -102,7 +97,6 @@ TEST_CASE("UiDrawList::AddNineSlice keeps the corners at their size and stretche
 
 TEST_CASE("UiDrawList::AddNineSlice shrinks corners that do not fit", "[core][ui]") {
     core::UiDrawList List{};
-    // 20-pixel corners on each side of a 30-pixel-wide box: both shrink to 15.
     List.AddNineSlice(
         core::UiNineSliceDrawOptions{
             .Size = core::Vec2{30.0f, 100.0f},
@@ -126,7 +120,6 @@ TEST_CASE("UiDrawTransform scales and turns about From and lands it on To", "[co
     const core::UiDrawTransform Identity{};
     CHECK(Identity.Apply(core::Vec2{3.0f, 4.0f}) == core::Vec2{3.0f, 4.0f});
 
-    // A quarter turn clockwise on screen (+Y down): right goes to down.
     const core::UiDrawTransform Turn{
         .From = core::Vec2{10.0f, 10.0f},
         .To = core::Vec2{100.0f, 50.0f},
@@ -153,10 +146,8 @@ TEST_CASE("UiDrawList::AddRect turns its corners by the rectangle's rotation", "
         }
     );
     REQUIRE(List.Vertices.size() == 4u);
-    // The top-left corner, 20 left and 10 above the center (30, 30), turns to 10 right and 20 above it.
     CHECK(std::abs(List.Vertices[0].Position.x - 40.0f) < 1e-4f);
     CHECK(std::abs(List.Vertices[0].Position.y - 10.0f) < 1e-4f);
-    // The command keeps the unturned rectangle and its rotation for the shader.
     CHECK(List.Commands[0].Rect.Min == core::Vec2{10.0f, 20.0f});
     CHECK(List.Commands[0].Rect.Rotation.Value == core::ToRadians(core::Degrees{90.0f}).Value);
 }

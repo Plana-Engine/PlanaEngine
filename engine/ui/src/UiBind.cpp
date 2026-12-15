@@ -86,7 +86,6 @@ bool IsScalarKind(core::FieldKind Kind) {
     return false;
 }
 
-// Whether a field of Kind fits Target; an Object value (a list item's member) is checked when it is read.
 bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
     if (Kind == core::FieldKind::Object) {
         return true;
@@ -139,8 +138,6 @@ std::string_view TargetComponent(UiBindTarget Target) {
     return {};
 }
 
-// --- ui.bind ---
-
 using BindWorld = world::SystemWorld<
     world::Reads<
         UiBindComponent,
@@ -159,8 +156,6 @@ using BindWorld = world::SystemWorld<
         SliderComponent,
         DropdownComponent>>;
 
-// The list item Entity was made for (itself or an ancestor is an item of a UiList); outside every list, the preview
-// item of a template shown alone, else nullopt.
 std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Game, world::EntityId Entity) {
     world::EntityId Current = Entity;
     for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Current.IsValid(); ++Depth) {
@@ -280,15 +275,12 @@ void BindSystem(BindWorld& World) {
     }
     World.Each<UiBindComponent>([&](world::EntityId Entity, const UiBindComponent& Bind) {
         for (const UiBinding& Binding : Bind.Bindings) {
-            // A source gone since the screen loaded (a game reloaded without it) leaves the field as it was.
             if (const std::optional<core::Json> Value = ReadSource(World, *Game, Entity, Binding.From)) {
                 ApplyBinding(World, Entity, Binding, *Value);
             }
         }
     });
 }
-
-// --- Screen checks ---
 
 core::Result<void> CheckBindingSource(
     const UiBindSource& Source,
@@ -436,7 +428,6 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
 }
 
 world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent) {
-    // Template uuids name entities inside the file only; each copy gets new entities, linked to the copy's own.
     std::unordered_map<std::string, world::EntityId> Spawned;
     std::vector<std::pair<world::EntityId, const core::Json*>> Pending;
     for (const core::Json& Entry : Template["entities"].Elements()) {
@@ -459,7 +450,6 @@ world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, worl
         } else {
             Root = Entity;
         }
-        // The template was checked when its screen loaded, so its components apply.
         (void)Ui.ApplyEntityComponentsJson(Entity, Components);
         Ui.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Ui.MakeRef(ParentEntity)});
     }

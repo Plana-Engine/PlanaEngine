@@ -298,7 +298,6 @@ bool RenderGraph::Compile() {
         return true;
     }
 
-    // 1. Build producer -> consumer DAG edges across passes.
     std::vector<std::vector<u32>> ForwardEdges(PassCount);
     std::vector<std::vector<u32>> ReverseEdges(PassCount);
 
@@ -313,8 +312,6 @@ bool RenderGraph::Compile() {
         }
     };
 
-    // Flatten per-(texture, mip, layer) subresource indices so independent array/cubemap slices
-    // do not create false WAW dependencies or stomp sibling slice layouts.
     std::vector<u32> TextureSubOffsets(Textures.size() + 1u, 0u);
     for (usize TextureIndex = 0; TextureIndex < Textures.size(); ++TextureIndex) {
         const u32 SubCount =
@@ -442,7 +439,6 @@ bool RenderGraph::Compile() {
         }
     }
 
-    // 2. Dead-pass culling: walk backward from side-effecting root passes.
     std::vector<bool> LivePasses(PassCount, false);
     std::queue<u32> WorkQueue;
     for (u32 PassIndex = 0; PassIndex < PassCount; ++PassIndex) {
@@ -463,7 +459,6 @@ bool RenderGraph::Compile() {
         }
     }
 
-    // 3. Topological sort (Kahn's algorithm) over live passes, breaking ties in declaration order.
     std::vector<u32> InDegree(PassCount, 0);
     u32 LiveCount = 0;
     for (u32 PassIndex = 0; PassIndex < PassCount; ++PassIndex) {

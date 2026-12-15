@@ -18,7 +18,6 @@ namespace {
 
 using namespace plana;
 
-// A 12 x 12 m floor whose top is at y = 0 and a 2 m wall along x = 0 from z = -6 to WallEndZ.
 void SpawnLevel(world::World& World, f64 WallEndZ) {
     const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Position, core::Vec3 HalfExtents) {
         const world::EntityId Entity = World.Spawn(Name);
@@ -69,11 +68,9 @@ TEST_CASE("A navigation agent walks its character around a wall to where it was 
     const core::WorldPosition64 End = World.Get<world::TransformComponent>(Walker).Position;
     CHECK(std::abs(End.X - 3.0) < 0.5);
     CHECK(std::abs(End.Z + 3.0) < 0.5);
-    // It went through the gap past the wall's end at z = 3, and stands still there.
     CHECK(FarthestZ > 3.0);
     CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
 
-    // Sent back and stopped on the way: it stays where it stopped.
     World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {-3.0, 0.0, -3.0}});
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Moving);
@@ -104,11 +101,9 @@ TEST_CASE("The navigation mesh is rebuilt only when the static colliders change"
     ai::NavigationService Navigation;
     CHECK(Navigation.GetMesh() == nullptr);
     CHECK(Navigation.GetMeshVersion() == 0u);
-    // No level yet: built, with no mesh.
     CHECK(Navigation.Update(0, {}));
     CHECK(Navigation.GetMesh() == nullptr);
     CHECK_FALSE(Navigation.Update(0, {}));
-    // A floor: two triangles facing up.
     const std::vector<core::Vec3> Floor{
         {-4.0f, 0.0f, -4.0f},
         {-4.0f, 0.0f, 4.0f},

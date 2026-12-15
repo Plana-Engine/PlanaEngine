@@ -36,7 +36,6 @@ file(GLOB_RECURSE ALL_CODE_FILES
     "${SOURCE_ROOT}/tests/*.cxx"
 )
 
-# Enforce AGENTS.md rule `header-isolation`: never leak OS/SDK/third-party headers in public headers.
 file(GLOB_RECURSE PUBLIC_HEADERS
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*/include/*.h"
@@ -107,7 +106,6 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
             list(APPEND INHERITANCE_ERRORS "  - ${FILE_PATH}: ${DECL_LINE} (derived type must be final)")
         endif()
 
-        # string(REGEX REPLACE) re-applies `^` after each match, so cut at the first ':' with FIND instead.
         string(FIND "${DECL_LINE}" ":" BASE_COLON)
         math(EXPR BASE_START "${BASE_COLON} + 1")
         string(SUBSTRING "${DECL_LINE}" ${BASE_START} -1 BASE_CLAUSE)
@@ -184,9 +182,6 @@ if(GAME_CODE_ERRORS)
         "plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 
-# Game C++ code names prefabs only through the generated plana/games/<game>/Prefabs.h (cmake/PlanaGameProject.cmake),
-# where a misspelled or deleted prefab is a compile error; a path string or a hand-built PrefabPath would only fail when
-# the game runs.
 set(GAME_PREFAB_PATH_REGEX "(\\.prefab\\.json|PrefabPath[ \t]*[({])")
 set(GAME_PREFAB_PATH_ERRORS "")
 foreach(GAME_PATH IN LISTS GAME_CODE_FILES)
@@ -203,11 +198,6 @@ if(GAME_PREFAB_PATH_ERRORS)
         "prefabs/ folders:\n${GAME_PREFAB_PATH_TEXT}")
 endif()
 
-# Log category = the module the file lives in (ARCHITECTURE 3.1, Log): engine/<module> and tools/<tool> log as the
-# core::LogCategory named like the folder in PascalCase (engine/ai -> Ai), or as LOG_CATEGORY_NAME_OVERRIDES says.
-# Every module folder needs its category, so a new module cannot slip past the check. games/* use PLANA_GAME_LOG_*
-# (checked above). tests/* are not checked: they log as Test but also log other categories to test per-category levels.
-# Catches a log call copied from another module together with its category.
 set(LOG_CATEGORY_NAME_OVERRIDES
     "engine/anim:Animation"
     "engine/render_extract:Render"
@@ -250,7 +240,6 @@ endforeach()
 set(LOG_CATEGORY_ERRORS "")
 foreach(LOG_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH LOG_RELATIVE "${SOURCE_ROOT}" "${LOG_PATH}")
-    # The macro definitions themselves take a parameter named Category.
     if(LOG_RELATIVE MATCHES "^engine/core/include/plana/core/Log\\.h$|^engine/gameplay/include/plana/gameplay/GameLog\\.h$")
         continue()
     endif()
@@ -275,11 +264,6 @@ if(LOG_CATEGORY_ERRORS)
         "lives in):\n${LOG_CATEGORY_TEXT}")
 endif()
 
-# Enforce AGENTS.md rule `ecs-state-placement` links: an ECS component (`struct <Name>Component`) never stores a bare
-# world::EntityId, a slot number that goes stale on save, rewind, scene reload or slot reuse, in any form (a member, a
-# container or optional of it, any namespace spelling). Use world::EntityRef (saves the Uuid, World::Resolve refreshes
-# the cache). Every engine/games header and source is scanned. Transient query/event structs (RaycastHit, contact
-# events) are not checked.
 file(GLOB_RECURSE COMPONENT_HEADERS
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*.h"
@@ -334,7 +318,6 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     if(NOT VULKAN_NAME_LINES)
         continue()
     endif()
-    # Re-read whole lines: file(STRINGS) results split at ';', which would cut a comment or string in two.
     file(READ "${FILE_PATH}" FILE_TEXT)
     string(REPLACE ";" "<semicolon>" FILE_TEXT "${FILE_TEXT}")
     string(REPLACE "\n" ";" FILE_LINES "${FILE_TEXT}")
@@ -376,8 +359,6 @@ if(VULKAN_CONTAINMENT_ERRORS)
         "${VULKAN_CONTAINMENT_TEXT}")
 endif()
 
-# nlohmann/json is core's private JSON library: every other file uses core::Json (plana/core/Json.h) and
-# core::ToCompactJsonText / ToCanonicalJsonText (plana/core/CanonicalJson.h).
 set(NLOHMANN_INCLUDE_REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]nlohmann/")
 set(NLOHMANN_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
@@ -397,11 +378,6 @@ if(NLOHMANN_ERRORS)
         "${NLOHMANN_TEXT}")
 endif()
 
-# AGENTS.md rule `tick-rate-from-time`: the fixed tick rate is a setting, so engine, tools and games code never
-# divides or multiplies by a literal 60 (1.0 / 60.0 as a step, DeltaSec * 60.0f as ticks). A system reads its step
-# from world::FixedTime; a default outside a tick is core::DefaultFixedTickSec (plana/core/EngineRates.h); a rate that
-# is 60 on purpose whatever the tick (a clip probe, a reference rate of tuning values) is a named `...Hz` constant.
-# `//` comments are not checked. Tests are not checked: they pass steps to functions directly.
 set(LITERAL_TICK_REGEX "[*/][ \t]*60(\\.0*)?f?([^0-9.xXA-Za-z_]|$)")
 set(LITERAL_TICK_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
@@ -426,8 +402,6 @@ if(LITERAL_TICK_ERRORS)
         "${LITERAL_TICK_TEXT}")
 endif()
 
-# AGENTS.md rule `exception-boundary`: a call that can fail for more than one reason returns core::Result<T>
-# (plana/core/Result.h), never bool with a `std::string& OutError` out-parameter. Tests are not checked.
 set(OUT_ERROR_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
@@ -542,9 +516,6 @@ if(NOLINT_ERRORS)
         "Delete the marker (or enable the check in .clang-tidy):\n${NOLINT_ERROR_TEXT}")
 endif()
 
-# AGENTS.md rule `json-keys-from-names`: a reflected field's JSON key is derived from its C++ name
-# (core::JsonKeyFromCppName), so the name given to `.Field()`/`.EnumField()` must be the member it points at
-# ("Outer.Inner" for a nested member). Write the name as a string literal right before the member pointer.
 set(FIELD_NAME_ERRORS "")
 set(FIELD_CALL_REGEX "\\.(Enum)?Field\\(")
 set(FIELD_NAME_REGEX
@@ -614,10 +585,6 @@ if(SOURCE_CONVENTION_ERRORS)
         "a conventions:: function and a known answer in tests/cooker/TestSourceConventions.cpp):\n${SOURCE_CONVENTION_TEXT}")
 endif()
 
-# AGENTS.md rule `no-milestone-labels`: code, tests, scripts and their file names describe what the code does now,
-# never which ROADMAP milestone or work item (M7, "M8 R2", "Legacy M1/M2", m8_stage_timeline, TestStageM8) added
-# it. Research notes name the feature, never a milestone number. Milestones get renumbered, so those labels go stale
-# and send an agent to history instead of the code.
 file(GLOB_RECURSE MILESTONE_SCAN_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*.h"
@@ -643,16 +610,11 @@ file(GLOB_RECURSE MILESTONE_SCAN_FILES
     "${SOURCE_ROOT}/cmake/*.cmake"
     "${SOURCE_ROOT}/docs/research/*.md"
 )
-# 1. A milestone label after a comment start, a string quote or a Markdown heading. Shader locals such as
-#    `float3 M1` and unit suffixes such as `VolumeM3` are code, not labels, so plain code is not scanned for this one.
 set(MILESTONE_LABEL_REGEX "(//|#|\")[^\n]*(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
-# 2. A label inside a name anywhere: m8_stage, plana-m5-ik, _plana_m8_vmd, MakeM5SceneConfig, a Catch2 tag [m8].
 set(MILESTONE_NAME_REGEX "(^|[^A-Za-z0-9])m[0-9][0-9]?[_-][A-Za-z]|[a-z]M[0-9][0-9]?[A-Z_]|\\[m[0-9][0-9]?\\]")
-# 3. Research notes are prose, so any milestone number in them is a label.
 set(MILESTONE_PROSE_REGEX "(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
 set(MILESTONE_LABEL_ERRORS "")
 foreach(FILE_PATH IN LISTS MILESTONE_SCAN_FILES)
-    # The scene migrator and its test hold the old names they rewrite.
     if(FILE_PATH MATCHES "/(cmake/CheckArchitecture\\.cmake|scripts/migrate_scenes\\.py|tests/scripts/test_migrate_scenes\\.py)$")
         continue()
     endif()
@@ -677,12 +639,6 @@ if(MILESTONE_LABEL_ERRORS)
         "unbuilt work; a renamed scene asset or field also needs a step in scripts/migrate_scenes.py):\n${MILESTONE_LABEL_TEXT}")
 endif()
 
-# AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created
-# with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Description =
-# creation or binary record description, Options = inputs of one call or command line, State = mutable runtime
-# state, Info = read-only query result, Request = one-shot command sent with World::SendRequest, Message = event
-# written with World::WriteMessage, Resource = game resource). Synonyms of these suffixes are not used, and only
-# components, tuning Params, requests, messages and game resources are reflected.
 set(TYPE_SUFFIX_ERRORS "")
 set(TYPE_SUFFIX_SYNONYM_REGEX
     "(struct|class)[ \t]+[A-Z][A-Za-z0-9]*(Parameters|Param|Configuration|Cfg|Setting|Prefs|Opts|Option|Props)[ \t\r\n{:;]")
@@ -702,7 +658,6 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     foreach(REFLECTED_MATCH IN LISTS REFLECTED_MATCHES)
         string(REGEX MATCH "${REFLECTED_TYPE_REGEX}" UNUSED "${REFLECTED_MATCH}")
         set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
-        # `Self` is the alias some tuning *Params types use for themselves (AnimationTuningParams, ...).
         if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request|Message|Resource)$"
            AND NOT REFLECTED_TYPE STREQUAL "Self"
            AND NOT RELATIVE_FILE MATCHES "^engine/core/")
@@ -716,9 +671,6 @@ if(TYPE_SUFFIX_ERRORS)
     message(FATAL_ERROR "Type suffixes have fixed meanings (AGENTS.md rule `names`):\n${TYPE_SUFFIX_TEXT}")
 endif()
 
-# AGENTS.md rule `write-owner`: a *WriteKey type is defined (with a body) only in its module's src/ folder, so no other
-# code can make one. The compiler and World::RegisterComponent check the rest (which components own a WriteKey, and the
-# `using RuntimeOf` pair).
 set(WRITE_OWNER_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
@@ -734,12 +686,6 @@ if(WRITE_OWNER_ERRORS)
         "Engine state has one writer (AGENTS.md rule `write-owner`):\n${WRITE_OWNER_TEXT}")
 endif()
 
-# AGENTS.md rule `write-owner`, the owner test (ARCHITECTURE 3.5): render_extract copies what the owner modules
-# computed into the RenderScene and computes nothing others also need. From the feature modules it includes only their
-# data headers (*Component.h, *Components.h), so their systems, services and helpers (a physics raycast, a camera rig
-# sweep, a debug line emitter) cannot be called from it; a value it needs is computed by its owner and kept on a
-# component or resource. The feature modules are render_extract's dependencies in cmake/VerifyModuleDag.cmake other
-# than the layers it builds on, so a module added to its dependencies is checked without an edit here.
 file(STRINGS "${SOURCE_ROOT}/cmake/VerifyModuleDag.cmake" EXTRACT_DEPENDENCY_LINE REGEX "^ *\"plana::render_extract\\|")
 string(REGEX REPLACE "^ *\"plana::render_extract\\|([^\"]*)\".*$" "\\1" EXTRACT_FEATURE_MODULES "${EXTRACT_DEPENDENCY_LINE}")
 string(REPLACE " " ";" EXTRACT_FEATURE_MODULES "${EXTRACT_FEATURE_MODULES}")
@@ -770,10 +716,6 @@ if(EXTRACT_OWNER_ERRORS)
         "test in ARCHITECTURE 3.5):\n${EXTRACT_OWNER_TEXT}")
 endif()
 
-# AGENTS.md rule `tests-with-every-change`: tests make temp files and folders only through tests/support
-# TestTemporaryPath.h (MakeUniqueTemporaryPath, ScopedTemporaryDirectory), so plana_tests running at once in several
-# worktrees never write or delete each other's files. A fixed `temp_directory_path() / "name"` path made the Shader Hot
-# Reload test fail when two worktrees ran it together. TestCoreReflection.cpp checks the helper's folder.
 set(TEMP_PATH_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")

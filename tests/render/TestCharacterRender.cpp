@@ -47,7 +47,6 @@ using namespace plana;
 }  // namespace
 
 TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[render][toon]") {
-    // Lighting / shading pixels are guarded by the look-dev goldens (TestLookDevScenes.cpp); this checks the passes.
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
@@ -59,14 +58,12 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // 1. Every character / post pass is scheduled by RenderGraph v2.
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomUpsamplePass_0"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
-    // The character_closeup profile turns screen-space AO on.
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "ScreenOcclusionPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "ScreenOcclusionDenoisePass"));
 
@@ -110,7 +107,6 @@ TEST_CASE(
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // Share of pixels whose color passes Pick.
     const auto PixelShare = [](const render::ImageRgba8& Image, const auto& Pick) {
         usize Hits = 0;
         const usize Count = usize{Image.Width} * Image.Height;
@@ -130,7 +126,6 @@ TEST_CASE(
         REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", View}}));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
-        // The close-up profile enables DoF, bloom and color grading; data views drop all three.
         CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
         CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
         CHECK_FALSE(TargetRenderer->GetLastFrameStats().ColorGradingApplied);
@@ -139,7 +134,6 @@ TEST_CASE(
             render::ImageRgba8 Captured{};
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
             REQUIRE(Captured.IsValid());
-            // Hair is purple (0.6, 0.3, 1.0): blue strongest, red clearly above green.
             const auto IsPurple = [](i32 R, i32 G, i32 B) {
                 return B > R + 15 && R > G + 30;
             };
@@ -147,8 +141,6 @@ TEST_CASE(
             INFO("purple (Hair) pixel share " << Purple);
             CHECK(Purple > 0.01);
 
-            // A live material_patch reaches the next frame: the framed heroine's Hair materials turn Cloth
-            // (green), so the purple share collapses; resetting brings it back.
             std::vector<std::string> HairPaths;
             for (i32 Slot = 0; Slot < 64; ++Slot) {
                 const std::string Path = "engine://models/vroid_sample_a/mat_" + std::to_string(Slot);
@@ -201,8 +193,6 @@ TEST_CASE(
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
-    // 1. The toon look is the environment entity's Toon component and post-processing the camera's; neither is a
-    // tuning domain.
     CHECK(Engine.GetWorld().FindTuning("toon") == nullptr);
     CHECK(Engine.GetWorld().FindTuning("post_process") == nullptr);
     const world::EntityId Sky = Engine.GetWorld().FindEntityByName("SunAndIblSky");
@@ -213,14 +203,11 @@ TEST_CASE(
     CHECK(Scene.PostProcess.DepthOfField.Enabled);
     CHECK(Scene.PostProcess.Bloom.Enabled);
     CHECK(Scene.PostProcess.ColorGrading.Enabled);
-    // Character profiles grade with tints + saturation only: a LUT and extra contrast pushed sunlit toon skin
-    // past white under the Neutral tone mapper.
     CHECK(Scene.PostProcess.ColorGrading.LutSize == 0u);
     CHECK(Scene.PostProcess.ColorGrading.Contrast == Catch::Approx(1.0f));
     CHECK(Scene.PostProcess.ColorGrading.Saturation == Catch::Approx(1.06f));
     CHECK(Scene.Toon.Shading.OutlineWidthPixels == Catch::Approx(2.0f));
 
-    // 2. Humanoid head bone feeds the Toon face frame of every skinned part.
     bool FoundFaceFrame = false;
     for (const render::RenderObject& Object : Scene.Objects) {
         if (Object.HasSkinning && Object.HasFaceFrame) {
@@ -232,7 +219,6 @@ TEST_CASE(
     }
     CHECK(FoundFaceFrame);
 
-    // 2b. The face center and radius come from the scene's Toon component, scaled with the character.
     const world::EntityId Heroine = Engine.GetWorld().FindEntityByName("VrmHeroine");
     REQUIRE(Heroine.IsValid());
     REQUIRE(
@@ -274,7 +260,6 @@ TEST_CASE(
     };
     CHECK(glm::length(Lift) == Catch::Approx(0.2f * 1.5f).margin(0.002f));
 
-    // 3. Entity patches take effect without a restart: outline + rim + see-through off.
     const core::Json ToonPatch{
         {"shading_outline_enabled", false},
         {"shading_see_through_enabled", false},
@@ -285,7 +270,6 @@ TEST_CASE(
     REQUIRE(ShowcaseCamera.IsValid());
     REQUIRE(Engine.GetWorld()
                 .ApplyEntityComponentsJson(ShowcaseCamera, core::Json{{"PostProcess", {{"bloom_enabled", false}}}}));
-    // Depth of field is on while the camera has DepthOfField: removing the component turns it off.
     REQUIRE(Engine.GetWorld().Remove<world::DepthOfFieldComponent>(ShowcaseCamera));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
@@ -297,7 +281,6 @@ TEST_CASE(
     CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
     CHECK(TargetRenderer->GetLastFrameStats().OutlineInstances == 0u);
 
-    // 4. Invalid patches are rejected atomically.
     const core::Json BadPatch{{"shading_outline_width_pixels", -4.0}, {"shading_rim_strength", 0.7}};
     CHECK_FALSE(Engine.GetWorld().ApplyEntityComponentsJson(Sky, core::Json{{"Toon", BadPatch}}));
     const auto* const SkyToon = Engine.GetWorld().TryGet<render_extract::ToonComponent>(Sky);
@@ -333,7 +316,6 @@ TEST_CASE(
     REQUIRE(Lens != nullptr);
     REQUIRE(CameraTransform != nullptr);
 
-    // 1. The shipped close-up scene tracks the heroine: focus sits on her face, not at a fixed value.
     REQUIRE(Lens->FocusTarget.IsSet());
     const f32 Focus0 = Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(Focus0 > 0.55f);
@@ -342,7 +324,6 @@ TEST_CASE(
     REQUIRE(Focus != nullptr);
     CHECK(Focus->FocusDistanceM == Catch::Approx(Focus0));
 
-    // 2. Default is an instant snap (free cameras must never lag): move 0.25 m back and forth.
     CHECK(Lens->FocusSmoothingPerSec == Catch::Approx(0.0f));
     const core::Vec3 Nudge = -glm::normalize(CameraTransform->GetForward()) * 0.25f;
     CameraTransform->Position.X += static_cast<f64>(Nudge.x);
@@ -358,7 +339,6 @@ TEST_CASE(
     CameraTransform->Position.Z -= static_cast<f64>(Nudge.z);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
-    // Optional rack focus: pull the camera 1 m straight back, the focus eases, then settles.
     Lens->FocusSmoothingPerSec = 8.0f;
     const core::Vec3 Back = -glm::normalize(CameraTransform->GetForward());
     CameraTransform->Position.X += static_cast<f64>(Back.x);
@@ -373,14 +353,12 @@ TEST_CASE(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(FocusSettled == Catch::Approx(Focus0 + 1.0f).margin(0.03f));
 
-    // 3. Lens values come from the camera's DepthOfField component.
     Lens->ApertureFStop = 4.0f;
     Lens->SensorHeightMm = 36.0f;
     const render::RenderScene LensScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(LensScene.PostProcess.DepthOfField.ApertureFStop == Catch::Approx(4.0f));
     CHECK(LensScene.PostProcess.DepthOfField.SensorHeightMm == Catch::Approx(36.0f));
 
-    // 4. A missing target falls back to the manual distance; Manual mode snaps without smoothing.
     Lens->FocusTarget.Id = core::Uuid::FromName("missing-focus-target");
     Lens->FocusDistanceM = 3.0f;
     Lens->FocusSmoothingPerSec = 0.0f;
@@ -415,7 +393,6 @@ TEST_CASE(
         return Assets.GetMaterial(Assets.LoadMaterialSync(Path));
     };
 
-    // toon_test_kit material order matches scripts/generate_toon_test_kit.py MATERIALS.
     const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/mat_0");
     REQUIRE(Face != nullptr);
     CHECK(Face->Description.ShadingModel == asset::ShadingModelId::Toon);
@@ -448,14 +425,12 @@ TEST_CASE(
     CHECK_FALSE(Metal->MatCapTexturePath.empty());
     CHECK(Metal->Description.ToonParams[0] == Catch::Approx(0.6f));
 
-    // Toon meshes carry the smoothed outline normal stream (hair additionally keeps COLOR_0).
     const asset::MeshAssetPtr HairMesh = Assets.GetMesh(Assets.LoadMeshSync("engine://models/toon_test_kit/mesh_2"));
     REQUIRE(HairMesh != nullptr);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasColor0) != 0u);
     CHECK(HairMesh->ExtraVertices.size() == HairMesh->Vertices.size());
 
-    // VRoid sample: MToon materials get roles inferred from VRoid material names + MToon shade color.
     u32 VroidHair = 0;
     u32 VroidFace = 0;
     u32 VroidEye = 0;
@@ -496,7 +471,6 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
     CHECK(cooker::InferMaterialPartRole("belt_buckle_metal") == MaterialPartRole::Metal);
     CHECK(cooker::InferMaterialPartRole("Concrete") == MaterialPartRole::None);
 
-    // Octahedral round trip stays within unorm16 quantization error for all hemispheres.
     for (const core::Vec3& Direction :
          {core::Vec3{0.0f, 1.0f, 0.0f},
           core::Vec3{0.0f, 0.0f, -1.0f},
@@ -507,8 +481,6 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
         CHECK(glm::dot(Unit, Decoded) > 0.9999f);
     }
 
-    // Two quads meeting at a hard 90 degree edge with split (duplicated) edge vertices: the welded
-    // smoothed normal on the shared edge is the bisector, while face normals stay untouched.
     cooker::RawMeshCookInput Mesh{};
     const auto AddVertex = [&Mesh](const core::Vec3& Position, const core::Vec3& Normal) {
         asset::PbrStaticVertex Vertex{};
@@ -516,12 +488,10 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
         Vertex.Normal = {Normal.x, Normal.y, Normal.z};
         Mesh.Vertices.push_back(Vertex);
     };
-    // Top quad (+Y) : y = 0 plane, x in [0, 1], z in [0, 1]
     AddVertex({0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
     AddVertex({1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
     AddVertex({1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f});
     AddVertex({0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f});
-    // Front quad (+Z) : z = 1 plane, sharing the edge (0,0,1)-(1,0,1)
     AddVertex({0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f});
     AddVertex({1.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f});
     AddVertex({1.0f, -1.0f, 1.0f}, {0.0f, 0.0f, 1.0f});
@@ -559,8 +529,6 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     CHECK(Toon.Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
     CHECK(Toon.Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
 
-    // Out-of-range values are refused and leave the component untouched. The indirect value ratios keep to either
-    // side of 1 and the outline fade is a length, so neither pair can cross.
     const render_extract::ToonComponent Before = Toon;
     for (const core::Json& Bad : {
              core::Json{{"ramp_skin_shadow_threshold", 1.5}},
@@ -578,7 +546,6 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     }
     CHECK(Toon.Shading.RimStrength == Catch::Approx(Before.Shading.RimStrength));
 
-    // Ramp rows map onto the 8 part-role atlas rows; the outline fade ends at its start plus its length.
     const render::RenderToonSettings Settings = Toon.ToRenderSettings();
     CHECK(
         Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Face)].ShadowTint.x ==
@@ -602,14 +569,12 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
             {"ao_radius_m", 0.5},
         }
     ));
-    // Depth of field is switched by the camera's DepthOfField component, not by the PostProcess component.
     for (const core::Json& BadPatch : {
              core::Json{{"dof_enabled", true}},
              core::Json{{"bloom_mip_count", 9}},
              core::Json{{"ao_slice_count", 0}},
              core::Json{{"ao_radius_m", 0.0}},
              core::Json{{"exposure_compensation_ev", 9.0}},
-             // The two grading pivots cannot cross: each keeps to its side of 0.5.
              core::Json{{"mid_highlight_pivot", 0.4}},
              core::Json{{"shadow_mid_pivot", 0.5}},
          }) {
@@ -623,13 +588,11 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     CHECK(Applied.ExposureCompensationEv == Catch::Approx(0.75f));
     CHECK_FALSE(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
-    // Lens state is owned by world::DepthOfFieldComponent, so focus keys are rejected as unknown fields.
     CHECK_FALSE(PostDescriptor.PatchFromJson(&Post, core::Json{{"DofFocusDistanceM", 1.0}}));
     CHECK(Applied.Bloom.MipCount == 4u);
     CHECK(Applied.AmbientOcclusion.Enabled);
     CHECK(Applied.AmbientOcclusion.RadiusM == Catch::Approx(0.5f));
 
-    // .cube parsing: 2x2x2 LUT with comments, a title, and a custom domain.
     const std::string Cube =
         "# test\nTITLE \"t\"\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\n"
         "0 0 0\n2 0 0\n0 2 0\n2 2 0\n0 0 2\n2 0 2\n0 2 2\n2 2 2\n";
@@ -638,11 +601,9 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     CHECK(Parsed->Size == 2u);
     const std::vector<u8>& Strip = Parsed->StripRgba8;
     REQUIRE(Strip.size() == usize{32});
-    // Strip layout: X = B * Size + R, Y = G. Texel (R=1, G=0, B=1) lives at x = 3, y = 0.
     CHECK(Strip[3u * 4u + 0u] == 255u);
     CHECK(Strip[3u * 4u + 1u] == 0u);
     CHECK(Strip[3u * 4u + 2u] == 255u);
-    // Texel (R=0, G=1, B=0) lives at x = 0, y = 1 (row stride = Size * Size = 4 texels).
     CHECK(Strip[4u * 4u + 0u] == 0u);
     CHECK(Strip[4u * 4u + 1u] == 255u);
     CHECK(Strip[4u * 4u + 2u] == 0u);

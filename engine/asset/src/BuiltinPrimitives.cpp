@@ -26,8 +26,6 @@ void AppendQuadFace(
     Mesh.Indices.insert(Mesh.Indices.end(), {Base + 0, Base + 1, Base + 2, Base + 0, Base + 2, Base + 3});
 }
 
-// Flat convex polygon, fanned from its first corner. The corners may be listed in either turning direction:
-// the fan is wound so that it faces Normal.
 void AppendFlatPolygon(
     BuiltinPrimitiveMesh& Mesh,
     const core::Vec3& Normal,
@@ -49,7 +47,6 @@ void AppendFlatPolygon(
     }
 }
 
-// One point of a surface-of-revolution profile around the +Y axis. Profiles run from top to bottom.
 struct ProfilePoint {
     f32 RadiusM = 0.0f;
     f32 HeightM = 0.0f;
@@ -59,16 +56,10 @@ struct ProfilePoint {
 };
 
 enum class LatheUvMapping : u8 {
-    // U runs around the axis (0 to AroundUvRepeatCount), V comes from the profile point.
     Wrapped = 0,
-    // U/V are X/Z projected onto the unit square: for flat caps.
     PlanarCap = 1,
 };
 
-// Rings of AroundSegmentCount + 1 vertices (the seam repeats) at each profile point, joined by quad strips.
-// A strip next to a zero-radius ring (a pole, a cap center or a cone tip) emits only its non-degenerate triangle.
-// AroundUvRepeatCount (whole number, so the seam matches) keeps texels roughly square: a 0.5 m radius is about
-// 3.14 m around, so a 1 m tall side repeats the texture 3 times around.
 void AppendLatheSurface(
     BuiltinPrimitiveMesh& Mesh,
     std::span<const ProfilePoint> Profile,
@@ -102,7 +93,6 @@ void AppendLatheSurface(
             const u32 I1 = Base + (Ring + 1) * RingStride + Segment;
             const u32 I2 = Base + (Ring + 1) * RingStride + Segment + 1;
             const u32 I3 = Base + Ring * RingStride + Segment + 1;
-            // Same winding as the sphere: (down the profile) x (around the axis) points outward.
             if (!LowerIsPoint) {
                 Mesh.Indices.insert(Mesh.Indices.end(), {I0, I1, I2});
             }
@@ -159,7 +149,6 @@ BuiltinPrimitiveMesh BuildSphere() {
             const u32 I2 = (Stack + 1) * RingStride + (Slice + 1);
             const u32 I3 = Stack * RingStride + (Slice + 1);
 
-            // CCW outward winding in right-handed space: T_theta x T_phi = outward normal.
             Mesh.Indices.insert(Mesh.Indices.end(), {I0, I1, I2, I0, I2, I3});
         }
     }
@@ -180,7 +169,6 @@ BuiltinPrimitiveMesh BuildPlane() {
 }
 
 BuiltinPrimitiveMesh BuildCapsule() {
-    // One smooth profile: top hemisphere, straight part, bottom hemisphere. V follows the arc length.
     constexpr u32 HemisphereStacks = 8;
     constexpr f32 Radius = HalfSizeM;
     constexpr f32 HalfStraightM = HalfSizeM;
@@ -211,7 +199,6 @@ BuiltinPrimitiveMesh BuildCapsule() {
             .V = (QuarterArcM + 2.0f * HalfStraightM + Fraction * QuarterArcM) / TotalLengthM,
         });
     }
-    // The poles get exactly zero radius so their strips drop the degenerate triangles.
     Profile.front().RadiusM = 0.0f;
     Profile.back().RadiusM = 0.0f;
 
@@ -246,7 +233,6 @@ BuiltinPrimitiveMesh BuildCylinder() {
 BuiltinPrimitiveMesh BuildCone() {
     constexpr f32 R = HalfSizeM;
     constexpr f32 H = HalfSizeM;
-    // Side normal is perpendicular to the slant (R across, 2H down): (2H, R) normalized in (radial, up).
     const f32 SlantLength = std::sqrt(4.0f * H * H + R * R);
     const f32 SideNormalRadial = 2.0f * H / SlantLength;
     const f32 SideNormalUp = R / SlantLength;
@@ -276,7 +262,6 @@ BuiltinPrimitiveMesh BuildRamp() {
     const core::Vec3 TopLeft{-H, H, H};
     const core::Vec3 TopRight{H, H, H};
     const std::array<core::Vec2, 4> QuadUvs = {{{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}}};
-    // Side triangles: U along +Z, V up, so the checker lines up with the slope and the back face.
     const std::array<core::Vec2, 3> SideUvs = {{{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}}};
 
     BuiltinPrimitiveMesh Mesh;

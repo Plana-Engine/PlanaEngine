@@ -26,8 +26,6 @@ namespace {
 
 using LocaleFiles = std::map<std::string, std::string, std::less<>>;
 
-// String tables held in memory by path (shared, so a test edits them after the UI was made); fonts come from the
-// engine content folder.
 std::shared_ptr<LocaleFiles> MakeLocaleFiles() {
     return std::make_shared<LocaleFiles>(LocaleFiles{
         {"engine://loc/ko.json", R"({"menu.start": "시작", "menu.quit": "끝내기", "hud.ammo": "탄약 {ammo}"})"},
@@ -37,7 +35,6 @@ std::shared_ptr<LocaleFiles> MakeLocaleFiles() {
     });
 }
 
-// Reads LocaleFiles by path; fonts from the engine content folder.
 struct LocaleReader {
     std::shared_ptr<const LocaleFiles> Files;
     ui::UiFileReader Fonts = test::MakeContentFileReader();
@@ -114,7 +111,6 @@ TEST_CASE("Switching the UI language resolves and shapes every text again", "[ui
     const world::EntityId Counter = Test.SpawnText("hud.ammo", Ammo);
     Test.Update();
     CHECK(Test.Shown(Start).String == "시작");
-    // The game's table wins over the engine's for a key both have.
     CHECK(Test.Shown(Quit).String == "그만하기");
     CHECK(Test.Shown(Title).String == "숲의 노래");
     CHECK(Test.Shown(Counter).String == "탄약 12");
@@ -126,7 +122,6 @@ TEST_CASE("Switching the UI language resolves and shapes every text again", "[ui
     CHECK(Test.Shown(Title).String == "Song of the Forest");
     CHECK(Test.Shown(Counter).String == "Ammo 12");
     CHECK(Test.Shown(Title).Glyphs.size() > KoreanTitleGlyphs);
-    // English has no menu.quit: the default language's string shows.
     CHECK(Test.Shown(Quit).String == "그만하기");
 
     const core::Json Inspected = Test.Ui.Inspect();
@@ -143,7 +138,6 @@ TEST_CASE("A key the default language lacks shows the key itself", "[ui][text][l
     const test::ScopedConsoleSilence ConsoleSilence;
     LocaleTestWorld Test;
     const world::EntityId Missing = Test.SpawnText("menu.options");
-    // Before any language is shown, every text shows its key.
     Test.Update();
     CHECK(Test.Shown(Missing).String == "menu.options");
     REQUIRE(Test.Ui.SetLanguage("en"));
@@ -169,7 +163,6 @@ TEST_CASE("A language that cannot load is refused and the shown one stays", "[ui
     CHECK(Test.Ui.SetLanguage("../ko").error().Code == core::ErrorCode::InvalidData);
     CHECK(Test.Ui.SetLanguage("fr").error().Message.find("engine://loc/fr.json") != std::string::npos);
 
-    // Another language needs the default language's tables too.
     Test.Files->erase("engine://loc/ko.json");
     Test.Files->erase("game://loc/ko.json");
     const core::Result<void> NoDefault = Test.Ui.SetLanguage("en");
@@ -220,10 +213,8 @@ TEST_CASE("Pseudo-localization makes every string 40% longer between brackets", 
     Test.Ui.SetPseudoLocalized(true);
     CHECK(Test.Ui.Inspect()["pseudo_localized"].AsBool() == true);
     Test.Update();
-    // 18 characters become 26 (ceil(18 x 1.4)): the brackets and 6 tildes.
     CHECK(Test.Shown(Title).String == "[Song of the Forest~~~~~~]");
     CHECK(Test.Shown(Counter).String == "[Ammo 7~]");
-    // Characters, not bytes: 4 Korean characters become 6.
     CHECK(Test.Shown(Korean).String == "[그만하기]");
     CHECK(Test.Shown(Title).Glyphs.size() > PlainWidth);
 
@@ -247,7 +238,6 @@ TEST_CASE("The start language is the chosen one, else the OS's, else the default
     const ui::UiStartLanguage Chosen = Pick("en", {"ko-kr"});
     CHECK(Chosen.Language == "en");
     CHECK(Chosen.Source == ui::UiLanguageSource::Chosen);
-    // An OS language matches its whole code first, then its language part; unsupported ones are passed over.
     const ui::UiStartLanguage Os = Pick("fr", {"fr-fr", "en-us", "ko-kr"});
     CHECK(Os.Language == "en");
     CHECK(Os.Source == ui::UiLanguageSource::Os);
@@ -268,7 +258,6 @@ TEST_CASE("The engine's default project languages are its own content language",
 TEST_CASE("The runtime starts the UI in a project language, never one the game lacks", "[ui][locale][runtime]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-languages", "", 64, 64);
-    // A language the project does not list falls back to its default.
     Config.UiLanguage = "fr";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {

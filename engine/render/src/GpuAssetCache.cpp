@@ -22,8 +22,6 @@ namespace plana::render {
 
 namespace {
 
-// The vertex and index arenas: drawn from, read by shaders that fetch the triangle a ray hit, and ray tracing build
-// input.
 constexpr rhi::BufferUsage VertexArenaUsage = rhi::BufferUsage::Vertex | rhi::BufferUsage::Storage |
     rhi::BufferUsage::ShaderDeviceAddress | rhi::BufferUsage::AccelerationStructureInput;
 constexpr rhi::BufferUsage IndexArenaUsage = rhi::BufferUsage::Index | rhi::BufferUsage::Storage |
@@ -67,7 +65,6 @@ u8 LinearToSrgb(f32 Linear) noexcept {
     return static_cast<u8>(std::lround(C * 255.0f));
 }
 
-// Gray checker (sRGB 245 / 172) with every mip down to 1x1, box-filtered in linear space.
 std::vector<std::vector<u8>> BuildCheckerMipChain() {
     constexpr u32 SquareTexels = CheckerTextureDimension / CheckerSquaresPerUv;
     std::vector<f32> Linear(static_cast<usize>(CheckerTextureDimension) * CheckerTextureDimension);
@@ -126,8 +123,6 @@ public:
             OutOffset = 0;
             return true;
         }
-        // Pre-reserve free-list slot capacity upfront so Free() is strictly allocation-free and
-        // noexcept.
         const usize NeededSlots = LiveAllocations + 2u;
         if (NeededSlots > Blocks.size()) {
             const usize NewCap = std::max({usize{32u}, NeededSlots, Blocks.size() * 2u});
@@ -179,7 +174,6 @@ public:
         Blocks[InsertIndex] = RangeBlock{.Offset = Offset, .Count = Count};
         ++BlockCount;
 
-        // Coalesce adjacent or overlapping free blocks in-place.
         usize WriteIndex = 0;
         for (usize ReadIndex = 1; ReadIndex < BlockCount; ++ReadIndex) {
             RangeBlock& Previous = Blocks[WriteIndex];
@@ -194,7 +188,6 @@ public:
         }
         BlockCount = WriteIndex + 1u;
 
-        // Reclaim tail block back into linear high-water mark when possible.
         if (BlockCount > 0) {
             const RangeBlock& Tail = Blocks[BlockCount - 1u];
             if (Tail.Offset + Tail.Count == Used) {
@@ -229,9 +222,7 @@ struct CachedGpuTexture {
     u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
     bool IsCubemap = false;
     bool Uploaded = false;
-    // GpuAssetCache::ImplState::UseMark of the last resolve that touched it.
     u64 LastUseMark = 0;
-    // Set once the upload failed for a reason that will not go away (logged once, the fallback is used).
     bool FailureLogged = false;
 };
 
@@ -302,8 +293,6 @@ struct CachedGpuMesh {
 }  // namespace
 
 core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept {
-    // KHR_materials_ior: IOR 0 means infinite (F0 = 1, the specular-glossiness compatibility mode); other values
-    // below 1 are invalid and clamp to 1.
     f32 F0FromIor = 1.0f;
     if (Description.Ior != 0.0f) {
         const f32 Ior = std::max(Description.Ior, 1.0f);
@@ -347,8 +336,6 @@ struct GpuAssetCache::ImplState {
     u32 VertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 IndexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    // Bumped whenever freed mesh geometry returns to the vertex or index arena (its range may hold another mesh
-    // later).
     u64 GeometryRevision = 0;
     u32 SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 MorphDeltaBindlessIndex = rhi::Device::InvalidBindlessIndex;
@@ -381,11 +368,9 @@ struct GpuAssetCache::ImplState {
 
     std::unordered_map<std::string, CachedGpuTexture, TransparentStringHash, std::equal_to<>> TexturesByPath;
     std::unordered_map<std::string, CachedGpuMaterial, TransparentStringHash, std::equal_to<>> MaterialsByPath;
-    // Live material look overrides (RenderScene::MaterialOverrides); ResolveMaterialIndex prefers them.
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
     std::unordered_map<std::string, CachedGpuMesh, TransparentStringHash, std::equal_to<>> MeshesByPath;
     std::vector<DeferredArenaFreeEntry> PendingArenaFrees;
-    // Raised by MarkAllUnused; every resolve stamps the entries it touches with it.
     u64 UseMark = 0;
 
     [[nodiscard]] bool ComputeGrownArenaCapacity(
@@ -412,7 +397,6 @@ struct GpuAssetCache::ImplState {
         return OutNewCap >= Required;
     }
 
-    // Frees the arena ranges of an uploaded mesh once the GPU finished the frames that may still draw it.
     void RetireMeshRanges(const CachedGpuMesh& Mesh) {
         if (!Mesh.Uploaded) {
             return;
@@ -456,8 +440,6 @@ struct GpuAssetCache::ImplState {
         }
     }
 
-    // Drops every cached mesh, material and texture the predicates pick: frees its GPU memory and slots and
-    // releases its asset lease. Returns how many were dropped.
     template <typename MeshPredicate, typename MaterialPredicate, typename TexturePredicate>
     u32 RetireWhere(MeshPredicate RetireMesh, MaterialPredicate RetireMaterial, TexturePredicate RetireTexture) {
         u32 Retired = 0;
@@ -568,7 +550,6 @@ struct GpuAssetCache::ImplState {
         return true;
     }
 
-    // Logs why a texture uses the fallback instead of its own pixels, once per texture.
     static void LogTextureFallback(CachedGpuTexture& Entry, std::string_view Path, std::string_view Reason) {
         if (!Entry.FailureLogged) {
             Entry.FailureLogged = true;
@@ -740,7 +721,6 @@ struct GpuAssetCache::ImplState {
         const u32 EmissiveFallback = Entry.EmissivePath.empty() ? DefaultWhiteBindless : DefaultBlackBindless;
         const u32 EmissiveIndex = ResolveTextureBindless(Assets, Entry.EmissivePath, EmissiveFallback, WaitIfLoading);
         const u32 CustomIndex = ResolveTextureBindless(Assets, Entry.CustomPath, DefaultWhiteBindless, WaitIfLoading);
-        // Optional Toon LUT textures stay InvalidBindlessIndex until resident (shader falls back).
         const auto ResolveOptional = [&](const std::string& Path) {
             return Path.empty()
                 ? rhi::Device::InvalidBindlessIndex
@@ -945,13 +925,9 @@ bool GpuAssetCache::Initialize(
         "DefaultFlatNormalTexture",
         Impl->DefaultFlatNormalBindless
     );
-    // Default ORM: R=Occlusion(1.0), G=Roughness(1.0), B=Metallic(1.0) so scalar factors multiply.
     Impl->DefaultOrmTexture =
         Make1x1Texture({255, 255, 255, 255}, rhi::Format::RGBA8Unorm, "DefaultOrmTexture", Impl->DefaultOrmBindless);
 
-    // Built-in checker: 8x8 squares per UV unit. It needs a full mip chain, or the anisotropic material
-    // sampler has nothing to filter with and distant floors/walls turn into moire. 64 texels per square
-    // keeps the square edges sharp up close (8 texels per square read as blurry when magnified).
     const std::vector<std::vector<u8>> CheckerMips = BuildCheckerMipChain();
     Impl->CheckerTexture = InDevice.CreateTexture(
         rhi::TextureDescription{
@@ -981,7 +957,6 @@ bool GpuAssetCache::Initialize(
     }
     Impl->CheckerBindless = InDevice.RegisterBindlessTexture(Impl->CheckerTexture, MaterialSampler);
 
-    // Seed built-in materials [0 = Solid Default, 1 = Checkerboard Default].
     Impl->MaterialCpuTable.clear();
     Impl->FreeMaterialSlots.clear();
     GpuMaterialData SolidMaterial{};
@@ -1000,7 +975,6 @@ bool GpuAssetCache::Initialize(
     Impl->MaterialCpuTable.push_back(CheckerMaterial);
     Impl->MaterialsDirty = true;
 
-    // Upload the built-in primitives into the unified arena.
     const ProceduralGeometryAtlas Atlas = BuildProceduralGeometryAtlas();
     std::vector<asset::PbrStaticVertex> ProceduralVertices(Atlas.Vertices.size());
     for (usize Index = 0; Index < Atlas.Vertices.size(); ++Index) {
@@ -1037,8 +1011,6 @@ bool GpuAssetCache::Initialize(
         return false;
     }
 
-    // Bounding sphere radius per RenderMeshKind, with a little slack:
-    // Box, Sphere, Plane, Capsule, Cylinder, Cone, Ramp.
     constexpr std::array<f32, RenderMeshKindCount> ProceduralRadii = {0.9f, 0.6f, 0.75f, 1.05f, 0.75f, 0.75f, 0.9f};
     for (usize KindIndex = 0; KindIndex < RenderMeshKindCount; ++KindIndex) {
         const MeshSlice& Slice = Atlas.Slices[KindIndex];
@@ -1280,8 +1252,6 @@ bool GpuAssetCache::ResolveCookedMesh(
         bool HasMorphAllocation = false;
         bool UploadCommitted = false;
 
-        // Frees whatever this upload allocated unless it committed, so every early return leaves the arenas as
-        // they were.
         const core::ScopeExit Rollback([&]() noexcept {
             if (UploadCommitted) {
                 return;
@@ -1644,7 +1614,6 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
             Found->second.LastUseMark = Mark;
         }
     };
-    // A kept mesh keeps its materials, and a kept material its textures, though nothing drew them this frame.
     for (auto& [Key, Mesh] : Impl->MeshesByPath) {
         if (Mesh.LastUseMark == Mark || IsReferenced(Key)) {
             Mesh.LastUseMark = Mark;

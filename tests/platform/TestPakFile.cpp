@@ -43,7 +43,6 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     };
     const std::string PakPath = (Root / "test.pak").generic_string();
     REQUIRE(plana::platform::WritePakFile(PakPath, Sources));
-    // The packed folders are gone, so every read below comes from the .pak.
     std::filesystem::remove_all(Content, Ec);
     std::filesystem::remove_all(Cooked, Ec);
 
@@ -60,14 +59,12 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     CHECK(Vfs.Exists("cooked://pak_test_asset.passet"));
     CHECK_FALSE(Vfs.Exists("engine://pak_test_local/secret.txt"));
     CHECK_FALSE(Vfs.Exists("engine://pak_test/missing.txt"));
-    // A file inside a .pak has no loose file to name.
     CHECK(Vfs.ResolveReadPath("engine://pak_test/a.scene.json").empty());
 
     u64 SizeBytes = 0;
     REQUIRE(Vfs.GetFileSize("engine://pak_test/notes.txt", SizeBytes));
     CHECK(SizeBytes == 10u);
 
-    // Range reads stay inside the file: one in the middle, one cut at the file's end, one past it.
     std::array<u8, 8> Buffer{};
     usize BytesRead = 0;
     REQUIRE(Vfs.ReadRange("engine://pak_test/notes.txt", 2, 3, Buffer, BytesRead));
@@ -84,7 +81,6 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
         std::vector<std::string>{"engine://pak_test/a.scene.json", "engine://pak_test/deep/b.scene.json"}
     );
 
-    // A loose folder mounted above the .pak wins, as between folders.
     const std::filesystem::path Loose = Root / "loose";
     WriteTestFile(Loose / "pak_test" / "a.scene.json", "{\"loose\":true}");
     REQUIRE(Vfs.MountDirectory("engine", Loose.generic_string(), 300));
@@ -115,7 +111,6 @@ TEST_CASE("A .pak is refused when it is damaged or two sources give one path", "
     REQUIRE(plana::platform::WritePakFile(PakPath, std::vector(Clashing.begin(), Clashing.begin() + 1)));
     REQUIRE(plana::platform::ReadPakIndex(PakPath));
 
-    // Cut off the end of the index: the .pak no longer reads.
     const std::filesystem::path Truncated = Root / "truncated.pak";
     std::filesystem::copy_file(PakPath, Truncated, Ec);
     std::filesystem::resize_file(Truncated, std::filesystem::file_size(Truncated) - 2u, Ec);

@@ -34,7 +34,6 @@
 
 namespace plana::world {
 
-// What a game's message type names as its IsMessage (see above); engine messages name std::true_type.
 struct GameMessageTag {};
 
 template <typename MessageType>
@@ -45,7 +44,6 @@ concept ReflectableMessage =
         { MessageType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
-// A message a game defines, writes and registers (see above).
 template <typename MessageType>
 concept GameMessage = ReflectableMessage<MessageType> && std::same_as<typename MessageType::IsMessage, GameMessageTag>;
 

@@ -66,8 +66,6 @@ constexpr std::array<std::string_view, 15> RuleFieldKeys = {
     return true;
 }
 
-// Reads Key as 1..Out.size() finite numbers into the front of Out; true when Key was present and valid (absent
-// leaves Out as it is).
 bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> Out) {
     std::optional<std::vector<f32>> Numbers;
     Reader.Read(Key, Numbers);
@@ -121,14 +119,12 @@ core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     const MaterialBinaryDescription& Description,
     std::string_view ErrorPath
 ) {
-    // A rule also holds keys for matching materials ("match"), which are not read here.
     core::JsonObjectReader Reader(Rule, std::string(ErrorPath), core::JsonObjectReader::UnknownKeys::Allow);
     MaterialBinaryDescription Next = Description;
 
     std::optional<std::string> ShadingModelName;
     Reader.Read("shading_model", ShadingModelName);
     if (ShadingModelName) {
-        // "pbr" is the cooker's spelling of LitPbr.
         const std::string_view Name = EqualsIgnoreCase(*ShadingModelName, "pbr") ? std::string_view{"LitPbr"}
                                                                                  : std::string_view{*ShadingModelName};
         const auto Model = std::ranges::find_if(ShadingModelNames, [Name](const auto& Entry) {
@@ -166,7 +162,6 @@ core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     std::optional<f32> Ior;
     Reader.Read("ior", Ior);
     if (Ior) {
-        // KHR_materials_ior: 0 is the "infinite IOR" mode, otherwise at least 1.
         if (*Ior != 0.0f && !(*Ior >= 1.0f)) {
             Reader.Fail("ior", "must be 0 or at least 1");
         } else {
@@ -223,7 +218,6 @@ core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Descripti
         {"detail_uv_scale", Description.DetailUvScale},
         {"detail_normal_scale", Description.DetailNormalScale},
     };
-    // Without the flag the shader shades with the albedo, so an unused shade color is left out.
     if (HasFlag(MaterialToonFlags::HasShadeColor)) {
         Out["shade_color"] = {
             Description.ShadeColorFactor[0],

@@ -27,7 +27,6 @@ void WriteTestFile(const std::filesystem::path& Path, std::string_view Text) {
     Stream << Text;
 }
 
-// A shipping bin folder as the build leaves it for game "demo".
 std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
     const std::filesystem::path Bin = Root / "bin";
     WriteTestFile(
@@ -67,7 +66,6 @@ TEST_CASE(
     if (!Packaged) {
         FAIL(Packaged.error().Message);
     }
-    // plana_cooker --package runs the same packaging.
     const std::string BinText = Bin.string();
     const std::string CliOut = (Temporary.Path / "cli_package").string();
     const std::array<std::string_view, 6> Args{"--package", "demo", "--input", BinText, "--output", CliOut};
@@ -88,14 +86,12 @@ TEST_CASE(
     CHECK(Index->Files.contains("engine://scenes/menu.scene.json"));
     CHECK(Index->Files.contains("cooked://asset_manifest.json"));
     CHECK(Index->Files.contains("game://scenes/level.scene.json"));
-    // The game's cooked images stay in its own folder, where its manifest names them.
     CHECK(Index->Files.contains("game://cooked/asset_manifest.json"));
     CHECK_FALSE(Index->Files.contains("engine://local/models/private.glb"));
     CHECK_FALSE(Index->Files.contains("game://local/scenes/test.scene.json"));
     CHECK_FALSE(Index->Files.contains("engine://cooked/asset_manifest.json"));
     CHECK(Packaged->PackedFileCount == Index->Files.size());
 
-    // A second package into the same folder is refused instead of mixing two packages.
     const plana::core::Result<plana::cooker::GamePackageSummary> Again =
         plana::cooker::PackageGame(Bin.string(), "demo", Out.string());
     REQUIRE_FALSE(Again);

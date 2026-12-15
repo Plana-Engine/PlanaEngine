@@ -21,7 +21,6 @@ using namespace plana;
 struct SensorEvents {
     std::vector<physics::SensorEnteredMessage> Entered;
     std::vector<physics::SensorExitedMessage> Exited;
-    // Solid contacts that named the sensor (there should be none).
     i32 SensorContacts = 0;
 };
 
@@ -73,7 +72,6 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
 
-    // A floor, a sensor box standing on it (y 0..2), and two crates dropped into the box.
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = core::Vec3{20.0f, 0.5f, 20.0f};
@@ -92,8 +90,6 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     }
     const core::Uuid FirstCrateId = SimWorld.GetUuid(Crates[0]);
 
-    // They fall through the sensor (it blocks nothing), land on the floor inside it and go to sleep there: each came in
-    // once, nothing left, and the static floor is never inside.
     SensorEvents Events;
     StepTicks(Physics, SimWorld, Sensor, 240, Events);
     REQUIRE(Events.Entered.size() == 2u);
@@ -107,7 +103,6 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     CHECK(InsideOf(SimWorld, Sensor) == Crates);
     CHECK(SimWorld.Get<world::TransformComponent>(Crates[0]).Position.Y < 1.0);
 
-    // Moved out of the box: one exit, the other crate stays.
     Events = {};
     SimWorld.SendRequest(
         physics::TeleportRequest{
@@ -121,7 +116,6 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     CHECK(SimWorld.Resolve(Events.Exited[0].Other) == Crates[1]);
     CHECK(InsideOf(SimWorld, Sensor) == std::vector<world::EntityId>{Crates[0]});
 
-    // Gone: its exit keeps the Uuid it had, which now resolves to nothing.
     Events = {};
     REQUIRE(SimWorld.Despawn(Crates[0]));
     StepTicks(Physics, SimWorld, Sensor, 1, Events);
@@ -130,7 +124,6 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     CHECK_FALSE(SimWorld.Resolve(Events.Exited[0].Other).IsValid());
     CHECK(InsideOf(SimWorld, Sensor).empty());
 
-    // Without the Sensor the box is solid again, and nothing reports entering it.
     Events = {};
     REQUIRE(SimWorld.Remove<physics::SensorComponent>(Sensor));
     SimWorld.SendRequest(

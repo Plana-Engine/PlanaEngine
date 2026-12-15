@@ -23,7 +23,6 @@ struct SourceFile {
 };
 
 struct Entry {
-    // The compiled module's own text first (under its source path), then every file it imports or includes.
     std::vector<SourceFile> Sources;
     std::vector<u32> SpirvWords;
     ShaderReflection Reflection;
@@ -38,14 +37,10 @@ struct Entry {
     std::string_view SlangBuildTag
 );
 
-// The entry at Path when it reads whole, its first source is MainSource (the text about to be compiled) and every
-// other source file still has the hash it was stored with; std::nullopt otherwise (missing, stale or damaged).
 [[nodiscard]] std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& MainSource);
 
-// Writes Value to Path (atomically); fails when the folder cannot be written.
 [[nodiscard]] core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value);
 
-// The hash of a source file's bytes; std::nullopt when it cannot be read.
 [[nodiscard]] std::optional<u64> HashFile(const std::filesystem::path& Path);
 
 }  // namespace plana::rhi::shader_cache

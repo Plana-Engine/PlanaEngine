@@ -30,10 +30,8 @@ using ReturnToTitleWorld = gameplay::GameWorld<
     world::Writes<ExitZoneComponent>,
     world::Sends<gameplay::SceneLoadRequest>>;
 
-// The engine's default input context names it (platform::InputBindingsParams::MakeEngineInputContexts).
 constexpr core::StringId StartAction = "interact"_id;
 
-// A player character that comes into an exit zone (a sensor) escapes.
 void ReachExit(ReachExitWorld& WorldRef) {
     for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
         if (WorldRef.TryGet<ExitZoneComponent>(WorldRef.Resolve(Entered.Sensor)) == nullptr) {
@@ -51,7 +49,6 @@ void ReachExit(ReachExitWorld& WorldRef) {
     }
 }
 
-// The round ends on the tick the player is caught or escapes; a catch on the same tick wins.
 void EndRound(EndRoundWorld& WorldRef) {
     if (!WorldRef.ReadMessages<PlayerCaughtMessage>().empty()) {
         WorldRef.SendRequest(gameplay::ChangeGameState(HorrorState::Caught));
@@ -60,7 +57,6 @@ void EndRound(EndRoundWorld& WorldRef) {
     }
 }
 
-// Once the round is over nobody walks on: the player's and the chaser's last move input would otherwise stay.
 void StopCharacters(StopWorld& WorldRef) {
     WorldRef.Each<physics::CharacterMoveInputComponent>([](world::EntityId /*Entity*/,
                                                            physics::CharacterMoveInputComponent& Move) {
@@ -68,7 +64,6 @@ void StopCharacters(StopWorld& WorldRef) {
     });
 }
 
-// On the title, any player's "interact" press starts the round.
 void StartRound(StartRoundWorld& WorldRef) {
     const gameplay::PlayerInputs& Inputs = WorldRef.GetResource<gameplay::PlayerInputs>();
     bool Pressed = false;
@@ -80,7 +75,6 @@ void StartRound(StartRoundWorld& WorldRef) {
     }
 }
 
-// After the escaped pause the scene starts again, on the title.
 void ReturnToTitle(ReturnToTitleWorld& WorldRef) {
     const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
     bool Return = false;
@@ -112,7 +106,6 @@ void RegisterFlowComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics, where this tick's sensor messages are.
     if (core::Result<void> Added = Systems.AddInState(
             HorrorState::Playing,
             {.Name = "horror_sample.reach_exit", .Stage = world::SystemStage::PostPhysics},
@@ -121,7 +114,6 @@ core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
         !Added) {
         return Added;
     }
-    // Reading PlayerCaughtMessage and PlayerEscapedMessage puts it after horror_sample.catch and reach_exit.
     if (core::Result<void> Added = Systems.AddInState(
             HorrorState::Playing,
             {.Name = "horror_sample.end_round", .Stage = world::SystemStage::PostPhysics},
@@ -135,7 +127,6 @@ core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
         !Added) {
         return Added;
     }
-    // Input, where this tick's presses are.
     if (core::Result<void> Added = Systems.AddInState(
             HorrorState::Title,
             {.Name = "horror_sample.start_round", .Stage = world::SystemStage::Input},

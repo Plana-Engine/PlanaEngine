@@ -18,7 +18,6 @@ namespace {
     return *static_cast<PaudioSource*>(DataSource);
 }
 
-// Repositions to output frame Frame: reset the decoder and restart PreRollFrames before the packet that holds it.
 void SeekSource(PaudioSource& Source, u64 Frame) noexcept {
     Source.Cursor = std::min(Frame, Source.TotalFrames);
     const u64 EncodedTarget = Source.Cursor + Source.PreSkip;
@@ -31,7 +30,6 @@ void SeekSource(PaudioSource& Source, u64 Frame) noexcept {
     (void)opus_decoder_ctl(Source.Decoder, OPUS_RESET_STATE);
 }
 
-// Decodes the next packet into Pending. Returns false past the last packet.
 [[nodiscard]] bool DecodeNextPacket(PaudioSource& Source) noexcept {
     if (Source.NextPacket >= Source.PacketOffsets.size()) {
         return false;
@@ -50,11 +48,9 @@ void SeekSource(PaudioSource& Source, u64 Frame) noexcept {
     Source.NextPacketOutputFrame += Source.FramesPerPacket;
     const u32 Frames = (Decoded > 0) ? static_cast<u32>(Decoded) : 0u;
     if (Decoded < 0) {
-        // A corrupt packet plays as silence instead of stopping the stream.
         std::ranges::fill(Source.Pending, 0.0f);
     }
     const u32 Valid = (Decoded < 0) ? Source.FramesPerPacket : Frames;
-    // Drop the frames before the cursor (pre-skip and pre-roll).
     const i64 Skip = std::clamp<i64>(static_cast<i64>(Source.Cursor) - PacketStart, 0, Valid);
     Source.PendingOffset = static_cast<u32>(Skip);
     Source.PendingCount = Valid - static_cast<u32>(Skip);
@@ -183,7 +179,6 @@ core::Result<void> InitializePaudioSource(std::vector<u8> ContainerBytes, Paudio
             )
         );
     }
-    // Every packet takes at least its u16 length: a larger count is a corrupt file, checked before any allocation.
     if (static_cast<u64>(PacketChunk->Param1) * sizeof(u16) > PacketChunk->SizeBytes) {
         return core::Fail(
             core::ErrorCode::InvalidData,

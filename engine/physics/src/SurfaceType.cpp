@@ -40,7 +40,6 @@ const SurfaceMaterialParams& SurfaceMaterialsTuningParams::Get(SurfaceType Type)
 
 namespace {
 
-// Default through Sand: the ground surfaces.
 void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Builder) {
     using Self = SurfaceMaterialsTuningParams;
     Builder
@@ -214,7 +213,6 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
         .AtLeast(0.01);
 }
 
-// Metal through Character: the built and special surfaces.
 void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Builder) {
     using Self = SurfaceMaterialsTuningParams;
     Builder

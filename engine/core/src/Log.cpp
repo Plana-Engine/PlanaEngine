@@ -21,7 +21,6 @@ struct SinkEntry {
 };
 
 struct LoggerState {
-    // Indexed by LogCategory; every entry starts at Info (set in GetState).
     std::array<std::atomic<LogLevel>, LogCategoryCount> MinLevels{};
     std::atomic<bool> ConsoleEnabled{true};
     std::mutex Mutex;

@@ -44,7 +44,6 @@ std::string QuoteWindowsCommandLineArgument(std::string_view Argument) {
             ++Index;
         }
         if (Index == Argument.size()) {
-            // Backslashes before the closing quote must be doubled.
             Out.append(Backslashes * 2u, '\\');
             break;
         }
@@ -89,8 +88,6 @@ core::Result<PROCESS_INFORMATION> CreateProcessWithStandardHandles(
     const std::wstring& Directory,
     const StandardHandles& Handles
 ) {
-    // Inheritable duplicates of the given handles: the attribute list accepts only inheritable handles, and the
-    // originals keep whatever inheritance they had.
     HANDLE Self = GetCurrentProcess();
     std::array<HANDLE, 3> Duplicates{nullptr, nullptr, nullptr};
     std::vector<HANDLE> InheritedHandles;
@@ -122,7 +119,6 @@ core::Result<PROCESS_INFORMATION> CreateProcessWithStandardHandles(
         CloseDuplicates();
         return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
     }
-    // An empty list hands the child no handle at all (an empty attribute value is refused, so none is set).
     if (!InheritedHandles.empty() &&
         UpdateProcThreadAttribute(
             AttributeList,

@@ -25,14 +25,12 @@
 namespace plana::cooker {
 
 struct VmdCookOptions {
-    // Manifest key of the clip ("engine://motions/<vmd stem>" when empty); must name its content root.
     std::string LogicalKey;
     // Cooked key prefix of the target model, resolved like the glTF cooker's --prefix (CookVmdFile:
     // "engine://models/<gltf stem>" when empty; BakeVmdMotion has no file name and uses "model"). Morph channels target
     // "<prefix>/mesh_0", the converter's single mesh.
     std::string ModelPrefix;
     f32 SampleRateHz = 60.0f;
-    // Largest error a dropped sample may leave: meters, radians, morph weight.
     f32 TranslationTolerance = 1e-4f;
     f32 RotationTolerance = 1e-4f;
     f32 WeightTolerance = 1e-3f;
@@ -45,7 +43,6 @@ struct VmdCookStats {
     u32 CameraKeys = 0;
     u32 LightKeys = 0;
     u32 IkChannels = 0;
-    // VMD names (CP932 hex) the model has no bone or morph for.
     std::vector<std::string> UnmatchedBones;
     std::vector<std::string> UnmatchedMorphs;
     u64 BakedSamples = 0;
@@ -57,8 +54,6 @@ struct BakedVmdMotion {
     VmdCookStats Stats;
 };
 
-// Bakes VMD bytes onto the model described by ModelGltfJson (the converter's .gltf text). The clip name is the VMD's
-// model name field.
 [[nodiscard]] core::Result<BakedVmdMotion> BakeVmdMotion(
     std::span<const u8> VmdBytes,
     std::string_view ModelGltfJson,
@@ -78,8 +73,6 @@ struct VmdCookSummary {
 
 [[nodiscard]] bool IsVmdExtension(std::string_view Extension);
 
-// Cooks VmdPhysicalPath against ModelGltfPhysicalPath into OutputCookedPhysicalDirectory/<content hash>.passet and
-// merges its manifest entry (kind "Animation").
 [[nodiscard]] core::Result<VmdCookSummary> CookVmdFile(
     std::string_view VmdPhysicalPath,
     std::string_view ModelGltfPhysicalPath,

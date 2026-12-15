@@ -83,7 +83,6 @@ TEST_CASE("A UI action reaches the game's systems once, on the next tick", "[gam
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(Resumed(Engine) == 1u);
 
-    // While tools pause the game the action waits, and arrives once the game moves.
     Engine.SetSimulationPaused(true);
     Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "menu.resume"_id});
     REQUIRE(Engine.StepFrames(3) == 3);

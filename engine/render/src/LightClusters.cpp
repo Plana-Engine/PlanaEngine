@@ -23,8 +23,6 @@ struct ClusterBounds {
     return static_cast<u32>(Clamped);
 }
 
-// Range of Ndc * Depth over Ndc in [Ndc0, Ndc1] and Depth in [Near, Far] (both factors bounded, product extremes are
-// at the corners).
 void SpanRange(f32 Ndc0, f32 Ndc1, f32 Near, f32 Far, f32 Scale, f32& OutMin, f32& OutMax) noexcept {
     const f32 A = Ndc0 * Near;
     const f32 B = Ndc0 * Far;
@@ -50,7 +48,6 @@ LightClusterSphere ComputeSpotBoundingSphere(
 ) noexcept {
     const f32 Angle = std::clamp(OuterAngleRadians, 0.0f, glm::radians(89.9f));
     const f32 CosAngle = std::cos(Angle);
-    // Narrow cones: the sphere through the apex and the cap rim. Wide cones: the cap's own circle.
     if (Angle <= glm::radians(45.0f)) {
         const f32 Radius = Range / (2.0f * CosAngle);
         return LightClusterSphere{.ViewCenter = Position + (Direction * Radius), .Radius = Radius};
@@ -86,8 +83,6 @@ void BuildLightClusters(
         return;
     }
 
-    // View-space bounds of every cluster are separable: X depends on (slice, column), Y on (slice, row), Z on the
-    // slice. Keep the per-slice column and row intervals; a cluster box is their product.
     LightClusterResult::ScratchBuffers& Scratch = Out.Scratch;
     Scratch.ColumnX.resize(static_cast<usize>(Grid.Slices) * Grid.TilesX * 2u);
     Scratch.RowY.resize(static_cast<usize>(Grid.Slices) * Grid.TilesY * 2u);
@@ -101,7 +96,6 @@ void BuildLightClusters(
         const f32 SliceNear = Scratch.SliceDepths[Slice];
         const f32 SliceFar = Scratch.SliceDepths[Slice + 1u];
         for (u32 TileY = 0; TileY < Grid.TilesY; ++TileY) {
-            // Tile row 0 is the top of the screen (view +Y).
             const f32 NdcTop = 1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY));
             const f32 NdcBottom = 1.0f - (2.0f * static_cast<f32>(TileY + 1u) / static_cast<f32>(Grid.TilesY));
             const usize Slot = ((static_cast<usize>(Slice) * Grid.TilesY) + TileY) * 2u;
@@ -131,7 +125,6 @@ void BuildLightClusters(
         }
     }
 
-    // Pass 1: (cluster, light) pairs in light order; pass 2: counting sort by cluster keeps lights ascending.
     Scratch.PairCluster.clear();
     Scratch.PairLight.clear();
     Scratch.Counts.assign(ClusterCount, 0u);
@@ -144,8 +137,6 @@ void BuildLightClusters(
         if (Depth + Sphere.Radius < Near || Depth - Sphere.Radius > Far) {
             continue;
         }
-        // Per-axis prefilter: a sphere that touches a box overlaps it on every axis. The slack keeps the prefilter
-        // conservative against rounding; SphereTouchesBox below decides exactly as a full scan would.
         const f32 Reach = (Sphere.Radius * 1.0001f) + 1.0e-5f;
         const f32 LowX = Sphere.ViewCenter.x - Reach;
         const f32 HighX = Sphere.ViewCenter.x + Reach;

@@ -415,8 +415,6 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     if (Targets.ViewportColor.IsValid() || Targets.HdrSceneColor.IsValid()) {
         RhiDevice.WaitIdle();
     }
-    // Keep ViewportColorBindless stable across docked viewport resizes so UI draw commands
-    // recorded during the Extract stage never sample a swapped Bindless slot.
     if (Targets.ViewportColor.IsValid()) {
         RhiDevice.DestroyTexture(Targets.ViewportColor);
         Targets.ViewportColor = {};
@@ -437,7 +435,6 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     UnregisterAndDestroyTexture(Targets.PrepassDepth, Targets.PrepassDepthBindless);
     UnregisterAndDestroyTexture(Targets.PrepassNormalRoughness, Targets.PrepassNormalRoughnessBindless);
     Targets.PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
-    // Recreated at the new size by the next frame that traces (EnsureScreenReflectionTargets).
     DestroyScreenReflectionTargets();
     for (u32 Index = 0; Index < 2u; ++Index) {
         UnregisterAndDestroyTexture(Targets.ScreenOcclusion[Index], Targets.ScreenOcclusionBindless[Index]);
@@ -485,7 +482,6 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         RhiDevice.UpdateBindlessTexture(Targets.ViewportDepthBindless, Targets.ViewportDepth, NearestClampSampler);
     }
 
-    // Optional targets: failure only disables the dependent effect, never the renderer.
     Targets.PrepassDepth = RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = NewViewW,

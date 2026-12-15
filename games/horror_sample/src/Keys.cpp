@@ -18,8 +18,6 @@ using PickUpWorld = gameplay::GameWorld<
     world::Writes<KeyRingComponent, KeyPickedUpMessage>,
     world::Sends<world::SoundPlayRequest>>;
 
-// Moves the key of every used pickup onto the ring of the character that used it, removes the pickup and tells the
-// other systems (KeyPickedUpMessage).
 void PickUpKeys(PickUpWorld& WorldRef) {
     for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
         const world::EntityId Item = WorldRef.Resolve(Interaction.Target);
@@ -80,7 +78,6 @@ void RegisterKeyComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 core::Result<void> RegisterKeySystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics, after the engine turned this tick's "interact" press into an InteractionMessage.
     return Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.pick_up_keys",

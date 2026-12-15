@@ -85,7 +85,6 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
     using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    // What the window poll records from the OS events of a quick tap: down and up again before the frame ends.
     platform::InputFrame Tap{};
     Tap.RecordKeyEvent(platform::KeyCode::Space, true);
     Tap.RecordKeyEvent(platform::KeyCode::Space, false);
@@ -94,7 +93,6 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
     CHECK(Tap.WasKeyReleased(platform::KeyCode::Space));
     CHECK_FALSE(Tap.IsKeyDown(platform::KeyCode::Space));
 
-    // An injected frame keeps the tap it carries, and the key is up again on the next poll.
     platform::Platform PlatformLayer;
     platform::PlatformConfig PlatformSettings{};
     PlatformSettings.Mode = platform::PlatformMode::Headless;
@@ -110,7 +108,6 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
     CHECK_FALSE(Next.WasKeyReleased(platform::KeyCode::Space));
     PlatformLayer.Shutdown();
 
-    // The fixed tick sees the tap as a press of the action bound to the key.
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
@@ -203,7 +200,6 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
     CHECK(StepWithKeys(false, {platform::KeyCode::KeyQ}) == Catch::Approx(0.0));
 
-    // Numpad 9/7 and Page Up/Down are not bound by default.
     for (const platform::KeyCode Key :
          {platform::KeyCode::Numpad9,
           platform::KeyCode::PageUp,
@@ -213,14 +209,11 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
         CHECK(StepWithKeys(true, {Key}) == Catch::Approx(0.0));
     }
 
-    // Space / Left Ctrl (jump / crouch in "Default") do not move the viewport camera vertically.
     CHECK(StepWithKeys(true, {platform::KeyCode::Space, platform::KeyCode::LeftControl}) == Catch::Approx(0.0));
 
-    // Numpad keys round-trip through the agent-facing key-name parser.
     CHECK(plana::core::EnumFromName<platform::KeyCode>("Numpad7") == platform::KeyCode::Numpad7);
     CHECK_FALSE(plana::core::EnumFromName<platform::KeyCode>("Count").has_value());
 
-    // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
     plana::core::Json Contexts = EngineRuntime.GetWorld().TuningToJson("input_bindings")["contexts"];
     Contexts["FreeCamera"]["actions"]["fly_up"] = plana::test::ParseJsonText(R"(["KeyR"])");
     const plana::core::Json FlyUpPatch{{"contexts", std::move(Contexts)}};
@@ -261,8 +254,6 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         SystemStage::Render,
     };
 
-    // A frame: the before-ticks hook, one test system per fixed-tick stage (one tick per frame here), the
-    // before-render hook.
     const plana::u64 BeforeTicks = EngineRuntime.RegisterFrameHook(
         plana::runtime::FrameHookPoint::BeforeTicks,
         [&Recorded](const plana::runtime::FrameContext&) {
@@ -330,7 +321,6 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(Snapshot["stats"]["frames_executed"] == 10);
     REQUIRE(Snapshot["stats"]["sim_ticks_executed"] == 10);
 
-    // Per-stage CPU timings are part of Inspect() so `--inspect` runs can attribute frame time.
     const plana::core::Json& StageMs = Snapshot["stats"]["cpu_stages_ms"];
     REQUIRE(StageMs.IsObject());
     REQUIRE(StageMs.Size() == AllStages.size());
@@ -348,8 +338,6 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
 
 namespace {
 
-// Counts system registrations and refuses them when told to, so tests can fail Runtime::Initialize after the game's
-// components are registered.
 class LifecycleProbeModule final : public plana::gameplay::IGameModule {
 public:
     explicit LifecycleProbeModule(bool InRegisterSucceeds)
@@ -405,8 +393,6 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
 
 #if defined(PLANA_HEADLESS_ONLY)
     SECTION("a failure after the game's systems registered shuts physics down") {
-        // Window mode cannot come up in a PLANA_HEADLESS_ONLY binary, so the platform stage fails
-        // deterministically after physics and the game's systems are already up.
         LifecycleProbeModule Accepting(true);
         Config.Mode = plana::runtime::RuntimeMode::Window;
         Config.GameModule = &Accepting;
@@ -460,8 +446,6 @@ TEST_CASE("Runtime::Initialize says why it did not start", "[runtime]") {
 }
 
 TEST_CASE("Runtime::Initialize puts every tuning domain back to its code defaults", "[runtime][tuning]") {
-    // An empty content root has no config files, so after a restart every domain must hold its code defaults
-    // again, not the values the previous run patched in.
     const std::filesystem::path EmptyContent = plana::test::MakeUniqueTemporaryPath("plana_tuning_reset_content");
     std::filesystem::create_directories(EmptyContent);
 
@@ -500,7 +484,6 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
 namespace {
 
-// What the probe systems saw: the order they ran in, whether they read this machine's input, and their tick steps.
 struct StageOrderProbeResource {
     static constexpr std::string_view ResourceName = "StageOrderProbe";
     std::vector<std::string> Ran;
@@ -528,7 +511,6 @@ using ProbeWorld = plana::gameplay::GameWorld<
 void RecordProbeRun(ProbeWorld& World, std::string Name) {
     StageOrderProbeResource& Probe = World.GetResource<StageOrderProbeResource>();
     Probe.Ran.push_back(std::move(Name));
-    // The scene has no Player entity: a default one reads slot 0, this machine's input.
     Probe.SawResolvedInput = Probe.SawResolvedInput ||
         !World.GetResource<plana::gameplay::PlayerInputs>()
              .ForPlayer(plana::gameplay::PlayerComponent{})
@@ -548,7 +530,6 @@ void ProbePostPhysics(ProbeWorld& World) {
     RecordProbeRun(World, "stage_order_probe.post_physics");
 }
 
-// Registers one game system per engine anchor; each records its name when it runs.
 class StageOrderProbeModule final : public plana::gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
@@ -560,7 +541,6 @@ public:
     }
 
     plana::core::Result<void> OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems) override {
-        // Names outside the module's own prefix are refused.
         const plana::core::Result<void> Foreign = Systems.Add<ProbeWorld>(
             plana::world::SystemPlacement{
                 .Name = "physics.extra",
@@ -602,12 +582,9 @@ public:
         return {};
     }
 
-    // Checked while the module registers its systems, before the World runs anything.
     bool RejectedForeignName = false;
 };
 
-// Game code gets GamePhysics, not PhysicsWorld: it can query but never step, sync, reset or shut down
-// the simulation (compile-time guarantee).
 template <typename T>
 concept CanStepPhysics = requires(T& Physics, plana::physics::PhysicsStepWorld View) { Physics.Step(View, 0.0); };
 template <typename T>
@@ -619,8 +596,6 @@ static_assert(!CanStepPhysics<plana::gameplay::GamePhysics>);
 static_assert(!CanResetPhysics<plana::gameplay::GamePhysics>);
 static_assert(!CanShutdownPhysics<plana::gameplay::GamePhysics>);
 
-// A game system reaches only the components its GameWorld declares: Reads types come back const, Writes types
-// mutable, anything else (adding or removing components, or naming entities without Writes<Name>) does not compile.
 using ReadTransformWorld = plana::gameplay::GameWorld<
     plana::world::Reads<plana::world::TransformComponent>,
     plana::world::Writes<plana::world::CameraComponent>>;
@@ -638,17 +613,13 @@ static_assert(std::is_same_v<
               decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::CameraComponent>({})),
               plana::world::CameraComponent*>);
 static_assert(!CanTryGet<ReadTransformWorld, plana::world::NameComponent>);
-// Nor add or remove components: which components an entity has comes from its prefab.
 static_assert(!CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
 static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformComponent>);
-// Game code makes entities only as prefabs (Commands::SpawnPrefab), even when it may write Name.
 static_assert(!CanSpawn<ReadTransformWorld>);
 static_assert(
     !CanSpawn<plana::gameplay::GameWorld<plana::world::Reads<>, plana::world::Writes<plana::world::NameComponent>>>
 );
 
-// Engine state one module owns (AGENTS.md rule `write-owner`): without its WriteKey World gives only a const
-// AnimatorRuntimeComponent and cannot add or remove it; the anim module passes anim::AnimationWrite.
 static_assert(plana::world::OwnedComponent<plana::anim::AnimatorRuntimeComponent>);
 static_assert(!plana::world::OwnedComponent<plana::anim::AnimatorComponent>);
 static_assert(std::is_same_v<
@@ -813,15 +784,12 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(SystemsJson["stages"]["FrameUpdate"][1]["run_count"].AsU64().value_or(0) == 1);
     CHECK(SystemsJson["stages"]["Extract"][0]["run_count"].AsU64().value_or(0) == 1);
 
-    // A capture outside the frame runs the Extract stage alone: nothing that moves on with the frame runs.
     (void)EngineRuntime.BuildWorldRenderScene();
     const plana::core::Json AfterCapture = EngineRuntime.Inspect()["systems"]["stages"];
     CHECK(AfterCapture["Extract"][0]["run_count"].AsU64().value_or(0) == 2);
     CHECK(AfterCapture["FrameUpdate"][3]["name"] == "particles.frame");
     CHECK(AfterCapture["FrameUpdate"][3]["run_count"].AsU64().value_or(0) == 1);
 
-    // Paused ticks never reach game systems (engine systems still run them with dt 0); a requested single
-    // step runs them once at normal speed.
     const plana::usize RanBeforePause = Seen->Ran.size();
     EngineRuntime.SetSimulationPaused(true);
     REQUIRE(EngineRuntime.StepFrames(5) == 5);
@@ -837,7 +805,6 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
 
     CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
 
-    // Without a game module only the engine systems are scheduled.
     Config.GameModule = nullptr;
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
@@ -928,7 +895,6 @@ TEST_CASE("Fast forward scales the frame's game time by the play speed", "[runti
     Config.DeterministicClock = false;
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    // On the wall clock, a play speed above 1 runs more ticks per frame and the frame's game time grows with it.
     EngineRuntime.SetPlaySpeed(2.0);
     REQUIRE(EngineRuntime.StepFrame());
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -986,8 +952,6 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
 
 namespace {
 
-// Runs a headless runtime for six frames whose first frame stalls in PrePhysics, mimicking startup
-// costs (shader compilation, first uploads) that benchmarks must not fold into steady-state timings.
 plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, plana::core::Json& OutSnapshot) {
     using plana::world::SystemStage;
     plana::runtime::Runtime EngineRuntime;
@@ -999,7 +963,6 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    // One tick per frame: the first run is the first frame.
     plana::u64 Runs = 0;
     const plana::test::ScopedTestSystem Stall(
         EngineRuntime,
@@ -1108,7 +1071,6 @@ TEST_CASE("A frame stops when its system schedule does not build", "[runtime][sc
     REQUIRE(EngineRuntime.StepFrame());
     const plana::u64 TicksBefore = EngineRuntime.GetStats().SimTicksExecuted;
     {
-        // Each waits for the other: no order exists.
         const plana::test::ScopedTestSystem First(
             EngineRuntime,
             {
@@ -1130,7 +1092,6 @@ TEST_CASE("A frame stops when its system schedule does not build", "[runtime][sc
         CHECK_FALSE(EngineRuntime.StepFrame());
         CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore);
     }
-    // Without the cycle the next frame runs again.
     CHECK(EngineRuntime.StepFrame());
     CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore + 1u);
 }
@@ -1145,10 +1106,8 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
     Config.MaxFrames = 6;
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
-    // 1.5 fixed ticks: 25 ms at the default 60 Hz.
     REQUIRE(EngineRuntime.GetLongFrameThresholdMs() == Catch::Approx(25.0));
 
-    // Frames 1 and 3 stall past the threshold; the others run in well under a millisecond headless.
     (void)EngineRuntime.RegisterFrameHook(
         plana::runtime::FrameHookPoint::BeforeTicks,
         [](const plana::runtime::FrameContext& Context) {
@@ -1175,7 +1134,6 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
     REQUIRE(Result["gpu"]["skipped"] == true);
     REQUIRE(Result["audio_output"].Contains("underrun_frames"));
 
-    // reset_peaks resets the max, never the long-frame counter (recorders take deltas).
     REQUIRE(EngineRuntime.GetStats().LongFrames == Stats.LongFrames);
     REQUIRE(EngineRuntime.Inspect()["stats"]["long_frames"] == Stats.LongFrames);
 
@@ -1208,9 +1166,6 @@ TEST_CASE("CLI --warmup-frames extends a bounded run", "[runtime][cli][perf]") {
 
 namespace {
 
-// Boots a headless runtime on a temp content root, writes a Tuning file, edits it on disk, and steps one frame.
-// Returns how many Hot Reload events that frame applied.
-// With FullReload the edit is followed by Runtime::RequestFullReload (DevTools Ctrl+R).
 [[nodiscard]] plana::u64 CountHotReloadsAfterEdit(
     std::optional<plana::u32> PollIntervalMs,
     const char* Stem,
@@ -1220,7 +1175,6 @@ namespace {
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "config", Ec);
-    // A tuning file present at start is watched.
     std::ofstream(TemporaryContent / "config" / "animation.json") << R"({"schema_version":1,"values":{}})";
 
     plana::runtime::Runtime Engine;
@@ -1283,12 +1237,10 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     };
     constexpr plana::f64 Step = 1.0 / 60.0;
 
-    // Before the first tick: the step, deterministic, and the input resource exists too.
     CHECK(Fixed().StepSec == Step);
     CHECK(Fixed().Deterministic);
     CHECK(ReadWorld.HasResource<plana::gameplay::PlayerInputs>());
 
-    // Normal speed: one tick per frame at the full step, in real time.
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(EngineRuntime.StepFrame());
     CHECK(Fixed().Tick == 1u);
@@ -1299,7 +1251,6 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     CHECK(Frame().DeltaSec == Step);
     CHECK(Frame().GameDeltaSec == Step);
 
-    // Slow motion shortens each tick and the frame's game time; it is not real time.
     EngineRuntime.SetPlaySpeed(0.5);
     REQUIRE(EngineRuntime.StepFrame());
     CHECK(Fixed().Speed == 0.5);
@@ -1308,7 +1259,6 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     CHECK(Frame().GameDeltaSec == Step * 0.5);
     EngineRuntime.SetPlaySpeed(1.0);
 
-    // Paused: ticks run with no time, frames show no game time.
     EngineRuntime.SetSimulationPaused(true);
     REQUIRE(EngineRuntime.StepFrame());
     CHECK(Fixed().IsPaused());
@@ -1316,7 +1266,6 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     CHECK_FALSE(Fixed().RealTime);
     CHECK(Frame().GameDeltaSec == 0.0);
 
-    // A single step while paused advances exactly one tick of game time.
     EngineRuntime.RequestSimulationStep(1);
     REQUIRE(EngineRuntime.StepFrame());
     CHECK(Fixed().DeltaSec == Step);

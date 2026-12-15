@@ -15,7 +15,6 @@ if [ -z "$kept_at" ]; then
     echo "Cache entry $keep not found; deleting nothing."
     exit 0
 fi
-# Only entries created before ours: a newer main push may already have saved its own.
 jq -r --arg keep "$keep" --arg at "$kept_at" '.[] | select(.key != $keep and .createdAt < $at) | "\(.id) \(.key)"' \
     <<< "$entries" | while read -r id key; do
     echo "Deleting $key"

@@ -3,7 +3,6 @@ add_library(plana_particles STATIC
     src/ParticleSimulation.cpp
 )
 add_library(plana::particles ALIAS plana_particles)
-# Emitter spawning runs per rendered frame over every live instance.
 plana_optimize_in_debug(plana_particles)
 
 target_include_directories(plana_particles

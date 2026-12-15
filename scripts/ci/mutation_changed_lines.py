@@ -138,17 +138,13 @@ def run(build_directory: Path, base: str) -> int:
         check=True,
     )
 
-    # Catch2 --filenames-as-tags tags each test case [#<file stem>]; `,` means "or". [perf] tests stay out.
     test_filter = ",".join(f"[#{stem}]~[perf]" for stem in test_files)
     # No Vulkan driver: GPU tests skip instead of running on the software rasterizer once per mutant.
     environment["VK_DRIVER_FILES"] = "/nonexistent/no_vulkan_driver.json"
     environment.pop("PLANA_REQUIRE_GPU", None)
     test_program = build_directory / "bin" / "plana_tests"
-    # The runner lists the test cases the filter selects and runs each alone, with --filenames-as-tags on every call.
     test_arguments = [str(test_program), test_filter, "--filenames-as-tags"]
     runner_arguments = [str(SEPARATE_RUNNER), *test_arguments]
-    # Mull skips mutants on lines the selected tests never run (the changed-line coverage check reports those). It
-    # reads that from an LLVM profile of one plain run of the same tests: one raw profile per test process (%p).
     profile_directory = build_directory / "mull-profiles"
     shutil.rmtree(profile_directory, ignore_errors=True)
     profile_directory.mkdir(parents=True)
@@ -174,7 +170,6 @@ def run(build_directory: Path, base: str) -> int:
             line.removeprefix("failed: ") for line in coverage_run.stdout.splitlines() if line.startswith("failed: ")
         ]
         if failed_names and shutil.which("gdb"):
-            # A crash shows only the last passing assertion; the backtrace says where it happened.
             subprocess.run(
                 [
                     "gdb",
@@ -216,21 +211,14 @@ def run(build_directory: Path, base: str) -> int:
         "--mutation-score-threshold",
         str(MIN_SCORE_PERCENT),
         "--no-test-output",
-        # Mull's default 3 s per run is shorter than one plain run of the selected tests. A mutant that makes the
-        # tests hang still times out, at a few times the plain run.
         "--timeout",
         str(int(timeout_sec * 1000)),
-        # Mull reads the mutants from plana_tests and runs the test program with them switched on through the
-        # environment, which the per-test-case processes inherit.
         "--test-program",
         sys.executable,
         str(test_program),
         "--",
-        # A mutant is noticed once one test case fails; the rest of the cases would only take time (a mutant that
-        # survives still runs them all).
         str(SEPARATE_RUNNER),
         "--stop-at-first-failure",
-        # No test case of a passing run takes longer than all of them did, so a case past that hangs on the mutant.
         "--case-timeout-sec",
         str(int(timeout_sec)),
         *test_arguments,
@@ -248,8 +236,6 @@ def run(build_directory: Path, base: str) -> int:
         f"Mutated: {', '.join(files)}\n\nTests: {', '.join(test_files)}\n\n```\n" + "\n".join(report[-80:]) + "\n```"
     )
     if result.returncode != 0 and "Mutation score" not in result.stdout:
-        # Mull hides the test output (--no-test-output). The coverage run passed, so a test that fails now fails
-        # only sometimes: run the selected tests once more and show which.
         rerun = subprocess.run(
             [sys.executable, *runner_arguments],
             cwd=build_directory / "tests",

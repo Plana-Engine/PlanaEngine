@@ -23,8 +23,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// Volumetric fog (froxels + height fog) and ray-marched spot beams on the volumetric_beams scene.
-
 namespace {
 
 using namespace plana;
@@ -33,7 +31,6 @@ using namespace plana;
     return plana::test::MakeGpuSceneConfig("plana-volumetrics", PLANA_TEST_SCENE_DIR "/volumetric_beams.scene.json");
 }
 
-// Fog values these tests switch between (the scenes' fog presets; "" = no Fog component, no fog).
 [[nodiscard]] const core::Json& FogPresets() {
     static const core::Json Presets = plana::test::ParseJsonText(R"({
   "light_haze": {
@@ -189,7 +186,6 @@ void SetFogProfile(runtime::Runtime& Engine, std::string_view Profile) {
     }
 }
 
-// Beam region: the air column under the overhead spot (x 0 m, y 1.5..3 m) against the night sky.
 struct Regions {
     double Beam = 0.0;
     double Outside = 0.0;
@@ -202,8 +198,6 @@ struct Regions {
     };
 }
 
-// Mean absolute 4-neighbor Laplacian of luma (0..1) over a pixel rectangle: the per-pixel speckle a dithered
-// beam leaves after TAA. Smooth gradients and soft shadow edges contribute little.
 [[nodiscard]] double HighFrequencyNoise(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
     const auto Luma = [&](u32 X, u32 Y) {
         const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
@@ -222,14 +216,10 @@ struct Regions {
     return (Count > 0u) ? (Sum / static_cast<double>(Count)) : 0.0;
 }
 
-// Light step harness. Holds the camera still, lets the fog history settle, multiplies every spot light's
-// intensity by IntensityScale between two rendered frames, and records the beam-region luma of each rendered frame
-// after the step. R2 (fog history clamp) asserts FramesTo95Percent <= 2.
 struct LightStepResponse {
     double Before = 0.0;
     double After = 0.0;
     std::vector<double> Series;
-    // First frame after the step whose luma covers 95% of the Before -> After change (Series.size() if never).
     usize FramesTo95Percent = 0;
 };
 
@@ -239,8 +229,6 @@ struct LightStepResponse {
     u32 SettleFrames,
     u32 ResponseFrames
 ) {
-    // Each offscreen capture renders one frame without stepping the simulation, so the fog history advances one
-    // frame per capture while every other input stays fixed.
     render::ImageRgba8 Image{};
     for (u32 Frame = 0; Frame < SettleFrames; ++Frame) {
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
@@ -281,7 +269,6 @@ TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime
     Params.ApplyTo(Settings);
     CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
 
-    // Out-of-range values are refused when written (the field ranges), whoever writes them.
     const core::TypeDescriptor& Descriptor = render_extract::FogComponent::DescribeType();
     for (const core::Json& BadPatch : {
              core::Json{{"froxel_slices", 4}},
@@ -304,7 +291,6 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // Hybrid: froxel haze + ray-marched beam (the scene's profile).
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels > 0u);
@@ -314,7 +300,6 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     render::ImageRgba8 Hybrid{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hybrid, true));
 
-    // Froxels only.
     SetFogProfile(Engine, "stage_haze");
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 0u);
@@ -322,7 +307,6 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     render::ImageRgba8 FroxelOnly{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(FroxelOnly, true));
 
-    // No fog.
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);
@@ -340,7 +324,6 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     );
     CHECK(HybridLuma.Beam > ClearLuma.Beam + 0.05);
     CHECK(FroxelLuma.Beam > ClearLuma.Beam + 0.03);
-    // Away from the beam the haze only carries the faint ambient / moonlight term.
     CHECK(HybridLuma.Outside < HybridLuma.Beam * 0.6);
     CHECK(FroxelLuma.Outside < FroxelLuma.Beam * 0.6);
 
@@ -372,8 +355,6 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     const Regions Clear = Capture("");
     INFO("beam luma street=" << Street.Beam << " show=" << Show.Beam << " clear=" << Clear.Beam);
     INFO("outside luma street=" << Street.Outside << " show=" << Show.Outside << " clear=" << Clear.Outside);
-    // The shaft still reads, while the air away from it stays darker than under the denser stage haze (an open
-    // street has no backdrop to hide that veil).
     CHECK(Street.Beam > Clear.Beam + 0.03);
     CHECK(Street.Outside < Street.Beam * 0.6);
     CHECK(Street.Outside <= Show.Outside);
@@ -408,8 +389,6 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
         const char* Profile = "";
         f32 Scale = 1.0f;
     };
-    // Froxels only isolate the temporal history; the hybrid profile adds the per-frame beam ray march on top.
-    // Raising and lowering the light both show up, since history lag hurts a blackout as much as a flash.
     static constexpr std::array<StepCase, 3> Cases = {{
         {.Profile = "stage_haze", .Scale = 3.0f},
         {.Profile = "stage_haze", .Scale = 1.0f / 3.0f},
@@ -421,7 +400,6 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
             if (!Engine.Initialize(MakeConfig())) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light step harness");
             }
-            // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
             REQUIRE(
                 Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}})
             );
@@ -438,10 +416,8 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
                               << Response.After << ", 95% after " << Response.FramesTo95Percent
                               << " frames. Series: " << SeriesText
             );
-            // The step is visible and the history settles within the recorded window.
             CHECK(std::abs(Response.After - Response.Before) > 0.01);
             CHECK(Response.FramesTo95Percent < Response.Series.size());
-            // The clamped history reaches 95% of the new lighting within two frames.
             CHECK(Response.FramesTo95Percent <= 2u);
 
             Engine.Shutdown();
@@ -451,7 +427,6 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
 
 namespace {
 
-// Moves every camera; with Cut set, marks the move as a hard cut (CameraComponent::MarkCut).
 void PlaceCamera(runtime::Runtime& Engine, const core::WorldPosition64& Position, bool Cut) {
     Engine.GetWorld().Each<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId, world::TransformComponent& Transform, world::CameraComponent& Camera) {
@@ -463,7 +438,6 @@ void PlaceCamera(runtime::Runtime& Engine, const core::WorldPosition64& Position
     );
 }
 
-// Largest per-channel difference (0..255, alpha ignored) of two captures of the same size.
 [[nodiscard]] u32 MaxChannelDifference(const render::ImageRgba8& A, const render::ImageRgba8& B) {
     REQUIRE(A.Pixels.size() == B.Pixels.size());
     u32 Largest = 0u;
@@ -487,8 +461,6 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
     const core::WorldPosition64 StartView{0.0, 2.6, -7.2};
     const core::WorldPosition64 CutView{-2.4, 1.7, -5.2};
 
-    // Renders HistoryFrames frames from HistoryView (TAA, froxel fog history and auto exposure all accumulate),
-    // moves to CutView (a hard cut when Cut is set) and captures the next frame.
     const auto RenderAfter = [&](const core::WorldPosition64& HistoryView,
                                  bool Cut,
                                  render::ImageRgba8& OutImage,
@@ -521,10 +493,8 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
     }
     CHECK(Cuts == 1u);
 
-    // Reference: the same cut taken while already standing at CutView, so no other view is in any history.
     render::ImageRgba8 CutInPlace{};
     REQUIRE(RenderAfter(CutView, true, CutInPlace, Cuts));
-    // Control: the same move without a cut blends the old view in through TAA / fog history / exposure.
     render::ImageRgba8 MovedWithoutCut{};
     REQUIRE(RenderAfter(StartView, false, MovedWithoutCut, Cuts));
     CHECK(Cuts == 0u);
@@ -550,7 +520,6 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // A plate across the cone 0.9 m under the spot: its shadow shaft covers the beam region below it.
     world::World& World = Engine.GetWorld();
     const world::EntityId Plate = World.Spawn("BeamOccluder");
     auto& PlateTransform = World.AddOrReplace<world::TransformComponent>(Plate);
@@ -581,12 +550,9 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     const double Unshadowed = CaptureBeam(false);
     const double Shadowed = CaptureBeam(true);
     INFO("beam luma clear " << ClearBeam << " unshadowed " << Unshadowed << " shadowed " << Shadowed);
-    // Without the shadow tap the beam passes through the plate; with it most of the in-scatter below is gone.
     CHECK(Unshadowed > ClearBeam + 0.05);
     CHECK((Shadowed - ClearBeam) < 0.5 * (Unshadowed - ClearBeam));
 
-    // Noise guard (the analytic shadow taps are dithered; the PC comparison caught IGN / R2 stripes the eye sees but
-    // a mean does not): around the shaft, the settled analytic beam is no speckier than the ray march reference.
     const auto CaptureNoise = [&](const char* Profile) {
         SetFogProfile(Engine, Profile);
         REQUIRE(Engine.StepFrames(32) == 32ULL);
@@ -617,7 +583,6 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // A small block in the cone: its shadow shaft has edges across most of the beam region.
     world::World& World = Engine.GetWorld();
     const world::EntityId Block = World.Spawn("BeamOccluder");
     auto& BlockTransform = World.AddOrReplace<world::TransformComponent>(Block);
@@ -630,8 +595,6 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
         Spot.CastShadows = true;
     });
 
-    // A moving performer gives TAA no history to average the shadow dither over, so measure the frames right after
-    // the haze appears.
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     SetFogProfile(Engine, "stage_haze_beams_analytic");
@@ -640,7 +603,6 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     REQUIRE(Engine.RenderAndCaptureOffscreen(FirstFrame, true));
     const double Noise = HighFrequencyNoise(FirstFrame, 120, 20, 200, 110);
     WARN("shadowed beam noise without TAA history: " << Noise);
-    // One dithered tap per segment measured 0.013 here; four stratified taps 0.008.
     CHECK(Noise < 0.0105);
 
     Engine.Shutdown();
@@ -691,8 +653,6 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
         );
         CHECK(Luma.Beam > ClearBeam + 0.05);
         CHECK(Luma.Outside < Luma.Beam * 0.6);
-        // Same light, same medium: every method lands in the ray march's ballpark (they approximate the shadow and
-        // the medium differently, so only gross errors fail).
         CHECK(Gain > RaymarchGain * 0.4);
         CHECK(Gain < RaymarchGain * 2.5);
     }

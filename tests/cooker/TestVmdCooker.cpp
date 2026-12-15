@@ -39,13 +39,11 @@ namespace {
 
 using namespace plana;
 
-// CP932 names (as scripts/convert_pmx_to_gltf.py writes them into extras.mmd as name_sjis).
 constexpr std::string_view CenterSjis = "\x83\x5a\x83\x93\x83\x5e\x81\x5b";  // センター
 constexpr std::string_view LeftLegIkSjis = "\x8d\xb6\x91\xab\x82\x68\x82\x6a";  // 左足ＩＫ
 constexpr std::string_view AaSjis = "\x82\xa0";  // あ
 constexpr std::string_view BlinkSjis = "\x82\xdc\x82\xce\x82\xbd\x82\xab";  // まばたき
 constexpr std::string_view SmileSjis = "\x8f\xce\x82\xa2";  // 笑い
-// 18 bytes: VMD keeps only the first 15.
 constexpr std::string_view LongBoneSjis = "\x89\x45\x90\x6c\x8e\x77\x82\x50\x90\xe6\x95\xe2\x8f\x95\x82\x60\x82\x61";
 
 constexpr f32 Pi = std::numbers::pi_v<f32>;
@@ -61,7 +59,6 @@ constexpr f32 Pi = std::numbers::pi_v<f32>;
     return Hex;
 }
 
-// The converter's output for a 4-joint model with 3 morph targets (only the JSON the VMD cooker reads).
 [[nodiscard]] std::string MakeModelGltf() {
     const core::Json Gltf{
         {"asset", {{"version", "2.0"}}},
@@ -115,7 +112,6 @@ public:
         }
     }
 
-    // Bone key; XCurve shapes the X translation curve, everything else is linear.
     void Bone(
         std::string_view NameSjis,
         u32 Frame,
@@ -165,29 +161,23 @@ public:
 [[nodiscard]] std::vector<u8> MakeVmd() {
     VmdWriter W;
     const f32 Half = std::sqrt(0.5f);
-    // Bones: 5 keys (one for a bone the model lacks).
     W.Put(u32{5});
     W.Bone(CenterSjis, 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
-    // Ease-in-out on X (symmetric, so the curve passes through 0.5 at the midpoint); Y rotation by 90 degrees.
     W.Bone(CenterSjis, 30, {10.0f, 0.0f, 5.0f}, {0.0f, Half, 0.0f, Half}, {64, 0, 63, 127});
     W.Bone(LongBoneSjis.substr(0, 15), 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
     W.Bone(LongBoneSjis.substr(0, 15), 60, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
     W.Bone("NoSuchBone", 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
-    // Morphs: a constant vertex morph and a group morph ramping 0 -> 1.
     W.Put(u32{3});
     W.Morph(AaSjis, 0, 0.5f);
     W.Morph(SmileSjis, 0, 0.0f);
     W.Morph(SmileSjis, 30, 1.0f);
-    // Camera: a dolly from frame 0 to 30, then a cut at frame 31.
     W.Put(u32{3});
     W.Camera(0, -45.0f, {0.0f, 10.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 30);
     W.Camera(30, -30.0f, {0.0f, 10.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 30);
     W.Camera(31, -30.0f, {5.0f, 10.0f, 2.0f}, {0.1f, 0.2f, 0.3f}, 40);
-    // Light: red, shining straight down.
     W.Put(u32{1});
     W.Light(0, {1.0f, 0.0f, 0.0f}, {0.0f, -1.0f, 0.0f});
     W.Put(u32{0});  // Self shadow.
-    // IK: on at frame 0, off at frame 60.
     W.Put(u32{2});
     for (const auto& [Frame, Enabled] : {std::pair<u32, u8>{0, 1}, std::pair<u32, u8>{60, 0}}) {
         W.Put(Frame);
@@ -213,8 +203,6 @@ public:
     return nullptr;
 }
 
-// Sampling with the runtime's segment rule (upper bound on the time): rotations slerp along the shortest path like
-// AnimationEngine, everything else is linear component by component.
 [[nodiscard]] std::vector<f32> Sample(
     const asset::AnimationAssetData& Clip,
     const asset::AnimationChannelBinaryDescription& Channel,
@@ -284,12 +272,10 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
         REQUIRE(Move != nullptr);
         REQUIRE(Turn != nullptr);
         CHECK(Move->TargetJointIndex == 1u);
-        // Midpoint (frame 15): the symmetric ease is at 0.5; Z is linear and mirrored; bind (0, 0.64, 0) added.
         const std::vector<f32> Mid = Sample(Clip, *Move, 0.5f);
         CHECK(Near(Mid[0], 0.4f));
         CHECK(Near(Mid[1], 0.64f));
         CHECK(Near(Mid[2], -0.2f));
-        // A quarter of the way the ease-in lags the linear Z.
         const std::vector<f32> Quarter = Sample(Clip, *Move, 0.25f);
         CHECK(Quarter[0] / 0.8f < 0.2f);
         CHECK(Near(Quarter[2], -0.1f));
@@ -297,11 +283,8 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
         const std::vector<f32> Q = Sample(Clip, *Turn, 0.5f);
         CHECK(Near(Q[1], -std::sin(Pi / 8.0f), 1e-3f));
         CHECK(Near(Q[3], std::cos(Pi / 8.0f), 1e-3f));
-        // Settles at the last key and holds.
         CHECK(Near(Sample(Clip, *Move, 1.9f)[0], 0.8f));
 
-        // The truncated 15-byte VMD name matched the 18-byte bone; its constant pose collapses to one key and it
-        // never moves, so it has no translation channel.
         const asset::AnimationChannelBinaryDescription* const Long =
             FindChannel(Clip, asset::AnimationTargetProperty::Rotation, "mmd_3");
         REQUIRE(Long != nullptr);
@@ -333,16 +316,12 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
         CHECK(Near(Start[6], 3.6f));  // Distance -45 MMD units in front of the model -> 3.6 m on -Z.
         CHECK(Near(Start[7], 30.0f));
         CHECK(Near(Sample(Clip, *Camera, 0.5f)[6], 3.0f));  // Linear dolly 3.6 m -> 2.4 m.
-        // Up to the cut the camera holds the frame-30 key; from the cut on it shows the frame-31 key.
         const std::vector<f32> Before = Sample(Clip, *Camera, Cut - 0.004f);
         CHECK(Near(Before[0], 0.0f));
         CHECK(Near(Before[6], 2.4f));
         const std::vector<f32> After = Sample(Clip, *Camera, Cut);
-        // The X mirror: the target's X flips.
         CHECK(Near(After[0], -0.4f));
         CHECK(Near(After[2], 0.16f));
-        // VMD camera angles (0.1, 0.2, 0.3) turn the view, not the camera: yaw and roll keep their sign through
-        // the X mirror, pitch flips.
         CHECK(Near(After[3], -0.1f));
         CHECK(Near(After[4], 0.2f));
         CHECK(Near(After[5], 0.3f));
@@ -357,7 +336,6 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
         REQUIRE(Color != nullptr);
         REQUIRE(Sun != nullptr);
         CHECK(Sample(Clip, *Color, 1.0f) == std::vector<f32>{1.0f, 0.0f, 0.0f});
-        // The light entity's rotation [w, x, y, z]: the key's light travels straight down.
         const std::vector<f32> Rotation = Sample(Clip, *Sun, 1.0f);
         REQUIRE(Rotation.size() == 4u);
         const core::Vec3 Forward = core::Quat{Rotation[0], Rotation[1], Rotation[2], Rotation[3]} * core::Axis::Forward;
@@ -419,7 +397,6 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
 
 TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker][anim]") {
 #if defined(_WIN32)
-    // The executable manifest (cmake/windows/utf8_code_page.manifest) makes narrow strings UTF-8.
     CHECK(GetACP() == CP_UTF8);
 #endif
     const std::filesystem::path Directory =
@@ -478,13 +455,11 @@ TEST_CASE("VMD sections are read to their exact size and a cut-off one is named"
         CHECK(Baked.error().Message.find(MessagePart) != std::string::npos);
     };
 
-    // One bone key that exactly fills the rest of the file; the later sections are missing, which is allowed.
     VmdWriter ExactFit;
     ExactFit.Put(u32{1});
     ExactFit.Bone(CenterSjis, 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
     ExpectParsed(ExactFit);
 
-    // Morph, camera, light, self-shadow and IK counts each cut off after two bytes.
     for (u32 EmptySections = 1; EmptySections <= 5u; ++EmptySections) {
         VmdWriter Cut;
         for (u32 Section = 0; Section < EmptySections; ++Section) {
@@ -494,7 +469,6 @@ TEST_CASE("VMD sections are read to their exact size and a cut-off one is named"
         ExpectFails(Cut, "truncated section count");
     }
 
-    // Self-shadow keys are 9 bytes each and skipped whole: the IK count after them reads as zero.
     VmdWriter Shadow;
     for (u32 Section = 0; Section < 4u; ++Section) {
         Shadow.Put(u32{0});
@@ -504,7 +478,6 @@ TEST_CASE("VMD sections are read to their exact size and a cut-off one is named"
     Shadow.Put(u32{0});
     ExpectParsed(Shadow);
 
-    // An IK key that claims more states than the file holds.
     VmdWriter IkStates;
     for (u32 Section = 0; Section < 5u; ++Section) {
         IkStates.Put(u32{0});

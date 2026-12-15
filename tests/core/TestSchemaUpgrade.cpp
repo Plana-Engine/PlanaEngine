@@ -11,7 +11,6 @@ namespace {
 
 using namespace plana;
 
-// v1 -> v2: "name" becomes "title".
 core::Result<void> RenameNameToTitle(core::Json& Root) {
     const core::Json* const Name = Root.Find("name");
     if (Name == nullptr) {
@@ -22,7 +21,6 @@ core::Result<void> RenameNameToTitle(core::Json& Root) {
     return {};
 }
 
-// v2 -> v3: adds "volume" at its old fixed value.
 core::Result<void> AddVolume(core::Json& Root) {
     Root["volume"] = 1.0;
     return {};
@@ -71,7 +69,6 @@ TEST_CASE(
         CHECK(Upgraded.error().Code == core::ErrorCode::InvalidData);
     }
 
-    // The first step fails: nothing changes, and the error names the step.
     core::Json Broken{{"schema_version", 1}, {"title", "slot"}};
     const core::Json BrokenBefore = Broken;
     const core::Result<void> Failed = core::UpgradeSchemaVersion(Broken, Steps);

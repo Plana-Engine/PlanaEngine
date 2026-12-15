@@ -26,8 +26,6 @@ namespace {
 
 using namespace plana;
 
-// A watcher's states: patrol -> chase on sight, chase -> patrol on the "calm" event (before the others, so it wins),
-// chase -> search after 0.5 s without sight, search -> chase on sight, search -> patrol after 1 s.
 constexpr std::string_view WatcherBehavior = R"({
     "schema_version": 1,
     "initial_state": "patrol",
@@ -41,8 +39,6 @@ constexpr std::string_view WatcherBehavior = R"({
 })";
 constexpr const char* WatcherPath = "engine://ai/watcher.behavior.json";
 
-// A Runtime over a temporary content root that holds the watcher's behavior file, with a watcher at the origin looking
-// down -Z and a target behind it. The watcher's controller runs the behavior on what the watcher sees.
 struct WatcherScene {
     test::ScopedTemporaryDirectory Content{"plana_behavior"};
     runtime::Runtime Engine;
@@ -81,7 +77,6 @@ struct WatcherScene {
         REQUIRE(Behavior != nullptr);
         return Behavior->State;
     }
-    // Ticks in DurationSec at the game's tick rate, rounded to the nearest.
     [[nodiscard]] u64 TicksIn(f64 DurationSec) {
         const auto* Tick = std::as_const(Engine.GetWorld()).TryGetResource<world::FixedTime>();
         REQUIRE(Tick != nullptr);
@@ -107,16 +102,13 @@ TEST_CASE("A behavior moves between states on sight, lost sight and time", "[ai]
     const test::ScopedConsoleSilence Quiet;
     WatcherScene Scene;
 
-    // Behind the watcher, the target is not seen: it stays in its first state.
     REQUIRE(Scene.Engine.StepFrames(10) == 10ULL);
     CHECK(Scene.State() == "patrol"_id);
 
-    // In front of it: chase, the tick it is seen.
     Scene.MoveTarget(-5.0);
     REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
     CHECK(Scene.State() == "chase"_id);
 
-    // Gone behind again: still chasing a tick before 0.5 s, searching at 0.5 s.
     Scene.MoveTarget(20.0);
     const u64 LoseTicks = Scene.TicksIn(0.5);
     REQUIRE(Scene.Engine.StepFrames(LoseTicks - 1) == LoseTicks - 1);
@@ -124,7 +116,6 @@ TEST_CASE("A behavior moves between states on sight, lost sight and time", "[ai]
     REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
     CHECK(Scene.State() == "search"_id);
 
-    // Searching 1 s without seeing it: back to patrol, not a tick sooner.
     const u64 SearchTicks = Scene.TicksIn(1.0);
     REQUIRE(Scene.Engine.StepFrames(SearchTicks - 1) == SearchTicks - 1);
     CHECK(Scene.State() == "search"_id);
@@ -140,8 +131,6 @@ TEST_CASE("A behavior takes the game's events and the first transition that hold
     REQUIRE(Scene.Engine.StepFrames(2) == 2ULL);
     CHECK(Scene.State() == "chase"_id);
 
-    // An event with another name does nothing; "calm" ends the chase though the watcher still sees the target, because
-    // its transition comes first. The next tick it sees the target again.
     World.SendRequest(ai::BehaviorEventRequest{.Agent = World.MakeRef(Scene.Controller), .Event = "loud"_id});
     REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
     CHECK(Scene.State() == "chase"_id);
@@ -157,13 +146,11 @@ TEST_CASE("A behavior reads the senses of the entity its controller steers", "[a
     WatcherScene Scene;
     world::World& World = Scene.Engine.GetWorld();
 
-    // A controller that steers nothing sees nothing, though the target stands in front of the watcher.
     World.Get<ai::AiControllerComponent>(Scene.Controller).Controlled = {};
     Scene.MoveTarget(-5.0);
     REQUIRE(Scene.Engine.StepFrames(2) == 2ULL);
     CHECK(Scene.State() == "patrol"_id);
 
-    // Pointed at the watcher again, it sees through the watcher's eyes and chases.
     World.Get<ai::AiControllerComponent>(Scene.Controller).Controlled = World.MakeRef(Scene.Watcher);
     REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
     CHECK(Scene.State() == "chase"_id);

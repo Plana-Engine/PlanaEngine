@@ -26,8 +26,6 @@ world::SystemPlacement GameSystemRegistrar::ToStateTransition(EventSystemPlaceme
         .After = std::move(Placement.After),
         .Before = std::move(Placement.Before),
     };
-    // gameplay.state_transition has set GameStateResource::Exited and Entered; the state left keeps its entities for
-    // its OnExit systems, and the state entered sees them gone (despawned and applied by gameplay.apply_state_exit).
     Result.After.emplace_back("gameplay.state_transition");
     if (When == RunWhen::OnExit) {
         Result.Before.emplace_back("gameplay.despawn_on_exit");
@@ -44,8 +42,6 @@ world::SystemPlacement GameSystemRegistrar::ToPlayerJoined(EventSystemPlacement 
         .After = std::move(Placement.After),
         .Before = std::move(Placement.Before),
     };
-    // gameplay.end_player_joins empties JoinedPlayers; it is the first engine system of the stage, so the joined
-    // systems run before the game's other Input systems too.
     Result.Before.emplace_back("gameplay.end_player_joins");
     return Result;
 }
@@ -80,7 +76,6 @@ core::Result<void> GameSystemRegistrar::AddErased(
             std::format("game system '{}' must be named '{}<system>'", Placement.Name, NamePrefix)
         );
     }
-    // Game state changes only in fixed ticks; rendering only reads it (ARCHITECTURE.md 3.5).
     if (!world::IsFixedTickStage(Placement.Stage)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -120,7 +115,6 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Stage = Placement.Stage;
     EngineDescription.After = std::move(Placement.After);
     EngineDescription.Before = std::move(Placement.Before);
-    // Prefabs a PrePhysics game system spawns enter at the world.apply_commands sync point, before physics.
     if (EngineDescription.Stage == world::SystemStage::PrePhysics) {
         EngineDescription.Before.emplace_back("world.apply_commands");
     }
@@ -133,8 +127,6 @@ core::Result<void> GameSystemRegistrar::AddErased(
         if (Time == nullptr) {
             return;
         }
-        // A paused tick runs no game logic; one the game's own state pauses runs only what belongs to that state
-        // (the state check below), so the state can end.
         if (Time->IsPausedByTools() || (Time->PausedByGame && !InGameState)) {
             return;
         }

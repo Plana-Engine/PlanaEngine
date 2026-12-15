@@ -69,8 +69,6 @@ struct ComputePipelineHandle {
     constexpr bool operator==(const ComputePipelineHandle&) const noexcept = default;
 };
 
-// A bottom-level (one mesh's triangles) or top-level (instances of bottom-level ones) acceleration structure for
-// ray queries (DeviceProperties::SupportsRayQuery).
 struct AccelerationStructureHandle {
     u32 Index = 0;
     u32 Generation = 0;
@@ -98,13 +96,11 @@ enum class Format : u8 {
     RG16Float = 13,
     RGBA16Float = 14,
     D32FloatS8Uint = 15,
-    // Block-compressed (4x4 texel blocks): sampled-only, never render targets or storage images.
     BC5Unorm = 16,
     BC7Unorm = 17,
     BC7Srgb = 18,
 };
 
-// How a format stores texels: BytesPerBlock bytes for each BlockSize x BlockSize square (BlockSize 1 = one texel).
 struct FormatBlock {
     u32 BlockSize = 1;
     u32 BytesPerBlock = 0;
@@ -143,7 +139,6 @@ struct FormatBlock {
     return {};
 }
 
-// Bytes of a Width x Height x Depth texel region in PixelFormat (partial edge blocks count whole); 0 if undefined.
 [[nodiscard]] constexpr u64 GetFormatRegionBytes(Format PixelFormat, u32 Width, u32 Height, u32 Depth = 1) noexcept {
     const FormatBlock Block = GetFormatBlock(PixelFormat);
     const u64 BlocksWide = (static_cast<u64>(Width) + Block.BlockSize - 1u) / Block.BlockSize;
@@ -176,7 +171,6 @@ enum class BufferUsage : u32 {
     StagingDestination = 1u << 5,
     ShaderDeviceAddress = 1u << 6,
     Indirect = 1u << 7,
-    // Vertices or indices a bottom-level acceleration structure is built from (ignored without ray query support).
     AccelerationStructureInput = 1u << 8,
 };
 
@@ -266,7 +260,6 @@ enum class StencilOp : u8 {
     Invert = 5,
 };
 
-// Static (pipeline-baked) stencil test state applied identically to front and back faces.
 struct StencilState {
     bool Enable = false;
     CompareOp Compare = CompareOp::Always;
@@ -355,7 +348,6 @@ struct GraphicsPipelineDescription {
     PrimitiveTopology Topology = PrimitiveTopology::TriangleList;
     bool Wireframe = false;
     bool AlphaBlendEnable = false;
-    // dst.rgb * src.a + src.rgb (destination alpha kept): applies (in-scatter, transmittance) from a fog pass.
     bool TransmittanceBlendEnable = false;
     bool DepthClampEnable = false;
     bool DepthBiasEnable = false;
@@ -366,8 +358,6 @@ struct GraphicsPipelineDescription {
     std::string DebugName;
 };
 
-// The triangles of one mesh for a bottom-level acceleration structure: 32-bit indices, and each vertex starting with
-// its float3 position. Index values count from VertexOffsetBytes.
 struct BottomLevelGeometryDescription {
     BufferHandle VertexBuffer{};
     u64 VertexOffsetBytes = 0;
@@ -379,11 +369,8 @@ struct BottomLevelGeometryDescription {
     std::string DebugName;
 };
 
-// One instance of a top-level acceleration structure.
 struct AccelerationStructureInstance {
-    // Object-to-world transform, 3 rows of 4 (rotation and scale, then translation in the last column).
     std::array<f32, 12> Transform{1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
-    // What shaders read back for a hit (InstanceID()); 24 bits.
     u32 CustomIndex = 0;
     u8 Mask = 0xFFu;
     AccelerationStructureHandle BottomLevel{};

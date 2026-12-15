@@ -20,7 +20,6 @@ struct PacedRun {
     f64 AdvancedSec = 0.0;
 };
 
-// Feeds FrameCount frames whose measured time repeats Pattern; stats count after WarmupFrames.
 [[nodiscard]] PacedRun RunPattern(const std::vector<f64>& Pattern, u32 FrameCount, u32 WarmupFrames) {
     core::FramePacer Pacer(Tick);
     core::FixedTimestepStepper Stepper(Tick);

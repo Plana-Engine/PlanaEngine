@@ -37,7 +37,6 @@ struct HudBuilder {
     world::World& Entities;
     std::vector<ColoredNode> Colored;
 
-    // Color and Border fill and outline the node through a panel style of its own.
     world::EntityId Add(
         const ui::NodeComponent& Node,
         world::EntityId Parent,
@@ -76,8 +75,6 @@ ui::UiEdges AllEdges(f32 Pixels) {
     };
 }
 
-// A game HUD in reference pixels (1920x1080): a top bar, a side panel and a main panel, and a row of three buttons
-// at the bottom with a badge drawn over the middle one.
 std::vector<ColoredNode> BuildHud(world::World& Entities) {
     HudBuilder Builder{.Entities = Entities, .Colored = {}};
     ui::NodeComponent Root{};
@@ -135,7 +132,6 @@ std::array<u8, 4> PixelAt(const render::ImageRgba8& Image, u32 X, u32 Y) {
     return {Image.Pixels[Offset], Image.Pixels[Offset + 1], Image.Pixels[Offset + 2], Image.Pixels[Offset + 3]};
 }
 
-// UI colors are sRGB values, as in CSS: 0.5 is byte 128 on screen.
 bool IsNearColor(const std::array<u8, 4>& Pixel, const core::Vec4& Color) {
     for (u32 Channel = 0; Channel < 3u; ++Channel) {
         const i32 Expected = static_cast<i32>(std::lround(Color[static_cast<i32>(Channel)] * 255.0f));
@@ -187,7 +183,6 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
     REQUIRE(Frame.Width == Case.Width);
     CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls == 7u);
 
-    // Every colored node shows its color at its center, inside the safe area.
     for (const ColoredNode& Node : Colored) {
         const auto* Placed = Ui->GetWorld().TryGet<ui::NodeRuntimeComponent>(Node.Entity);
         REQUIRE(Placed != nullptr);
@@ -257,7 +252,6 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
 
     render::ImageRgba8 Frame{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Frame, true));
-    // The background and one draw per text.
     CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls == 4u);
     const auto* StoryText = Entities.TryGet<ui::TextRuntimeComponent>(Story);
     REQUIRE(StoryText != nullptr);
@@ -272,7 +266,6 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
 
 namespace {
 
-// A square RGBA8 texture registered under Key, its pixels from Paint(x, y).
 asset::TextureLease RegisterImage(runtime::Runtime& Engine, std::string_view Key, u32 Size, auto&& Paint) {
     asset::TextureAssetData Data;
     Data.LogicalPath = std::string(Key);
@@ -300,7 +293,6 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI image golden");
     }
     test::TurnOffAntiAliasingForGolden(Engine);
-    // A 64x64 frame: a white rim, a gold band 24 pixels deep with a notch at each corner, a clear middle.
     const asset::TextureLease Frame = RegisterImage(Engine, "game://ui/frame.png", 64u, [](u32 X, u32 Y) {
         const u32 Edge = std::min({X, Y, 63u - X, 63u - Y});
         const bool Notch = std::max(std::min(X, 63u - X), std::min(Y, 63u - Y)) < 12u;
@@ -309,7 +301,6 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
         }
         return Edge < 24u ? std::array<u8, 4>{230, 170, 40, 255} : std::array<u8, 4>{0, 0, 0, 0};
     });
-    // A 16x16 checker icon.
     const asset::TextureLease Icon = RegisterImage(Engine, "game://ui/icon.png", 16u, [](u32 X, u32 Y) {
         return ((X / 4u) + (Y / 4u)) % 2u == 0u ? std::array<u8, 4>{40, 200, 220, 255}
                                                 : std::array<u8, 4>{20, 40, 90, 255};
@@ -348,7 +339,6 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
     (void)AddFramed(520.0f, 240.0f);
     (void)AddFramed(240.0f, 720.0f);
 
-    // 12 rows of 120 in a 720-high list scrolled by 90: row 0 shows its last 30 pixels.
     ui::NodeComponent ListNode{};
     ListNode.Width = ui::UiLength::Px(480.0f);
     ListNode.Height = ui::UiLength::Px(720.0f);
@@ -388,7 +378,6 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
     REQUIRE(ListBox != nullptr);
     const auto ListX = static_cast<u32>(ListBox->PositionPixels.x + 80.0f);
     const auto ListTop = static_cast<u32>(ListBox->PositionPixels.y);
-    // Inside the list's top edge row 0 shows; just above it, where row 0 scrolled to, the screen background does.
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop + 2u), RowColors[0]));
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop - 3u), core::Vec4{0.05f, 0.06f, 0.08f, 1.0f}));
     CHECK(Entities.Get<ui::NodeRuntimeComponent>(FirstRow).PositionPixels.y < ListBox->PositionPixels.y);
@@ -441,7 +430,6 @@ TEST_CASE(
         Entities.AddOrReplace<ui::UiOpacityComponent>(Fades[Index], ui::UiOpacityComponent{.Value = Opacities[Index]});
     }
 
-    // A rounded, bordered card with a title, turned 20 degrees clockwise and drawn 1.25 times its size.
     ui::NodeComponent CardNode{};
     CardNode.Width = ui::UiLength::Px(560.0f);
     CardNode.Height = ui::UiLength::Px(320.0f);

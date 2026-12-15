@@ -14,9 +14,6 @@ try { $Host.UI.RawUI.WindowTitle = "PlanaEngine rebuild and restart" } catch {}
 
 $Plan = Get-Content -Raw -LiteralPath $PlanPath | ConvertFrom-Json
 
-# 1. Wait for the engine (and the AI chat processes it owned) to exit, so its executables can be relinked. One that has
-# not exited after a minute is stopped: it already quit, and while it runs its executable cannot be relinked
-# (LNK1168) and a second engine would start beside it. The times go to the top of the log.
 $WaitLines = @()
 $EngineStopped = $false
 if ($Plan.wait_process_id -gt 0) {
@@ -36,7 +33,6 @@ if ($Plan.wait_process_id -gt 0) {
     Start-Sleep -Milliseconds 500
 }
 
-# 2. Build inside the Visual Studio developer environment (scripts/build_helpers.ps1, shared with build.ps1).
 . (Join-Path $PSScriptRoot "build_helpers.ps1")
 try { Enter-VsDevShellIfNeeded } catch { Write-Host "$_ Building with the current environment." }
 
@@ -58,8 +54,6 @@ $ExitCode = $LASTEXITCODE
 if ($null -eq $ExitCode) { $ExitCode = 1 }
 $BuildSec = [Math]::Round(((Get-Date) - $BuildStart).TotalSeconds, 1).ToString([Globalization.CultureInfo]::InvariantCulture)
 
-# 3. Leave the result for the restarted engine (with the build time and when it starts, for the times the chat shows),
-# then start it (the previous executable after a failed build).
 $StoppedJson = if ($EngineStopped) { "true" } else { "false" }
 $LaunchedUnixMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 Set-Content -LiteralPath $Plan.result_path -Value "{`"build_exit_code`": $ExitCode, `"engine_stopped`": $StoppedJson, `"build_sec`": $BuildSec, `"launched_unix_ms`": $LaunchedUnixMs}" -Encoding ASCII

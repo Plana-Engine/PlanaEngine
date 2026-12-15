@@ -20,7 +20,6 @@ using namespace plana;
 
 namespace {
 
-// A scene with one active camera at Height meters that the free-fly keys would move.
 void WriteCameraScene(platform::VirtualFileSystem& Vfs, std::string_view Path, f64 Height) {
     world::World Scene;
     const world::EntityId Camera = Scene.Spawn("Camera");
@@ -37,7 +36,6 @@ f64 SceneCameraHeight(runtime::Runtime& Engine) {
     return Transform->Position.Y;
 }
 
-// Holds right mouse + E (fly up) for one frame.
 void FlyUp(runtime::Runtime& Engine) {
     platform::InputFrame Frame{};
     Frame.SetKeyDown(platform::KeyCode::MouseRight, true);
@@ -67,14 +65,12 @@ TEST_CASE(
     Engine.SetViewerCameraEnabled(true);
     REQUIRE(Engine.StepFrame());
 
-    // The first frame drawn places it where the scene's camera is.
     const render::RenderScene Placed = Engine.BuildWorldRenderScene();
     REQUIRE(Engine.GetViewerCameraInfo().Placed);
     CHECK(Engine.GetViewerCameraInfo().Position.Y == Catch::Approx(2.0));
     CHECK(Placed.Camera.WorldOrigin.Y == Catch::Approx(2.0));
     CHECK(Engine.Inspect()["viewer_camera"]["placed"].AsBool() == true);
 
-    // The free-fly keys move the viewer, never the scene's FreeFlyCamera, and the frame is drawn from the viewer.
     FlyUp(Engine);
     const f64 FlownHeight = Engine.GetViewerCameraInfo().Position.Y;
     CHECK(FlownHeight > 2.0 + 1e-4);
@@ -83,7 +79,6 @@ TEST_CASE(
     CHECK(Flown.Camera.WorldOrigin.Y == Catch::Approx(FlownHeight));
     CHECK(Flown.CameraCutKey == Placed.CameraCutKey);
 
-    // Off (DevTools Play): the game camera draws again, as a cut, and the keys fly the FreeFlyCamera.
     Engine.SetViewerCameraEnabled(false);
     const render::RenderScene Game = Engine.BuildWorldRenderScene();
     CHECK(Game.Camera.WorldOrigin.Y == Catch::Approx(2.0));
@@ -92,7 +87,6 @@ TEST_CASE(
     CHECK(SceneCameraHeight(Engine) > 2.0 + 1e-4);
     CHECK(Engine.GetViewerCameraInfo().Position.Y == Catch::Approx(FlownHeight));
 
-    // Reopening the same scene (DevTools Stop) keeps the viewer's pose; another scene places it again.
     Engine.SetViewerCameraEnabled(true);
     REQUIRE(Engine.LoadScene("engine://scenes/first.scene.json"));
     CHECK(Engine.BuildWorldRenderScene().Camera.WorldOrigin.Y == Catch::Approx(FlownHeight));

@@ -14,12 +14,6 @@ class TypeDescriptor;
 
 namespace plana::world {
 
-// Which debug lines are drawn (DevTools View > Show, tuning_patch "debug_draw"): a World tuning resource
-// (world::TuningResource, content/config/debug_draw.json). Each module's Extract system reads its own switches and
-// fills the DebugDrawBuffer: physics.debug_draw, anim.skeleton_debug_draw, character.locomotion_debug_draw,
-// gameplay.player_start_debug_draw, and the extraction itself for the origin axes. DevTools turns PlayerStarts on when
-// it opens (an editor shows where players start, until the scene plays); a game run without DevTools draws none of
-// them.
 struct DebugDrawParams {
     static constexpr std::string_view TuningName = "debug_draw";
 
@@ -40,16 +34,11 @@ struct DebugLineCommand {
     core::WorldPosition64 End{};
     core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
     bool DepthTest = true;
-    // 0 = persistent until Clear(), >= 1 = decrements after each EndFrame().
     u32 RemainingFrames = 1;
 };
 
-// GPU-independent debug primitive stream owned by plana::world so simulation subsystems (Physics,
-// AI, Agent) can emit WorldPosition64 debug geometry without referencing plana::render.
 class DebugDrawBuffer {
 public:
-    // Every World owns one (World::GetDebugDraw); a system reaches it by declaring DebugDrawBuffer in its view's
-    // Writes<> as an engine service (plana/world/EngineService.h).
     static constexpr std::string_view ServiceName = "DebugDraw";
 
     void AddLine(
@@ -78,8 +67,6 @@ public:
         u32 DurationFrames = 1
     );
 
-    // A capsule standing along Rotation's up: a ring and a dome at each end, joined by eight lines.
-    // CylinderHalfHeight leaves the round ends out, like physics' capsules.
     void AddWireCapsule(
         const core::WorldPosition64& Center,
         f32 Radius,
@@ -90,7 +77,6 @@ public:
         u32 DurationFrames = 1
     );
 
-    // A line from Start to End with four head strokes around it, so it reads as an arrow from every side.
     void AddArrow(
         const core::WorldPosition64& Start,
         const core::WorldPosition64& End,
@@ -107,8 +93,6 @@ public:
         u32 DurationFrames = 1
     );
 
-    // Where the frame being extracted is seen from (render_extract.view sets it first in the Extract stage): debug
-    // systems leave out what is too far from it to read.
     void SetViewOrigin(const core::WorldPosition64& Origin) noexcept {
         ViewOrigin = Origin;
     }
@@ -116,7 +100,6 @@ public:
         return ViewOrigin;
     }
 
-    // Ages transient primitives after the extraction (render_extract.extract) and removes expired entries.
     void EndFrame();
 
     void Clear() noexcept;

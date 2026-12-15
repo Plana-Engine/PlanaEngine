@@ -108,7 +108,6 @@ struct Perceivable {
     core::WorldPosition64 Origin;
 };
 
-// Whether a ray from From to To meets no collider but those of the two entities.
 bool IsClear(
     const physics::PhysicsWorld& Physics,
     const core::WorldPosition64& From,
@@ -131,7 +130,6 @@ bool IsClear(
     return !Hit.Hit;
 }
 
-// How many colliders (other than those of the two entities) a ray from From to To passes through.
 u32 CountWalls(
     const physics::PhysicsWorld& Physics,
     const core::WorldPosition64& From,

@@ -20,11 +20,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// Look-dev scenes (docs/LOOKDEV.md): every lighting preset holds the same four shot
-// cameras, and each preset's exposure keeps the frame readable. Two shots are also the general lighting / shading
-// goldens (PBR kit + toon character + CSM by day, toon face under a shadowed key spot at night); goldens that guard one
-// feature (volumetric beams, camera cuts, agent capture, RHI basics) stay with their own scenes.
-
 namespace {
 
 using namespace plana;
@@ -79,7 +74,6 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
             REQUIRE(Engine.StepFrames(2) == 2ULL);
             world::World& World = Engine.GetWorld();
 
-            // Exactly one active camera (Shot_Medium), so opening the scene in a window starts on the medium shot.
             u32 ActiveCount = 0;
             for (const std::string_view Name : Shots) {
                 const auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
@@ -95,7 +89,6 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
                 MakeActive(World, Shot);
                 render::ImageRgba8 Image{};
                 REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
-                // Neither black nor blown out: the preset's EV100 matches its key light.
                 const f64 Mean = MeanLuminance(Image);
                 CHECK(Mean > 0.04);
                 CHECK(Mean < 0.85);
@@ -128,7 +121,6 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             }
             test::TurnOffAntiAliasingForGolden(Engine);
             MakeActive(Engine.GetWorld(), Item.Shot);
-            // Fixed tick count: the idle pose and SpringBone state are deterministic, auto exposure settles.
             REQUIRE(Engine.StepFrames(8) == 8ULL);
             render::Renderer* TargetRenderer = Engine.GetRenderer();
             REQUIRE(TargetRenderer != nullptr);
@@ -152,13 +144,9 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
     }
 }
 
-// A game package reads its content from a .pak (plana_cooker --package): the same day golden, with the engine content
-// and the cooked assets packed the way the package packs them. The .pak is mounted above every content folder before
-// the scene opens, so the scene and the assets it loads come out of the .pak.
 TEST_CASE("Look-dev day golden image with the content read from a .pak", "[render][lookdev][golden][pak]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::filesystem::path Content = test::GetContentDirectory();
-    // Declared before Engine, which closes the .pak first; the folder goes away however the test ends.
     const test::ScopedTemporaryDirectory PakFolder("plana_lookdev_golden_pak");
     const std::filesystem::path PakPath = PakFolder.Path / "lookdev.pak";
     runtime::Runtime Engine;
@@ -174,7 +162,6 @@ TEST_CASE("Look-dev day golden image with the content read from a .pak", "[rende
     REQUIRE(platform::WritePakFile(PakPath.generic_string(), Sources));
     REQUIRE(Engine.GetVfs().MountPak(PakPath.generic_string(), 200));
     constexpr std::string_view Scene = "engine://scenes/lookdev_day.scene.json";
-    // A file inside a .pak has no loose file: the scene resolves into the .pak, not the content folder.
     CHECK(Engine.GetVfs().ResolveReadPath(Scene).empty());
     REQUIRE(Engine.LoadScene(Scene));
     test::TurnOffAntiAliasingForGolden(Engine);
@@ -209,7 +196,6 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
     CHECK(World.FindEntityByName("MaterialKit").IsValid());
     CHECK(World.TryGet<world::ReflectionProbeComponent>(World.FindEntityByName("CourtyardProbe")) != nullptr);
 
-    // Material 0 is Pbr_WetTile (scripts/generate_pbr_material_kit.py).
     asset::AssetManager& Assets = Engine.GetAssetManager();
     const asset::MaterialLease WetTileLease = Assets.LoadMaterialSync("engine://models/pbr_material_kit/mat_0");
     const asset::MaterialAssetPtr WetTile = Assets.GetMaterial(WetTileLease);
@@ -246,9 +232,6 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
     CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 
-// Every other golden is drawn with anti-aliasing off; these two guard the anti-aliasing passes themselves, on the day
-// medium shot (character outlines, PBR kit edges, thin shadow edges). TAA runs two full 8-sample jitter cycles before
-// the capture, so its history is the same every run.
 TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][antialiasing]") {
     struct AntiAliasingShot {
         render::AntiAliasingMode Mode;

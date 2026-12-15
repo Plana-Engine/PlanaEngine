@@ -95,7 +95,6 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK(Description.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
     CHECK(Description.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
 
-    // Describe -> apply reproduces the same values.
     const plana::core::Json Described = plana::asset::DescribeMaterialRuleFields(Description);
     CHECK(Described["role"] == "Hair");
     CHECK(Described["shading_model"] == "Toon");
@@ -104,7 +103,6 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     REQUIRE(Copy.has_value());
     CHECK(plana::asset::DescribeMaterialRuleFields(*Copy) == Described);
 
-    // A malformed value fails with InvalidData naming the key.
     const plana::core::Result<MaterialBinaryDescription> BadOutline =
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"role", "Cloth"}, {"outline", 1}}, Description);
     REQUIRE_FALSE(BadOutline.has_value());
@@ -167,9 +165,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
         CHECK(Decoded.ShadingModel == plana::asset::ShadingModelId::Toon);
         CHECK(Decoded.PartRole == plana::asset::MaterialPartRole::Hair);
-        // MatCapTextureHash is the last field of the first layout.
         CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
-        // When fields are appended, check here that they decode to their defaults from this short chunk.
         const MaterialBinaryDescription Defaults{};
         CHECK(Decoded.Ior == Defaults.Ior);
         CHECK(Decoded.SpecularFactor == Defaults.SpecularFactor);
@@ -251,7 +247,6 @@ TEST_CASE("Asset containers say why they cannot be written or read", "[asset]") 
     const plana::core::Result<SerializedAssetContainer> Valid =
         SerializeAssetContainer(AssetKind::Mesh, {}, std::span(&Chunk, 1u));
     REQUIRE(Valid.has_value());
-    // The message of reading Valid's bytes after Change edits their header and first chunk entry.
     const auto ReadChanged = [&Valid](auto Change, plana::usize KeepBytes = ~plana::usize{0}) {
         std::vector<plana::u8> Bytes = Valid->Bytes;
         AssetContainerHeader Header = plana::core::ReadPod<AssetContainerHeader>(Bytes).value();
@@ -302,7 +297,6 @@ public:
     AssetWarnings(const AssetWarnings&) = delete;
     AssetWarnings& operator=(const AssetWarnings&) = delete;
 
-    // Whether one warning names Key and gives Reason.
     [[nodiscard]] bool Logged(std::string_view Key, std::string_view Reason) {
         const std::scoped_lock Lock(Mutex);
         return std::ranges::any_of(Lines, [&](const std::string& Line) {
@@ -342,7 +336,6 @@ TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
         {"schema_version", AssetManifestSchemaVersion},
         {"assets", plana::core::Json::MakeObject()},
     };
-    // Routes engine://test/<Name> to cooked/<Name>.passet; Bytes, when given, are that file.
     const auto Route = [&](const std::string& Name, std::span<const plana::u8> Bytes = {}) {
         const std::string CookedPath = "cooked/" + Name + ".passet";
         if (!Bytes.empty()) {
@@ -390,7 +383,6 @@ TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
         Submesh.Lods[0] = {.FirstIndex = 0u, .IndexCount = 3u, .ScreenError = 0.0f};
         const std::vector<PbrStaticVertex> Vertices(3u);
         const std::vector<plana::u32> Indices = {0u, 1u, 2u};
-        // A mesh container from the header and submesh above; Count chunks of the four, in order.
         const auto WriteMesh = [&](const std::string& Name, plana::usize Count = 4u) {
             const std::array<AssetChunkWriteInput, 4> Chunks = {{
                 {.ChunkId = ChunkMeshHeader, .Payload = BytesOf(MeshHdr)},
@@ -565,7 +557,6 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(FirstCook->MaterialsCooked == 2);
     REQUIRE(FirstCook->TexturesCooked >= 3);
 
-    // Second incremental cook must skip up-to-date Content-Addressed artifacts!
     const plana::core::Result<plana::cooker::GltfCookSummary> SecondCook =
         plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Options);
     REQUIRE(SecondCook);
@@ -586,7 +577,6 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(Prefab != nullptr);
     REQUIRE(Prefab->Nodes.size() == 2);
 
-    // Verify ReadChunkAsync reads exact magic header bytes ("PAST") asynchronously
     const std::string ResolvedMeshFile = Assets.ResolveCookedPath("engine://models/test_kit/mesh_1");
     REQUIRE(!ResolvedMeshFile.empty());
 
@@ -607,7 +597,6 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(AsyncDone->load(std::memory_order_acquire));
     REQUIRE(*ReadMagic == plana::asset::AssetContainerMagic);
 
-    // Request mesh, material, and texture asynchronously and verify COLOR_0 + TEXCOORD_1 preserved
     plana::asset::MeshLease MeshHandle = Assets.LoadMeshAsync("engine://models/test_kit/mesh_1");
     plana::asset::MaterialLease MaterialHandle = Assets.LoadMaterialAsync("engine://models/test_kit/mat_0");
     plana::asset::TextureLease TextureHandle = Assets.LoadTextureAsync("engine://models/test_kit/tex_0_albedo");
@@ -646,7 +635,6 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     Jobs.Wait(NestedChunkJob);
     REQUIRE(CallbackLoaded->load(std::memory_order_acquire));
 
-    // Reference-counted release & eviction
     MeshHandle.Reset();
     MaterialHandle.Reset();
     TextureHandle.Reset();
@@ -672,7 +660,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    // Assets load by key only; each crafted file gets an engine:// key in the manifest.
     plana::core::Json TestManifest = {
         {"schema_version", plana::asset::AssetManifestSchemaVersion},
         {"assets", plana::core::Json::MakeObject()},
@@ -721,7 +708,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(Assets.GetTextureState(BadTextureHandle) == plana::asset::AssetLoadState::Failed);
     REQUIRE(Assets.GetTexture(BadTextureHandle) == nullptr);
 
-    // 2. Craft a malformed Mesh .passet with out-of-range submesh index -> must fail safely!
     plana::asset::MeshHeaderBinaryDescription BadMeshHdr{};
     BadMeshHdr.TotalVertexCount = 3;
     BadMeshHdr.TotalIndexCount = 3;
@@ -763,8 +749,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(BadMeshHandle.IsValid());
     REQUIRE(Assets.GetMeshState(BadMeshHandle) == plana::asset::AssetLoadState::Failed);
 
-    // 2b. Craft a truncated/forged .passet claiming 16 GiB TotalFileBytes & chunk SizeBytes on a
-    //     tiny physical file -> must reject before allocating OutPayload (no OOM)!
     std::vector<plana::u8> ForgedGiantBytes = BadMeshBytes;
     plana::asset::AssetContainerHeader ForgedHdr{};
     std::memcpy(&ForgedHdr, ForgedGiantBytes.data(), sizeof(ForgedHdr));
@@ -813,13 +797,10 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     CHECK(Assets.GetSkeletonState(BrokenRigSkeleton) == plana::asset::AssetLoadState::Failed);
 
 #if defined(PLANA_HAS_COOKER)
-    // 3. Odd NPOT (5x3) mipmap cooking preserves bright right/bottom edge texels + deduplicates
-    //    loads only by its engine:// key.
     plana::cooker::DecodedImageRgba OddImage{};
     OddImage.Width = 5;
     OddImage.Height = 3;
     OddImage.PixelsRgba8.assign(5ULL * 3ULL * 4ULL, 0u);
-    // Paint only the rightmost column (x == 4) white; old 2x2 floor box filter dropped x == 4!
     for (plana::u32 Y = 0; Y < 3u; ++Y) {
         const plana::usize Off = (static_cast<plana::usize>(Y) * 5u + 4u) * 4u;
         OddImage.PixelsRgba8[Off + 0] = 255u;
@@ -839,7 +820,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     RouteCookedFile("engine://textures/odd", CookedRelative);
 
-    // One name per asset: the content hash, a bare key and a backslash spelling load nothing.
     plana::asset::TextureLease H1 = Assets.LoadTextureAsync("engine://textures/odd");
     REQUIRE(H1.IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd->ContentHash.ToString()).IsValid());
@@ -851,7 +831,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     const auto LoadedOdd = Assets.GetTexture(H1);
     REQUIRE(LoadedOdd != nullptr);
     REQUIRE(LoadedOdd->Mips.size() >= 3u);
-    // Final 1x1 mip must retain non-zero contribution from the x == 4 edge column!
     REQUIRE(LoadedOdd->Mips.back().Pixels[0] > 30u);
 
     H1.Reset();
@@ -864,7 +843,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
 namespace {
 
-// Member-function bundle so one contract check runs against every asset kind of AssetManager.
 template <typename HandleType, typename DataType>
 struct AssetKindApi {
     using LeaseType = plana::asset::AssetLease<HandleType>;
@@ -883,7 +861,6 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     INFO("asset kind: " << Api.Name);
     const std::string MemoryKey = std::string("engine://memory/") + Api.Name;
 
-    // A registered key is served from the cache; every lease holds one reference and gives it back when it ends.
     LeaseType First = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
     REQUIRE(First.IsValid());
     const HandleType FirstHandle = First.Get();
@@ -898,7 +875,6 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     }
     CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 1u);
 
-    // Re-registering replaces the data: old leases go stale (with their reference), the key follows the new one.
     LeaseType Second = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
     REQUIRE(Second.IsValid());
     const HandleType SecondHandle = Second.Get();
@@ -907,7 +883,6 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 0u);
     CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 1u);
 
-    // Ending a stale lease changes nothing; an unreferenced slot is evicted and its handle dies.
     First.Reset();
     CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 1u);
     Second.Reset();
@@ -915,7 +890,6 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     CHECK(Assets.CollectUnreferenced() == 1u);
     CHECK((Assets.*Api.GetState)(SecondHandle) == AssetLoadState::Unloaded);
 
-    // A load that fails stays cached as Failed (no reload storm) until its leases end.
     const std::string MissingKey = std::string("engine://missing/") + Api.Name;
     {
         const LeaseType Missing = (Assets.*Api.LoadSync)(MissingKey);
@@ -1011,7 +985,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
 
 TEST_CASE("AssetManager fails the requests its job system refuses and still shuts down", "[asset]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    // A dispatch to a stopped job system is a caller error that PLANA_VERIFY reports; this test counts the reports.
     plana::u32 RefusedDispatches = 0;
     plana::core::SetAssertionHandler([&RefusedDispatches](const plana::core::AssertionInfo&) {
         ++RefusedDispatches;
@@ -1032,7 +1005,6 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     Jobs.Shutdown();
 
-    // Every kind's load slot fails instead of staying Loading, and nothing is left pending.
     const auto CheckRefusedLoad = [&Assets](auto LoadAsync, auto GetState) {
         CHECK_FALSE((Assets.*LoadAsync)("").IsValid());
         const auto Lease = (Assets.*LoadAsync)("engine://refused/asset");
@@ -1047,7 +1019,6 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     CheckRefusedLoad(&AssetManager::LoadSkeletonAsync, &AssetManager::GetSkeletonState);
     CheckRefusedLoad(&AssetManager::LoadAnimationAsync, &AssetManager::GetAnimationState);
 
-    // The chunk read reports a failed result to its callback at once.
     bool CallbackRan = false;
     plana::asset::ChunkReadResult Chunk{.Success = true};
     const plana::core::JobHandle ChunkJob = Assets.ReadChunkAsync(
@@ -1066,7 +1037,6 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     CHECK(Assets.GetPendingAsyncCount() == 0u);
     CHECK(RefusedDispatches == 6u);
 
-    // Shutdown returns instead of waiting for loads that never started; later requests are refused.
     Assets.Shutdown();
     CHECK_FALSE(Assets.LoadMeshAsync("engine://refused/asset").IsValid());
     Vfs.Shutdown();
@@ -1144,15 +1114,12 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     CHECK(Kit->Nodes[0].LocalToModel[3][2] == 4.0f);
     CHECK(Kit->Nodes[0].LocalToModel[0][3] == 0.0f);
     CHECK(Kit->Nodes[0].MaterialSlotPaths == std::vector<std::string>{"engine://models/kit/mat0"});
-    // A node without its own skeleton uses the model's.
     CHECK(Kit->Nodes[0].SkeletonLogicalPath == "engine://models/kit/skeleton");
     CHECK(Kit->Nodes[1].SkeletonLogicalPath == "engine://models/kit/skeleton_b");
     CHECK(Kit->Nodes[1].LocalToModel == plana::core::Mat4{1.0f});
 
-    // A malformed manifest is rejected as a whole and the loaded routes stay.
     const auto RejectsManifest = [&](std::string_view Pointer, const plana::core::Json& Value) {
         plana::core::Json Broken = Manifest;
-        // Pointer is a JSON Pointer (RFC 6901): "/a/0/b", with "~1" for '/' and "~0" for '~' inside a key.
         plana::core::Json* Target = &Broken;
         for (plana::usize Start = 1; Start <= Pointer.size();) {
             const plana::usize End = std::min(Pointer.find('/', Start), Pointer.size());
@@ -1181,7 +1148,6 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     CHECK_FALSE(Assets.ReloadManifest("cooked/broken_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
 
-    // A model cooked again gets a new entry; the one handed out before stays as it was until Shutdown.
     plana::core::Json Recooked = Manifest;
     Recooked["models"]["engine://models/kit"]["skeleton"] = "engine://models/kit/skeleton_v2";
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Recooked)));

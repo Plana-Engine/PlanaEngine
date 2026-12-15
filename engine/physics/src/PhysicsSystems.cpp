@@ -56,7 +56,6 @@ using StepSystemWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 
-// A paused tick moves nothing.
 void Step(StepSystemWorld& World) {
     if (const world::FixedTime& Time = World.GetResource<world::FixedTime>(); !Time.IsPaused()) {
         World.GetResource<PhysicsWorld>().Step(World, Time.DeltaSec);

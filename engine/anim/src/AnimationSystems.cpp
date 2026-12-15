@@ -54,9 +54,6 @@ using PrepareSystemWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
 
-// The viewer (the active camera) and the animation tuning's LOD distances, then AnimationEngine::Prepare. The last
-// tick's root motion was handed to physics earlier this tick (character.root_motion_handoff), so this tick gathers its
-// own; with no time passing nothing was handed over and the motion still waits for the next tick that moves.
 void Prepare(PrepareSystemWorld& World) {
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     if (!Time.IsPaused()) {
@@ -160,7 +157,6 @@ using RagdollPoseSystemWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<AnimationRagdollPoseRequest>>;
 
-// The limb poses character.humanoid_post_physics read from the ragdolls this tick, in the order sent.
 void ApplyRagdollPoses(RagdollPoseSystemWorld& World) {
     AnimationEngine& Animation = World.GetResource<AnimationEngine>();
     asset::AssetManager& Assets = World.GetResource<asset::AssetManager>();

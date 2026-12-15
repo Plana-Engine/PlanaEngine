@@ -40,7 +40,6 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     plana::world::World WorldA(0x1111ULL);
     plana::world::World WorldB(0x2222ULL);
 
-    // Instance isolation: entities in WorldA never appear in WorldB.
     std::vector<plana::world::EntityId> Handles;
     Handles.reserve(2000);
     for (plana::u32 Index = 0; Index < 2000; ++Index) {
@@ -56,7 +55,6 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE(WorldA.GetAliveEntityCount() == 2000);
     REQUIRE(WorldB.GetAliveEntityCount() == 0);
 
-    // Destroy odd entities and verify generational invalidation + slot recycling.
     for (plana::usize Index = 1; Index < Handles.size(); Index += 2) {
         REQUIRE(WorldA.Despawn(Handles[Index]));
         REQUIRE_FALSE(WorldA.IsAlive(Handles[Index]));
@@ -70,7 +68,6 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE_FALSE(WorldA.IsAlive(Handles[1]));
     REQUIRE(WorldA.IsAlive(Recycled));
 
-    // Survivors keep their components.
     const auto* Kept0 = WorldA.TryGet<plana::world::TagComponent>(Handles[0]);
     REQUIRE(Kept0 != nullptr);
     CHECK(Kept0->Tag == "Even");
@@ -115,7 +112,6 @@ TEST_CASE("Each on a const World visits the same entities and locks iteration", 
     CHECK(ReadOnlyVisits == WithBoth);
     CHECK(ReadOnlyVisits == MutableVisits);
 
-    // A component type this world never registered has no pool: nothing is visited.
     REQUIRE(ReadOnlyWorld.FindPool<plana::physics::RagdollComponent>() == nullptr);
     plana::u32 VisitsWithoutPool = 0;
     ReadOnlyWorld.Each<plana::world::TransformComponent, plana::physics::RagdollComponent>(
@@ -161,7 +157,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
     std::filesystem::create_directories(TemporaryContent / "config", Ec);
 
-    // Build a world with parent-child hierarchy at large 250 km world coordinates.
     plana::world::World SourceWorld(0xBEEFULL);
     SourceWorld.SetSceneName("lwc_hierarchy_test");
 
@@ -184,14 +179,12 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(ChildGlobal->Position.Y == Catch::Approx(122.5));
     REQUIRE(ChildGlobal->Position.Z == Catch::Approx(-180000.0));
 
-    // Save -> Load -> Save produces byte-identical diff-friendly JSON.
     const plana::core::Json FirstSave = plana::world::SceneSerializer::ToJson(SourceWorld);
     plana::world::World ReloadedWorld(0xBEEFULL);
     REQUIRE(plana::world::SceneSerializer::FromJson(ReloadedWorld, FirstSave));
     const plana::core::Json SecondSave = plana::world::SceneSerializer::ToJson(ReloadedWorld);
     REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
 
-    // Boot Runtime with initial .scene.json and a tuning file and verify zero-restart Hot-Reload.
     std::ofstream(TemporaryContent / "config" / "animation.json") << R"({"schema_version":1,"values":{}})";
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
@@ -207,10 +200,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     ));
 
     REQUIRE(EngineRuntime.LoadScene("engine://scenes/live.scene.json"));
-    // The two scene entities and the Player of slot 0, which joined when the scene loaded.
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
 
-    // Edit scene JSON on disk (update ConvoyLead tint color + add a third entity) and tuning JSON.
     plana::core::Json EditedScene = FirstSave;
     for (plana::core::Json& EntityJson : EditedScene["entities"].Elements()) {
         if (EntityJson["name"] == "ConvoyLead") {
@@ -241,7 +232,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         R"({"schema_version":1,"values":{"lod_half_rate_distance_m":18.0,"lod_quarter_rate_distance_m":35.0}})"
     ));
 
-    // Step 1 frame -> hot-reload automatically applies at SystemStage::Input without restart!
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(EngineRuntime.GetStats().HotReloadEventsApplied == 2);
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 4);
@@ -256,7 +246,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         Catch::Approx(35.0)
     );
 
-    // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
     auto& CameraTransform = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
     CameraTransform.Position = plana::core::WorldPosition64{250000.0, 123.0, -179992.0};
@@ -265,8 +254,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
 
     const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene();
     REQUIRE(Extracted.Objects.size() == 2);
-    // Built-in primitives: the procedural atlas draws them, the checker key picks the default checker material,
-    // and an empty material is the default solid one.
     for (const plana::render::RenderObject& Object : Extracted.Objects) {
         REQUIRE(Object.CookedMeshPath.empty());
         REQUIRE(Object.MaterialOverridePath.empty());
@@ -290,7 +277,6 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
         return glm::length(A - B) < 1e-4f;
     };
 
-    // Identity rotation: forward -Z, right +X, up +Y (right-handed, Y-up, meters). Cameras follow the same rule.
     plana::world::TransformComponent Transform{};
     CHECK(Near(Transform.GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
     CHECK(Near(Transform.GetRight(), Vec3{1.0f, 0.0f, 0.0f}));
@@ -299,13 +285,11 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
     CHECK(Near(Transform.GetRight(), plana::core::Axis::Right));
     CHECK(Near(glm::cross(Transform.GetForward(), Transform.GetUp()), Transform.GetRight()));
 
-    // A +90 deg yaw about +Y (the character controller's heading convention) turns left: forward to -X.
     Transform.Rotation = glm::angleAxis(glm::half_pi<float>(), Vec3{0.0f, 1.0f, 0.0f});
     CHECK(Near(Transform.GetForward(), Vec3{-1.0f, 0.0f, 0.0f}));
     CHECK(Near(Transform.GetRight(), Vec3{0.0f, 0.0f, -1.0f}));
     CHECK(Near(Transform.GetForward(), plana::core::YawForward(glm::half_pi<float>())));
 
-    // SetLookAt points local -Z at the target and keeps the basis right-handed with +Y up.
     Transform.Position = plana::core::WorldPosition64{1.0, 2.0, 3.0};
     Transform.SetLookAt(plana::core::WorldPosition64{1.0, 2.0, -7.0});
     CHECK(Near(Transform.GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
@@ -320,7 +304,6 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
     CHECK(Near(glm::cross(Transform.GetForward(), Transform.GetUp()), Transform.GetRight()));
     CHECK(Transform.GetUp().y > 0.0f);
 
-    // Only the current scene format loads; older files (and files without a version) point at the migration script.
     plana::world::World SceneWorld;
     for (const char* OldHeader :
          {R"("schema_version": 1, )", R"("schema_version": 2, )", R"("schema_version": 4, )", ""}) {
@@ -333,7 +316,6 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
         CHECK(Refused.error().Message.find("migrate_scenes.py") != std::string::npos);
     }
 
-    // Cameras face -Z: a camera rotated half a turn about +Y looks down world +Z.
     const plana::core::Json CurrentCamera = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
          "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
@@ -359,7 +341,6 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     ParentTransform.Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f};
     TestWorld.AddOrReplace<world::TransformComponent>(Parent, ParentTransform);
 
-    // GlobalTransform comes with Transform and holds the values it was added with until the next sync.
     const auto* ParentGlobal = TestWorld.TryGet<world::GlobalTransformComponent>(Parent);
     REQUIRE(ParentGlobal != nullptr);
     CHECK(ParentGlobal->Position.X == Catch::Approx(10.0));
@@ -371,7 +352,6 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     ChildTransform.Scale = plana::core::Vec3{0.5f, 1.0f, 3.0f};
     TestWorld.SyncTransforms();
 
-    // Offset +Z scaled by 2 and turned 90 degrees about +Y lands on +X; the parent's forward (-Z) turned left faces -X.
     const auto* ChildGlobal = TestWorld.TryGet<world::GlobalTransformComponent>(Child);
     REQUIRE(ChildGlobal != nullptr);
     CHECK(ChildGlobal->Position.X == Catch::Approx(12.0).margin(1e-5));
@@ -380,13 +360,11 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     CHECK(ChildGlobal->Scale.z == Catch::Approx(6.0f));
     CHECK(glm::dot(ChildGlobal->GetForward(), plana::core::Vec3{-1.0f, 0.0f, 0.0f}) == Catch::Approx(1.0f));
 
-    // Scenes save only Transform; GlobalTransform is runtime state.
     const plana::core::Json Saved = world::SceneSerializer::ToJson(TestWorld);
     for (const plana::core::Json& Entry : (Saved["entities"]).Elements()) {
         CHECK_FALSE(Entry["components"].Contains("GlobalTransform"));
     }
 
-    // Removing Transform removes GlobalTransform with it.
     REQUIRE(TestWorld.Remove<world::TransformComponent>(Child));
     CHECK_FALSE(TestWorld.Has<world::GlobalTransformComponent>(Child));
 }
@@ -406,7 +384,6 @@ TEST_CASE("A root-only component refuses a parent at scene load", "[world][ecs]"
     REQUIRE_FALSE(Refused);
     CHECK(Refused.error().Message.find("RigidBody") != std::string::npos);
 
-    // A v3 scene with a parent must go through the migrator (its child positions were world values).
     const plana::core::Json OldScene = plana::test::ParseJsonText(R"({"schema_version": 3, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
         {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Flag", "components": {
@@ -438,13 +415,10 @@ TEST_CASE("World ApplyCommands handles cascading destroys and deep hierarchy Syn
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child3).Parent = TestWorld.MakeRef(Child2);
     T3.Position = plana::core::WorldPosition64{4.0, 0.0, 0.0};
 
-    // Single SyncTransforms call must resolve depth-3 chain cleanly
     TestWorld.SyncTransforms();
     REQUIRE(TestWorld.Get<plana::world::GlobalTransformComponent>(Child3).Position.X == Catch::Approx(17.0));
-    // Transform keeps the parent-relative value; only GlobalTransform is the world pose.
     REQUIRE(TestWorld.Get<plana::world::TransformComponent>(Child3).Position.X == Catch::Approx(4.0));
 
-    // Despawning the root despawns the whole chain.
     TestWorld.GetCommands().Despawn(Root);
     TestWorld.ApplyCommands();
     REQUIRE(TestWorld.GetAliveEntityCount() == 0);
@@ -484,7 +458,6 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
         REQUIRE_FALSE(TestWorld.IsAlive(Sibling));
         REQUIRE_FALSE(TestWorld.Despawn(Root));
 
-        // Unrelated hierarchies stay.
         CHECK(TestWorld.IsAlive(OtherRoot));
         CHECK(TestWorld.IsAlive(OtherChild));
         CHECK(TestWorld.GetAliveEntityCount() == 2u);
@@ -497,7 +470,6 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
             REQUIRE_FALSE(TestWorld.IsAlive(Entity));
         }
 
-        // Unrelated hierarchies stay.
         CHECK(TestWorld.IsAlive(OtherRoot));
         CHECK(TestWorld.IsAlive(OtherChild));
         CHECK(TestWorld.GetAliveEntityCount() == 2u);
@@ -531,7 +503,6 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(FirstHandle.Index == 0u);
     REQUIRE(FirstHandle.Generation == 1u);
 
-    // 1. World::Clear() must bump slot generations so stale EntityId handles never alias new ones!
     WorldA.Clear();
     REQUIRE_FALSE(WorldA.IsAlive(FirstHandle));
 
@@ -541,7 +512,6 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE_FALSE(WorldA.IsAlive(FirstHandle));
     REQUIRE(WorldA.IsAlive(Reallocated));
 
-    // 2. Vertical SetLookAt (+Y / -Y parallel to WorldUp) must produce finite unit quaternions.
     auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Reallocated);
     Transform.Position = plana::core::WorldPosition64{0.0, 0.0, 0.0};
     Transform.SetLookAt(plana::core::WorldPosition64{0.0, 10.0, 0.0});
@@ -551,7 +521,6 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(std::isfinite(Transform.Rotation.w));
     REQUIRE(Transform.GetForward().y == Catch::Approx(-1.0f).margin(1e-4f));
 
-    // 3. ApplyEntityComponentsJson & RemoveEntityComponentsByName must roll back atomically!
     auto& Marker = WorldA.AddOrReplace<CustomQuestMarkerComponent>(Reallocated);
     Marker.QuestStage = 3;
     Marker.TriggerRadius = 12.5f;
@@ -571,8 +540,6 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     CHECK(Removed.error().Code == plana::core::ErrorCode::NotFound);
     REQUIRE(WorldA.Has<CustomQuestMarkerComponent>(Reallocated));
 
-    // 4. SceneSerializer supports custom registered components, rejects duplicate UUIDs, and
-    //    reverts deleted fields during HotReloadFromJson!
     const plana::core::Json SavedScene = plana::world::SceneSerializer::ToJson(WorldA);
     plana::world::World WorldB(0x999ULL);
     WorldB.RegisterComponent<CustomQuestMarkerComponent>();
@@ -581,8 +548,6 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(LoadedHero.IsValid());
     REQUIRE(WorldB.Get<CustomQuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(12.5f));
 
-    // Hot-reload deleting 'trigger_radius' from disk JSON must revert it to default (5.0f) while
-    // preserving untouched live Position edits!
     WorldB.Get<plana::world::TransformComponent>(LoadedHero).Position = plana::core::WorldPosition64{42.0, 7.0, -3.0};
     plana::core::Json EditedScene = SavedScene;
     REQUIRE(EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius"));
@@ -592,7 +557,6 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(WorldB.Get<CustomQuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(5.0f));
     REQUIRE(WorldB.Get<plana::world::TransformComponent>(LoadedHero).Position.X == Catch::Approx(42.0));
 
-    // Duplicate explicit UUIDs in a scene file must be rejected cleanly without wiping WorldB.
     plana::core::Json DuplicateUuidScene = SavedScene;
     DuplicateUuidScene["entities"].PushBack(SavedScene["entities"][0]);
     REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(WorldB, DuplicateUuidScene));
@@ -616,7 +580,6 @@ static_assert(!plana::world::ReflectableComponent<NonCopyableInvalidComponent>);
 static_assert(!plana::world::ReflectableComponent<UnreflectedInvalidComponent>);
 static_assert(!plana::world::ReflectableComponent<CustomQuestMarkerComponent*>);
 static_assert(!plana::world::ReflectableComponent<const CustomQuestMarkerComponent>);
-// The Tag component is authoring only: a game system's GameWorld refuses it in Reads<> and Writes<>.
 static_assert(plana::world::AuthoringOnlyComponent<plana::world::TagComponent>);
 static_assert(!plana::world::AuthoringOnlyComponent<plana::world::NameComponent>);
 
@@ -629,8 +592,6 @@ TEST_CASE(
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    // 1. CloneRegisteredComponentsTo must populate PoolsByType so typed C++ TryGet/AddOrReplace
-    //    never split from JSON FindPoolByName pools.
     {
         plana::world::World SourceWorld(0x1234ULL);
         SourceWorld.RegisterComponent<CustomQuestMarkerComponent>();
@@ -655,7 +616,6 @@ TEST_CASE(
         CHECK(ClonedWorld.GetRegisteredComponents().size() == PoolCountBefore);
         CHECK(ClonedWorld.FindPool<CustomQuestMarkerComponent>()->Size() == 2u);
 
-        // Verify nested Each tracks IterationLockDepth cleanly.
         REQUIRE_FALSE(ClonedWorld.IsIterating());
         plana::u32 VisitedPairs = 0;
         ClonedWorld.Each<CustomQuestMarkerComponent>([&](plana::world::EntityId OuterEntity,
@@ -675,8 +635,6 @@ TEST_CASE(
         CHECK(VisitedPairs == 2u);
     }
 
-    // 2. Live world_query exposes read-only telemetry & readOnly schema metadata, while
-    //    entity_patch and SceneSerializer reject read-only/transient field writes atomically.
     {
         plana::runtime::Runtime Engine;
         plana::runtime::RuntimeConfig Config{};
@@ -702,7 +660,6 @@ TEST_CASE(
              }},
         });
         REQUIRE(SpawnResponse.Contains("result"));
-        // Physics adds the runtime components (what it computes) on the next tick.
         REQUIRE(Engine.StepFrame());
 
         const plana::core::Json QueryResponse = Dispatcher.ExecuteRequest({
@@ -727,7 +684,6 @@ TEST_CASE(
         CHECK(Schemas["CharacterMoveInput"]["properties"]["crouch"]["x_transient"] == true);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["x_transient"] == false);
 
-        // Attempting to patch read-only telemetry via entity_patch must fail transactionally!
         const plana::core::Json BadTelemetryPatch = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 3},
@@ -750,8 +706,6 @@ TEST_CASE(
             plana::physics::CharacterControllerComponent{}.CapsuleRadiusM
         );
 
-        // Saved .scene.json must omit transient command/telemetry fields, and FromJson must
-        // reject transient fields injected into scene files.
         const plana::core::Json SceneJson = plana::world::SceneSerializer::ToJson(Engine.GetWorld());
         const plana::core::Json& SavedCharacterJson = SceneJson["entities"][0]["components"]["CharacterController"];
         CHECK_FALSE(SavedCharacterJson.Contains("is_grounded"));
@@ -761,7 +715,6 @@ TEST_CASE(
         TamperedScene["entities"][0]["components"]["CharacterController"]["is_grounded"] = true;
         REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(Engine.GetWorld(), TamperedScene));
 
-        // 3. Commands.Despawn inside a PrePhysics system must auto-flush before Physics!
         const auto EphemeralEntity = Engine.GetWorld().Spawn("QueuedInTestSystem");
         REQUIRE(Engine.GetWorld().IsAlive(EphemeralEntity));
         bool WasFlushedByPhysicsStage = false;
@@ -791,7 +744,6 @@ TEST_CASE(
         CHECK(WasFlushedByPhysicsStage);
         CHECK_FALSE(Engine.GetWorld().IsAlive(EphemeralEntity));
 
-        // 4. ThirdPersonCamera follows its EntityRef target even when another entity has the same name.
         const auto TargetA = Engine.GetWorld().Spawn("TwinTarget");
         const auto TargetB = Engine.GetWorld().Spawn("TwinTarget");
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetA).Position =
@@ -861,17 +813,12 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
                 FeatureToggles.push_back(Field.CppName);
             }
 
-            // Cross-entity links are one world::EntityRef field (saved as the Uuid), never a name to look up or a
-            // separate *_entity_uuid / *_entity_name pair (AGENTS.md rule `ecs-state-placement`).
             if (Field.PassesFilter(plana::core::FieldFilter::Saved)) {
                 CHECK_FALSE(Field.JsonKey.ends_with("_entity_name"));
                 CHECK_FALSE(Field.JsonKey.ends_with("_entity_uuid"));
             }
         }
 
-        // One feature per component (docs/ARCHITECTURE.md component split rule): features that can be on
-        // together are separate components toggled by being attached (plus one `Enabled` pause flag), never
-        // several `Enable<Feature>` switches in one component. A single `Enable<Option>` behavior option is fine.
         {
             INFO(
                 "Component " << Description->Name
@@ -881,7 +828,6 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
             CHECK(FeatureToggles.size() <= 1u);
         }
 
-        // Verify cloned pool round-trip under the Saved and Editable filters.
         plana::world::IComponentPool* ClonedPool = StagingWorld.FindPoolByName(Description->Name);
         REQUIRE(ClonedPool != nullptr);
         REQUIRE(ClonedPool->EmplaceDefault(ProbeEntity) != nullptr);
@@ -892,9 +838,6 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Editable));
     }
 
-    // Full-world ToJson -> FromJson round-trip with every registered component attached. A prefab
-    // instance root holds only Transform, ChildOf and Prefab, so the probe drops Prefab, and of two components that
-    // conflict (TypeBuilder::ConflictsWith) it drops the one named as the conflict; it keeps the rest.
     plana::world::IComponentPool* PrefabPool = StagingWorld.FindPoolByName("Prefab");
     REQUIRE(PrefabPool != nullptr);
     REQUIRE(PrefabPool->Remove(ProbeEntity));
@@ -921,8 +864,6 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
 
 namespace {
 
-// AGENTS.md rule `tuning-single-source`: the code defines the default values (default-constructed parameters) and a
-// tuning file holds the same ones, so a value never differs between the two.
 void CheckSameTuningValues(const plana::core::Json& CodeValues, const plana::core::Json& FileValues) {
     for (const auto& [Key, CodeValue] : CodeValues.Members()) {
         const plana::core::Json& FileValue = FileValues[Key];
@@ -966,9 +907,6 @@ TEST_CASE(
 
     const plana::platform::VirtualFileSystem& Vfs = Engine.GetVfs();
 
-    // Content roots to audit: the engine's root content/ (engine://) and every game project's own
-    // games/<name>/content/ (read through physical paths, since only one game:// root is mounted at a time).
-    // A game's scenes may hold that game's own components, so they are checked with its module's components too.
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
     plana::games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
     plana::games::horror_sample::HorrorSampleModule HorrorModule;
@@ -995,11 +933,9 @@ TEST_CASE(
             });
         }
     }
-    // Test-only scenes (tests/scenes/, loaded by physical path) are engine scenes: no game module.
     const std::filesystem::path TestsRoot = std::filesystem::path(PLANA_TEST_SCENE_DIR).parent_path();
     Roots.push_back({.Root = TestsRoot, .Prefix = TestsRoot.generic_string() + "/"});
 
-    // 1. Validate every .scene.json under <root>/scenes/ against registered component schemas.
     plana::u32 CheckedScenes = 0;
     for (const auto& [Root, Prefix, Module] : Roots) {
         if (!std::filesystem::is_directory(Root / "scenes")) {
@@ -1018,8 +954,6 @@ TEST_CASE(
             LogicalPath += FileName;
             INFO("Validating scene file: " << LogicalPath);
 
-            // A game scene places that game's prefabs (game://prefabs/...), so its content folder is mounted as
-            // game:// for the load.
             plana::platform::VirtualFileSystem GameVfs;
             if (Module != nullptr) {
                 REQUIRE(GameVfs.Initialize({
@@ -1044,7 +978,6 @@ TEST_CASE(
     }
     CHECK(CheckedScenes >= 4u);
 
-    // 2. Validate every declarative .json under <root>/config/ against its typed store loader.
     plana::u32 CheckedConfigs = 0;
     for ([[maybe_unused]] const auto& [Root, Prefix, Module] : Roots) {
         if (!std::filesystem::is_directory(Root / "config")) {
@@ -1069,7 +1002,6 @@ TEST_CASE(
 
             const std::string Stem = Entry.path().stem().generic_string();
             if (Engine.GetWorld().FindTuning(Stem) != nullptr) {
-                // A world tuning resource: its file loads through its domain and holds exactly the code defaults.
                 plana::world::World Defaults;
                 plana::runtime::Runtime::RegisterEngineComponents(Defaults);
                 plana::world::World Loaded;
@@ -1096,14 +1028,12 @@ TEST_CASE("A Uuid already in use is refused, never merged into the existing enti
     const world::EntityId Crate = TestWorld.SpawnWithUuid("Crate", CrateId);
     REQUIRE(Crate.IsValid());
 
-    // Same Uuid again: invalid result, and the existing entity keeps its name.
     CHECK_FALSE(TestWorld.SpawnWithUuid("Imposter", CrateId).IsValid());
     CHECK_FALSE(TestWorld.SpawnWithUuid("Zero", plana::core::Uuid{}).IsValid());
     CHECK(TestWorld.GetAliveEntityCount() == 1u);
     REQUIRE(TestWorld.TryGet<world::NameComponent>(Crate) != nullptr);
     CHECK(TestWorld.Get<world::NameComponent>(Crate).Name == "Crate");
 
-    // Once the entity is gone the Uuid can be used again (scene reload, undo).
     REQUIRE(TestWorld.Despawn(Crate));
     CHECK(TestWorld.SpawnWithUuid("Crate", CrateId).IsValid());
 }
@@ -1118,23 +1048,19 @@ TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit U
     const plana::core::Uuid FirstB = First.GetUuid(First.Spawn());
     CHECK(First.GetUuidCounter() == 2u);
 
-    // Namespace 0 is the plain seeded sequence: same seed, same Uuids (replays rely on this).
     CHECK(FirstA == plana::core::Uuid::FromSeed(Seed, 1u));
     CHECK(Second.GetUuid(Second.Spawn()) == FirstA);
 
-    // A client's own spawns (namespace = peer number) never collide with the server's sequence.
     world::World Client(Seed);
     Client.SetUuidNamespace(2u);
     const plana::core::Uuid ClientA = Client.GetUuid(Client.Spawn());
     CHECK(ClientA != FirstA);
     CHECK(ClientA != FirstB);
 
-    // Clear() starts the sequence again.
     First.Clear();
     CHECK(First.GetUuidCounter() == 0u);
     CHECK(First.GetUuid(First.Spawn()) == FirstA);
 
-    // Edit-made Uuids come from the OS: valid version 4 and different every call.
     const plana::core::Uuid RandomA = plana::core::Uuid::NewRandom();
     const plana::core::Uuid RandomB = plana::core::Uuid::NewRandom();
     CHECK(RandomA.IsValid());
@@ -1159,16 +1085,13 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     CHECK(TestWorld.Resolve(Ref) == Player);
     CHECK_FALSE(TestWorld.Resolve(world::EntityRef{}).IsValid());
 
-    // The linked entity goes away: the cache must not hand out the dead handle.
     REQUIRE(TestWorld.Despawn(Player));
     CHECK_FALSE(TestWorld.Resolve(std::as_const(Ref)).IsValid());
 
-    // The same Uuid comes back in a new slot (scene reload): the non-const Resolve refreshes the cache.
     const world::EntityId Reloaded = TestWorld.SpawnWithUuid("Player", PlayerId);
     CHECK(TestWorld.Resolve(Ref) == Reloaded);
     CHECK(Ref.Entity == Reloaded);
 
-    // Scenes and agents see only the Uuid; writing a different Uuid drops the cache.
     auto& Rig = TestWorld.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
     Rig.Target = Ref;
     const plana::core::Json Saved = TestWorld.SerializeEntity(Camera);
@@ -1184,7 +1107,6 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     CHECK(Patched->Target.Id == OtherId);
     CHECK_FALSE(Patched->Target.Entity.IsValid());
 
-    // The old name / uuid keys are gone.
     CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
         Camera,
         plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}}
@@ -1204,7 +1126,6 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
         test::ParseJsonText(R"({"Camera": {}, "Transform": {}, "Projection": {}, "Exposure": {}})");
     CHECK(TestWorld.FindComponentRuleErrors(world::EntityId{}, FullCamera).empty());
 
-    // Removing a component another one needs is refused too.
     const world::EntityId Camera = TestWorld.Spawn("Camera");
     TestWorld.AddOrReplace<world::TransformComponent>(Camera);
     TestWorld.AddOrReplace<world::CameraComponent>(Camera);
@@ -1217,14 +1138,12 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
     const std::vector<std::string> RemoveBoth{"Transform", "Camera"};
     CHECK(TestWorld.FindComponentRuleErrors(Camera, {}, RemoveBoth).empty());
 
-    // C++ code that puts an entity together directly is caught by the per-tick recheck, once per change.
     CHECK(TestWorld.RecheckComponentRules().empty());
     const world::EntityId Lens = TestWorld.Spawn("Lens");
     TestWorld.AddOrReplace<world::ProjectionComponent>(Lens);
     CHECK(TestWorld.RecheckComponentRules().find("Projection needs Camera") != std::string::npos);
     CHECK(TestWorld.RecheckComponentRules().empty());
 
-    // A scene with such an entity does not load, and the world keeps what it had.
     world::World SceneWorld;
     const core::Json LensScene = test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c010", "name": "Lens",

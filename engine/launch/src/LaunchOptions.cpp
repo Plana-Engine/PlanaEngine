@@ -16,7 +16,6 @@ namespace plana::launch {
 
 namespace {
 
-// Whole number in decimal or 0x hex.
 template <typename IntType>
 bool ParseWholeNumber(std::string_view Text, IntType& OutValue) {
     i32 Base = 10;
@@ -57,7 +56,6 @@ core::Result<void> ReadPositiveNumber(std::string_view Flag, std::string_view Va
     return {};
 }
 
-// "<level>" or "<Category>=<level>" (Category = a LogCategory name such as Physics).
 core::Result<void> ReadLogLevel(LaunchOptions& Options, std::string_view Value) {
     LogLevelOverride Override;
     const usize Equals = Value.find('=');
@@ -114,8 +112,6 @@ core::Result<void> ReadUiScreen(LaunchOptions& Options, std::string_view Value) 
 
 using enum LaunchFlagGroup;
 
-// The option table: the one definition of every command-line option, in --help order.
-// The count follows the entries, so adding or removing a flag needs no other edit.
 constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--window",
@@ -544,7 +540,6 @@ std::string_view GetGroupTitle(LaunchFlagGroup Group) {
     return "";
 }
 
-// Defaults that depend on other options (see LaunchOptions) and combinations that cannot run.
 core::Result<void> ResolveOptions(LaunchOptions& Options) {
     const bool WritesImages =
         !Options.CapturePath.empty() || !Options.GoldenPath.empty() || !Options.MovieDirectory.empty();
@@ -564,8 +559,6 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
                 "--write-movie runs headless; drop --window, --devtools and --mcp"
             );
         }
-        // Without --frames the movie runs DefaultMovieDurationSec at its frame rate (GetMovieFrames), known once the
-        // game's tick rate is.
         if (Options.Frames == 0u) {
             return core::Fail(core::ErrorCode::Refused, "--write-movie needs --frames of at least 1");
         }
@@ -621,7 +614,6 @@ core::Result<LaunchOptions> ParseArgs(std::span<const std::string_view> Args, La
     if (core::Result<void> Resolved = ResolveOptions(Options); !Resolved) {
         return core::Fail(std::move(Resolved).error());
     }
-    // A development window serves agents, so one opened apart finds it (scripts/plana_mcp.py); shipping never does.
     if (Build == LaunchBuild::Development && Options.Mode == runtime::RuntimeMode::Window &&
         !Options.AgentPort.has_value()) {
         Options.AgentPort = 0;
@@ -738,8 +730,6 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.Window.Maximized = Options.Maximized;
     Config.RandomSeed = Options.Seed;
     Config.WorkerThreads = Options.WorkerThreads;
-    // --frames counts measured frames; warm-up frames run first. MaxFrames == 0 runs until quit, so warm-up only
-    // extends a bounded run.
     Config.MaxFrames = Options.GetFrames() > 0 ? Options.GetFrames() + Options.WarmupFrames : 0u;
     Config.TimingWarmupFrames = Options.WarmupFrames;
     Config.DeterministicFrameDeltaSec = Options.FrameRateHz > 0u ? 1.0 / static_cast<f64>(Options.FrameRateHz) : 0.0;
@@ -761,7 +751,6 @@ bool StartRuntime(
     gameplay::IGameModule* GameModule,
     const runtime::GameProjectConfig& Project
 ) {
-    // Initialize logs why it failed.
     if (!EngineRuntime.Initialize(BuildRuntimeConfig(Options, GameModule, Project))) {
         return false;
     }

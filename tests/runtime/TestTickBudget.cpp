@@ -5,10 +5,6 @@
 #include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 
-// Overload handling: when frames come slower than the fixed ticks can catch up (more than RuntimeConfig::
-// MaxTicksPerFrame ticks owed), the runtime drops the extra time and says so in RuntimeStats and Inspect "ticks",
-// next to the per-tick CPU time and the ticks each frame ran.
-
 namespace {
 
 using namespace plana;
@@ -37,7 +33,6 @@ TEST_CASE("One tick per frame keeps up: no simulation time is dropped", "[runtim
 
 TEST_CASE("Frames owing more than MaxTicksPerFrame ticks drop the rest and count it", "[runtime][tick_budget]") {
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-tick-budget-overload");
-    // Half a second per frame owes 30 ticks; at most 3 run.
     Config.DeterministicFrameDeltaSec = 0.5;
     Config.MaxTicksPerFrame = 3;
     runtime::Runtime Engine;

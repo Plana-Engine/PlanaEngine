@@ -137,7 +137,6 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
                 Mover.RestRotation = Transform.Rotation;
                 Mover.HasRest = true;
             }
-            // The last request of a tick for a mover wins.
             for (const auto& [Target, Move] : Moves) {
                 if (Target == Entity) {
                     StartMove(Mover, Transform, Move);

@@ -19,30 +19,22 @@ class GameSystemRegistrar;
 
 namespace plana::games::horror_sample {
 
-// A note in the level (beside an InteractableComponent and a Collider).
 struct MemoComponent {
-    // Which memo it is ("night_manager_note").
     core::StringId Memo;
-    // What it says, shown on screen.
     std::string Text;
-    // Played at the memo when someone reads it.
     core::SoundCuePath ReadSound;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The memos a character has read, in the order it first read them.
 struct MemoLogComponent {
     std::vector<core::StringId> Read;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Puts Memo on Log; true the first time (a memo read again is not added twice).
 [[nodiscard]] bool AddMemo(MemoLogComponent& Log, core::StringId Memo);
 
-// Registers the memo components and the horror_sample.read_memos system (PostPhysics, after gameplay.interaction,
-// while Playing).
 void RegisterMemoComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems);
 

@@ -25,7 +25,6 @@ constexpr const char* KeeperUuid = "8f0c2b1e-4b6d-4c3a-9e2f-0a1b2c3d4e5f";
     };
 }
 
-// Gives the world one entity, to check that a refused scene leaves it as it was.
 void LoadKeeper(plana::world::World& World) {
     REQUIRE(
         plana::world::SceneSerializer::FromJson(
@@ -94,7 +93,6 @@ TEST_CASE("Scene loads refuse malformed scenes and leave the world as it was", "
         "entity 'components' must be a JSON object"
     );
 
-    // An entity without components is an empty entity.
     plana::world::World World;
     REQUIRE(plana::world::SceneSerializer::FromJson(World, MakeScene(Json::MakeArray({Json{{"name", "Bare"}}}))));
     CHECK(World.FindEntityByName("Bare").IsValid());

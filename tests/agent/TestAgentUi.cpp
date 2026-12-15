@@ -18,14 +18,10 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
-// AgentDispatcher tools on the game UI: the UI world through world_query, its screens and focus through engine_state,
-// and a click through sim_step's pointer.
-
 using namespace plana;
 
 namespace {
 
-// A menu with one button at x 100..500, y 100..200.
 constexpr const char* Menu = R"({
   "schema_version": 5,
   "screen": "menu",
@@ -139,7 +135,6 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     REQUIRE(Query["result"]["entities"].Size() == 1u);
     CHECK(Query["result"]["entities"][0]["components"].Contains("NodeRuntime"));
 
-    // A click: the button pressed under the pointer, then let go there.
     const core::Json Click = Call(
         Dispatcher,
         "sim_step",

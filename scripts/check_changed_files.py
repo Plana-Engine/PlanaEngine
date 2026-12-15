@@ -105,7 +105,6 @@ def check_format(files: list[str]) -> bool:
         ruff = str(tool_path("ruff"))
         python_status = run_status([ruff, "format", "--no-cache", "--check", *python_files])
         python_status |= run_status([ruff, "check", "--no-cache", *python_files])
-        # Spelled-out names (AGENTS.md rule `names`).
         python_status |= run_status([sys.executable, "-B", "scripts/check_python_names.py", "--", *python_files])
         passed = passed and python_status == 0
     checked = len(cpp_files) + len(json_files) + len(markdown_files) + len(python_files)

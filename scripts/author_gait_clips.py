@@ -138,7 +138,6 @@ def spline(knots: list[tuple[float, float]], start_slope: float, end_slope: floa
     n = len(knots) - 1
     h = [knots[i + 1][0] - knots[i][0] for i in range(n)]
     slope = [(knots[i + 1][1] - knots[i][1]) / h[i] for i in range(n)]
-    # Solve the tridiagonal system for the second derivatives.
     diagonal = [2.0 * h[0]] + [2.0 * (h[i - 1] + h[i]) for i in range(1, n)] + [2.0 * h[-1]]
     right = [slope[0] - start_slope] + [slope[i] - slope[i - 1] for i in range(1, n)] + [end_slope - slope[-1]]
     right = [6.0 * r for r in right]
@@ -189,7 +188,6 @@ class Walker:
         self.ball_ahead_m = math.sqrt(
             mannequin.foot_length["left"] ** 2 - (mannequin.ankle_height_m - mannequin.ball_height_m["left"]) ** 2
         )
-        # The foot's path on the ground is placed where the legs reach it with the hips highest.
         low, high = -0.3, 0.1
         for _ in range(24):
             first, second = low + (high - low) / 3.0, high - (high - low) / 3.0
@@ -198,8 +196,6 @@ class Walker:
             else:
                 high = second
         self.hips_height_m = self.reach_height(0.5 * (low + high))
-
-    # -- trunk
 
     def hips_at(self, phase: float) -> tuple[Vector, Quat]:
         gait = self.gait
@@ -216,8 +212,6 @@ class Walker:
         """Left hip joint (the right one is the same, half a cycle later, mirrored)."""
         hips, turn = self.hips_at(phase)
         return v_add(hips, q_rotate(turn, self.mannequin.hip_offset["left"]))
-
-    # -- left leg, seen from the side
 
     def stance_ankle(self, share: float) -> tuple[float, float, float]:
         """Ankle (ahead of the hips, height) and sole pitch while the foot is on the ground."""
@@ -277,13 +271,10 @@ class Walker:
         result = []
         for k, knots in enumerate((gait.swing_thigh, gait.swing_knee, gait.swing_pitch)):
             path = [(0.0, lift[k]), *knots, (1.0, strike[k])]
-            # The knee starts to give only at the impact: arriving at its full speed would overextend it first.
             arrival = KNEE_ARRIVAL if k == 1 else 1.0
             end_slope = (after[k] - strike[k]) * scale * arrival
             result.append(spline(path, (lift[k] - before[k]) * scale, end_slope, share))
         return result[0], result[1], result[2]
-
-    # -- whole pose
 
     def pose(self, phase: float) -> tuple[Vector, dict[str, Quat]]:
         gait = self.gait

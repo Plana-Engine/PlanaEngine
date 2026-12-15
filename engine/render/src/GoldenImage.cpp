@@ -109,7 +109,6 @@ bool EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText, st
         return false;
     }
     lodepng::State State;
-    // Plain text keeps the metadata readable by any PNG tool (exiftool, Pillow, scripts/capture_info.py).
     State.encoder.text_compression = 0;
     if (!CaptureMetadataText.empty()) {
         const std::string Key{CaptureMetadataPngKey};
@@ -161,7 +160,6 @@ bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& 
         !std::ranges::equal(Signature, std::span<const u8>(Bytes).first(Signature.size()))) {
         return false;
     }
-    // Chunk = length (4) + type (4) + data (length) + CRC (4).
     usize Offset = Signature.size();
     while (Offset + 12 <= Bytes.size()) {
         const usize Length = core::ReadBigEndianU32(Bytes, Offset).value_or(0u);
@@ -179,7 +177,6 @@ bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& 
             if (KeyEnd != std::string_view::npos && Data.substr(0, KeyEnd) == CaptureMetadataPngKey) {
                 std::string_view Rest = Data.substr(KeyEnd + 1);
                 if (Type == "iTXt") {
-                    // compression flag, compression method, language tag\0, translated keyword\0, text.
                     if (Rest.size() < 2 || Rest[0] != 0) {
                         return false;  // compressed text is never written by EncodePng
                     }

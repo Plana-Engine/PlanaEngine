@@ -17,8 +17,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// Point / spot lights through clustered forward shading on the local_lights scene.
-
 namespace {
 
 using namespace plana;
@@ -27,7 +25,6 @@ using namespace plana;
     return plana::test::MakeGpuSceneConfig("plana-local-lights", PLANA_TEST_SCENE_DIR "/local_lights.scene.json");
 }
 
-// Mean BT.709 luma (0..1) of the pixel rectangle [X0, X1) x [Y0, Y1).
 void SetLocalLightsEnabled(world::World& SimWorld, bool Enabled) {
     SimWorld.Each<world::PointLightComponent>([&](world::EntityId, world::PointLightComponent& Light) {
         Light.Enabled = Enabled;
@@ -46,7 +43,6 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping local light test");
     }
-    // Fixed exposure, so the lit / unlit captures compare radiance instead of the auto-exposure response.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
@@ -60,7 +56,6 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     CHECK(LightJson["light_count"].AsU32().value_or(0) == 4u);
     CHECK(LightJson["toon_key_light_index"].AsI64().value_or(0) == -1);
     CHECK(LightJson["dropped_cluster_entries"].AsU32().value_or(0) == 0u);
-    // Night-stage exposure the scene's lights were authored for (physical light units, ARCHITECTURE 3.3).
     CHECK(TargetRenderer->Inspect()["exposure"]["camera_ev100"].AsF32().value_or(0.0f) == Catch::Approx(5.0f));
 
     render::ImageRgba8 Lit{};
@@ -75,7 +70,6 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     render::ImageRgba8 Unlit{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unlit, true));
 
-    // The floor under the top spot (lower middle of the frame) and the whole frame are brighter with the lights.
     const double LitFloor = plana::test::MeanLuma(Lit, 120, 150, 200, 210);
     const double UnlitFloor = plana::test::MeanLuma(Unlit, 120, 150, 200, 210);
     INFO("floor luma lit=" << LitFloor << " unlit=" << UnlitFloor);
@@ -118,8 +112,6 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
     (void)test::SaveTestImage("spot_cookie_before", Plain);
     (void)test::SaveTestImage("spot_cookie_after", Blinds);
 
-    // The blinds cut the lit floor right of the box into bright slats and dark bars: among 8 x 8 pixel blocks the
-    // plain light reaches, some keep most of their light and some lose most of it.
     u32 DarkBlocks = 0;
     u32 BrightBlocks = 0;
     for (u32 Y = 110; Y + 8u <= 200u; Y += 8u) {
@@ -137,7 +129,6 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
     CHECK(DarkBlocks >= 4u);
     CHECK(BrightBlocks >= 4u);
 
-    // Without a cookie the light is as before.
     SetCookie({});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::ImageRgba8 Cleared{};
@@ -177,9 +168,6 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
     (void)test::SaveTestImage("spot_ies_before", Plain);
     (void)test::SaveTestImage("spot_ies_after", Rings);
 
-    // The ringed beam lays bright and dark rings on the lit floor right of the box (the dark rings keep about a third
-    // of the light): among 8 x 8 pixel blocks the plain light reaches, some keep most of their light and some lose
-    // most.
     u32 DarkBlocks = 0;
     u32 BrightBlocks = 0;
     for (u32 Y = 110; Y + 8u <= 200u; Y += 8u) {
@@ -197,7 +185,6 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
     CHECK(DarkBlocks >= 4u);
     CHECK(BrightBlocks >= 4u);
 
-    // Without a profile the light is as before.
     SetProfile({});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::ImageRgba8 Cleared{};

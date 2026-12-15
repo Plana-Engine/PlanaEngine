@@ -16,9 +16,6 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 
-// Shader Hot Reload. A copy of the engine shaders is watched; editing one rebuilds every pipeline and the
-// next capture shows it, and a broken edit keeps the previous shaders and reports the error in Inspect().
-
 namespace {
 
 using namespace plana;
@@ -43,7 +40,6 @@ void WriteText(const std::filesystem::path& Path, const std::string& Text) {
     Stream << Text;
 }
 
-// RGBA of the pixel at the image center.
 [[nodiscard]] const u8* CenterPixel(const render::ImageRgba8& Image) {
     const std::size_t Index = ((static_cast<std::size_t>(Image.Height / 2u) * Image.Width) + (Image.Width / 2u)) * 4u;
     return &Image.Pixels[Index];
@@ -79,7 +75,6 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
         std::filesystem::remove_all(ShaderDirectory);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader Hot Reload test");
     }
-    // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
     render::Renderer* Renderer = Engine.GetRenderer();
     REQUIRE(Renderer != nullptr);
@@ -92,7 +87,6 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     REQUIRE(Before.IsValid());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 0u);
 
-    // 1. A valid edit: the tone-mapped frame turns solid magenta after the next poll.
     std::string Magenta = Original;
     Magenta.replace(Magenta.find(OriginalReturn), OriginalReturn.size(), "return float4(1.0, 0.0, 1.0, 1.0);");
     WriteText(ToneMapSource, Magenta);
@@ -110,7 +104,6 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     CHECK(Status["last_result"] == "ok");
     CHECK(Status["applied"].AsU64().value_or(0) == 1u);
 
-    // 2. A broken edit: nothing is swapped, the previous image stays, and Inspect() carries the diagnostics.
     WriteText(ToneMapSource, Magenta + "\nthis is not valid slang;\n");
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 1u);
@@ -122,7 +115,6 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     REQUIRE(Engine.RenderAndCaptureOffscreen(AfterError));
     CHECK(AfterError.Pixels == After.Pixels);
 
-    // 3. Fixing the file reloads again.
     WriteText(ToneMapSource, Original);
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 2u);

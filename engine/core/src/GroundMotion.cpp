@@ -22,9 +22,6 @@ Vec2 StepGroundVelocity(
 
     if (Limits.TurnFrictionPerSec > 0.0f && Limits.TurnRateRadPerSec > 0.0f && DesiredSpeedMps > 1e-4f &&
         SpeedMps > 1e-4f) {
-        // Swing the velocity toward the wanted direction at its current speed, so a turn keeps the pace, never faster
-        // than the body turns (the character never walks sideways); the acceleration then changes only the speed.
-        // The last half degree is left to the plain acceleration below.
         constexpr f32 MinSwingRad = 0.01f;
         const f32 TurnRad = std::atan2(Velocity.y * Desired.x - Velocity.x * Desired.y, glm::dot(Velocity, Desired));
         if (std::abs(TurnRad) < GroundMaxSwingRad && std::abs(TurnRad) > MinSwingRad) {

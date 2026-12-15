@@ -15,7 +15,6 @@ namespace {
 using plana::launch::LaunchBuild;
 using plana::launch::ParseArgs;
 
-// ParseArgs's outcome flattened so checks read one field: the options on success, the error otherwise.
 struct ParseOutcome {
     bool Ok = false;
     plana::launch::LaunchOptions Options{};
@@ -31,7 +30,6 @@ struct ParseOutcome {
     return {.Ok = true, .Options = std::move(*Parsed)};
 }
 
-// main()-style Argc/Argv over Args (Args[0] is the executable name); the strings must outlive the call.
 [[nodiscard]] std::vector<char*> MakeArgv(std::vector<std::string>& Args) {
     std::vector<char*> Argv;
     Argv.reserve(Args.size());
@@ -155,7 +153,6 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Agent.Options.AgentPort == std::optional<plana::u16>{0});
         CHECK(plana::launch::BuildRuntimeConfig(Agent.Options, nullptr).EnableAgentIpc);
         CHECK_FALSE(Parse({"--agent-port", "70000"}).Ok);
-        // Agents reach a running engine through scripts/plana_mcp.py, never through a second plana process.
         CHECK_FALSE(Parse({"--connect-port", "19777"}).Ok);
         CHECK_FALSE(Parse({"--connect-running", "--mcp"}).Ok);
     }
@@ -197,7 +194,6 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     CHECK_FALSE(Parse({"--write-movie", "clip", "--frames", "0"}).Ok);
     CHECK(plana::launch::BuildRuntimeConfig(Default.Options, nullptr).DeterministicFrameDeltaSec == 0.0);
 
-    // --frame-rate: a virtual display rate on the deterministic clock, so frames between ticks blend.
     const ParseOutcome HighRate = Parse({"--write-movie", "clip", "--frame-rate", "144"});
     REQUIRE(HighRate.Ok);
     CHECK(HighRate.Options.FrameRateHz == 144u);
@@ -211,7 +207,6 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     );
     CHECK_FALSE(Parse({"--window", "--frame-rate", "144"}).Ok);
 
-    // A 30 Hz game: 15 s are 450 one-tick frames.
     const plana::runtime::GameProjectConfig SlowGame{.FixedTickHz = 30u};
     CHECK(
         plana::launch::GetMovieFrames(

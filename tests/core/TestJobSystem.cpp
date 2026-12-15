@@ -244,7 +244,6 @@ TEST_CASE("JobSystem Dispatch during Shutdown's wait is refused and leaves no jo
             std::this_thread::yield();
         }
     });
-    // Shutdown stops accepting jobs, then waits for the blocker with the workers still running.
     std::thread ShutdownThread([&Jobs]() {
         Jobs.Shutdown();
     });
@@ -356,8 +355,6 @@ TEST_CASE("JobSystem wakes WaitIdle when a job finishes but its handle is still 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
 
-    // Job 1 waits for idle inside a batch; job 0 (same handle) finishes after it sleeps. Job 0's end leaves the handle
-    // incomplete, so only the idle-waiter wake can get job 1 out.
     std::atomic<bool> SiblingStarted{false};
     std::atomic<bool> WaiterStarted{false};
     std::atomic<bool> WaiterReturned{false};

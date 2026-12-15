@@ -42,16 +42,12 @@ inline constexpr f32 MmdUnitToMeters = 0.08f;
     return core::Vec3{MmdUnits[0] * MmdUnitToMeters, MmdUnits[1] * MmdUnitToMeters, -MmdUnits[2] * MmdUnitToMeters};
 }
 
-// A bone rotation: mirroring Z negates the X and Y parts of the quaternion.
 [[nodiscard]] inline core::Quat MmdRotationToGltf(const core::Quat& MmdRotation) noexcept {
     return core::Quat{MmdRotation.w, -MmdRotation.x, -MmdRotation.y, MmdRotation.z};
 }
 
 // World data (camera, light) goes straight to the engine frame by mirroring X: the MMD stage keeps facing -Z.
 
-// VMD light keys store the direction the light travels; an engine DirectionalLight shines along its entity's forward.
-// Mirroring X gives the travel (-x, y, z), and the light entity's rotation turns Axis::Forward onto it (a light shining
-// straight down for a zero-length key).
 [[nodiscard]] inline core::Quat MmdLightTravelToLightRotation(const std::array<f32, 3>& Travel) noexcept {
     const core::Vec3 EngineTravel{CanonicalZero(-Travel[0]), CanonicalZero(Travel[1]), CanonicalZero(Travel[2])};
     return core::RotationFacing(core::SafeNormalize(EngineTravel, -core::Axis::Up));
@@ -99,12 +95,10 @@ struct EngineCameraOrbit {
     return core::Vec3{CanonicalZero(-FacingPositiveZ.x), FacingPositiveZ.y, CanonicalZero(-FacingPositiveZ.z)};
 }
 
-// The same turn as a rotation, applied before a root joint's own rotation.
 [[nodiscard]] inline core::Quat TurnToEngineForward(const core::Quat& FacingPositiveZ) noexcept {
     return glm::angleAxis(std::numbers::pi_v<f32>, core::Vec3{0.0f, 1.0f, 0.0f}) * FacingPositiveZ;
 }
 
-// The same turn as a matrix, for bind matrices and node transforms.
 [[nodiscard]] inline core::Mat4 TurnToEngineForwardMatrix() noexcept {
     return core::Mat4{-1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
 }

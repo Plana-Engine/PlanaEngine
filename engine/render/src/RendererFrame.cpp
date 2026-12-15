@@ -9,7 +9,6 @@ void Renderer::ImplState::ResizeSwapchainTargetsIfNeeded() {
     const u32 SwapW = RhiDevice.GetSwapchainWidth();
     const u32 SwapH = RhiDevice.GetSwapchainHeight();
     if (SwapW > 0 && SwapH > 0 && (SwapW != TargetWidth || SwapH != TargetHeight)) {
-        // Ignored on purpose: the frame goes on even when the rebuild fails.
         (void)RecreateRenderTargets(SwapW, SwapH);
     }
 }
@@ -19,11 +18,9 @@ void Renderer::ImplState::ResizeViewportTargetsIfNeeded() {
         const u32 DesiredW = (RequestedViewportWidth > 0) ? RequestedViewportWidth : TargetWidth;
         const u32 DesiredH = (RequestedViewportHeight > 0) ? RequestedViewportHeight : TargetHeight;
         if (DesiredW != ViewportWidth || DesiredH != ViewportHeight) {
-            // Ignored on purpose: the frame goes on even when the rebuild fails.
             (void)RecreateViewportTargets(DesiredW, DesiredH);
         }
     } else if (ViewportWidth != TargetWidth || ViewportHeight != TargetHeight) {
-        // Ignored on purpose: the frame goes on even when the rebuild fails.
         (void)RecreateViewportTargets(TargetWidth, TargetHeight);
     }
 }
@@ -131,7 +128,6 @@ void Renderer::ImplState::StoreFinalResourceStates(const FrameState& F) {
     StoreIfUsed(F.RenderGraphVelocity, Targets.VelocityState);
     StoreIfUsed(F.RenderGraphShadowArray, Shadows.ShadowArrayState);
     StoreIfUsed(F.RenderGraphLocalShadowAtlas, Shadows.LocalShadowAtlasState);
-    // Without post-processing the temporary LDR target is the viewport color, stored above.
     if (F.RenderGraphLdrTemporary != F.RenderGraphViewportColor) {
         StoreIfUsed(F.RenderGraphLdrTemporary, Targets.LdrTemporaryState);
     }

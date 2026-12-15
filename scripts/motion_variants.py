@@ -31,9 +31,7 @@ MAX_VARIANTS = 10
 MEASURE_TEST = "*PLANA_MOTION_VARIANTS_DIR are measured"
 MOVIE_TEST = "*review movies of the variants in PLANA_MOTION_VARIANTS_DIR"
 TICK_SEC = 1.0 / 60.0
-# Worst moments a button jumps to: (metric name ending, button text). The body snap comes from the timeline.
 WORST_BUTTONS = (("foot_slide_max_step_cm", "최악 미끄러짐"), ("jerk_max_mps3", "최악 흔들림"))
-# The button starts the video this long before the moment.
 SEEK_LEAD_SEC = 0.5
 # How far from the baseline a number may get before the page calls it worse or better, by unit suffix: (share of the
 # baseline, fixed amount), wide enough to cover rounding and Windows/Linux floating point.
@@ -152,7 +150,6 @@ def worst_frames(timeline, moments):
             if metric != ending or scenario not in first_frames:
                 continue
             if best is None or moment["value"] > best[0]:
-                # Body 0 of a scenario is read before its first saved frame.
                 best = (moment["value"], first_frames[scenario] + max(0, moment["tick"] - 1))
         if best is not None:
             buttons.append((text, best[1]))
@@ -227,7 +224,6 @@ font-weight:600}.score{font-size:.95rem}.worst{display:flex;flex-wrap:wrap;gap:6
 canvas.graph{width:100%;display:block;background:#fafafa;border-radius:6px}.legend{font-size:.75rem;color:#555}
 """
 
-# Draws each card's timeline under its video with a cursor at the video's time; buttons seek and play at half speed.
 PAGE_SCRIPT = """
 const colors = {left: '#d0602a', right: '#2a6fd0', speed: '#1b7f3b'};
 const graphHeight = 120;

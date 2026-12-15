@@ -3,8 +3,6 @@
     Build helpers shared by the Windows scripts (dot-source: . "$PSScriptRoot\build_helpers.ps1").
 #>
 
-# Enters the Visual Studio x64 developer environment when cl.exe or cmake.exe is not on PATH.
-# Throws when Visual Studio with the C++ x64 tools is not installed.
 function Enter-VsDevShellIfNeeded {
     if ((Get-Command cl.exe -ErrorAction SilentlyContinue) -and (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
         return
@@ -54,14 +52,12 @@ function Get-NewestSourceFile {
                 $Extensions -contains $_.Extension -and
                 ($_.Extension -ne ".json" -or $_.Name -eq "plana_project.json") -and
                 ($_.Extension -ne ".txt" -or $_.Name -eq "CMakeLists.txt") -and
-                # Game content (scenes, tuning) is data, read at run time; never a reason to rebuild.
                 $_.FullName -notmatch '\\games\\[^\\]+\\content\\'
             })
     }
     return $Files | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 
-# True when $Exe is missing or older than the newest source file.
 function Test-ExeStale {
     param([Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$RepoRoot)
     if (-not (Test-Path $Exe)) { return $true }
@@ -83,10 +79,8 @@ function ConvertTo-WslPath {
     return "/mnt/" + $Full.Substring(0, 1).ToLowerInvariant() + $Full.Substring(2)
 }
 
-# True when the WSL distro $Name exists and starts.
 function Test-WslDistro {
     param([Parameter(Mandatory = $true)][string]$Name)
-    # wsl.exe prints its own errors as UTF-16 on stdout; only the exit code matters here.
     $null = wsl.exe -d $Name -u root -- true
     return $LASTEXITCODE -eq 0
 }

@@ -13,10 +13,6 @@
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
-// The fixed tick rate is a project setting (runtime::GameProjectConfig::FixedTickHz). The same simulated seconds give
-// the same results at 30, 60 and 120 ticks a second: a hidden 60 Hz assumption shows up here as a rate that drifts.
-// Headless, no GPU.
-
 namespace {
 
 using namespace plana;
@@ -28,7 +24,6 @@ using namespace plana;
     return Config;
 }
 
-// Height a free sphere dropped from 100 m has fallen after one simulated second.
 [[nodiscard]] f64 DropAfterOneSecond(runtime::Runtime& Engine, u32 TickHz) {
     world::World& World = Engine.GetWorld();
     const world::EntityId Ball = World.Spawn("FallingBall");
@@ -51,20 +46,17 @@ TEST_CASE("Simulated seconds give the same results at 30, 60 and 120 ticks a sec
         REQUIRE(Engine.Initialize(MakeConfig(TickHz)));
         Engine.ClearWorldScene("empty");
 
-        // One frame is one tick of 1 / TickHz s on the deterministic clock.
         const u64 TwoSecTicks = 2ULL * TickHz;
         REQUIRE(Engine.StepFrames(TwoSecTicks) == TwoSecTicks);
         CHECK(Engine.GetStats().SimTicksExecuted == TwoSecTicks);
         const auto* const Time = Engine.GetWorld().TryGetResource<world::FixedTime>();
         REQUIRE(Time != nullptr);
         CHECK(Time->StepSec == 1.0 / static_cast<f64>(TickHz));
-        // Two seconds of audio, exactly, whatever the tick length.
         const auto* const Clock = Engine.GetWorld().TryGetResource<world::AudioClock>();
         REQUIRE(Clock != nullptr);
         CHECK(Clock->Frames == 96000u);
         CHECK(Engine.Inspect()["fixed_tick_hz"] == TickHz);
 
-        // Free fall over one second: 4.9 m, within what the step size changes (semi-implicit Euler).
         const f64 DropM = DropAfterOneSecond(Engine, TickHz);
         CHECK(DropM > 4.6);
         CHECK(DropM < 5.3);
@@ -83,7 +75,6 @@ TEST_CASE("Project gravity and physics capacities reach the physics world", "[ru
     const core::Json Physics = Engine.GetPhysicsWorld().Inspect();
     CHECK(Physics["max_bodies"] == 2048u);
     CHECK(Physics["max_contacts"] == 1024u);
-    // Moon gravity: 0.81 m in the first second.
     const f64 DropM = DropAfterOneSecond(Engine, 60u);
     CHECK(DropM > 0.7);
     CHECK(DropM < 0.9);
@@ -101,7 +92,6 @@ TEST_CASE("A replay recorded at another tick rate is refused", "[runtime][tick_r
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Recorder;
     REQUIRE(Recorder.Initialize(MakeConfig(30u)));
-    // The runtime records every tick since the scene started.
     Recorder.ClearWorldScene("empty");
     REQUIRE(Recorder.StepFrames(10) == 10u);
     core::Result<core::Json> Recording = Recorder.BuildInputRecording();

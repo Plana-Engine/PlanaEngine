@@ -40,17 +40,12 @@ using namespace plana;
 using test::ThirdPersonSampleSession;
 using namespace test::motion_scenarios;
 
-// Each side of the side-by-side movie.
 constexpr u32 MovieWidth = 480;
 constexpr u32 MovieHeight = 270;
-// Review camera: offset from the player (front-left, above), the point it looks at above the feet, and how fast it
-// catches up with the player (share of the gap closed per frame) so steps do not shake the view.
 constexpr glm::dvec3 CameraOffsetM{2.6, 1.3, -2.4};
 constexpr f64 LookAtHeightM = 0.9;
 constexpr f64 CameraFollowShare = 0.12;
 
-// A camera of its own, so the game's spring-arm camera (whose yaw the stick input follows) moves exactly as in the
-// metrics run.
 class ReviewCamera final {
 public:
     explicit ReviewCamera(ThirdPersonSampleSession& Sample)
@@ -59,7 +54,6 @@ public:
         const world::EntityId GameCamera = WorldRef.FindEntityByName("PlayerCamera");
         const auto* GameCameraComponent = WorldRef.TryGet<world::CameraComponent>(GameCamera);
         REQUIRE(GameCameraComponent != nullptr);
-        // A higher Order makes this the active camera while the game camera keeps running.
         world::CameraComponent Copy = *GameCameraComponent;
         Copy.Order = GameCameraComponent->Order + 1;
         Camera = WorldRef.Spawn("MotionReviewCamera");
@@ -75,15 +69,12 @@ public:
         }
     }
 
-    // Moves toward the player; Snap jumps there and tells the renderer the view was cut.
     void Follow(bool Snap) {
         const core::WorldPosition64& Player = Session.PlayerTransform().Position;
         const glm::dvec3 PlayerPosition{Player.X, Player.Y, Player.Z};
         const glm::dvec3 Target = PlayerPosition + CameraOffsetM;
         Position = Snap ? Target : Position + (Target - Position) * CameraFollowShare;
         const glm::dvec3 Look = glm::normalize(PlayerPosition + glm::dvec3{0.0, LookAtHeightM, 0.0} - Position);
-        // Cameras face local -Z (AGENTS.md rule `axis-convention`): yaw about +Y, then pitch about -X
-        // (core::Axis::Right negated), which tips the forward axis toward -Y for a positive angle.
         const f32 YawRad = core::YawOf(core::Vec3{static_cast<f32>(Look.x), 0.0f, static_cast<f32>(Look.z)});
         const auto PitchRad = static_cast<f32>(-std::asin(Look.y));
         world::World& WorldRef = Session.Engine.GetWorld();
@@ -102,10 +93,6 @@ private:
     glm::dvec3 Position{0.0};
 };
 
-// What the comparison page draws under a review movie (scripts/motion_variants.py), one sample per saved frame: the
-// height of each foot above the ground below it, the capsule's planar speed, the animation playing, and how far the
-// hips moved against the capsule since the frame before (a snap of the body shows as a spike). Each scenario starts a
-// segment named after the motion quality scenarios (TestMotionQuality.cpp) whose worst moments its frames show.
 class MovieTimeline final {
 public:
     void BeginSegment(std::vector<std::string> Scenarios, usize FirstFrame) {
@@ -173,8 +160,6 @@ private:
     bool HasPrevious = false;
 };
 
-// Drives the scenarios with the recorder saving every frame; the second of standing still that starts each scenario
-// (after the player is teleported) is left out.
 class ReviewRun final {
 public:
     ReviewRun(ThirdPersonSampleSession& Sample, cli::MovieRecorder& MovieRecorder)
@@ -195,7 +180,6 @@ public:
     ReviewRun(const ReviewRun&) = delete;
     ReviewRun& operator=(const ReviewRun&) = delete;
 
-    // Scenarios: the motion quality scenarios (TestMotionQuality.cpp) this one plays, for the page's worst moments.
     void Start(const glm::dvec3& Position, f32 YawDeg, std::vector<std::string> Scenarios) {
         (void)Recorder.CaptureNewFrames();
         Recorder.SetPaused(true);
@@ -206,8 +190,6 @@ public:
         Timeline.BeginSegment(std::move(Scenarios), static_cast<usize>(Recorder.GetFramesWritten()));
     }
 
-    // Starts a new timeline segment at the next saved frame without moving the player: Scenarios' ticks count from
-    // here.
     void Mark(std::vector<std::string> Scenarios) {
         Timeline.BeginSegment(std::move(Scenarios), static_cast<usize>(Recorder.GetFramesWritten()));
     }
@@ -239,8 +221,6 @@ private:
     u64 HookId = 0;
 };
 
-// The moves of TestMotionQuality.cpp (MeasureGait walk, MeasureTurn walk_turn90 and sprint_turn180, MeasureStairs
-// stairs_up_walk, MeasureSlope slope20_up_walk) with the same inputs, about 21 s in all.
 void PlayScenarios(ReviewRun& Run) {
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f, {"walk_start", "walk", "walk_stop"});
     Run.Hold({.Ticks = 60, .MoveAxis = StickForward});
@@ -255,8 +235,6 @@ void PlayScenarios(ReviewRun& Run) {
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = true});
     Run.Hold({.Ticks = 120, .MoveAxis = StickBack, .Sprint = true});
 
-    // The jumps of TestMotionQuality.cpp (MeasureJumps), each after half a second of standing so the pose it leaves
-    // from shows; the standing and the walking jump share one shot.
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f, {});
     Run.Hold({.Ticks = 30});
     Run.Mark({"jump_stand"});
@@ -287,7 +265,6 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
     if (std::string Error; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error)) {
         FAIL(Error);
     }
-    // Review movies show the locomotion debug lines (input, predicted and playing paths, pinned feet).
     REQUIRE(Session.Engine.PatchTuning("debug_draw", core::Json{{"locomotion", true}}));
     Session.Step(10);
 
@@ -309,7 +286,6 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
     REQUIRE(Result.FramesWritten > 600u);
 }
 
-// The scene with only its player's animation graph changed.
 [[nodiscard]] test::MotionVariant GraphVariant(std::string_view Id, std::string_view Graph) {
     core::Json GraphPlayer = core::Json::MakeObject();
     GraphPlayer["graph"] = std::string(Graph);
@@ -318,7 +294,6 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
     return {.Id = std::string(Id), .Title = std::string(Id), .PlayerComponents = std::move(Components)};
 }
 
-// The movie's folder is Id, the name .github/workflows/ci.yml encodes it by.
 void RecordGraph(const std::filesystem::path& MovieRoot, std::string_view Id, std::string_view Graph) {
     RecordVariant(MovieRoot / std::string(Id), GraphVariant(Id, Graph));
 }

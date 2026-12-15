@@ -139,8 +139,6 @@ class XConverterTest(unittest.TestCase):
         indices = self.read(quad["indices"])
         self.assertEqual(len(indices), 6)
         triangle = [positions[i] for i in indices[:3]]
-        # Source triangle (0,1,2) after the frame's +10 X translation, scaled by 0.08 and Z negated,
-        # written as (a, c, b).
         expected = [(0.8, 0.0, 0.0), (0.88, 0.08, 0.0), (0.8, 0.08, 0.0)]
         for got, want in zip(triangle, expected, strict=True):
             for g, w in zip(got, want, strict=True):

@@ -32,7 +32,6 @@ template <typename SourceType>
     return Choice;
 }
 
-// The camera Source picks now, warning when it is a new pick that ties another camera.
 template <typename SourceType>
 [[nodiscard]] EntityId PickActiveCamera(const SourceType& Source, EntityId Previous) {
     const ActiveCameraChoice Choice = ChooseActiveCamera(Source);

@@ -77,13 +77,6 @@ if(NAMING_ERRORS)
         "`names`; rename the file and its includes):\n${ERROR_TEXT}")
 endif()
 
-# AGENTS.md rule `names`: identifiers spell words out (`Index`, not `Idx`; `Previous`, not `Prev`), so an agent never
-# has to guess what a short form means (`CharMat` was a physics material, `LocalMat` a matrix). Allowed short forms are
-# the ones every engine programmer reads the same way (Min, Max, Id, Uuid, Uv, Rgb, Gpu, Cpu, Fps, Ptr, Ref, Info,
-# Params, Impl, Ui, Lod, Ik, Hdr, Lut, file formats) and the unit suffixes of the same rule (Sec, Ms, Deg, M, Mps...).
-# Each entry is "<abbreviation>|<write this instead>". Only PascalCase identifiers are checked (lower-case tokens are
-# third-party or JSON keys). scripts/check_python_names.py reads this list and EXTERNAL_NAMES from this file and applies
-# them to the names Python files define, word by word (`foo_idx`); keep both lists as `set(<NAME>` ... `)` blocks.
 set(BANNED_ABBREVIATIONS
     "Abs|Absolute"
     "Acc|Accessor or Accumulator"
@@ -279,7 +272,6 @@ set(BANNED_ABBREVIATIONS
     "Vtx|Vertex"
     "Wgt|Weight"
 )
-# Third-party API names that contain a banned word; our own names never go here.
 set(EXTERNAL_NAMES
     "CalculateConstraintIndexToBodyIdxPair" "Init" "LengthSq" "TempAllocator" "TempAllocatorImpl"  # Jolt
     "GetContentRegionAvail" "GetMousePos" "SetNextWindowPos" "ImDrawCmd" "ImDrawVert"  # Dear ImGui
@@ -306,9 +298,6 @@ foreach(ENTRY IN LISTS BANNED_ABBREVIATIONS)
     list(APPEND BANNED_WORDS "${WORD}")
 endforeach()
 list(JOIN BANNED_WORDS "|" BANNED_ALTERNATION)
-# Only names in code are checked: comments and string literals are prose, log text or third-party keys, where plain
-# English words such as "Hi", "Mod" or "Res" are not abbreviations. Removes, in this order, raw strings (`R"(...)"`,
-# `R"json(...)json"`), string and character literals, `//` comments and `/* */` comments.
 function(plana_strip_comments_and_strings TEXT_VARIABLE)
     set(TEXT "${${TEXT_VARIABLE}}")
     set(CODE "")

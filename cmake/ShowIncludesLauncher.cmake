@@ -57,7 +57,6 @@ if(NOT EXISTS "${_plana_showincludes_exe}" OR "${_plana_showincludes_source}" IS
     unset(_plana_showincludes_built)
 endif()
 
-# The launcher reads the localized prefix (UTF-8) from this file next to its executable.
 file(CONFIGURE OUTPUT "${_plana_showincludes_dir}/ShowIncludesPrefix.txt" CONTENT "${_plana_showincludes_prefix}")
 
 list(PREPEND CMAKE_CXX_COMPILER_LAUNCHER "${_plana_showincludes_exe}")

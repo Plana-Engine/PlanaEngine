@@ -17,7 +17,6 @@ namespace {
 
 using test::ThirdPersonSampleSession;
 
-// The lines of one color on the ground plane, as [x, z] from start to end.
 struct FlatLine {
     core::Vec2 StartM{0.0f, 0.0f};
     core::Vec2 EndM{0.0f, 0.0f};
@@ -70,7 +69,6 @@ TEST_CASE(
 
     Session.StepWithStick(60, core::Vec2{0.0f, 1.0f}, false);
     const std::vector<FlatLine> Input = DrawLocomotion(Session);
-    // Shaft and the two strokes of the head.
     REQUIRE(Input.size() == 3u);
     const core::Vec2 InputDirection = glm::normalize(Input[0].EndM - Input[0].StartM);
     CHECK(glm::length(Input[0].EndM - Input[0].StartM) > 0.9f);
@@ -80,7 +78,6 @@ TEST_CASE(
     const std::vector<FlatLine> Playing = LinesOfColor(Debug, core::Vec4{1.0f, 0.6f, 0.15f, 1.0f});
     REQUIRE(Predicted.size() == 3u);
     REQUIRE(Playing.size() == 3u);
-    // Both paths lead about a walk's second ahead, the way the stick points.
     for (const std::vector<FlatLine>* Path : {&Predicted, &Playing}) {
         const core::Vec2 Travel = Path->back().EndM - Path->front().StartM;
         INFO("path travel " << glm::length(Travel) << " m");

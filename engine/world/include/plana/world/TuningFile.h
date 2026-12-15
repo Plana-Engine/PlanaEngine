@@ -15,16 +15,10 @@ namespace plana::world {
 class World;
 struct TuningSlot;
 
-// The config file of a world tuning resource (plana/world/TuningResource.h), named by its TuningName:
-// engine://config/<TuningName>.json, a game's game://config/<TuningName>.json. It holds one set of values, and a field
-// missing from it takes the code default: {"schema_version": 1, "values": {fields}}.
 [[nodiscard]] std::string TuningConfigPath(const TuningSlot& Slot);
-// The tuning resource whose config file is LogicalPath; null when none is.
 [[nodiscard]] const TuningSlot* FindTuningByConfigPath(const World& Source, std::string_view LogicalPath);
 
-// The tuning's values in its file format: what its file, a replay and an AI chat undo keep.
 [[nodiscard]] core::Json TuningFileJson(const World& Source, std::string_view Name);
-// Writes a whole file's values over the code defaults (World::ReplaceTuning), all or nothing.
 [[nodiscard]] core::Result<void> ReplaceTuningFromFileJson(
     World& Target,
     std::string_view Name,
@@ -43,7 +37,6 @@ struct TuningSlot;
     std::string_view Path
 );
 
-// {"revision", "config": the file format} of one tuning: tuning_patch's answer.
 [[nodiscard]] core::Json InspectTuning(const World& Source, std::string_view Name);
 
 }  // namespace plana::world

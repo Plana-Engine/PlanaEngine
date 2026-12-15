@@ -8,9 +8,6 @@
 #include "plana/core/Math.h"
 #include "plana/render/LightClusters.h"
 
-// CPU clustered light binning. The fragment shaders pick their cluster with the same formula as
-// render::ComputeLightClusterIndex, so every point a light reaches must find that light in its cluster.
-
 namespace {
 
 using namespace plana;
@@ -26,7 +23,6 @@ using namespace plana;
     return false;
 }
 
-// Cluster of a view-space point, or false when the point is outside the view frustum.
 [[nodiscard]] bool ClusterOfViewPoint(
     const render::LightClusterGrid& Grid,
     const render::LightClusterView& View,
@@ -47,8 +43,6 @@ using namespace plana;
     return true;
 }
 
-// The full scan: every light tests every tile of each slice it spans against the cluster's view-space box.
-// BuildLightClusters must produce exactly this result while testing far fewer tiles.
 [[nodiscard]] std::vector<std::vector<u32>> ReferenceBin(
     const render::LightClusterGrid& Grid,
     const render::LightClusterView& View,
@@ -146,7 +140,6 @@ TEST_CASE("Light clusters bin a point light only where it reaches", "[render][li
 
     const std::vector<render::LightClusterSphere> Lights = {
         {.ViewCenter = core::Vec3{0.0f, 0.0f, -5.0f}, .Radius = 1.0f},
-        // Behind the camera: never binned.
         {.ViewCenter = core::Vec3{0.0f, 0.0f, 5.0f}, .Radius = 1.0f},
     };
     render::BuildLightClusters(Grid, View, Lights, Result);
@@ -205,7 +198,6 @@ TEST_CASE("Every point inside a light's sphere finds the light in its cluster", 
         .NearPlane = 0.1f,
         .FarPlane = 300.0f
     };
-    // Fixed seed on purpose: the sample set must be the same on every run.
     std::mt19937 RandomEngine(0x4D37u);  // NOLINT(bugprone-random-generator-seed)
     std::uniform_real_distribution<f32> Unit(-1.0f, 1.0f);
     std::vector<render::LightClusterSphere> Lights;
@@ -264,7 +256,6 @@ TEST_CASE("Light clusters match a full tile scan exactly and reuse their storage
         REQUIRE(Got == Expected[Cluster]);
     }
 
-    // A later frame with the same grid and no more lights or pairs reuses every buffer.
     const u32* const Pairs = Result.Scratch.PairCluster.data();
     const u32* const Counts = Result.Scratch.Counts.data();
     const f32* const Columns = Result.Scratch.ColumnX.data();

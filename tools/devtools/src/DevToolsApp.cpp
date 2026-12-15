@@ -60,7 +60,6 @@ namespace plana::devtools {
 
 namespace {
 
-// Gitignored folders for local-only scenes that use non-redistributable assets (engine and game content roots).
 constexpr std::string_view EngineLocalScenePrefix = "engine://local/scenes/";
 constexpr std::string_view GameLocalScenePrefix = "game://local/scenes/";
 
@@ -89,7 +88,6 @@ struct DragLimits {
     return Limits;
 }
 
-// A list field is edited as its JSON text; Enter applies it (WriteJson checks every element). True when it changed.
 [[nodiscard]] bool DrawListFieldAsJsonText(
     const core::FieldDescriptor& Field,
     void* RawInstance,
@@ -106,7 +104,6 @@ struct DragLimits {
     return Parsed.has_value() && Field.WriteJson(RawInstance, *Parsed).has_value();
 }
 
-// An enum field as a combo of its enumerator names. True when it changed.
 [[nodiscard]] bool DrawEnumFieldCombo(
     const core::FieldDescriptor& Field,
     void* RawInstance,
@@ -384,43 +381,26 @@ struct DevToolsSession::ImplState {
 
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
-    // The scene has run since it was opened or stopped (Editing vs Paused, DevToolsPlayState).
     bool PlayedSinceOpen = true;
-    // The simulation ran in the previous UI frame: a frame that finds it running again clears the selection.
     bool WasRunning = true;
-    // The View > Show flags F6 turned off, turned back on by the next F6.
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
     std::string StatusBanner = "Ready";
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
-    // Key a test pressed through Inject*; released on the next frame.
     std::optional<KeyChord> PendingInjectedKeyRelease;
-    // Shortcuts window (F1, Help > Shortcuts).
     bool ShowShortcuts = false;
-    // Viewport focus, as in Unreal's Play In Editor and Unity's Game view: only while the 3D Viewport has focus do
-    // the person's keyboard and mouse reach the game (and the free camera), and the mouse may lock for mouse-look.
-    // A click on the viewport image gives it focus; Esc, a click on another DevTools window, a text box taking
-    // the keyboard or the app losing OS focus take it back. Starts without focus. Injected input ignores it.
     bool ViewportFocused = false;
-    // Immersive mode (F11, Unreal's term): only the game view is drawn, filling the full-screen window; the menu bar
-    // and every panel hide until F11 again. WindowFullScreenBeforeImmersive is what leaving it puts back.
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
-    // The viewport image was under the pointer in the last DevTools frame (no menu or window over it). The input
-    // stage runs before this frame's UI, so a click is routed by where the pointer was in the frame the person saw.
     bool ViewportImageHovered = false;
 
     std::unordered_set<std::string> DirtyTuningDomains;
-    // Scene list shown by "Scene > Load Scene"; refreshed each time the submenu opens instead of every frame.
     std::vector<std::string> LoadableScenes;
-    // Scenes of other registered game projects (opened through handoff), refreshed with LoadableScenes.
     std::vector<GameProjectScene> OtherProjectScenes;
-    // Scene picked while it needs another game module: shown in the "Open in its game" confirmation popup.
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
     bool OpenHandoffPopup = false;
-    // Stop asked to confirm because the scene has unsaved edits that reopening the file would drop.
     bool OpenStopPopup = false;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     std::array<char, 256> LoadPathBuffer{};
@@ -453,7 +433,6 @@ struct DevToolsSession::ImplState {
                                      : std::filesystem::path("projects.json");
     }
 
-    // Parsed project registry; NotFound when it cannot be read, InvalidData when it is not JSON.
     [[nodiscard]] core::Result<core::Json> ReadProjectRegistry() const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
         std::ifstream Stream(RegistryPath, std::ios::binary);
@@ -472,12 +451,10 @@ struct DevToolsSession::ImplState {
         return *std::move(Parsed);
     }
 
-    // Scenes in other registered game projects' own content roots (this executable's project excluded).
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const {
         return ListRegisteredGameScenes(ReadProjectRegistry().value_or(core::Json()), GetActiveGameName());
     }
 
-    // Executable path of the registered project providing GameModule.
     [[nodiscard]] core::Result<std::filesystem::path> FindHandoffExecutable(std::string_view GameModule) const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
         core::Result<core::Json> Registry = ReadProjectRegistry();
@@ -534,7 +511,6 @@ struct DevToolsSession::ImplState {
         return {};
     }
 
-    // Picking a scene: same-project scenes load in place; scenes needing another game module ask first.
     void PickSceneFromMenu(const std::string& ScenePath) {
         std::string Module = ReadSceneRequiredModule(ScenePath);
         if (!Module.empty() && Module != GetActiveGameName()) {
@@ -546,8 +522,6 @@ struct DevToolsSession::ImplState {
         (void)LoadSceneAndResetSelection(ScenePath);
     }
 
-    // Esc / Stop: back to the scene as its file has it, paused. Until the planned edit/play separation keeps
-    // a copy of the world from Play, this reopens the file, so unsaved scene edits ask first.
     void StopPlay() {
         ViewportFocused = false;
         if (CurrentPlayState() == DevToolsPlayState::Editing) {
@@ -652,9 +626,6 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr) {
             return {};
         }
-        // Committed scenes (engine://scenes/, then this game's game://scenes/), followed by the gitignored
-        // local-only ones (engine://local/scenes/, then game://local/scenes/); each list sorted, subdirectories
-        // included. game:// lists are empty when no game content root is mounted.
         const platform::VirtualFileSystem& Vfs = RuntimePtr->GetVfs();
         std::vector<std::string> Scenes;
         for (const std::string_view Directory :
@@ -694,9 +665,6 @@ struct DevToolsSession::ImplState {
         return {};
     }
 
-    // Records the reflected fields the user just changed, with their values right now, in the same change set the
-    // agent's edits go to (Runtime::GetSceneEdits), so Save writes only authored values, never values the simulation
-    // moves later (AGENTS.md rule `shared-editor-commands`).
     void RecordInspectorEdit(
         world::EntityId Entity,
         const std::string& ComponentName,
@@ -723,8 +691,6 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    // Writes the loaded scene file with the recorded changes (a copy of it for Save As to another path). Nothing is
-    // written when the loaded file has no changes.
     [[nodiscard]] core::Result<void> SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText) {
         OutSceneWritten = false;
         const std::string Path(ScenePathBuffer.data());
@@ -749,7 +715,6 @@ struct DevToolsSession::ImplState {
         return {};
     }
 
-    // Ctrl+- / Ctrl+= (Simulation > Slower / Faster): steps the play speed through PlaySpeedSteps.
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
 
     void ChangePlaySpeed(bool Faster) {
@@ -770,7 +735,6 @@ struct DevToolsSession::ImplState {
         RuntimePtr->SetPlaySpeed(Next);
     }
 
-    // DevToolsConfig::StartPaused: a scene opened in DevTools waits for Play, as in an editor.
     void PauseIfEditorStart() {
         if (Config.StartPaused) {
             RuntimePtr->SetSimulationPaused(true);
@@ -785,7 +749,6 @@ struct DevToolsSession::ImplState {
         return PlayedSinceOpen ? DevToolsPlayState::Paused : DevToolsPlayState::Editing;
     }
 
-    // F9 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
     void StepOneTick() {
         if (!RuntimePtr->IsSimulationPaused()) {
             RuntimePtr->SetSimulationPaused(true);
@@ -1017,7 +980,6 @@ struct DevToolsSession::ImplState {
             OtherProjectScenes = ListOtherProjectScenes();
         }
 
-        // ListLoadableScenes() returns committed scenes first, then the local-only ones.
         const auto LocalBegin = std::ranges::find_if(LoadableScenes, [](const std::string& Path) {
             return IsLocalScenePath(Path);
         });
@@ -1030,7 +992,6 @@ struct DevToolsSession::ImplState {
             for (const std::string& ScenePath : Scenes) {
                 ImGui::PushID(ScenePath.c_str());
                 if (ImGui::MenuItem(ScenePath.c_str(), nullptr, ScenePath == CurrentPath)) {
-                    // Scenes needing another game module ask for confirmation in the handoff popup.
                     PickSceneFromMenu(ScenePath);
                 }
                 if (ImGui::IsItemHovered()) {
@@ -1047,14 +1008,11 @@ struct DevToolsSession::ImplState {
             DrawSceneItems(ProjectScenes);
         }
 
-        // Shown only when local-only scenes exist (content/local/ is gitignored, so fresh clones have none).
         if (!LocalScenes.empty()) {
             ImGui::SeparatorText("Local only (not committed)");
             DrawSceneItems(LocalScenes);
         }
 
-        // Other game projects' own scenes: they only load in that project's executable, so picking one always
-        // asks to hand off (game:// there means that project's content root).
         std::string_view ShownProject;
         for (const GameProjectScene& Other : OtherProjectScenes) {
             if (Other.Project != ShownProject) {
@@ -1089,7 +1047,6 @@ struct DevToolsSession::ImplState {
         ImGui::EndMenu();
     }
 
-    // Presses Chord as a user would; OnBeforeRender releases it on the next frame.
     void InjectKeyPress(KeyChord Chord) {
         if (Context == nullptr) {
             return;
@@ -1148,7 +1105,6 @@ struct DevToolsSession::ImplState {
             case DevToolsCommand::Redo:
             case DevToolsCommand::DuplicateSelected:
             case DevToolsCommand::DeleteSelected:
-                // Planned keys: held in the shortcut table, nothing to run yet.
                 return;
             case DevToolsCommand::PlaySlower:
                 ChangePlaySpeed(false);
@@ -1187,7 +1143,6 @@ struct DevToolsSession::ImplState {
         Immersive = On;
     }
 
-    // A menu item that runs Command, labelled with its key from the shortcut table.
     void CommandMenuItem(const char* Label, DevToolsCommand Command) {
         const DevToolsShortcut& Shortcut = FindShortcut(Command);
         if (ImGui::MenuItem(Label, KeyChordLabel(Shortcut.Chord).c_str(), false, !Shortcut.Planned)) {
@@ -1197,7 +1152,6 @@ struct DevToolsSession::ImplState {
 
     enum class TransportIcon : u8 { Play, Pause, Stop, Step };
 
-    // A Menu Bar button showing a standard media icon (the UI font has no such glyphs, so it is drawn).
     static bool TransportButton(const char* Id, TransportIcon Icon, const ImVec4& Color, const std::string& Tooltip) {
         const f32 Size = ImGui::GetFrameHeight();
         ImGui::PushStyleColor(ImGuiCol_Button, Color);
@@ -1257,12 +1211,9 @@ struct DevToolsSession::ImplState {
         return Pressed;
     }
 
-    // Viewport border and state label colors: Playing green, Paused amber; Editing has no border.
     static constexpr ImVec4 PlayingColor{0.25f, 0.70f, 0.30f, 1.0f};
     static constexpr ImVec4 PausedColor{0.90f, 0.62f, 0.15f, 1.0f};
 
-    // Play / Pause, Stop and Step buttons with the current state in the Menu Bar, as on an editor's toolbar. They run
-    // the same commands as their keys (F8, Esc, F9).
     void DrawPlayControls() {
         ImGui::Separator();
         const DevToolsPlayState State = CurrentPlayState();
@@ -1310,7 +1261,6 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    // A border around the game view while the game is playing or paused, so the state shows where the person looks.
     void DrawViewportStateBorder(ImVec2 ImageMin, ImVec2 ImageMax) const {
         const DevToolsPlayState State = CurrentPlayState();
         if (State == DevToolsPlayState::Editing) {
@@ -1353,7 +1303,6 @@ struct DevToolsSession::ImplState {
         if (ImGui::BeginMenu("Simulation")) {
             CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Play" : "Pause", DevToolsCommand::TogglePause);
             CommandMenuItem("Stop", DevToolsCommand::StopPlay);
-            // Pauses first when running, so the first press freezes the frame and later presses advance it.
             CommandMenuItem("Step 1 Tick", DevToolsCommand::StepOneTick);
             CommandMenuItem("Step Back 1 Tick", DevToolsCommand::StepBackOneTick);
             ImGui::Separator();
@@ -1424,7 +1373,6 @@ struct DevToolsSession::ImplState {
         ImGuiID RightId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Right, 0.27f, nullptr, &MainId);
         ImGuiID BottomId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Down, 0.30f, nullptr, &MainId);
         ImGuiID RightBottomId = ImGui::DockBuilderSplitNode(RightId, ImGuiDir_Down, 0.46f, nullptr, &RightId);
-        // The AI chat has its own area next to Diagnostics so it is in view from the start, not behind a tab.
         ImGuiID ChatId = ImGui::DockBuilderSplitNode(BottomId, ImGuiDir_Right, 0.60f, nullptr, &BottomId);
 
         ImGui::DockBuilderDockWindow("Scene Hierarchy", LeftId);
@@ -1445,10 +1393,8 @@ struct DevToolsSession::ImplState {
         ImGui::End();
     }
 
-    // Immersive mode's one window: the game view over the whole window, under any popup or the Shortcuts window.
     void DrawImmersiveViewWindow() {
         const ImGuiViewport* MainVp = ImGui::GetMainViewport();
-        // With no menu bar the work area is the whole window.
         ImGui::SetNextWindowPos(MainVp->WorkPos);
         ImGui::SetNextWindowSize(MainVp->WorkSize);
         ImGui::SetNextWindowViewport(MainVp->ID);
@@ -1463,7 +1409,6 @@ struct DevToolsSession::ImplState {
         ImGui::End();
     }
 
-    // The game view image filling the current window, with its focus hint and play state border.
     void DrawViewportImage(bool Open) {
         if (Open && RuntimePtr->GetRenderer() != nullptr) {
             render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
@@ -1490,13 +1435,11 @@ struct DevToolsSession::ImplState {
                 ViewportImageHovered = false;
             }
         } else {
-            // A hidden viewport (another tab in front, collapsed) cannot keep the game's input.
             ViewportImageHovered = false;
             ViewportFocused = false;
         }
     }
 
-    // While not playing the input flies the viewer camera (Runtime::SetViewerCameraEnabled), never the game.
     [[nodiscard]] std::string ViewportHintText() const {
         if (CurrentPlayState() != DevToolsPlayState::Playing) {
             return ViewportFocused
@@ -1515,7 +1458,6 @@ struct DevToolsSession::ImplState {
                                : std::string{"Click to give the game input"};
     }
 
-    // One line in the viewport's top left corner saying where the input goes, and a thin frame while the game has it.
     void DrawViewportFocusHint(ImVec2 ImageMin, ImVec2 ImageMax) const {
         ImDrawList* DrawList = ImGui::GetWindowDrawList();
         std::string Hint = ViewportHintText();
@@ -1591,7 +1533,6 @@ struct DevToolsSession::ImplState {
             ImGui::Text("Entity #%u (gen %u)", SelectedEntity.Index, SelectedEntity.Generation);
             ImGui::TextDisabled("UUID: %s", EntityUuid.ToString().c_str());
             if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
-                // Before Save: edits here go into the prefab file, and so into every live instance.
                 ImGui::TextWrapped(
                     "Prefab instance of '%s'. Save writes edits made here into the prefab, so all %zu live "
                     "instance%s take them (the root's placement and name stay in the scene).",
@@ -1612,7 +1553,6 @@ struct DevToolsSession::ImplState {
 
                 ImGui::PushID(ComponentDescription->Name.c_str());
                 if (ImGui::CollapsingHeader(ComponentDescription->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                    // Engine state of one module (an OwnedComponent) is shown by Inspect, not edited here.
                     void* RawComponent = Pool->HasWriteOwner() ? nullptr : Pool->GetRaw(SelectedEntity);
                     if (RawComponent != nullptr) {
                         core::Json Before;
@@ -1632,8 +1572,6 @@ struct DevToolsSession::ImplState {
         ImGui::End();
     }
 
-    // Last motion matching search of the selected entity: cost parts of the clip that kept playing and of the best
-    // other frame, so the feature that decided a jump (or kept the clip) is visible while tuning weights.
     void DrawMotionMatchingCosts(const world::World& WorldRef) {
         const core::Json Inspect = RuntimePtr->GetAnimationEngine().InspectEntity(WorldRef, SelectedEntity);
         const core::Json& Motion = Inspect["motion_matching"];
@@ -1684,7 +1622,6 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    // A tuning domain's fields; an edit goes through Runtime::PatchTuning like an agent's tuning_patch.
     void DrawTuningFields(const world::TuningSlot& Slot) {
         const std::optional<core::Json> Edited = Slot.EditCopy(RuntimePtr->GetWorld(), [&](void* MutablePtr) {
             return DrawReflectedStructFields(*Slot.Descriptor, MutablePtr);
@@ -1837,20 +1774,16 @@ struct DevToolsSession::ImplState {
         ImGui::NewFrame();
 
         for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
-            // An open popup (Stop or scene handoff question) answers its own keys, Esc included.
             const bool Blocked = Io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
             const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput);
             if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
                 RunCommand(Shortcut.Command);
             }
         }
-        // Running counts as played however it started (Play, the AI's sim tools, a test), so a later pause shows
-        // Paused.
         const bool Running = !RuntimePtr->IsSimulationPaused();
         if (Running) {
             PlayedSinceOpen = true;
         }
-        // Play (or a resume) starts: nothing stays selected, so no gizmo or outline sits on the moving scene.
         if (Running && !WasRunning) {
             SelectedEntity = {};
             InitialSelectionDone = true;
@@ -1881,7 +1814,6 @@ struct DevToolsSession::ImplState {
 
         if (Immersive) {
             DrawImmersiveViewWindow();
-            // The chat keeps polling its agent while hidden; Ctrl+N leaves Immersive mode before it shows.
             bool ChatHidden = false;
             DrawAiChatWindow(ChatHidden);
         } else {
@@ -1900,7 +1832,6 @@ struct DevToolsSession::ImplState {
         ++BuiltFrames;
     }
 
-    // The workspace below the menu bar: the dock space and every DevTools window docked in it.
     void DrawDevToolsWindows() {
         if (Config.EnableDocking) {
             const ImGuiViewport* MainVp = ImGui::GetMainViewport();
@@ -1958,7 +1889,6 @@ struct DevToolsSession::ImplState {
         ChatPanel->Draw(Visible, Info);
     }
 
-    // Runs before this frame's simulation: decides from the person's clicks whether the game gets their input.
     void UpdateViewportFocus(const platform::InputFrame& Input, const ImGuiIO& Io) {
         if (Input.Injected) {
             return;
@@ -1966,19 +1896,13 @@ struct DevToolsSession::ImplState {
         const bool Clicked = Input.WasKeyPressed(platform::KeyCode::MouseLeft) ||
             Input.WasKeyPressed(platform::KeyCode::MouseRight) || Input.WasKeyPressed(platform::KeyCode::MouseMiddle);
         if (Clicked && ViewportImageHovered) {
-            // The click goes on to the game (or locks the mouse, Runtime::UpdateMouseLock). A text box that had the
-            // keyboard lets go of it in this frame's UI, so it does not take the focus back here.
             ViewportFocused = true;
             return;
         }
-        // Esc (Stop) is also handled by the shortcut table in the UI frame; checking it here as well takes the focus
-        // away before this frame's input goes to the game, so the game never sees that Esc. Its ui_cancel still has
-        // Backspace and the gamepad.
         if (Input.WasKeyPressed(platform::KeyCode::Escape)) {
             ViewportFocused = false;
         }
         if (Clicked && !RuntimePtr->GetPlatform().IsMouseLocked()) {
-            // With the mouse locked the pointer is hidden and stays in the viewport, so a click is the game's.
             ViewportFocused = false;
         }
         if (Io.AppFocusLost || Io.WantTextInput) {
@@ -1999,7 +1923,6 @@ struct DevToolsSession::ImplState {
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
             RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
         }
-        // As an editor's scene view: until Play the view is the viewer camera's, kept apart from the scene.
         RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != DevToolsPlayState::Playing);
         world::World& WorldRef = RuntimePtr->GetWorld();
         if (!WorldRef.IsAlive(SelectedEntity)) {
@@ -2075,7 +1998,6 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
                                             : platform::Utf8ToPath(Config.AiChatStateDirectory),
         Config.ConnectAiChatAtStart
     );
-    // After a rebuild and restart the chat panel may have loaded the game where it was: it has run.
     if (Impl->ChatPanel->IsContinuingGame()) {
         Impl->PlayedSinceOpen = true;
     }
@@ -2119,7 +2041,6 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     }
 
     TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
-    // F11 is DevTools' Immersive key (ToggleImmersive), which sets full screen itself.
     Impl->Immersive = false;
     TargetRuntime.GetPlatform().SetFullScreenKeyEnabled(false);
     Impl->InputCallbackId = TargetRuntime.RegisterFrameHook(

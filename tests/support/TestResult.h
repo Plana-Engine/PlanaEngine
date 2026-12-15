@@ -7,7 +7,6 @@
 
 namespace plana::test {
 
-// The message of a call a test expects to fail; the check fails (and the message is empty) when the call succeeded.
 template <typename ValueType>
 [[nodiscard]] std::string FailureMessage(const core::Result<ValueType>& Outcome) {
     CHECK_FALSE(Outcome.has_value());

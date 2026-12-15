@@ -24,8 +24,6 @@ namespace plana::world {
 
 namespace {
 
-// Replaces every string in Value that names an entity: one in Renamed becomes its new uuid; another live entity is a
-// link out of the selection and is reported in OutOutside.
 void RemapEntityLinks(
     core::Json& Value,
     const World& Source,
@@ -58,7 +56,6 @@ void RemapEntityLinks(
     }
 }
 
-// Uuids of every entity that belongs to a prefab instance: the roots and their members.
 std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
     std::set<core::Uuid> Out;
     Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent& /*Prefab*/) {
@@ -70,7 +67,6 @@ std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
     return Out;
 }
 
-// Replaces every string in Value that is a key of Renamed with its value.
 void RenameStrings(core::Json& Value, const std::map<std::string, std::string, std::less<>>& Renamed) {
     if (Value.IsArray()) {
         for (core::Json& Child : Value.Elements()) {
@@ -95,7 +91,6 @@ void RenameStrings(core::Json& Value, const std::map<std::string, std::string, s
     }
 }
 
-// Where an entity of a live prefab instance comes from.
 struct InstanceEntity {
     core::Uuid RootUuid{};
     std::shared_ptr<const PrefabTemplate> Template;
@@ -112,7 +107,6 @@ struct InstanceEntity {
         !Edits.RemovedComponents.empty();
 }
 
-// Uuid texts of the entities an instance brings in besides its root: a link to one of them belongs to the prefab.
 using MemberUuidTexts = std::set<std::string, std::less<>>;
 
 [[nodiscard]] MemberUuidTexts ListMemberUuidTexts(const World& Source, const core::Uuid& RootUuid) {
@@ -123,9 +117,6 @@ using MemberUuidTexts = std::set<std::string, std::less<>>;
     return Members;
 }
 
-// Splits one component's changed fields of an instance root: placement, parent and Prefab whole, and reference fields
-// that link to the rest of the scene (not to an entity of the same instance), stay in the scene (OutStay); every other
-// field goes to the prefab's root.
 void SplitRootFields(
     const World& Source,
     const MemberUuidTexts& Members,
@@ -138,7 +129,6 @@ void SplitRootFields(
         OutStay[Component] = Fields;
         return;
     }
-    // A component added with no field changed is the prefab's; the scene only links.
     if (Fields.IsEmpty()) {
         OutToPrefab[Component] = core::Json::MakeObject();
     }
@@ -150,8 +140,6 @@ void SplitRootFields(
     }
 }
 
-// Splits the edits of an instance root: what the instance owns (placement, parent, Prefab, name, tag and its reference
-// fields) stays in OutStay, the rest goes to the prefab's root (OutToPrefab).
 void SplitRootEdits(
     const World& Source,
     const core::Uuid& RootUuid,
@@ -163,8 +151,6 @@ void SplitRootEdits(
     OutStay.Spawned = Recorded.Spawned;
     OutStay.Header = Recorded.Header;
     if (Recorded.Spawned) {
-        // A root spawned since the scene was loaded keeps its whole scene entry in Header; fields recorded for it
-        // later went in there too.
         if (const core::Json* const Components = Recorded.Header.Find("components")) {
             core::Json Kept = core::Json::MakeObject();
             core::Json ToPrefab = core::Json::MakeObject();
@@ -194,7 +180,6 @@ void SplitRootEdits(
     }
 }
 
-// Removes from File every entity whose ChildOf parent chain reaches one of Removed (local uuid strings).
 void EraseDescendants(core::Json& File, std::set<std::string, std::less<>> Removed) {
     core::Json* const Entries = File.IsObject() ? &File["entities"] : nullptr;
     if (Entries == nullptr || !Entries->IsArray() || Removed.empty()) {
@@ -218,7 +203,6 @@ void EraseDescendants(core::Json& File, std::set<std::string, std::less<>> Remov
     }
 }
 
-// Every entity of every live prefab instance, by its uuid in the world, and the live instance count per prefab path.
 void IndexInstances(
     const World& Source,
     const platform::VirtualFileSystem& Vfs,
@@ -279,7 +263,6 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
         core::Json Kept = Components != nullptr ? SceneSerializer::SceneComponentsOf(Source, Entity, *Components)
                                                 : core::Json::MakeObject();
         if (Entity == Root) {
-            // The instance brings its own placement and parent.
             (void)Kept.Erase("ChildOf");
             if (Kept.Contains("Transform")) {
                 Kept["Transform"] = core::Json::MakeObject();
@@ -354,7 +337,6 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
     std::map<std::string, usize, std::less<>> InstanceCounts;
     IndexInstances(Source, Vfs, Instances, InstanceCounts);
 
-    // Prefab path -> instance root uuid -> the edits of that instance under prefab-local uuids.
     std::map<std::string, std::map<core::Uuid, SceneEditSet>, std::less<>> ByFile;
     std::map<core::Uuid, std::shared_ptr<const PrefabTemplate>> TemplateOfRoot;
     SceneEditSet Remaining = Edits;

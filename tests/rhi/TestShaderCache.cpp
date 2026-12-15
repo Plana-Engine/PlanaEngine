@@ -22,8 +22,6 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
     File << Text;
 }
 
-// The compute shader of these tests: its module imports one file and includes another, and every buffer it declares
-// has a struct element, so the reflection carries element fields.
 constexpr std::string_view MainSource = R"(
 import CacheImported;
 #include "CacheIncluded.slang"
@@ -74,7 +72,6 @@ struct CompileRun {
     plana::u64 CacheHits = 0;
 };
 
-// One compile on a fresh compiler, as a new engine run would do it.
 [[nodiscard]] CompileRun CompileOnce(const std::filesystem::path& CacheDirectory, const ShaderCompileRequest& Request) {
     ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize(ShaderCompilerConfig{.CacheDirectory = CacheDirectory}));

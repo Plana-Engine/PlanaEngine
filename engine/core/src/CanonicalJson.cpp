@@ -22,7 +22,6 @@ namespace {
 constexpr i32 MinFixedExponent = -5;
 constexpr i32 MaxFixedExponent = 15;
 
-// Shortest scientific text ("d.ddde+XX") of Value that parses back to the same T.
 template <typename T>
 [[nodiscard]] std::string ShortestScientific(T Value, i32 MaxPrecision) {
     std::array<char, 64> Buffer{};
@@ -108,7 +107,6 @@ template <typename T>
     return Out;
 }
 
-// Text of a string, integer or non-float scalar exactly as nlohmann writes it (escapes, invalid UTF-8 replaced).
 [[nodiscard]] std::string DumpWithNlohmann(const nlohmann::json& Value) {
     return Value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
@@ -126,7 +124,6 @@ template <typename T>
            });
 }
 
-// A scalar's text; Canonical writes floats in the stable FormatFloat form.
 void WriteScalar(const Json& Value, bool Canonical, std::string& Out) {
     switch (Value.GetKind()) {
         case Json::Kind::Null:
@@ -142,7 +139,6 @@ void WriteScalar(const Json& Value, bool Canonical, std::string& Out) {
             Out += std::to_string(Value.AsU64().value_or(0));
             return;
         case Json::Kind::Number: {
-            // AsF64 is empty only for NaN and infinities, which JSON writes as null.
             const std::optional<f64> Number = Value.AsF64();
             if (!Number.has_value()) {
                 Out += "null";

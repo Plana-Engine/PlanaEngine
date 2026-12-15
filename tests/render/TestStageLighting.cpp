@@ -17,10 +17,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// The night stage (stage_timeline) with 100+ local lights, spot
-// shadow atlas, froxel-only volumetric haze (spot beam ray marching is reserved for close-up shots, see
-// volumetric_beams), the Toon heroine and Bloom + DoF.
-
 namespace {
 
 using namespace plana;
@@ -52,7 +48,6 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     CHECK(Stats.LocalLights >= 100u);
     CHECK(Stats.LocalShadowTiles >= 1u);
     CHECK(Stats.VolumetricFroxels > 0u);
-    // Stage_show draws its brightest spots as analytic beams (up to BeamMaxLights 8).
     CHECK(Stats.VolumetricBeams >= 1u);
     CHECK(Stats.VolumetricBeams <= 8u);
     CHECK(Stats.ToonInstances >= 1u);
@@ -78,7 +73,6 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     render::ImageRgba8 Clear{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
-    // The air above the stage deck is lit by the spot lights scattering in the haze.
     const double HazyAir = plana::test::MeanLuma(Hazy, 0, 8, 320, 60);
     const double ClearAir = plana::test::MeanLuma(Clear, 0, 8, 320, 60);
     INFO("air luma hazy=" << HazyAir << " clear=" << ClearAir);

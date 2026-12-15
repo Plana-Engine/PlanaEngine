@@ -23,11 +23,6 @@
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
-// Render interpolation: a 144 Hz screen over 60 Hz fixed ticks draws transforms and the camera blended between the
-// previous and the latest tick (FrameTime::InterpolationAlpha, GlobalTransformRuntimeComponent), so motion
-// advances the same distance every rendered frame instead of standing still on frames without a tick. Checked without
-// a monitor on the deterministic clock with a virtual 144 Hz frame step (RuntimeConfig::DeterministicFrameDeltaSec).
-
 namespace {
 
 using namespace plana;
@@ -41,7 +36,6 @@ struct MovingScene {
     world::EntityId Box{};
 };
 
-// An active camera and a box primitive, both moving along +X at SpeedMps in every fixed tick.
 [[nodiscard]] MovingScene SpawnMovingScene(runtime::Runtime& Engine) {
     world::World& World = Engine.GetWorld();
     MovingScene Scene{};
@@ -98,7 +92,6 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
         }
     );
 
-    // Warm up until both have a record from before the latest tick.
     REQUIRE(Engine.StepFrames(4) == 4);
 
     constexpr u64 MeasuredFrames = 144;
@@ -119,24 +112,20 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
         BoxX.push_back(Box->WorldPosition.X);
         TickOnlyBoxX.push_back(TickX(Engine, Moving.Box));
     }
-    // One second of 144 Hz frames over 60 Hz ticks: about 84 of them run no tick.
     CHECK(FramesWithoutTick >= MeasuredFrames - 61u);
     CHECK(FramesWithoutTick <= MeasuredFrames - 59u);
 
-    // Every drawn frame moves the same distance: SpeedMps / 144 Hz.
     const f64 ExpectedStep = SpeedMps * FrameSec;
     for (usize Index = 1; Index < BoxX.size(); ++Index) {
         INFO("frame " << Index);
         CHECK(CameraX[Index] - CameraX[Index - 1] == Catch::Approx(ExpectedStep).margin(1.0e-9));
         CHECK(BoxX[Index] - BoxX[Index - 1] == Catch::Approx(ExpectedStep).margin(1.0e-9));
     }
-    // The tick state itself still moves in 60 Hz steps (still on frames without a tick): what the blend smooths out.
     usize StillFrames = 0;
     for (usize Index = 1; Index < TickOnlyBoxX.size(); ++Index) {
         StillFrames += TickOnlyBoxX[Index] == TickOnlyBoxX[Index - 1] ? 1u : 0u;
     }
     CHECK(StillFrames > 0u);
-    // The blend lags the latest tick by at most one tick of motion.
     CHECK(TickOnlyBoxX.back() - BoxX.back() <= SpeedMps * TickSec + 1.0e-9);
 
     SECTION("A teleport draws the new place at once, without sliding") {
@@ -149,7 +138,6 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
         const render::RenderObject* Box = FindObject(Drawn, Moving.Box);
         REQUIRE(Box != nullptr);
         CHECK(Box->WorldPosition.X == TickX(Engine, Moving.Box));
-        // The camera did not jump and keeps blending.
         CHECK(Drawn.Camera.WorldOrigin.X < TickX(Engine, Moving.Camera));
     }
 
@@ -226,14 +214,12 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
-    // A held item on the camera (ChildOf): drawn where the turned view puts it, never a tick behind.
     const core::Vec3 HeldOffset{0.2f, -0.2f, -0.5f};
     const world::EntityId Held = World.Spawn("HeldItem");
     World.AddOrReplace<world::TransformComponent>(Held).Position = core::WorldPosition64{0.2, -0.2, -0.5};
     World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath =
         core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
     World.AddOrReplace<world::ChildOfComponent>(Held).Parent = World.MakeRef(Camera);
-    // This machine's player (slot 0) steers the character, so the rig turns by the mouse.
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);
 
@@ -252,7 +238,6 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
         CHECK(Actual.z == Catch::Approx(Expected.z).margin(1.0e-4));
     };
 
-    // The mouse moves on every frame; frames without a tick show the turn no tick has taken yet.
     const core::Vec2 MouseStep{1.5f, 0.0f};
     f32 PendingX = 0.0f;
     u64 FramesWithoutTick = 0;
@@ -280,13 +265,11 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
             Right * HeldOffset.x + Drawn.Camera.Up * HeldOffset.y - Drawn.Camera.Forward * HeldOffset.z
         );
         CheckForward(HeldObject->Rotation * core::Axis::Forward, Drawn.Camera.Forward);
-        // Without the per-frame extraction (captures) the camera shows the tick's look.
         const render::RenderScene Captured = Engine.BuildWorldRenderScene({});
         CheckForward(Captured.Camera.Forward, ForwardOf(Look.YawDeg, Look.PitchDeg));
     }
     CHECK(FramesWithoutTick > 8u);
 
-    // A held right stick turns the drawn view on every frame, ticks or not, always the same way.
     std::vector<f32> DrawnYawRad;
     for (u64 Frame = 0; Frame < 12u; ++Frame) {
         platform::InputFrame Input{};
@@ -316,7 +299,6 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
-    // This machine's player (slot 0) steers the character, so the rig turns by the mouse.
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     bool Moving = true;
     const test::ScopedTestSystem MoveHook(
@@ -334,7 +316,6 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     );
     REQUIRE(Engine.StepFrames(4) == 4);
 
-    // The player walks: the camera is carried along at even steps on every drawn frame.
     std::vector<f64> CameraX;
     for (u64 Frame = 0; Frame < 30u; ++Frame) {
         REQUIRE(Engine.StepFrame());
@@ -345,7 +326,6 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
         CHECK(CameraX[Index] - CameraX[Index - 1] == Catch::Approx(SpeedMps * FrameSec).margin(1.0e-6));
     }
 
-    // The player stands; the mouse turns the view on frames without a tick too.
     Moving = false;
     REQUIRE(Engine.StepFrames(4) == 4);
     const f32 Sensitivity = World.Get<gameplay::ThirdPersonCameraComponent>(Camera).LookSensitivityDegPerUnit;
@@ -391,7 +371,6 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(6) == 6);
     const world::World& World = Engine.GetWorld();
 
-    // A frame without a tick, so it is drawn between the previous and the latest tick.
     for (u64 Guard = 0; Guard < 4u; ++Guard) {
         const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
         REQUIRE(Engine.StepFrame());
@@ -422,7 +401,6 @@ TEST_CASE(
             const core::Mat4& Before = Previous->SkinningMatrices[Joint];
             const core::Mat4& After = Pose.SkinningMatrices[Joint];
             const core::Mat4& DrawnJoint = Drawn.BoneMatrices[DrawnObject->BonePaletteOffset + Joint];
-            // Captures and one-tick frames show the latest pose; the blend puts each joint between the two.
             CHECK(Latest.BoneMatrices[LatestObject->BonePaletteOffset + Joint] == After);
             const core::Vec4 Expected = glm::mix(Before[3], After[3], Alpha);
             CHECK(DrawnJoint[3].x == Catch::Approx(Expected.x).margin(1.0e-4));
@@ -466,8 +444,6 @@ TEST_CASE(
     "A free-fly camera on the headless deterministic clock is drawn between ticks",
     "[runtime][render_extract][render_interpolation]"
 ) {
-    // Outside the deterministic clock a free-fly camera moves on the wall clock and is drawn where it is; on it, it
-    // moves in ticks like everything else, so frames between ticks blend it.
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-extract-free-fly");
     Config.DeterministicFrameDeltaSec = FrameSec;
     runtime::Runtime Engine;
@@ -500,7 +476,6 @@ TEST_CASE(
 
 namespace {
 
-// An entity whose clip walks its hips 1 m forward in its one second, moved by the clip's root motion.
 [[nodiscard]] world::EntityId SpawnRootMotionWalker(runtime::Runtime& Engine) {
     asset::SkeletonAssetData Skeleton{};
     Skeleton.RootJointIndex = 0u;
@@ -564,12 +539,10 @@ TEST_CASE(
         return -std::as_const(Engine.GetWorld()).Get<world::TransformComponent>(Walker).Position.Z;
     };
 
-    // Half the walk, with frames that run no tick between the ticks.
     REQUIRE(Engine.StepFrames(72) == 72);
     REQUIRE(Engine.GetStats().SimTicksExecuted < 40u);
     CHECK(WalkedM() == Catch::Approx(0.5).margin(0.06));
 
-    // A pause moves nothing and loses nothing.
     Engine.SetSimulationPaused(true);
     const f64 HeldM = WalkedM();
     REQUIRE(Engine.StepFrames(12) == 12);

@@ -7,10 +7,6 @@
 #include "plana/cooker/SourceConventions.h"
 #include "plana/core/Math.h"
 
-// Known answers for tools/cooker/include/plana/cooker/SourceConventions.h (AGENTS.md rule `source-conventions`).
-// Each case states a fact about the source format in its own words and checks where it lands in the engine frame
-// (right-handed, +Y up, meters, characters face core::Axis::Forward = -Z with +X as their right).
-
 namespace {
 
 using Catch::Approx;
@@ -23,8 +19,6 @@ constexpr f32 Pi = std::numbers::pi_v<f32>;
     return glm::length(A - B) <= Tolerance;
 }
 
-// The engine half of the camera convention (RuntimeTimeline.cpp CameraOrbitRotation): Ry * Rx * Rz, with the camera
-// DistanceM behind the orbit frame's forward.
 [[nodiscard]] core::Vec3 EngineCameraPosition(const conventions::EngineCameraOrbit& Orbit) {
     const core::Quat Ry = glm::angleAxis(Orbit.OrbitAnglesRad[1], core::Vec3{0.0f, 1.0f, 0.0f});
     const core::Quat Rx = glm::angleAxis(Orbit.OrbitAnglesRad[0], core::Vec3{1.0f, 0.0f, 0.0f});
@@ -77,14 +71,12 @@ TEST_CASE(
     CHECK(FrontPosition.z == Approx(-3.6f));
     CHECK(FrontPosition.y == Approx(0.8f));
 
-    // A negative X view angle tilts the view down, so the camera rises above the target.
     const conventions::EngineCameraOrbit Down =
         conventions::MmdCameraToEngine({0.0f, 10.0f, 0.0f}, {-0.5f, 0.0f, 0.0f}, -45.0f);
     const core::Vec3 DownPosition = EngineCameraPosition(Down);
     CHECK(DownPosition.y > 0.8f + 1.0f);
     CHECK(DownPosition.z < 0.0f);
 
-    // Mirroring X: pitch flips, yaw and roll keep their sign, and the target's X flips.
     const conventions::EngineCameraOrbit Turned =
         conventions::MmdCameraToEngine({1.0f, 2.0f, 3.0f}, {0.1f, 0.2f, 0.3f}, -10.0f);
     CHECK(Turned.OrbitAnglesRad[0] == -0.1f);
@@ -100,15 +92,12 @@ TEST_CASE(
     // Light travelling (-0.5, -1, 0.5) in MMD travels (0.5, -1, 0.5) once X is mirrored: the light entity's forward.
     const core::Quat Rotation = conventions::MmdLightTravelToLightRotation({-0.5f, -1.0f, 0.5f});
     CHECK(Near(Rotation * core::Axis::Forward, glm::normalize(core::Vec3{0.5f, -1.0f, 0.5f})));
-    // No roll: the light's right stays level.
     CHECK(std::abs((Rotation * core::Axis::Right).y) < 1e-6f);
-    // A zero-length key shines straight down.
     CHECK(Near(conventions::MmdLightTravelToLightRotation({0.0f, 0.0f, 0.0f}) * core::Axis::Forward, -core::Axis::Up));
 }
 
 TEST_CASE("Unity (VRM 0.x) vectors mirror Z into glTF's right-handed frame", "[cooker][conventions]") {
     CHECK(Near(conventions::UnityVectorToGltf(core::Vec3{0.1f, 0.2f, 0.3f}), core::Vec3{0.1f, 0.2f, -0.3f}));
-    // No negative zero in cooked data.
     CHECK(!std::signbit(conventions::UnityVectorToGltf(core::Vec3{0.0f, 0.0f, 0.0f}).z));
 }
 
@@ -121,7 +110,6 @@ TEST_CASE("glTF models facing +Z turn 180 degrees about +Y to face the engine's 
     const core::Vec3 LeftHand = conventions::TurnToEngineForward(core::Vec3{0.7f, 1.4f, 0.0f});
     CHECK(Near(LeftHand, core::Vec3{-0.7f, 1.4f, 0.0f}));
     CHECK(!std::signbit(conventions::TurnToEngineForward(core::Vec3{0.0f, 1.0f, 0.0f}).z));
-    // The rotation and matrix forms do the same thing.
     const core::Vec3 Point{0.3f, 1.0f, -0.1f};
     CHECK(Near(
         conventions::TurnToEngineForward(core::Quat{1.0f, 0.0f, 0.0f, 0.0f}) * Point,

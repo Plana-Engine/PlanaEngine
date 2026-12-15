@@ -83,7 +83,6 @@ TEST_CASE("VRM 1.0 metadata: morph names, MToon hints, humanoid bones and expres
 
     CHECK(Meta.ExplicitBoneNodeIndices[static_cast<usize>(asset::HumanoidBoneId::Hips)] == 4);
 
-    // happy (one valid bind), neutral (kept without binds), Wink (custom); sad has no binds and is dropped.
     REQUIRE(Meta.Expressions.size() == 3u);
     const cooker::VrmRawExpressionHint* Happy = nullptr;
     const cooker::VrmRawExpressionHint* Wink = nullptr;
@@ -182,7 +181,6 @@ TEST_CASE("Raw glTF JSON comes from .gltf text or the GLB JSON chunk, or the rea
         std::ofstream(FilePath, std::ios::binary).write(Bytes.data(), static_cast<std::streamsize>(Bytes.size()));
         return FilePath;
     };
-    // A GLB header whose JSON chunk claims JsonBytes bytes, followed by Json.
     const auto Glb = [](u32 JsonBytes, std::string_view Json) {
         const std::array<u32, 5> Header = {0x46546C67u, 2u, 0u, JsonBytes, 0x4E4F534Au};
         std::string Bytes(sizeof(Header), '\0');

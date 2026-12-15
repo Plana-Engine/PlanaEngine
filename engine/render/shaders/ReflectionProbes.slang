@@ -8,7 +8,6 @@
 struct ProbeBlend {
     uint ProbeIndices[2];
     float ProbeWeights[2];
-    // Weight left for the sky IBL.
     float SkyWeight;
 };
 
@@ -48,7 +47,6 @@ float3 SampleSkyIrradiance(GpuSceneGlobals Globals, float3 Direction) {
     return BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(Direction, 0.0).rgb;
 }
 
-// Irradiance (E / Pi, in sky IBL units: the caller still multiplies by the IBL intensity) toward Direction.
 float3 SampleBlendedIrradiance(GpuSceneGlobals Globals, ProbeBlend Blend, float3 Direction) {
     float3 Result = (Blend.SkyWeight > 0.0) ? SampleSkyIrradiance(Globals, Direction) * Blend.SkyWeight
                                             : float3(0.0, 0.0, 0.0);
@@ -65,8 +63,6 @@ float3 SampleBlendedIrradiance(GpuSceneGlobals Globals, ProbeBlend Blend, float3
     return Result;
 }
 
-// Box-projected (parallax-corrected) lookup direction: where the reflection ray from P leaves the probe box, seen
-// from the capture point.
 float3 BoxProjectReflection(GpuReflectionProbe Probe, float3 P, float3 R) {
     float3 BoxMin = Probe.CenterAndBlendDistance.xyz - Probe.HalfExtentsAndIntensity.xyz;
     float3 BoxMax = Probe.CenterAndBlendDistance.xyz + Probe.HalfExtentsAndIntensity.xyz;
@@ -76,7 +72,6 @@ float3 BoxProjectReflection(GpuReflectionProbe Probe, float3 P, float3 R) {
     return (P + R * HitT) - Probe.CenterAndBlendDistance.xyz;
 }
 
-// Prefiltered radiance along reflection R at the given mip (sky IBL units).
 float3 SampleBlendedSpecular(GpuSceneGlobals Globals, ProbeBlend Blend, float3 P, float3 R, float Lod,
                              float3 SkyFallback) {
     float3 Result = float3(0.0, 0.0, 0.0);

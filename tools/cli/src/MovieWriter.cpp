@@ -21,7 +21,6 @@ namespace plana::cli {
 
 namespace {
 
-// The output ring only has to hold one frame's audio between pulls; a second of room absorbs any burst.
 constexpr u32 MovieAudioRingSec = 1;
 
 void WriteLittleEndian(std::ofstream& Stream, u32 Value, u32 ByteCount) {
@@ -64,8 +63,6 @@ core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory)
 
 namespace {
 
-// Engine audio frames that belong to video frames [0, FrameNumber): rounded so any tick length stays in sync.
-// The PNG capture metadata text as JSON (an empty object when there is none or it does not parse).
 core::Json ParseCaptureMetadata(const std::string& Text) {
     std::optional<core::Json> Parsed = core::Json::Parse(Text);
     return Parsed.has_value() ? std::move(*Parsed) : core::Json::MakeObject();
@@ -189,10 +186,6 @@ bool MovieRecorder::CaptureNewFrames() {
     }
     LastFrameSeen = FramesExecuted;
 
-    // Exactly one frame's worth of audio per video frame: paused or slow-motion ticks mix less, and the pull fills
-    // the rest with silence, so sound never drifts against the picture.
-    // With a frame rate other than the tick rate (--frame-rate), ticks mix a whole tick of sound on the frames they
-    // run, so the sound may trail the frames by up to one tick before silence fills the gap.
     const f64 FrameDurationSec = Engine->GetConfig().GetDeterministicFrameSec();
     const u64 FrameNumber = FramesWritten + FramesDropped;
     const u64 Target = AudioFramesBefore(FrameNumber + 1u, FrameDurationSec, SampleRate);
@@ -240,7 +233,6 @@ MovieWriteResult MovieRecorder::Finish() {
     const f64 FrameDurationSec = Engine != nullptr ? Engine->GetConfig().GetDeterministicFrameSec() : 0.0;
     const bool WasRecording = Engine != nullptr;
     if (WasRecording && Error.empty()) {
-        // The sound that trailed the last frames (see CaptureNewFrames), then silence: exactly as long as the frames.
         const usize Wanted = static_cast<usize>(WrittenAudioFrames) * Channels;
         if (AudioSamples.size() < Wanted) {
             FrameAudio.assign(Wanted - AudioSamples.size(), 0.0f);

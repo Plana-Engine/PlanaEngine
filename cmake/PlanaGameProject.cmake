@@ -11,10 +11,6 @@
 
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
-# Standard games/<name>/ layout (AGENTS.md rule `game-projects`). A project folder may only hold these top-level
-# entries, and its content/ folder (the game's own content root) only these folders, which share their names with the
-# root content/ folder. local/ and cooked/ are gitignored (local-only assets, cooker output). Add a new kind of content
-# here first, so every game and every agent uses the same name for it.
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
 set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config loc models motions music particles playtests prefabs scenes ui local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
@@ -27,7 +23,6 @@ function(_plana_game_project_get OUT_VAR JSON_TEXT DESCRIPTOR KEY)
     set(${OUT_VAR} "${_value}" PARENT_SCOPE)
 endfunction()
 
-# Reads a required whole-number key of the descriptor within [MIN, MAX].
 function(_plana_game_project_get_integer OUT_VAR JSON_TEXT DESCRIPTOR KEY MIN MAX)
     _plana_game_project_get(_value "${JSON_TEXT}" "${DESCRIPTOR}" ${KEY})
     if(NOT _value MATCHES "^[0-9]+$" OR _value LESS MIN OR _value GREATER MAX)
@@ -36,8 +31,6 @@ function(_plana_game_project_get_integer OUT_VAR JSON_TEXT DESCRIPTOR KEY MIN MA
     set(${OUT_VAR} "${_value}" PARENT_SCOPE)
 endfunction()
 
-# Reads the required 'languages' (a list of language codes such as "ko" or "pt-BR") and 'default_language' (one of
-# them). OUT_LIST gets the codes as a C++ initializer list body ("ko", "en").
 function(_plana_game_project_get_languages OUT_LIST OUT_DEFAULT JSON_TEXT DESCRIPTOR)
     string(JSON _type ERROR_VARIABLE _err TYPE "${JSON_TEXT}" languages)
     if(_err OR NOT _type STREQUAL "ARRAY")
@@ -80,7 +73,6 @@ function(_plana_json_quote OUT_VAR VALUE)
     set(${OUT_VAR} "\"${_escaped}\"" PARENT_SCOPE)
 endfunction()
 
-# Discovers and adds every games/*/plana_project.json directory.
 function(plana_add_game_projects)
     file(GLOB _descriptors CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/games/*/plana_project.json"
@@ -92,8 +84,6 @@ function(plana_add_game_projects)
     endforeach()
 endfunction()
 
-# Mirrors SRC_DIR into DST_DIR at configure time (cooked/ excluded: the cooker writes there directly): copies
-# everything and removes staged files whose source is gone, so moved scenes never linger in the staged copy.
 function(_plana_mirror_game_content SRC_DIR DST_DIR)
     if(EXISTS "${DST_DIR}")
         file(GLOB_RECURSE _staged RELATIVE "${DST_DIR}" "${DST_DIR}/*")
@@ -106,7 +96,6 @@ function(_plana_mirror_game_content SRC_DIR DST_DIR)
     file(COPY "${SRC_DIR}/" DESTINATION "${DST_DIR}" PATTERN "cooked" EXCLUDE)
 endfunction()
 
-# Fails configuration when PROJECT_DIR holds an entry outside the standard games/<name>/ layout.
 function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
     set(_errors "")
     string(JOIN ", " _allowed_entries ${PLANA_GAME_PROJECT_ENTRIES})
@@ -136,12 +125,6 @@ function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
     endif()
 endfunction()
 
-# Typed prefab names for game C++ code: writes <build>/generated/include/plana/games/<name>/Prefabs.h with
-# one function per .prefab.json under the game's content/prefabs/ (game://) and the root content/prefabs/ (engine://,
-# in namespace prefabs::engine). Game code names a prefab only as prefabs::ProjectileBall(), so a misspelled or deleted
-# prefab is a compile error; cmake/CheckArchitecture.cmake refuses prefab path strings in games/*. The globs re-run
-# configure when a prefab file is added or removed. File and folder names are snake_case: folders become namespaces,
-# the file name becomes the PascalCase function name.
 function(_plana_prefab_functions OUT_VAR CONTENT_DIR ROOT_PREFIX DESCRIPTOR_REL)
     file(GLOB_RECURSE _prefabs CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}/prefabs" "${CONTENT_DIR}/prefabs/*.prefab.json")
     list(SORT _prefabs)
@@ -195,7 +178,6 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
         "${_game}\n"
         "namespace engine {\n${_engine}}  // namespace engine\n\n"
         "}  // namespace plana::games::${NAME}::prefabs\n")
-    # Rewrite only on change so a reconfigure does not rebuild every game file.
     set(_old "")
     if(EXISTS "${_header}")
         file(READ "${_header}" _old)
@@ -206,11 +188,6 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-# Cooks the game's images like the engine's (tools/cooker/CMakeLists.txt): every .png in its content/ folder outside
-# local/ and cooked/ becomes the texture key game://<path without .png> ("ui/crosshair.png" -> "game://ui/crosshair"),
-# in the game's own content/cooked/ and its manifest, which the runtime reads after the engine's
-# (runtime::RuntimeConfig::AssetManifestPaths), staged next to the executable. Shipping builds cook block-compressed
-# textures into the build folder instead, as the engine's cook does.
 function(_plana_cook_game_images NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _images CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}" "${CONTENT_DIR}/*.png")
     list(FILTER _images EXCLUDE REGEX "^(local|cooked)/")
@@ -251,12 +228,9 @@ function(_plana_cook_game_images NAME MODULE_TARGET CONTENT_DIR)
         VERBATIM
     )
     add_custom_target(plana_cook_${NAME}_images DEPENDS "${_manifest}")
-    # On the game module, not the executable: every target that links the module (the executable, plana_tests) gets
-    # the cooked images.
     add_dependencies(${MODULE_TARGET} plana_cook_${NAME}_images)
 endfunction()
 
-# Reads ./plana_project.json, generates main() and adds the project's game executable.
 function(plana_add_game_project)
     set(_descriptor "${CMAKE_CURRENT_SOURCE_DIR}/plana_project.json")
     if(NOT EXISTS "${_descriptor}")
@@ -277,8 +251,6 @@ function(plana_add_game_project)
     foreach(_key IN LISTS _keys)
         _plana_game_project_get(_${_key} "${_json}" "${_descriptor_rel}" ${_key})
     endforeach()
-    # Project-wide settings (runtime::GameProjectConfig), all required so no game runs on a value it never chose.
-    # A new item: read it here, set its PLANA_GP_ variable below and add its line to GameMain.cpp.in.
     _plana_game_project_get_integer(_fixed_tick_hz "${_json}" "${_descriptor_rel}" fixed_tick_hz 10 240)
     _plana_game_project_get(_gravity_mps2 "${_json}" "${_descriptor_rel}" gravity_mps2)
     if(NOT _gravity_mps2 MATCHES "^[0-9]+(\\.[0-9]+)?$")
@@ -307,8 +279,6 @@ function(plana_add_game_project)
             "${_descriptor_rel}: module_target '${_module_target}' is not defined; define the IGameModule "
             "library before calling plana_add_game_project()")
     endif()
-    # default_scene is a VFS path with an explicit content-root prefix: engine:// (root content/) or game://
-    # (this project's own content/ folder).
     if(_default_scene MATCHES "^engine://(.+)$")
         set(_default_scene_file "${CMAKE_SOURCE_DIR}/content/${CMAKE_MATCH_1}")
     elseif(_default_scene MATCHES "^game://(.+)$")
@@ -340,11 +310,8 @@ function(plana_add_game_project)
 
     add_executable(${_executable} "${_main}")
     plana_add_windows_exe_resources(${_executable})
-    # Development builds start the game through plana::cli_lib (agent, DevTools, captures); PLANA_SHIPPING builds
-    # through plana::launch alone.
     if(PLANA_SHIPPING)
         set(_entry_library plana::launch)
-        # Only the generated main() reads it, so the engine libraries compile exactly as in other builds.
         target_compile_definitions(${_executable} PRIVATE PLANA_SHIPPING=1)
     else()
         set(_entry_library plana::cli_lib)
@@ -356,8 +323,6 @@ function(plana_add_game_project)
             ${_entry_library}
     )
 
-    # The project's own content root (game:// at runtime): staged next to the executable like the root content/,
-    # and recorded in the registry so engine-only DevTools can list its scenes for handoff.
     set(_content_dir "")
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/content")
         set(_content_dir "${CMAKE_CURRENT_SOURCE_DIR}/content")
@@ -372,7 +337,6 @@ function(plana_add_game_project)
     set_property(GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_descriptor "${_descriptor_rel}")
 endfunction()
 
-# Writes <bin>/projects.json: the registry of game executables built by this preset.
 function(plana_write_game_project_registry)
     get_property(_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
     set(_registry "{}")

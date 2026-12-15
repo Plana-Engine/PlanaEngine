@@ -24,7 +24,6 @@
 #include "plana/core/Types.h"
 #include "plana/platform/ChildProcess.h"
 
-// tests/CMakeLists.txt passes the built fake agent's path; the fallback only serves tools that parse this file alone.
 #if !defined(PLANA_TEST_FAKE_ACP_AGENT_PATH)
 #define PLANA_TEST_FAKE_ACP_AGENT_PATH "plana_test_fake_acp_agent"
 #endif
@@ -37,7 +36,6 @@ namespace {
 using plana::agent::AiChatEntry;
 using plana::agent::AiChatEntryKind;
 
-// Polls until Condition holds or about 15 seconds pass (CI machines can be slow to start a process).
 bool PollUntil(plana::agent::AiChatSession& Session, const std::function<bool()>& Condition) {
     for (plana::i32 Attempt = 0; Attempt < 1500; ++Attempt) {
         (void)Session.Poll();
@@ -168,7 +166,6 @@ TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
         R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
         R"("sessionUpdate":"tool_call_update","toolCallId":"t9","status":"failed","rawOutput":"no such entity"}}})"
     );
-    // A second terminal update for the same call adds nothing.
     Session.ApplyOutputLine(
         R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
         R"("sessionUpdate":"tool_call_update","toolCallId":"t9","status":"failed"}}})"
@@ -183,7 +180,6 @@ TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
     CHECK(Results[0].IsError);
     CHECK(Results[0].Detail == "no such entity");
 
-    // Text after a tool call starts a new reply entry.
     Chunk("끝");
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 2u);
 
@@ -222,7 +218,6 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolResult).size() == 1u);
     CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolResult)[0].Detail == R"({"entity_count": 3})");
 
-    // The second turn carries no instructions; the agent got the engine MCP server and the working directory.
     REQUIRE(Session.Send("show setup"));
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
@@ -244,7 +239,6 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
         return Session.GetCurrentModeId() == "default";
     }));
 
-    // Stop button: session/cancel ends a turn that would otherwise never finish.
     REQUIRE(Session.Send("wait for me"));
     REQUIRE(PollUntil(Session, [&] {
         return Session.IsBusy();
@@ -262,7 +256,6 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     CHECK(Session.GetEntries().back().Kind == AiChatEntryKind::Error);
     CHECK(Session.GetEntries().back().Text == "Fake failure");
 
-    // The agent exiting is reported with its last log lines, and the session stops.
     REQUIRE(Session.Send("please exit"));
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsRunning();
@@ -281,7 +274,6 @@ TEST_CASE("AI chat holds queued turns until released and lists the person's ones
         return Session.IsAnswering();
     }));
 
-    // A rebuild and restart holds what was queued behind the running turn; engine notices are not the person's.
     Session.SetHoldQueuedTurns(true);
     REQUIRE(Session.Send("second"));
     REQUIRE(Session.SendEngineNotice("[Plana DevTools] notice"));
@@ -328,7 +320,6 @@ TEST_CASE("AI chat shows the agent's permission options and sends the chosen one
     CHECK(EntriesOfKind(Session, AiChatEntryKind::PermissionRequest)[0].AnswerName == "Always allow");
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text == "chose allow-always");
 
-    // Stopping while the agent waits for an answer cancels the request too.
     REQUIRE(Session.Send("ask again"));
     REQUIRE(PollUntil(Session, [&] {
         return Session.IsWaitingForPermission();
@@ -360,7 +351,6 @@ TEST_CASE("AI chat continues a saved conversation and logs in when the agent ask
     CHECK(Session.GetSessionId() == "fake-session-1");
     Session.Stop();
 
-    // An agent without session/load starts a new conversation, after logging in.
     plana::agent::AiChatSession Fresh;
     Config = MakeFakeConfig({"--no-load", "--require-login"});
     Config.ResumeSessionId = "fake-session-1";
@@ -443,7 +433,6 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     CHECK(Written["argument_line"] == R"(--devtools --scene "game://scenes/a b.scene.json")");
     CHECK(Written["arguments"].Size() == 3u);
 
-    // No result yet (the script has not run): nothing to report.
     CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());
 
     std::ofstream(Plan.LogPath) << "[1/2] Building\nGameModule.cpp(12): error C2065: 'Speed': undeclared identifier\n";
@@ -462,7 +451,6 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     CHECK(Message.find("stopped it") == std::string::npos);
     CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());  // taken once
 
-    // An engine the script had to stop is reported so the slow exit gets looked into.
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
     std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 0, "engine_stopped": true})";
     const std::optional<plana::agent::AiChatRestartInfo> Stopped = plana::agent::TakeAiChatRestartResult(PlanPath);
@@ -476,7 +464,6 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
 }
 
 TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches the AI", "[agent][ai_chat]") {
-    // engine_rebuild_restart's fresh flag reaches the chat host with the request.
     plana::agent::RebuildRestartSwitch Switch;
     Switch.SetAvailable(true);
     Switch.Request({.Fresh = true});
@@ -497,7 +484,6 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
     CHECK(plana::test::ReadJsonFile(PlanPath)["fast_restart_path"] == Plan.FastRestartPath);
 
-    // The script's result carries the build time and when it started the engine; the plan the Fast Restart file.
     std::ofstream(
         Plan.ResultPath
     ) << R"({"build_exit_code": 0, "engine_stopped": false, "build_sec": 12.4, "launched_unix_ms": 1797000000000})";
@@ -508,7 +494,6 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     CHECK(Info.BuildSec == 12.4);
     CHECK(Info.LaunchedUnixMs == 1797000000000);
 
-    // The host loaded it: the message says the game went on, lists what did not carry over, and gives the times.
     Info.StartSec = 3.5;
     Info.RestoreMs = 41.0;
     Info.Dropped = {"Door.old_flag: no such field in this build"};
@@ -517,7 +502,6 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     CHECK(Message.find("- Door.old_flag: no such field in this build") != std::string::npos);
     CHECK(Message.find("Times: build 12 s, start 3.5 s, restore 41 ms.") != std::string::npos);
 
-    // A file it could not load: the scene started from its file, and the AI hears why.
     Info.Dropped.clear();
     Info.RestoreError = "scene file not found";
     const std::string Failed = plana::agent::BuildAiChatRestartMessage(Info);
@@ -545,7 +529,6 @@ TEST_CASE("Rebuild and restart script builds, records the result and starts the 
     const std::string PlanPath = (Directory / "restart_plan.json").string();
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
 
-    // A failing stand-in build: the script must still record the result and start the executable.
     REQUIRE(setenv("PLANA_REBUILD_COMMAND", "echo 'fake.cpp(3): error C2143: boom'; exit 2", 1) == 0);
     plana::platform::ChildProcess Script;
     REQUIRE(
@@ -593,7 +576,6 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
     return Text.str();
 }
 
-// Runs git in Directory and waits for it; true when it exits with 0.
 [[nodiscard]] bool Git(const std::filesystem::path& Directory, std::vector<std::string> Arguments) {
     Arguments.insert(
         Arguments.begin(),
@@ -652,7 +634,6 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     plana::agent::AiChatCodeCheckpoint Checkpoint = *std::move(Began);
     REQUIRE(Checkpoint.DirtyBefore.size() == 1u);
 
-    // The reply edits, creates and deletes files.
     WriteText(Repository / "committed.txt", "a2");
     WriteText(Repository / "dirty.txt", "b3");
     WriteText(Repository / "new.txt", "n");
@@ -672,14 +653,12 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     CHECK(OriginOf("new.txt") == plana::agent::AiChatFileOrigin::Missing);
     CHECK(OriginOf("src/Added.cpp") == plana::agent::AiChatFileOrigin::Missing);
 
-    // The list survives a restart.
     REQUIRE(plana::agent::WriteAiChatCodeCheckpoints(Storage.string(), {Checkpoint}));
     const std::vector<plana::agent::AiChatCodeCheckpoint> Loaded =
         plana::agent::ReadAiChatCodeCheckpoints(Storage.string());
     REQUIRE(Loaded.size() == 1u);
     REQUIRE(Loaded.front().Changed.size() == 5u);
 
-    // A file edited again after the reply is left alone; the rest go back.
     WriteText(Repository / "new.txt", "n, edited by the person");
     const plana::agent::AiChatCodeUndoResult Result = plana::agent::UndoAiChatCodeCheckpoint(Loaded.front());
     CHECK(Result.Problems.empty());
@@ -692,7 +671,6 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     CHECK_FALSE(std::filesystem::exists(Repository / "src" / "Added.cpp"));
     CHECK(ReadText(Repository / "new.txt") == "n, edited by the person");
 
-    // A reply that committed is not undone.
     Began = plana::agent::BeginAiChatCodeCheckpoint(Repository.string(), Storage.string());
     if (!Began) {
         FAIL(Began.error().Message);
@@ -709,7 +687,6 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     CHECK(plana::agent::IsRebuildFile("engine/core/CMakeLists.txt"));
     CHECK_FALSE(plana::agent::IsRebuildFile("content/config/render.json"));
 
-    // Outside a repository git status fails, and a file where the undo directory goes cannot hold checkpoints.json.
     const std::filesystem::path NotRepository = Root / "plain";
     std::filesystem::create_directories(NotRepository);
     const plana::core::Result<plana::agent::AiChatCodeCheckpoint> Outside =

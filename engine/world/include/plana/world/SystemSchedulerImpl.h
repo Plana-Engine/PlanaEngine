@@ -167,7 +167,6 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
         return Count;
     };
 
-    // Same-stage edges From -> To (From runs first); cross-stage references are validated only.
     std::vector<std::vector<usize>> Successors(Count);
     std::vector<usize> InDegree(Count, 0);
     auto Fail = [&](std::string Message) {
@@ -178,7 +177,6 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Message));
     };
 
-    // The engine stage table (SetEngineOrder): a name runs after the one before it in the same stage.
     usize Previous = Count;
     for (const std::string& Name : EngineOrder) {
         const usize Current = IndexOf(Name);
@@ -261,8 +259,6 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
         }
     }
 
-    // Messages (plana/world/Message.h): every reader runs after every writer of the message in the tick, so it sees
-    // each message once, in the tick it happened. Same stage: the writer goes first; an earlier stage cannot read it.
     for (usize Reader = 0; Reader < Count; ++Reader) {
         const DescriptionType& ReaderDescription = Systems[Reader].Description;
         for (const std::string& Message : ReaderDescription.Reads.MessageNames()) {
@@ -299,8 +295,6 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
         return Fail(std::move(RequestError));
     }
 
-    // Kahn's algorithm per stage; among ready systems the lowest tie priority runs first. The priority is the
-    // registration index, or a seeded random key per system while a tie-order seed is set.
     std::vector<u64> TiePriority(Count);
     for (usize Index = 0; Index < Count; ++Index) {
         TiePriority[Index] = TieOrderSeed.has_value()
@@ -356,8 +350,6 @@ std::string BasicSystemScheduler<StageType>::AddRequestEdges(
     std::vector<usize>& InDegree
 ) const {
     const usize Count = Systems.size();
-    // Requests: one system takes each type, and in its stage every sender runs before it, so a request sent in the tick
-    // reaches it in that tick. A sender in a later stage (or outside the tick) has its requests taken in the next tick.
     for (usize Taker = 0; Taker < Count; ++Taker) {
         const DescriptionType& TakerDescription = Systems[Taker].Description;
         for (const std::string& Request : TakerDescription.Takes.Names()) {
@@ -388,7 +380,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
     if (Running) {
         return false;
     }
-    // A failed build is logged and kept in LastBuildError (Inspect "build_error").
     if (Dirty && !Build()) {
         return false;
     }
@@ -408,7 +399,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
         RunningScope& operator=(RunningScope&&) = delete;
     } const Scope(Running);
 
-    // Log lines of the systems carry the simulated tick (the last fixed tick during the per-frame stages).
     const auto* const Time = (Context.TargetWorld != nullptr)
         ? std::as_const(*Context.TargetWorld).template TryGetResource<FixedTime>()
         : nullptr;
@@ -438,7 +428,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
         Entry.TotalMs += ElapsedMs;
         Entry.MaxMs = std::max(Entry.MaxMs, ElapsedMs);
     }
-    // The stage's end sync point: what its systems queued is in before the next stage.
     if (DescribeStage(Stage).ChangesStructure && Context.TargetWorld != nullptr) {
         Context.TargetWorld->ApplyCommands();
     }
@@ -477,7 +466,6 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
     core::Json Stages = core::Json::MakeObject();
     for (usize StageIndex = 0; StageIndex < StageCount<StageType>; ++StageIndex) {
         const auto Stage = StagesOf<StageType>[StageIndex];
-        // Built: resolved order. Not built: registration order (the error says why).
         std::vector<usize> Indices;
         if (!Dirty) {
             Indices = StageOrder[StageIndex];
@@ -513,8 +501,6 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
         Stages[std::string(core::EnumName(Stage))] = std::move(StageSystems);
     }
 
-    // Every sync point: the frame start, then per stage that changes structure its named ones (where they run: the
-    // stage's order above) and its end.
     core::Json SyncPoints = core::Json::MakeArray();
     SyncPoints.PushBack("frame_start");
     for (usize StageIndex = 0; StageIndex < StageCount<StageType>; ++StageIndex) {

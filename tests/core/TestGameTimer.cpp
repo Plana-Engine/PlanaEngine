@@ -12,14 +12,12 @@ TEST_CASE("A one-shot GameTimer ends on the tick that reaches its duration and s
     CHECK(Timer.Tick(1.0f));
     CHECK(Timer.IsFinished());
     CHECK(Timer.ElapsedSec == 2.0f);
-    // Ended: no second end, and the count does not run past the duration.
     CHECK_FALSE(Timer.Tick(1.0f));
     CHECK(Timer.ElapsedSec == 2.0f);
 
     Timer.Reset();
     CHECK_FALSE(Timer.IsFinished());
     CHECK(Timer.ElapsedSec == 0.0f);
-    // Overshooting ends it too.
     CHECK(Timer.Tick(2.5f));
     CHECK(Timer.ElapsedSec == 2.0f);
 }

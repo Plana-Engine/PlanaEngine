@@ -42,8 +42,6 @@ using StackWorld = world::SystemWorld<
         UiTextService>,
     world::Writes<NodeRuntimeComponent, UiDrawOutput, UiImageService>>;
 
-// Where a Node draws once the UiTransforms and UiOpacity of it and its parents apply. Children are placed relative to
-// LayoutCenter, the center layout gave their parent.
 struct DrawPlace {
     core::Vec2 LayoutCenter{0.0f, 0.0f};
     core::Vec2 DrawCenter{0.0f, 0.0f};
@@ -65,7 +63,6 @@ core::Vec2 Rotate(core::Vec2 Point, core::Radians Angle) {
     return core::Vec2{(Point.x * Cos) - (Point.y * Sin), (Point.x * Sin) + (Point.y * Cos)};
 }
 
-// What the Node itself asks for: its transition's shown values, else its UiTransform and UiOpacity.
 const UiTransitionValues* FindTransitionShown(StackWorld& World, world::EntityId Entity) {
     const auto* State = World.TryGet<UiTransitionRuntimeComponent>(Entity);
     return State != nullptr && State->Started ? &State->Shown : nullptr;
@@ -114,10 +111,8 @@ u32 PackColor(const core::Vec4& Color) {
     return Channel(Color.r, 0u) | Channel(Color.g, 8u) | Channel(Color.b, 16u) | Channel(Color.a, 24u);
 }
 
-// Children of each Node and the roots, siblings in ZIndex order (child order on ties).
 struct StackTree {
     std::vector<world::EntityId> Roots;
-    // The screen layer of each root (UiScreens::Layers index), in Roots order.
     std::vector<usize> RootLayers;
     std::unordered_map<u64, std::vector<world::EntityId>> Children;
 };
@@ -128,7 +123,6 @@ StackTree CollectStackTree(StackWorld& World) {
         const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
         const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
         if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
-            // Layout skips the children of a Text node, so they do not draw either.
             if (!World.Has<TextComponent>(ParentEntity)) {
                 Tree.Children[ParentEntity.Pack64()].push_back(Entity);
             }
@@ -141,7 +135,6 @@ StackTree CollectStackTree(StackWorld& World) {
         const auto* RightZ = World.TryGet<ZIndexComponent>(Right);
         return (LeftZ != nullptr ? LeftZ->Value : 0) < (RightZ != nullptr ? RightZ->Value : 0);
     };
-    // A later screen draws over an earlier one whatever their ZIndex; ZIndex orders the roots of one screen.
     std::unordered_map<u64, usize> LayerOfRoot;
     const std::vector<UiScreenLayer>& Layers = World.GetResource<UiScreens>().Layers;
     for (usize Layer = 0; Layer < Layers.size(); ++Layer) {
@@ -166,7 +159,6 @@ StackTree CollectStackTree(StackWorld& World) {
     return Tree;
 }
 
-// The display pixels a Node's clip area covers, rounded out to whole pixels; nullopt when nothing of Box shows in it.
 std::optional<core::UiScissor> ClipScissor(const NodeRuntimeComponent& Placed) {
     const core::Vec2 BoxMax = Placed.PositionPixels + Placed.SizePixels;
     if (Placed.ClipMaxPixels.x <= Placed.ClipMinPixels.x || Placed.ClipMaxPixels.y <= Placed.ClipMinPixels.y ||
@@ -211,7 +203,6 @@ void DrawPanelImage(
     );
 }
 
-// The Node's box where it draws: scaled about its new center and turned by Rotation.
 core::UiRect PlacedRect(const NodeRuntimeComponent& Placed, const DrawPlace& Place) {
     const core::Vec2 Size = Placed.SizePixels * Place.Scale;
     const f32 Shrink = std::min(Place.Scale.x, Place.Scale.y);
@@ -223,8 +214,6 @@ core::UiRect PlacedRect(const NodeRuntimeComponent& Placed, const DrawPlace& Pla
     };
 }
 
-// A widget part (a Checkbox's box, a Slider's thumb...): Style's fill, border and image over the layout-space box Min,
-// Size, placed by the Node's UiTransform like the Node itself.
 struct WidgetPart {
     core::StringId Style;
     core::Vec2 Min{0.0f, 0.0f};
@@ -286,7 +275,6 @@ void DrawWidgetPart(
     }
 }
 
-// A Checkbox's box (and check mark while checked) and a Slider's track, fill and thumb, over the Node's own panel.
 void DrawWidgetParts(
     StackWorld& World,
     world::EntityId Entity,
@@ -338,7 +326,6 @@ void DrawWidgetParts(
                 .BorderWidth = Style->BorderPixels * Scale,
             };
             DrawWidgetPart(World, Part, Place, Scissor, Out);
-            // The fill reaches the thumb's center.
             const f32 ThumbX = Track.TravelStart.x + (Slider->Fraction() * Track.TravelPixels);
             Part.Style = Style->Fill;
             Part.Size.x = ThumbX - Track.Min.x;
@@ -363,16 +350,13 @@ void DrawNode(
     const UiTransitionValues* Shown = FindTransitionShown(World, Entity);
     const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Place.Opacity};
     const auto* Panel = World.TryGet<PanelComponent>(Entity);
-    // A missing style draws nothing: screen files cannot name one.
     const UiPanelStyle* PanelStyle = Panel != nullptr ? Styles.FindPanel(Panel->Style) : nullptr;
     std::optional<core::Vec4> Background = PanelStyle != nullptr ? PanelStyle->BackgroundColor : std::nullopt;
     std::optional<core::Vec4> BorderColor = PanelStyle != nullptr ? PanelStyle->BorderColor : std::nullopt;
     if (Shown != nullptr && Panel != nullptr) {
-        // A color fading out after a style switch still draws until it is gone.
         Background = Shown->FillColor.a > 0.0f ? std::optional(Shown->FillColor) : std::nullopt;
         BorderColor = Shown->BorderColor.a > 0.0f ? std::optional(Shown->BorderColor) : std::nullopt;
     }
-    // One border width for the whole box: the shader draws an even border, so the widest side sets it.
     const f32 BorderWidth = BorderColor.has_value()
         ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
             std::min(Place.Scale.x, Place.Scale.y)
@@ -427,8 +411,6 @@ void DrawNode(
     }
 }
 
-// Draws a Node subtree depth first, parents under their children, siblings in ZIndex order; a GlobalZIndex node is
-// put off to Deferred with where its parent draws.
 struct StackWalk {
     struct DeferredNode {
         world::EntityId Entity;
@@ -442,7 +424,6 @@ struct StackWalk {
     std::vector<DeferredNode> Deferred;
     u32 NextIndex = 0;
 
-    // Draws Root's subtree; Root itself is drawn even with a GlobalZIndex when RootDeferred says it was put off.
     void Draw(world::EntityId Root, const DrawPlace& RootParent, bool RootDeferred = false) {
         struct PendingNode {
             world::EntityId Entity;
@@ -476,11 +457,8 @@ struct StackWalk {
         Placed->DrawScale = Place.Scale;
         Placed->DrawRotation = Place.Rotation;
         Placed->DrawOpacity = Place.Opacity;
-        // A hidden node still walks its children: one marked Visible draws.
         if (Placed->Shown) {
             Placed->StackIndex = NextIndex++;
-            // Outside its clip area (scrolled away, or past a clipping parent) or fully transparent, a node draws
-            // nothing.
             if (const std::optional<core::UiScissor> Scissor = ClipScissor(*Placed);
                 Scissor.has_value() && Place.Opacity > 0.0f) {
                 DrawNode(World, Entity, *Placed, Place, *Scissor, Out);
@@ -500,8 +478,6 @@ void StackSystem(StackWorld& World) {
 
     const StackTree Tree = CollectStackTree(World);
     StackWalk Walk{.World = World, .Tree = Tree, .Out = Out};
-    // Each screen's roots, then the GlobalZIndex nodes met under them, lowest value first (a GlobalZIndex node under
-    // another waits for the next round).
     for (usize First = 0; First < Tree.Roots.size();) {
         usize End = First;
         while (End < Tree.Roots.size() && Tree.RootLayers[End] == Tree.RootLayers[First]) {

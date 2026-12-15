@@ -48,8 +48,6 @@ class PmxWriter:
         self.pack(f"{len(values)}f", *values)
 
 
-# (name, position, parent, layer, flags, extra) — extra keys: tail, append=(source, ratio), ik=(target, loops,
-# limit, [(link, (min, max) or None)])
 DEG = math.pi / 180.0
 BONES = [
     ("センター", (0, 8, 0), -1, 0, 0x001E, {}),
@@ -79,7 +77,6 @@ BONES = [
     ("左ひざ補助", (1, 5, 0), 3, 2, 0x001E | 0x0100 | 0x0080 | 0x1000, {"append": (3, 0.5)}),
 ]
 MORPHS = [
-    # (name, panel, kind, payload)
     ("あ", 3, 1, [(0, (0.0, 1.0, 0.0)), (1, (0.0, 1.0, -0.5))]),
     ("い", 3, 1, [(2, (1.0, 0.0, 0.0))]),
     ("まばたき", 1, 1, [(1, (0.0, -0.5, 0.0))]),
@@ -90,7 +87,6 @@ MORPHS = [
     ("材質", 4, 8, [(-1, 1)]),
 ]
 RIGID_BODIES = [
-    # (name, bone, group, mask, shape, size, position, rotation, mode)
     ("頭", 1, 0, 0xFFFE, 0, (1.0, 0, 0), (0, 12, 0), (0, 0, 0), 0),
     ("髪1", 1, 2, 0xFFFB, 1, (0.5, 1.0, 0.25), (0, 11, 1), (0.1, 0.2, 0.3), 1),
     ("髪2", 2, 2, 0xFFFB, 2, (0.3, 2.0, 0), (0, 9, 1), (0, 0, 0), 2),
@@ -252,7 +248,6 @@ class PmxRoundTripTest(unittest.TestCase):
         write_test_pmx(cls.pmx_path)
         cls.model = read_pmx(cls.pmx_path)
         cls.output_directory = os.path.join(cls.temporary_directory.name, "converted")
-        # The log names Japanese materials, which a non-UTF-8 test console (cp949) cannot print.
         with contextlib.redirect_stdout(io.StringIO()):
             convert_pmx_to_gltf.convert(cls.pmx_path, cls.output_directory, "test_model", set())
         with open(os.path.join(cls.output_directory, "test_model.gltf"), encoding="utf-8") as handle:
@@ -323,7 +318,6 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertEqual(left["node"], 9)  # node 0 is the synthetic root
         self.assertEqual(left["target"], 5)
         self.assertEqual([link["node"] for link in left["links"]], [4, 3])
-        # Knee range [-180, -0.5] deg on X becomes [0.5, 180] deg once Z is mirrored.
         self.assertTrue(close(left["links"][0]["limit_min"], [0.5 * DEG, 0.0, 0.0]))
         self.assertTrue(close(left["links"][0]["limit_max"], [180 * DEG, 0.0, 0.0]))
         self.assertNotIn("limit_min", left["links"][1])
@@ -376,7 +370,6 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertEqual(morphs["い"]["target"], 1)
         self.assertEqual(morphs["笑い"]["kind"], "group")
         self.assertEqual(morphs["笑い"]["target_weights"], {"0": 0.25, "2": 0.5})
-        # にっこり = 0.5 * (0.5 * まばたき + 0.25 * あ) + 1.0 * い
         self.assertEqual(morphs["にっこり"]["target_weights"], {"0": 0.125, "1": 1.0, "2": 0.25})
         self.assertEqual(morphs["切替"]["kind"], "flip")
         self.assertEqual(morphs["腰回し"]["bones"][0]["node"], 2)
@@ -394,17 +387,14 @@ class PmxRoundTripTest(unittest.TestCase):
     def test_dynamic_rigid_bodies_become_spring_chains(self):
         spring_extension = self.gltf["extensions"]["VRMC_springBone"]
         self.assertEqual(self.gltf["extensionsUsed"], ["VRMC_springBone"])
-        # 頭 (kinematic sphere on 腰) is the only collider: offset is the body center in 腰's node space.
         self.assertEqual(
             spring_extension["colliders"],
             [{"node": 2, "shape": {"sphere": {"offset": [0.0, 0.16, 0.0], "radius": 0.08}}}],
         )
         self.assertEqual(spring_extension["colliderGroups"], [{"name": "mmd_group_0", "colliders": [0]}])
-        # 腰 (髪1) -> 左足 (髪2) -> 左ひざ (first child, tail only).
         self.assertEqual(len(spring_extension["springs"]), 1)
         spring = spring_extension["springs"][0]
         self.assertEqual([joint["node"] for joint in spring["joints"]], [2, 3, 4])
-        # The chain root body (mask 0xFFFB) collides with every group but its own, so the head group is attached.
         self.assertEqual(spring["colliderGroups"], [0])
         first, second, tail = spring["joints"]
         self.assertAlmostEqual(first["hitRadius"], 0.02)  # box -> smallest half extent
@@ -455,7 +445,6 @@ class RigidSpringTest(unittest.TestCase):
         ]
         extension = self.build(bones, bodies)
         self.assertEqual([group["name"] for group in extension["colliderGroups"]], ["mmd_group_0", "mmd_group_1"])
-        # The hip group keeps colliding although it contains the hair tip: the solver allows the bind-pose overlap.
         self.assertEqual(extension["springs"][0]["colliderGroups"], [0, 1])
         # No PMX joint: unlimited swing, minimum stiffness.
         self.assertNotIn("extras", extension["springs"][0]["joints"][0])
@@ -463,7 +452,6 @@ class RigidSpringTest(unittest.TestCase):
         self.assertAlmostEqual(extension["springs"][0]["joints"][0]["dragForce"], 0.65)
 
     def test_link_side_strands_ties_named_neighbor_chains(self):
-        # Hips with two skirt strands and a coat strand; sideways joints tie skirt-skirt and skirt-coat.
         bones = [
             make_bone("下半身", -1, (0, 10, 0)),
             make_bone("Q_0", 0, (0, 9, 1)),
@@ -493,9 +481,7 @@ class RigidSpringTest(unittest.TestCase):
     def test_box_and_capsule_colliders_follow_body_rotation(self):
         bones = [make_bone("腕", -1, (0, 0, 0)), make_bone("袖", 0, (5, 0, 0)), make_bone("袖先", 1, (5, -3, 0))]
         bodies = [
-            # Capsule lying along +X (Z rotation of -90 deg turns its +Y axis to +X), cylinder height 4.
             make_body(0, 0, 2, (0.5, 4.0, 0), (2, 0, 0), (0, 0, -math.pi / 2)),
-            # Box with half extents (0.25, 0.25, 3): capsule along Z, radius 0.25.
             make_body(0, 0, 1, (0.25, 0.25, 3.0), (0, 1, 0)),
             make_body(1, 1, 0, (0.3, 0, 0), (5, -1, 0), group=1),
         ]
@@ -521,20 +507,17 @@ class RigidSpringTest(unittest.TestCase):
         )
         extension = self.build(bones, bodies, [locked, free])
         joints = extension["springs"][0]["joints"]
-        # A joint with no rotation range flexes a little like Bullet's soft constraint: small cone, no gravity.
         self.assertAlmostEqual(joints[0]["extras"]["plana"]["maxAngle"], math.radians(6.0), places=5)
         self.assertAlmostEqual(joints[0]["stiffness"], 1.0)
         self.assertEqual(joints[0]["gravityPower"], 0.0)
         self.assertNotIn("extras", joints[1])
         self.assertAlmostEqual(joints[1]["gravityPower"], 0.25)
-        # Welded on request: it swings with the joint above it instead.
         model = types.SimpleNamespace(bones=bones, rigid_bodies=bodies, joints=[locked, free])
         welded = convert_pmx_to_gltf.build_spring_extension(model, [1, 2, 3], ["a", "b", "c"], rigid_locked_joints=True)
         self.assertEqual(welded["springs"][0]["joints"][0]["extras"]["plana"], {"rigid": True})
         self.assertAlmostEqual(welded["springs"][0]["joints"][0]["stiffness"], 4.0)
 
     def test_locked_chain_bodies_collide_with_other_chains(self):
-        # Hips, a coat flap locked by zero-range joints (group 4) and a free skirt strand (group 2) under it.
         bones = [
             make_bone("下半身", -1, (0, 10, 0)),
             make_bone("コート", 0, (0, 9, 2)),
@@ -624,7 +607,6 @@ class BmpTgaToPngTest(unittest.TestCase):
         return width, height, channels, pixels
 
     def test_bmp_24_bit_bottom_up(self):
-        # Bottom row first in the file: blue, white; top row: red, green.
         data = make_bmp(2, 2, 24, [bytes((255, 0, 0, 255, 255, 255)), bytes((0, 0, 255, 0, 255, 0))])
         _, _, channels, pixels = self.roundtrip(data, ".bmp")
         self.assertEqual(channels, 3)
@@ -641,7 +623,6 @@ class BmpTgaToPngTest(unittest.TestCase):
         self.assertEqual(pixels, [[self.BLUE, self.RED, self.GREEN]])
 
     def test_tga_32_bit_keeps_alpha(self):
-        # Origin bottom-left (descriptor 8 alpha bits): first row in the file is the bottom row.
         payload = bytes((0, 0, 255, 128, 0, 255, 0, 255))  # bottom: half-transparent red; top: green
         width, height, channels, pixels = self.roundtrip(make_tga(2, 1, 2, 32, payload, descriptor=8), ".tga")
         self.assertEqual((width, height, channels), (1, 2, 4))
@@ -656,7 +637,6 @@ class BmpTgaToPngTest(unittest.TestCase):
     def test_tga_grayscale_and_misnamed_bmp(self):
         _, _, _, pixels = self.roundtrip(make_tga(3, 2, 1, 8, bytes((0, 200))), ".tga")
         self.assertEqual(pixels, [[(0, 0, 0), (200, 200, 200)]])
-        # A BMP saved under a .tga name is sniffed by its header.
         data = make_bmp(1, 1, 24, [bytes((0, 255, 0))])
         _, _, _, pixels = self.roundtrip(data, ".tga")
         self.assertEqual(pixels, [[self.GREEN]])

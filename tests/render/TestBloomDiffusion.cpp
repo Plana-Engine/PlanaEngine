@@ -19,7 +19,6 @@ using namespace plana;
 
 namespace {
 
-// A sunlit checkered cube 3 m in front of the camera and three bright lamp sprites, with bloom on.
 [[nodiscard]] render::RenderScene MakeBloomScene(f32 DiffusionStrength, f32 BloomIntensity) {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
@@ -38,7 +37,6 @@ namespace {
     Cube.Rotation = glm::angleAxis(0.6f, core::Vec3{0.0f, 1.0f, 0.0f});
     Scene.Objects.push_back(Cube);
 
-    // Lamps beside the cube, in front of it, so each one and its glow stay in view.
     struct Lamp {
         core::Vec3 Position;
         core::Vec3 Radiance;
@@ -48,7 +46,6 @@ namespace {
         Lamp{.Position = core::Vec3{1.3f, 0.9f, -2.5f}, .Radiance = core::Vec3{6.0f, 18.0f, 30.0f}},
         Lamp{.Position = core::Vec3{1.3f, -0.8f, -2.5f}, .Radiance = core::Vec3{30.0f, 6.0f, 22.0f}},
     };
-    // One motionless, long-lived particle per lamp (spawned on the first frame the renderer simulates).
     u64 Key = 0;
     for (const Lamp& Entry : Lamps) {
         const f32 Peak = std::max({Entry.Radiance.x, Entry.Radiance.y, Entry.Radiance.z});
@@ -109,8 +106,6 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     REQUIRE(Plain.IsValid());
     REQUIRE(Diffused.IsValid());
     REQUIRE(Plain.Pixels.size() == Diffused.Pixels.size());
-    // Lighten-only in HDR. Allow one step for frame-indexed dithering, and a few channels where the tone curve's
-    // highlight desaturation turns a brighter color into a slightly lower value in one channel.
     usize DarkerChannels = 0;
     for (usize Index = 0; Index < Plain.Pixels.size(); Index += 4u) {
         for (usize Channel = 0; Channel < 3u; ++Channel) {
@@ -129,7 +124,6 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     (void)test::SaveTestImage("bloom_diffusion_0.0", Plain);
     (void)test::SaveTestImage("bloom_diffusion_0.5", Diffused);
 
-    // Review images only: the bloom intensity ladder and more diffusion strengths, for picking profile values.
     for (const f32 Intensity : {0.0f, 0.15f, 0.3f}) {
         (void)test::SaveTestImage(
             std::format("bloom_intensity_{:.2f}", Intensity),

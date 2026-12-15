@@ -39,7 +39,6 @@ world::EntityId Runtime::UpdateActiveCamera() {
 }
 
 Runtime::FreeFlightTarget Runtime::FindFreeFlightTarget() {
-    // The viewer camera, once placed, replaces the active camera's FreeFlyCamera: its pose is not the world's.
     if (Self->ViewerCamera.Enabled) {
         if (!Self->ViewerCamera.Placed) {
             return {};
@@ -56,8 +55,6 @@ Runtime::FreeFlightTarget Runtime::FindFreeFlightTarget() {
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
-    // Unreal-style viewport fly: vertical movement and turning only while "look" (RMB) is held. Keys come from the
-    // data-driven "FreeCamera" input context (input bindings tuning, content/config/input_bindings.json).
     const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
     const bool RightMouseHeld =
         platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "look"_id, Input);
@@ -92,8 +89,6 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         const core::Vec3 CurrentRight = Transform.GetRight();
         const f32 CurrentPitch = std::asin(std::clamp(CurrentForward.y, -1.0f, 1.0f));
         const f32 HorizontalLengthSquared = CurrentForward.x * CurrentForward.x + CurrentForward.z * CurrentForward.z;
-        // Yaw follows the engine convention (core::YawForward): a positive yaw turns left, so turning right (mouse
-        // right) decreases yaw. Looking straight up or down, the right vector still gives the yaw.
         const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f) ? core::YawOf(CurrentForward)
                                                                  : std::atan2(-CurrentRight.z, CurrentRight.x);
 
@@ -101,7 +96,6 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         const f32 NewPitch = std::clamp(CurrentPitch + PitchDelta, -MaxPitch, MaxPitch);
         const f32 NewYaw = CurrentYaw - YawDelta;
 
-        // Turning about the right axis by a positive pitch lifts the forward axis toward up.
         const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Axis::Up);
         const core::Quat PitchQuat = glm::angleAxis(NewPitch, core::Axis::Right);
         Transform.Rotation = glm::normalize(YawQuat * PitchQuat);

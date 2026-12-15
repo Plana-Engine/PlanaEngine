@@ -15,7 +15,6 @@ file(INSTALL "${SOURCE_PATH}/glm/" DESTINATION "${header_dir}"
     FILES_MATCHING PATTERN "*.hpp" PATTERN "*.inl" PATTERN "*.h"
 )
 
-# glm includes itself with relative paths; rewrite any `<glm/...>` include so the moved headers never need the old root.
 file(GLOB_RECURSE headers "${header_dir}/*")
 foreach(header IN LISTS headers)
     file(READ "${header}" text)

@@ -16,7 +16,6 @@ namespace {
 
 using namespace plana;
 
-// How far the drawn lines reach: the highest point and the farthest point toward -X.
 struct LineExtent {
     usize LineCount = 0;
     f64 TopY = std::numeric_limits<f64>::lowest();
@@ -48,7 +47,6 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-player-start-debug-draw")));
     world::World& World = Engine.GetWorld();
     const world::EntityId Start = World.Spawn("Start");
-    // Turned a quarter left: it faces -X.
     World.AddOrReplace<world::TransformComponent>(Start) = world::TransformComponent{
         .Position = core::WorldPosition64{10.0, 2.0, 0.0},
         .Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up),
@@ -60,9 +58,7 @@ TEST_CASE(
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"player_starts", true}}));
     const LineExtent Shown = DrawPlayerStarts(World);
     CHECK(Shown.LineCount > 0u);
-    // The default character capsule: radius 0.35 m, cylinder 1.1 m, so 1.8 m tall from the start's feet.
     CHECK(Shown.TopY == Catch::Approx(2.0 + 1.8).margin(1e-3));
-    // The facing arrow reaches past the capsule toward -X.
     CHECK(Shown.LowestX == Catch::Approx(10.0 - (2.0 * 0.35 + 0.3)).margin(1e-3));
 }
 
@@ -75,13 +71,11 @@ TEST_CASE("PlayerStart debug draw shows while the scene waits for Play and hides
     World.AddOrReplace<gameplay::PlayerStartComponent>(Start);
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"player_starts", true}}));
 
-    // Paused frames (an editor before Play) keep it.
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK_FALSE(World.TryGetResource<world::FrameTime>()->SceneStarted);
     CHECK(DrawPlayerStarts(World).LineCount > 0u);
 
-    // Once a tick moves time, it is gone, also when paused again.
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(1) == 1);
     Engine.SetSimulationPaused(true);
@@ -89,7 +83,6 @@ TEST_CASE("PlayerStart debug draw shows while the scene waits for Play and hides
     CHECK(World.TryGetResource<world::FrameTime>()->SceneStarted);
     CHECK(DrawPlayerStarts(World).LineCount == 0u);
 
-    // A scene opened again waits for Play again.
     Engine.ClearWorldScene("empty");
     REQUIRE(Engine.StepFrames(1) == 1);
     CHECK_FALSE(Engine.GetWorld().TryGetResource<world::FrameTime>()->SceneStarted);

@@ -24,11 +24,9 @@
 
 namespace plana::core {
 
-// A type whose bytes are its value: no pointers to follow, no constructor to run.
 template <typename T>
 concept PodType = std::is_trivially_copyable_v<T> && !std::is_pointer_v<T>;
 
-// The T stored at Offset; std::nullopt when Bytes ends before sizeof(T) bytes.
 template <PodType T>
 [[nodiscard]] std::optional<T> ReadPod(std::span<const u8> Bytes, usize Offset = 0) noexcept {
     if (Offset > Bytes.size() || Bytes.size() - Offset < sizeof(T)) {
@@ -39,7 +37,6 @@ template <PodType T>
     return std::bit_cast<T>(Raw);
 }
 
-// Out becomes the Ts Bytes holds; false (Out unchanged) when Bytes is not a whole number of Ts.
 template <PodType T>
 [[nodiscard]] bool ReadPodArray(std::span<const u8> Bytes, std::vector<T>& Out) {
     if (Bytes.size() % sizeof(T) != 0u) {
@@ -52,7 +49,6 @@ template <PodType T>
     return true;
 }
 
-// Out becomes the Count Ts stored at Offset; false (Out unchanged) when Bytes ends first.
 template <PodType T>
 [[nodiscard]] bool ReadPodArray(std::span<const u8> Bytes, usize Offset, usize Count, std::vector<T>& Out) {
     if (Offset > Bytes.size() || Count > (Bytes.size() - Offset) / sizeof(T)) {
@@ -61,7 +57,6 @@ template <PodType T>
     return ReadPodArray(Bytes.subspan(Offset, Count * sizeof(T)), Out);
 }
 
-// Big-endian u32 at Offset (PNG chunk lengths); std::nullopt when Bytes ends first.
 [[nodiscard]] inline std::optional<u32> ReadBigEndianU32(std::span<const u8> Bytes, usize Offset = 0) noexcept {
     if (Offset > Bytes.size() || Bytes.size() - Offset < 4u) {
         return std::nullopt;
@@ -70,7 +65,6 @@ template <PodType T>
         (static_cast<u32>(Bytes[Offset + 2u]) << 8u) | static_cast<u32>(Bytes[Offset + 3u]);
 }
 
-// The bytes of Values, to write or hash.
 template <PodType T>
 [[nodiscard]] std::span<const u8> BytesOfArray(std::span<const T> Values) noexcept {
     const std::span<const std::byte> Bytes = std::as_bytes(Values);
@@ -82,7 +76,6 @@ template <PodType T>
     return BytesOfArray(std::span<const T>(Values));
 }
 
-// The bytes of one value.
 template <PodType T>
 [[nodiscard]] std::span<const u8> BytesOf(const T& Value) noexcept {
     return BytesOfArray(std::span<const T>(&Value, 1u));
@@ -94,12 +87,10 @@ inline void WriteBytes(std::span<u8> Destination, usize Offset, std::span<const 
     std::ranges::copy(Source, Destination.subspan(Offset).begin());
 }
 
-// The bytes of Text, to write or hash.
 [[nodiscard]] inline std::span<const u8> TextBytes(std::string_view Text) noexcept {
     return {reinterpret_cast<const u8*>(Text.data()), Text.size()};
 }
 
-// Bytes read as text (JSON chunks, names in a cooked name table).
 [[nodiscard]] inline std::string_view AsText(std::span<const u8> Bytes) noexcept {
     return {reinterpret_cast<const char*>(Bytes.data()), Bytes.size()};
 }

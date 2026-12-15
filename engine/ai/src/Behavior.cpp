@@ -162,7 +162,6 @@ struct Senses {
     const NavigationAgentRuntimeComponent* Walk = nullptr;
 };
 
-// Whether Ticks ticks last AfterSec, rounded to the nearest tick.
 bool Lasted(u32 Ticks, f32 AfterSec, f64 DeltaSec) {
     return static_cast<f64>(Ticks) >= std::round(static_cast<f64>(AfterSec) / DeltaSec);
 }
@@ -220,7 +219,6 @@ void RunBehaviors(RunBehaviorsWorld& World) {
             if (Machine == nullptr) {
                 return;
             }
-            // The senses and the walk are the controlled body's; a controller that controls nothing has neither.
             const world::EntityId Body = World.Resolve(Controller.Controlled);
             const Senses EntitySenses{
                 .Perception = World.TryGet<PerceptionRuntimeComponent>(Body),

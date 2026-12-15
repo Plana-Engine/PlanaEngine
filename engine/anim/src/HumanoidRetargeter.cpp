@@ -146,7 +146,6 @@ RetargetRigPair BuildRetargetRigPair(
         Pair.SourceHipsBindModelPosition = core::Vec3{0.0f, SafeSourceHips, 0.0f};
     }
 
-    // Build topological parent-before-child evaluation order over TargetSkeleton.
     Pair.TargetEvaluationOrder.reserve(TargetJointCount);
     std::vector<u8> Emitted(TargetJointCount, 0u);
     auto EmitTopological = [&](auto&& Self, usize JIndex) -> void {
@@ -208,7 +207,6 @@ void SampleClipRetargeted(
     }
 
     Scratch.SampledRetargetedClip = true;
-    // 1. Sample clip onto its authoring SourceSkeleton and evaluate source model-space FK.
     SampleAnimationClip(*OptionalSourceSkeleton, Clip, TimeSec, Looping, Scratch.SourceLocalPose);
     ComputeModelMatricesScratch(
         *OptionalSourceSkeleton,
@@ -217,7 +215,6 @@ void SampleClipRetargeted(
         Scratch.VisitState
     );
 
-    // 2. Initialize TargetSkeleton to its bind pose and transfer model-space deltas from T-Pose.
     const usize TargetJointCount = TargetSkeleton.Joints.size();
     OutLocalPoses.resize(TargetJointCount);
     for (usize JIndex = 0; JIndex < TargetJointCount; ++JIndex) {

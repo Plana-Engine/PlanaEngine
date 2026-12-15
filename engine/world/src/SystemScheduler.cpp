@@ -31,8 +31,6 @@ void SystemAccess::AddUnique(std::vector<std::string>& List, std::string_view Na
     }
 }
 
-// The game World's scheduler; another World's stage enum is instantiated next to it
-// (plana/world/SystemSchedulerImpl.h).
 template class BasicSystemScheduler<SystemStage>;
 
 }  // namespace plana::world

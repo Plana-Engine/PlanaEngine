@@ -26,11 +26,9 @@ TEST_CASE("JoinPlayer makes the slot's Player once, controlling nothing", "[runt
     REQUIRE(Joins->Players.size() == 1u);
     CHECK(World.Resolve(Joins->Players[0]) == Joined);
 
-    // The slot is joined already: the same Player, no second join.
     CHECK(runtime::JoinPlayer(World, 0) == Joined);
     CHECK(Joins->Players.size() == 1u);
 
-    // The slot names the Uuid: every world (a replay, a peer) joins it with the same one; another slot differs.
     world::World Replay;
     runtime::Runtime::RegisterEngineComponents(Replay);
     CHECK(Replay.GetUuid(runtime::JoinPlayer(Replay, 0)) == World.GetUuid(Joined));

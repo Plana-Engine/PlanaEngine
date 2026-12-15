@@ -145,7 +145,6 @@ void DebugDrawBuffer::AddWireSphere(
         const f32 Cos1 = std::cos(Angle1) * Radius;
         const f32 Sin1 = std::sin(Angle1) * Radius;
 
-        // XY, XZ, YZ rings
         AddLine(
             Center.Translated(core::Vec3{Cos0, Sin0, 0.0f}),
             Center.Translated(core::Vec3{Cos1, Sin1, 0.0f}),
@@ -180,7 +179,6 @@ void DebugDrawBuffer::AddWireCapsule(
     u32 DurationFrames
 ) {
     constexpr u32 RingSegments = 32;
-    // Lines along the capsule around it: eight, so from any side two of them run close to its outline.
     constexpr u32 SideCount = 8;
     const auto AngleAt = [](u32 Step, u32 StepCount) {
         return glm::two_pi<f32>() * static_cast<f32>(Step) / static_cast<f32>(StepCount);
@@ -198,7 +196,6 @@ void DebugDrawBuffer::AddWireCapsule(
             Add(End + SideAt(AngleAt(Step, RingSegments)) * Radius,
                 End + SideAt(AngleAt(Step + 1, RingSegments)) * Radius);
         }
-        // Quarter circles from the ring to the pole.
         for (u32 SideIndex = 0; SideIndex < SideCount; ++SideIndex) {
             const core::Vec3 Side = SideAt(AngleAt(SideIndex, SideCount));
             const auto PointAt = [&](u32 Step) {
@@ -273,7 +270,6 @@ void DebugDrawBuffer::EndFrame() {
     for (usize ReadIndex = 0; ReadIndex < Lines.size(); ++ReadIndex) {
         DebugLineCommand& Command = Lines[ReadIndex];
         if (Command.RemainingFrames == 0) {
-            // Persistent primitive.
             if (WriteIndex != ReadIndex) {
                 Lines[WriteIndex] = Command;
             }

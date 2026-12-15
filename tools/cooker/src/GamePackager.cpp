@@ -24,7 +24,6 @@ struct ProjectEntry {
     std::string Executable;
 };
 
-// The executable file name BinDirectory/projects.json (cmake/PlanaGameProject.cmake) gives GameName.
 core::Result<std::string> FindGameExecutable(const fs::path& BinDirectory, std::string_view GameName) {
     const fs::path RegistryPath = BinDirectory / "projects.json";
     std::ifstream File(RegistryPath, std::ios::binary);
@@ -56,7 +55,6 @@ core::Result<std::string> FindGameExecutable(const fs::path& BinDirectory, std::
     );
 }
 
-// Every regular file under Directory, skipping the folders SkipFolders names directly under it.
 std::vector<fs::path> ListPackedFiles(const fs::path& Directory, const std::vector<std::string>& SkipFolders) {
     std::vector<fs::path> Files;
     std::error_code Ec;

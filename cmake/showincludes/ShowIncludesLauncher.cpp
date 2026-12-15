@@ -113,8 +113,6 @@ struct PrefixEncoding {
     UINT CodePage = 0;
 };
 
-// cl encodes its messages in the console output code page; also accept the other code pages it can fall back
-// to (no console, redirected output) so the rewrite works in every launch environment.
 std::vector<PrefixEncoding> EncodePrefix(const std::wstring& Prefix) {
     std::vector<PrefixEncoding> Encodings;
     if (Prefix.empty()) {

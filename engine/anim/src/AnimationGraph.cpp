@@ -250,7 +250,6 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
             (Description.AirClipPath.empty() || Description.MovingAirClips.size() != Description.MovingClips.size())) {
             Reader.Fail("moving_air_clips", "needs air_clip and one entry for each of moving_clips");
         }
-        // A clip key without its content root never loads, and the state would quietly play no clip.
         const auto HasContentRoot = [](const std::string& ClipPath) {
             return ClipPath.starts_with("engine://") || ClipPath.starts_with("game://");
         };
@@ -450,7 +449,6 @@ void EvaluateBlendSpace2DWeights(
             Value *= InverseSum;
         }
     } else {
-        // Nearest-point fallback if degenerate sample layout.
         usize BestIndex = 0;
         f32 BestDistanceSquared = 1e30f;
         for (usize Index = 0; Index < Count; ++Index) {
@@ -493,7 +491,6 @@ void BuildUpperBodyBoneMask(
         }
     }
 
-    // Propagate upper-body mask down the joint hierarchy from Spine / Chest / UpperChest.
     for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
         if (OptionalAvatar != nullptr) {
             const asset::HumanoidBoneId Bone = OptionalAvatar->FindBoneByJointIndex(static_cast<u32>(JIndex));
@@ -515,7 +512,6 @@ void BuildUpperBodyBoneMask(
             }
         }
 
-        // Unmapped twist/hair/coat joints inherit mask from their nearest ancestor!
         i32 Cursor = static_cast<i32>(JIndex);
         usize Hops = 0;
         while (Cursor >= 0 && std::cmp_less(Cursor, JointCount) && Hops < JointCount) {

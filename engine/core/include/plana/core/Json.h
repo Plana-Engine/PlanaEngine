@@ -40,14 +40,11 @@ class JsonListItem;
 
 class Json final {
 public:
-    // An object's members, sorted by key (byte order).
     using MemberMap = std::map<std::string, Json, std::less<>>;
 
     enum class Kind : u8 {
         Null,
         Bool,
-        // Integer holds an i64 and Unsigned a u64; parsed text gives Unsigned for every integer >= 0. Read either with
-        // AsI64 / AsU64 / AsI32 / AsU32, which check the range.
         Integer,
         Unsigned,
         Number,
@@ -56,14 +53,12 @@ public:
         Object,
     };
 
-    // Constructors and special members are defined below the class: the storage needs Json complete.
     Json() noexcept;
     Json(const Json& Other);
     Json(Json&& Other) noexcept;
     Json& operator=(const Json& Other);
     Json& operator=(Json&& Other) noexcept;
     ~Json();
-    // Implicit on purpose, so values and braced lists build a Json directly.
     Json(std::nullptr_t) noexcept;
     Json(bool Value) noexcept;
     template <typename IntegerType>
@@ -80,18 +75,11 @@ public:
     template <typename ElementType, usize Count>
         requires std::is_constructible_v<Json, const ElementType&>
     Json(const std::array<ElementType, Count>& Elements);
-    // An object when every item is a two-element array starting with a string ({{"key", value}, ...}), otherwise an
-    // array. Json{} is null. Inside a braced list, {X} is always a one-element array, also when X is a Json (the items
-    // are JsonListItem, so no compiler treats {X} as a copy of X). A whole value braced from one Json (Json V{X}, or
-    // {X} passed as a Json argument) still differs by compiler: copy with Json(X), wrap with MakeArray({X}). Use
-    // MakeArray / MakeObject when the shape must not depend on the items.
     Json(std::initializer_list<JsonListItem> Items);
 
     [[nodiscard]] static Json MakeArray(std::initializer_list<Json> Elements = {});
     [[nodiscard]] static Json MakeObject();
 
-    // Text to a value; std::nullopt (and OutError when given) for text that is not one complete JSON value.
-    // // and /* */ comments are allowed (content files use them).
     [[nodiscard]] static std::optional<Json> Parse(std::string_view Text, std::string* OutError = nullptr);
 
     [[nodiscard]] Kind GetKind() const noexcept {
@@ -106,7 +94,6 @@ public:
     [[nodiscard]] bool IsInteger() const noexcept {
         return GetKind() == Kind::Integer || GetKind() == Kind::Unsigned;
     }
-    // Any integer or floating-point number.
     [[nodiscard]] bool IsNumber() const noexcept {
         return IsInteger() || GetKind() == Kind::Number;
     }
@@ -120,67 +107,43 @@ public:
         return GetKind() == Kind::Object;
     }
 
-    // Value readers: the value when this holds that type, otherwise std::nullopt.
     [[nodiscard]] std::optional<bool> AsBool() const noexcept;
-    // Any finite number.
     [[nodiscard]] std::optional<f64> AsF64() const noexcept;
-    // Any number that stays finite as f32.
     [[nodiscard]] std::optional<f32> AsF32() const noexcept;
-    // Integers only (1.0 is not an integer); values outside the target range give std::nullopt.
     [[nodiscard]] std::optional<i64> AsI64() const noexcept;
     [[nodiscard]] std::optional<i32> AsI32() const noexcept;
     [[nodiscard]] std::optional<u64> AsU64() const noexcept;
     [[nodiscard]] std::optional<u32> AsU32() const noexcept;
-    // The string inside, or nullptr. Points into this value: keep it alive and unchanged while using the pointer.
     [[nodiscard]] const std::string* AsString() const noexcept;
 
-    // The member Key of an object, or nullptr (also for non-objects).
     [[nodiscard]] const Json* Find(std::string_view Key) const noexcept;
     [[nodiscard]] Json* Find(std::string_view Key) noexcept;
     [[nodiscard]] bool Contains(std::string_view Key) const noexcept {
         return Find(Key) != nullptr;
     }
-    // The element Index of an array, or nullptr (also for non-arrays).
     [[nodiscard]] const Json* Element(usize Index) const noexcept;
     [[nodiscard]] Json* Element(usize Index) noexcept;
-    // The elements of an array; empty for any other value. Views into this value, so a temporary refuses them: a
-    // range-for over Make().Elements() would read the temporary after it is destroyed; name the value first.
     [[nodiscard]] std::span<const Json> Elements() const& noexcept;
     [[nodiscard]] std::span<Json> Elements() & noexcept;
     void Elements() const&& = delete;
-    // The members of an object, sorted by key; empty for any other value. Like Elements(), never of a temporary.
     [[nodiscard]] const MemberMap& Members() const& noexcept;
     void Members() const&& = delete;
-    // Elements of an array or members of an object; 0 for any other value.
     [[nodiscard]] usize Size() const noexcept;
-    // True for null, an empty array or an empty object, and also for an empty string.
     [[nodiscard]] bool IsEmpty() const noexcept;
-    // The string member Key of an object, or DefaultValue when it is missing or not a string.
     [[nodiscard]] std::string StringOr(std::string_view Key, std::string_view DefaultValue = {}) const;
 
     // The member Key, inserted as null when missing. A null value becomes an empty object first; any other
     // non-object value is replaced by an empty object (an assert in debug builds: writing a key into a number or
     // array is a bug).
     Json& operator[](std::string_view Key);
-    // The member Key of an object, or a null value when it is missing (also for non-objects).
     [[nodiscard]] const Json& operator[](std::string_view Key) const noexcept;
-    // The element Index of an array, or a null value when it is out of range (also for non-arrays).
     [[nodiscard]] const Json& operator[](usize Index) const noexcept;
-    // The element Index, growing the array with nulls when it is shorter. A null value becomes an empty array first;
-    // any other non-array value is replaced by an empty array (an assert in debug builds).
     Json& operator[](usize Index);
-    // Appends Element. A null value becomes an empty array first; any other non-array value is replaced by an empty
-    // array (an assert in debug builds).
     void PushBack(Json Element);
-    // Removes the member Key of an object; false when there was none.
     [[nodiscard]] bool Erase(std::string_view Key);
-    // Removes the element Index of an array; false when there was none.
     [[nodiscard]] bool EraseElement(usize Index);
-    // RFC 7386 merge patch: Patch's members replace or (when null) remove members here, recursively; a Patch that is
-    // not an object replaces this value.
     void MergePatch(const Json& Patch);
 
-    // Numbers compare by value across integer and floating kinds (1 == 1.0).
     [[nodiscard]] bool operator==(const Json& Other) const;
 
 private:
@@ -190,23 +153,17 @@ private:
     [[nodiscard]] ObjectStorage& EnsureObject();
     [[nodiscard]] ArrayStorage& EnsureArray();
 
-    // The index of each alternative is its Kind.
     std::variant<std::monostate, bool, i64, u64, f64, std::string, ArrayStorage, ObjectStorage> Storage;
 };
 
-// One member of an object: [Key, Value] in a structured binding.
 using JsonMember = Json::MemberMap::value_type;
 
-// One item of a braced Json list. A distinct type on purpose: list-initializing a Json from {X} where X is a Json
-// copies X on some compilers and wraps it on others, but an item of another type is always wrapped.
 class JsonListItem final {
 public:
-    // Implicit on purpose: the values of a braced list convert to items.
     template <typename ValueType>
         requires std::is_constructible_v<Json, ValueType&&>
     JsonListItem(ValueType&& InValue)
         : Value(std::forward<ValueType>(InValue)) {}
-    // A nested braced list ({"key", value} or {1, 2}).
     JsonListItem(std::initializer_list<JsonListItem> Items)
         : Value(Items) {}
 

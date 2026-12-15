@@ -66,7 +66,6 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(max(Color, float3(0.0, 0.0, 0.0)), 1.0);
     }
 
-    // Mode 1: box-filtered mip from the full-resolution capture.
     float TexelUv = 1.0 / float(max(Push.TargetDimension, 1u));
     float3 Sum = float3(0.0, 0.0, 0.0);
     [unroll]

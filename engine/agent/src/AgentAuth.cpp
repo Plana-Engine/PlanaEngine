@@ -105,14 +105,12 @@ bool AgentTokensEqual(std::string_view Expected, std::string_view Provided) noex
 bool WriteAgentTokenFile(const std::filesystem::path& FilePath, std::string_view Token) {
     std::error_code Ec;
     std::filesystem::create_directories(FilePath.parent_path(), Ec);
-    // Remove first so a stale file from a crashed instance on the same port never keeps wider permissions.
     std::filesystem::remove(FilePath, Ec);
     {
         std::ofstream Out(FilePath, std::ios::binary | std::ios::trunc);
         if (!Out) {
             return false;
         }
-        // Restrict before the secret is written so the token is never readable by other accounts.
         std::filesystem::permissions(
             FilePath,
             std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,

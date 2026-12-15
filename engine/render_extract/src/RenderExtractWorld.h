@@ -19,7 +19,6 @@
 
 namespace plana::render_extract {
 
-// What the render extraction reads, and the debug draw buffer and asset loads it changes.
 using RenderExtractWorld = world::SystemWorld<
     world::Reads<
         world::NameComponent,

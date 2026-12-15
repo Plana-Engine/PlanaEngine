@@ -27,7 +27,6 @@ TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[ren
     REQUIRE(IdentityDiff.Rmse == Catch::Approx(0.0).margin(1e-9));
     REQUIRE(IdentityDiff.Ssim == Catch::Approx(1.0).margin(1e-9));
 
-    // Minor 1-LSB perturbation passes default hardware <-> Lavapipe tolerances
     plana::render::ImageRgba8 SlightlyJittered = BaseImage;
     for (plana::usize Index = 0; Index < SlightlyJittered.Pixels.size(); Index += 16) {
         if (SlightlyJittered.Pixels[Index] < 254) {
@@ -38,7 +37,6 @@ TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[ren
     REQUIRE(MinorDiff.Passed);
     REQUIRE(MinorDiff.Ssim > 0.99);
 
-    // Major visual corruption fails Golden Image check and populates heatmap
     plana::render::ImageRgba8 Corrupted = BaseImage;
     for (plana::u32 Py = 16; Py < 48; ++Py) {
         for (plana::u32 Px = 16; Px < 48; ++Px) {

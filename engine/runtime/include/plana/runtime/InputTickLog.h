@@ -21,13 +21,9 @@ class InputTickLog {
 public:
     InputTickLog() = default;
 
-    // Turns -0 into +0 in the move vector, look delta and axes. The file's JSON numbers cannot keep the sign of zero,
-    // so the runtime applies this to every live tick before systems read it, and a replay hands them the same bits.
     static void ClearNegativeZeros(platform::ResolvedInputActions& Actions) noexcept;
 
-    // Drops every tick and stops accepting more once MaxTicks are stored (0 = no limit).
     void Reset(u64 MaxTicks);
-    // Adds one tick; false (nothing stored) once the log holds MaxTicks.
     [[nodiscard]] bool Append(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
 
     [[nodiscard]] u64 GetTickCount() const noexcept {
@@ -37,14 +33,9 @@ public:
         return MaxTickCount != 0 && TickCount >= MaxTickCount;
     }
 
-    // Writes tick Index (0 = first) into OutActions (KnownNames is left as it is) and OutSimDeltaSec.
     void ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const;
 
-    // The file's "ticks" array: one object per run of equal ticks, {"count", "sim_delta_sec" (left out when it equals
-    // DefaultSimDeltaSec), "context" (left out for "Default"), "ui_overlay", "move", "look", "down", "pressed",
-    // "axes"}; empty and zero values are left out.
     [[nodiscard]] core::Json ToJson(f64 DefaultSimDeltaSec) const;
-    // Replaces the log with a "ticks" array; unknown keys and wrong types fail with the entry's index.
     [[nodiscard]] core::Result<void> FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec);
 
 private:
@@ -56,7 +47,6 @@ private:
         core::Vec2 LookDelta{0.0f, 0.0f};
         core::StringId Context;
         bool UiOverlayActive = false;
-        // Ranges of NameList (held and pressed action names) and AxisList.
         u32 FirstDown = 0;
         u32 DownCount = 0;
         u32 FirstPressed = 0;
@@ -65,7 +55,6 @@ private:
         u32 AxisCount = 0;
     };
 
-    // Fills the Pending* lists and PendingRun (without ranges) from one tick, names sorted by id.
     void StagePending(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
     [[nodiscard]] bool PendingEqualsLastRun() const;
     void PushPendingRun(u64 Count);
@@ -76,7 +65,6 @@ private:
     u64 TickCount = 0;
     u64 MaxTickCount = 0;
 
-    // Scratch for Append, kept to avoid allocating every tick.
     Run PendingRun{};
     std::vector<core::StringId> PendingDown;
     std::vector<core::StringId> PendingPressed;

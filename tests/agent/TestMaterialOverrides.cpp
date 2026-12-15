@@ -13,13 +13,10 @@
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
 
-// Live material look overrides (agent material_inspect / material_patch / material_reset).
-
 namespace {
 
 using namespace plana;
 
-// The character close-up scene without a GPU: materials load from the cooked content, nothing renders.
 [[nodiscard]] runtime::RuntimeConfig MakeCharacterSceneConfig() {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-material-override-test";
@@ -49,7 +46,6 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
 
-    // 1. A model name lists the materials its meshes use, in the cook.json vocabulary.
     core::Result<core::Json> Inspected = agent::InspectMaterials(Engine, "engine://models/toon_test_kit");
     REQUIRE(Inspected.has_value());
     core::Json Listed = std::move(Inspected).value();
@@ -66,8 +62,6 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     CHECK(Cloth["values"]["role"] == "Cloth");
     CHECK(Cloth["values"]["shading_model"] == "Toon");
 
-    // 2. A patch keeps unnamed fields, reports only the changed ones as a ready cook.json rule, and reaches the
-    //    render scene.
     core::Result<core::Json> PatchedResult = agent::PatchMaterial(
         Engine,
         "engine://models/toon_test_kit/mat_5",
@@ -87,14 +81,12 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     REQUIRE(Found != Scene.MaterialOverrides->end());
     CHECK(Found->second.PartRole == asset::MaterialPartRole::Hair);
 
-    // A second patch builds on the first.
     PatchedResult = agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"outline", false}});
     REQUIRE(PatchedResult.has_value());
     Patched = std::move(PatchedResult).value();
     CHECK(Patched["values"]["role"] == "Hair");
     CHECK(Patched["values"]["outline"] == false);
 
-    // 3. Bad input changes nothing.
     const core::Result<core::Json> UnknownField = agent::PatchMaterial(
         Engine,
         "engine://models/toon_test_kit/mat_5",
@@ -119,7 +111,6 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     CHECK(Listed["materials"][0]["values"]["outline"] == false);
     CHECK(Listed["materials"][0]["cooked"]["role"] == "Cloth");
 
-    // 4. Reset drops the override; a scene extracted before keeps its own snapshot.
     CHECK(agent::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_5") == 1u);
     CHECK(agent::ResetMaterialOverrides(Engine, {}) == 0u);
     CHECK(Engine.BuildWorldRenderScene().MaterialOverrides == nullptr);
@@ -141,7 +132,6 @@ TEST_CASE(
     Dispatcher.SetUndoJournal(&Journal);
     const std::string Cloth = "engine://models/toon_test_kit/mat_5";
 
-    // An override made before the AI's turn.
     REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Hair"}}).has_value());
 
     Journal.BeginTurn(Engine);
@@ -162,7 +152,6 @@ TEST_CASE(
     REQUIRE(Journal.EndTurn());
     CHECK(Journal.GetLastTurnSummary().ChangedMaterials);
 
-    // Undo: the overrides are what they were before the turn.
     const agent::AgentUndoResult Undone = Journal.UndoLastTurn(Engine);
     CHECK(Undone.MaterialsRestored);
     CHECK(Undone.Problems.empty());
@@ -171,7 +160,6 @@ TEST_CASE(
     CHECK(After[Cloth]["role"] == "Hair");
     CHECK_FALSE(After.Contains(Other));
 
-    // Restoring reports what it cannot put back, after restoring the rest.
     CHECK_FALSE(agent::RestoreMaterialOverrides(Engine, core::Json::MakeArray()).has_value());
     const core::Result<void> PartlyRestored = agent::RestoreMaterialOverrides(
         Engine,

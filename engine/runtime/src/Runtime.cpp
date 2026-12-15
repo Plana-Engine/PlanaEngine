@@ -125,7 +125,6 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         }
         return;
     }
-    // FreeCameraEnabled is false while DevTools has the pointer outside the game view.
     if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
         return;
     }
@@ -360,13 +359,10 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     VfsConfig.CustomContentRoot = Self->Config.ContentRootDirectory;
     VfsConfig.CaptureDirectory = Self->Config.CaptureDirectory;
     VfsConfig.SaveDirectory = Self->Config.SaveDirectory;
-    // The game module's own content folder (games/<project>/content) becomes 'game://'.
     VfsConfig.GameProjectName =
         (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetName()) : std::string{};
     VfsConfig.GameContentRoot = Self->Config.GameContentRootDirectory;
     VfsConfig.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
-    // Every failure below unwinds through this one rollback, which tears down exactly the stages
-    // that came up (in reverse order), so a failed Initialize leaves the Runtime re-initializable.
     InitializationRollback Rollback{};
     const auto AbortInitialize = [this, &Rollback](core::Error Failure) -> core::Result<void> {
         RollBackInitialize(Rollback);
@@ -434,7 +430,6 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
         Rollback.AudioUp = true;
         Self->ActiveWorld.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
-        // Time and input exist from the start (replaced before every tick and frame), so systems always find them.
         Self->ActiveWorld.SetResource(
             world::FixedTime{
                 .StepSec = Self->Config.GetFixedTimestepSec(),
@@ -456,14 +451,10 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
     Self->Animation.ResetState();
-    // The game's components, resources and tuning resources join the engine's first, so its tuning files load with
-    // the engine's.
     if (Self->Config.GameModule != nullptr) {
         gameplay::GameComponentRegistrar Components(Self->ActiveWorld);
         Self->Config.GameModule->OnRegisterComponents(Components);
     }
-    // Every tuning goes back to its code defaults first, so a missing or invalid file never leaves values from an
-    // earlier run.
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         (void)Self->ActiveWorld.ReplaceTuning(Slot.Name, core::Json::MakeObject());
     }
@@ -564,7 +555,6 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
                 PLANA_LOG_ERROR(Runtime, "UI styles: {}; styled nodes do not draw", Styles.error().Message);
             }
-            // Headless runs see no OS languages, so they start in the chosen or default language on every machine.
             const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
             const ui::UiStartLanguage Start = ui::PickStartLanguage(
                 ui::UiStartLanguageOptions{
@@ -636,8 +626,6 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
 
-    // Reset frame delta timer AFTER asset/shader/scene initialization so Frame 0 doesn't burst
-    // multiple fixed ticks in Window mode.
     Self->FrameTimer.Reset();
 
     PLANA_LOG_INFO(
@@ -654,7 +642,6 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
 }
 
 void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
-    // Mirrors Shutdown().
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     (void)Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
@@ -799,9 +786,6 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
 render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options) {
     Self->ActiveWorld.SyncTransforms();
     (void)UpdateActiveCamera();
-    // The Extract stage alone: what is drawn, made from the world as it is, without moving the frame on. Without
-    // InterpolateBetweenTicks it draws the latest tick as is (FrameTime::InterpolationAlpha 1 for the run).
-    // The FrameTime resource exists from Initialize on.
     const world::FrameTime FrameShown = *Self->ActiveWorld.TryGetResource<world::FrameTime>();
     world::FrameTime CaptureTime = FrameShown;
     CaptureTime.LatestTick = Self->Stats.SimTicksExecuted;
@@ -1019,7 +1003,6 @@ core::Json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu)
 }
 
 core::Json Runtime::Inspect() const {
-    // The particle instances exist from Initialize on.
     const auto* const ParticleState = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>();
     const auto InspectOne = [this](std::string_view Name) {
         core::Json Result;
@@ -1099,8 +1082,6 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
         return;
     }
-    // While the person's input flies the viewer camera or goes to DevTools, the UI sees none of it (a press it held
-    // ends without a click).
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         (void)Self->Ui->HandleInput(ui::UiInput{});
         Self->UiTakesAllInput = false;
@@ -1111,7 +1092,6 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     const auto Pressed = [&](core::StringId Action) {
         return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
     };
-    // The DevTools viewport is a picture inside the window: the window's pointer does not map onto it.
     const ui::UiInput UiFrameInput{
         .PointerPresent = !Self->PlatformLayer.IsMouseLocked() && !Self->RendererLayer->IsViewportCompositionMode(),
         .PointerPixels = Input.PointerPosition,
@@ -1146,7 +1126,6 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     for (const core::SoundCuePath& Sound : Used.Sounds) {
         Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});
     }
-    // A menu is open: none of the frame's input reaches the game.
     if (Used.AllInputUsed) {
         Input.ClearControls();
     }
@@ -1157,11 +1136,9 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
         return;
     }
     render::Renderer& Target = *Self->RendererLayer;
-    // The DevTools viewport is a picture inside the window: no notch reaches it.
     const bool OnViewport = Target.IsViewportCompositionMode();
     const platform::WindowSafeArea Safe =
         OnViewport ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
-    // World-anchored UI follows the camera of the picture it is drawn over (set by this frame's extraction).
     const render::CameraData& Camera = Target.GetRenderCamera();
     const ui::UiFrameOptions Options{
         .DeltaSec = DeltaSec,
@@ -1183,7 +1160,6 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
     if (!Self->Ui->Update(Options)) {
         return;
     }
-    // New glyphs: the whole atlas goes up again (it changes only when text shows characters it has not drawn yet).
     if (const ui::UiGlyphAtlasInfo Atlas = Self->Ui->GetGlyphAtlas();
         Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
         if (!Target.UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {

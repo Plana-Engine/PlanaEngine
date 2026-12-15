@@ -95,7 +95,6 @@ void RegisterInteractionTypes(world::World& TargetWorld) {
 
 namespace {
 
-// The engine's default input context names it (platform::InputBindingsParams::MakeEngineInputContexts).
 constexpr core::StringId InteractAction = "interact"_id;
 
 using InteractionWorld = world::SystemWorld<
@@ -110,8 +109,6 @@ using InteractionWorld = world::SystemWorld<
         physics::PhysicsWorld>,
     world::Writes<InteractorRuntimeComponent, InteractionMessage>>;
 
-// The interactable the interactor at InteractorPosition looks at through Camera, within reach of both; invalid when
-// none.
 world::EntityId FindFocus(
     const InteractionWorld& World,
     const world::GlobalTransformComponent& Camera,
@@ -119,7 +116,6 @@ world::EntityId FindFocus(
     const core::WorldPosition64& InteractorPosition,
     const InteractorComponent& Interactor
 ) {
-    // The look starts at the camera and runs past the interactor by its reach (a third-person camera sits behind).
     const f64 LookLengthM = Camera.Position.DistanceTo(InteractorPosition) + static_cast<f64>(Interactor.ReachM);
     const core::Vec3 Forward = Camera.GetForward();
     const physics::SweepHit Hit = World.GetResource<physics::PhysicsWorld>().SweepSphereClosest(
@@ -145,8 +141,6 @@ void StepInteraction(InteractionWorld& World) {
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Camera = CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
     const PlayerInputs& Inputs = World.GetResource<PlayerInputs>();
-    // A press on a paused tick belongs to the pause menu or the tool, and the game systems that read the message do
-    // not run.
     const bool IsPaused = World.GetResource<world::FixedTime>().IsPaused();
 
     World.Each<InteractorComponent, InteractorRuntimeComponent, world::GlobalTransformComponent>(

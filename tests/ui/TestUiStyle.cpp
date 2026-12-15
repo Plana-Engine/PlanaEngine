@@ -35,7 +35,6 @@ constexpr std::string_view EngineStyles = R"({
     "pressed": {"panel": "outline", "text": "title"}, "disabled": {"panel": "panel", "text": "body"}}}
 })";
 
-// Reads Files by path; every other path does not exist.
 struct MapReader {
     std::shared_ptr<std::map<std::string, std::string, std::less<>>> Files;
 
@@ -52,7 +51,6 @@ struct MapReader {
 TEST_CASE("Style files: palette colors resolve, and the game's names replace the engine's", "[ui][style]") {
     const std::vector<core::Json> Files = {
         ParseJson(EngineStyles),
-        // The game recolors white everywhere and makes body bigger; the engine's other styles stay.
         ParseJson(R"({"palette": {"white": [1, 0.9, 0.8, 1]},
                       "text_styles": {"body": {"color": "dark", "size_pixels": 40}}})"),
     };
@@ -160,7 +158,6 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
     ui::UiWorld Ui(ui::UiWorldConfig{.ReadFile = MapReader{.Files = Files}});
     REQUIRE(ui::RegisterUi(Ui));
 
-    // The engine's file must exist.
     const core::Result<void> Missing = Ui.LoadStyles();
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == core::ErrorCode::NotFound);
@@ -177,12 +174,10 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
     REQUIRE(Ui.LoadStyles());
     CHECK(Styles()->FindText("body"_id)->SizePixels == 20.0f);
 
-    // A broken file keeps the styles the UI had.
     (*Files)["game://ui/styles.json"] = "{";
     CHECK_FALSE(Ui.LoadStyles());
     CHECK(Styles()->FindText("body"_id)->SizePixels == 20.0f);
 
-    // So does a file that drops a style the loaded screen names.
     (*Files)["game://ui/styles.json"] = "{}";
     REQUIRE(Ui.LoadScreen("game://ui/hud.ui.json", ParseJson(R"({"schema_version": 5, "screen": "hud", "entities": [
             {"components": {"Node": {}, "Text": {"key": "hud.title", "style": "title"}}}]})")));

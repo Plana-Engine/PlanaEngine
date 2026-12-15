@@ -42,7 +42,6 @@ using SaveGameWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<gameplay::SaveGameRequest, gameplay::LoadGameRequest>>;
 
-// The slot of the last request, warning when a tick sent more than one.
 template <typename RequestType>
 [[nodiscard]] std::optional<core::StringId> TakeLastSlot(SaveGameWorld& World) {
     const std::vector<RequestType> Requests = World.TakeRequests<RequestType>();

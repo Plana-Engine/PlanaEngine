@@ -1,6 +1,5 @@
 import PbrCommon;
 
-// One core::UiDrawCommand per draw (C++ mirror: OverlayPushConstants in RendererGpuTypes.h).
 struct OverlayPushConstants {
     float2 Scale;
     float2 Translate;
@@ -16,7 +15,6 @@ struct OverlayPushConstants {
     float RectRotationRadians;
 };
 
-// core::UiShapeKind
 static const uint ShapeKindRect = 1u;
 static const uint ShapeKindSdfText = 2u;
 
@@ -47,8 +45,6 @@ OverlayVertexOutput VertexMain(OverlayVertexInput Input) {
     return Out;
 }
 
-// Signed distance in pixels from the rounded rectangle's edge (negative inside). Offset is the position relative to
-// the rectangle's center, +Y down; Radii are top-left, top-right, bottom-right, bottom-left.
 float RoundedRectDistance(float2 Offset, float2 HalfSize, float4 Radii) {
     float Radius = Offset.x < 0.0 ? (Offset.y < 0.0 ? Radii.x : Radii.w) : (Offset.y < 0.0 ? Radii.y : Radii.z);
     Radius = clamp(Radius, 0.0, min(HalfSize.x, HalfSize.y));
@@ -58,7 +54,6 @@ float RoundedRectDistance(float2 Offset, float2 HalfSize, float4 Radii) {
 
 float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
     const float2 HalfSize = Push.RectSize * 0.5;
-    // In the rectangle's own frame: turned back by its rotation about its center.
     const float2 Turned = Input.DisplayPosition - (Push.RectMin + HalfSize);
     const float Cos = cos(Push.RectRotationRadians);
     const float Sin = sin(Push.RectRotationRadians);
@@ -83,8 +78,6 @@ float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
     return Color;
 }
 
-// Glyph coverage from a one-channel signed distance field: one half on the outline, more inside. The field's
-// screen-space slope sets the anti-aliasing width, so edges stay one pixel soft at any size.
 float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
     const float Width = max(fwidth(Field), 1e-4);
     float4 Color = Input.Color;

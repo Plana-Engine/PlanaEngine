@@ -46,7 +46,6 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
 
 std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
     if (Kind == AssetPathKind::Prefab) {
-        // engine://local/prefabs/ holds the prefabs of gitignored local scenes (AGENTS.md rule local-only-content).
         constexpr std::array<std::string_view, 3> Folders = {
             "engine://prefabs/",
             "game://prefabs/",

@@ -29,7 +29,6 @@ void ReadUnityVec3(core::JsonObjectReader& Reader, std::string_view Key, core::V
     });
 }
 
-// Indices at or past Count are dropped.
 void KeepIndicesBelow(std::vector<u32>& Indices, usize Count) {
     std::erase_if(Indices, [Count](u32 Index) {
         return Index >= Count;
@@ -57,8 +56,6 @@ core::Vec3 NodeLocalTranslation(std::span<const GltfNodeTransform> Nodes, i32 No
     return Node.Translation;
 }
 
-// A collider without a sphere or capsule shape keeps its slot with NodeIndex == -1, so collider group indices stay
-// aligned with the source.
 void ReadVrm1Collider(core::JsonObjectReader& Reader, VrmRawSpringCollider& Out) {
     Reader.Read("node", Out.NodeIndex);
     bool HasShape = false;
@@ -304,7 +301,6 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
         return static_cast<i32>(Found->second);
     };
 
-    // Colliders attached to nodes outside the cooked skeleton are dropped (indices remapped).
     std::vector<i32> ColliderRemap(Raw.Colliders.size(), -1);
     for (usize Index = 0; Index < Raw.Colliders.size(); ++Index) {
         const VrmRawSpringCollider& Source = Raw.Colliders[Index];
@@ -323,7 +319,6 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
         Out.Colliders.push_back(std::move(Destination));
     }
 
-    // Collider groups keep their source indices so spring references stay valid.
     Out.ColliderGroups.reserve(Raw.ColliderGroups.size());
     for (const VrmRawSpringColliderGroup& Source : Raw.ColliderGroups) {
         asset::SpringBoneColliderGroupDescription Destination{};
@@ -344,7 +339,6 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
         }
     }
 
-    // Every skeleton joint is simulated by at most one chain.
     std::vector<u8> JointUsed(JointCount, 0u);
 
     const auto FillSpringCommon = [&](const VrmRawSpring& Source, asset::SpringBoneSpringDescription& Destination) {
@@ -379,7 +373,6 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
                 if (JointUsed[JointU] != 0u) {
                     break;
                 }
-                // Chains must follow the skeleton hierarchy (each joint a child of the previous one).
                 if (!Destination.Joints.empty() &&
                     UnifiedSkeleton.Joints[JointU].ParentIndex != Destination.Joints.back().JointIndex) {
                     break;
@@ -444,7 +437,6 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
                 }
                 const auto LastU = static_cast<usize>(Destination.Joints.back().JointIndex);
                 if (Children[LastU].empty()) {
-                    // Extend the parent -> leaf direction by 7 cm, expressed in the leaf joint's local frame.
                     const asset::SkeletonJointDescription& Leaf = UnifiedSkeleton.Joints[LastU];
                     const core::Vec3 DirectionInParent =
                         core::SafeNormalize(Leaf.BindTranslation, core::Vec3{0.0f, -1.0f, 0.0f});

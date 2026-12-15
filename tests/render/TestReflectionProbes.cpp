@@ -33,8 +33,6 @@ namespace {
     return Box;
 }
 
-// A closed 6 x 3 x 6 m grey room lit only by the sky IBL, seen from inside looking at the floor. Without a probe the
-// sky light reaches the floor straight through the walls; a probe captured inside sees only the dim walls.
 [[nodiscard]] render::RenderScene MakeClosedRoom(bool WithProbe) {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.5, 1.5};
@@ -50,8 +48,6 @@ namespace {
     Scene.Objects.push_back(MakeBox({0.0f, 1.5f, 3.1f}, {6.4f, 3.4f, 0.2f}));
     Scene.Objects.push_back(MakeBox({0.0f, 1.5f, -3.1f}, {6.4f, 3.4f, 0.2f}));
     if (WithProbe) {
-        // The box reaches past the walls by the blend distance, so the floor and walls get the probe at full weight
-        // (a surface on the box face itself would get no probe at all).
         render::RenderReflectionProbe Probe = MakeProbe(42u, core::Vec3{3.5f, 2.0f, 3.5f});
         Probe.WorldPosition = core::WorldPosition64{0.0, 1.5, 0.0};
         Probe.BlendDistanceM = 0.5f;
@@ -89,7 +85,6 @@ TEST_CASE("Reflection probes order smallest first and keep their slots", "[rende
     const std::vector<u32> FirstSlots = render::AssignReflectionProbeSlots(Probes, Order, Slots);
     REQUIRE(FirstSlots == std::vector<u32>{0u, 1u, 2u});
 
-    // Probe 2 goes away and probe 4 arrives: 3 and 1 keep their slots, 4 takes the freed one.
     const std::vector<render::RenderReflectionProbe> Later{
         MakeProbe(1u, {10.0f, 5.0f, 10.0f}),
         MakeProbe(4u, {1.0f, 1.0f, 1.0f}),
@@ -103,7 +98,6 @@ TEST_CASE("Reflection probes order smallest first and keep their slots", "[rende
     CHECK(Slots[1] == 3u);
     CHECK(Slots[2] == 1u);
 
-    // More probes than MaxReflectionProbes: the largest are dropped.
     std::vector<render::RenderReflectionProbe> Many;
     for (u32 Index = 0; Index < render::MaxReflectionProbes + 2u; ++Index) {
         const f32 Half = 1.0f + static_cast<f32>(Index);
@@ -126,7 +120,6 @@ TEST_CASE("Reflection probe capture keys change with position, recapture counter
     render::RenderReflectionProbe Bumped = Probe;
     ++Bumped.RecaptureSerial;
     CHECK(render::ComputeReflectionProbeCaptureKey(Bumped, 1u) != Key);
-    // The box size is applied while shading and needs no new capture.
     render::RenderReflectionProbe Resized = Probe;
     Resized.HalfExtentsM = core::Vec3{5.0f, 5.0f, 5.0f};
     CHECK(render::ComputeReflectionProbeCaptureKey(Resized, 1u) == Key);
@@ -154,7 +147,6 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     render::ImageRgba8 SkyLit{};
     REQUIRE(TargetRenderer.CaptureOffscreenImage(SkyLit));
 
-    // The probe waits for the content to settle, captures once, then keeps its cubemaps.
     TargetRenderer.SetRenderScene(MakeClosedRoom(true));
     u32 CaptureFrames = 0;
     for (u32 Frame = 0; Frame < 10u; ++Frame) {

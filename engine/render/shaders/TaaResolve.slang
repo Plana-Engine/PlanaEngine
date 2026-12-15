@@ -5,12 +5,9 @@ struct TaaPushConstants {
     uint ResetHistory;
     float2 InverseResolution;
     float BlendFactor;
-    // Particle coverage of this frame (Particles.slang output 1), 0xFFFFFFFF = none.
     uint ReactiveBindless;
 };
 
-// Where particles cover the pixel fully, this share of the history is replaced by the current frame: particles
-// write no motion vectors, so the history behind a moving spark is the wrong place and would leave a trail.
 static const float ReactiveCurrentWeight = 0.75;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -44,8 +41,6 @@ float3 SampleHistoryTap(float2 Uv) {
     return BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)].SampleLevel(Uv, 0.0).rgb;
 }
 
-// History at Uv through a Catmull-Rom filter (5 bilinear taps, the four corner taps dropped): a bilinear fetch would
-// blur the history a little more every frame it is reprojected, which shows as a soft image under motion.
 float3 SampleHistoryCatmullRom(float2 Uv) {
     float2 TextureSize = 1.0 / Push.InverseResolution;
     float2 SamplePosition = Uv * TextureSize;

@@ -38,7 +38,6 @@ enum class FlowState : u8 {
     GameOver,
 };
 
-// What ran: entering and leaving the menu, ticks played, and the menu entities its OnExit system still saw.
 struct FlowLogResource {
     static constexpr std::string_view ResourceName = "FlowLog";
     u32 MenuEntered = 0;
@@ -138,7 +137,6 @@ public:
     }
 };
 
-// The flow game's log in a running engine.
 [[nodiscard]] const FlowLogResource& FlowLogOf(const runtime::Runtime& Engine) {
     const auto* Log = std::as_const(Engine.GetWorld()).TryGetResource<FlowLogResource>();
     REQUIRE(Log != nullptr);
@@ -164,13 +162,11 @@ TEST_CASE(
     CHECK(State->States == std::vector<core::StringId>{"Menu"_id, "Playing"_id, "GameOver"_id});
     CHECK(State->Current.IsEmpty());
 
-    // Something that exists only in the menu, and something that stays.
     const world::EntityId MenuCamera = LiveWorld.Spawn("MenuCamera");
     LiveWorld.AddOrReplace<gameplay::DespawnOnExitComponent>(MenuCamera).State = "Menu"_id;
     const world::EntityId Level = LiveWorld.Spawn("Level");
     LiveWorld.AddOrReplace<gameplay::DespawnOnExitComponent>(Level).State = "GameOver"_id;
 
-    // The first tick enters the initial state.
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Menu"_id);
     CHECK(State->Entered == "Menu"_id);
@@ -181,7 +177,6 @@ TEST_CASE(
     CHECK(FlowLogOf(Engine).MenuEntered == 1);
     CHECK(FlowLogOf(Engine).PlayingTicks == 0);
 
-    // Leaving the menu: its OnExit system still sees its entities, then they go; the other state's stay.
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Playing"_id);
@@ -190,15 +185,12 @@ TEST_CASE(
     CHECK(FlowLogOf(Engine).MenuEntitiesSeenOnExit == 2);
     CHECK_FALSE(LiveWorld.IsAlive(MenuCamera));
     CHECK(LiveWorld.IsAlive(Level));
-    // The state entered never sees them: they are gone before its OnEnter systems run.
     CHECK(FlowLogOf(Engine).PlayingEntered == 1);
     CHECK(FlowLogOf(Engine).MenuEntitiesSeenOnEnterPlaying == 0);
-    // The tick that changed state ran its systems in the old state; the next tick plays.
     CHECK(FlowLogOf(Engine).PlayingTicks == 0);
     REQUIRE(Engine.StepFrame());
     CHECK(FlowLogOf(Engine).PlayingTicks == 1);
 
-    // An unknown state is refused; the same state changes nothing; of two requests in one tick the last wins.
     REQUIRE(LiveWorld.SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Playing"_id);
@@ -213,7 +205,6 @@ TEST_CASE(
     CHECK(FlowLogOf(Engine).GameOverEntered == 1);
     CHECK(FlowLogOf(Engine).MenuEntered == 1);
 
-    // Leaving GameOver takes its entities.
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Menu));
     REQUIRE(Engine.StepFrame());
     CHECK(FlowLogOf(Engine).MenuEntered == 2);
@@ -233,7 +224,6 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
 
-    // The initial state is never entered nor left: only the requested one is entered.
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Playing"_id);
@@ -246,7 +236,6 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
     CHECK(State->Entered.IsEmpty());
     CHECK(FlowLogOf(Engine).PlayingTicks == 1);
 
-    // A first request to an unknown state is refused and the initial state entered.
     FlowGameModule UnknownModule;
     runtime::RuntimeConfig UnknownConfig = test::MakeHeadlessConfig("plana-game-state-first-unknown");
     UnknownConfig.GameModule = &UnknownModule;
@@ -276,7 +265,6 @@ TEST_CASE("Game state registration and state systems refuse what cannot work", "
 
     void (*const Run)(StateWorld&) = [](StateWorld&) {};
     world::SystemScheduler Systems;
-    // A game without a game state has no state to run in.
     gameplay::GameSystemRegistrar Stateless(Systems, "flow_game.");
     const std::string NoState =
         test::FailureMessage(Stateless.AddInState(FlowState::Playing, {.Name = "flow_game.play"}, Run));
@@ -287,7 +275,6 @@ TEST_CASE("Game state registration and state systems refuse what cannot work", "
         "flow_game.",
         std::as_const(TargetWorld).TryGetResource<gameplay::GameStateResource>()
     );
-    // StateTransition holds only the systems OnEnter and OnExit add.
     const std::string InTransition = test::FailureMessage(
         Registrar.Add({.Name = "flow_game.late", .Stage = world::SystemStage::StateTransition}, Run)
     );
@@ -317,13 +304,11 @@ TEST_CASE(
     const std::string ScenePath = Engine.GetLoadedScenePath();
     REQUIRE_FALSE(ScenePath.empty());
 
-    // The first tick enters Menu; the request moves the game on in the next.
     REQUIRE(Engine.StepFrame());
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Playing"_id);
 
-    // Restart into GameOver: what the tick left in the world goes with the reload, the state stays until the next tick.
     const auto CountWarnings = [&](u64 After) {
         const core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(After, core::LogLevel::Warn, 64);
         return std::ranges::count_if(Logs.Entries, [](const core::LogHistoryEntry& Entry) {
@@ -343,7 +328,6 @@ TEST_CASE(
     CHECK(State->Current == "GameOver"_id);
     CHECK(FlowLogOf(Engine).GameOverEntered == 1);
 
-    // A scene that does not load leaves the world as it is.
     const world::EntityId Kept = LiveWorld.Spawn("Kept");
     LiveWorld.SendRequest(
         gameplay::SceneLoadRequest{
@@ -357,7 +341,6 @@ TEST_CASE(
     CHECK(State->Current == "GameOver"_id);
     CHECK(Engine.GetLoadedScenePath() == ScenePath);
 
-    // Two requests in one tick: the last one wins, with a warning.
     const u64 DoubleStart = Engine.GetLogHistory().GetLastSequence();
     LiveWorld.SendRequest(gameplay::SceneLoadRequest{.Path = core::ScenePath("engine://scenes/missing.scene.json")});
     LiveWorld.SendRequest(gameplay::SceneLoadRequest{.NextState = "Menu"_id});
@@ -367,7 +350,6 @@ TEST_CASE(
     CHECK_FALSE(LiveWorld.IsAlive(Kept));
     CHECK(State->Current == "Menu"_id);
 
-    // Without a loaded scene there is nothing to load again.
     Engine.ClearWorldScene();
     const world::EntityId Lone = LiveWorld.Spawn("Lone");
     LiveWorld.SendRequest(gameplay::SceneLoadRequest{});
@@ -384,7 +366,6 @@ enum class PauseState : u8 {
     Paused,
 };
 
-// How many ticks each of the pause game's systems ran.
 struct PauseLogResource {
     static constexpr std::string_view ResourceName = "PauseLog";
     u32 PlayTicks = 0;
@@ -407,7 +388,6 @@ using PauseWorld = gameplay::GameWorld<
     world::Writes<PauseLogResource>,
     world::Sends<gameplay::GameStateChangeRequest>>;
 
-// "jump" opens the pause menu and "interact" closes it, each read by a system of its own state.
 void PlayUntilPaused(PauseWorld& World) {
     ++World.GetResource<PauseLogResource>().PlayTicks;
     if (World.GetResource<gameplay::PlayerInputs>().Slots[0].WasActionPressed("jump"_id)) {
@@ -459,7 +439,6 @@ public:
     }
 };
 
-// A crate falling from 100 m, and the keys of the pause game's two actions.
 struct PauseSession {
     PauseGameModule Module;
     runtime::Runtime Engine;
@@ -474,7 +453,6 @@ struct PauseSession {
         LiveWorld.AddOrReplace<world::TransformComponent>(Crate).Position = core::WorldPosition64{0.0, 100.0, 0.0};
         LiveWorld.AddOrReplace<physics::ColliderComponent>(Crate);
         LiveWorld.AddOrReplace<physics::RigidBodyComponent>(Crate).MotionKind = physics::BodyMotionKind::Dynamic;
-        // The first tick enters Playing.
         REQUIRE(Engine.StepFrame());
     }
 
@@ -524,7 +502,6 @@ TEST_CASE("A paused game state stops the game while its own systems and the fram
     CHECK(Tick->IsPaused());
     CHECK(Tick->PausedByGame);
     CHECK_FALSE(Tick->RealTime);
-    // What the UI runs on goes on; what moves with the game does not.
     const auto* Frame = std::as_const(Engine.GetWorld()).TryGetResource<world::FrameTime>();
     REQUIRE(Frame != nullptr);
     CHECK(Frame->DeltaSec > 0.0);
@@ -533,7 +510,6 @@ TEST_CASE("A paused game state stops the game while its own systems and the fram
     CHECK(Engine.Inspect()["game_paused"] == true);
     CHECK(Engine.Inspect()["simulation_paused"] == false);
 
-    // The menu's own system ends the pause.
     Session.Press(platform::KeyCode::KeyE);
     CHECK_FALSE(Engine.IsGamePaused());
     REQUIRE(Engine.StepFrames(3) == 3);
@@ -550,7 +526,6 @@ TEST_CASE("The pause of the game and the pause of tools do not end each other", 
     Session.Press(platform::KeyCode::Space);
     REQUIRE(Engine.IsGamePaused());
 
-    // Tools pause on top: the menu stands still too, except on a requested step, which still moves nothing.
     Engine.SetSimulationPaused(true);
     const f64 HeldY = Session.CrateY();
     const u32 MenuTicks = Session.Log().MenuTicks;
@@ -561,14 +536,12 @@ TEST_CASE("The pause of the game and the pause of tools do not end each other", 
     CHECK(Session.Log().MenuTicks == MenuTicks + 1);
     CHECK(Session.CrateY() == HeldY);
 
-    // Tools let go: the game is still paused.
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.IsGamePaused());
     CHECK(Session.Log().MenuTicks == MenuTicks + 3);
     CHECK(Session.CrateY() == HeldY);
 
-    // A state asked for while tools hold the game waits, however long, until they let go.
     Engine.SetSimulationPaused(true);
     Engine.GetWorld().SendRequest(gameplay::ChangeGameState(PauseState::Playing));
     REQUIRE(Engine.StepFrames(3) == 3);
@@ -589,12 +562,10 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     PauseSession Session("plana-game-pause-replay");
     runtime::Runtime& Engine = Session.Engine;
-    // From a scene file, which the replay loads again.
     REQUIRE(Engine.LoadScene("engine://scenes/default_sandbox.scene.json"));
     REQUIRE(Engine.StepFrames(5) == 5);
     Session.Press(platform::KeyCode::Space);
     REQUIRE(Engine.StepFrames(7) == 7);
-    // Tools pausing inside the game's pause is recorded as no time given; the game's pause is not.
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(3) == 3);
     Engine.SetSimulationPaused(false);
@@ -607,7 +578,6 @@ TEST_CASE(
     CHECK((*Recording)["start_game_state"] == "Playing");
     const u64 Ticks = (*Recording)["tick_count"].AsU64().value_or(0);
 
-    // Played from the pause menu.
     Session.Press(platform::KeyCode::Space);
     REQUIRE(Engine.IsGamePaused());
     Session.Log().PlayTicks = 0;

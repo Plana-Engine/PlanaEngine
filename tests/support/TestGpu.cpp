@@ -33,7 +33,6 @@ CapturedLog& GetCapturedLog() {
     return Log;
 }
 
-// Records warnings and errors of the running test case; the sink is added when it starts and removed when it ends.
 class LogCaptureListener final : public Catch::EventListenerBase {
 public:
     using Catch::EventListenerBase::EventListenerBase;
@@ -101,8 +100,6 @@ void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine) {
 
 render::GoldenDiffThresholds GetGoldenThresholds(bool SoftwareRasterizer) {
     render::GoldenDiffThresholds Thresholds{};
-    // Measured on Lavapipe: anti-aliasing-off frames are bit-identical run to run in one build; a debug build against
-    // the release-made goldens differs by up to RMSE 0.0018 / SSIM 0.99996 (the two builds round floats differently).
     Thresholds.MaxRmse = SoftwareRasterizer ? 0.004 : 0.03;
     Thresholds.MinSsim = SoftwareRasterizer ? 0.999 : 0.94;
     return Thresholds;
@@ -116,8 +113,6 @@ void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8&
             REQUIRE(render::SavePng(GoldenPath, Captured));
             return;
         }
-        // CI uploads this frame (test-images artifact, base64 in the log too) so a new golden is taken from a
-        // Lavapipe run.
         const std::filesystem::path SavedFrame = SaveTestImage("missing_golden_" + Stem, Captured);
         FAIL_CHECK(
             "Golden image missing: " << GoldenPath.string() << " (commit the Lavapipe frame CI saved as missing_golden_"
@@ -127,7 +122,6 @@ void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8&
         );
         return;
     }
-    // The rendered frame next to its committed golden, for before / after review of rendering changes.
     (void)SaveTestImage("golden_" + Stem, Captured);
     render::ImageRgba8 Expected{};
     REQUIRE(render::LoadPng(GoldenPath, Expected));

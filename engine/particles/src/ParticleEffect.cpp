@@ -17,10 +17,6 @@ namespace {
 
 using Reader = core::JsonObjectReader;
 
-// The module and value forms below each read one key of Object; core::JsonObjectReader reports the first problem with
-// its JSON path and rejects keys nothing read.
-
-// Fails Key as required when Object lacks it.
 bool Require(Reader& Object, std::string_view Key) {
     if (Object.Has(Key)) {
         return true;
@@ -44,7 +40,6 @@ bool Require(Reader& Object, std::string_view Key) {
     return Color;
 }
 
-// Key's number, or `{"random": [min, max]}`: drawn once per particle at spawn.
 void ReadRange(Reader& Object, std::string_view Key, ParticleRange& Out) {
     const core::Json* Value = Object.Find(Key);
     if (Value == nullptr) {
@@ -75,7 +70,6 @@ void ReadRange(Reader& Object, std::string_view Key, ParticleRange& Out) {
     });
 }
 
-// Key's color, or `{"random": [color, color]}`.
 void ReadColorRange(Reader& Object, std::string_view Key, ParticleColorRange& Out) {
     const core::Json* Value = Object.Find(Key);
     if (Value == nullptr) {
@@ -104,8 +98,6 @@ void ReadColorRange(Reader& Object, std::string_view Key, ParticleColorRange& Ou
     });
 }
 
-// `[[life_fraction, value], ...]` of a curve or gradient at Key of Object, in rising life fractions inside 0..1;
-// ReadValue(const core::Json&, KeyType&) reads one value and returns false when it is the wrong form.
 template <typename KeyType, typename ReadValueFunction>
 void ReadLifeKeys(Reader& Object, std::string_view Key, std::vector<KeyType>& Out, ReadValueFunction ReadValue) {
     if (!Require(Object, Key)) {
@@ -138,7 +130,6 @@ void ReadLifeKeys(Reader& Object, std::string_view Key, std::vector<KeyType>& Ou
     Out = std::move(Parsed);
 }
 
-// Key's number (a constant multiplier) or `{"over_life": [[life_fraction, value], ...]}`.
 void ReadCurve(Reader& Object, std::string_view Key, ParticleCurve& Out) {
     const core::Json* Value = Object.Find(Key);
     if (Value == nullptr) {
@@ -159,7 +150,6 @@ void ReadCurve(Reader& Object, std::string_view Key, ParticleCurve& Out) {
     });
 }
 
-// Key's color (a constant multiplier) or `{"gradient": [[life_fraction, color], ...]}`.
 void ReadGradient(Reader& Object, std::string_view Key, ParticleGradient& Out) {
     const core::Json* Value = Object.Find(Key);
     if (Value == nullptr) {
@@ -180,7 +170,6 @@ void ReadGradient(Reader& Object, std::string_view Key, ParticleGradient& Out) {
     });
 }
 
-// Fails Key unless Object holds it at a value from Min to Max.
 void ReadBetween(Reader& Object, std::string_view Key, f32 Min, f32 Max, f32& Out) {
     if (Require(Object, Key)) {
         Object.Read(Key, Out);
@@ -206,7 +195,6 @@ void ReadSpawn(Reader& Spawn, ParticleEmitterDescription& Emitter) {
     }
 }
 
-// The "type" of an "init" module, written as the enumerator name.
 enum class ParticleStartModule : u8 {
     Lifetime,
     SpawnSphere,
@@ -216,7 +204,6 @@ enum class ParticleStartModule : u8 {
     Rotation,
 };
 
-// The "type" of an "update" module, written as the enumerator name.
 enum class ParticleUpdateModule : u8 {
     Acceleration,
     Drag,
@@ -261,7 +248,6 @@ void ReadStartModule(Reader& Module, ParticleStartModule Type, ParticleEmitterDe
             return;
         }
         case ParticleStartModule::Rotation: {
-            // A ribbon point has no angle of its own: the strip turns with the path.
             if (Emitter.Renderer == ParticleRendererType::Ribbon) {
                 Module.Fail("type", "Rotation does not apply to a Ribbon");
                 return;
@@ -305,7 +291,6 @@ void ReadUpdateModule(Reader& Module, ParticleUpdateModule Type, ParticleEmitter
             return;
         }
         case ParticleUpdateModule::DepthCollision: {
-            // Mesh particles move before the opaque passes draw the depth they would collide with.
             if (Emitter.Renderer == ParticleRendererType::Mesh) {
                 Module.Fail("type", "DepthCollision does not apply to a Mesh");
                 return;
@@ -326,7 +311,6 @@ void ReadUpdateModule(Reader& Module, ParticleUpdateModule Type, ParticleEmitter
     }
 }
 
-// "init" or "update" of Emitter: a list of modules, each type at most once.
 template <typename ModuleType, typename ReadModuleFunction>
 void ReadStage(
     Reader& Object,
@@ -353,7 +337,6 @@ void ReadStage(
     });
 }
 
-// The Mesh renderer: `mesh` and an optional `material`, and none of the keys of the camera-facing renderers.
 void ReadMeshRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     for (const std::string_view FacingOnly :
          {"blend_mode", "lighting", "emissive_nits", "texture", "flipbook", "velocity_stretch_sec", "sort_priority"}) {
@@ -376,7 +359,6 @@ void ReadMeshRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     }
 }
 
-// `"flipbook": {"columns", "rows", "frames_per_sec", "random_start_frame"}`.
 void ReadFlipbook(Reader& Flipbook, ParticleEmitterDescription& Emitter) {
     for (const auto& [Key, Field] : {
              std::pair{"columns", &ParticleEmitterDescription::FlipbookColumns},
@@ -451,7 +433,6 @@ void ReadEmitter(Reader& Object, ParticleEmitterDescription& Emitter) {
             Object.Fail("name", "expected a non-empty name");
         }
     }
-    // The renderer first: the modules and the particle limit depend on it.
     if (Require(Object, "render")) {
         Object.ReadObject("render", [&Emitter](Reader& Render) {
             ReadRender(Render, Emitter);

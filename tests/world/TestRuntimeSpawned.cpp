@@ -24,7 +24,6 @@ using Catch::Matchers::ContainsSubstring;
 
 constexpr std::string_view UnsetUuid = "00000000-0000-0000-0000-000000000000";
 
-// A world that knows every engine component, as a running game's does.
 struct ComponentWorld {
     world::World World;
 
@@ -33,7 +32,6 @@ struct ComponentWorld {
     }
 };
 
-// A camera whose depth of field keeps Focus in focus: an authored entity linking to Focus.
 [[nodiscard]] world::EntityId SpawnFocusingCamera(world::World& Target, world::EntityId Focus) {
     const world::EntityId Camera = Target.Spawn("Camera");
     Target.AddOrReplace<world::TransformComponent>(Camera);
@@ -42,7 +40,6 @@ struct ComponentWorld {
     return Camera;
 }
 
-// The scene entry of the entity with Uuid in a saved scene, or nullptr.
 [[nodiscard]] const core::Json* FindEntry(const core::Json& Scene, const core::Uuid& Uuid) {
     for (const core::Json& Entry : Scene["entities"].Elements()) {
         if (Entry.StringOr("uuid") == Uuid.ToString()) {
@@ -77,7 +74,6 @@ TEST_CASE("A scene save leaves out what the running game made and unsets links t
     CHECK((*MadeLink)["components"]["DepthOfField"].StringOr("focus_target") == UnsetUuid);
     CHECK((*AuthoredLink)["components"]["DepthOfField"].StringOr("focus_target") == World.GetUuid(Authored).ToString());
 
-    // Edits: none recorded for what the game made; a recorded link to it is kept unset.
     world::SceneEditSet Edits;
     Edits.RecordSpawn(World, Made);
     Edits.RecordName(World, Made);

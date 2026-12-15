@@ -34,16 +34,12 @@ namespace plana::render_extract {
 
 namespace {
 
-// Distinct per (camera entity, cut serial) and never 0 while a camera exists, so switching the active camera is a
-// cut too.
 u64 MakeCameraCutKey(world::EntityId Entity, u32 CutSerial) noexcept {
     const u64 EntityBits = (static_cast<u64>(Entity.Index) << 32u) | static_cast<u64>(Entity.Generation);
     const u64 Key = (EntityBits * 0x9E3779B97F4A7C15ULL) + static_cast<u64>(CutSerial) + 1ULL;
     return Key != 0ULL ? Key : 1ULL;
 }
 
-// The first frame the viewer camera (Runtime::SetViewerCameraEnabled) is drawn after a scene opens places it where the
-// active camera is drawn (DrawnGameCamera; without one, where the default view is).
 void PlaceViewerCamera(
     ViewerCameraState& Viewer,
     const std::optional<world::GlobalTransformComponent>& DrawnGameCamera
@@ -61,10 +57,7 @@ void PlaceViewerCamera(
     ++Viewer.CutSerial;
 }
 
-// Draws the frame from the viewer camera with the active camera's projection and exposure but no depth of field, whose
-// focus belongs to the game camera's view.
 void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& Viewer) {
-    // No entity has the invalid id, so the viewer's cut key never equals a camera entity's.
     Scene.CameraCutKey = MakeCameraCutKey(world::EntityId{}, Viewer.CutSerial);
     Scene.Camera.WorldOrigin = Viewer.Pose.Position;
     Scene.Camera.Forward = Viewer.Pose.GetForward();
@@ -72,8 +65,6 @@ void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& V
     Scene.PostProcess.DepthOfField.Enabled = false;
 }
 
-// The world -> render converter below has no `default:`, so -Wswitch fails the build when the world enum gains a
-// value without a render mapping. The return after each switch only covers out-of-range values.
 render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
     switch (Override) {
         case world::ShadingModelOverride::LitPbr:
@@ -88,23 +79,17 @@ render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOv
     return render::RenderShadingModelOverride::FromMaterial;
 }
 
-// What the render extraction stages below read and fill. Extraction only reads the world; its debug-draw buffer and
-// asset loads are the parts it changes.
 struct RenderExtractContext {
     RenderExtractWorld ActiveWorld;
     asset::AssetManager& Assets;
     const RenderTuningParams& RenderParams;
     bool WaitForAssets = false;
     render::RenderScene& Scene;
-    // The frame being drawn (InterpolationAlpha 1 for a capture of the latest tick) and its camera
-    // (gameplay.drawn_camera): where entities are drawn (DrawTransformOf).
     const world::FrameTime& Time;
     const world::DrawnCamera& Camera;
-    // RenderExtractor::ReportedUnskinnedModels.
     std::unordered_set<std::string>& ReportedUnskinnedModels;
 };
 
-// The MaterialOverride of Entity, or the defaults (the mesh's own material, untinted) without one.
 const world::MaterialOverrideComponent& FindMaterialOverride(
     const RenderExtractWorld& ActiveWorld,
     world::EntityId Entity
@@ -114,8 +99,6 @@ const world::MaterialOverrideComponent& FindMaterialOverride(
     return Found != nullptr ? *Found : Defaults;
 }
 
-// A Mesh whose asset is a skinned model needs a SkinnedMesh to be posed; drawn rigid it would stand in its bind pose,
-// so it is not drawn and the error names the fix (once per model).
 void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity, const std::string& MeshAssetPath) {
     if (!Context.ReportedUnskinnedModels.insert(MeshAssetPath).second) {
         return;
@@ -159,7 +142,6 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     return {};
 }
 
-// Whether a skinned part mesh is content-hash compatible with an owner entity's skeleton.
 bool IsPartMeshCompatibleWithSkeleton(
     const asset::AssetManager& Assets,
     std::string_view PartMeshLogicalPath,
@@ -180,8 +162,6 @@ bool IsPartMeshCompatibleWithSkeleton(
     return PartSkeletonCooked == OwnerSkeletonCooked;
 }
 
-// Where Entity is drawn this frame: blended between ticks, hung on a camera drawn ahead of them
-// (plana/world/DrawPose.h).
 world::GlobalTransformComponent DrawTransformOf(
     const RenderExtractContext& Context,
     world::EntityId Entity,
@@ -190,10 +170,6 @@ world::GlobalTransformComponent DrawTransformOf(
     return world::ResolveDrawTransform(Context.ActiveWorld, Context.Time, &Context.Camera, Entity, Current);
 }
 
-// Sun (first enabled directional light, shining along its entity's forward, with the color and rotation a timeline
-// keyed on it this tick, DirectionalLightRuntimeComponent; dark when every directional light is disabled), local point
-// / spot lights pre-exposed with Exposure, and enabled reflection probes. Local lights keep deterministic entity order;
-// disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -213,7 +189,6 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                 (Keyed != nullptr && Keyed->RotationKeyed) ? Keyed->Rotation : LightTransform.Rotation;
             const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
             if (!FoundSun) {
-                // The scene's SunDirection points toward the sun: against the light's travel.
                 Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
                 Scene.Environment.SunColor = SunColor;
                 Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
@@ -365,8 +340,6 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     );
 }
 
-// Every emitter of an effect instance (detached ones too, so their particles finish), with the particles it starts
-// this frame. Emitted light is pre-exposed like the lights.
 void ExtractInstanceParticles(
     render::RenderScene& Scene,
     const particles::ParticleEffectInstance& Instance,
@@ -440,7 +413,6 @@ void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInsta
     Scene.ParticleDeltaSec = Particles.FrameDeltaSec;
     Scene.ParticleFrameSerial = Particles.FrameSerial;
     for (const auto& [Id, Instance] : Particles.EntityInstances) {
-        // Farther than the effect's cull_distance_m from the camera: not drawn (no file: no emitters).
         if (Instance.Source == nullptr ||
             glm::length(Instance.Origin.ToCameraRelative(Scene.Camera.WorldOrigin)) > Instance.Source->CullDistanceM) {
             continue;
@@ -449,8 +421,6 @@ void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInsta
     }
 }
 
-// Meshes without a SkinnedMesh: built-in primitives are emitted ahead of cooked meshes (the order the scene objects had
-// before primitives became mesh keys) and, unlike cooked meshes, never force the PBR pipeline on.
 void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -541,8 +511,6 @@ struct SharedBonePaletteSlice {
     u32 Count = 0;
 };
 
-// A to B by Alpha for one skinning matrix: rotation slerped, translation and per-axis scale lerped. A mirrored or
-// degenerate matrix (no clean rotation to slerp) is lerped per element.
 core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alpha) {
     const core::Vec3 ScaleA{
         glm::length(core::Vec3(A[0])),
@@ -574,9 +542,6 @@ core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alp
     return Blended;
 }
 
-// The skinning palette PoseOwner is drawn with: blended from the palette recorded when the latest tick started
-// (GlobalTransformRuntimeComponent) by InterpolationAlpha, into Scratch; the latest palette as is in the cases
-// ResolveDrawTransform lists (teleports aside: a jump moves the body, not the pose) or when the joint count changed.
 std::span<const core::Mat4> ResolveDrawPalette(
     const RenderExtractContext& Context,
     world::EntityId PoseOwner,
@@ -599,7 +564,6 @@ std::span<const core::Mat4> ResolveDrawPalette(
     return Scratch;
 }
 
-// Appends OwnerEntity's skinning palette to the scene once; LeaderPose parts reuse the owner's slice.
 SharedBonePaletteSlice AcquireSharedPalette(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
@@ -633,8 +597,6 @@ SharedBonePaletteSlice AcquireSharedPalette(
     return Slice;
 }
 
-// LeaderPose: a part mesh shares its leader's pose (palette and transform) when the skeletons match. Returns false
-// when the part must not be drawn (incompatible leader and no skeleton of its own).
 bool ResolveSkinnedPoseOwner(
     RenderExtractContext& Context,
     world::EntityId Entity,
@@ -681,8 +643,6 @@ bool ResolveSkinnedPoseOwner(
     return true;
 }
 
-// Head frame for ToonFace SDF shadows / spherical normals / eye see-through: humanoid head bone model matrix
-// (core::Axis: face forward, right, up) lifted to the face center. Leaves the outputs unchanged without a head.
 void ComputeFaceFrame(
     RenderExtractContext& Context,
     const ToonComponent& SceneToon,
@@ -702,8 +662,6 @@ void ComputeFaceFrame(
             const core::Mat4 EntityMatrix =
                 glm::mat4_cast(EffectiveTransform->Rotation) * glm::scale(core::Mat4{1.0f}, EffectiveTransform->Scale);
             const core::Mat4 HeadMatrix = EntityMatrix * ModelMatrices[static_cast<usize>(HeadJoint)];
-            // Head joint axes are rig specific, so rotate the character-space bind axes (core::Axis forward,
-            // right, up) by the head's rotation delta from its bind pose instead of reading joint axes directly.
             const core::Mat3 BindRotation =
                 glm::mat3_cast(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].BindModelRotation);
             core::Mat3 CurrentRotation{HeadMatrix};
@@ -732,8 +690,6 @@ void ComputeFaceFrame(
     }
 }
 
-// Morph channels of one skinned part: current weights (with last frame's weight for motion vectors) plus channels
-// that were active last frame and dropped to zero now.
 void AppendSkinnedPartMorphs(
     render::RenderScene& Scene,
     std::string_view MeshPath,
@@ -799,8 +755,6 @@ void AppendSkinnedPartMorphs(
     Object.MorphChannelCount = static_cast<u32>(Scene.MorphChannels.size()) - StartOffset;
 }
 
-// Render objects of one skeletal mesh entity: one per distinct prefab part mesh (or the mesh itself), sharing the
-// pose owner's bone palette, morph channels, ragdoll bounds and face frame.
 void AppendSkinnedMeshObjects(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
@@ -832,7 +786,6 @@ void AppendSkinnedMeshObjects(
     if (!ResolveSkinnedPoseOwner(Context, Entity, Mesh, SkeletonMesh, PoseOwner, EffectiveTransform)) {
         return;
     }
-    // The skeleton pose itself stays the latest tick's; only where the mesh is placed is blended between ticks.
     const world::GlobalTransformComponent DrawnTransform =
         DrawTransformOf(Context, EffectiveTransform == &Transform ? Entity : PoseOwner, *EffectiveTransform);
     EffectiveTransform = &DrawnTransform;
@@ -944,7 +897,6 @@ void AppendSkinnedMeshObjects(
     }
 }
 
-// Skeletal meshes (modular characters share one palette per pose owner).
 void ExtractSkinnedMeshes(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
@@ -970,8 +922,6 @@ void ExtractSkinnedMeshes(
     );
 }
 
-// The origin axes and the world's debug lines (what the Extract debug systems and others queued), as camera-relative
-// segments.
 void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions& Options) {
     render::RenderScene& Scene = Context.Scene;
     world::DebugDrawBuffer& Debug = Context.ActiveWorld.GetResource<world::DebugDrawBuffer>();
@@ -1009,9 +959,6 @@ void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions&
     }
 }
 
-// render_extract.view, in the Extract stage after gameplay.drawn_camera: the viewer camera placed on its first frame,
-// and the debug draw view origin the debug systems after it read (the viewer camera, else the drawn active camera).
-// Runs when render_extract.extract draws (a capture, or a frame with the renderer up).
 void ResolveFrameView(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
     if (!Extractor.GetCaptureOptions().has_value() && !Extractor.IsGraphicsActive()) {
@@ -1030,11 +977,8 @@ void ResolveFrameView(RenderExtractWorld& World) {
     World.GetResource<world::DebugDrawBuffer>().SetViewOrigin(ViewOrigin);
 }
 
-// The RenderScene of the world poses and active camera as they are (camera-relative), read through the extraction's
-// view.
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
-// render_extract.extract
 void ExtractForRenderer(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
     if (const std::optional<RenderExtractOptions> Capture = Extractor.GetCaptureOptions()) {
@@ -1117,11 +1061,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
     };
 
-    // Physical light units (ARCHITECTURE 3.3): lux / lumens / nits are pre-exposed with the active camera's EV100
-    // here, so the renderer receives display-range values (no camera = the ExposureComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
     const world::EntityId CameraEntity = Context.Camera.Entity;
-    // The active camera's post-processing (none = the component defaults); the viewer camera draws with it too.
     PostProcessComponent CameraPostProcess{};
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
     if (Camera != nullptr) {
@@ -1136,9 +1077,6 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         Scene.Camera.NearPlane = Projection.NearPlaneM;
         Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
 
-        // Lens / focus: Bokeh is on while the camera has DepthOfField, focused at the smoothed
-        // render_extract.camera_focus distance when evaluated, else the raw target or manual distance (first frame,
-        // direct captures).
         if (const auto* Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(CameraEntity);
             Lens != nullptr) {
             Scene.PostProcess.DepthOfField.Enabled = true;
@@ -1192,13 +1130,11 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure;
     }
 
-    // The scene's toon look (its environment entity's ToonComponent) and the camera's post-processing.
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
     CameraPostProcess.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache
         .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
-    // Volumetric fog: the environment entity's FogComponent (none = off).
     Fog.ApplyTo(Scene.Volumetrics);
 
     render::MotionHistoryCache& Motion = Extractor.MotionHistory;

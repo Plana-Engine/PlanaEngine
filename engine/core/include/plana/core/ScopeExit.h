@@ -4,8 +4,6 @@
 
 namespace plana::core {
 
-// Runs `OnExit` when the scope ends, on every path out (return, break, exception). It can be neither copied nor
-// moved, so the callable runs exactly once. `OnExit` must not throw.
 template <typename Callable>
 class [[nodiscard]] ScopeExit {
 public:

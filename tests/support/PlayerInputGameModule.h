@@ -9,9 +9,6 @@
 
 namespace plana::test {
 
-// A game module with only the usual player controls (gameplay::ApplyPlayerCharacterInput), for tests that play an
-// engine scene (humanoid_showcase) with input frames: without a game, nothing writes a character's inputs. Like a game,
-// it gives the joining player a character: the scene's first one with a CharacterMoveInput, placed in the scene.
 class PlayerInputGameModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
@@ -48,7 +45,6 @@ private:
     }
 };
 
-// One shared instance (the module keeps no state), so a RuntimeConfig can point at it from any helper.
 [[nodiscard]] inline PlayerInputGameModule& SharedPlayerInputGameModule() {
     static PlayerInputGameModule Module;
     return Module;

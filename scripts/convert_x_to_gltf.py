@@ -134,7 +134,6 @@ def parse_x(text):
     return objects
 
 
-# ---------------------------------------------------------------------------------------------- mesh data
 def _ints(values, start, count):
     return [int(v) for v in values[start : start + count]], start + count
 
@@ -234,7 +233,6 @@ def read_mesh(mesh, matrix, named_materials):
             material_count = int(child.values[0])
             face_count = int(child.values[1])
             indices, _ = _ints(child.values, 2, face_count)
-            # A single index means "all faces use it".
             face_materials = indices if face_count == len(faces) else [indices[0] if indices else 0] * len(faces)
             materials = []
             for entry in child.children:
@@ -249,7 +247,6 @@ def read_mesh(mesh, matrix, named_materials):
     return positions, faces, normals, normal_faces, uvs, face_materials, materials
 
 
-# ---------------------------------------------------------------------------------------------- convert
 def convert(input_path, output_directory, name):
     with open(input_path, "rb") as handle:
         raw = handle.read()

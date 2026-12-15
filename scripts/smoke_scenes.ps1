@@ -22,12 +22,9 @@
 #>
 param(
     [string]$Preset = "windows-debug",
-    # Also load the committed engine scenes under content/scenes.
     [switch]$All,
-    # Render each frame on the GPU too (slower; catches missing cooked assets and shader errors).
     [switch]$Render,
     [int]$Frames = 5,
-    # scripts/build.ps1 has just built the executable, so its age says nothing.
     [switch]$AfterBuild
 )
 
@@ -71,13 +68,11 @@ function Invoke-SceneLoad {
     return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $Output }
 }
 
-# Returns whether scripts/migrate_scenes.py changed the file.
 function Update-SceneFormat {
     param([string]$Path)
     foreach ($Name in @("py", "python")) {
         $Command = Get-Command $Name -ErrorAction SilentlyContinue
         if ($null -eq $Command) { continue }
-        # Typed: an untyped one-element array unrolls to a string, which splats as single characters.
         [string[]]$Prefix = if ($Name -eq "py") { "-3" } else { @() }
         $Lines = @(& $Command.Source @Prefix -B (Join-Path $PSScriptRoot "migrate_scenes.py") $Path 2>&1 | ForEach-Object { "$_" })
         return [bool]($Lines -match '^migrated ')
@@ -101,7 +96,6 @@ foreach ($Scene in $Scenes) {
     if ($Result.ExitCode -eq 0 -and $Warnings.Count -eq 0) {
         Write-Host ("  OK    {0}{1}" -f $Logical, $Note) -ForegroundColor Green
     } elseif ($Result.ExitCode -eq 0) {
-        # Loaded, but warned (e.g. a system touching a component it does not declare): worth a look.
         Write-Host ("  WARN  {0}{1}" -f $Logical, $Note) -ForegroundColor Yellow
         $Warnings | ForEach-Object { Write-Host "        $_" -ForegroundColor DarkYellow }
         $Warned += $Logical

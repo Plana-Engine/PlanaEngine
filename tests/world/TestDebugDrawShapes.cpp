@@ -13,7 +13,6 @@ TEST_CASE("A wire capsule's lines lie on the capsule and reach both round ends",
     const core::WorldPosition64 Center{5.0, 2.0, -3.0};
     constexpr f32 Radius = 0.35f;
     constexpr f32 CylinderHalfHeight = 0.55f;
-    // Lying down: its up points along world -X.
     const core::Quat Rotation = glm::angleAxis(glm::radians(90.0f), core::Vec3{0.0f, 0.0f, 1.0f});
     world::DebugDrawBuffer Debug;
     Debug.AddWireCapsule(Center, Radius, CylinderHalfHeight, Rotation);
@@ -44,7 +43,6 @@ TEST_CASE("A debug arrow's head is behind its tip and as wide sideways as upward
         world::DebugDrawBuffer Debug;
         const core::WorldPosition64 End = Start.Translated(Direction * 2.0f);
         Debug.AddArrow(Start, End, 0.5f);
-        // The shaft and four strokes from the tip.
         REQUIRE(Debug.GetLineCount() == 5u);
         for (const world::DebugLineCommand& Line : Debug.GetLines().subspan(1)) {
             const core::DVec3 FromTip = Line.End.OffsetFrom(End);
@@ -54,7 +52,6 @@ TEST_CASE("A debug arrow's head is behind its tip and as wide sideways as upward
         }
     }
 
-    // No direction, no head.
     world::DebugDrawBuffer Point;
     Point.AddArrow(Start, Start, 0.5f);
     CHECK(Point.GetLineCount() == 1u);

@@ -17,7 +17,6 @@ namespace {
 constexpr u32 ImageWidth = 320;
 constexpr u32 ImageHeight = 240;
 
-// A sunlit cube 3 m in front of the camera over the sky, with manual exposure unless the caller turns auto on.
 [[nodiscard]] render::RenderScene MakeCubeScene() {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
@@ -88,7 +87,6 @@ TEST_CASE("Vignette darkens the corners, film grain changes every frame, both of
     const render::ImageRgba8 VignetteImage = Draw(TargetRenderer, Vignette);
     INFO("Corner luma plain=" << CornerLuma(PlainImage) << " vignette=" << CornerLuma(VignetteImage));
     CHECK(CornerLuma(VignetteImage) < CornerLuma(PlainImage) * 0.75);
-    // Inside the start distance the frame is untouched.
     CHECK(std::abs(CenterLuma(VignetteImage) - CenterLuma(PlainImage)) < 0.004);
 
     render::RenderScene Grain = Plain;
@@ -98,7 +96,6 @@ TEST_CASE("Vignette darkens the corners, film grain changes every frame, both of
     const double GrainDifference = test::MeanAbsoluteDifference(GrainImage, PlainImage);
     INFO("Grain mean difference=" << GrainDifference);
     CHECK(GrainDifference > 0.005);
-    // Zero-mean noise: the frame keeps its brightness.
     CHECK(
         std::abs(
             test::MeanLuma(GrainImage, 0, 0, ImageWidth, ImageHeight) -
@@ -132,7 +129,6 @@ TEST_CASE("Auto exposure with a max of 0 EV keeps a dark room dark", "[render][p
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping dark exposure test");
     }
 
-    // A dim scene that metering would brighten by several stops.
     render::RenderScene Dark = MakeCubeScene();
     Dark.Environment.SunIntensity = 0.05f;
     Dark.Environment.IblIntensity = 0.05f;
@@ -154,7 +150,6 @@ TEST_CASE("Auto exposure with a max of 0 EV keeps a dark room dark", "[render][p
     const double KeptLuma = test::MeanLuma(Kept, 0, 0, ImageWidth, ImageHeight);
     INFO("Mean luma manual=" << ManualLuma << " auto max 2 EV=" << BrightenedLuma << " auto max 0 EV=" << KeptLuma);
     CHECK(BrightenedLuma > ManualLuma * 1.5);
-    // Never brighter than the camera's own exposure.
     CHECK(KeptLuma <= ManualLuma + 0.004);
 
     (void)test::SaveTestImage("dark_exposure_auto_max_2ev", Brightened);
@@ -191,7 +186,6 @@ TEST_CASE("The PostProcess component holds the exposure range and screen effects
     CHECK(Applied.ScreenEffects.VignetteStartFraction == 0.2f);
     CHECK(Applied.ScreenEffects.FilmGrainStrength == 0.08f);
 
-    // The ranges keep Min at or below 0 and Max at or above it, so they never cross.
     CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"auto_exposure_min_compensation_ev", 0.5}}));
     CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"auto_exposure_max_compensation_ev", -0.5}}));
     CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"vignette_strength", 1.5}}));

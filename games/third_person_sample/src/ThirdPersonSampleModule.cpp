@@ -21,8 +21,6 @@ using CourseGoalWorld = gameplay::GameWorld<
     world::Reads<world::FixedTime, CourseGoalComponent, physics::SensorEnteredMessage>,
     world::Writes<CourseRunnerComponent>>;
 
-// Records the first goal each runner enters. Goals are sensors, so the physics step reports when a runner's character
-// comes into one; no goal geometry is computed here.
 void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
     for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
         const world::EntityId GoalEntity = WorldRef.Resolve(Entered.Sensor);
@@ -41,9 +39,6 @@ using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
     world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent>>;
 
-// Spawns a PlayerMannequin at a free PlayerStart, puts Player in control of it and points the scene's camera that
-// followed Previous (or nobody, an unset Previous) at it; nothing when there is no free start, so the player controls
-// nothing.
 void SpawnMannequinAtStart(SpawnPlayersWorld WorldRef, gameplay::PlayerComponent& Player, world::EntityRef Previous) {
     const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
     if (!Start) {
@@ -59,14 +54,12 @@ void SpawnMannequinAtStart(SpawnPlayersWorld WorldRef, gameplay::PlayerComponent
         prefabs::PlayerMannequin(),
         world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
     );
-    // The player and its camera always take the new character together.
     Player.Controlled = Character;
     if (Camera.IsValid()) {
         WorldRef.Get<gameplay::ThirdPersonCameraComponent>(Camera).Target = Character;
     }
 }
 
-// A joining player gets a PlayerMannequin at a free PlayerStart, and the camera that follows nobody yet follows it.
 void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
     SpawnMannequinAtStart(WorldRef, Player, world::EntityRef{});
 }
@@ -75,7 +68,6 @@ using FallDespawnWorld = gameplay::GameWorld<
     world::Reads<FallRespawnComponent, world::TransformComponent, gameplay::PlayerComponent>,
     world::Writes<FallRespawnPendingComponent>>;
 
-// A player's character below its FallRespawn height is despawned, and the player is marked for a new one.
 void DespawnFallenCharacters(FallDespawnWorld& WorldRef) {
     WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId PlayerEntity,
                                                  const gameplay::PlayerComponent& Player) {
@@ -93,8 +85,6 @@ using FallRespawnWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
     world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent, FallRespawnPendingComponent>>;
 
-// A later stage than the despawn, so the fallen character is gone: the marked player gets a new character at a
-// PlayerStart, like a joining one.
 void RespawnFallenPlayers(FallRespawnWorld& WorldRef) {
     WorldRef.Each<gameplay::PlayerComponent, FallRespawnPendingComponent>(
         [&](world::EntityId PlayerEntity, gameplay::PlayerComponent& Player, FallRespawnPendingComponent& Pending) {
@@ -178,13 +168,11 @@ void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
 }
 
 core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
-    // A joining player gets a character first, before the Input systems steer it.
     if (core::Result<void> Added =
             Systems.AddOnPlayerJoined({.Name = "third_person_sample.spawn_players"}, SpawnPlayer);
         !Added) {
         return Added;
     }
-    // Input: a fallen character is despawned; the Input stage's sync point removes it.
     if (core::Result<void> Added = Systems.Add(
             {.Name = "third_person_sample.fall_despawn", .Stage = world::SystemStage::Input},
             DespawnFallenCharacters
@@ -192,7 +180,6 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
         !Added) {
         return Added;
     }
-    // PrePhysics: the player gets its new character before physics places it.
     if (core::Result<void> Added = Systems.Add(
             {.Name = "third_person_sample.fall_respawn", .Stage = world::SystemStage::PrePhysics},
             RespawnFallenPlayers
@@ -201,7 +188,6 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
         return Added;
     }
 
-    // Input: the player's keyboard and pad drive the player character.
     if (core::Result<void> Added = Systems.Add(
             {.Name = "third_person_sample.player_character_input", .Stage = world::SystemStage::Input},
             gameplay::ApplyPlayerCharacterInput
@@ -210,7 +196,6 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
         return Added;
     }
 
-    // PostPhysics: reads the trigger overlaps of the physics step that just ran.
     return Systems.Add(
         {.Name = "third_person_sample.course_goal", .Stage = world::SystemStage::PostPhysics},
         RecordFinishedRunners

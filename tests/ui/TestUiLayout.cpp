@@ -151,7 +151,6 @@ TEST_CASE("UI layout: a padded column with a fixed child and a growing child", "
     CheckBox(Test.Placed(Rest), 10.0f, 210.0f, 1900.0f, 860.0f);
     CHECK(Test.Placed(Root).PaddingPixels == core::Vec4{10.0f});
 
-    // Half the reference size: every reference pixel is half a display pixel.
     Test.Update(960, 540);
     CheckBox(Test.Placed(Top), 5.0f, 5.0f, 950.0f, 100.0f);
     CheckBox(Test.Placed(Rest), 5.0f, 105.0f, 950.0f, 430.0f);
@@ -195,7 +194,6 @@ TEST_CASE("UiScale fits the reference resolution into any display and multiplies
         u32 Height = 0;
         f32 Factor = 1.0f;
     };
-    // 16:9, 21:9, 4:3 and a portrait phone.
     for (const ScaleCase& Case : {
              ScaleCase{.Width = 1920, .Height = 1080, .Factor = 1.0f},
              ScaleCase{.Width = 2560, .Height = 1080, .Factor = 1.0f},
@@ -243,7 +241,6 @@ TEST_CASE("UI draw list: shown nodes with a color, in ZIndex order, hidden and u
     const core::StringId Green = test::AddPanelStyle(Test.Ui, "green", core::Vec4{0.0f, 1.0f, 0.0f, 0.5f});
     Entities.AddOrReplace<ui::PanelComponent>(Upper, ui::PanelComponent{.Style = RedBlue});
     Entities.AddOrReplace<ui::PanelComponent>(Lower, ui::PanelComponent{.Style = Green});
-    // Higher ZIndex draws later although it comes first in child order.
     Entities.AddOrReplace<ui::ZIndexComponent>(Upper, ui::ZIndexComponent{.Value = 1});
 
     Test.Update(1920, 1080);
@@ -263,7 +260,6 @@ TEST_CASE("UI draw list: shown nodes with a color, in ZIndex order, hidden and u
     CHECK(Test.Placed(Lower).StackIndex == 1u);
     CHECK(Test.Placed(Upper).StackIndex == 2u);
 
-    // Hidden: not drawn, and its inheriting children neither; Display None also frees its space.
     Entities.AddOrReplace<world::VisibilityComponent>(
         Upper,
         world::VisibilityComponent{.Value = world::Visibility::Hidden}
@@ -343,12 +339,10 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     Test.Update(1920, 1080);
     CheckBox(Test.Placed(Second), 500.0f, 500.0f, 300.0f, 100.0f);
 
-    // Losing its parent makes it a root at the safe area's corner.
     REQUIRE(Entities.Remove<world::ChildOfComponent>(Second));
     Test.Update(1920, 1080);
     CHECK(Test.Placed(Second).PositionPixels == core::Vec2{0.0f, 0.0f});
 
-    // Despawning a parent despawns its children with it.
     REQUIRE(Entities.Despawn(Root));
     Test.Update(1920, 1080);
     CHECK(Test.Ui.Inspect()["layout_nodes"].AsU64().value_or(0) == 1u);
@@ -367,12 +361,10 @@ TEST_CASE("UI components need a Node", "[ui]") {
 TEST_CASE("The UI world and the game World share no components, resources or entities", "[ui][world]") {
     UiTestWorld Test;
     world::World Game;
-    // UI components live only in the UI world.
     CHECK(Test.Entities().FindPoolByName("Node") != nullptr);
     CHECK(Game.FindPoolByName("Node") == nullptr);
     CHECK_FALSE(Game.HasResource<ui::UiScale>());
 
-    // A resource and a component of the same type stay apart.
     Game.SetResource(ui::UiScale{.UserScale = 3.0f});
     Test.Update(1920, 1080);
     CHECK(Test.Entities().TryGetResource<ui::UiScale>()->UserScale == 1.0f);
@@ -381,7 +373,6 @@ TEST_CASE("The UI world and the game World share no components, resources or ent
     CHECK(Test.Entities().GetAliveEntityCount() == 0u);
     CHECK(Game.Get<ui::NodeComponent>(GameEntity).Width == ui::UiLength::Px(7.0f));
 
-    // Two UI worlds lay out on their own.
     UiTestWorld Other;
     ui::NodeComponent Box{};
     Box.Width = ui::UiLength::Px(100.0f);

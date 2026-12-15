@@ -25,7 +25,6 @@ struct FakeAgentState {
     bool LoggedIn = false;
     bool OfferLoad = true;
     plana::core::Json SessionSetup = plana::core::Json::MakeObject();
-    // JSON-RPC id of a prompt still waiting for cancel or a permission answer.
     plana::core::Json OpenPromptId;
 };
 
@@ -76,7 +75,6 @@ void AnswerEcho(const plana::core::Json& Id, const std::string& Text) {
     Respond(Id, {{"stopReason", "end_turn"}});
 }
 
-// Returns false when the agent should exit.
 bool HandlePrompt(FakeAgentState& State, const plana::core::Json& Id, const plana::core::Json& Params) {
     std::string Text;
     for (const plana::core::Json& Block : Params["prompt"].Elements()) {
@@ -152,7 +150,6 @@ void HandleRequest(
     }
 }
 
-// The client's answer to the permission request.
 void HandlePermissionAnswer(FakeAgentState& State, const plana::core::Json& Message) {
     const plana::core::Json& Outcome = Message["result"]["outcome"];
     if (Outcome.StringOr("outcome") == "selected") {

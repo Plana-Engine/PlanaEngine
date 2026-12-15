@@ -20,7 +20,6 @@ namespace plana::world {
 
 namespace {
 
-// The root's Transform placement and its parent belong to each instance (where it was spawned), never to the file.
 constexpr std::string_view ChildOfComponentName = "ChildOf";
 constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rotation", "scale"};
 
@@ -29,8 +28,6 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     return Components != nullptr ? *Components : core::Json::MakeObject();
 }
 
-// The fields of one component the file changed: new or changed keys take the file's value, keys the file dropped go
-// back to the component's default.
 [[nodiscard]] core::Json ChangedFields(
     const World& Target,
     std::string_view ComponentName,
@@ -56,7 +53,6 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     return Changed;
 }
 
-// Patches one entity that both versions of the prefab have.
 [[nodiscard]] core::Result<void> PatchEntity(
     World& Target,
     EntityId Entity,
@@ -100,7 +96,6 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
             return core::Fail(core::ErrorCode::InvalidData, std::move(Dropped).error().Message);
         }
     }
-    // The root keeps the name its spawn gave it; other entities follow the file.
     const std::string NewName = NewEntry.StringOr("name", "");
     if (!IsRoot && NewName != OldEntry.StringOr("name", "")) {
         Target.GetOrAdd<NameComponent>(Entity).Name = NewName;
@@ -108,7 +103,6 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     return {};
 }
 
-// Creates an entity the file added, unless its parent was removed from this instance while it ran.
 [[nodiscard]] core::Result<void> SpawnAddedEntity(World& Target, const core::Json& NewEntry) {
     const std::string UuidText = NewEntry.StringOr("uuid", "");
     core::Uuid EntityUuid;
@@ -135,7 +129,6 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     return {};
 }
 
-// Brings one instance from the old to the new version of its prefab. Entities gameplay removed stay removed.
 [[nodiscard]] core::Result<void> ReloadInstance(
     World& Target,
     const PrefabTemplate& Old,

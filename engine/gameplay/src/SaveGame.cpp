@@ -22,8 +22,6 @@ namespace plana::gameplay {
 
 namespace {
 
-// One step per change of the save format (core/SchemaUpgrade.h): step i turns version i+1 into i+2. Never edit or
-// remove a step; players keep files of every version.
 constexpr std::array<core::SchemaUpgradeStep, 0> SaveUpgradeSteps{};
 
 constexpr usize MaxSlotNameLength = 64;
@@ -33,8 +31,6 @@ constexpr usize MaxSlotNameLength = 64;
         Character == '-';
 }
 
-// The entities a save of Scope holds, ordered by Uuid so the same world saves the same text. Game: every entity marked
-// SavedComponent and every child of one. FastRestart: every entity.
 [[nodiscard]] std::vector<world::EntityId> CollectSavedEntities(const world::World& Source, SaveScope Scope) {
     std::set<std::pair<std::string, world::EntityId>> Ordered;
     switch (Scope) {
@@ -59,7 +55,6 @@ constexpr usize MaxSlotNameLength = 64;
     return Entities;
 }
 
-// The fields a save of Scope writes and reads: a player's save only the saved ones, a Fast Restart every one.
 [[nodiscard]] core::FieldFilter GetSaveFieldFilter(SaveScope Scope) noexcept {
     switch (Scope) {
         case SaveScope::Game:
@@ -70,8 +65,6 @@ constexpr usize MaxSlotNameLength = 64;
     return core::FieldFilter::Saved;
 }
 
-// Fields (an object of field keys) Descriptor's type takes, one at a time: Check says whether a field takes its value.
-// The others go, each listed in Dropped as "<Type>.<field>: why".
 template <typename CheckType>
 [[nodiscard]] core::Json KeepTakenFields(
     const core::TypeDescriptor& Descriptor,
@@ -100,10 +93,6 @@ template <typename CheckType>
     return Kept;
 }
 
-// A Fast Restart file may come from a build before the one reading it: leaves out of Root what Target no longer has
-// (a game state, game resource or component it does not register, a field its type lacks, a value the field's type
-// refuses) and lists each in the returned lines. What is left reads strictly like any save. Nothing renames: a renamed
-// field is listed as dropped and keeps its default.
 [[nodiscard]] std::vector<std::string> DropWhatTargetLacks(core::Json& Root, const world::World& Target) {
     std::set<std::string> Dropped;
     if (const core::Json* const StateJson = Root.Find("game_state"); StateJson != nullptr) {
@@ -174,8 +163,6 @@ template <typename CheckType>
     return {Dropped.begin(), Dropped.end()};
 }
 
-// A Fast Restart entity's engine state (write-owned components) moves from Components to EngineState: edits may not
-// write it, so the staging world checks only the rest; DropWhatTargetLacks checked its values.
 void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Target) {
     core::Json Components = core::Json::MakeObject();
     Entry.EngineState = core::Json::MakeObject();
@@ -194,8 +181,6 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     return Id;
 }
 
-// Reads the saved entities and players into Contents and checks every entity's components against Target's component
-// types in a staging world, as a scene load does: nothing of Target changes.
 [[nodiscard]] core::Result<void> ReadSavedEntities(
     const core::Json& EntitiesJson,
     const core::Json& PlayersJson,
@@ -280,7 +265,6 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     return {};
 }
 
-// The save of Source in Scene that Scope holds, without a FastRestart's run.
 [[nodiscard]] core::Result<core::Json> WriteSave(const world::World& Source, std::string_view Scene, SaveScope Scope) {
     if (const std::string FormError = core::CheckAssetPathForm(core::AssetPathKind::Scene, Scene); !FormError.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("save: scene '{}': {}", Scene, FormError));
@@ -391,7 +375,6 @@ core::Result<SaveGameContents> SaveGameFromJson(core::Json Root, const world::Wo
     if (core::Result<void> Upgraded = core::UpgradeSchemaVersion(Root, SaveUpgradeSteps); !Upgraded) {
         return core::Fail(std::move(Upgraded).error().WithContext("save"));
     }
-    // Only a Fast Restart file names its scope.
     const core::Json* const ScopeJson = Root.Find("scope");
     const bool FastRestartFile =
         ScopeJson != nullptr && *ScopeJson == core::Json(std::string(core::EnumName(SaveScope::FastRestart)));

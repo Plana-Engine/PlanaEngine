@@ -61,7 +61,6 @@ bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
         OverlayLineVertexCount = static_cast<u32>(OverlayVertices.size());
     }
 
-    // 3. Both 2D draw lists in one (game first) and the overlay buffer capacity, BEFORE BeginFrame
     MergeUiDrawLayers();
     HasOverlay = !Overlay.PendingOverlay.IsEmpty();
     if (HasOverlay) {
@@ -309,7 +308,6 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
             Graph.ImportBuffer("OverlayIB", ActiveOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
     }
 
-    // In viewport composition mode the game UI belongs to the game image, the DevTools viewport texture.
     const bool GameOnViewport = ViewportCompositionMode && !GameCommands.empty();
     if (GameOnViewport) {
         const u32 ViewW = ViewportWidth;
@@ -389,7 +387,6 @@ void Renderer::ImplState::DrawUiCommands(
     u32 OutH,
     u64 UploadedIndexCount
 ) {
-    // A list without a display size is in the target's pixels.
     const f32 DisplayWidth = DisplaySize.x > 0.0f ? DisplaySize.x : static_cast<f32>(std::max(1u, OutW));
     const f32 DisplayHeight = DisplaySize.y > 0.0f ? DisplaySize.y : static_cast<f32>(std::max(1u, OutH));
 

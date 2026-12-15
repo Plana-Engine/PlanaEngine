@@ -12,8 +12,6 @@ struct CullPushConstants {
     uint CullingEnabled;
 };
 
-// CullPushConstants::FilterFlags bits (mirror plana/render/ShaderInterop.h): which instances this
-// dispatch keeps.
 static const uint CullFilterShadowCasters = 1u;
 static const uint CullFilterSingleSided = 2u;
 static const uint CullFilterDoubleSided = 4u;
@@ -53,7 +51,6 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    // AlphaMode::Blend instances are rendered in back-to-front sorted HdrTransparentPbrPass.
     if ((Instance.Flags & InstanceFlagAlphaBlend) != 0u) {
         return;
     }

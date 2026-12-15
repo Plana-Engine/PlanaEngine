@@ -8,7 +8,6 @@ namespace plana::anim {
 
 namespace {
 
-// Below these the remaining offset is invisible (0.06 degrees, 0.1 mm), so the transition is over.
 constexpr f32 SettledRotationRad = 1e-3f;
 constexpr f32 SettledTranslationM = 1e-4f;
 constexpr f32 SettledRotationVelocityRad = 1e-2f;
@@ -92,8 +91,6 @@ void BeginPoseInertialization(
     for (usize Joint = 0; Joint < JointCount; ++Joint) {
         const JointLocalTransform& Current = CurrentPose[Joint];
         const JointLocalTransform& Destination = DestinationPose[Joint];
-        // With the destination's previous pose, CurrentPose (shown last tick) is compared with the destination at
-        // that same moment; the step that follows moves both on by one tick.
         const JointLocalTransform& Base = HasDestinationVelocity ? DestinationPreviousPose[Joint] : Destination;
         State.RotationOffsets[Joint] = QuatToScaledAngleAxis(Current.Rotation * glm::inverse(Base.Rotation));
         State.TranslationOffsets[Joint] = Current.Translation - Base.Translation;

@@ -16,7 +16,6 @@
 
 namespace {
 
-// Logical paths ("<Prefix>prefabs/<relative path>") of the .prefab.json files under ContentRoot/prefabs.
 [[nodiscard]] std::vector<std::string> ListPrefabs(
     const std::filesystem::path& ContentRoot,
     const std::string& Prefix
@@ -36,8 +35,6 @@ namespace {
     return Paths;
 }
 
-// Every committed prefab a game can spawn (its own and the engine's) reads and passes every check with the game's
-// components registered. Returns the game's own prefab paths.
 std::vector<std::string> CheckGamePrefabs(plana::gameplay::IGameModule& Module, const std::string& GameName) {
     const std::filesystem::path EngineContent = plana::test::GetContentDirectory();
     const std::filesystem::path GameContent = EngineContent.parent_path() / "games" / GameName / "content";
@@ -75,7 +72,6 @@ TEST_CASE("Game prefabs: every committed prefab passes the prefab checks", "[gam
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPerson;
     (void)CheckGamePrefabs(ThirdPerson, "third_person_sample");
 
-    // The generated name list (plana/games/<game>/Prefabs.h) holds exactly the game's prefab files.
     namespace prefabs = plana::games::first_person_sample::prefabs;
     CHECK(prefabs::ProjectileBall().GetPath() == "game://prefabs/projectile_ball.prefab.json");
     CHECK(std::ranges::find(FirstPersonPrefabs, prefabs::ProjectileBall().GetPath()) != FirstPersonPrefabs.end());

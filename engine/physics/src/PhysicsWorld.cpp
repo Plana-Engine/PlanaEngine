@@ -152,13 +152,11 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     return DotValue < 0.999995f;
 }
 
-// Collision geometry of a ConvexHull / StaticTriangleMesh collider, unscaled.
 struct ColliderMeshGeometry {
     std::vector<core::Vec3> Positions;
     std::vector<u32> Indices;
 };
 
-// Built-in primitive keys (asset/BuiltinPrimitives.h) need no asset manager; other paths load a cooked mesh.
 [[nodiscard]] bool LoadColliderMeshGeometry(
     JoltSimulationState& Sim,
     const std::string& MeshAssetPath,
@@ -193,15 +191,12 @@ struct ColliderMeshGeometry {
     return Loaded;
 }
 
-// Logs a collider mesh fallback once per mesh path.
 void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::string_view Problem) {
     if (Sim.WarnedColliderMeshes.emplace(MeshPath).second) {
         PLANA_LOG_WARN(Physics, "Collider mesh '{}' {}", MeshPath, Problem);
     }
 }
 
-// Triangle mesh (static bodies) or convex hull of up to 256 sampled vertices for a mesh collider. Returns null,
-// after logging why, when the collider falls back to a box of Collider.HalfExtents.
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildMeshColliderShape(
     JoltSimulationState& Sim,
     const ColliderComponent& Collider,
@@ -351,7 +346,6 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         case ColliderShapeKind::StaticTriangleMesh: {
             bool MeshLoaded = false;
             BaseShape = BuildMeshColliderShape(Sim, Collider, AbsoluteScale, MotionKind, MaterialPtr, MeshLoaded);
-            // A mesh that did not load is tried again on the next tick (it may not be cooked yet).
             if (!MeshLoaded && Collider.MeshAssetPath.IsSet() && OutUsedMeshAsset != nullptr) {
                 *OutUsedMeshAsset = false;
             }
@@ -413,7 +407,6 @@ SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcep
     if (Material == nullptr || Material == JPH::PhysicsMaterial::sDefault.GetPtr()) {
         return SurfaceType::Default;
     }
-    // All custom materials registered by PhysicsWorld are SurfacePhysicsMaterial instances.
     const auto* Typed = static_cast<const SurfacePhysicsMaterial*>(Material);
     return Typed->Surface;
 }
@@ -466,7 +459,6 @@ void WorldContactListener::OnContactAdded(
     const JPH::ContactManifold& Manifold,
     JPH::ContactSettings& /*Settings*/
 ) {
-    // A sensor reports what is inside it after the step (UpdateSensors), not as contacts.
     if (Body1.IsSensor() || Body2.IsSensor()) {
         return;
     }
@@ -698,7 +690,6 @@ void PhysicsWorld::DestroyAllBodies() {
 
 namespace {
 
-// TransformMovedByPhysics for a World or a system view that reads the components it checks.
 template <typename SourceType>
 bool IsMovedByPhysics(const SourceType& TargetWorld, world::EntityId Entity) {
     if (const auto* Character = TargetWorld.template TryGet<CharacterControllerComponent>(Entity)) {
@@ -717,8 +708,6 @@ bool IsMovedByPhysics(const SourceType& TargetWorld, world::EntityId Entity) {
         Collider != nullptr && Collider->Enabled;
 }
 
-// TeleportRequest and SetVelocityRequest, last one per entity, in entity order. A paused tick still places entities;
-// a velocity waits for the next tick that moves.
 void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld, bool Paused) {
     std::map<world::EntityId, TeleportRequest> Teleports;
     for (TeleportRequest& Request : TargetWorld.TakeRequests<TeleportRequest>()) {
@@ -912,7 +901,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     }
     JoltSimulationState& Sim = *Impl->Sim;
 
-    // Ragdolls character.ragdoll_activation started this tick; their characters hand the body to them.
     for (const auto& [Entity, InheritedVelocity] : Sim.StartedRagdolls) {
         if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
             RagdollRun->State = RagdollState::ActivePhysics;
@@ -938,7 +926,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     const bool SurfaceTableChanged = (Sim.AppliedSurfaceRevision != Impl->SurfacesRevision);
 
-    // Remove standalone bodies whose ColliderComponent was disabled/removed or entity died.
     std::vector<world::EntityId> Stale;
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
         if (Record.Owner != BodyOwnerKind::StandaloneCollider) {
@@ -959,8 +946,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
 
     bool AddedNewBodies = false;
 
-    // Deterministically iterate alive entities with Transform + Collider in ascending EntityId
-    // order.
     TargetWorld.Each<world::TransformComponent, ColliderComponent>([&](world::EntityId Entity,
                                                                        const world::TransformComponent& Transform,
                                                                        const ColliderComponent& Collider) {
@@ -997,7 +982,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
             (Collider.RestitutionOverride >= 0.0f) ? Collider.RestitutionOverride : SurfParams.Restitution;
 
         const u64 ShapeHash = ComputeColliderShapeHash(Collider, Transform.Scale);
-        // Only a RigidBody's body takes LockedAxes; a collider alone is static anyway.
         LockedAxesComponent Locked{};
         if (const auto* LockedPtr = TargetWorld.TryGet<LockedAxesComponent>(Entity);
             LockedPtr != nullptr && RigidBodyPtr != nullptr) {
@@ -1005,7 +989,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
         }
         const u64 SettingsHash = ComputeBodySettingsHash(EffectiveRigidBody, Locked, Collider);
 
-        // A body changed in motion kind, sensor flag or layer (live patching) is made again.
         if (ExistingIt != Sim.BodiesByEntity.end() &&
             (ExistingIt->second.MotionKind != EffectiveRigidBody.MotionKind ||
              ExistingIt->second.IsSensor != IsSensor || ExistingIt->second.Layer != EffectiveRigidBody.Layer)) {
@@ -1013,8 +996,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
             ExistingIt = Sim.BodiesByEntity.end();
         }
         if (ExistingIt == Sim.BodiesByEntity.end()) {
-            // The first body of a RigidBody starts at its initial velocity, one made again where the last one was
-            // (RigidBodyRuntimeComponent::HasBody).
             auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
             const bool Resumes = BodyRun != nullptr && BodyRun->HasBody;
             const core::Vec3 StartLinearVelocityMps =
@@ -1085,8 +1066,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
             Record.RestitutionOverride = Collider.RestitutionOverride;
         }
 
-        // Physics owns a dynamic body's Transform (a TeleportRequest moves it); a static or kinematic body follows
-        // the Transform its owner writes.
         if (EffectiveRigidBody.MotionKind != BodyMotionKind::Dynamic &&
             TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
             if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6) {
@@ -1112,8 +1091,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
             Record.LastPosition = Transform.Position;
             Record.LastRotation = SafeNormalizeQuat(Transform.Rotation);
         } else if (Record.KinematicMoving) {
-            // MoveKinematic sets the velocity that reaches the target in one tick; once the Transform stops, so must
-            // the body, or it drifts past the Transform.
             if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic) {
                 BodyInterface.SetLinearAndAngularVelocity(Record.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
             }
@@ -1126,7 +1103,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     }
     Sim.AppliedSurfaceRevision = Impl->SurfacesRevision;
 
-    // After the bodies exist, so a body spawned earlier this tick can be teleported too.
     ApplyTeleportAndVelocityRequests(Sim, TargetWorld, !(FixedDeltaSec > 0.0));
 }
 
@@ -1170,8 +1146,6 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     );
 }
 
-// The entities of the bodies (characters included) that overlap the sensor body now, sorted, once each. The sensor's
-// object layer decides what it can hold (ObjectLayerPairCollisionFilter: never static bodies or other sensors).
 [[nodiscard]] std::vector<world::EntityId> FindSensorOverlaps(JoltSimulationState& Sim, JPH::BodyID SensorBody) {
     std::vector<world::EntityId> Inside;
     const JPH::BodyInterface& Bodies = Sim.JoltSystem.GetBodyInterface();
@@ -1206,8 +1180,6 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     return Inside;
 }
 
-// Each sensor's SensorRuntimeComponent takes what is inside it after the step; what came in and what went out since
-// the last step become SensorEnteredMessage / SensorExitedMessage, by sensor, then by entity.
 void UpdateSensors(JoltSimulationState& Sim, PhysicsStepWorld& TargetWorld) {
     TargetWorld.Each<SensorComponent, SensorRuntimeComponent>(
         [&](world::EntityId Sensor, const SensorComponent& /*Marker*/, SensorRuntimeComponent& Runtime) {
@@ -1308,7 +1280,6 @@ void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
             continue;
         }
 
-        // Physics owns a dynamic body's Transform; a kinematic body's belongs to whoever moves it.
         if (Record.MotionKind == BodyMotionKind::Dynamic) {
             JPH::RVec3 JoltPosition{};
             JPH::Quat JoltRotation{};

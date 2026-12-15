@@ -33,7 +33,6 @@ struct PromptResource {
     }
 };
 
-// A 100 x 40 prompt anchored to Prompt.position, seen up to 10 m away, with a 20 x 20 icon inside at (10, 10).
 constexpr const char* PromptScreen = R"({
   "schema_version": 5,
   "screen": "prompt",
@@ -103,7 +102,6 @@ struct AnchorWorld {
 TEST_CASE("A world-anchored node sits over its game point, with its children", "[ui][anchor]") {
     AnchorWorld Test;
 
-    // Straight ahead: the prompt's center is the display's center, and the icon moves with it.
     Test.Update(FrontCamera());
     CHECK(Test.Placed("prompt").Shown);
     CHECK(Test.Placed("prompt").PositionPixels.x == Catch::Approx(910.0f));
@@ -112,14 +110,12 @@ TEST_CASE("A world-anchored node sits over its game point, with its children", "
     CHECK(Test.Placed("icon").PositionPixels.y == Catch::Approx(530.0f));
     CHECK(Test.Placed("icon").Shown);
 
-    // Up and to the right in the world is up and to the right on the screen: at 45 degrees up, the top edge.
     Test.Game.TryGetResource<PromptResource>()->Position = core::WorldPosition64{2.0, 5.0, -5.0};
     Test.Update(FrontCamera());
     const core::Vec2 Center = Test.Placed("prompt").PositionPixels + (Test.Placed("prompt").SizePixels * 0.5f);
     CHECK(Center.x > 960.0f);
     CHECK(Center.y == Catch::Approx(0.0f).margin(0.01f));
 
-    // 2 m right at 5 m ahead: x / (depth * aspect * tan 45) = 0.225 of the half width right of the middle.
     Test.Game.TryGetResource<PromptResource>()->Position = core::WorldPosition64{2.0, 0.0, -5.0};
     Test.Update(FrontCamera());
     CHECK(Test.Placed("prompt").PositionPixels.x == Catch::Approx(1176.0f - 50.0f).margin(0.01f));
@@ -138,7 +134,6 @@ TEST_CASE("A world-anchored node hides behind the camera, past its distance, and
     Prompt.Position = core::WorldPosition64{0.0, 0.0, -10.5};
     Test.Update(FrontCamera());
     CHECK_FALSE(Test.Placed("prompt").Shown);
-    // Exactly at its distance it still shows; with no distance (0) it shows however far.
     Prompt.Position = core::WorldPosition64{0.0, 0.0, -10.0};
     Test.Update(FrontCamera());
     CHECK(Test.Placed("prompt").Shown);
@@ -150,7 +145,6 @@ TEST_CASE("A world-anchored node hides behind the camera, past its distance, and
     Test.Ui.GetWorld().Get<ui::UiWorldAnchorComponent>(Test.Ui.GetWorld().FindEntityByName("prompt")).MaxDistanceM =
         10.0f;
 
-    // Within reach again, the camera far off in a big world: only the offset from the camera counts.
     ui::UiWorldView FarCamera = FrontCamera();
     FarCamera.CameraPosition = core::WorldPosition64{100000.0, 0.0, 100000.0};
     Prompt.Position = core::WorldPosition64{100000.0, 0.0, 99995.0};

@@ -21,7 +21,6 @@ import retarget_humanoid_clips as retarget  # noqa: E402
 
 MANNEQUIN_GLB = REPO_ROOT / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
 
-# name, parent, offset (cm)
 SKELETON = [
     ("Hips", None, (0.0, 90.0, 0.0)),
     ("Chest", "Hips", (0.0, 10.0, 0.0)),
@@ -90,7 +89,6 @@ def write_bvh(path: pathlib.Path, skeleton: list = SKELETON) -> None:
             if name == "Hips":
                 values += [SPEED_CMPS * time_sec, 90.0 + 2.0 * math.cos(4.0 * math.pi * time_sec), 0.0, 0.0, 0.0, 0.0]
             elif name == "LeftHip":
-                # The character's left axis is -Z here: a swing of +a about it is Zrotation -a.
                 values += [-math.degrees(thigh_angle(time_sec)), 0.0, 0.0]
             elif name == "RightHip":
                 values += [math.degrees(thigh_angle(time_sec)), 0.0, 0.0]
@@ -105,7 +103,6 @@ class RetargetTest(unittest.TestCase):
         self.mannequin = retarget.Mannequin(MANNEQUIN_GLB)
 
     def test_self_retarget_matches_builder(self) -> None:
-        # GetUpFront stays procedural (0.70 s, 15 samples = 20 Hz); sample 7 is phase 0.5 of pose_get_up_front.
         take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
         motion = retarget.retarget(take, self.mannequin)
         clip = retarget.build_clip(
@@ -124,7 +121,6 @@ class RetargetTest(unittest.TestCase):
         self.assertLess(sum(abs(c) for c in left_foot), 2e-3)
 
     def test_standing_knees_face_the_feet(self) -> None:
-        # A stiff captured stance whose almost straight right knee leans inward, the case that used to twist the ankle.
         pose = {bone: retarget.q_identity() for bone in retarget.HUMANOID_ORDER}
         pose["rightUpperLeg"] = retarget.q_axis_angle([0.0, 0.0, 1.0], 0.05)
         pose["rightLowerLeg"] = retarget.q_axis_angle([0.0, 0.0, 1.0], -0.1)
@@ -138,17 +134,13 @@ class RetargetTest(unittest.TestCase):
                 )
                 foot_yaw = retarget.q_yaw_of(foot_world)
                 self.assertAlmostEqual(retarget.q_yaw_of(shin_world), foot_yaw, delta=math.radians(3.0))
-                # Flat foot.
                 self.assertAlmostEqual(retarget.q_rotate(foot_world, [0.0, 1.0, 0.0])[1], 1.0, places=4)
-                # The knee bends toward the toes.
                 ankle = retarget.v_normalize(retarget.v_add(thigh, shin))
                 knee = retarget.v_sub(thigh, retarget.v_scale(ankle, retarget.v_dot(thigh, ankle)))
                 toes = [math.sin(foot_yaw), 0.0, math.cos(foot_yaw)]
                 self.assertGreater(retarget.v_dot(retarget.v_normalize(knee), toes), 0.95)
 
     def test_standing_palms_face_the_thighs(self) -> None:
-        # Arms hanging down with the forearms rolled unevenly, as captures leave them: both palms end up facing the
-        # thighs, a little back, the same on both sides.
         pose = {bone: retarget.q_identity() for bone in retarget.HUMANOID_ORDER}
         z_axis, x_axis = [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]
         pose["leftUpperArm"] = retarget.q_axis_angle(z_axis, -math.radians(80.0))
@@ -164,7 +156,6 @@ class RetargetTest(unittest.TestCase):
                 hand = retarget.q_identity()
                 for bone in ("hips", "spine", "chest", "upperChest", "Shoulder", "UpperArm", "LowerArm", "Hand"):
                     hand = retarget.q_multiply(hand, frame[bone if bone[0].islower() else f"{side}{bone}"])
-                # Index to little finger across the palm; facing the thigh it points straight back.
                 across = retarget.q_rotate(hand, [0.0, 0.0, -1.0])
                 backs.append(math.degrees(math.atan2(lateral * across[0], -across[2])))
             for back in backs:
@@ -187,17 +178,14 @@ class RetargetTest(unittest.TestCase):
         mirrored_frame = mirrored["frames"][7]
         self.assertEqual(mirrored_frame["hips"][0], -frame["hips"][0] + 0.0)
         self.assertEqual(mirrored_frame["hips"][1:], frame["hips"][1:])
-        # The legs trade places: a bend about the left axis (X) stays a bend about X, on the other leg.
         right_thigh = retarget.q_log(mirrored_frame["rotations"]["rightUpperLeg"])
         self.assertAlmostEqual(right_thigh[0], -0.8, places=3)
         left_thigh = retarget.q_log(mirrored_frame["rotations"]["leftUpperLeg"])
         self.assertAlmostEqual(left_thigh[0], -0.5, places=3)
-        # A turn about the up axis (Y) turns the other way.
         turn = retarget.q_axis_angle([0.0, 1.0, 0.0], 0.3)
         clip["frames"][0]["rotations"]["hips"] = turn
         hips = retarget.q_log(retarget.mirror_clip(clip)["frames"][0]["rotations"]["hips"])
         self.assertAlmostEqual(hips[1], -0.3, places=4)
-        # Mirroring twice gives the clip back.
         twice = retarget.mirror_clip(retarget.mirror_clip(clip))
         for original, back in zip(clip["frames"], twice["frames"], strict=True):
             self.assertEqual(original["hips"], back["hips"])
@@ -218,8 +206,6 @@ class RetargetTest(unittest.TestCase):
         self.assertEqual(take.names[mapping["upperChest"]], "Chest2")
 
         motion = retarget.retarget(take, self.mannequin)
-        # The source neck points straight up; the mannequin's leans forward. The retargeted neck must point where
-        # the source's does (straight up), not lean further by the mannequin's bind lean.
         mannequin_neck = retarget.v_normalize(self.mannequin.segment_offset[("neck", "head")])
         self.assertGreater(retarget.v_dot(mannequin_neck, [0.0, 0.0, 1.0]), 0.05)
         neck = retarget.q_rotate(motion.deltas[0]["neck"], mannequin_neck)
@@ -229,30 +215,24 @@ class RetargetTest(unittest.TestCase):
         frames = clip["frames"]
         self.assertAlmostEqual((len(frames) - 1) / FPS, CYCLE_SEC, delta=1.5 / FPS)
 
-        # Speed in mannequin metres: source speed scaled by the leg length ratio.
         scale = self.mannequin.leg_length_m / 0.82
         self.assertAlmostEqual(clip["speed_mps"], 1.2 * scale, delta=0.02)
-        # Travel is along +Z (facing) after the turn.
         self.assertGreater(clip["velocity_mps"][1], 0.0)
         self.assertLess(abs(clip["velocity_mps"][0]), 0.02)
 
-        # In place and looping exactly.
         self.assertEqual(frames[0]["hips"], frames[-1]["hips"])
         self.assertAlmostEqual(frames[0]["hips"][0], 0.0, places=4)
         for bone in ("leftUpperLeg", "rightUpperLeg", "hips"):
             self.assertLess(retarget.q_angle_between(frames[0]["rotations"][bone], frames[-1]["rotations"][bone]), 1e-3)
-        # The thigh swings about the mannequin's left axis (+X) by the source angle.
         largest = max(abs(retarget.q_log(f["rotations"]["leftUpperLeg"])[0]) for f in frames)
         self.assertAlmostEqual(largest, SWING_RAD, delta=0.01)
         for f in frames:
             axis = retarget.q_log(f["rotations"]["leftUpperLeg"])
             self.assertLess(abs(axis[1]) + abs(axis[2]), 1e-3)
-        # Standing hips land near the builder's standing height.
         mean_height = sum(f["hips"][1] for f in frames) / len(frames)
         self.assertAlmostEqual(mean_height, retarget.STANDING_HIPS_NORMALIZED, delta=0.06)
 
     def test_two_neck_joints_map_the_named_head(self) -> None:
-        # neck_01 -> neck_02 -> head -> head_top: the head is the joint named head, not the second neck joint.
         skeleton = [joint for joint in SKELETON if joint[0] != "Head"] + [
             ("Neck2", "Neck", (0.0, 5.0, 0.0)),
             ("Head", "Neck2", (0.0, 6.0, 0.0)),
@@ -268,8 +248,6 @@ class RetargetTest(unittest.TestCase):
         self.assertEqual(take.names[mapping["head"]], "Head")
 
     def test_match_torso_lean_keeps_the_head_over_the_hips(self) -> None:
-        # A straight spine and a short neck base kinked back (the O3DE rig): calibrated per segment, the kink steers
-        # the mannequin's long upper-back segment and the whole torso leans back of the source.
         skeleton = [
             (name, "Chest3" if parent == "Chest2" else parent, offset)
             for name, parent, offset in SKELETON
@@ -287,7 +265,6 @@ class RetargetTest(unittest.TestCase):
         mapping = retarget.map_humanoid(take, rest_positions)
         self.assertEqual(take.names[mapping["upperChest"]], "Chest3")
         chord = retarget.v_sub(rest_positions[mapping["head"]], rest_positions[mapping["hips"]])
-        # The basis turns forward (+X) to +Z and left (-Z) to +X.
         source = retarget.v_normalize([-chord[2], chord[1], chord[0]])
 
         def lean_off_source_deg(motion: retarget.HumanoidMotion) -> float:
@@ -298,13 +275,11 @@ class RetargetTest(unittest.TestCase):
         matched = retarget.retarget(take, self.mannequin, match_lean=True)
         self.assertGreater(lean_off_source_deg(plain), 5.0)
         self.assertLess(lean_off_source_deg(matched), 0.5)
-        # Only the torso swings: pelvis and legs keep their rotations.
         for bone in ("hips", "leftUpperLeg", "rightLowerLeg", "leftFoot"):
             for a, b in zip(plain.deltas[30][bone], matched.deltas[30][bone], strict=True):
                 self.assertAlmostEqual(a, b, places=6)
 
     def test_smooth_arms_and_head_calms_a_flicker_and_keeps_the_swing(self) -> None:
-        # 30 fps: a slow 1 Hz swing of the forearm with a frame-to-frame flicker on top, the same flicker on a thigh.
         motion = retarget.HumanoidMotion()
         swing_rad, flicker_rad = 0.4, 0.1
         for frame in range(90):
@@ -322,10 +297,8 @@ class RetargetTest(unittest.TestCase):
 
         arm = [angle_x(deltas["leftLowerArm"]) for deltas in motion.deltas]
         steps = [abs(b - a) for a, b in zip(arm[30:60], arm[31:61], strict=True)]
-        # The flicker (0.2 rad between frames) is gone; the swing (at most 0.08 rad per frame) stays.
         self.assertLess(max(steps), 0.1)
         self.assertGreater(max(arm[30:60]), 0.8 * swing_rad)
-        # The hand keeps its pose on the forearm; the leg is not smoothed.
         for deltas in motion.deltas:
             for a, b in zip(deltas["leftHand"], deltas["leftLowerArm"], strict=True):
                 self.assertAlmostEqual(a, b, places=6)
@@ -341,7 +314,6 @@ class RetargetTest(unittest.TestCase):
         plain = retarget.build_clip(motion, dict(clip_source), self.mannequin)["frames"]
         lowered = retarget.build_clip(motion, dict(clip_source, hips_offset_m=-0.02), self.mannequin)["frames"]
         self.assertEqual(len(plain), len(lowered))
-        # Frames store normalized hips: 2 cm on the mannequin is 2 cm over its pelvis height.
         drop = 0.02 * retarget.STANDING_HIPS_NORMALIZED / self.mannequin.pelvis_height_m
         for a, b in zip(plain, lowered, strict=True):
             self.assertAlmostEqual(b["hips"][1], a["hips"][1] - drop, places=4)

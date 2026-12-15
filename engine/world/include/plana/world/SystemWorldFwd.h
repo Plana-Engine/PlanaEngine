@@ -5,8 +5,6 @@
 
 namespace plana::world {
 
-// What a system touches (plana/world/SystemWorld.h): components, resources, engine services and messages it reads or
-// writes, and requests it sends or takes.
 template <typename... AccessTypes>
 struct Reads {};
 template <typename... AccessTypes>

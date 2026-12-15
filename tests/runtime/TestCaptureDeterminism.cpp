@@ -20,11 +20,6 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
-// An offscreen capture (`render_capture` -> Runtime::RenderAndCaptureOffscreen) and render
-// extraction only read the world. A run that captures every few frames must end in the bit-identical simulation
-// state of a run that never captures. Written before the Runtime was split into files so the split is checked against
-// it. The stage scene (stage_timeline) also runs its timeline, which keys the camera and moon light.
-
 namespace {
 
 using namespace plana;
@@ -37,8 +32,6 @@ struct CaptureCase {
     bool WithThirdPersonSample = false;
 };
 
-// Looks around, jumps, presses interact and runs forward so physics, character, animation and (in the third person
-// sample) the game module all run while capturing.
 [[nodiscard]] std::vector<platform::InputFrame> BuildInputScript() {
     std::vector<platform::InputFrame> Script(FrameCount);
     for (usize Index = 0; Index < Script.size(); ++Index) {
@@ -69,15 +62,11 @@ struct CaptureCase {
     return Config;
 }
 
-// Runs the scripted frames twice, once without and once with captures, and checks both runs end in the same
-// simulation state.
 void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::vector<platform::InputFrame> Script = BuildInputScript();
 
-    // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
     const auto Run = [&](bool Capture, std::string& OutFingerprint) {
-        // An engine scene still gets the usual player controls, so the input script moves its character.
         std::unique_ptr<gameplay::IGameModule> Module = std::make_unique<plana::test::PlayerInputGameModule>();
         if (Case.WithThirdPersonSample) {
             Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
@@ -117,7 +106,6 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
 
 }  // namespace
 
-// One test case per scene so CTest runs the four scenes in parallel.
 TEST_CASE(
     "Offscreen capture leaves the simulation bit-identical: third person sample",
     "[runtime][render][determinism][slow]"
@@ -138,7 +126,6 @@ TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day",
     CheckCaptureLeavesSimulationIdentical({.ScenePath = "engine://scenes/lookdev_day.scene.json"});
 }
 
-// The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
 TEST_CASE("Offscreen capture leaves the simulation bit-identical: stage timeline", "[runtime][render][determinism]") {
     CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json"});
 }

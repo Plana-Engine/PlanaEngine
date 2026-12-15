@@ -62,7 +62,6 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float Radius = Step;
     float Angle = 0.0;
 
-    // Bounded loop: the spiral radius grows by Step / Radius per tap.
     for (int Tap = 0; Tap < 160 && Radius < Push.MaxCocRadiusPixels; ++Tap) {
         float2 TapUv = Uv + float2(cos(Angle), sin(Angle)) * Push.InverseResolution * Radius;
         float3 TapColor =

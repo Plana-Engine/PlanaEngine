@@ -41,7 +41,6 @@ TEST_CASE("A BC7 texture uploads whole 4x4 blocks for every mip, partial edge bl
     if (!Device.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
     }
-    // 6x5 -> 3x2 -> 1x1: 2x2 blocks, then one block, then one block.
     const plana::rhi::TextureHandle Texture = Device.CreateTexture(
         plana::rhi::TextureDescription{
             .Width = 6,
@@ -60,7 +59,6 @@ TEST_CASE("A BC7 texture uploads whole 4x4 blocks for every mip, partial edge bl
         {.MipLevel = 2, .Pixels = Blocks.data(), .SizeBytes = 16},
     }};
     CHECK(Device.UploadTextureSubresources(Texture, Mips, plana::rhi::ResourceState::ShaderRead));
-    // A mip one block short is refused before anything reaches the GPU.
     const std::array<plana::rhi::TextureUploadSlice, 1> Short = {{
         {.MipLevel = 0, .Pixels = Blocks.data(), .SizeBytes = 48},
     }};
@@ -113,12 +111,10 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE(!Compiled.Reflection.Bindings.empty());
     REQUIRE(Compiled.Reflection.Bindings[0].Set == 0);
     REQUIRE(Compiled.Reflection.Bindings[0].Binding == 1);
-    // The JSON form names enum values by their enumerator.
     const plana::core::Json ReflectionJson = Compiled.Reflection.ToJson();
     CHECK(ReflectionJson["stage"] == "Compute");
     CHECK(ReflectionJson["bindings"][0]["kind"] == "StorageBuffer");
 
-    // Invalid shader should fail cleanly with diagnostic text
     const auto Invalid = Compiler.Compile(
         plana::rhi::ShaderCompileRequest{
             .ModuleName = "BrokenShader",
@@ -156,7 +152,6 @@ TEST_CASE(
     REQUIRE(RhiDevice.GetProperties().ApiVersionMinor >= 3);
     REQUIRE(RhiDevice.IsValidationEnabled());
 
-    // Test Buffer Device Address & Timeline Semaphore progression
     const auto BdaBuffer = RhiDevice.CreateBuffer(
         plana::rhi::BufferDescription{
             .SizeBytes = 256,
@@ -169,15 +164,12 @@ TEST_CASE(
     REQUIRE(RhiDevice.GetBufferDeviceAddress(BdaBuffer) != 0ULL);
     RhiDevice.DestroyBuffer(BdaBuffer);
 
-    // 1. Camera-Relative Large World Coordinates (WorldPosition64) bit-exact precision test
-    // Render identical relative scene at origin (0, 0, 0) vs 1,000 km away (1e6, -5e5, 7.5e5).
     auto MakeLwcScene = [](const plana::core::DVec3& WorldShift) {
         plana::render::RenderScene Scene{};
         Scene.Camera.WorldOrigin =
             plana::core::WorldPosition64{0.0 + WorldShift.x, 1.55 + WorldShift.y, 3.45 + WorldShift.z};
         Scene.Camera.Forward = glm::normalize(plana::core::Vec3{0.0f, -0.41f, -1.0f});
         Scene.Camera.AspectRatio = 320.0f / 240.0f;
-        // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
         Scene.PostProcess.AntiAliasing = plana::render::AntiAliasingMode::Fxaa;
 
         plana::render::RenderObject Object{};
@@ -193,7 +185,6 @@ TEST_CASE(
     REQUIRE(OffscreenRenderer.RenderFrame(true));
     plana::render::ImageRgba8 OriginImage{};
     REQUIRE(OffscreenRenderer.CaptureOffscreenImage(OriginImage));
-    // The box is drawn: the frame is not one flat color.
     REQUIRE(OriginImage.IsValid());
     bool HasVariation = false;
     for (plana::usize Index = 4; Index < OriginImage.Pixels.size(); ++Index) {
@@ -213,7 +204,6 @@ TEST_CASE(
     REQUIRE(LwcDiff.MaxChannelDelta == 0);
     REQUIRE(LwcDiff.Rmse == Catch::Approx(0.0).margin(1e-12));
 
-    // Verify Inspect() JSON completeness & 0 Validation Layer warnings/errors
     const plana::core::Json RendererJson = OffscreenRenderer.Inspect();
     REQUIRE(RendererJson["initialized"] == true);
 
@@ -225,8 +215,6 @@ TEST_CASE(
     const bool SoftwareRasterizer = RhiDevice.GetProperties().IsSoftwareRasterizer;
     OffscreenRenderer.Shutdown();
 
-    // 2. End-to-End CLI Headless Offscreen Render + Golden Image Verification (anti-aliasing off like every golden,
-    // set through the CLI's --rpc batch, which runs before the frames)
     const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_capture", ".png");
     const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
@@ -252,14 +240,12 @@ TEST_CASE(
     REQUIRE(std::filesystem::exists(CliOutPng));
     plana::render::ImageRgba8 CliImage{};
     REQUIRE(plana::render::LoadPng(CliOutPng, CliImage));
-    // The CLI's own --golden check uses the default thresholds; the test holds the frame to the golden thresholds.
     plana::test::CheckGoldenImage("cli_point_shadow_320x240.png", CliImage, SoftwareRasterizer);
     REQUIRE(CliResult == 0);
     std::error_code Ec;
     std::filesystem::remove(CliOutPng, Ec);
 
 #if !defined(PLANA_HEADLESS_ONLY)
-    // 3. Real-time Windowed Swapchain Rendering verification (0 Validation Layer errors/warnings)
     plana::runtime::Runtime WindowRuntime;
     plana::runtime::RuntimeConfig WindowConfig{};
     WindowConfig.Mode = plana::runtime::RuntimeMode::Window;
@@ -315,11 +301,9 @@ TEST_CASE("RHI timeline: each submit advances it once; a cancelled frame frees w
     const plana::u64 Start = Device.GetSafeRetireTimelineValue();
     REQUIRE(Device.ImmediateSubmit(RecordNothing));
     REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 1u);
-    // Some drivers (Lavapipe) show the timeline signal only after a device wait, not after ImmediateSubmit's fence.
     Device.WaitIdle();
     REQUIRE(Device.GetCompletedTimelineValue() == Start + 1u);
 
-    // A one-off submit inside an open frame: what the frame retired waits for the frame's own submit.
     plana::rhi::CommandList FrameCommand;
     REQUIRE(Device.BeginFrame(FrameCommand));
     const plana::rhi::BufferHandle FrameBuffer = MakeBuffer();
@@ -334,7 +318,6 @@ TEST_CASE("RHI timeline: each submit advances it once; a cancelled frame frees w
     REQUIRE(Device.GetPendingDeletionCount() == 0u);
     REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 3u);
 
-    // A cancelled frame submits nothing: the timeline stays, and what it retired is freed at once.
     REQUIRE(Device.BeginFrame(FrameCommand));
     const plana::rhi::BufferHandle CancelledBuffer = MakeBuffer();
     REQUIRE(CancelledBuffer.IsValid());
@@ -344,7 +327,6 @@ TEST_CASE("RHI timeline: each submit advances it once; a cancelled frame frees w
     REQUIRE(Device.CollectGarbage() == 1u);
     REQUIRE(Device.GetPendingDeletionCount() == 0u);
 
-    // The next frame begins and submits as usual.
     REQUIRE(Device.BeginFrame(FrameCommand));
     REQUIRE(Device.EndFrame(FrameCommand));
     Device.WaitIdle();
@@ -361,7 +343,6 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
     }
 
-    // 1. Verify Bindless Slot Free-List Reclamation across create/unregister/collect cycles
     const plana::rhi::SamplerHandle Sampler = Device.CreateSampler(
         plana::rhi::SamplerDescription{
             .LinearFilter = true,
@@ -389,12 +370,10 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         if (Iteration == 0) {
             FirstAllocatedSlot = Slot;
         } else {
-            // Reclaimed slot from previous WaitIdle/CollectGarbage must be reused!
             REQUIRE(Slot == FirstAllocatedSlot);
         }
 
         Device.UnregisterBindlessTexture(Slot);
-        // Double-unregister must be safely ignored without duplicating Free-List slots!
         Device.UnregisterBindlessTexture(Slot);
         Device.DestroyTexture(Texture);
         Device.WaitIdle();
@@ -403,7 +382,6 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         REQUIRE(Device.GetFreeBindlessTextureSlotCount() == 1u);
     }
 
-    // Verify in-flight Deferred Deletion holds resources alive while FrameActive == true
     {
         const plana::rhi::TextureHandle InFlightTexture = Device.CreateTexture(
             plana::rhi::TextureDescription{
@@ -429,7 +407,6 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         REQUIRE(Device.GetPendingDeletionCount() == 0u);
     }
 
-    // 2. Verify Compute Shader compilation + Dispatch writing into a Bindless StorageBuffer
     plana::rhi::ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
 

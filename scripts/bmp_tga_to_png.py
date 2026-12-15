@@ -65,7 +65,6 @@ def _mask_shift(mask):
     return shift, bin(mask).count("1")
 
 
-# ---------------------------------------------------------------------------------------------- BMP
 def decode_bmp(data):
     if data[:2] != b"BM":
         raise ValueError("not a BMP file")
@@ -156,7 +155,6 @@ def decode_bmp(data):
     return _finish(width, height, rows, has_alpha, zero_alpha_means_opaque=True)
 
 
-# ---------------------------------------------------------------------------------------------- TGA
 def decode_tga(data):
     if len(data) < 18:
         raise ValueError("not a TGA file")
@@ -271,7 +269,6 @@ def decode_tga(data):
     return _finish(width, height, rows, has_alpha, zero_alpha_means_opaque=False)
 
 
-# ---------------------------------------------------------------------------------------------- PNG
 def encode_png(image):
     color_type = 6 if image.channels == 4 else 2
     row_bytes = image.width * image.channels

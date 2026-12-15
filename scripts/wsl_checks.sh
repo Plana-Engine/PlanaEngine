@@ -45,11 +45,9 @@ setup() {
             apt-get install -y --no-install-recommends mesa-vulkan-drivers ccache
             ;;
         mutation)
-            # Mull comes from the Mull project's package repository, as in CI.
             if ! dpkg -s mull-19 > /dev/null 2>&1; then
                 curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | bash
             fi
-            # The same pinned Mull versions as CI (.github/workflows/ci.yml).
             apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb
             mull-runner --version
             ;;
@@ -58,7 +56,6 @@ setup() {
             return 2
             ;;
     esac
-    # The PC's repository lives under /mnt/c, owned by another user as WSL sees it.
     git config --global --add safe.directory '*'
     if [ ! -x "${VENV}/bin/python3" ]; then
         python3 -m venv "${VENV}"
@@ -73,7 +70,6 @@ setup() {
     echo "wsl_checks: ${step} setup done"
 }
 
-# Checks out <head> in the clone; the lock is held until the step's process ends.
 checkout() {
     local git_dir="$1" head="$2" base="$3"
     mkdir -p "${WORK}"
@@ -88,7 +84,6 @@ checkout() {
     cd "${SOURCE}"
     git fetch --quiet --no-tags "${git_dir}" "${head}" "${base}"
     git checkout --quiet --force --detach "${head}"
-    # Untracked files an earlier commit left; the ignored build/ directories stay.
     git clean --quiet -ffd
     export PATH="${VENV}/bin:${PATH}"
     echo "wsl_checks: checked out $(git log -1 --format='%h %s'), base $(git log -1 --format=%h "${base}")"
@@ -104,7 +99,6 @@ linux_build_environment() {
 tidy() {
     local base="$1"
     linux_build_environment
-    # The build writes the generated headers the changed files may include.
     if ! cmake --preset headless-debug -DPLANA_CLANG_TIDY_ON_COMPILE=OFF ||
         ! cmake --build --preset headless-debug; then
         echo "wsl_checks: the Linux headless-debug build failed; clang-tidy did not run." >&2
@@ -117,7 +111,6 @@ coverage() {
     local base="$1"
     linux_build_environment
     export CTEST_PARALLEL_LEVEL="${CTEST_PARALLEL_LEVEL:-$(($(nproc) / 2))}"
-    # Counts of an earlier run would add lines this commit's tests never run.
     if [ -d build/headless-debug ]; then
         find build/headless-debug -name '*.gcda' -delete
     fi
@@ -133,8 +126,6 @@ coverage() {
 mutation() {
     local base="$1"
     export CC=clang-19 CXX=clang++-19
-    # Mull plants mutants as it compiles, on the lines mull.yml names, which ninja does not see: touch the files that
-    # held mutants in the last run and the ones that get them now, so every object holding mutants is compiled again.
     python3 - "${base}" << 'EOF'
 import sys
 from pathlib import Path

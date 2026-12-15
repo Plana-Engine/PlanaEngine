@@ -79,7 +79,6 @@ def is_sentence_end(text: str, start: int, end: int, next_start: int) -> bool:
     last_word = words[-1].lower().lstrip("(\"'*_[")
     if last_word in ABBREVIATIONS:
         return False
-    # A single-letter initial ("J. Smith") or a list-like number ("1. Next") is not a sentence end.
     return not re.fullmatch(r"[a-z0-9]\.", last_word)
 
 
@@ -118,7 +117,6 @@ def format_text(text: str) -> str:
             if previous_blank and not indent:
                 in_list = False
             if len(indent) >= 4 and not in_list:
-                # Indented code block.
                 output.append(line)
                 previous_blank = False
                 continue

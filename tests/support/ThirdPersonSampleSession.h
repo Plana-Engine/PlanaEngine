@@ -29,7 +29,6 @@
 
 namespace plana::test {
 
-// Where a ThirdPersonSampleSession starts.
 enum class SampleSessionStart : u8 {
     PlayerJoined,  // After the first tick: the player has its character (ThirdPersonSampleSession::Player).
     BeforeFirstTick,  // Nothing simulated yet, for tests that count or record every tick; Player is not set.
@@ -37,7 +36,6 @@ enum class SampleSessionStart : u8 {
 
 class ThirdPersonSampleSession final {
 public:
-    // FrameReadback reads every rendered frame back for a movie recorder (RuntimeConfig::EnableFrameReadback).
     explicit ThirdPersonSampleSession(
         bool WithGraphics,
         u32 Width = 960,
@@ -73,7 +71,6 @@ public:
             Dispatcher.emplace(Engine);
         }
     }
-    // Without graphics, so no size or readback.
     explicit ThirdPersonSampleSession(SampleSessionStart Start)
         : ThirdPersonSampleSession(false, 960, 540, false, Start) {}
     ~ThirdPersonSampleSession() {
@@ -84,7 +81,6 @@ public:
     ThirdPersonSampleSession(const ThirdPersonSampleSession&) = delete;
     ThirdPersonSampleSession& operator=(const ThirdPersonSampleSession&) = delete;
 
-    // Places the player at Position facing YawDeg (0 = +Z) on the next tick, like game code does: a TeleportRequest.
     void PlacePlayer(const core::WorldPosition64& Position, f32 YawDeg) {
         const core::Quat Facing = glm::angleAxis(glm::radians(YawDeg), core::Vec3{0.0f, 1.0f, 0.0f});
         Engine.GetWorld().SendRequest(
@@ -96,11 +92,8 @@ public:
         );
     }
 
-    // Turns the spring-arm camera; movement input is relative to its yaw (0 = forward is +Z, 180 = forward is -Z).
     void SetCamera(f32 YawDeg, f32 PitchDeg) {
         const world::EntityId Camera = Engine.GetWorld().FindEntityByName("PlayerCamera");
-        // The start look covers a rig that has not run yet; a running rig's own look is set directly (tests hold
-        // every module's write key) so it holds from the next tick's input.
         auto* Rig = Engine.GetWorld().TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
         REQUIRE(Rig != nullptr);
         Rig->StartYawDeg = core::Degrees{YawDeg};
@@ -112,7 +105,6 @@ public:
         }
     }
 
-    // Steps Frames ticks; with Forward set, holds the move stick forward on each of them.
     void Step(i32 Frames, bool Forward = false) {
         if (Forward) {
             StepWithStick(Frames, core::Vec2{0.0f, 1.0f}, false);
@@ -121,8 +113,6 @@ public:
         ExecuteStep({{"frames", Frames}});
     }
 
-    // Steps Frames ticks holding the move stick at MoveAxis (x = right, y = forward, relative to the camera yaw) and,
-    // when Sprint is set, the sprint action; with Jump set, presses jump on the first tick.
     void StepWithStick(i32 Frames, core::Vec2 MoveAxis, bool Sprint, bool Jump = false) {
         core::Json Input = {{"move_axis", {MoveAxis.x, MoveAxis.y}}};
         Input["actions"] = core::Json::MakeArray();
@@ -158,7 +148,6 @@ public:
         return *Foot;
     }
 
-    // World position of a humanoid bone after animation and IK, or nothing when the avatar does not map it.
     [[nodiscard]] std::optional<core::WorldPosition64> BoneWorldPosition(asset::HumanoidBoneId Bone) const {
         const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Player);
         const auto ModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Player);
@@ -174,7 +163,6 @@ public:
         return Transform->Position.Translated(Transform->Rotation * (ModelPosition * Transform->Scale));
     }
 
-    // Height of the static ground straight below Position (a ray from 0.5 m above it), or nothing when none is hit.
     [[nodiscard]] std::optional<f64> GroundHeightBelow(const core::WorldPosition64& Position) const {
         physics::RaycastQuery Ray{};
         Ray.Origin = Position.Translated(core::Vec3{0.0f, 0.5f, 0.0f});
@@ -189,7 +177,6 @@ public:
         return Hit.Position.Y;
     }
 
-    // Height of a bone above the static ground right under it.
     [[nodiscard]] std::optional<f64> BoneHeightAboveGroundM(asset::HumanoidBoneId Bone) const {
         const std::optional<core::WorldPosition64> Position = BoneWorldPosition(Bone);
         if (!Position.has_value()) {

@@ -25,7 +25,6 @@ SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input)
             IsJoint[static_cast<usize>(Node)] = 1u;
         }
     }
-    // Nodes between two joints become joints too, so the hierarchy stays intact.
     for (usize Node = 0; Node < NodeCount; ++Node) {
         if (IsJoint[Node] == 0u) {
             continue;

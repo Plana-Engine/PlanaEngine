@@ -16,8 +16,6 @@ using namespace plana;
 
 namespace {
 
-// A checkered cube 3 m in front of the camera. PreviousOffsetX moves its previous-frame position sideways, which
-// gives it screen motion without moving the camera.
 [[nodiscard]] render::RenderScene MakeCubeScene(bool MotionBlur, f64 PreviousOffsetX) {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
@@ -42,7 +40,6 @@ namespace {
 
 [[nodiscard]] render::ImageRgba8 RenderCube(render::Renderer& TargetRenderer, bool MotionBlur, f64 PreviousOffsetX) {
     TargetRenderer.SetRenderScene(MakeCubeScene(MotionBlur, PreviousOffsetX));
-    // Two frames: the first settles the previous camera, the second is the one captured.
     REQUIRE(TargetRenderer.RenderFrame(true));
     REQUIRE(TargetRenderer.RenderFrame(true));
     render::ImageRgba8 Image{};
@@ -66,8 +63,6 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping motion blur test");
     }
 
-    // 1. Nothing moves: the pass runs but returns every pixel unchanged. Frame-indexed dithering in other passes can
-    // still move a channel by one step between the two captures.
     const render::ImageRgba8 StillSharp = RenderCube(TargetRenderer, false, 0.0);
     CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "MotionBlurPass"));
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().MotionBlurRendered);
@@ -79,7 +74,6 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     CHECK(StillDiff.MaxChannelDelta <= 1u);
     CHECK(StillDiff.Rmse < 0.001);
 
-    // 2. The cube moved 0.25 m sideways since the previous frame: blur changes the image.
     const render::ImageRgba8 MovingSharp = RenderCube(TargetRenderer, false, -0.25);
     const render::ImageRgba8 MovingBlurred = RenderCube(TargetRenderer, true, -0.25);
     (void)test::SaveTestImage("motion_blur_before", MovingSharp);

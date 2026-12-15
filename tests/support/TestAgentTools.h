@@ -11,8 +11,6 @@
 
 namespace plana::test {
 
-// Runs one agent tool and splits its outcome the way the tests check it: the result, or the JSON-RPC error code and
-// message. True when the tool succeeded.
 [[nodiscard]] inline bool InvokeTool(
     agent::AgentDispatcher& Dispatcher,
     std::string_view Method,
@@ -30,7 +28,6 @@ namespace plana::test {
     return true;
 }
 
-// The uuid of the live entity named Name, as text: how an agent names an entity it found with world_query.
 [[nodiscard]] inline std::string UuidOfNamed(const world::World& SourceWorld, std::string_view Name) {
     return SourceWorld.GetUuid(SourceWorld.FindEntityByName(Name)).ToString();
 }

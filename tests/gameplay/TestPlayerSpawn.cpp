@@ -28,7 +28,6 @@ namespace {
 
 using namespace plana;
 
-// A world that knows every engine component and reads prefabs from a folder holding game://prefabs/hero.prefab.json.
 struct SpawnWorld {
     test::ScopedTemporaryDirectory Directory{"plana_player_spawn"};
     platform::VirtualFileSystem Vfs;
@@ -63,7 +62,6 @@ struct SpawnWorld {
         return Start;
     }
 
-    // A player of Slot steering a character standing at Position.
     gameplay::PlayerComponent& AddPlayerAt(u32 Slot, const core::WorldPosition64& Position) {
         const world::EntityId Character = World.Spawn("Character");
         World.AddOrReplace<world::TransformComponent>(Character).Position = Position;
@@ -72,7 +70,6 @@ struct SpawnWorld {
     }
 };
 
-// Catches the asserts FindPlayerStart fails in builds with asserts; the messages, in order.
 class AssertCatcher final {
 public:
     AssertCatcher() {
@@ -104,7 +101,6 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
     gameplay::PlayerStartWorld View(Scene.World);
     AssertCatcher Asserts;
 
-    // No start at all: none, with no assert (the scene has no players' characters), never a fallback place.
     CHECK_FALSE(gameplay::FindPlayerStart(View).has_value());
 
     const core::Quat Turned = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
@@ -113,14 +109,11 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
     REQUIRE(gameplay::FindPlayerStart(View).has_value());
     CHECK(gameplay::FindPlayerStart(View) == First);
 
-    // A player's character on the first start takes it.
     gameplay::PlayerComponent& Other = Scene.AddPlayerAt(1, {0.3, 0.0, 0.0});
     CHECK(gameplay::FindPlayerStart(View) == Second);
-    // A player that controls nothing (a despawned character counts the same as none) takes no start.
     REQUIRE(Scene.World.Despawn(Scene.World.Resolve(Other.Controlled)));
     CHECK(gameplay::FindPlayerStart(View) == First);
 
-    // Every start taken: none, and an assert naming the scene.
     (void)Scene.AddPlayerAt(2, {0.0, 0.0, 0.5});
     (void)Scene.AddPlayerAt(3, {5.0, 0.0, 0.5});
     CHECK_FALSE(gameplay::FindPlayerStart(View).has_value());
@@ -134,15 +127,12 @@ namespace {
 
 using JoinWorld = gameplay::GameWorld<world::Reads<>, world::Writes<gameplay::PlayerComponent>>;
 
-// What each joined player controlled when it arrived, one entry per call of the joined system. The test counts calls
-// across scene loads, which put every game resource back to its default, so the record lives outside the World.
 std::vector<world::EntityRef> ControlledOnJoin;
 
 void RecordJoin(JoinWorld& /*World*/, gameplay::PlayerComponent& Player) {
     ControlledOnJoin.push_back(Player.Controlled);
 }
 
-// Counts the joined systems' calls and remembers what each joined player controlled when it arrived.
 class JoinCountingModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
@@ -170,14 +160,11 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Config));
     world::World& World = Engine.GetWorld();
 
-    // Ready before any tick: the slot 0 Player exists and controls nothing yet.
     const world::EntityId Player = World.FindEntityByName("PlayerSlot0");
     REQUIRE(Player.IsValid());
     CHECK_FALSE(World.Resolve(World.Get<gameplay::PlayerComponent>(Player).Controlled).IsValid());
     CHECK(ControlledOnJoin.empty());
 
-    // While paused the player waits; the joined system runs on the first tick that moves, and only once. A scene
-    // loaded meanwhile joins its player instead of the first one, not as well.
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(3) == 3u);
     REQUIRE(Engine.LoadScene(PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"));
@@ -190,7 +177,6 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     CHECK(ControlledOnJoin.size() == 1u);
 
-    // A restart (SceneLoadRequest) loads the scene again and the player joins again.
     World.SendRequest(gameplay::SceneLoadRequest{});
     REQUIRE(Engine.StepFrame());
     CHECK(ControlledOnJoin.size() == 1u);
@@ -223,7 +209,6 @@ TEST_CASE(
     World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Orbit).Target = World.MakeRef(First);
     const world::EntityId Eyes = AddCamera("Eyes");
     World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Eyes).Target = World.MakeRef(First);
-    // A rig without a Target idles where it is.
     const world::EntityId Idle = AddCamera("Idle");
     World.AddOrReplace<world::TransformComponent>(Idle).Position = core::WorldPosition64{-40.0, 0.0, 0.0};
     World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Idle);
@@ -236,7 +221,6 @@ TEST_CASE(
     CHECK(XOf(Eyes) == Catch::Approx(0.0));
     CHECK(XOf(Idle) == Catch::Approx(-40.0));
 
-    // Turn both rigs away from where they start, then give them another character to follow (a respawn).
     World.SendRequest(gameplay::CameraAimRequest{.Camera = World.MakeRef(Orbit), .YawDeg = core::Degrees{90.0f}});
     World.SendRequest(gameplay::CameraAimRequest{.Camera = World.MakeRef(Eyes), .YawDeg = core::Degrees{90.0f}});
     REQUIRE(Engine.StepFrame());

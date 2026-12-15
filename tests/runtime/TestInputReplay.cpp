@@ -34,9 +34,6 @@
 
 using plana::operator""_id;
 
-// Input recording and replay (ARCHITECTURE 3.6, Input Replay): the per-tick log and its file form, and a replay of
-// the Third Person Sample ending in the recorded state, in the same engine and in a new one.
-
 namespace {
 
 using namespace plana;
@@ -56,7 +53,6 @@ using namespace plana;
         std::bit_cast<u32>(Lhs.y) == std::bit_cast<u32>(Rhs.y);
 }
 
-// Held actions only: the log keeps the true entries, which is all IsActionDown can tell apart.
 [[nodiscard]] std::vector<core::StringId> TrueNames(const platform::InputNameMap<bool>& Map) {
     std::vector<core::StringId> Names;
     for (const auto& [Name, Value] : Map) {
@@ -78,7 +74,6 @@ void CheckSameTick(const platform::ResolvedInputActions& Expected, const platfor
     CHECK(Actual.Axes == Expected.Axes);
 }
 
-// Runs one agent command and returns its result; REQUIREs success.
 core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const core::Json& Params) {
     core::Json Result;
     i32 ErrorCode = 0;
@@ -89,7 +84,6 @@ core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, c
     return Result;
 }
 
-// Runs one agent command that must fail; returns its error message.
 std::string InvokeError(agent::AgentDispatcher& Dispatcher, std::string_view Method, const core::Json& Params) {
     core::Json Result;
     i32 ErrorCode = 0;
@@ -99,7 +93,6 @@ std::string InvokeError(agent::AgentDispatcher& Dispatcher, std::string_view Met
     return Error;
 }
 
-// Walks forward, looks around, jumps and sprints, one injected frame per tick (deterministic clock).
 void PlayScript(runtime::Runtime& Engine, u64 Frames) {
     for (u64 Index = 0; Index < Frames; ++Index) {
         platform::InputFrame Frame{};
@@ -114,7 +107,6 @@ void PlayScript(runtime::Runtime& Engine, u64 Frames) {
     REQUIRE(Engine.StepFrames(Frames) == Frames);
 }
 
-// A replay file path in the writable captures mount, removed again when the test ends.
 class ScopedReplayFile final {
 public:
     ScopedReplayFile(const runtime::Runtime& Engine, std::string_view Stem)
@@ -128,7 +120,6 @@ public:
     ScopedReplayFile& operator=(const ScopedReplayFile&) = delete;
 
     std::string Logical;
-    // A path, not text: removing it in the destructor then converts nothing and cannot throw.
     std::filesystem::path Physical;
 };
 
@@ -142,7 +133,6 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     Jump.ActionPressed["jump"_id] = true;
     Jump.ActiveContext = "Vehicle"_id;
     Jump.UiOverlayActive = true;
-    // JSON numbers cannot keep -0, so the log stores +0 (the runtime clears -0 from live ticks too).
     platform::ResolvedInputActions NegativeZero{};
     NegativeZero.MoveVector = core::Vec2{-0.0f, 0.0f};
     const platform::ResolvedInputActions Idle{};
@@ -180,7 +170,6 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     CHECK(Json[3]["move"].IsArray());
     CHECK(Json[3].Contains("sim_delta_sec"));
 
-    // Through the file's text form, as replay_save writes and replay_play reads it.
     const core::Json Reread = plana::test::ParseJsonText(core::ToCanonicalJsonText(Json));
     runtime::InputTickLog Loaded;
     REQUIRE(Loaded.FromJson(Reread, TickSec));
@@ -229,7 +218,6 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
         CHECK(ErrorForText(R"([{"count": 1, "axes": [1.0]}])").find("axes") != std::string::npos);
         CHECK(ErrorForText(R"([{"count": 1, "axes": {"throttle": "full"}}])").find("throttle") != std::string::npos);
 
-        // A hand-written input script: two seconds forward, then a jump.
         runtime::InputTickLog Script;
         REQUIRE(Script.FromJson(
             plana::test::ParseJsonText(R"([{"count": 120, "move": [0.0, 1.0]}, {"count": 1, "pressed": ["jump"]}])"),
@@ -300,8 +288,6 @@ TEST_CASE(
             InvokeError(Dispatcher, "replay_save", {{"path", File.Logical}}).find("nothing recorded") !=
             std::string::npos
         );
-        // An edit before the first tick belongs to the start state; the replay starts from it, although the crate is a
-        // prefab instance and its scene entry cannot hold the tint.
         const world::EntityId Crate = Session.Engine.GetWorld().FindEntityByName("Crate1");
         REQUIRE(Crate.IsValid());
         (void)Invoke(
@@ -338,11 +324,9 @@ TEST_CASE(
         CHECK(Recording["ticks"].IsArray());
         CHECK(Recording["tuning"].Contains("animation"));
         CHECK(Recording["start_scene"]["entities"].IsArray());
-        // The crate is a prefab instance root, so its tint is no scene value: the replay keeps it as an instance edit.
         const std::string CrateUuid = test::UuidOfNamed(Session.Engine.GetWorld(), "Crate1");
         CHECK(Recording["start_instance_edits"][CrateUuid]["components"].Contains("MaterialOverride"));
 
-        // Replayed in the same engine after the player has moved on.
         PlayScript(Session.Engine, 30);
         CHECK(Session.Engine.ComputeSimulationStateHash() != RecordedHash);
         const core::Json Played = Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"run_to_end", true}});
@@ -354,14 +338,12 @@ TEST_CASE(
         CHECK(Session.Engine.IsSimulationPaused());
         CHECK(Session.Engine.GetStats().SimTicksExecuted == Saved["start_tick"].AsU64().value_or(0) + Frames);
 
-        // Watching: the ticks before the last half second run fast, the rest one per frame (deterministic clock).
         Session.Engine.SetSimulationPaused(false);
         const core::Json Watched = Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"watch_last_sec", 0.5}});
         CHECK(Watched["watch_from_tick"] == Watched["start_tick"].AsU64().value_or(0) + Frames - 30u);
         CHECK(Session.Engine.IsReplayActive());
         REQUIRE(Session.Engine.StepFrame());
         CHECK(Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject())["tick"] == Frames - 30u);
-        // Paused: no tick runs; a single step runs one recorded tick.
         Session.Engine.SetSimulationPaused(true);
         REQUIRE(Session.Engine.StepFrame());
         CHECK(Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject())["tick"] == Frames - 30u);
@@ -374,7 +356,6 @@ TEST_CASE(
         CHECK(Finished["phase"] == "finished");
         CHECK(Finished["result"]["matches"] == true);
 
-        // Stopping hands the game back to live input.
         Session.Engine.SetSimulationPaused(false);
         (void)Invoke(Dispatcher, "replay_play", {{"path", File.Logical}});
         CHECK(Invoke(Dispatcher, "replay_stop", core::Json::MakeObject())["stopped"] == true);
@@ -396,7 +377,6 @@ TEST_CASE(
         );
     }
 
-    // A new engine replays the file to the same end state.
     {
         test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
@@ -407,7 +387,6 @@ TEST_CASE(
         CHECK(Played["status"]["result"]["matches"] == true);
         CHECK(Played["status"]["result"]["actual_state_hash"] == RecordedHash);
 
-        // Saving again during or after a replay gives the same recording.
         const core::Json Resaved = Invoke(Dispatcher, "replay_save", {{"path", File.Logical}});
         CHECK(Resaved["end_state_hash"] == RecordedHash);
         CHECK(Resaved["tick_count"] == Frames);
@@ -429,7 +408,6 @@ TEST_CASE("A scene opened paused plays like one opened running, and its replay m
     CHECK_FALSE(Engine.GetWorld().FindEntityByName("PlayerMannequin").IsValid());
     Engine.SetSimulationPaused(false);
     PlayScript(Engine, Frames);
-    // Not the state hash: paused ticks count, so the two sessions are at different tick numbers.
     for (const char* const Name : {"PlayerMannequin", "PlayerCamera", "Crate1", "Crate2", "Crate3"}) {
         INFO(Name);
         const auto Place = [Name](const runtime::Runtime& Session) {
@@ -473,7 +451,6 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
 
     REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", StartDistance + 30.0}}));
     REQUIRE(Engine.StartReplay(Recording, -1.0));
-    // The replay starts from the recorded values and makes the change when it reaches its tick.
     CHECK(Distance() == StartDistance);
     for (u32 Frame = 0; Frame < 200 && Engine.IsReplayActive(); ++Frame) {
         REQUIRE(Engine.StepFrame());
@@ -488,7 +465,6 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     CHECK_FALSE(Engine.IsReplayActive());
     CHECK(Distance() == StartDistance + 12.0f);
 
-    // A recording whose tuning_changes is not a list is refused.
     core::Json Broken = Recording;
     Broken["tuning_changes"] = "none";
     CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken, -1.0)).find("tuning_changes") != std::string::npos);
@@ -512,7 +488,6 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     REQUIRE(Changes.Size() == 1u);
     CHECK(Changes[0]["change"] == "scene_edit");
     CHECK(Changes[0]["tick"] == Recording["start_tick"].AsU64().value_or(0) + 10u);
-    // A tuning change is kept to be made again, not listed as unrepeated.
     REQUIRE(Recording["tuning_changes"].Size() == 1u);
     CHECK(Recording["tuning_changes"][0]["domain"] == "animation");
 
@@ -552,7 +527,6 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Broken["start_scene"] = core::Json{{"entities", "none"}};
     CHECK(RefusalFor(Broken).find("start_scene") != std::string::npos);
 
-    // An unknown tuning domain, another game module or a prefab that cannot be read only warns.
     core::Json Foreign = Recording;
     Foreign["tuning"]["no_such_domain"] = core::Json::MakeObject();
     Foreign["game_module"] = "other_game";
@@ -611,7 +585,6 @@ TEST_CASE("Replay records the prefabs it used and warns when one changed since",
     CHECK(core::ToCompactJsonText((*Started)["warnings"]).find("post.prefab.json") == std::string::npos);
     Engine.StopReplay();
 
-    // The file changes (and its cached copy goes, as hot reload would): the replay still plays, with a warning.
     WritePrefab(2.0);
     WorldRef.GetPrefabs().Clear();
     Started = Engine.StartReplay(Recording, -1.0);

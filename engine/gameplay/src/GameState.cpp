@@ -139,9 +139,6 @@ core::Result<void> SetGameStates(
 
 namespace {
 
-// The game's flow is game logic: while tools pause the game it neither enters its first state nor changes state, and
-// requests for another state wait.
-
 using StateTransitionWorld = world::SystemWorld<
     world::Reads<world::FixedTime>,
     world::Writes<GameStateResource>,
@@ -162,7 +159,6 @@ void TransitionGameState(StateTransitionWorld& World) {
     }
     State->Exited = {};
     State->Entered = {};
-    // The first tick enters the initial state, or the requested one when a request came before it.
     core::StringId Next = State->Current.IsEmpty() ? State->Initial : State->Current;
     if (Requests.size() > 1) {
         PLANA_LOG_WARN(

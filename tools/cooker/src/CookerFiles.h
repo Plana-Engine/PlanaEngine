@@ -23,11 +23,8 @@ using platform::PathToUtf8;
 using platform::Utf8ToPath;
 using platform::WriteFileAtomic;
 
-// True when Key names its content root ("engine://..." or "game://..."). Every cooked asset key does; the cookers
-// refuse any other prefix or key.
 [[nodiscard]] bool HasContentRoot(std::string_view Key) noexcept;
 
-// The error for a --prefix / logical key that does not name its content root.
 [[nodiscard]] std::string MissingContentRootError(std::string_view Key);
 
 // Logical key prefix of a cooked model: Requested with trailing '/' removed, or "engine://models/<file stem>" when
@@ -38,7 +35,6 @@ using platform::WriteFileAtomic;
 // Logical key of the cooked mesh made from glTF mesh MeshIndex: "<prefix>/mesh_<n>".
 [[nodiscard]] std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex);
 
-// "<content hash>.passet": the file name of a cooked container in the output folder.
 [[nodiscard]] std::string CookedFileName(const core::Uuid& ContentHash);
 
 enum class CookedFileWrite : u8 {
@@ -46,7 +42,6 @@ enum class CookedFileWrite : u8 {
     SkippedUpToDate,  // a file of the same size is already there and Force is off
 };
 
-// Writes ContainerBytes to OutputDirectory/CookedFileName(ContentHash).
 [[nodiscard]] core::Result<CookedFileWrite> WriteCookedFile(
     const std::filesystem::path& OutputDirectory,
     const core::Uuid& ContentHash,
@@ -54,14 +49,10 @@ enum class CookedFileWrite : u8 {
     bool Force
 );
 
-// OutputDirectory/asset_manifest.json.
 [[nodiscard]] std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirectory);
 
-// The manifest at ManifestFile ({"schema_version", "assets", "models"}), keeping the existing "assets" and "models"
-// entries. An empty manifest when the file is missing or unreadable.
 [[nodiscard]] core::Json LoadManifest(const std::filesystem::path& ManifestFile);
 
-// One "assets" entry: {"cooked_path", "content_hash", "kind"}.
 [[nodiscard]] core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
 
 // Writes the manifest as canonical JSON (atomic).
@@ -73,7 +64,6 @@ struct CookedFile {
     std::string ManifestPath;
 };
 
-// Single-file cookers (audio, VMD): writes the .passet and merges its entry under LogicalKey into the manifest.
 [[nodiscard]] core::Result<CookedFile> WriteCookedAsset(
     const std::filesystem::path& OutputDirectory,
     std::string_view LogicalKey,
