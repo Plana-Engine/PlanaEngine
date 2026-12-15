@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Flashlight",
-      "uuid": "577b77b9-b627-5d6d-94b9-79af002b0ef7",
       "components": {
         "Transform": {},
         "SpotLight": {

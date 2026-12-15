@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Riser",
-      "uuid": "474477d7-9d29-555b-b5aa-78256afb9660",
       "components": {
         "Transform": {},
         "Collider": {

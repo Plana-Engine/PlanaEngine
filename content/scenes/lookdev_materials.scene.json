@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Shot_Wide",
-      "uuid": "1743d381-b4fd-52ec-bb72-01c178317c43",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_materials/shot_wide.prefab.json"
@@ -17,7 +16,6 @@
     },
     {
       "name": "Shot_Floor",
-      "uuid": "b05a9fe7-c338-5aba-a470-cbb1bf2c8b17",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_materials/shot_floor.prefab.json"
@@ -30,7 +28,6 @@
     },
     {
       "name": "Shot_Metals",
-      "uuid": "6bddd06b-8086-5311-8819-a1ce79412621",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_materials/shot_metals.prefab.json"
@@ -43,7 +40,6 @@
     },
     {
       "name": "Shot_Specials",
-      "uuid": "0c150c9b-54bb-5f47-b87e-e66fb50ce1dd",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_materials/shot_specials.prefab.json"
@@ -56,7 +52,6 @@
     },
     {
       "name": "Lights",
-      "uuid": "b18624a8-8168-5a50-bb18-1ed0dc3060f7",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -66,7 +61,6 @@
     },
     {
       "name": "Props",
-      "uuid": "596fefb8-f8a2-5aeb-9ed2-263e6bcf8ea7",
       "components": {
         "Transform": {},
         "Prefab": {

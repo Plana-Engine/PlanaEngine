@@ -4,10 +4,9 @@
   "entities": [
     {
       "name": "ShowcaseCamera",
-      "uuid": "971922c1-c0bc-5445-934d-9f9e6e42894e",
       "components": {
         "DepthOfField": {
-          "focus_target": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f"
+          "focus_target": "VrmHeroine"
         },
         "Prefab": {
           "path": "engine://prefabs/tests/character_closeup/showcase_camera.prefab.json"
@@ -20,7 +19,6 @@
     },
     {
       "name": "SunAndIblSky",
-      "uuid": "b08c3216-f08c-5649-8568-5f6df1080fb9",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/character_closeup/sun_and_ibl_sky.prefab.json"
@@ -32,7 +30,6 @@
     },
     {
       "name": "Props",
-      "uuid": "cd18acf9-d8a6-54f2-acf4-f4ceb1ea4e37",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -42,7 +39,6 @@
     },
     {
       "name": "VrmHeroine",
-      "uuid": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/character_closeup/vrm_heroine.prefab.json"

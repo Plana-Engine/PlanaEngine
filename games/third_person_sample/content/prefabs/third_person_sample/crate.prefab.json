@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Crate",
-      "uuid": "981d5fb0-1726-5859-b056-b5e13bf71dd8",
       "components": {
         "Transform": {},
         "Collider": {

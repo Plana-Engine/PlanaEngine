@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Drawer",
-      "uuid": "0b7f99ad-314e-580b-b54a-6b10d36dc4c1",
       "components": {
         "Transform": {},
         "Collider": {
@@ -32,10 +31,9 @@
     },
     {
       "name": "DrawerBox",
-      "uuid": "79ebd9e0-29bb-52c9-b629-89931901ffed",
       "components": {
         "ChildOf": {
-          "parent": "0b7f99ad-314e-580b-b54a-6b10d36dc4c1"
+          "parent": "Drawer"
         },
         "MaterialOverride": {
           "tint_color": [0.3, 0.2, 0.13, 1.0]

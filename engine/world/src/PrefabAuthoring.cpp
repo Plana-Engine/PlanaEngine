@@ -380,6 +380,9 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
             );
         }
         core::Json& File = *ParsedFile;
+        if (core::Result<void> Resolved = SceneSerializer::ResolveFileNames(Source, File); !Resolved) {
+            return core::Fail(std::move(Resolved).error().WithContext(Path));
+        }
         for (const auto& [RootUuid, InstanceEdits] : ByInstance) {
             std::vector<core::Uuid> Missing;
             InstanceEdits.ApplyTo(File, Missing);

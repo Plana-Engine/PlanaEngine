@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShotWide",
-      "uuid": "67428126-35ff-53e8-9446-cd2d2999e4ed",
       "components": {
         "Camera": {},
         "FreeFlyCamera": {},

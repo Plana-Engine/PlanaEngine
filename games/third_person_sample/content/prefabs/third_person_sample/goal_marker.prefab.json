@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "GoalMarker",
-      "uuid": "580d4810-7ac1-50fa-8a05-6e883629b1f8",
       "components": {
         "Transform": {},
         "MaterialOverride": {

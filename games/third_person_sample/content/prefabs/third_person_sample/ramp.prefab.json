@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Ramp",
-      "uuid": "a0e4c071-2583-5535-b53b-f03bd70daf51",
       "components": {
         "Transform": {},
         "Collider": {

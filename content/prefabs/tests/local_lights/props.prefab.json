@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Props",
-      "uuid": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "StageFloor",
-      "uuid": "f9a27a26-a3de-5b0d-88e2-2dbd79d5e61a",
       "components": {
         "ChildOf": {
-          "parent": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
@@ -34,10 +32,9 @@
     },
     {
       "name": "BackWall",
-      "uuid": "56f6b805-e2b4-5b48-9be5-f5a427db8bb3",
       "components": {
         "ChildOf": {
-          "parent": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
@@ -58,10 +55,9 @@
     },
     {
       "name": "LeftBox",
-      "uuid": "3f31b637-4510-5b40-8787-1922ba056f84",
       "components": {
         "ChildOf": {
-          "parent": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
@@ -81,10 +77,9 @@
     },
     {
       "name": "RightSphere",
-      "uuid": "331b6202-31f9-5a3b-b55d-cea309ee5f23",
       "components": {
         "ChildOf": {
-          "parent": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",

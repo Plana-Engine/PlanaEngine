@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "ChaserController",
-      "uuid": "0e27805e-9021-5531-b44b-285eeaca5af0",
       "components": {
         "AiController": {},
         "Behavior": {

@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Shot_Full",
-      "uuid": "203310cc-6a5b-5ea4-86d6-38107b755e92",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_day/shot.prefab.json"
@@ -17,7 +16,6 @@
     },
     {
       "name": "Shot_Face",
-      "uuid": "f3be6f01-85ea-5f8f-9e63-83b4d32cc72c",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_day/shot.prefab.json"
@@ -30,7 +28,6 @@
     },
     {
       "name": "Shot_Feet",
-      "uuid": "e1976fe9-c6ad-523d-b0a5-168ecf8ae5a1",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_day/shot_feet.prefab.json"
@@ -43,7 +40,6 @@
     },
     {
       "name": "Shot_Kit",
-      "uuid": "f0806002-47b0-55ba-bbdd-74bf0b5eb663",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_day/shot.prefab.json"
@@ -56,7 +52,6 @@
     },
     {
       "name": "Shot_Medium",
-      "uuid": "9ba8f8e3-611e-5985-ba7a-2f67153915bf",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_day/shot_medium.prefab.json"
@@ -69,7 +64,6 @@
     },
     {
       "name": "SunAndSky",
-      "uuid": "ec63648c-34f5-5d88-91c6-69b3d2651034",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_day/sun_and_sky.prefab.json"
@@ -81,7 +75,6 @@
     },
     {
       "name": "Props",
-      "uuid": "3b29d35c-3077-588f-804a-907f69c35349",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -91,7 +84,6 @@
     },
     {
       "name": "Character",
-      "uuid": "58dc54fa-d374-5b56-afc9-620b42ce76e3",
       "components": {
         "Transform": {},
         "Prefab": {

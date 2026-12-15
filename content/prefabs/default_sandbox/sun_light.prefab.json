@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "SunLight",
-      "uuid": "f0ff4fb0-df5e-5dfc-8498-e4749f4eb226",
       "components": {
         "Transform": {},
         "DirectionalLight": {

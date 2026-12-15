@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Lights",
-      "uuid": "86b227e4-2910-51c8-a5c1-037030b7deec",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "SunAndSky",
-      "uuid": "db3a44d6-39f0-5ee3-a32e-34a8a1491291",
       "components": {
         "ChildOf": {
-          "parent": "86b227e4-2910-51c8-a5c1-037030b7deec"
+          "parent": "Lights"
         },
         "DirectionalLight": {
           "color": [0.62, 0.72, 1.0],
@@ -39,10 +37,9 @@
     },
     {
       "name": "StreetLamp",
-      "uuid": "b1691c1b-d783-5940-935b-c872b5909e5f",
       "components": {
         "ChildOf": {
-          "parent": "86b227e4-2910-51c8-a5c1-037030b7deec"
+          "parent": "Lights"
         },
         "SpotLight": {
           "cast_shadows": true,

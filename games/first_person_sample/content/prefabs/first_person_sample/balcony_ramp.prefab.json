@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "BalconyRamp",
-      "uuid": "ee83b536-c291-59a1-bbad-1648fe3e6234",
       "components": {
         "Transform": {},
         "Collider": {

@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Ledge60Cm",
-      "uuid": "ac4e3234-048c-589a-a96b-491c0ecaa65b",
       "components": {
         "Transform": {},
         "Collider": {

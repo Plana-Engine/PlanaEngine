@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Shot_Full",
-      "uuid": "e18ef30a-8279-5fda-9669-c266225f67cc",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot.prefab.json"
@@ -17,7 +16,6 @@
     },
     {
       "name": "Shot_Face",
-      "uuid": "8f7df03b-b90c-5e93-8312-58af3b1bd0bb",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot.prefab.json"
@@ -30,7 +28,6 @@
     },
     {
       "name": "Shot_Feet",
-      "uuid": "09a69124-e9d3-50c5-89a0-8a13a356e653",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot_feet.prefab.json"
@@ -43,7 +40,6 @@
     },
     {
       "name": "Shot_Kit",
-      "uuid": "196cf8a8-5a02-54f7-b5ce-8ccc86bb862c",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot.prefab.json"
@@ -56,7 +52,6 @@
     },
     {
       "name": "Shot_Medium",
-      "uuid": "760133b4-b7ab-57b4-b7df-dbc4421cf757",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/lookdev_night/shot_medium.prefab.json"
@@ -69,7 +64,6 @@
     },
     {
       "name": "Lights",
-      "uuid": "b7528d82-8298-5976-a3c3-b857e7f3d1a9",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -79,7 +73,6 @@
     },
     {
       "name": "Props",
-      "uuid": "e470dda1-21b4-5898-b82d-c537e53a6dd0",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -89,7 +82,6 @@
     },
     {
       "name": "Character",
-      "uuid": "99189718-ec17-5b72-a9a0-03eeea799a75",
       "components": {
         "Transform": {},
         "Prefab": {

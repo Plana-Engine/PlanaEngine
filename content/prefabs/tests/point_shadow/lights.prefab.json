@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Lights",
-      "uuid": "f42524b9-780a-5fd3-bd01-94a587e16745",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "NightSky",
-      "uuid": "11e748b7-6b76-5ef7-94f3-0d6a2685e5bb",
       "components": {
         "ChildOf": {
-          "parent": "f42524b9-780a-5fd3-bd01-94a587e16745"
+          "parent": "Lights"
         },
         "DirectionalLight": {
           "color": [0.55, 0.62, 0.85],
@@ -38,10 +36,9 @@
     },
     {
       "name": "ShadowPoint",
-      "uuid": "e38a5975-0280-5b23-9795-db556c9c0190",
       "components": {
         "ChildOf": {
-          "parent": "f42524b9-780a-5fd3-bd01-94a587e16745"
+          "parent": "Lights"
         },
         "PointLight": {
           "cast_shadows": true,

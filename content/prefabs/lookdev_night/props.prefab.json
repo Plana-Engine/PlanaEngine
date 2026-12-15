@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Props",
-      "uuid": "246b3439-d9c6-5144-8973-868e3afa1b9f",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "Floor",
-      "uuid": "4f515dfc-ab11-566c-99f6-f1a821c79e1e",
       "components": {
         "ChildOf": {
-          "parent": "246b3439-d9c6-5144-8973-868e3afa1b9f"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.18, 0.18, 0.18, 1.0]
@@ -29,10 +27,9 @@
     },
     {
       "name": "LookDevKit",
-      "uuid": "a82947b0-0df6-553b-b832-fb99863075c9",
       "components": {
         "ChildOf": {
-          "parent": "246b3439-d9c6-5144-8973-868e3afa1b9f"
+          "parent": "Props"
         },
         "Mesh": {
           "mesh_asset_path": "engine://models/lookdev_kit"

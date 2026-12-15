@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "MainCamera",
-      "uuid": "d82d924f-5644-5d51-bfa1-fce422e1a351",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/default_sandbox/main_camera.prefab.json"
@@ -17,7 +16,6 @@
     },
     {
       "name": "SunLight",
-      "uuid": "f0ff4fb0-df5e-5dfc-8498-e4749f4eb226",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/default_sandbox/sun_light.prefab.json"
@@ -29,7 +27,6 @@
     },
     {
       "name": "Props",
-      "uuid": "6e7e902b-12ee-59c4-aa59-547dc4d2774e",
       "components": {
         "Transform": {},
         "Prefab": {

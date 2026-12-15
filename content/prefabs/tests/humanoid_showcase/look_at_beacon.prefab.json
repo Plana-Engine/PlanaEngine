@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "LookAtBeacon",
-      "uuid": "89a0d974-9c6d-59d1-8b45-2dcb33482e26",
       "components": {
         "Transform": {},
         "MaterialOverride": {

@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "NightSky",
-      "uuid": "0a72dd91-f3bf-5eed-94f6-1d4925b95bc4",
       "components": {
         "Transform": {},
         "DirectionalLight": {

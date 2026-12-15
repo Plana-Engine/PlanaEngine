@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "ChaserStart",
-      "uuid": "7bd7c183-81a0-5815-826b-57423cdd291a",
       "components": {
         "ChaserStart": {},
         "Transform": {}

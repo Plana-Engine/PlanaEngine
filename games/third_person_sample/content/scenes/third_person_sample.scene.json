@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "PlayerCamera",
-      "uuid": "112e8913-b0e8-58f2-a2e4-43d20b02f905",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/player_camera.prefab.json"
@@ -17,7 +16,6 @@
     },
     {
       "name": "SunAndSky",
-      "uuid": "bf27d1f6-1fc1-5ed5-ab2b-92b2f83d3513",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/sun_and_sky.prefab.json"
@@ -29,7 +27,6 @@
     },
     {
       "name": "Ground",
-      "uuid": "312e1915-1347-5d3d-9cf4-9f6bd6bc596a",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/ground.prefab.json"
@@ -42,7 +39,6 @@
     },
     {
       "name": "Riser1",
-      "uuid": "510b65e2-fd12-54cf-9746-016d02066b8c",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser.prefab.json"
@@ -55,7 +51,6 @@
     },
     {
       "name": "Riser2",
-      "uuid": "3fb891a4-e4ee-5ed7-9e3f-abada8ee5ecb",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -68,7 +63,6 @@
     },
     {
       "name": "Riser3",
-      "uuid": "5f3c20e5-d3b6-54d3-a85a-aaaa557cfc33",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser.prefab.json"
@@ -81,7 +75,6 @@
     },
     {
       "name": "GoalPlatform",
-      "uuid": "922bab87-8e15-5bdb-9936-f5bfeb5b29ea",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -94,7 +87,6 @@
     },
     {
       "name": "CourseGoal",
-      "uuid": "db954042-300b-54cd-82fb-ee2b29e8e03e",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/course_goal.prefab.json"
@@ -106,7 +98,6 @@
     },
     {
       "name": "GoalMarker",
-      "uuid": "580d4810-7ac1-50fa-8a05-6e883629b1f8",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/goal_marker.prefab.json"
@@ -119,7 +110,6 @@
     },
     {
       "name": "Stair1",
-      "uuid": "98baa2b9-ab40-5a44-869d-cd8db1d2e889",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -132,7 +122,6 @@
     },
     {
       "name": "Stair2",
-      "uuid": "0d538ff5-cd53-557e-b2c7-272926c8ccc8",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -145,7 +134,6 @@
     },
     {
       "name": "Stair3",
-      "uuid": "014df51a-f329-5537-8971-21aa62f8139a",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -158,7 +146,6 @@
     },
     {
       "name": "Stair4",
-      "uuid": "b6983f87-7b79-5cbd-90df-e5aa9d51620b",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -171,7 +158,6 @@
     },
     {
       "name": "Stair5",
-      "uuid": "6c9ad494-6a5d-5010-ab63-5a6e9a1cc6be",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -184,7 +170,6 @@
     },
     {
       "name": "Stair6",
-      "uuid": "601a64b4-25ea-53b8-9930-d9f68d0fed3c",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -197,7 +182,6 @@
     },
     {
       "name": "StairLanding",
-      "uuid": "f55c73df-a3a9-57c1-89b8-eb6e21b7c20e",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser.prefab.json"
@@ -210,7 +194,6 @@
     },
     {
       "name": "Ramp",
-      "uuid": "b1f7eccd-e622-5e5f-92e6-f16f23655fc1",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/ramp.prefab.json"
@@ -224,7 +207,6 @@
     },
     {
       "name": "Crate1",
-      "uuid": "e6184f76-8dc0-5cd7-aa52-6a715b9c05d3",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/crate.prefab.json"
@@ -237,7 +219,6 @@
     },
     {
       "name": "Crate2",
-      "uuid": "f8d323ff-872b-5ba9-bad0-2d14d0372edf",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/crate.prefab.json"
@@ -250,7 +231,6 @@
     },
     {
       "name": "Crate3",
-      "uuid": "9d4adb54-5723-5a39-8952-24ebefd914ae",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/crate.prefab.json"
@@ -263,7 +243,6 @@
     },
     {
       "name": "ArchLeftPillar",
-      "uuid": "eec674fa-f893-54c8-9f49-1d10ac9e7ca6",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -276,7 +255,6 @@
     },
     {
       "name": "ArchRightPillar",
-      "uuid": "4e26c0a0-0f1c-5d26-8037-6aa2b5b18626",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -289,7 +267,6 @@
     },
     {
       "name": "ArchBeam",
-      "uuid": "e30f3afe-0150-58f9-a2f7-8e080bf38dc9",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser.prefab.json"
@@ -302,7 +279,6 @@
     },
     {
       "name": "BackWall",
-      "uuid": "5cf92b75-52fe-5de0-b995-013c2571a604",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -315,7 +291,6 @@
     },
     {
       "name": "Slope10Deg",
-      "uuid": "eeed77c0-9709-5c92-9720-e56ecba7b2d7",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/slope_10_deg.prefab.json"
@@ -328,7 +303,6 @@
     },
     {
       "name": "Slope20Deg",
-      "uuid": "a90cc277-156c-556f-b4f8-4c95ae1c5057",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/slope_20_deg.prefab.json"
@@ -341,7 +315,6 @@
     },
     {
       "name": "Slope30Deg",
-      "uuid": "72f97296-81f9-588a-bb96-c8f179fc2307",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/slope_30_deg.prefab.json"
@@ -354,7 +327,6 @@
     },
     {
       "name": "SlopePlatform",
-      "uuid": "116ec219-826a-5eee-b2b5-4f083c209bb5",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser.prefab.json"
@@ -367,7 +339,6 @@
     },
     {
       "name": "Ledge30Cm",
-      "uuid": "251d1cd1-d91c-5e36-878b-c9fe156eeb2e",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -380,7 +351,6 @@
     },
     {
       "name": "Ledge45Cm",
-      "uuid": "a2c91789-39ca-5dbd-82d6-c5af3781cf3c",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -393,7 +363,6 @@
     },
     {
       "name": "Ledge60Cm",
-      "uuid": "c032a173-1f3e-5a50-b9db-2fe154424947",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/ledge_60_cm.prefab.json"
@@ -406,7 +375,6 @@
     },
     {
       "name": "Drop1MRamp",
-      "uuid": "8a622d5e-015a-5ddd-b810-64c728bf31c9",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/drop_1_m_ramp.prefab.json"
@@ -419,7 +387,6 @@
     },
     {
       "name": "Drop1MPlatform",
-      "uuid": "33d4e94b-31f3-555e-bd8e-59eb69713e00",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser.prefab.json"
@@ -432,7 +399,6 @@
     },
     {
       "name": "Drop2MRamp",
-      "uuid": "64892873-a32e-5e38-9c53-d9dff6af9f39",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/drop_2_m_ramp.prefab.json"
@@ -445,7 +411,6 @@
     },
     {
       "name": "Drop2MPlatform",
-      "uuid": "fd3f2d5f-7c45-562a-9e4f-14e2bb545e76",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser.prefab.json"
@@ -458,7 +423,6 @@
     },
     {
       "name": "Drop3MRamp",
-      "uuid": "0efaefd3-dc40-5e57-a624-d25dffb855e7",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/drop_3_m_ramp.prefab.json"
@@ -471,7 +435,6 @@
     },
     {
       "name": "Drop3MPlatform",
-      "uuid": "8985e435-880d-5996-acfa-d11f6a6b6bdb",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser.prefab.json"
@@ -484,7 +447,6 @@
     },
     {
       "name": "Steep50DegSlope",
-      "uuid": "71fa3949-20ee-530a-bb4b-d29348955216",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/steep_50_deg_slope.prefab.json"
@@ -497,7 +459,6 @@
     },
     {
       "name": "SteepSlopeBlock",
-      "uuid": "79b92088-5e09-5558-bb83-8afec071034c",
       "components": {
         "Prefab": {
           "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
@@ -510,7 +471,6 @@
     },
     {
       "name": "PlayerStart",
-      "uuid": "2fbc6f7f-8157-421a-86ae-2ac41353484e",
       "components": {
         "Transform": {},
         "Prefab": {

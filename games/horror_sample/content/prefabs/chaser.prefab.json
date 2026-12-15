@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "Chaser",
-      "uuid": "f3ab213b-acab-5087-9fe9-9679e6438068",
       "components": {
         "Animator": {},
         "CharacterMoveInput": {},

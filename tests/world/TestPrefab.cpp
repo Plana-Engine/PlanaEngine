@@ -161,6 +161,7 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
     SECTION("uuids") {
         plana::core::Json Prefab = MakeGunPrefab();
         REQUIRE(Prefab["entities"][2].Erase("uuid"));
+        REQUIRE(Prefab["entities"][2].Erase("name"));  // a named entity's uuid comes from its name
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("uuid"));
         Prefab = MakeGunPrefab();
         Prefab["entities"][2]["uuid"] = "not-a-uuid";

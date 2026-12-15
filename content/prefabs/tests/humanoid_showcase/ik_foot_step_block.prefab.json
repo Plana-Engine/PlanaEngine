@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "IkFootStepBlock",
-      "uuid": "a731dacc-e2f0-5c5c-b739-f2747f600f34",
       "components": {
         "Transform": {},
         "Collider": {

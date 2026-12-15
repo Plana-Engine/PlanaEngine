@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "PlayerStart",
-      "uuid": "9667fc73-65ec-56fb-9f79-24542833f0bb",
       "components": {
         "PlayerStart": {},
         "Transform": {}

@@ -227,7 +227,7 @@ TEST_CASE("Prefab scenes: a scene sets the reference fields of an instance root,
         }
     }
     REQUIRE(SpotterEntry != nullptr);
-    CHECK((*SpotterEntry)["components"]["DepthOfField"] == plana::core::Json{{"focus_target", TargetUuid}});
+    CHECK((*SpotterEntry)["components"]["DepthOfField"] == plana::core::Json{{"focus_target", "Target"}});
     plana::world::World Unlinked;
     plana::runtime::Runtime::RegisterEngineComponents(Unlinked);
     Unlinked.GetPrefabs().SetFileSystem(&Content.Vfs);

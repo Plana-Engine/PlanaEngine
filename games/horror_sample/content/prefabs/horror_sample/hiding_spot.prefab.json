@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "HidingSpot",
-      "uuid": "cd4b2160-d50b-500b-989c-4a1ae47df7a4",
       "components": {
         "Sensor": {},
         "Transform": {},

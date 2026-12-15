@@ -22,9 +22,13 @@ public:
 
     [[nodiscard]] static core::Json ToJson(const World& SourceWorld);
     static void ClearRuntimeLinks(const World& SourceWorld, core::Json& Components);
-    // Scene and prefab files hold only what differs from a fresh component: drops every field equal to its default
-    // (a prefab instance entry keeps its non-Transform fields, which override the prefab, as they are).
-    static void DropDefaultFields(const World& SourceWorld, core::Json& Document);
+    // Scene and prefab files hold only what a reader needs: a field equal to a fresh component's is left out (a prefab
+    // instance entry keeps its non-Transform fields, which override the prefab), an entity whose uuid is
+    // core::Uuid::FromName(its name) leaves "uuid" out, and a reference to an entity of the same file is its name.
+    static void ToFileForm(const World& ComponentSource, core::Json& Document);
+    // Undoes the naming of ToFileForm on a scene or prefab document just read: an entity without "uuid" gets
+    // core::Uuid::FromName(its name), and an entity reference that is not a uuid is the name of an entity of the file.
+    [[nodiscard]] static core::Result<void> ResolveFileNames(const World& ComponentSource, core::Json& Document);
     [[nodiscard]] static core::Json SceneComponentsOf(
         const World& SourceWorld,
         EntityId Entity,

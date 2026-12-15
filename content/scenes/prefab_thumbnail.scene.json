@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ThumbnailCamera",
-      "uuid": "7d0c5a2e-3f61-4b8a-9c47-1e2f3a4b5c6d",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"
@@ -17,7 +16,6 @@
     },
     {
       "name": "SunAndSky",
-      "uuid": "8e1d6b3f-4a72-4c9b-8d58-2f3a4b5c6d7e",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/prefab_thumbnail/sun_and_sky.prefab.json"

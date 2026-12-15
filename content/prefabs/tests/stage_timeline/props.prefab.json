@@ -4,17 +4,15 @@
   "entities": [
     {
       "name": "Props",
-      "uuid": "d2f92912-d8bb-5558-b4dc-6c297237f40a",
       "components": {
         "Transform": {}
       }
     },
     {
       "name": "Ground",
-      "uuid": "0c659d19-a906-50b4-a9ea-3bf5a1f3e5dd",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
@@ -34,10 +32,9 @@
     },
     {
       "name": "StageDeck",
-      "uuid": "b0c90330-f7c5-589f-9197-19d5be459a89",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.12, 0.12, 0.14, 1.0]
@@ -56,10 +53,9 @@
     },
     {
       "name": "BackWall",
-      "uuid": "d77817cc-8b05-5928-84b6-ff8aa1062b12",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.05, 0.05, 0.07, 1.0]
@@ -78,10 +74,9 @@
     },
     {
       "name": "LedPanel0",
-      "uuid": "5b024e7e-673d-5402-a4de-129fed6cf416",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [1.0, 0.25, 0.55, 1.0]
@@ -100,10 +95,9 @@
     },
     {
       "name": "LedPanel1",
-      "uuid": "8d4683b8-cb0c-586c-9368-a720174f4983",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.25, 0.55, 1.0, 1.0]
@@ -122,10 +116,9 @@
     },
     {
       "name": "LedPanel2",
-      "uuid": "ab044fd0-5187-5d2f-a909-569d62c47368",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.65, 0.3, 1.0, 1.0]
@@ -144,10 +137,9 @@
     },
     {
       "name": "LedPanel3",
-      "uuid": "084b7033-435d-557c-aea6-717dab97833c",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [1.0, 0.75, 0.3, 1.0]
@@ -166,10 +158,9 @@
     },
     {
       "name": "LedPanel4",
-      "uuid": "8773d63b-c41b-5d36-aecd-22d912411e40",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.3, 1.0, 0.8, 1.0]
@@ -188,10 +179,9 @@
     },
     {
       "name": "TowerL",
-      "uuid": "c6536488-d493-55c3-b1e5-e12c369362c1",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.2, 0.2, 0.22, 1.0]
@@ -210,10 +200,9 @@
     },
     {
       "name": "TowerR",
-      "uuid": "e7f5fd88-84bc-5d49-addc-453ed05c4701",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.2, 0.2, 0.22, 1.0]
@@ -232,10 +221,9 @@
     },
     {
       "name": "TrussFront",
-      "uuid": "85474278-65c3-5025-8f97-a4b45c0740bc",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.2, 0.2, 0.22, 1.0]
@@ -254,10 +242,9 @@
     },
     {
       "name": "TrussBack",
-      "uuid": "1d07f669-4b0c-531c-846d-8b7a10fd5c10",
       "components": {
         "ChildOf": {
-          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+          "parent": "Props"
         },
         "MaterialOverride": {
           "tint_color": [0.2, 0.2, 0.22, 1.0]

@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "MainCamera",
-      "uuid": "54efecc3-2715-5351-a5e8-235c01eea831",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/volumetric_beams/main_camera.prefab.json"
@@ -17,7 +16,6 @@
     },
     {
       "name": "NightSky",
-      "uuid": "570d4d4c-1ea1-5c6b-ae35-8b9e1ecfb50a",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/volumetric_beams/night_sky.prefab.json"
@@ -29,7 +27,6 @@
     },
     {
       "name": "StageFloor",
-      "uuid": "83edb48f-426d-5df9-8fde-f8de21ae13a5",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/volumetric_beams/stage_floor.prefab.json"
@@ -41,7 +38,6 @@
     },
     {
       "name": "BeamSpot",
-      "uuid": "d8306a6c-edd8-57f1-8a84-8e587d7c570e",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/volumetric_beams/beam_spot.prefab.json"

@@ -4,10 +4,9 @@
   "entities": [
     {
       "name": "TimelineCamera",
-      "uuid": "ff6df334-be49-535f-b4da-8cab756b7035",
       "components": {
         "DepthOfField": {
-          "focus_target": "0b28efee-1f22-54b5-a9ed-6a9ef9c63af6"
+          "focus_target": "VrmHeroine"
         },
         "Prefab": {
           "path": "engine://prefabs/tests/stage_timeline/timeline_camera.prefab.json"
@@ -20,7 +19,6 @@
     },
     {
       "name": "NightSky",
-      "uuid": "38cf0996-0713-5384-b7bc-5597522b2ba2",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/stage_timeline/night_sky.prefab.json"
@@ -32,7 +30,6 @@
     },
     {
       "name": "Props",
-      "uuid": "8f75fb4e-c0d2-5b99-800c-81f5d0e3446c",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -42,7 +39,6 @@
     },
     {
       "name": "VrmHeroine",
-      "uuid": "0b28efee-1f22-54b5-a9ed-6a9ef9c63af6",
       "components": {
         "Prefab": {
           "path": "engine://prefabs/tests/stage_timeline/vrm_heroine.prefab.json"
@@ -54,7 +50,6 @@
     },
     {
       "name": "Lights",
-      "uuid": "bd143d64-f920-589e-adec-5811b09d15a4",
       "components": {
         "Transform": {},
         "Prefab": {
@@ -64,15 +59,14 @@
     },
     {
       "name": "StageTimeline",
-      "uuid": "67e02988-a3f8-5bb0-b263-428f13cdf50f",
       "components": {
         "Transform": {},
         "Prefab": {
           "path": "engine://prefabs/tests/stage_timeline/stage_timeline.prefab.json"
         },
         "Timeline": {
-          "camera": "ff6df334-be49-535f-b4da-8cab756b7035",
-          "light": "38cf0996-0713-5384-b7bc-5597522b2ba2"
+          "camera": "TimelineCamera",
+          "light": "NightSky"
         }
       }
     }
