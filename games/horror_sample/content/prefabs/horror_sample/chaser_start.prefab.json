@@ -7,7 +7,10 @@
       "name": "ChaserStart",
       "components": {
         "ChaserStart": {},
-        "Transform": {}
+        "Transform": {},
+        "SequencePlayer": {
+          "sequence": "game://sequences/chaser_reveal.sequence.json"
+        }
       }
     }
   ]
