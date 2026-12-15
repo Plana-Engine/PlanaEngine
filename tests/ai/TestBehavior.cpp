@@ -1,5 +1,6 @@
-// Behaviors in a running Runtime: ai.run_behaviors moves an entity between the states of its `.behavior.json` on what
-// it perceives, on time and on the game's events; the file format refuses what it cannot run.
+// Behaviors in a running Runtime: ai.run_behaviors moves an AI controller between the states of its `.behavior.json`
+// on what the entity it steers perceives, on time and on the game's events; the file format refuses what it cannot
+// run.
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -41,11 +42,12 @@ constexpr std::string_view WatcherBehavior = R"({
 constexpr const char* WatcherPath = "engine://ai/watcher.behavior.json";
 
 // A Runtime over a temporary content root that holds the watcher's behavior file, with a watcher at the origin looking
-// down -Z and a target behind it.
+// down -Z and a target behind it. The watcher's controller runs the behavior on what the watcher sees.
 struct WatcherScene {
     test::ScopedTemporaryDirectory Content{"plana_behavior"};
     runtime::Runtime Engine;
     world::EntityId Watcher{};
+    world::EntityId Controller{};
     world::EntityId Target{};
 
     WatcherScene() {
@@ -58,7 +60,9 @@ struct WatcherScene {
         Watcher = World.Spawn("Watcher");
         World.AddOrReplace<world::TransformComponent>(Watcher);
         World.AddOrReplace<ai::PerceptionComponent>(Watcher);
-        World.AddOrReplace<ai::BehaviorComponent>(Watcher).Behavior = core::BehaviorPath(WatcherPath);
+        Controller = World.Spawn("WatcherController");
+        World.AddOrReplace<ai::AiControllerComponent>(Controller).Controlled = World.MakeRef(Watcher);
+        World.AddOrReplace<ai::BehaviorComponent>(Controller).Behavior = core::BehaviorPath(WatcherPath);
         Target = World.Spawn("Target");
         World.AddOrReplace<world::TransformComponent>(Target).Position = {0.0, 0.0, 20.0};
         World.AddOrReplace<ai::PerceivableComponent>(Target);
@@ -73,7 +77,7 @@ struct WatcherScene {
         Engine.GetWorld().Get<world::TransformComponent>(Target).Position = {0.0, 0.0, ZM};
     }
     [[nodiscard]] core::StringId State() {
-        const auto* Behavior = Engine.GetWorld().TryGet<ai::BehaviorRuntimeComponent>(Watcher);
+        const auto* Behavior = Engine.GetWorld().TryGet<ai::BehaviorRuntimeComponent>(Controller);
         REQUIRE(Behavior != nullptr);
         return Behavior->State;
     }
@@ -138,12 +142,29 @@ TEST_CASE("A behavior takes the game's events and the first transition that hold
 
     // An event with another name does nothing; "calm" ends the chase though the watcher still sees the target, because
     // its transition comes first. The next tick it sees the target again.
-    World.SendRequest(ai::BehaviorEventRequest{.Agent = World.MakeRef(Scene.Watcher), .Event = "loud"_id});
+    World.SendRequest(ai::BehaviorEventRequest{.Agent = World.MakeRef(Scene.Controller), .Event = "loud"_id});
     REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
     CHECK(Scene.State() == "chase"_id);
-    World.SendRequest(ai::BehaviorEventRequest{.Agent = World.MakeRef(Scene.Watcher), .Event = "calm"_id});
+    World.SendRequest(ai::BehaviorEventRequest{.Agent = World.MakeRef(Scene.Controller), .Event = "calm"_id});
     REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
     CHECK(Scene.State() == "patrol"_id);
+    REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
+    CHECK(Scene.State() == "chase"_id);
+}
+
+TEST_CASE("A behavior reads the senses of the entity its controller steers", "[ai][behavior][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    WatcherScene Scene;
+    world::World& World = Scene.Engine.GetWorld();
+
+    // A controller that steers nothing sees nothing, though the target stands in front of the watcher.
+    World.Get<ai::AiControllerComponent>(Scene.Controller).Controlled = {};
+    Scene.MoveTarget(-5.0);
+    REQUIRE(Scene.Engine.StepFrames(2) == 2ULL);
+    CHECK(Scene.State() == "patrol"_id);
+
+    // Pointed at the watcher again, it sees through the watcher's eyes and chases.
+    World.Get<ai::AiControllerComponent>(Scene.Controller).Controlled = World.MakeRef(Scene.Watcher);
     REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
     CHECK(Scene.State() == "chase"_id);
 }

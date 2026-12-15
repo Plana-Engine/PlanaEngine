@@ -28,7 +28,7 @@ struct HidingSpotComponent {
     f32 OpenReachM = 2.2f;
     // How far in front of the spot, out through its door, that chaser walks to: past the reach of the door's swing.
     f32 FrontM = 1.8f;
-    // Live state: the chaser that saw a player inside, until nobody is.
+    // Live state: the chaser (its AI controller) that saw a player inside, until nobody is.
     world::EntityRef SeenInsideBy{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

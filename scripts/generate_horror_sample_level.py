@@ -696,9 +696,10 @@ def make_character_prefab():
 
 
 def make_chaser_prefab():
-    """The chaser the game spawns at the ChaserStart marker (Chaser.cpp): the engine's standard mannequin on the
-    humanoid locomotion graph, a character that walks the navigation mesh where its behavior (patrol, chase, search)
-    sends it. It sees 15 m in a 90 degree cone and hears noises (halved by every wall between)."""
+    """The chaser's body, which the game spawns at the ChaserStart marker (Chaser.cpp): the engine's standard
+    mannequin on the humanoid locomotion graph, a character that walks the navigation mesh where its controller
+    (make_chaser_controller_prefab) sends it. It sees 15 m in a 90 degree cone and hears noises (halved by every wall
+    between)."""
     chaser = entity(
         "Chaser",
         {
@@ -709,14 +710,7 @@ def make_chaser_prefab():
                 "ground_acceleration_mps2": 12.0,
                 "ground_deceleration_mps2": 13.0,
             },
-            "Behavior": {"behavior": "game://behaviors/chaser.behavior.json"},
             "CharacterMoveInput": {},
-            "Chaser": {
-                "catch_distance_m": 1.2,
-                "chase_speed_mps": 1.9,
-                "patrol_speed_mps": 1.2,
-                "restart_timer": {"duration_sec": 2.0},
-            },
             "FootstepSound": {"cue": sound("footstep")},
             "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
             "NavigationAgent": {},
@@ -738,9 +732,31 @@ def make_chaser_prefab():
     return prefab_document("chaser", [chaser])
 
 
+def make_chaser_controller_prefab():
+    """The chaser's AI controller, spawned with its body (Chaser.cpp points AiController.controlled at it): its
+    behavior (patrol, chase, search) runs on what the body perceives, and its Chaser values say how fast the body
+    walks in each state and how near it catches."""
+    controller = entity(
+        "ChaserController",
+        {
+            "AiController": {},
+            "Behavior": {"behavior": "game://behaviors/chaser.behavior.json"},
+            "Chaser": {
+                "catch_distance_m": 1.2,
+                "chase_speed_mps": 1.9,
+                "patrol_speed_mps": 1.2,
+                "restart_timer": {"duration_sec": 2.0},
+            },
+        },
+        "chaser_controller",
+    )
+    return prefab_document("chaser_controller", [controller])
+
+
 def main():
     write_json(os.path.join(GAME_CONTENT, "prefabs", "horror_character.prefab.json"), make_character_prefab())
     write_json(os.path.join(GAME_CONTENT, "prefabs", "chaser.prefab.json"), make_chaser_prefab())
+    write_json(os.path.join(GAME_CONTENT, "prefabs", "chaser_controller.prefab.json"), make_chaser_controller_prefab())
     prefab_root = os.path.join(GAME_CONTENT, "prefabs", PREFAB_FOLDER)
     for name, document in make_prefabs().items():
         write_json(os.path.join(prefab_root, f"{name}.prefab.json"), document)
