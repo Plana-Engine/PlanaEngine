@@ -1650,7 +1650,7 @@ TEST_CASE(
     const core::Json Saved = world::SceneSerializer::ToJson(Authoring);
     REQUIRE(Saved["entities"].Size() == 1u);
     const core::Json& SpringJson = Saved["entities"][0]["components"]["SpringBone"];
-    CHECK(SpringJson["enabled"] == true);
+    CHECK_FALSE(SpringJson.Contains("enabled"));  // true is the default, so the file leaves it out
     CHECK(SpringJson["wind_scale"].AsF32().value_or(0.0f) == Catch::Approx(1.5f));
     CHECK(SpringJson["stiffness_scale"].AsF32().value_or(0.0f) == Catch::Approx(0.8f));
     CHECK(SpringJson["gravity_scale"].AsF32().value_or(0.0f) == Catch::Approx(1.2f));
