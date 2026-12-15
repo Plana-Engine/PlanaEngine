@@ -404,7 +404,7 @@ struct DevToolsSession::ImplState {
     std::array<char, 256> LoadPathBuffer{};
     std::unique_ptr<AiChatPanel> ChatPanel;
     // The DevTools entrance to the agent edit commands (entity_patch, prefab_spawn). It has no undo journal, so a
-    // person's edit never joins the AI chat's undo turn (one undo for both: ROADMAP M21).
+    // person's edit never joins the AI chat's undo turn (one undo stack for both is planned).
     std::unique_ptr<agent::AgentDispatcher> EditCommands;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
 
