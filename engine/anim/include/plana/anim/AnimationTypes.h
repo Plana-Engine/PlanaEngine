@@ -8,6 +8,7 @@
 
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
@@ -88,7 +89,7 @@ struct AnimationNotifyMessage {
     using IsMessage = std::true_type;
 
     world::EntityRef Source{};
-    std::string EventName;
+    core::StringId EventName;
     f32 NormalizedPhase = 0.0f;
     f32 LocomotionSpeedMps = 0.0f;
 

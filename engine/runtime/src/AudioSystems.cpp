@@ -57,7 +57,7 @@ using FootstepsWorld = world::SystemWorld<
 void PlayFootsteps(FootstepsWorld& World) {
     for (const anim::AnimationNotifyMessage& Notify : World.ReadMessages<anim::AnimationNotifyMessage>()) {
         const auto* Footsteps = World.TryGet<world::FootstepSoundComponent>(World.Resolve(Notify.Source));
-        if (Footsteps != nullptr && Footsteps->Cue.IsSet() && Notify.EventName.starts_with("Footstep")) {
+        if (Footsteps != nullptr && Footsteps->Cue.IsSet() && Notify.EventName.GetText().starts_with("Footstep")) {
             World.SendRequest(world::SoundPlayRequest{.Cue = Footsteps->Cue, .Emitter = Notify.Source});
         }
     }

@@ -1,5 +1,9 @@
+#include <array>
+#include <format>
+
 #include "AnimationEvaluation.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/StringId.h"
 
 namespace plana::anim {
 
@@ -194,7 +198,8 @@ void EvaluateAnimatedPose(
             State.LocalNotifies.push_back(
                 AnimationNotifyMessage{
                     .Source = {},
-                    .EventName = "StateFinished:" + Run.ActionStateName,
+                    .EventName =
+                        core::StringId::FromText(std::format("StateFinished:{}", Run.ActionStateName.GetText())),
                     .NormalizedPhase = 1.0f,
                     .LocomotionSpeedMps = Item.Input->LocomotionSpeedMps,
                 }
@@ -525,9 +530,19 @@ void RunFinishStage(EvaluationWorkItem& Item) {
     EvaluateMorphsAndExpressions(Item);
 }
 
-std::string_view GraphStateKey(LocomotionAnimationState State, std::string_view CustomStateName) noexcept {
-    return State == LocomotionAnimationState::CustomState && !CustomStateName.empty() ? CustomStateName
-                                                                                      : core::EnumName(State);
+core::StringId GraphStateKey(LocomotionAnimationState State, core::StringId CustomStateName) noexcept {
+    if (State == LocomotionAnimationState::CustomState && !CustomStateName.IsEmpty()) {
+        return CustomStateName;
+    }
+    // One id per posture, made once: this runs for every animated entity every tick.
+    static const std::array<core::StringId, core::EnumValues<LocomotionAnimationState>.size()> PostureKeys = [] {
+        std::array<core::StringId, core::EnumValues<LocomotionAnimationState>.size()> Keys{};
+        for (const LocomotionAnimationState Posture : core::EnumValues<LocomotionAnimationState>) {
+            Keys[static_cast<usize>(Posture)] = core::StringId::FromText(core::EnumName(Posture));
+        }
+        return Keys;
+    }();
+    return PostureKeys[static_cast<usize>(State)];
 }
 
 void CacheHumanoidJointIndices(

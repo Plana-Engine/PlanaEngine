@@ -9,6 +9,7 @@
 #include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
@@ -48,7 +49,7 @@ struct AnimatorComponent {
 
     f32 TransitionHalfLifeSec = 0.05f;
 
-    std::string UpperBodyAction;
+    core::StringId UpperBodyAction;
     f32 UpperBodyWeight = 0.0f;
 
     bool EnableRootMotion = false;
@@ -67,7 +68,7 @@ struct AnimationClipPlayerComponent {
 
 struct AnimationGraphPlayerComponent {
     core::AnimationGraphPath Graph;
-    std::string CustomStateName;
+    core::StringId CustomStateName;
     core::AnimationClipPath OverrideClipPath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -75,14 +76,14 @@ struct AnimationGraphPlayerComponent {
 
 struct AnimationActionRequest {
     world::EntityRef Target{};
-    std::string StateName;
+    core::StringId StateName;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct AnimationUpperBodyActionRequest {
     world::EntityRef Target{};
-    std::string ActionName;
+    core::StringId ActionName;
     f32 Weight = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

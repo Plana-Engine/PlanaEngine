@@ -304,7 +304,7 @@ TEST_CASE(
         World.Get<anim::AnimationGraphPlayerComponent>(Player).Graph.GetPath()
     );
     REQUIRE(Graph != nullptr);
-    const f32 FallStartSec = Graph->StateClips.at("Jumping").FallStartSec;
+    const f32 FallStartSec = Graph->StateClips.at("Jumping"_id).FallStartSec;
     REQUIRE(FallStartSec > 0.0f);
     CHECK(World.Get<anim::AnimatorRuntimeComponent>(Player).StateLocalTimeSec >= FallStartSec);
 

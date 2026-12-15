@@ -783,9 +783,9 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
         )
     );
     REQUIRE(Chained);
-    CHECK(Chained->StateClips.at("Roll").OnFinishState == "Sit");
-    CHECK(Chained->StateClips.at("Roll").EnterHalfLifeSec == Approx(0.03f));
-    CHECK(Chained->StateClips.at("Sit").EnterHalfLifeSec == 0.0f);
+    CHECK(Chained->StateClips.at("Roll"_id).OnFinishState == "Sit"_id);
+    CHECK(Chained->StateClips.at("Roll"_id).EnterHalfLifeSec == Approx(0.03f));
+    CHECK(Chained->StateClips.at("Sit"_id).EnterHalfLifeSec == 0.0f);
 
     const core::Result<anim::AnimationGraph> Jumps = anim::ParseAnimationGraph(
         plana::test::ParseJsonText(
@@ -799,7 +799,7 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
         )
     );
     REQUIRE(Jumps);
-    const anim::AnimationStateClipDescription& Jumping = Jumps->StateClips.at("Jumping");
+    const anim::AnimationStateClipDescription& Jumping = Jumps->StateClips.at("Jumping"_id);
     CHECK(Jumping.AirClipPath == "engine://a/air");
     CHECK(Jumping.MovingAirClips == std::vector<std::string>{"engine://a/run_air"});
     CHECK(Jumping.AirStartSec == Approx(0.1f));
@@ -891,8 +891,8 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         World.ClearMessages();
         test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
         for (const anim::AnimationNotifyMessage& Event : World.ReadMessages<anim::AnimationNotifyMessage>()) {
-            Result.LeftFootsteps += Event.EventName == "FootstepLeft" ? 1u : 0u;
-            Result.RightFootsteps += Event.EventName == "FootstepRight" ? 1u : 0u;
+            Result.LeftFootsteps += Event.EventName == "FootstepLeft"_id ? 1u : 0u;
+            Result.RightFootsteps += Event.EventName == "FootstepRight"_id ? 1u : 0u;
         }
         if (World.Get<anim::AnimatorRuntimeComponent>(Entity).MotionMatching.SteadyGaitBlend) {
             Result.StartBlendTicks += TimeSec < 0.25f ? 1 : 0;

@@ -23,7 +23,7 @@ namespace {
 
 struct TickRequests {
     std::map<world::EntityId, AnimationExternalDriveRequest> Drives;
-    std::map<world::EntityId, std::string> Actions;
+    std::map<world::EntityId, core::StringId> Actions;
     std::map<world::EntityId, AnimationUpperBodyActionRequest> UpperBodyActions;
 };
 
@@ -35,12 +35,12 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
         const world::EntityId Key = TargetWorld.Resolve(Drive.Target);
         Out.Drives.insert_or_assign(Key, std::move(Drive));
     }
-    for (AnimationActionRequest& Action : TargetWorld.TakeRequests<AnimationActionRequest>()) {
-        Out.Actions.insert_or_assign(TargetWorld.Resolve(Action.Target), std::move(Action.StateName));
+    for (const AnimationActionRequest& Action : TargetWorld.TakeRequests<AnimationActionRequest>()) {
+        Out.Actions.insert_or_assign(TargetWorld.Resolve(Action.Target), Action.StateName);
     }
-    for (AnimationUpperBodyActionRequest& Action : TargetWorld.TakeRequests<AnimationUpperBodyActionRequest>()) {
+    for (const AnimationUpperBodyActionRequest& Action : TargetWorld.TakeRequests<AnimationUpperBodyActionRequest>()) {
         const world::EntityId Key = TargetWorld.Resolve(Action.Target);
-        Out.UpperBodyActions.insert_or_assign(Key, std::move(Action));
+        Out.UpperBodyActions.insert_or_assign(Key, Action);
     }
     return Out;
 }
@@ -76,13 +76,13 @@ bool ApplyTickRequests(
 
         if (const auto Action = Requests.Actions.find(Entity); Action != Requests.Actions.end()) {
             Run.ActionRestart = Action->second == Run.ActionStateName;
-            Run.ActionStateName = std::move(Action->second);
+            Run.ActionStateName = Action->second;
         }
         if (const auto Upper = Requests.UpperBodyActions.find(Entity); Upper != Requests.UpperBodyActions.end()) {
-            Run.UpperBodyActionName = std::move(Upper->second.ActionName);
+            Run.UpperBodyActionName = Upper->second.ActionName;
             Run.UpperBodyActionWeight = Upper->second.Weight;
             Run.UpperBodyTimeSec = 0.0f;
-            Run.ActiveUpperBodyAction.clear();
+            Run.ActiveUpperBodyAction = {};
         }
         ResolveTargetState(*Animator, GraphPlayer, Posture, Run);
     }
@@ -412,7 +412,7 @@ struct AnimationEngine::ImplState {
         bool GraphExtractsRootMotion = false;
         if (GraphPlayer != nullptr && Run.TargetState != LocomotionAnimationState::Grounded) {
             if (const std::shared_ptr<const AnimationGraph> Graph = Graphs.Get(GraphPlayer->Graph.GetPath())) {
-                const std::string StateKey{GraphStateKey(Run.TargetState, Run.TargetCustomStateName)};
+                const core::StringId StateKey = GraphStateKey(Run.TargetState, Run.TargetCustomStateName);
                 if (const auto StIt = Graph->StateClips.find(StateKey); StIt != Graph->StateClips.end()) {
                     GraphExtractsRootMotion = StIt->second.ExtractRootMotion;
                 }
@@ -485,8 +485,8 @@ struct AnimationEngine::ImplState {
             }
             ResolveMotionMatching(Assets, State, Item, *SkeletonPtr, WaitForAssets);
             ResolveTurnAround(Assets, State, Item, *SkeletonPtr, WaitForAssets);
-            const std::string_view LandingKey = Run.LandingTimeSec >= 0.0f
-                ? std::string_view{Run.LandingStateKey}
+            const core::StringId LandingKey = Run.LandingTimeSec >= 0.0f
+                ? Run.LandingStateKey
                 : GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
             for (const auto& [StateKey, StateClip] : Item.Graph->StateClips) {
                 if (StateClip.LandClipPath.empty()) {
@@ -516,7 +516,7 @@ struct AnimationEngine::ImplState {
                 }
             }
             if (Run.TargetState != LocomotionAnimationState::Grounded) {
-                const std::string StateKey{GraphStateKey(Run.TargetState, Run.TargetCustomStateName)};
+                const core::StringId StateKey = GraphStateKey(Run.TargetState, Run.TargetCustomStateName);
                 if (const auto StIt = Item.Graph->StateClips.find(StateKey); StIt != Item.Graph->StateClips.end()) {
                     ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
                     Item.ActiveStateClip = ResolveClipWithRetarget(
@@ -585,7 +585,7 @@ struct AnimationEngine::ImplState {
             }
         }
 
-        if (!Run.TargetUpperBodyAction.empty() && Run.TargetUpperBodyWeight > 1e-3f) {
+        if (!Run.TargetUpperBodyAction.IsEmpty() && Run.TargetUpperBodyWeight > 1e-3f) {
             std::string LayerClipPath;
             if (Item.Graph != nullptr) {
                 if (const auto LayerIt = Item.Graph->UpperBodyLayers.find(Run.TargetUpperBodyAction);
@@ -597,8 +597,8 @@ struct AnimationEngine::ImplState {
                     Item.UpperChestFeather = LayerIt->second.ChestFeatherWeight;
                 }
             }
-            if (LayerClipPath.empty() && Run.TargetUpperBodyAction.find('/') != std::string::npos) {
-                LayerClipPath = Run.TargetUpperBodyAction;
+            if (LayerClipPath.empty() && Run.TargetUpperBodyAction.GetText().find('/') != std::string_view::npos) {
+                LayerClipPath = Run.TargetUpperBodyAction.GetText();
             }
             if (!LayerClipPath.empty()) {
                 ClipLeaseSlot& Slot = State.GraphClipLeases[LayerClipPath];
@@ -1090,7 +1090,7 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
         TotalJoints += static_cast<u32>(Item.MeshRun->SkinningMatrices.size());
         for (AnimationNotifyMessage Notify : Item.State->LocalNotifies) {
             Notify.Source = TargetWorld.MakeRef(Item.Entity);
-            TargetWorld.WriteMessage(std::move(Notify));
+            TargetWorld.WriteMessage(Notify);
         }
     }
 
@@ -1233,8 +1233,8 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     Run.ActiveState = LocomotionAnimationState::Ragdoll;
     Run.StateInitialized = true;
     Run.TargetState = LocomotionAnimationState::Ragdoll;
-    Run.TargetCustomStateName.clear();
-    Run.ActionStateName.clear();
+    Run.TargetCustomStateName = {};
+    Run.ActionStateName = {};
 }
 
 core::Json AnimationEngine::Inspect() const {
@@ -1367,7 +1367,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
 
     if (EffectiveState != nullptr && Run != nullptr) {
         Out["active_state"] = core::EnumName(Run->ActiveState);
-        Out["active_custom_state"] = Run->ActiveCustomStateName;
+        Out["active_custom_state"] = std::string(Run->ActiveCustomStateName.GetText());
         Out["active_clip"] = EffectiveState->LastActiveClipPath;
         Out["landing_clip"] = EffectiveState->LastLandingClipPath;
         Out["ragdoll_driven"] = Run->RagdollDriven;
@@ -1493,9 +1493,9 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
 
     if (Animator != nullptr && Run != nullptr) {
         Out["upper_body_layer"] = {
-            {"action", Run->TargetUpperBodyAction},
+            {"action", std::string(Run->TargetUpperBodyAction.GetText())},
             {"weight", Run->TargetUpperBodyWeight},
-            {"one_shot", !Run->UpperBodyActionName.empty()},
+            {"one_shot", !Run->UpperBodyActionName.IsEmpty()},
             {"time_sec", Run->UpperBodyTimeSec},
         };
     }

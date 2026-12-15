@@ -12,6 +12,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 
 namespace plana::anim {
@@ -22,13 +23,13 @@ struct AnimatorRuntimeComponent {
     using WriteKey = AnimationWriteKey;
     using RuntimeOf = SkinnedMeshComponent;
 
-    std::string ActionStateName;
+    core::StringId ActionStateName;
     bool ActionRestart = false;
     LocomotionAnimationState TargetState = LocomotionAnimationState::Grounded;
-    std::string TargetCustomStateName;
-    std::string UpperBodyActionName;
+    core::StringId TargetCustomStateName;
+    core::StringId UpperBodyActionName;
     f32 UpperBodyActionWeight = 0.0f;
-    std::string TargetUpperBodyAction;
+    core::StringId TargetUpperBodyAction;
     f32 TargetUpperBodyWeight = 0.0f;
 
     f32 CurrentTimeSec = 0.0f;
@@ -44,13 +45,13 @@ struct AnimatorRuntimeComponent {
 
     bool StateInitialized = false;
     LocomotionAnimationState ActiveState = LocomotionAnimationState::Grounded;
-    std::string ActiveCustomStateName;
+    core::StringId ActiveCustomStateName;
     f32 StateLocalTimeSec = 0.0f;
     i32 StateMovingClip = -1;
     f32 LandingTimeSec = -1.0f;
-    std::string LandingStateKey;
+    core::StringId LandingStateKey;
     i32 LandingMovingClip = -1;
-    std::string ActiveUpperBodyAction;
+    core::StringId ActiveUpperBodyAction;
 
     std::vector<JointLocalTransform> FrozenTransitionPose;
     std::vector<JointLocalTransform> BasePoses;
