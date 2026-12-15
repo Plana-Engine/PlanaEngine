@@ -167,7 +167,8 @@ TEST_CASE("SaveGameFromJson checks a save against the game before anything chang
         {"game_state", "Playing"},
         {"game_resources", {{"Progress", {{"keys_found", 2}, {"cellar_door_open", true}}}}},
     };
-    core::Result<gameplay::SaveGameContents> Read = gameplay::SaveGameFromJson(Valid, TargetWorld);
+    core::Result<gameplay::SaveGameContents> Read =
+        gameplay::SaveGameFromJson(Valid, TargetWorld, gameplay::SaveScope::Game);
     REQUIRE(Read);
     CHECK(Read->Scene.GetPath() == "engine://scenes/default_sandbox.scene.json");
     CHECK(Read->GameState == "Playing"_id);
@@ -179,7 +180,8 @@ TEST_CASE("SaveGameFromJson checks a save against the game before anything chang
     CHECK(TargetWorld.TryGetResource<ProgressResource>()->CellarDoorOpen);
 
     const auto ErrorOf = [&TargetWorld](core::Json Root) {
-        core::Result<gameplay::SaveGameContents> Refused = gameplay::SaveGameFromJson(std::move(Root), TargetWorld);
+        core::Result<gameplay::SaveGameContents> Refused =
+            gameplay::SaveGameFromJson(std::move(Root), TargetWorld, gameplay::SaveScope::Game);
         REQUIRE_FALSE(Refused);
         return Refused.error();
     };

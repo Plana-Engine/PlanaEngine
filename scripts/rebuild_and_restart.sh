@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Rebuild and restart for the DevTools AI chat (Linux; Windows uses rebuild_and_restart.ps1). The engine starts
-# this script, quits, and the script waits for it to exit, rebuilds the executables, and starts the engine again in
-# the same scene, where the chat reads the build result and continues the conversation.
+# this script, quits, and the script waits for it to exit, rebuilds the executables, and starts the engine again
+# where the game was (Fast Restart), where the chat reads the build result and continues the conversation.
 # Usage: sh scripts/rebuild_and_restart.sh <plan.json>  (written by plana::agent::WriteAiChatRestartPlan)
 # PLANA_REBUILD_COMMAND overrides the build command (tests use it to skip a real build).
 set -u
@@ -38,12 +38,17 @@ if [ "${WAIT_PID}" -gt 0 ] 2>/dev/null; then
     fi
 fi
 
+now_ms() {
+    python3 -c 'import time; print(int(time.time() * 1000))'
+}
+
 # 2. Build the targets from the plan.
 if [ -n "${WAIT_LINE}" ]; then
     printf '%s\n' "${WAIT_LINE}" >"${LOG_PATH}"
 else
     : >"${LOG_PATH}"
 fi
+BUILD_START_MS="$(now_ms)"
 if [ -n "${PLANA_REBUILD_COMMAND:-}" ]; then
     sh -c "${PLANA_REBUILD_COMMAND}" >>"${LOG_PATH}" 2>&1
     EXIT_CODE=$?
@@ -60,8 +65,12 @@ else
     EXIT_CODE=$?
 fi
 
-# 3. Leave the result for the restarted engine, then start it (the previous executable after a failed build).
-printf '{"build_exit_code": %d, "engine_stopped": %s}\n' "${EXIT_CODE}" "${ENGINE_STOPPED}" >"${RESULT_PATH}"
+# 3. Leave the result for the restarted engine (with the build time and when it starts, for the times the chat shows),
+# then start it (the previous executable after a failed build).
+LAUNCHED_MS="$(now_ms)"
+BUILD_MS=$((LAUNCHED_MS - BUILD_START_MS))
+printf '{"build_exit_code": %d, "engine_stopped": %s, "build_sec": %d.%03d, "launched_unix_ms": %s}\n' \
+    "${EXIT_CODE}" "${ENGINE_STOPPED}" "$((BUILD_MS / 1000))" "$((BUILD_MS % 1000))" "${LAUNCHED_MS}" >"${RESULT_PATH}"
 if [ -x "${EXECUTABLE}" ]; then
     python3 -c 'import json, os, subprocess, sys
 plan = json.load(open(sys.argv[1], encoding="utf-8"))

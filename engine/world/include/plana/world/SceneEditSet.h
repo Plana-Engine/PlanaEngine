@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
@@ -82,6 +83,12 @@ public:
 
     // {"entities": [{"uuid", "spawned", "destroyed", "components": [...], "removed_components": [...]}]}
     [[nodiscard]] core::Json Inspect() const;
+
+    // Every recorded edit, for a Fast Restart to carry them over (plana/gameplay/SaveGame.h); FromJson reads it back.
+    //   {"entities": [{"uuid", "spawned", "destroyed", "replaces_file_entry", "header": {...},
+    //                  "changed_fields": {"<Component>": {...}}, "removed_components": [...]}]}
+    [[nodiscard]] core::Json ToJson() const;
+    [[nodiscard]] static core::Result<SceneEditSet> FromJson(const core::Json& Root);
 
 private:
     std::map<core::Uuid, EntityEdits> Entities;

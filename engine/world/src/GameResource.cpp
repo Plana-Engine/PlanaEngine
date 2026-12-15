@@ -16,7 +16,10 @@ core::Json World::SerializeGameResources(core::FieldFilter Filter) const {
     return Result;
 }
 
-core::Result<std::vector<GameResourceSetter>> World::ReadGameResources(const core::Json& Values) const {
+core::Result<std::vector<GameResourceSetter>> World::ReadGameResources(
+    const core::Json& Values,
+    core::FieldFilter Filter
+) const {
     if (!Values.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "game resources: expected an object keyed by resource name");
     }
@@ -35,7 +38,7 @@ core::Result<std::vector<GameResourceSetter>> World::ReadGameResources(const cor
                 std::format("game resources: '{}' is not a game resource this game registers", Name)
             );
         }
-        core::Result<GameResourceSetter> Read = Found->Read(Fields);
+        core::Result<GameResourceSetter> Read = Found->Read(Fields, Filter);
         if (!Read) {
             return core::Fail(std::move(Read).error().WithContext(std::format("game resource '{}'", Name)));
         }

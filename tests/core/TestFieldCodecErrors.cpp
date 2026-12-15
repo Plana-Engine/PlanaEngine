@@ -141,6 +141,23 @@ TEST_CASE("Field codecs refuse values of the wrong type or range by name", "[cor
     );
 }
 
+TEST_CASE("A quaternion written and read back comes back the same", "[core][reflection]") {
+    // Normalized once from a hand-written value: unit to float precision, but normalizing it again would move it.
+    const plana::core::Result<plana::core::Quat> First =
+        FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({0.8284759, -0.3988189, -0.3542465, -0.1705302}));
+    REQUIRE(First);
+    const plana::core::Result<plana::core::Quat> Again =
+        FieldCodec<plana::core::Quat>::FromJson(FieldCodec<plana::core::Quat>::ToJson(*First));
+    REQUIRE(Again);
+    CHECK(*Again == *First);
+
+    // A value that is not unit is still normalized.
+    const plana::core::Result<plana::core::Quat> Scaled =
+        FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({2.0, 0.0, 0.0, 0.0}));
+    REQUIRE(Scaled);
+    CHECK(*Scaled == plana::core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+}
+
 TEST_CASE("Reflected patches refuse fields the context may not write", "[core][reflection]") {
     const plana::core::TypeDescriptor& Description = DescribeFlagProbe();
     FlagProbe Probe{};

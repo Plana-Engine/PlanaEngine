@@ -4,6 +4,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cinttypes>
 #include <cmath>
 #include <cstdlib>
@@ -46,8 +47,8 @@ constexpr std::string_view ChatInstructions =
     "replies short: the "
     "chat panel is small. Follow AGENTS.md. Save the scene only when the person asks. Do not call engine_quit unless "
     "the person asks. This executable is running, so do not build it yourself (the link would fail): after changing "
-    "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds, restarts in the same "
-    "scene and sends you the build result. Actions that need approval show buttons to the person.";
+    "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds, goes on where the game "
+    "was and sends you the build result. Actions that need approval show buttons to the person.";
 
 constexpr ImVec4 UserColor{0.55f, 0.75f, 1.00f, 1.00f};
 constexpr ImVec4 AssistantColor{0.55f, 0.90f, 0.60f, 1.00f};
@@ -76,6 +77,16 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
 
 [[nodiscard]] std::filesystem::path GetRestartPlanPath(const std::filesystem::path& StateDirectory) {
     return StateDirectory / "restart_plan.json";
+}
+
+// The game as it was when the engine quit to rebuild (Runtime::WriteFastRestart), next to the restart plan.
+[[nodiscard]] std::filesystem::path GetFastRestartPath(const std::filesystem::path& StateDirectory) {
+    return StateDirectory / "fast_restart.json";
+}
+
+[[nodiscard]] i64 GetUnixTimeMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
 }
 
 // Saved file copies and the list of replies whose file changes can be undone (kept across restarts).
@@ -173,6 +184,9 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path 
     , AutoConnect(ConnectAtStart) {
     RebuildRestart->SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
+    if (PendingRestartResult.has_value()) {
+        LoadRestartedGame(*PendingRestartResult);
+    }
     LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
 
     // Only a rebuild and restart continues the conversation; any other start opens an empty chat (with the same
@@ -522,7 +536,7 @@ void AiChatPanel::UndoLastReply() {
         NoticeStream << PendingNotice;
         NoticeStream.close();
         Chat.AddNote(agent::AiChatEntryKind::Status, "C++ files were restored: rebuilding and restarting");
-        (void)StartRebuildRestart();  // a failure is in the chat; the engine keeps running
+        (void)StartRebuildRestart({});  // a failure is in the chat; the engine keeps running
     }
 }
 
@@ -571,21 +585,21 @@ void AiChatPanel::SaveSessionIdIfChanged() {
 }
 
 void AiChatPanel::UpdateRebuildRestart() {
-    if (RebuildRestart->TakeRequest()) {
-        RestartRequested = true;
+    if (const std::optional<agent::RebuildRestartOptions> Requested = RebuildRestart->TakeRequest()) {
+        RestartRequested = Requested;
         // Messages the person sends meanwhile must not start a turn before the restart: they wait and go over.
         Chat.SetHoldQueuedTurns(true);
         Chat.AddNote(agent::AiChatEntryKind::Status, "Rebuild and restart: starts when the AI's reply ends");
     }
-    if (RestartRequested && !Chat.IsAnswering()) {
-        RestartRequested = false;
-        if (!StartRebuildRestart()) {
+    if (RestartRequested.has_value() && !Chat.IsAnswering()) {
+        const agent::RebuildRestartOptions Options = *std::exchange(RestartRequested, std::nullopt);
+        if (!StartRebuildRestart(Options)) {
             Chat.SetHoldQueuedTurns(false);
         }
     }
 }
 
-bool AiChatPanel::StartRebuildRestart() {
+bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
     const std::filesystem::path ExecutableDirectory = GetExecutableDirectory();
     const std::filesystem::path RepositoryRoot = FindRepositoryRoot(ExecutableDirectory);
     const std::string ExecutablePath = platform::GetCurrentExecutablePath();
@@ -595,7 +609,6 @@ bool AiChatPanel::StartRebuildRestart() {
     Plan.Targets = agent::RebuildTargetsForExecutable(std::filesystem::path(ExecutablePath).stem().string());
     Plan.Executable = ExecutablePath;
     Plan.ScenePath = RuntimePtr->GetLoadedScenePath();
-    Plan.Arguments = agent::ReplaceSceneArgument(platform::GetCurrentProcessArguments(), Plan.ScenePath);
     Plan.WorkingDirectory = std::filesystem::current_path().string();
     Plan.LogPath = (StateDirectory / "rebuild.log").string();
     Plan.ResultPath = (StateDirectory / "restart_result.json").string();
@@ -608,20 +621,42 @@ bool AiChatPanel::StartRebuildRestart() {
         return false;
     }
 
+    // The game as it is now goes over to the restarted engine, which loads it instead of the scene file.
+    const std::filesystem::path FastRestart = GetFastRestartPath(StateDirectory);
+    if (!Options.Fresh) {
+        std::error_code DirectoryError;
+        std::filesystem::create_directories(StateDirectory, DirectoryError);
+        if (const core::Result<void> Written = RuntimePtr->WriteFastRestart(platform::PathToUtf8(FastRestart));
+            Written) {
+            Plan.FastRestartPath = platform::PathToUtf8(FastRestart);
+        } else {
+            Chat.AddNote(
+                agent::AiChatEntryKind::Error,
+                std::format(
+                    "The game cannot go on where it is, the scene starts from its file: {}",
+                    Written.error().Message
+                )
+            );
+        }
+    }
+    Plan.Arguments = agent::ReplaceSceneArgument(
+        platform::GetCurrentProcessArguments(),
+        Plan.FastRestartPath.empty() ? Plan.ScenePath : std::string()
+    );
+
     const std::string PlanPath = GetRestartPlanPath(StateDirectory).string();
     const platform::ProcessLaunchRequest Script =
         agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath);
-    if (const core::Result<void> Written = agent::WriteAiChatRestartPlan(PlanPath, Plan); !Written) {
-        Chat.AddNote(
-            agent::AiChatEntryKind::Error,
-            std::format("Rebuild and restart failed to start: {}", Written.error().Message)
-        );
-        return false;
+    core::Result<void> Started = agent::WriteAiChatRestartPlan(PlanPath, Plan);
+    if (Started) {
+        Started = platform::LaunchDetachedProcess(Script);
     }
-    if (const core::Result<void> Launched = platform::LaunchDetachedProcess(Script); !Launched) {
+    if (!Started) {
+        std::error_code RemoveError;
+        std::filesystem::remove(FastRestart, RemoveError);
         Chat.AddNote(
             agent::AiChatEntryKind::Error,
-            std::format("Rebuild and restart failed to start: {}", Launched.error().Message)
+            std::format("Rebuild and restart failed to start: {}", Started.error().Message)
         );
         return false;
     }
@@ -629,6 +664,40 @@ bool AiChatPanel::StartRebuildRestart() {
     Chat.Stop();
     RuntimePtr->GetPlatform().RequestQuit();
     return true;
+}
+
+void AiChatPanel::LoadRestartedGame(agent::AiChatRestartInfo& Info) {
+    if (Info.FastRestartPath.empty()) {
+        return;  // the scene started from its file (--scene)
+    }
+    if (Info.LaunchedUnixMs > 0) {
+        Info.StartSec = static_cast<f64>(GetUnixTimeMs() - Info.LaunchedUnixMs) / 1000.0;
+    }
+    const auto LoadStart = std::chrono::steady_clock::now();
+    core::Result<std::vector<std::string>> Dropped = RuntimePtr->LoadFastRestart(Info.FastRestartPath);
+    Info.RestoreMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - LoadStart).count();
+    std::error_code RemoveError;
+    std::filesystem::remove(platform::Utf8ToPath(Info.FastRestartPath), RemoveError);
+    if (Dropped) {
+        Info.Dropped = *std::move(Dropped);
+        ContinuesGame = true;
+        PLANA_LOG_INFO(
+            DevTools,
+            "Fast Restart: build {:.0f} s, start {:.1f} s, restore {:.0f} ms, {} dropped",
+            Info.BuildSec,
+            Info.StartSec,
+            Info.RestoreMs,
+            Info.Dropped.size()
+        );
+        return;
+    }
+    Info.RestoreError = Dropped.error().Message;
+    if (Info.ScenePath.empty()) {
+        return;
+    }
+    if (const core::Result<void> Loaded = RuntimePtr->LoadScene(Info.ScenePath); !Loaded) {
+        Info.RestoreError += std::format("; the scene did not load either: {}", Loaded.error().Message);
+    }
 }
 
 void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {

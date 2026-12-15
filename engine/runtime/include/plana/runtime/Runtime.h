@@ -344,6 +344,14 @@ public:
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     // Scene file the active world was last loaded from (empty after ClearWorldScene).
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
+    // Fast Restart (engine_rebuild_restart; the format is plana/gameplay/SaveGame.h, SaveScope::FastRestart). Write
+    // keeps everything the last tick left (every entity and field, engine state, the tick, the pause, the unsaved scene
+    // edits) in a file. Load puts such a file in place of the running game before the next tick: its scene, the saved
+    // values, then the tick, the pause and the edits, so play goes on where it was, also after a rebuild. It returns
+    // what this build could not take (empty when nothing changed). A file it cannot read changes nothing; a scene it
+    // cannot load fails as LoadScene does.
+    [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
+    [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     u32 PollHotReload();
