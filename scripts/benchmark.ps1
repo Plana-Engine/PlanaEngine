@@ -208,8 +208,8 @@ function Invoke-UiBenchmark {
 }
 
 # World report: plana_tests.exe "[world][perf]" logs the best CPU times of spawning, going over, ticking and despawning
-# 1k, 10k and 100k entities (tests/world/TestWorldScalePerf.cpp). It has no budget yet: it is the ECS scale baseline of
-# ROADMAP M15, and budgets come from its first reference PC run.
+# 1k, 10k and 100k entities (tests/world/TestWorldScalePerf.cpp). It has no budget yet: it is the ECS scale baseline,
+# and budgets come from its first reference PC run.
 function Invoke-WorldBenchmark {
     $TestsExe = "build/$Preset/bin/plana_tests.exe"
     Write-Host "[benchmark] World: CPU times of the [world][perf] tests..." -ForegroundColor Cyan
