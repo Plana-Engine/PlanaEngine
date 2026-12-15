@@ -249,6 +249,7 @@ TEST_CASE("Offline movie output refuses a runtime without frame readback", "[cli
     const core::Result<cli::MovieWriteSummary> Finished = Recorder.Finish();
     REQUIRE(!Finished);
     REQUIRE(Finished.error().Message.find("GPU rendering") != std::string::npos);
+    REQUIRE(!cli::MovieRecorder().IsRecording());
     REQUIRE(!cli::MovieRecorder().Finish());
     REQUIRE(!cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Parent.Path / "none", .Frames = 0}));
     EngineRuntime.Shutdown();
