@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -23,6 +24,12 @@ namespace plana::agent {
 class AgentDispatcher;
 class AgentUndoJournal;
 
+// How the engine comes back after a rebuild and restart (engine_rebuild_restart's arguments).
+struct RebuildRestartOptions {
+    // Start the scene from its file instead of going on where the game was (a Fast Restart, Runtime::WriteFastRestart).
+    bool Fresh = false;
+};
+
 // Rebuild and restart for the DevTools AI chat. The chat panel, a host that can rebuild and relaunch this process,
 // owns one and marks it available; every agent connection of the process shares it
 // (AgentDispatcher::SetRebuildRestartSwitch), so `engine_rebuild_restart` from the chat's AI or from an external client
@@ -33,22 +40,26 @@ public:
     // Unavailable drops a request not yet taken.
     void SetAvailable(bool InAvailable) noexcept {
         Available = InAvailable;
-        Requested = Requested && Available;
+        if (!Available) {
+            Requested.reset();
+        }
     }
     [[nodiscard]] bool IsAvailable() const noexcept {
         return Available;
     }
-    void Request() noexcept {
-        Requested = Available;
+    void Request(RebuildRestartOptions Options) noexcept {
+        if (Available) {
+            Requested = Options;
+        }
     }
-    // True once per request; clears it.
-    [[nodiscard]] bool TakeRequest() noexcept {
-        return std::exchange(Requested, false);
+    // The request, once; taking it clears it.
+    [[nodiscard]] std::optional<RebuildRestartOptions> TakeRequest() noexcept {
+        return std::exchange(Requested, std::nullopt);
     }
 
 private:
     bool Available = false;
-    bool Requested = false;
+    std::optional<RebuildRestartOptions> Requested;
 };
 
 // What a tool may change. The kind is appended to every tool description, so agents know whether

@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Rebuild and restart for the DevTools AI chat (Windows). The engine starts this script, quits, and the script
-    waits for it to exit, rebuilds the executables, and starts the engine again in the same scene, where the chat
+    waits for it to exit, rebuilds the executables, and starts the engine again where the game was (Fast Restart), where the chat
     reads the build result and continues the conversation.
     The plan JSON is written by plana::agent::WriteAiChatRestartPlan (engine/agent/src/AiChatRestart.cpp).
 #>
@@ -48,6 +48,7 @@ if ($Plan.targets.Count -gt 0) {
 Write-Host "Rebuilding: cmake $($BuildArguments -join ' ')"
 # UTF-8 log (Tee-Object would write UTF-16 on Windows PowerShell 5.1); the restarted engine shows its tail to the AI.
 Set-Content -LiteralPath $Plan.log_path -Value $WaitLines -Encoding UTF8
+$BuildStart = Get-Date
 & cmake @BuildArguments 2>&1 | ForEach-Object {
     $Line = "$_"
     Add-Content -LiteralPath $Plan.log_path -Value $Line -Encoding UTF8
@@ -55,10 +56,13 @@ Set-Content -LiteralPath $Plan.log_path -Value $WaitLines -Encoding UTF8
 }
 $ExitCode = $LASTEXITCODE
 if ($null -eq $ExitCode) { $ExitCode = 1 }
+$BuildSec = [Math]::Round(((Get-Date) - $BuildStart).TotalSeconds, 1).ToString([Globalization.CultureInfo]::InvariantCulture)
 
-# 3. Leave the result for the restarted engine, then start it (the previous executable after a failed build).
+# 3. Leave the result for the restarted engine (with the build time and when it starts, for the times the chat shows),
+# then start it (the previous executable after a failed build).
 $StoppedJson = if ($EngineStopped) { "true" } else { "false" }
-Set-Content -LiteralPath $Plan.result_path -Value "{`"build_exit_code`": $ExitCode, `"engine_stopped`": $StoppedJson}" -Encoding ASCII
+$LaunchedUnixMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+Set-Content -LiteralPath $Plan.result_path -Value "{`"build_exit_code`": $ExitCode, `"engine_stopped`": $StoppedJson, `"build_sec`": $BuildSec, `"launched_unix_ms`": $LaunchedUnixMs}" -Encoding ASCII
 if (Test-Path -LiteralPath $Plan.executable) {
     $Start = @{ FilePath = $Plan.executable; WorkingDirectory = $Plan.working_directory }
     if ($Plan.argument_line) { $Start.ArgumentList = $Plan.argument_line }

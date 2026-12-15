@@ -683,11 +683,21 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "engine_rebuild_restart",
             .Run = &CallHandler<&AgentDispatcher::HandleEngineRebuildRestart>,
             .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
-                           "executables, starts again in the same scene and the conversation continues with a "
-                           "message carrying the build result (on a failed build the previous executable starts "
-                           "and the message has the compiler errors). Works only from the DevTools AI chat. "
-                           "Unsaved scene changes are lost, so ask the user about saving first when there are any",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+                           "executables and starts again where the game was (every entity, field and running "
+                           "state, the pause and the unsaved scene changes); the conversation continues with a "
+                           "message carrying the build result, what the new build could not take back (a removed "
+                           "or retyped field) and the times taken. On a failed build the previous executable "
+                           "starts the same way and the message has the compiler errors. fresh: true starts the "
+                           "scene from its file instead. Works only from the DevTools AI chat",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"fresh",
+                      {{"type", "boolean"},
+                       {"description", "Start the scene from its file instead of where the game was"}}},
+                 }},
+            },
         }
     );
 

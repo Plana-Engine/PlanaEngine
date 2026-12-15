@@ -2055,11 +2055,6 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Impl->DirtyTuningDomains.clear();
     Impl->DockLayoutBuilt = false;
 
-    const std::string DefaultPath = TargetRuntime.GetConfig().InitialScenePath.empty()
-        ? "engine://scenes/untitled.scene.json"
-        : TargetRuntime.GetConfig().InitialScenePath;
-    Impl->SetScenePathText(DefaultPath);
-
     IMGUI_CHECKVERSION();
     Impl->Context = ImGui::CreateContext();
     ImGui::SetCurrentContext(Impl->Context);
@@ -2080,6 +2075,12 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
                                             : platform::Utf8ToPath(Config.AiChatStateDirectory),
         Config.ConnectAiChatAtStart
     );
+    // After a rebuild and restart the chat panel may have loaded the game where it was: it has run.
+    if (Impl->ChatPanel->IsContinuingGame()) {
+        Impl->PlayedSinceOpen = true;
+    }
+    const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
+    Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);
 
     rhi::Device& Device = TargetRuntime.GetRenderer()->GetDevice();
     Impl->UiLinearSampler = Device.CreateSampler(

@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 
+#include "AgentToolParams.h"
 #include "JsonRpcErrorCodes.h"
 #include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
@@ -168,7 +169,12 @@ core::Result<core::Json> AgentDispatcher::HandleEngineQuit(const core::Json& /*P
     return core::Json{{"quitting", true}};
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEngineRebuildRestart(const core::Json& /*Params*/) {
+core::Result<core::Json> AgentDispatcher::HandleEngineRebuildRestart(const core::Json& Params) {
+    AgentParamsReader Reader(Params);
+    const RebuildRestartOptions Options{.Fresh = Reader.ReadBool("fresh", false)};
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
     if (RebuildRestart == nullptr || !RebuildRestart->IsAvailable()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -176,13 +182,15 @@ core::Result<core::Json> AgentDispatcher::HandleEngineRebuildRestart(const core:
             "and restart the engine"
         );
     }
-    RebuildRestart->Request();
-    PLANA_LOG_INFO(Agent, "Received engine_rebuild_restart request");
+    RebuildRestart->Request(Options);
+    PLANA_LOG_INFO(Agent, "Received engine_rebuild_restart request (fresh: {})", Options.Fresh);
     return core::Json{
         {"restart_scheduled", true},
         {"next",
-         "End your reply now. When it ends the engine quits, rebuilds, starts again in the same scene and "
-         "sends you a message with the build result."},
+         Options.Fresh ? "End your reply now. When it ends the engine quits, rebuilds, starts the scene again from its "
+                         "file and sends you a message with the build result."
+                       : "End your reply now. When it ends the engine quits, rebuilds, starts again where the game was "
+                         "and sends you a message with the build result and what did not carry over."},
     };
 }
 
