@@ -3,10 +3,10 @@
 // Textually included by PbrLit.slang AFTER its Bindless resource declarations (BindlessTextures,
 // BindlessCubemaps) and `import PbrCommon;`, so every Toon sub-profile shares the single Uber-Shader
 // lighting path instead of exploding into shader variants:
-//   ToonDefault (cloth / metal): multi-layer Ramp LUT + stylized GGX specular + MatCap
-//   ToonFace / skin           : FaceSdf shadow (or spherical-normal fallback) + SSS warm tint
-//   ToonHair                  : Kajiya-Kay anisotropic angel-ring highlight
-//   ToonEye                   : parallax iris + catchlight highlight
+//   other roles (cloth, metal)  : multi-layer Ramp LUT + stylized GGX specular + MatCap
+//   PartRoleFace / PartRoleSkin : FaceSdf shadow (or spherical-normal fallback) + SSS warm tint
+//   PartRoleHair                : Kajiya-Kay anisotropic angel-ring highlight
+//   PartRoleEye                 : parallax iris + catchlight highlight
 // plus Depth-Offset screen-space rim light, bangs -> face depth-offset shadow, flattened + HSV-clamped character IBL.
 
 struct ToonSurface {

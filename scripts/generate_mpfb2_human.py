@@ -249,7 +249,7 @@ def main() -> None:
                 for t in line.split()[1:]:
                     group_vertex_sets.setdefault(current_group, set()).add(int(t.split("/")[0]) - 1)
 
-    # 2. Bake MPFB2 adult young male macro targets onto raw_verts (still in decimeters)
+    # 2. Bake MPFB2 adult young male macro targets onto raw_vertices (still in decimeters)
     macro_recipes = [
         ("male_avg.target.gz", 0.85),
         ("cauc_male.target.gz", 0.50),

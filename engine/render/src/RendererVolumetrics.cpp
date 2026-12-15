@@ -170,7 +170,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
     RenderGraphTextureHandle& RenderGraphLocalShadowAtlas = F.RenderGraphLocalShadowAtlas;
 
-    // Pass 7d (Optional): volumetric fog. Froxel in-scatter -> front-to-back integration -> blended over the
+    // Optional: Volumetric fog. Froxel in-scatter -> front-to-back integration -> blended over the
     // HDR color with ray-marched spot beams. Runs before TAA so the temporal resolve also smooths the march noise.
     const u32 FogDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     if (VolumetricFog.FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {

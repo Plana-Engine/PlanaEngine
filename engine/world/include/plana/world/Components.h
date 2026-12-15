@@ -29,7 +29,7 @@ struct NameComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A grouping word for people and agents (entity_query's "tag" filter, the Hierarchy), such as "Environment". Authoring
+// A grouping word for people and agents (world_query's "tag" filter, the Hierarchy), such as "Environment". Authoring
 // only: game systems cannot read it (world::AuthoringOnlyComponent), so game rules never hang on a label.
 struct TagComponent {
     using AuthoringOnly = std::true_type;

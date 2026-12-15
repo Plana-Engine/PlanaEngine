@@ -57,7 +57,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
     RenderPostProcessSettings& PostConfig = F.PostConfig;
     bool& RawVisualizationMode = F.RawVisualizationMode;
 
-    // Pass 8 (Optional): Temporal Anti-Aliasing (TAA) Resolve Pass
+    // Optional: Temporal Anti-Aliasing (TAA) Resolve Pass
     RenderGraphResolvedHdr = RenderGraphHdrColor;
     ResolvedHdrBindless = Targets.HdrSceneBindless;
     AaMode = ActiveScene.PostProcess.AntiAliasing;
@@ -136,7 +136,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
         PostConfig.ToneMapper = ToneMapOperator::Neutral;
     }
 
-    // Pass 8b (Optional): Physically based Bokeh Depth of Field (thin-lens CoC from scene depth)
+    // Optional: Physically based Bokeh Depth of Field (thin-lens CoC from scene depth)
     const RenderDepthOfFieldSettings& DofConfig = PostConfig.DepthOfField;
     const u32 DofDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     if (DofConfig.Enabled && Targets.DofColor.IsValid() && DofDepthBindless != rhi::Device::InvalidBindlessIndex) {
@@ -196,7 +196,7 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
         return;
     }
 
-    // Pass 8c (Optional): motion blur reconstruction along the velocity buffer (MotionBlur.slang).
+    // Optional: Motion blur reconstruction along the velocity buffer (MotionBlur.slang).
     F.RenderGraphMotionBlurColor =
         Graph.ImportTexture("MotionBlurColor", Targets.MotionBlurColor, Targets.MotionBlurColorState);
     LastStats.MotionBlurRendered = true;
@@ -252,7 +252,7 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     u32& ResolvedHdrBindless = F.ResolvedHdrBindless;
     RenderPostProcessSettings& PostConfig = F.PostConfig;
 
-    // Pass 9 & 10: Auto-Exposure Luminance Histogram + Temporal Adaptation Compute Passes
+    // Auto-Exposure Luminance Histogram + Temporal Adaptation Compute Passes
     const bool ForceInstant = !AutoExposure.ExposureInitialized || PostConfig.ForceInstantExposure;
     const f32 FrameDeltaSec = std::clamp(ActiveScene.DeltaSec, 1.0f / 240.0f, 0.25f);
 
@@ -303,7 +303,7 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     );
     AutoExposure.ExposureInitialized = true;
 
-    // Pass 10b (Optional): Mip-chain Dual-Kawase Bloom (prefilter -> downsample -> upsample)
+    // Optional: Mip-chain Dual-Kawase Bloom (prefilter -> downsample -> upsample)
     const RenderBloomSettings& BloomConfig = PostConfig.Bloom;
     if (!BloomConfig.Enabled) {
         return;
@@ -324,7 +324,7 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
         LastStats.BloomMipsRendered = F.BloomFrame.LevelsUsed;
     }
 
-    // Pass 10c (Optional): Bloom diffusion, the same chain without a threshold. Tone mapping lightens the frame
+    // Optional: Bloom diffusion, the same chain without a threshold. Tone mapping lightens the frame
     // toward this wide glow, so every lit area gets a soft halo, not only the pixels above the bloom threshold.
     if (BloomConfig.DiffusionStrength > 0.0f) {
         if (Targets.DiffusionChain.MipCount == 0u) {
@@ -476,7 +476,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     const u32 BloomResultBindless = BloomFrame.ResultBindless;
     const u32 DiffusionResultBindless = DiffusionFrame.ResultBindless;
 
-    // Pass 11: Tone Mapping (ACES / AgX / Khronos Neutral / GT) + Bloom composite + Color Grading
+    // Tone Mapping (ACES / AgX / Khronos Neutral / GT) + Bloom composite + Color Grading
     const bool RunFxaa = (AaMode == AntiAliasingMode::Fxaa);
     RenderGraphLdrTemporary = RunFxaa
         ? Graph.ImportTexture("LdrToneMappedTemporary", Targets.LdrPostTemporary, Targets.LdrTemporaryState)
@@ -556,7 +556,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
         }
     );
 
-    // Pass 12 (Optional): FXAA Anti-Aliasing Pass
+    // Optional: FXAA Anti-Aliasing Pass
     if (RunFxaa) {
         Graph.AddPass(
             "FxaaPass",

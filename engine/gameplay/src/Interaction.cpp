@@ -95,7 +95,7 @@ void RegisterInteractionTypes(world::World& TargetWorld) {
 
 namespace {
 
-// The engine's default input context names it (platform::InputActionMap::ResetDefaults).
+// The engine's default input context names it (platform::InputBindingsParams::MakeEngineInputContexts).
 constexpr core::StringId InteractAction = "interact"_id;
 
 using InteractionWorld = world::SystemWorld<

@@ -194,7 +194,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
     std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
 
-    // Pass 3..6: Directional Cascaded Shadow Map Depth Passes
+    // Directional Cascaded Shadow Map Depth Passes
     const u32 ShadowResolution = Shadows.ShadowMapResolution;
     for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
         const core::Mat4 CascadeMatrix = CascadeMatrices[CascadeIndex];
@@ -249,7 +249,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
         );
     }
 
-    // Pass 6a: local light shadow atlas, one viewport tile per shadowed spot and six per shadowed point light.
+    // Local light shadow atlas, one viewport tile per shadowed spot and six per shadowed point light.
     if (!FrameLocalShadowViews.empty()) {
         RenderGraphLocalShadowAtlas = Graph.ImportTexture(
             "LocalShadowAtlas",
@@ -716,7 +716,7 @@ void Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
     }
 }
 
-// Pass 6b: reflection probe capture. Each face renders the static geometry (double-sided, lit like the main view
+// Reflection probe capture. Each face renders the static geometry (double-sided, lit like the main view
 // with the shadow maps of this frame) and the sky into the scratch targets, then copies itself into a face of the
 // capture cube. AddReflectionProbeFilterPasses turns the capture cube into the probe's cubemaps.
 void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
