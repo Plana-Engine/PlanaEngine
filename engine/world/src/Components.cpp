@@ -2,8 +2,8 @@
 
 #include <array>
 
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
-#include "plana/world/TimelineComponent.h"
 
 namespace plana::world {
 
@@ -782,12 +782,36 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
+const core::TypeDescriptor& SequencePlayRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<TimelineSeekRequest>("TimelineSeekRequest", "Jumps a timeline to a time")
-            .Field("Target", &TimelineSeekRequest::Target, core::FieldFlags::None, "Entity with a Timeline")
-            .Field("TimeSec", &TimelineSeekRequest::TimeSec, core::FieldFlags::None, "Timeline time")
+        core::TypeBuilder<SequencePlayRequest>(
+            "SequencePlayRequest",
+            "Moves a sequence player to a time and plays from there (Paused: holds there); no time: pauses or resumes "
+            "in place"
+        )
+            .Field("Target", &SequencePlayRequest::Target, core::FieldFlags::None, "Entity with a SequencePlayer")
+            .Field(
+                "TimeSec",
+                &SequencePlayRequest::TimeSec,
+                core::FieldFlags::None,
+                "Sequence time to start from; empty keeps the player's time"
+            )
             .AtLeast(0.0)
+            .Field("Paused", &SequencePlayRequest::Paused, core::FieldFlags::None, "Hold at TimeSec instead of playing")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SequenceFinishedMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SequenceFinishedMessage>("SequenceFinishedMessage", "A playing sequence reached its end")
+            .Field("Player", &SequenceFinishedMessage::Player, core::FieldFlags::None, "Entity with the SequencePlayer")
+            .Field(
+                "Sequence",
+                &SequenceFinishedMessage::Sequence,
+                core::FieldFlags::None,
+                "The .sequence.json it played"
+            )
             .Build();
     return Descriptor;
 }
@@ -843,45 +867,53 @@ const core::TypeDescriptor& FootstepSoundComponent::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& TimelineComponent::DescribeType() {
+const core::TypeDescriptor& SequencePlayerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TimelineComponent>(
-            "Timeline",
-            "Plays cooked clips on bound performer / camera / light entities against the audio clock."
+        core::TypeBuilder<SequencePlayerComponent>(
+            "SequencePlayer",
+            "Plays a .sequence.json (cutscene, staged performance) on the scene entities its tracks are linked to"
         )
-            .Field("ClipPath", &TimelineComponent::ClipPath)
             .Field(
-                "CameraClipPath",
-                &TimelineComponent::CameraClipPath,
+                "Sequence",
+                &SequencePlayerComponent::Sequence,
                 core::FieldFlags::None,
-                "Clip with the camera / light channels; empty = use clip"
+                "The .sequence.json file, e.g. game://sequences/intro.sequence.json"
             )
-            .Field("AudioPath", &TimelineComponent::AudioPath)
-            .Field("AudioOffsetSec", &TimelineComponent::AudioOffsetSec)
-            .Field("Performer", &TimelineComponent::Performer)
-            .Field("Camera", &TimelineComponent::Camera)
-            .Field("Light", &TimelineComponent::Light)
-            .Field("Playing", &TimelineComponent::Playing)
+            .Field(
+                "Bindings",
+                &SequencePlayerComponent::Bindings,
+                core::FieldFlags::None,
+                "Track name -> the entity that track moves, e.g. Camera -> CutsceneCamera"
+            )
+            .Field(
+                "PlayOnStart",
+                &SequencePlayerComponent::PlayOnStart,
+                core::FieldFlags::None,
+                "Starts playing by itself; otherwise a SequencePlayRequest starts it"
+            )
             .Build();
     return Description;
 }
-const core::TypeDescriptor& TimelineRuntimeComponent::DescribeType() {
+
+const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TimelineRuntimeComponent>(
-            "TimelineRuntime",
-            "Time, length and load state runtime.timeline computed (runtime only)"
+        core::TypeBuilder<SequencePlayerRuntimeComponent>(
+            "SequencePlayerRuntime",
+            "Play state, time, length and load state runtime.sequences computed (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("TimeSec", &TimelineRuntimeComponent::TimeSec)
-            .Field("DurationSec", &TimelineRuntimeComponent::DurationSec)
-            .Field("AtEnd", &TimelineRuntimeComponent::AtEnd)
-            .Field("AnchorTimeSec", &TimelineRuntimeComponent::AnchorTimeSec)
-            .Field("AnchorClockFrames", &TimelineRuntimeComponent::AnchorClockFrames)
-            .Field("Anchored", &TimelineRuntimeComponent::Anchored)
-            .Field("CutCount", &TimelineRuntimeComponent::CutCount)
-            .Field("SeekCount", &TimelineRuntimeComponent::SeekCount)
-            .Field("ClipReady", &TimelineRuntimeComponent::ClipReady)
-            .Field("AudioReady", &TimelineRuntimeComponent::AudioReady)
+            .Field("Playing", &SequencePlayerRuntimeComponent::Playing)
+            .Field("Started", &SequencePlayerRuntimeComponent::Started)
+            .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)
+            .Field("TimeSec", &SequencePlayerRuntimeComponent::TimeSec)
+            .Field("DurationSec", &SequencePlayerRuntimeComponent::DurationSec)
+            .Field("AnchorTimeSec", &SequencePlayerRuntimeComponent::AnchorTimeSec)
+            .Field("AnchorClockFrames", &SequencePlayerRuntimeComponent::AnchorClockFrames)
+            .Field("Anchored", &SequencePlayerRuntimeComponent::Anchored)
+            .Field("CutCount", &SequencePlayerRuntimeComponent::CutCount)
+            .Field("SeekCount", &SequencePlayerRuntimeComponent::SeekCount)
+            .Field("ClipsReady", &SequencePlayerRuntimeComponent::ClipsReady)
+            .Field("AudioReady", &SequencePlayerRuntimeComponent::AudioReady)
             .Build();
     return Description;
 }

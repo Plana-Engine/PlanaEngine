@@ -116,7 +116,7 @@ flowchart TB
 도시 규모 음원 관리·도플러·스트리밍은 M26·M28입니다.
 
 - **들어간 것**: 단발 효과음과 3D 음향(`world::SoundPlayRequest`), 위치 없는 2D 효과음(`Spatial` false인 요청, 씬이 바뀌어도 끝까지 재생), 사운드 큐 `.soundcue.json`, 발소리, 환경음, 벽 차폐, 방별 잔향.
-  게임이 낸 소리 요청이 M15 소리 감지의 사운드 이벤트도 되고, 음악·타임라인 소리는 효과음 버스(잔향)를 거치지 않습니다.
+  게임이 낸 소리 요청이 M15 소리 감지의 사운드 이벤트도 되고, 음악·시퀀스 소리는 효과음 버스(잔향)를 거치지 않습니다.
 - **완료 조건 밖 후보**: 보이스 립싱크는 대사가 있는 타이틀이 생길 때.
 - **완료 조건**
   - 공포 샘플에서 발소리·문소리가 그 위치에서 들리고, 벽 너머 소리가 줄며, 방을 옮기면 잔향이 바뀜
@@ -171,7 +171,7 @@ flowchart TB
 - **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 버튼 클릭 소리(버튼 스타일 `click_sound`, 2D 효과음), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`), 월드 위치를 따라가는 화면 UI(`UiWorldAnchor`, 위치는 `UiBind`로 받음, 공포 샘플 상호작용 안내가 씀), 값을 가진 버튼 `Checkbox`·`Slider`(값은 `UiBind`로 받고 바뀐 값은 `UiActionRequest::Input`로 보냄, 설정 메뉴와 M22 Inspector가 씀), 드롭다운(`Dropdown`, 목록은 `DropdownPopup` 자식으로 `GlobalZIndex`를 달아 화면 위에 열림, 고른 번호를 `UiActionRequest::Input`로 보냄), First Person Sample 조준점.
 - **남은 순서**: 공포 샘플 화면(상호작용 안내, 메모, 인벤토리, 메뉴).
   텍스트 입력·IME·긴 목록·도킹은 M22에서 처음 쓰는 위젯과 함께 받습니다.
-- **완료 조건 밖 후보**: DPI·터치, 게임패드 버튼 아이콘·진동, 키프레임 UI 클립, 3D 공간에 놓인 UI 패널(원근·가림), UI 머티리얼 효과, UI 파티클, UI 안의 오프스크린 3D, 타임라인이 움직이는 UI.
+- **완료 조건 밖 후보**: DPI·터치, 게임패드 버튼 아이콘·진동, 키프레임 UI 클립, 3D 공간에 놓인 UI 패널(원근·가림), UI 머티리얼 효과, UI 파티클, UI 안의 오프스크린 3D, 시퀀스가 움직이는 UI.
   전투 HUD는 M24입니다.
 - **완료 조건**
   - 공포 샘플의 안내·메모·인벤토리·메뉴와 First Person Sample 조준점이 `plana::ui`로 동작
@@ -433,7 +433,7 @@ flowchart TB
 - **검증 항목**
   - 심리스 도시 탐험에서 히치 없는 60 FPS와 장시간 Soak Test
   - 떨어진 셀의 여러 플레이어가 있을 때 관심 영역 복제로 대역폭이 예산 안
-  - 대화·컷신(타임라인 재사용)·세이브를 타이틀 계층만으로 만들 수 있는지; 컷신 전에 타임라인을 시퀀스 에셋 + 재생기 + 모듈별 트랙으로 나눌지 검토
+  - 대화·컷신(Stage 3에서 만든 `.sequence.json` 시퀀서 재사용)·세이브를 타이틀 계층만으로 만들 수 있는지
   - 오픈월드 규모 패키지의 실기기 성능
 - **산출물**: 오픈월드 게임과 배포 패키지, 엔진 결함·제작 불편 목록
 

@@ -95,7 +95,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "audio device and clock, the World's storage counts ('world'). 'game' is the running game module, "
                 "its scene match and the game state it is in; 'ui' the open UI screens (bottom first, input mode, "
                 "cancel action) and the focused button. Entities, components and resources (tunings, game "
-                "values, Timeline and TimelineRuntime) are world_query; one entity's engine internals "
+                "values, SequencePlayer and SequencePlayerRuntime) are world_query; one entity's engine internals "
                 "entity_inspect; timings perf_inspect",
             .InputSchema = {
                 {"type", "object"},
@@ -465,7 +465,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 },
             .Description =
                 "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
-                "loaded one), applies its engine and render Tuning, seeks its timelines to the captured time "
+                "loaded one), applies its engine and render Tuning, seeks its sequences to the captured time "
                 "(paused) and moves the camera there; then render_capture shows the same view. Live only "
                 "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
                 "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "

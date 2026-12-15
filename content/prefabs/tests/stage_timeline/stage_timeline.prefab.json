@@ -6,13 +6,12 @@
       "name": "StageTimeline",
       "components": {
         "Transform": {},
-        "Tag": {
-          "tag": "Timeline"
+        "SequencePlayer": {
+          "play_on_start": true,
+          "sequence": "engine://sequences/tests/stage_timeline.sequence.json"
         },
-        "Timeline": {
-          "audio_path": "engine://audio/stage_timeline_tone.wav",
-          "clip_path": "engine://motions/stage_timeline_camera",
-          "playing": true
+        "Tag": {
+          "tag": "Sequence"
         }
       }
     }

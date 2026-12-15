@@ -18,7 +18,7 @@
 // PMX models reach the cooker as glTF through scripts/convert_pmx_to_gltf.py, which applies the same MMD mirror
 // (`to_gltf_vector`, `mirror_quaternion`) and so faces glTF +Z; its known answers are in
 // tests/scripts/test_pmx_converter.py (SourceConventionTest). The runtime half, camera orbit Euler angles to a
-// rotation (Ry * Rx * Rz), is CameraOrbitRotation in engine/runtime/src/RuntimeTimeline.cpp.
+// rotation (Ry * Rx * Rz), is CameraOrbitRotation in engine/runtime/src/RuntimeSequence.cpp.
 
 #include <array>
 #include <numbers>
@@ -59,7 +59,7 @@ inline constexpr f32 MmdUnitToMeters = 0.08f;
 // rotation: the camera itself turns by C = Ry(-y) * Rx(-x) * Rz(-z), so a negative X angle looks down from above
 // (as saba and three.js's MMDLoader read it). Mirroring X negates C's Y and Z angles: the engine's camera sits at
 // target + Ry(y) * Rx(-x) * Rz(z) * (0, 0, -D) with D = -distance (runtime: CameraOrbitRotation in
-// RuntimeTimeline.cpp).
+// RuntimeSequence.cpp).
 struct EngineCameraOrbit {
     std::array<f32, 3> TargetM{};
     std::array<f32, 3> OrbitAnglesRad{};

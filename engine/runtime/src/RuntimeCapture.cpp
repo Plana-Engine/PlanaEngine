@@ -13,7 +13,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/TimelineComponent.h"
+#include "plana/world/SequencePlayer.h"
 
 namespace plana::runtime {
 
@@ -47,13 +47,16 @@ core::Json Runtime::BuildCaptureMetadata() {
         };
     }
 
-    core::Json Timelines = core::Json::MakeArray();
-    WorldRef.Each<world::TimelineComponent>([&](world::EntityId Entity, const world::TimelineComponent& Timeline) {
-        const auto* TimelineRun = WorldRef.TryGet<world::TimelineRuntimeComponent>(Entity);
-        Timelines.PushBack({
+    core::Json Sequences = core::Json::MakeArray();
+    WorldRef.Each<world::SequencePlayerRuntimeComponent>([&](world::EntityId Entity,
+                                                             const world::SequencePlayerRuntimeComponent& Run) {
+        if (!Run.Started) {
+            return;
+        }
+        Sequences.PushBack({
             {"uuid", WorldRef.GetUuid(Entity).ToString()},
-            {"time_sec", TimelineRun != nullptr ? TimelineRun->TimeSec : 0.0f},
-            {"playing", Timeline.Playing && (TimelineRun == nullptr || !TimelineRun->AtEnd)},
+            {"time_sec", Run.TimeSec},
+            {"playing", Run.Playing},
         });
     });
 
@@ -79,7 +82,7 @@ core::Json Runtime::BuildCaptureMetadata() {
         {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
         {"sim_paused", Self->SimulationPaused},
         {"camera", std::move(CameraJson)},
-        {"timelines", std::move(Timelines)},
+        {"sequences", std::move(Sequences)},
         {"tuning", std::move(Tuning)},
     };
 }

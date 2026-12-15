@@ -141,7 +141,7 @@ struct RuntimeConfig {
     gameplay::IGameModule* GameModule = nullptr;
 };
 
-inline constexpr i64 CaptureMetadataVersion = 1;
+inline constexpr i64 CaptureMetadataVersion = 2;
 
 struct StageTimingStats {
     f64 LastMs = 0.0;

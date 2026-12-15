@@ -385,6 +385,8 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->ActiveWorld.GetPrefabs().SetFileSystem(&Self->Vfs);
     Self->Behaviors.GetBehaviors().Clear();
     Self->Behaviors.GetBehaviors().SetFileSystem(&Self->Vfs);
+    Self->Sequences.GetSequences().Clear();
+    Self->Sequences.GetSequences().SetFileSystem(&Self->Vfs);
 
     Self->Jobs.Initialize(Self->Config.WorkerThreads);
     Rollback.JobsUp = true;
@@ -652,7 +654,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
     (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
-    Self->Timelines.Release(Self->Audio);
+    Self->Sequences.Release(Self->Audio);
     Self->Sounds.Release(Self->Audio);
     if (Rollback.AudioUp) {
         Self->Audio.Shutdown();
@@ -703,7 +705,7 @@ void Runtime::Shutdown() {
     Self->Animation.ResetState();
     (void)Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
-    Self->Timelines.Release(Self->Audio);
+    Self->Sequences.Release(Self->Audio);
     Self->Sounds.Release(Self->Audio);
     Self->Audio.Shutdown();
     Self->Physics.Shutdown();

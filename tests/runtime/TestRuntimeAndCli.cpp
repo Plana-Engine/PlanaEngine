@@ -679,7 +679,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.record_tick_start_poses",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
-            "runtime.timeline",
+            "runtime.sequences",
             "stage_order_probe.input",
         }
     );
@@ -815,7 +815,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.record_tick_start_poses",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
-            "runtime.timeline",
+            "runtime.sequences",
         }
     );
     CHECK(

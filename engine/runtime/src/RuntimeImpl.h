@@ -12,7 +12,7 @@
 
 #include "AudioSystems.h"
 #include "SceneLoadSystems.h"
-#include "TimelineSystems.h"
+#include "SequenceSystems.h"
 #include "UiScreenSystems.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
@@ -137,7 +137,7 @@ struct Runtime::Impl {
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
 
-    TimelinePlayer Timelines{Vfs, Config};
+    SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
     ai::NavigationService Navigation;
     ai::BehaviorService Behaviors;

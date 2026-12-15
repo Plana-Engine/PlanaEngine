@@ -12,7 +12,7 @@ add_library(plana_runtime STATIC
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp
-    src/RuntimeTimeline.cpp
+    src/RuntimeSequence.cpp
     src/RuntimeTuning.cpp
     src/SceneLoadSystems.cpp
     src/UiScreenSystems.cpp

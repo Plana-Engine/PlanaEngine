@@ -11,7 +11,6 @@
 #include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
-#include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {

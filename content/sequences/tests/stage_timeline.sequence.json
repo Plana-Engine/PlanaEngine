@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "hold_at_end": true,
+  "tracks": [
+    {
+      "name": "Camera",
+      "type": "Camera",
+      "clip": "engine://motions/stage_timeline_camera"
+    },
+    {
+      "name": "Moon",
+      "type": "Light",
+      "clip": "engine://motions/stage_timeline_camera"
+    },
+    {
+      "type": "Audio",
+      "sound": "engine://audio/stage_timeline_tone.wav"
+    }
+  ]
+}

@@ -4,11 +4,11 @@
     dropped frames came from the recorder or from the engine.
 
 .DESCRIPTION
-    Launches plana.exe in window mode, waits until the scene (and its timeline, if any) is loaded, holds the
-    timeline at time 0, starts recording, then plays the timeline. Video: ffmpeg gdigrab of the window's client
+    Launches plana.exe in window mode, waits until the scene (and its sequence, if any) is loaded, holds the
+    sequence at time 0, starts recording, then plays the sequence. Video: ffmpeg gdigrab of the window's client
     area on screen (grabbing a Vulkan swapchain window by title often captures black). Audio: the default playback
     device through WASAPI loopback (a small C# helper; ffmpeg on Windows has no WASAPI input). Both streams are
-    aligned by wall clock and cut where the timeline started, so the clip starts at timeline time 0 and shows the
+    aligned by wall clock and cut where the sequence started, so the clip starts at sequence time 0 and shows the
     real audio/video sync a player sees.
 
     Capture runs at the display's exact refresh rate (DWM, e.g. 60000/1001) unless -Fps is given, so the recorder
@@ -25,7 +25,7 @@
       engine    the engine missed refreshes or underran audio (times listed in engine.hitch_events)
 
     Audio and video are cut at the same wall-clock instant (the play request), so the clip keeps the real
-    audio/video offset a player sees (on the reference PC video leads audio by about 40 ms; the timeline sits about
+    audio/video offset a player sees (on the reference PC video leads audio by about 40 ms; the sequence sits about
     0.1 s into the clip).
 
     Windows only. Needs an unlocked desktop with the window unobscured, ffmpeg (on PATH, ShareX's copy, or
@@ -346,25 +346,24 @@ public static class RealtimeRecorder {
     $Plana = Start-Process -FilePath $Exe -ArgumentList $PlanaArgs -WorkingDirectory $RepoRoot -PassThru
     $Agent = Connect-Agent $AgentPort $Plana 120
 
-    $HasTimeline = $true
-    $Timeline = $null
+    $HasSequence = $true
+    $Sequence = $null
     $Deadline = [DateTime]::UtcNow.AddSeconds(120)
     while ($true) {
         $Perf = Get-Perf $Agent
-        $Timelines = @((Invoke-Agent $Agent "world_query" @{ with_components = @("Timeline") }).entities)
-        if ($Timelines.Count -eq 0) { $HasTimeline = $false; $Timeline = $null } else { $Timeline = $Timelines[0] }
-        $TimelineReady = (-not $HasTimeline) -or ($Timeline.components.TimelineRuntime.clip_ready -and $Timeline.components.TimelineRuntime.audio_ready)
-        if ($Perf.PendingAssets -eq 0 -and $TimelineReady) { break }
+        $Sequences = @((Invoke-Agent $Agent "world_query" @{ with_components = @("SequencePlayer") }).entities)
+        if ($Sequences.Count -eq 0) { $HasSequence = $false; $Sequence = $null } else { $Sequence = $Sequences[0] }
+        $SequenceReady = (-not $HasSequence) -or ($Sequence.components.SequencePlayerRuntime.clips_ready -and $Sequence.components.SequencePlayerRuntime.audio_ready)
+        if ($Perf.PendingAssets -eq 0 -and $SequenceReady) { break }
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
     }
-    function Reset-Timeline([bool]$Play) {
-        $null = Invoke-Agent $Agent "world_send_request" @{ type = "TimelineSeekRequest"; fields = @{ target = $Timeline.uuid; time_sec = 0.0 } }
-        $null = Invoke-Agent $Agent "entity_patch" @{ uuid = $Timeline.uuid; components = @{ Timeline = @{ playing = $Play } } }
+    function Reset-Sequence([bool]$Play) {
+        $null = Invoke-Agent $Agent "world_send_request" @{ type = "SequencePlayRequest"; fields = @{ target = $Sequence.uuid; time_sec = 0.0; paused = (-not $Play) } }
     }
-    if ($HasTimeline) { Reset-Timeline $false }
+    if ($HasSequence) { Reset-Sequence $false }
     if ($Seconds -le 0) {
-        if ($HasTimeline) { $Seconds = [double]$Timeline.components.TimelineRuntime.duration_sec + 0.5 } else { $Seconds = 20 }
+        if ($HasSequence) { $Seconds = [double]$Sequence.components.SequencePlayerRuntime.duration_sec + 0.5 } else { $Seconds = 20 }
     }
     Start-Sleep -Seconds 2   # first frames compile pipelines; let the held frame settle
 
@@ -416,7 +415,7 @@ public static class RealtimeRecorder {
 
     while ($script:Clock.Elapsed.TotalSeconds -lt $VideoStart + $LeadIn) { Start-Sleep -Milliseconds 5 }
     $Baseline = Get-Perf $Agent
-    if ($HasTimeline) { Reset-Timeline $true }
+    if ($HasSequence) { Reset-Sequence $true }
     $PlayAt = $script:Clock.Elapsed.TotalSeconds
     $WindowEnd = $PlayAt + $Seconds
     Write-Step ("Playing; video started at {0:F3} s, audio at {1:F3} s, play at {2:F3} s (script clock)" -f $VideoStart, $AudioStart, $PlayAt)

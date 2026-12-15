@@ -607,6 +607,7 @@ u32 Runtime::PollHotReload() {
     std::ranges::move(Self->Animation.GetAnimationGraphs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     std::ranges::move(Self->ActiveWorld.GetPrefabs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     std::ranges::move(Self->Behaviors.GetBehaviors().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
+    std::ranges::move(Self->Sequences.GetSequences().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     for (const std::string& FirstReadPath : FirstReadPaths) {
         const std::string Physical = Self->Vfs.ResolveReadPath(FirstReadPath);
         if (!Physical.empty()) {
@@ -705,6 +706,14 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_INFO(Runtime, "Live-reloaded behavior '{}'", Event.LogicalPath);
             } else {
                 PLANA_LOG_WARN(Runtime, "Behavior '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
+            }
+        } else if (Self->Sequences.GetSequences().Contains(Event.LogicalPath)) {
+            if (const core::Result<void> Applied = Self->Sequences.GetSequences().FromJson(Event.LogicalPath, Parsed)) {
+                ++Reloaded;
+                ++Self->Stats.HotReloadEventsApplied;
+                PLANA_LOG_INFO(Runtime, "Live-reloaded sequence '{}'", Event.LogicalPath);
+            } else {
+                PLANA_LOG_WARN(Runtime, "Sequence '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
             }
         } else if (Self->Animation.GetAnimationGraphs().Contains(Event.LogicalPath)) {
             if (const core::Result<void> Applied =

@@ -20,7 +20,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
-#include "plana/world/TimelineComponent.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -147,44 +147,41 @@ constexpr u32 MaxClipWaitFrames = 120;
         }
     }
 
-    u32 TimelinesSeeked = 0;
+    u32 SequencesSeeked = 0;
     std::vector<world::EntityId> WaitForClips;
-    if (Metadata.Contains("timelines") && Metadata["timelines"].IsArray()) {
-        for (const core::Json& Entry : Metadata["timelines"].Elements()) {
+    if (Metadata.Contains("sequences") && Metadata["sequences"].IsArray()) {
+        for (const core::Json& Entry : Metadata["sequences"].Elements()) {
             core::Uuid Id{};
             if (!Entry.IsObject() || !Entry.Contains("uuid") || !Entry["uuid"].IsString() ||
                 !core::Uuid::TryParse(*Entry["uuid"].AsString(), Id) || !Entry.Contains("time_sec") ||
                 !Entry["time_sec"].IsNumber()) {
-                Warnings.emplace_back("skipped a malformed timelines entry");
+                Warnings.emplace_back("skipped a malformed sequences entry");
                 continue;
             }
             const world::EntityId Entity = WorldRef.FindEntityByUuid(Id);
-            auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
-            if (Timeline == nullptr) {
-                Warnings.push_back(std::format("timeline {} is not in the loaded scene", Id.ToString()));
+            if (WorldRef.TryGet<world::SequencePlayerComponent>(Entity) == nullptr) {
+                Warnings.push_back(std::format("sequence player {} is not in the loaded scene", Id.ToString()));
                 continue;
             }
             WorldRef.SendRequest(
-                world::TimelineSeekRequest{
+                world::SequencePlayRequest{
                     .Target = WorldRef.MakeRef(Entity),
                     .TimeSec = std::max(0.0f, Entry["time_sec"].AsF32().value_or(0.0f)),
+                    .Paused = true,
                 }
             );
-            Timeline->Playing = false;
-            ++TimelinesSeeked;
-            if (Timeline->ClipPath.IsSet() || Timeline->CameraClipPath.IsSet()) {
-                WaitForClips.push_back(Entity);
-            }
+            ++SequencesSeeked;
+            WaitForClips.push_back(Entity);
         }
     }
     u32 FramesStepped = 0;
-    if (TimelinesSeeked > 0) {
+    if (SequencesSeeked > 0) {
         while (FramesStepped < MaxClipWaitFrames && TargetRuntime.StepFrame()) {
             ++FramesStepped;
             bool AllReady = true;
             for (const world::EntityId Entity : WaitForClips) {
-                const auto* TimelineRun = WorldRef.TryGet<world::TimelineRuntimeComponent>(Entity);
-                AllReady = AllReady && (TimelineRun == nullptr || TimelineRun->ClipReady);
+                const auto* Run = WorldRef.TryGet<world::SequencePlayerRuntimeComponent>(Entity);
+                AllReady = AllReady && (Run == nullptr || Run->ClipsReady);
             }
             if (AllReady) {
                 break;
@@ -230,7 +227,7 @@ constexpr u32 MaxClipWaitFrames = 120;
     return core::Json{
         {"camera_restored", CameraRestored},
         {"camera_uuid", CameraUuid},
-        {"timelines_seeked", TimelinesSeeked},
+        {"sequences_seeked", SequencesSeeked},
         {"frames_stepped", FramesStepped},
         {"warnings", Warnings},
     };
