@@ -32,14 +32,10 @@ struct ParticlePushConstants {
     float4 CameraUp;
     float4 CameraForward;
     uint RibbonBufferBindless;
+    uint EmitterBufferBindless;
 };
 
-struct GpuParticle {
-    float4 PositionAndSize;    // camera-relative center, diameter in meters
-    float4 RadianceAndOpacity; // pre-exposed radiance (emitted and reflected light), a = opacity
-    float4 StretchAndRotation; // xyz = camera-relative motion over the stretch time (0 = facing), w = angle (radians)
-    uint4 Sprite;              // bindless texture (0xFFFFFFFF = round dot), columns | rows << 16, frame, flag bits
-};
+#include "ParticleTypes.slang"
 
 struct GpuParticleRibbonSegment {
     float4 NewerAndCoordinate;      // camera-relative newer point, w = texture u (its life fraction)
@@ -51,8 +47,6 @@ struct GpuParticleRibbonSegment {
     uint4 Texture;                  // bindless texture (0xFFFFFFFF = soft strip), flag bits
 };
 
-static const uint ParticleFlagAdditive = 2u;
-static const uint ParticleFlagRibbon = 4u;
 static const uint ParticleRibbonDrawBit = 0x80000000u;
 static const float NearFadeDistanceM = 0.25;
 static const uint NoTexture = 0xFFFFFFFFu;
@@ -61,6 +55,7 @@ static const uint NoTexture = 0xFFFFFFFFu;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticle> ParticleBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticleRibbonSegment> RibbonBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> EmitterBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint2> SortKeyBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> StatsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
@@ -80,6 +75,7 @@ struct ParticleVertexOutput {
     [[vk::location(1)]] float4 RadianceAndOpacity : COLOR0;
     [[vk::location(2)]] float3 DepthFadeAndBlend : TEXCOORD1;
     [[vk::location(3)]] nointerpolation uint4 Sprite : TEXCOORD2;
+    [[vk::location(4)]] nointerpolation float4 Material : TEXCOORD3;
 };
 
 struct ParticleFragmentOutput {
@@ -94,6 +90,7 @@ ParticleVertexOutput HiddenVertex() {
     Out.RadianceAndOpacity = float4(0.0, 0.0, 0.0, 0.0);
     Out.DepthFadeAndBlend = float3(0.0, 1.0, 0.0);
     Out.Sprite = uint4(NoTexture, 0u, 0u, 0u);
+    Out.Material = float4(0.0, 0.0, 0.0, 0.0);
     return Out;
 }
 
@@ -114,6 +111,7 @@ ParticleVertexOutput RibbonVertex(GpuSceneGlobals Globals, uint SegmentIndex, fl
         max(length(Side), 0.05),
         (Segment.Texture.y & ParticleFlagAdditive) != 0u ? 1.0 : 0.0);
     Out.Sprite = uint4(Segment.Texture.x, 1u | (1u << 16u), 0u, Segment.Texture.y);
+    Out.Material = float4(0.0, 0.0, 0.0, 0.0);
     return Out;
 }
 
@@ -165,6 +163,7 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
         max(Radius, 0.05),
         (Particle.Sprite.w & ParticleFlagAdditive) != 0u ? 1.0 : 0.0);
     Out.Sprite = Particle.Sprite;
+    Out.Material = Particle.Material;
     return Out;
 }
 
@@ -173,7 +172,7 @@ float2 FlipbookUv(float2 Uv, uint Frame, uint Columns, uint Rows) {
     return (Cell + Uv) / float2(float(Columns), float(Rows));
 }
 
-float4 SpriteShape(ParticleVertexOutput Input) {
+float4 SpriteShape(ParticleVertexOutput Input, float2 Uv) {
     if (Input.Sprite.x == NoTexture) {
         if ((Input.Sprite.w & ParticleFlagRibbon) != 0u) {
             return float4(1.0, 1.0, 1.0, saturate(1.0 - Input.Corner.y * Input.Corner.y));
@@ -189,7 +188,6 @@ float4 SpriteShape(ParticleVertexOutput Input) {
     uint First = uint(Frame) % FrameCount;
     uint Second = (First + 1u) % FrameCount;
     float Blend = frac(Frame);
-    float2 Uv = float2(Input.Corner.x * 0.5 + 0.5, 0.5 - Input.Corner.y * 0.5);
     Sampler2D Texture = BindlessTextures[NonUniformResourceIndex(Input.Sprite.x)];
     float4 Sample = Texture.Sample(FlipbookUv(Uv, First, Columns, Rows));
     if (FrameCount > 1u && Blend > 0.0) {
@@ -198,9 +196,54 @@ float4 SpriteShape(ParticleVertexOutput Input) {
     return Sample;
 }
 
+// Effekseer-style texture effects (ParticleFlagMaterial), read from the particle's emitter: UV scroll moves the
+// texture over the particle's age; UV distortion shifts the texture lookup by a scrolling mask (its red and green
+// channels, 0.5 = no shift); the alpha mask multiplies the opacity and stays put (a soft edge around a scrolling
+// texture); dissolve hides the sprite where the dissolve mask is below the particle's dissolve amount
+// and lights a band of edge width above that threshold. The masks sit on the sprite's own square, shifted per particle
+// so neighbors differ.
+struct SpriteMaterial {
+    float2 Uv;
+    float Visible;
+    float3 EdgeRadiance;
+};
+
+SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
+    SpriteMaterial Out;
+    Out.Uv = Uv;
+    Out.Visible = 1.0;
+    Out.EdgeRadiance = float3(0.0, 0.0, 0.0);
+    if ((Input.Sprite.w & ParticleFlagMaterial) == 0u) {
+        return Out;
+    }
+    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][asuint(Input.Material.w)];
+    float Age = Input.Material.y;
+    float2 MaskUv = Uv + Input.Material.z * float2(0.37, 0.71);
+    if (Emitter.Masks.y != NoTexture) {
+        float2 Shift = BindlessTextures[NonUniformResourceIndex(Emitter.Masks.y)].Sample(MaskUv + Emitter.UvMotion.zw * Age).rg;
+        Out.Uv += (Shift - 0.5) * 2.0 * Emitter.Distortion.x;
+    }
+    Out.Uv += Emitter.UvMotion.xy * Age;
+    if (Emitter.Masks.w != NoTexture) {
+        Out.Visible = BindlessTextures[NonUniformResourceIndex(Emitter.Masks.w)].Sample(Uv).a;
+    }
+    if (Emitter.Masks.x != NoTexture) {
+        float Mask = BindlessTextures[NonUniformResourceIndex(Emitter.Masks.x)].Sample(MaskUv).r;
+        float Above = Mask - Input.Material.x;
+        Out.Visible *= Input.Material.x <= 0.0 ? 1.0 : saturate(Above / 0.02);
+        float EdgeWidth = Emitter.DissolveEdge.w;
+        if (EdgeWidth > 0.0 && Input.Material.x > 0.0) {
+            Out.EdgeRadiance = Emitter.DissolveEdge.rgb * (1.0 - saturate(Above / EdgeWidth)) * Out.Visible;
+        }
+    }
+    return Out;
+}
+
 [shader("fragment")]
 ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
-    float4 Shape = SpriteShape(Input);
+    SpriteMaterial Material =
+        ApplySpriteMaterial(Input, float2(Input.Corner.x * 0.5 + 0.5, 0.5 - Input.Corner.y * 0.5));
+    float4 Shape = SpriteShape(Input, Material.Uv);
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     float Near = Globals.CameraParams.x;
     float Far = Globals.CameraParams.y;
@@ -212,13 +255,13 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     float Fade = saturate((SceneViewDepth - ParticleViewDepth) / Input.DepthFadeAndBlend.y);
     Fade *= saturate((ParticleViewDepth - Near) / NearFadeDistanceM);
 
-    float Alpha = Input.RadianceAndOpacity.a * Shape.a * Fade;
+    float Alpha = Input.RadianceAndOpacity.a * Shape.a * Material.Visible * Fade;
     if (Alpha <= 1e-4) {
         discard;
     }
     bool Additive = Input.DepthFadeAndBlend.z > 0.5;
     float Transmittance = Additive ? 1.0 : 1.0 - Alpha;
-    float3 Color = Input.RadianceAndOpacity.rgb * Shape.rgb;
+    float3 Color = Input.RadianceAndOpacity.rgb * Shape.rgb + Material.EdgeRadiance;
     if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
         GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
         float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ParticleViewDepth);

@@ -86,6 +86,36 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     return Gpu;
 }
 
+struct ParticleMaskTextures {
+    u32 Dissolve = ParticleNoTexture;
+    u32 Distortion = ParticleNoTexture;
+    u32 Alpha = ParticleNoTexture;
+};
+
+void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& Emitter, ParticleMaskTextures Masks) {
+    const u32 DissolveKeyCount =
+        Masks.Dissolve == ParticleNoTexture ? 0u : std::min<u32>(Emitter.DissolveKeyCount, RenderParticleCurveMaxKeys);
+    Gpu.Masks = {
+        DissolveKeyCount > 0u ? Masks.Dissolve : ParticleNoTexture,
+        Masks.Distortion,
+        DissolveKeyCount,
+        Masks.Alpha,
+    };
+    for (u32 Key = 0; Key < DissolveKeyCount; ++Key) {
+        const u32 Lane = (Key % 2u) * 2u;
+        Gpu.DissolveKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.DissolveKeys[Key].x;
+        Gpu.DissolveKeys[Key / 2u][static_cast<i32>(Lane + 1u)] = Emitter.DissolveKeys[Key].y;
+    }
+    Gpu.DissolveEdge = core::Vec4{Emitter.DissolveEdgeRadiance, std::clamp(Emitter.DissolveEdgeWidth, 0.0f, 1.0f)};
+    Gpu.UvMotion = core::Vec4{Emitter.UvScrollPerSec, Emitter.DistortionScrollPerSec};
+    Gpu.Distortion = core::Vec4{std::clamp(Emitter.DistortionStrength, 0.0f, 1.0f), 0.0f, 0.0f, 0.0f};
+    const bool HasMaterial = Gpu.Masks[0] != ParticleNoTexture || Gpu.Masks[1] != ParticleNoTexture ||
+        Gpu.Masks[3] != ParticleNoTexture || Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
+    if (HasMaterial) {
+        Gpu.Keys[3] |= ParticleFlagMaterial;
+    }
+}
+
 }  // namespace
 
 void Renderer::ImplState::ReadParticleLiveCounts(u32 RingSlot) {
@@ -215,11 +245,11 @@ bool Renderer::ImplState::LayOutParticleSlots() {
     return AddRanges();
 }
 
-u32 Renderer::ImplState::ResolveParticleTexture(const RenderParticleEmitter& Emitter) {
-    if (Emitter.TexturePath.empty() || Assets == nullptr) {
+u32 Renderer::ImplState::ResolveParticleTexture(const std::string& TexturePath) {
+    if (TexturePath.empty() || Assets == nullptr) {
         return ParticleNoTexture;
     }
-    const u32 Bindless = AssetCache.ResolveTexture(*Assets, Emitter.TexturePath, true);
+    const u32 Bindless = AssetCache.ResolveTexture(*Assets, TexturePath, true);
     return Bindless == rhi::Device::InvalidBindlessIndex ? ParticleNoTexture : Bindless;
 }
 
@@ -248,7 +278,16 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool S
             Range.Anchor,
             PreviousSpawnOrigin,
             Camera.WorldOrigin,
-            ResolveParticleTexture(Emitter)
+            ResolveParticleTexture(Emitter.TexturePath)
+        );
+        SetParticleMaterial(
+            Gpu,
+            Emitter,
+            {
+                .Dissolve = ResolveParticleTexture(Emitter.DissolveTexturePath),
+                .Distortion = ResolveParticleTexture(Emitter.DistortionTexturePath),
+                .Alpha = ResolveParticleTexture(Emitter.AlphaMaskPath),
+            }
         );
         const u32 Run = State.EmitterRuns[Index];
         Gpu.Texture[3] = Run;
@@ -614,6 +653,7 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
     Push.CameraUp = core::Vec4{Up, 0.0f};
     Push.CameraForward = core::Vec4{Forward, 0.0f};
     Push.RibbonBufferBindless = State.FrameHasRibbons ? State.RibbonBindless : rhi::Device::InvalidBindlessIndex;
+    Push.EmitterBufferBindless = State.Emitters.Bindless[RingSlot];
 
     if (FirstParticlePass) {
         F.RenderGraphParticleReactive =
@@ -629,6 +669,7 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             Builder.ReadBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSortPairs, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleStats, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphParticleEmitters, rhi::ResourceState::ShaderRead);
             if (F.RenderGraphParticleRibbons.IsValid()) {
                 Builder.ReadBuffer(F.RenderGraphParticleRibbons, rhi::ResourceState::ShaderRead);
             }

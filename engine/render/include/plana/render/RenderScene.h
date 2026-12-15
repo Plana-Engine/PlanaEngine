@@ -191,6 +191,16 @@ struct RenderParticleEmitter {
     f32 FlipbookFramesPerSec = 0.0f;
     bool FlipbookRandomStartFrame = false;
     f32 VelocityStretchSec = 0.0f;
+    core::Vec2 UvScrollPerSec{0.0f, 0.0f};
+    std::string AlphaMaskPath;
+    std::string DistortionTexturePath;
+    f32 DistortionStrength = 0.0f;
+    core::Vec2 DistortionScrollPerSec{0.0f, 0.0f};
+    std::string DissolveTexturePath;
+    u32 DissolveKeyCount = 0;
+    std::array<core::Vec2, RenderParticleCurveMaxKeys> DissolveKeys{};
+    f32 DissolveEdgeWidth = 0.0f;
+    core::Vec3 DissolveEdgeRadiance{0.0f, 0.0f, 0.0f};
     bool Ribbon = false;
     i32 SortPriority = 0;
     std::string MeshPath;

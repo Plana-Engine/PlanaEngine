@@ -27,9 +27,10 @@
 - `spawn`: `rate_per_sec`(초당), `burst_count`(시작할 때 한 번), `burst_interval_sec`(그 간격으로 반복), `duration_sec`(Once일 때 방출 시간).
   계속 방출하는 에미터가 없으면 한 번 터지는 이펙트이고, 미리보기는 그 길이만큼 찍어 반복해 보여 줍니다.
 - `init` 모듈: `Lifetime`(`sec`), `SpawnSphere`(`radius_m`), `ConeVelocity`(`angle_deg`, `speed_mps`), `Size`(`m`), `Color`(`color`), `Rotation`(`angle_deg`, `speed_deg_per_sec`).
-- `update` 모듈: `Acceleration`(`mps2`), `Drag`(`per_sec`), `SizeOverLife`(`scale`), `ColorOverLife`(`color`), `DepthCollision`.
+- `update` 모듈: `Acceleration`(`mps2`), `Drag`(`per_sec`), `SizeOverLife`(`scale`), `ColorOverLife`(`color`), `DepthCollision`, `Dissolve`(Sprite 전용: `texture` 노이즈, `amount` 수명 곡선 0~1, 선택 `edge_width`, `edge_color`, `edge_nits`; 노이즈가 `amount`보다 어두운 곳부터 사라지고 경계가 빛납니다).
 - 값: 상수, `{"random": [최소, 최대]}`, 수명 곡선 `{"over_life": [[0.0, 값], [1.0, 값]]}`, 색 그라데이션 `{"gradient": [[0.0, [r, g, b, a]], ...]}`(선형 색, 키 최대 8개).
 - `render`: `type` `Sprite` / `Ribbon` / `Mesh`, `blend_mode` `Additive`(빛) / `AlphaBlend`(연기), `lighting` `Unlit` / `Lit`, `emissive_nits`(빛나는 밝기), `texture`, `flipbook`(`columns`, `rows`, `frames_per_sec`, `random_start_frame`), `velocity_stretch_sec`(속도 방향으로 늘이기, 불꽃).
+- Sprite 재질 키: `uv_scroll` [u, v] 초당(텍스처를 흘림, 플립북과 함께 못 씀), `uv_distortion` {`texture`, `strength` 0~1, `scroll`}(노이즈로 UV를 흔들어 일렁이게), `alpha_mask`(텍스처; 흘리는 텍스처의 네모 가장자리를 가림).
 - 방향: 이펙트 엔티티의 앞(-Z)이 `ConeVelocity` 축이고, 미리보기는 위를 향하게 놓습니다.
 - 텍스처(`engine://particles/textures/`, 생성기 `scripts/generate_particle_textures.py`, 흰색이라 파티클 색이 물들입니다):
   - 4x4 플립북: `smoke_puff_4x4`(연기), `flame_4x4`(불꽃), `explosion_4x4`(부풀다 연기로 흩어지는 화구), `lightning_4x4`(번개 16가지, `random_start_frame` + `frames_per_sec` 0이면 하나씩 고름).
@@ -41,4 +42,6 @@
 - 빛나는 불·마법은 `Additive` + `emissive_nits` 수백~수천, 끝으로 갈수록 알파를 0으로 내립니다.
 - 연기는 `AlphaBlend`, 크기는 수명 동안 커지게, 알파는 처음과 끝을 0으로 둡니다.
 - 불꽃·스파크는 작은 크기 + `velocity_stretch_sec` + 아래 방향 `Acceleration`입니다.
+- 흐르는 연기·마법 기운은 노이즈 `texture` + `uv_scroll` + `alpha_mask` `soft_circle`, 일렁임을 더하려면 `uv_distortion`.
+- 타서 사라지는 효과는 `Dissolve`의 `amount`를 수명 동안 0에서 1로 올립니다.
 - 너무 균일해 보이면 `random` 범위, `Rotation`, `random_start_frame`을 넓힙니다.

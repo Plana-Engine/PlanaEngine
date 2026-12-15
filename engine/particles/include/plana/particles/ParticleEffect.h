@@ -76,6 +76,21 @@ struct ParticleGradient {
     [[nodiscard]] core::Vec4 Evaluate(f32 LifeFraction) const noexcept;
 };
 
+struct ParticleDissolve {
+    bool Enabled = false;
+    std::string TexturePath;
+    ParticleCurve Amount{};
+    f32 EdgeWidth = 0.0f;
+    core::Vec3 EdgeColor{1.0f, 1.0f, 1.0f};
+    f32 EdgeNits = 0.0f;
+};
+
+struct ParticleUvDistortion {
+    std::string TexturePath;
+    f32 Strength = 0.0f;
+    core::Vec2 ScrollPerSec{0.0f, 0.0f};
+};
+
 struct ParticleEmitterDescription {
     std::string Name;
     u32 MaxParticles = 256;
@@ -99,6 +114,7 @@ struct ParticleEmitterDescription {
     ParticleCurve SizeOverLife{};
     ParticleGradient ColorOverLife{};
     ParticleDepthCollision DepthCollision{};
+    ParticleDissolve Dissolve{};
 
     ParticleRendererType Renderer = ParticleRendererType::Sprite;
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
@@ -110,6 +126,9 @@ struct ParticleEmitterDescription {
     f32 FlipbookFramesPerSec = 0.0f;
     bool FlipbookRandomStartFrame = false;
     f32 VelocityStretchSec = 0.0f;
+    core::Vec2 UvScrollPerSec{0.0f, 0.0f};
+    std::string AlphaMaskPath;
+    ParticleUvDistortion UvDistortion{};
     i32 SortPriority = 0;
     std::string MeshPath;
     std::string MaterialPath;

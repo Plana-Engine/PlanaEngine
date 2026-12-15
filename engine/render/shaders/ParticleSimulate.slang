@@ -55,39 +55,12 @@ struct ParticleSimulatePushConstants {
     float CameraMoveZ;
 };
 
-struct GpuParticleEmitter {
-    float4 AnchorAndDrag;           // xyz = slot anchor relative to the camera, w = drag per second
-    float4 SpawnOffsetAndRadius;    // xyz = spawn origin relative to the anchor, w = spawn sphere radius (m)
-    float4 AxisAndConeAngle;        // xyz = unit emission axis, w = cone half-angle (radians)
-    float4 SpeedAndLifetime;        // speed min/max (m/s), lifetime min/max (s)
-    float4 SizeAndEmissive;         // size min/max (m), pre-exposed emissive scale, velocity stretch (s)
-    float4 ColorMin;
-    float4 ColorMax;
-    float4 Acceleration;            // xyz = m/s^2
-    uint4 Slots;                    // slot offset, capacity, first spawn slot, spawn count
-    uint4 Keys;                     // spawn seed, size key count, color key count, ParticleFlag* bits
-    float4 SizeKeys[4];             // (life fraction, scale) pairs, two per float4
-    float4 ColorKeyLifeFractions[2];
-    float4 ColorKeys[8];
-    float4 Rotation;                // angle min/max (radians), turn rate min/max (radians per second)
-    float4 Flipbook;                // x = frames per second (0 = once over the lifetime), y = 1 for a random start
-    uint4 Texture;                  // bindless texture (0xFFFFFFFF = round dot), flipbook columns, rows, draw run
-    float4 PreviousSpawnOffset;     // xyz = spawn origin of the last spawning frame relative to the anchor
-    float4 DepthCollision;          // bounce, friction, lifetime loss, surface thickness (m); thickness 0 = off
-    uint4 MeshInstances;            // mesh emitter: first instance, instances per particle (0 = none drawn)
-};
+#include "ParticleTypes.slang"
 
 struct GpuParticleState {
     float4 OffsetAndAge;            // xyz = position relative to the emitter's anchor, w = age (s)
     float4 VelocityAndLifetime;     // xyz = m/s, w = lifetime (s)
     float4 SizeBlendAndRotation;    // x = size at spawn (m), y = color blend, z = angle (radians), w = turn rate
-};
-
-struct GpuParticle {
-    float4 PositionAndSize;
-    float4 RadianceAndOpacity;
-    float4 StretchAndRotation;
-    uint4 Sprite;
 };
 
 struct GpuParticleRibbonSegment {
@@ -100,9 +73,6 @@ struct GpuParticleRibbonSegment {
     uint4 Texture;
 };
 
-static const uint ParticleFlagLit = 1u;
-static const uint ParticleFlagRibbon = 4u;
-static const uint ParticleFlagMesh = 8u;
 static const uint ParticleRibbonDrawBit = 0x80000000u;
 
 static const uint SortLocalSize = 1024u;
@@ -155,16 +125,19 @@ float3 RandomConeDirection(inout uint State, float3 Axis, float ConeHalfAngle) {
 }
 
 float EvaluateSizeCurve(GpuParticleEmitter Emitter, float LifeFraction) {
-    uint Count = Emitter.Keys.y;
+    return EvaluatePairCurve(Emitter.SizeKeys, Emitter.Keys.y, 1.0, LifeFraction);
+}
+
+float EvaluatePairCurve(float4 Keys[4], uint Count, float Default, float LifeFraction) {
     if (Count == 0u) {
-        return 1.0;
+        return Default;
     }
-    float2 Previous = Emitter.SizeKeys[0].xy;
+    float2 Previous = Keys[0].xy;
     if (LifeFraction <= Previous.x) {
         return Previous.y;
     }
     for (uint Index = 1u; Index < Count; ++Index) {
-        float4 Pair = Emitter.SizeKeys[Index / 2u];
+        float4 Pair = Keys[Index / 2u];
         float2 Next = (Index % 2u) == 0u ? Pair.xy : Pair.zw;
         if (LifeFraction <= Next.x) {
             float Blend = (LifeFraction - Previous.x) / max(Next.x - Previous.x, 1e-6);
@@ -417,6 +390,10 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
                             Emitter.Texture.y | (Emitter.Texture.z << 16u),
                             asuint(FlipbookFrame(Emitter, State.OffsetAndAge.w, LifeFraction, Lifetime, Slot)),
                             Flags);
+    Particle.Material = float4(EvaluatePairCurve(Emitter.DissolveKeys, Emitter.Masks.z, 0.0, LifeFraction),
+                               State.OffsetAndAge.w,
+                               float(HashUint(asuint(Lifetime) ^ HashUint(Slot + 7u)) >> 8u) * (1.0 / 16777216.0),
+                               asfloat(EmitterIndex));
     DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
     SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
         uint2(ParticleSortKey(Run, Position), DrawIndex);

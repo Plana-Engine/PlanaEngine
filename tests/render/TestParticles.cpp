@@ -243,7 +243,7 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
             core::Json::MakeArray({{{"type", "Size"}}})
         )) ==
         "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, SizeOverLife, "
-        "ColorOverLife, DepthCollision)"
+        "ColorOverLife, DepthCollision, Dissolve)"
     );
     CHECK(ParseError(WithStartModule({{"type", "Size"}, {"m", 0.1}, {"color", 1.0}}))
               .starts_with("emitters[0].init[0]: unknown key 'color'"));
@@ -1621,4 +1621,227 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
     const u32 With = BrightPixelCount(Frames[1], 200u, FirstRow);
     UNSCOPED_INFO("bright pixels in the lower two thirds without " << Without << ", with " << With);
     CHECK(With > 2u * Without + 100u);
+}
+
+TEST_CASE(
+    "Particles: dissolve, UV scroll, UV distortion and alpha mask parse on a sprite",
+    "[render][particles][world]"
+) {
+    const core::Json Dissolve = {
+        {"type", "Dissolve"},
+        {"texture", "engine://particles/textures/noise_perlin"},
+        {"amount", {{"over_life", {{0.0, 0.0}, {1.0, 1.0}}}}},
+        {"edge_width", 0.1},
+        {"edge_color", {1.0, 0.5, 0.2}},
+        {"edge_nits", 800.0},
+    };
+    const core::Json Render = {
+        {"type", "Sprite"},
+        {"texture", "engine://particles/textures/noise_perlin"},
+        {"uv_scroll", {0.0, 0.5}},
+        {"uv_distortion",
+         {{"texture", "engine://particles/textures/noise_voronoi"}, {"strength", 0.05}, {"scroll", {0.1, 0.0}}}},
+        {"alpha_mask", "engine://particles/textures/soft_circle"},
+    };
+    const particles::ParticleEffectDescription Parsed = ParseValid(
+        OneEmitterEffect({{"rate_per_sec", 4.0}}, core::Json::MakeArray(), core::Json::MakeArray({Dissolve}), Render)
+    );
+    const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
+    CHECK(Emitter.Dissolve.Enabled);
+    CHECK(Emitter.Dissolve.TexturePath == "engine://particles/textures/noise_perlin");
+    CHECK(Emitter.Dissolve.Amount.Evaluate(0.5f) == Catch::Approx(0.5f));
+    CHECK(Emitter.Dissolve.EdgeWidth == Catch::Approx(0.1f));
+    CHECK(Emitter.Dissolve.EdgeColor == core::Vec3{1.0f, 0.5f, 0.2f});
+    CHECK(Emitter.Dissolve.EdgeNits == Catch::Approx(800.0f));
+    CHECK(Emitter.UvScrollPerSec == core::Vec2{0.0f, 0.5f});
+    CHECK(Emitter.UvDistortion.TexturePath == "engine://particles/textures/noise_voronoi");
+    CHECK(Emitter.UvDistortion.Strength == Catch::Approx(0.05f));
+    CHECK(Emitter.UvDistortion.ScrollPerSec == core::Vec2{0.1f, 0.0f});
+    CHECK(Emitter.AlphaMaskPath == "engine://particles/textures/soft_circle");
+    CHECK_FALSE(particles::ParticleEmitterDescription{}.Dissolve.Enabled);
+
+    const auto WithRender = [](const core::Json& Update, const core::Json& RenderBlock) {
+        return OneEmitterEffect(
+            {{"rate_per_sec", 4.0}},
+            core::Json::MakeArray(),
+            core::Json::MakeArray({Update}),
+            RenderBlock
+        );
+    };
+    const core::Json NoUpdate = {{"type", "Drag"}, {"per_sec", 0.0}};
+    CHECK(ParseError(WithRender(Dissolve, {{"type", "Ribbon"}}))
+              .starts_with("emitters[0].update[0].type: Dissolve applies to a Sprite only"));
+    core::Json NoTexture = Dissolve;
+    (void)NoTexture.Erase("texture");
+    CHECK(ParseError(WithRender(NoTexture, {{"type", "Sprite"}}))
+              .starts_with("emitters[0].update[0].texture: is required"));
+    CHECK(ParseError(
+              WithRender(
+                  NoUpdate,
+                  {{"type", "Sprite"},
+                   {"texture", "t"},
+                   {"flipbook", {{"columns", 2}, {"rows", 2}}},
+                   {"uv_scroll", {0.0, 1.0}}}
+              )
+    ).starts_with("emitters[0].render.uv_scroll: needs a \"texture\" without a \"flipbook\""));
+    CHECK(ParseError(
+              WithRender(
+                  NoUpdate,
+                  {{"type", "Sprite"},
+                   {"uv_distortion", {{"texture", "engine://particles/textures/noise_perlin"}, {"strength", 0.1}}}}
+              )
+    ).starts_with("emitters[0].render.uv_distortion: needs a \"texture\" to distort"));
+    CHECK(ParseError(
+              WithRender(NoUpdate, {{"type", "Ribbon"}, {"alpha_mask", "engine://particles/textures/soft_circle"}})
+    )
+              .starts_with("emitters[0].render.alpha_mask: applies to a Sprite only"));
+}
+
+namespace {
+
+[[nodiscard]] core::Json PreviewStageScene() {
+    return {
+        {"schema_version", 5},
+        {"scene_name", "particle_material"},
+        {"entities",
+         core::Json::MakeArray({
+             {{"name", "PreviewCamera"},
+              {"components",
+               {{"Prefab", {{"path", "engine://prefabs/particle_preview/night_camera.prefab.json"}}},
+                {"Transform", {{"position", {0.0, 1.0, 3.0}}}}}}},
+             {{"name", "Stage"},
+              {"components",
+               {{"Prefab", {{"path", "engine://prefabs/particle_preview/night_stage.prefab.json"}}},
+                {"Transform", core::Json::MakeObject()}}}},
+             {{"name", "Effect"},
+              {"components",
+               {{"ParticleEffect", {{"effect_path", "game://particles/material.particle.json"}}},
+                {"Transform", {{"position", {0.0, 1.0, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}}}}}},
+         })},
+    };
+}
+
+[[nodiscard]] core::Json MaterialSprite(core::Json Update, core::Json Render) {
+    Render["type"] = "Sprite";
+    Render["blend_mode"] = "Additive";
+    Render["emissive_nits"] = 60.0;
+    return OneEmitterEffect(
+        {{"rate_per_sec", 2.0}},
+        core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 100.0}}, {{"type", "Size"}, {"m", 1.5}}}),
+        std::move(Update),
+        std::move(Render)
+    );
+}
+
+[[nodiscard]] bool RenderMaterialEffect(
+    const std::filesystem::path& GameRoot,
+    const core::Json& Effect,
+    render::ImageRgba8& Image
+) {
+    std::ofstream(GameRoot / "particles" / "material.particle.json") << plana::core::ToCanonicalJsonText(Effect);
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-particle-material";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
+    Config.GameContentRootDirectory = GameRoot.string();
+    Config.InitialScenePath = (GameRoot / "scenes" / "particle_material.scene.json").string();
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    Config.EnableHotReload = false;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        return false;
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    for (i32 Frame = 0; Frame < 40; ++Frame) {
+        REQUIRE(Engine.StepFrame());
+    }
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+    return true;
+}
+
+[[nodiscard]] u32 OrangePixelCount(const render::ImageRgba8& Image) {
+    u32 Count = 0;
+    for (usize Pixel = 0; Pixel < static_cast<usize>(Image.Width) * Image.Height; ++Pixel) {
+        const i32 Red = Image.Pixels[Pixel * 4u];
+        const i32 Blue = Image.Pixels[(Pixel * 4u) + 2u];
+        Count += (Red > 150 && Red > Blue + 80) ? 1u : 0u;
+    }
+    return Count;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Particles: dissolve eats a sprite with a glowing edge; UV scroll moves its texture",
+    "[render][particles][gpu]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_material");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(PreviewStageScene());
+
+    const auto Dissolve = [](f64 Amount) {
+        return core::Json::MakeArray({{
+            {"type", "Dissolve"},
+            {"texture", "engine://particles/textures/noise_perlin"},
+            {"amount", Amount},
+            {"edge_width", 0.15},
+            {"edge_color", {1.0, 0.4, 0.05}},
+            {"edge_nits", 3000.0},
+        }});
+    };
+    const core::Json Soft = {{"texture", "engine://particles/textures/soft_circle"}};
+    render::ImageRgba8 Whole{};
+    if (!RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Soft), Whole)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle material test");
+    }
+    render::ImageRgba8 Half{};
+    render::ImageRgba8 Gone{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(Dissolve(0.5), Soft), Half));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(Dissolve(1.0), Soft), Gone));
+    (void)test::SaveTestImage("particles_dissolve_without", Whole);
+    (void)test::SaveTestImage("particles_dissolve_half", Half);
+    const u32 WholeBright = BrightPixelCount(Whole, 120u, 0u);
+    const u32 HalfBright = BrightPixelCount(Half, 120u, 0u);
+    const u32 GoneBright = BrightPixelCount(Gone, 120u, 0u);
+    UNSCOPED_INFO("bright pixels whole " << WholeBright << ", half " << HalfBright << ", gone " << GoneBright);
+    CHECK(WholeBright > 2000u);
+    CHECK(HalfBright < WholeBright);
+    CHECK(GoneBright < WholeBright / 20u);
+    UNSCOPED_INFO("orange edge pixels whole " << OrangePixelCount(Whole) << ", half " << OrangePixelCount(Half));
+    CHECK(OrangePixelCount(Half) > OrangePixelCount(Whole) + 200u);
+
+    const auto Flowing = [](f64 Speed) {
+        return core::Json{
+            {"texture", "engine://particles/textures/noise_voronoi"},
+            {"uv_scroll", {0.0, Speed}},
+            {"alpha_mask", "engine://particles/textures/soft_circle"},
+        };
+    };
+    render::ImageRgba8 Still{};
+    render::ImageRgba8 Scrolled{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Flowing(0.0)), Still));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Flowing(0.3)), Scrolled));
+    (void)test::SaveTestImage("particles_uv_scroll_without", Still);
+    (void)test::SaveTestImage("particles_uv_scroll_with", Scrolled);
+    UNSCOPED_INFO("scroll difference " << test::MeanAbsoluteDifference(Still, Scrolled));
+    CHECK(test::MeanAbsoluteDifference(Still, Scrolled) > 1e-3);
+    CHECK(BrightPixelCount(Still, 60u, 0u) < BrightPixelCount(Whole, 60u, 0u) * 2u);
+
+    core::Json Wobbly = Flowing(0.0);
+    Wobbly["uv_distortion"] = {{"texture", "engine://particles/textures/noise_perlin"}, {"strength", 0.2}};
+    render::ImageRgba8 Distorted{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Wobbly), Distorted));
+    (void)test::SaveTestImage("particles_uv_distortion_with", Distorted);
+    UNSCOPED_INFO("distortion difference " << test::MeanAbsoluteDifference(Still, Distorted));
+    CHECK(test::MeanAbsoluteDifference(Still, Distorted) > 1e-3);
 }
