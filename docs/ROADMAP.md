@@ -150,6 +150,9 @@ flowchart TB
 - **조종 관계**: AI 컨트롤러도 플레이어와 같은 컨트롤러 → 조종 대상(`world::EntityRef`) 관계를 써서, 입력 라우팅·카메라·승하차가 같은 원본을 읽습니다.
   들어감: `ai::AiControllerComponent::Controlled`(`gameplay::PlayerComponent::Controlled`와 같은 뜻); 컨트롤러는 결정(`Behavior`, 게임의 AI 상태), 조종 대상은 감각과 다리(`Perception`, `NavigationAgent`)를 가지며, 공포 샘플 추적자는 몸과 컨트롤러 두 엔티티입니다.
 - **ECS 규모 벤치마크 (`plana::world`)**: 엔티티 수가 처음 커지는 때라 1천·1만·10만 엔티티 기준선을 잡고, 변경 감지가 필요한지 이 수치로 정합니다([BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.4).
+  들어감: `tests/world/TestWorldScalePerf.cpp`(`[world][perf]`, `scripts/benchmark.ps1 -Benchmark World`)가 스폰·순회·틱·해제 시간을 적고, 예산은 기준 PC 첫 측정 뒤에 붙입니다.
+  첫 측정(클라우드 Linux Release, 4코어): 아무것도 바뀌지 않은 틱이 엔티티당 약 0.7 µs(1천 0.7 ms, 1만 7.3 ms, 10만 74 ms)로 모두 움직인 틱과 같고, 그 거의 전부가 트랜스폼 동기화 네 번(`world.sync_*transforms`)과 틱 시작 포즈 기록(`runtime.record_tick_start_poses`)입니다.
+  판단: 공포 샘플 규모(수백 개)에서는 변경 감지가 필요 없고, 10만 엔티티를 다루는 M26의 첫 일(트랜스폼 동기화 증분화)에 블록 단위 변경 버전으로 넣습니다.
 - **완료 조건**
   - 추적자가 순찰 → 감지 → 문을 지나 추적 → 숨은 플레이어를 놓침 → 수색 후 복귀하는 Headless 시나리오 통과
   - 같은 입력으로 1,000프레임 재현 시 NPC 위치·상태 오차 0(멀티스레드 포함)
@@ -386,7 +389,7 @@ flowchart TB
 - 지형과 도로·보도 스플라인: 대량 배치는 AI 절차적 생성·MCP, 정밀 형상은 Blender 에셋 경로로 만들고 C++ 저작 UI는 만들지 않습니다.
 - `plana::ai` 타일 스트리밍 NavMesh, `plana::net` 셀 기반 관심 영역 복제.
 - **완료 조건 밖 후보**: 착수 때 벤치마크로 실제 병목을 다시 확인하고 정합니다([UNITY_ECS_COMPARISON.md](research/UNITY_ECS_COMPARISON.md), [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md)).
-  - ECS 순회·`SyncTransforms` 증분화·시스템 병렬 실행, IO 전용 스레드와 잡 우선순위
+  - ECS 순회·`SyncTransforms` 증분화(M15 기준선에서 바뀌지 않은 10만 엔티티 틱의 대부분)·시스템 병렬 실행, IO 전용 스레드와 잡 우선순위
   - 에셋 준비가 끝난 뒤 한 틱에 함께 시뮬레이션에 들어가기(결과가 에셋 도착 시점에 따라 달라지지 않게), GPU 업로드 비동기화
   - 애니메이션 클립 압축, 오디오 스트리밍, 식생
 - **완료 조건**
