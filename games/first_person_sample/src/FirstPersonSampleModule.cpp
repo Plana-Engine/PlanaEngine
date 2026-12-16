@@ -94,7 +94,7 @@ struct LauncherBalls {
     FireWorld& WorldRef,
     const gameplay::FirstPersonCameraComponent& Camera
 ) {
-    const world::EntityId Character = WorldRef.Resolve(Camera.Target);
+    const world::EntityId Character = gameplay::FindFollowedEntity(WorldRef, Camera);
     const auto* Controller = WorldRef.TryGet<physics::CharacterControllerComponent>(Character);
     if (Controller == nullptr || !Controller->Enabled) {
         return nullptr;
