@@ -114,275 +114,126 @@ template <>
 struct FieldCodec<bool> {
     static constexpr FieldKind Kind = FieldKind::Bool;
 
-    [[nodiscard]] static Json ToJson(const bool& Value) {
-        return Value;
-    }
+    [[nodiscard]] static Json ToJson(const bool& Value);
 
-    [[nodiscard]] static Result<bool> FromJson(const Json& Value) {
-        const std::optional<bool> Parsed = Value.AsBool();
-        if (!Parsed) {
-            return Fail(ErrorCode::InvalidData, "expected boolean");
-        }
-        return *Parsed;
-    }
+    [[nodiscard]] static Result<bool> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<i32> {
     static constexpr FieldKind Kind = FieldKind::Int32;
 
-    [[nodiscard]] static Json ToJson(const i32& Value) {
-        return Value;
-    }
+    [[nodiscard]] static Json ToJson(const i32& Value);
 
-    [[nodiscard]] static Result<i32> FromJson(const Json& Value) {
-        if (!Value.IsInteger()) {
-            return Fail(ErrorCode::InvalidData, "expected 32-bit signed integer");
-        }
-        const std::optional<i32> Parsed = Value.AsI32();
-        if (!Parsed) {
-            return Fail(ErrorCode::InvalidData, "integer out of 32-bit signed range");
-        }
-        return *Parsed;
-    }
+    [[nodiscard]] static Result<i32> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<u32> {
     static constexpr FieldKind Kind = FieldKind::UInt32;
 
-    [[nodiscard]] static Json ToJson(const u32& Value) {
-        return Value;
-    }
+    [[nodiscard]] static Json ToJson(const u32& Value);
 
-    [[nodiscard]] static Result<u32> FromJson(const Json& Value) {
-        if (!Value.IsInteger()) {
-            return Fail(ErrorCode::InvalidData, "expected non-negative 32-bit integer");
-        }
-        const std::optional<u32> Parsed = Value.AsU32();
-        if (!Parsed) {
-            return Fail(ErrorCode::InvalidData, "integer out of 32-bit unsigned range");
-        }
-        return *Parsed;
-    }
+    [[nodiscard]] static Result<u32> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<i64> {
     static constexpr FieldKind Kind = FieldKind::Int64;
 
-    [[nodiscard]] static Json ToJson(const i64& Value) {
-        return Value;
-    }
+    [[nodiscard]] static Json ToJson(const i64& Value);
 
-    [[nodiscard]] static Result<i64> FromJson(const Json& Value) {
-        if (!Value.IsInteger()) {
-            return Fail(ErrorCode::InvalidData, "expected 64-bit signed integer");
-        }
-        const std::optional<i64> Parsed = Value.AsI64();
-        if (!Parsed) {
-            return Fail(ErrorCode::InvalidData, "integer out of 64-bit signed range");
-        }
-        return *Parsed;
-    }
+    [[nodiscard]] static Result<i64> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<u64> {
     static constexpr FieldKind Kind = FieldKind::UInt64;
 
-    [[nodiscard]] static Json ToJson(const u64& Value) {
-        return Value;
-    }
+    [[nodiscard]] static Json ToJson(const u64& Value);
 
-    [[nodiscard]] static Result<u64> FromJson(const Json& Value) {
-        if (!Value.IsInteger()) {
-            return Fail(ErrorCode::InvalidData, "expected non-negative 64-bit integer");
-        }
-        const std::optional<u64> Parsed = Value.AsU64();
-        if (!Parsed) {
-            return Fail(ErrorCode::InvalidData, "expected non-negative 64-bit integer");
-        }
-        return *Parsed;
-    }
+    [[nodiscard]] static Result<u64> FromJson(const Json& Value);
 };
-
-template <typename AngleType>
-[[nodiscard]] Result<AngleType> AngleFromJson(const Json& Value) {
-    if (!Value.IsNumber()) {
-        return Fail(ErrorCode::InvalidData, "expected angle number");
-    }
-    const std::optional<f32> Candidate = Value.AsF32();
-    if (!Candidate) {
-        return Fail(ErrorCode::InvalidData, "expected finite angle number");
-    }
-    return AngleType{*Candidate};
-}
 
 template <>
 struct FieldCodec<Degrees> {
     static constexpr FieldKind Kind = FieldKind::Float32;
 
-    [[nodiscard]] static Json ToJson(const Degrees& Value) {
-        return Value.Value;
-    }
+    [[nodiscard]] static Json ToJson(const Degrees& Value);
 
-    [[nodiscard]] static Result<Degrees> FromJson(const Json& Value) {
-        return AngleFromJson<Degrees>(Value);
-    }
+    [[nodiscard]] static Result<Degrees> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<Radians> {
     static constexpr FieldKind Kind = FieldKind::Float32;
 
-    [[nodiscard]] static Json ToJson(const Radians& Value) {
-        return Value.Value;
-    }
+    [[nodiscard]] static Json ToJson(const Radians& Value);
 
-    [[nodiscard]] static Result<Radians> FromJson(const Json& Value) {
-        return AngleFromJson<Radians>(Value);
-    }
+    [[nodiscard]] static Result<Radians> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<f32> {
     static constexpr FieldKind Kind = FieldKind::Float32;
 
-    [[nodiscard]] static Json ToJson(const f32& Value) {
-        return Value;
-    }
+    [[nodiscard]] static Json ToJson(const f32& Value);
 
-    [[nodiscard]] static Result<f32> FromJson(const Json& Value) {
-        if (!Value.IsNumber()) {
-            return Fail(ErrorCode::InvalidData, "expected float32 number");
-        }
-        const std::optional<f32> Candidate = Value.AsF32();
-        if (!Candidate) {
-            return Fail(ErrorCode::InvalidData, "expected finite float32 number");
-        }
-        return *Candidate;
-    }
+    [[nodiscard]] static Result<f32> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<f64> {
     static constexpr FieldKind Kind = FieldKind::Float64;
 
-    [[nodiscard]] static Json ToJson(const f64& Value) {
-        return Value;
-    }
+    [[nodiscard]] static Json ToJson(const f64& Value);
 
-    [[nodiscard]] static Result<f64> FromJson(const Json& Value) {
-        if (!Value.IsNumber()) {
-            return Fail(ErrorCode::InvalidData, "expected float64 number");
-        }
-        const std::optional<f64> Candidate = Value.AsF64();
-        if (!Candidate) {
-            return Fail(ErrorCode::InvalidData, "expected finite float64 number");
-        }
-        return *Candidate;
-    }
+    [[nodiscard]] static Result<f64> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<std::string> {
     static constexpr FieldKind Kind = FieldKind::String;
 
-    [[nodiscard]] static Json ToJson(const std::string& Value) {
-        return Value;
-    }
+    [[nodiscard]] static Json ToJson(const std::string& Value);
 
-    [[nodiscard]] static Result<std::string> FromJson(const Json& Value) {
-        const std::string* Text = Value.AsString();
-        if (Text == nullptr) {
-            return Fail(ErrorCode::InvalidData, "expected string");
-        }
-        return *Text;
-    }
+    [[nodiscard]] static Result<std::string> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<StringId> {
     static constexpr FieldKind Kind = FieldKind::StringId;
 
-    [[nodiscard]] static Json ToJson(const StringId& Value) {
-        return std::string(Value.GetText());
-    }
+    [[nodiscard]] static Json ToJson(const StringId& Value);
 
-    [[nodiscard]] static Result<StringId> FromJson(const Json& Value) {
-        const std::string* Text = Value.AsString();
-        if (Text == nullptr) {
-            return Fail(ErrorCode::InvalidData, "expected string");
-        }
-        return StringId::FromText(*Text);
-    }
+    [[nodiscard]] static Result<StringId> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<Vec2> {
     static constexpr FieldKind Kind = FieldKind::Vector2;
 
-    [[nodiscard]] static Json ToJson(const Vec2& Value) {
-        return Json::MakeArray({Value.x, Value.y});
-    }
+    [[nodiscard]] static Json ToJson(const Vec2& Value);
 
-    [[nodiscard]] static Result<Vec2> FromJson(const Json& Value) {
-        std::array<f32, 2> Parsed{};
-        switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
-            case NumberArrayRead::WrongShape:
-                return Fail(ErrorCode::InvalidData, "expected [x, y] numeric array");
-            case NumberArrayRead::NotFinite:
-                return Fail(ErrorCode::InvalidData, "expected finite [x, y] numeric array");
-            case NumberArrayRead::Ok:
-                break;
-        }
-        return Vec2{Parsed[0], Parsed[1]};
-    }
+    [[nodiscard]] static Result<Vec2> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<Vec3> {
     static constexpr FieldKind Kind = FieldKind::Vector3;
 
-    [[nodiscard]] static Json ToJson(const Vec3& Value) {
-        return Json::MakeArray({Value.x, Value.y, Value.z});
-    }
+    [[nodiscard]] static Json ToJson(const Vec3& Value);
 
-    [[nodiscard]] static Result<Vec3> FromJson(const Json& Value) {
-        std::array<f32, 3> Parsed{};
-        switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
-            case NumberArrayRead::WrongShape:
-                return Fail(ErrorCode::InvalidData, "expected [x, y, z] numeric array");
-            case NumberArrayRead::NotFinite:
-                return Fail(ErrorCode::InvalidData, "expected finite [x, y, z] numeric array");
-            case NumberArrayRead::Ok:
-                break;
-        }
-        return Vec3{Parsed[0], Parsed[1], Parsed[2]};
-    }
+    [[nodiscard]] static Result<Vec3> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<Vec4> {
     static constexpr FieldKind Kind = FieldKind::Vector4;
 
-    [[nodiscard]] static Json ToJson(const Vec4& Value) {
-        return Json::MakeArray({Value.x, Value.y, Value.z, Value.w});
-    }
+    [[nodiscard]] static Json ToJson(const Vec4& Value);
 
-    [[nodiscard]] static Result<Vec4> FromJson(const Json& Value) {
-        std::array<f32, 4> Parsed{};
-        switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
-            case NumberArrayRead::WrongShape:
-                return Fail(ErrorCode::InvalidData, "expected [x, y, z, w] numeric array");
-            case NumberArrayRead::NotFinite:
-                return Fail(ErrorCode::InvalidData, "expected finite [x, y, z, w] numeric array");
-            case NumberArrayRead::Ok:
-                break;
-        }
-        return Vec4{Parsed[0], Parsed[1], Parsed[2], Parsed[3]};
-    }
+    [[nodiscard]] static Result<Vec4> FromJson(const Json& Value);
 };
 
 template <>
@@ -391,77 +242,27 @@ struct FieldCodec<Quat> {
 
     // Degrees [pitch, yaw, roll] (core::PitchYawRollDegOf), rounded to 1e-4 and -180 written as 180, so a save, load
     // and save again writes the same text.
-    [[nodiscard]] static Json ToJson(const Quat& Value) {
-        const Vec3 Degrees = PitchYawRollDegOf(Value);
-        const auto Rounded = [](f32 Angle) {
-            const f32 Snapped = static_cast<f32>(std::round(static_cast<f64>(Angle) * 1e4) / 1e4);
-            if (Snapped == -180.0f) {
-                return 180.0f;  // One text for a half turn, whichever side of zero the float math landed on.
-            }
-            return Snapped == 0.0f ? 0.0f : Snapped;
-        };
-        return Json::MakeArray({Rounded(Degrees.x), Rounded(Degrees.y), Rounded(Degrees.z)});
-    }
+    [[nodiscard]] static Json ToJson(const Quat& Value);
 
-    [[nodiscard]] static Result<Quat> FromJson(const Json& Value) {
-        std::array<f32, 3> Parsed{};
-        switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
-            case NumberArrayRead::WrongShape:
-                return Fail(
-                    ErrorCode::InvalidData,
-                    "expected [pitch, yaw, roll] in degrees (x, y, z axes, applied yaw, then pitch, then roll); "
-                    "a 4-number quaternion is not accepted (convert old files with python scripts/migrate_scenes.py)"
-                );
-            case NumberArrayRead::NotFinite:
-                return Fail(ErrorCode::InvalidData, "expected finite [pitch, yaw, roll] in degrees");
-            case NumberArrayRead::Ok:
-                break;
-        }
-        return QuatFromPitchYawRollDeg(Vec3{Parsed[0], Parsed[1], Parsed[2]});
-    }
+    [[nodiscard]] static Result<Quat> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<WorldPosition64> {
     static constexpr FieldKind Kind = FieldKind::WorldPosition64;
 
-    [[nodiscard]] static Json ToJson(const WorldPosition64& Value) {
-        return Json::MakeArray({Value.X, Value.Y, Value.Z});
-    }
+    [[nodiscard]] static Json ToJson(const WorldPosition64& Value);
 
-    [[nodiscard]] static Result<WorldPosition64> FromJson(const Json& Value) {
-        std::array<f64, 3> Parsed{};
-        switch (ReadNumberArray(Value, std::span<f64>(Parsed))) {
-            case NumberArrayRead::WrongShape:
-                return Fail(ErrorCode::InvalidData, "expected [x, y, z] float64 world position array");
-            case NumberArrayRead::NotFinite:
-                return Fail(ErrorCode::InvalidData, "expected finite float64 world coordinates");
-            case NumberArrayRead::Ok:
-                break;
-        }
-        return WorldPosition64{Parsed[0], Parsed[1], Parsed[2]};
-    }
+    [[nodiscard]] static Result<WorldPosition64> FromJson(const Json& Value);
 };
 
 template <>
 struct FieldCodec<Uuid> {
     static constexpr FieldKind Kind = FieldKind::Uuid;
 
-    [[nodiscard]] static Json ToJson(const Uuid& Value) {
-        return Value.ToString();
-    }
+    [[nodiscard]] static Json ToJson(const Uuid& Value);
 
-    [[nodiscard]] static Result<Uuid> FromJson(const Json& Value) {
-        const std::string* Text = Value.AsString();
-        if (Text == nullptr) {
-            return Fail(ErrorCode::InvalidData, "expected UUID string");
-        }
-        Uuid Parsed;
-        if (!Uuid::TryParse(*Text, Parsed)) {
-            return Fail(ErrorCode::InvalidData, "invalid UUID format (expected 8-4-4-4-12 hex)");
-        }
-        return Parsed;
-    }
+    [[nodiscard]] static Result<Uuid> FromJson(const Json& Value);
 };
 
 // An enum read and written by its enumerator name ("Physics"), for plain Field() members; EnumField() predates it.
