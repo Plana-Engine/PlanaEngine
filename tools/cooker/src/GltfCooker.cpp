@@ -21,7 +21,7 @@ namespace {
 VrmExtractedMetadata ReadVrmMetadataOrWarn(const core::Json& RawGltfJson) {
     core::Result<VrmExtractedMetadata> Meta = ExtractVrmAndMorphMetadata(RawGltfJson);
     if (!Meta) {
-        PLANA_LOG_WARN(Cooker, "VRM and morph metadata skipped: {}", Meta.error().Message);
+        PLANA_LOG_WARN("VRM and morph metadata skipped: {}", Meta.error().Message);
         return {};
     }
     return std::move(Meta).value();

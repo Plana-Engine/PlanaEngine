@@ -146,7 +146,7 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const std::string& 
         }
         ++Written;
     }
-    PLANA_LOG_INFO(Render, "Cooked {} shaders into '{}'", Written, OutDirectory);
+    PLANA_LOG_INFO("Cooked {} shaders into '{}'", Written, OutDirectory);
     return Written;
 }
 

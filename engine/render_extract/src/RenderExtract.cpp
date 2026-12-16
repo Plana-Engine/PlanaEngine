@@ -105,7 +105,6 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     }
     const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
     PLANA_LOG_ERROR(
-        Render,
         "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
         "to pose it; it is not drawn until then",
         (Name != nullptr) ? Name->Name : std::string{},
@@ -646,7 +645,6 @@ bool ResolveSkinnedPoseOwner(
             } else {
                 const auto* EntityName = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
                 PLANA_LOG_WARN(
-                    Render,
                     "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
                     (EntityName != nullptr) ? EntityName->Name : std::string{}
                 );

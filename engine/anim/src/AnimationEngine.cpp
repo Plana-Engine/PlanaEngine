@@ -316,7 +316,6 @@ struct AnimationEngine::ImplState {
             Settings.Phases
         ));
         PLANA_LOG_INFO(
-            Animation,
             "Motion matching database '{}': {} frames from {} clips x {} variants",
             GraphPath,
             Built->Frames.size(),
@@ -380,7 +379,6 @@ struct AnimationEngine::ImplState {
                 State.SpringRigMaxJoints = SpringTuningSnapshot.MaxJointsPerEntity;
                 if (State.SpringRig.JointsOverBudget > 0u) {
                     PLANA_LOG_WARN(
-                        Animation,
                         "SpringBone budget of {} joints per entity leaves {} swinging joints unsimulated; raise "
                         "solver.max_joints_per_entity",
                         SpringTuningSnapshot.MaxJointsPerEntity,

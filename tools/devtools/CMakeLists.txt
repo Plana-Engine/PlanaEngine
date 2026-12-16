@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=DevTools)
 add_library(plana_devtools_lib STATIC
     src/AiChatPanel.cpp
     src/ContentBrowser.cpp

@@ -103,13 +103,7 @@ TEST_CASE("UI frame timing with 1000 nodes", "[ui][perf]") {
         });
         ChangedMs = std::min(ChangedMs, MeasureUpdateMs(Ui));
     }
-    PLANA_LOG_INFO(
-        Test,
-        "UI perf: first {:.2f} ms, unchanged {:.2f} ms, changed {:.2f} ms",
-        FirstMs,
-        UnchangedMs,
-        ChangedMs
-    );
+    PLANA_LOG_INFO("UI perf: first {:.2f} ms, unchanged {:.2f} ms, changed {:.2f} ms", FirstMs, UnchangedMs, ChangedMs);
 }
 
 namespace {
@@ -162,7 +156,7 @@ TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text]") {
     for (u32 Run = 0; Run < 5; ++Run) {
         UnchangedMs = std::min(UnchangedMs, MeasureUpdateMs(Ui));
     }
-    PLANA_LOG_INFO(Test, "UI text perf: first {:.2f} ms, unchanged {:.2f} ms", FirstMs, UnchangedMs);
+    PLANA_LOG_INFO("UI text perf: first {:.2f} ms, unchanged {:.2f} ms", FirstMs, UnchangedMs);
 }
 
 namespace {
@@ -215,7 +209,7 @@ TEST_CASE("UI frame timing with 1000 bindings changing every frame", "[ui][perf]
         BoundMs = std::min(BoundMs, MeasureUpdateMs(Ui));
         REQUIRE(Ui.GetDrawList().Commands.size() == DrawnRowCount);
     }
-    PLANA_LOG_INFO(Test, "UI bind perf: {} bindings changed, {:.2f} ms", Bound, BoundMs);
+    PLANA_LOG_INFO("UI bind perf: {} bindings changed, {:.2f} ms", Bound, BoundMs);
 }
 
 TEST_CASE("UI frame timing with a 1000-row list scrolling every frame", "[ui][perf][scroll]") {
@@ -256,5 +250,5 @@ TEST_CASE("UI frame timing with a 1000-row list scrolling every frame", "[ui][pe
         ScrolledMs = std::min(ScrolledMs, MeasureUpdateMs(Ui));
         REQUIRE(Ui.GetDrawList().Commands.size() <= 22u);
     }
-    PLANA_LOG_INFO(Test, "UI scroll perf: 999 rows, {:.2f} ms", ScrolledMs);
+    PLANA_LOG_INFO("UI scroll perf: 999 rows, {:.2f} ms", ScrolledMs);
 }

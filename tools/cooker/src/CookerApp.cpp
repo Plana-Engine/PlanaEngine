@@ -148,7 +148,6 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
         std::cout << core::ToCanonicalJsonText(Report);
     } else {
         PLANA_LOG_INFO(
-            Cooker,
             "Cooked texture '{}' -> {} ({}x{}{})",
             Image.LogicalKey,
             Image.CookedRelativePath,
@@ -184,7 +183,6 @@ i32 RunAudioCook(const CookerCliOptions& Options, const std::filesystem::path& I
         std::cout << core::ToCanonicalJsonText(Report);
     } else {
         PLANA_LOG_INFO(
-            Cooker,
             "Cooked audio '{}' -> {} ({} frames, {} ch{})",
             Audio.LogicalKey,
             Audio.CookedRelativePath,
@@ -233,7 +231,6 @@ i32 RunVmdCook(const CookerCliOptions& Options, const std::filesystem::path& InP
         std::cout << core::ToCanonicalJsonText(Report);
     } else {
         PLANA_LOG_INFO(
-            Cooker,
             "Cooked motion '{}' -> {} ({:.2f} s, {} bone channels, {} cuts, {} unmatched bones, {} unmatched "
             "morphs{})",
             Motion.LogicalKey,
@@ -274,10 +271,9 @@ i32 RunVideoCook(const CookerCliOptions& Options, const std::filesystem::path& I
         };
         std::cout << core::ToCanonicalJsonText(Report);
     } else if (Video.SkippedUpToDate) {
-        PLANA_LOG_INFO(Cooker, "Video '{}' is already cooked from this source", Video.LogicalKey);
+        PLANA_LOG_INFO("Video '{}' is already cooked from this source", Video.LogicalKey);
     } else {
         PLANA_LOG_INFO(
-            Cooker,
             "Cooked video '{}' -> {} ({}x{}, {} frames, {:.2f} s)",
             Video.LogicalKey,
             Video.CookedRelativePath,
@@ -325,7 +321,6 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
             return 1;
         }
         PLANA_LOG_INFO(
-            Cooker,
             "Packaged '{}' into {} ({} files in {}, {} files copied)",
             Options.PackageGame,
             Options.OutputCookedDirectory,
@@ -432,7 +427,6 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
         std::cout << core::ToCanonicalJsonText(Report);
     } else {
         PLANA_LOG_INFO(
-            Cooker,
             "Cooked {} glTF file(s): {} meshes, {} textures, {} materials, {} "
             "skeletons, {} animations ({} cached)",
             GltfFiles.size(),

@@ -107,11 +107,7 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
     for (const MoverMoveRequest& Move : World.TakeRequests<MoverMoveRequest>()) {
         const world::EntityId Mover = World.Resolve(Move.Mover);
         if (World.TryGet<KinematicMoverComponent>(Mover) == nullptr) {
-            PLANA_LOG_WARN(
-                Gameplay,
-                "MoverMoveRequest dropped: entity {} is not a KinematicMover",
-                Move.Mover.Id.ToString()
-            );
+            PLANA_LOG_WARN("MoverMoveRequest dropped: entity {} is not a KinematicMover", Move.Mover.Id.ToString());
             continue;
         }
         Moves.emplace_back(Mover, Move);

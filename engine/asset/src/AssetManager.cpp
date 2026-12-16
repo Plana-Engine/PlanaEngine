@@ -47,7 +47,6 @@ std::string CheckAssetKey(std::string_view Key) {
         std::scoped_lock Lock(WarnedMutex);
         if (Warned.size() < 256u && Warned.emplace(Key).second) {
             PLANA_LOG_ERROR(
-                Asset,
                 "Asset key '{}' does not name its content root; write it as 'engine://models/<model>/...' "
                 "or 'game://...' (python scripts/migrate_scenes.py converts old scenes)",
                 Key
@@ -905,7 +904,6 @@ struct AssetManager::ImplState {
             } else {
                 FailedLoads.fetch_add(1, std::memory_order_relaxed);
                 PLANA_LOG_WARN(
-                    Asset,
                     "Failed to load {} '{}' (cooked='{}'): {}",
                     KindName,
                     JobContext->Key,
@@ -926,7 +924,7 @@ struct AssetManager::ImplState {
                 Table.CompleteLoad(Handle, nullptr, core::Uuid{});
             }
             FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN(Asset, "Job system refused the load of {} '{}'", KindName, JobContext->Key);
+            PLANA_LOG_WARN("Job system refused the load of {} '{}'", KindName, JobContext->Key);
             ReleasePendingLoad();
             return Handle;
         }
@@ -1004,7 +1002,7 @@ bool AssetManager::Initialize(
 
     if (!ManifestLogicalPath.empty() && InVfs.Exists(ManifestLogicalPath)) {
         if (const core::Result<void> Loaded = ReloadManifest(ManifestLogicalPath); !Loaded) {
-            PLANA_LOG_ERROR(Asset, "{}; cooked assets do not load", Loaded.error().Message);
+            PLANA_LOG_ERROR("{}; cooked assets do not load", Loaded.error().Message);
         }
     }
     return true;
@@ -1142,7 +1140,7 @@ core::JobHandle AssetManager::ReadChunkAsync(
             Result.Bytes.resize(*BytesRead);
             Result.Success = true;
         } else {
-            PLANA_LOG_WARN(Asset, "Chunk read failed: {}", BytesRead.error().Message);
+            PLANA_LOG_WARN("Chunk read failed: {}", BytesRead.error().Message);
             Result.Bytes.clear();
             Result.Success = false;
         }
@@ -1154,7 +1152,7 @@ core::JobHandle AssetManager::ReadChunkAsync(
     });
 
     if (!Handle.IsValid()) {
-        PLANA_LOG_WARN(Asset, "Job system refused the chunk read of '{}'", JobContext->PathCopy);
+        PLANA_LOG_WARN("Job system refused the chunk read of '{}'", JobContext->PathCopy);
         Impl->ReleasePendingLoad();
         if (JobContext->Callback) {
             JobContext->Callback(ChunkReadResult{.OffsetBytes = OffsetBytes});
@@ -1277,7 +1275,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         }
         core::Result<HumanoidAvatarData> ParsedAvatar = HumanoidAvatarFromJsonText(*JsonText, ReadySkeleton.get());
         if (!ParsedAvatar) {
-            PLANA_LOG_WARN(Asset, "Humanoid avatar '{}': {}", VfsPath, ParsedAvatar.error().Message);
+            PLANA_LOG_WARN("Humanoid avatar '{}': {}", VfsPath, ParsedAvatar.error().Message);
             continue;
         }
         HumanoidAvatarData Parsed = std::move(ParsedAvatar).value();

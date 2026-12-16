@@ -284,7 +284,6 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
         }
         if (OverfullEffects.insert(Effect->Path).second) {
             PLANA_LOG_WARN(
-                Particles,
                 "{}: more than max_instances {} Once effects at a time; the oldest end early",
                 Effect->Path,
                 Effect->MaxInstances

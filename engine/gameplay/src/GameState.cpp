@@ -138,7 +138,7 @@ void TransitionGameState(StateTransitionWorld& World) {
     GameStateResource* const State = World.TryGetResource<GameStateResource>();
     if (State == nullptr) {
         if (!Requests.empty()) {
-            PLANA_LOG_WARN(Gameplay, "GameStateChangeRequest dropped: the game registered no game state");
+            PLANA_LOG_WARN("GameStateChangeRequest dropped: the game registered no game state");
         }
         return;
     }
@@ -147,7 +147,6 @@ void TransitionGameState(StateTransitionWorld& World) {
     core::StringId Next = State->Current.IsEmpty() ? State->Initial : State->Current;
     if (Requests.size() > 1) {
         PLANA_LOG_WARN(
-            Gameplay,
             "{} GameStateChangeRequests in one tick; the last one ('{}') wins",
             Requests.size(),
             Requests.back().Next.GetText()
@@ -157,11 +156,7 @@ void TransitionGameState(StateTransitionWorld& World) {
         if (State->Has(Requests.back().Next)) {
             Next = Requests.back().Next;
         } else {
-            PLANA_LOG_ERROR(
-                Gameplay,
-                "GameStateChangeRequest to unknown state '{}' refused",
-                Requests.back().Next.GetText()
-            );
+            PLANA_LOG_ERROR("GameStateChangeRequest to unknown state '{}' refused", Requests.back().Next.GetText());
         }
     }
     if (Next == State->Current) {

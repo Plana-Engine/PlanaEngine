@@ -375,7 +375,7 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
         {"watch_from_tick", Self->Stats.SimTicksExecuted + Replay.FastUntilTick},
         {"warnings", std::move(Warnings)},
     };
-    PLANA_LOG_INFO(Runtime, "Replaying {} ticks of '{}'", TickCount, Replay.Source);
+    PLANA_LOG_INFO("Replaying {} ticks of '{}'", TickCount, Replay.Source);
     return Started;
 }
 
@@ -434,7 +434,7 @@ void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& 
         if (Change.Contains("request")) {
             const std::string TypeName = Change.StringOr("request");
             if (const core::Result<void> Sent = SendRequestJson(TypeName, Change["fields"]); !Sent) {
-                PLANA_LOG_WARN(Runtime, "Replay could not send request '{}': {}", TypeName, Sent.error().Message);
+                PLANA_LOG_WARN("Replay could not send request '{}': {}", TypeName, Sent.error().Message);
             }
             continue;
         }
@@ -448,7 +448,7 @@ void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& 
             Problem = Patched.error().Message;
         }
         if (!Problem.empty()) {
-            PLANA_LOG_WARN(Runtime, "Replay could not change tuning '{}': {}", Domain, Problem);
+            PLANA_LOG_WARN("Replay could not change tuning '{}': {}", Domain, Problem);
         }
     }
     Replay.Ticks.ReadTick(Replay.NextTick, InOutActions, OutSimDeltaSec);
@@ -476,7 +476,6 @@ void Runtime::FinishReplayIfDone() {
     Self->SimulationPaused = true;
     Self->PendingSimulationSteps = 0;
     PLANA_LOG_INFO(
-        Runtime,
         "Replay finished at tick {}: state {}",
         Self->Stats.SimTicksExecuted,
         Replay.ExpectedStateHash.empty()               ? "not compared"

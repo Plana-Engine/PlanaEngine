@@ -129,42 +129,18 @@ void LogFormatted(
 
 }  // namespace plana::core
 
-#define PLANA_LOG_DEBUG(Category, Format, ...) \
+// Logs under the category of the module the calling file is built in: every engine and tool target defines
+// PLANA_LOG_CATEGORY (the first line of each engine/ and tools/ folder's CMakeLists.txt), so a call never names one.
+#define PLANA_LOG_IN_CATEGORY(Level, Category, Format, ...) \
     ::plana::core::LogFormatted( \
-        ::plana::core::LogLevel::Debug, \
+        ::plana::core::LogLevel::Level, \
         ::plana::core::LogCategory::Category, \
         std::source_location::current(), \
         Format __VA_OPT__(, ) __VA_ARGS__ \
     )
 
-#define PLANA_LOG_INFO(Category, Format, ...) \
-    ::plana::core::LogFormatted( \
-        ::plana::core::LogLevel::Info, \
-        ::plana::core::LogCategory::Category, \
-        std::source_location::current(), \
-        Format __VA_OPT__(, ) __VA_ARGS__ \
-    )
-
-#define PLANA_LOG_WARN(Category, Format, ...) \
-    ::plana::core::LogFormatted( \
-        ::plana::core::LogLevel::Warn, \
-        ::plana::core::LogCategory::Category, \
-        std::source_location::current(), \
-        Format __VA_OPT__(, ) __VA_ARGS__ \
-    )
-
-#define PLANA_LOG_ERROR(Category, Format, ...) \
-    ::plana::core::LogFormatted( \
-        ::plana::core::LogLevel::Error, \
-        ::plana::core::LogCategory::Category, \
-        std::source_location::current(), \
-        Format __VA_OPT__(, ) __VA_ARGS__ \
-    )
-
-#define PLANA_LOG_FATAL(Category, Format, ...) \
-    ::plana::core::LogFormatted( \
-        ::plana::core::LogLevel::Fatal, \
-        ::plana::core::LogCategory::Category, \
-        std::source_location::current(), \
-        Format __VA_OPT__(, ) __VA_ARGS__ \
-    )
+#define PLANA_LOG_DEBUG(Format, ...) PLANA_LOG_IN_CATEGORY(Debug, PLANA_LOG_CATEGORY, Format __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_INFO(Format, ...) PLANA_LOG_IN_CATEGORY(Info, PLANA_LOG_CATEGORY, Format __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_WARN(Format, ...) PLANA_LOG_IN_CATEGORY(Warn, PLANA_LOG_CATEGORY, Format __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_ERROR(Format, ...) PLANA_LOG_IN_CATEGORY(Error, PLANA_LOG_CATEGORY, Format __VA_OPT__(, ) __VA_ARGS__)
+#define PLANA_LOG_FATAL(Format, ...) PLANA_LOG_IN_CATEGORY(Fatal, PLANA_LOG_CATEGORY, Format __VA_OPT__(, ) __VA_ARGS__)

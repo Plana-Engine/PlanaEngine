@@ -346,7 +346,7 @@ core::Result<void> ShaderCompiler::Initialize(const ShaderCompilerConfig& Config
     const char* Tag = Impl->GlobalSession->getBuildTagString();
     Impl->BuildTag = (Tag != nullptr) ? Tag : "unknown";
     Impl->Initialized = true;
-    PLANA_LOG_INFO(Rhi, "Initialized Slang compiler (version={})", Impl->BuildTag);
+    PLANA_LOG_INFO("Initialized Slang compiler (version={})", Impl->BuildTag);
     return {};
 }
 
@@ -382,7 +382,7 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
         std::ifstream File(Request.SourcePath, std::ios::binary);
         if (!File.is_open()) {
             Result.Diagnostics = "Failed to open shader source file: " + Request.SourcePath;
-            PLANA_LOG_ERROR(Rhi, "{}", Result.Diagnostics);
+            PLANA_LOG_ERROR("{}", Result.Diagnostics);
             ++Impl->FailedCount;
             return Result;
         }
@@ -456,7 +456,7 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     );
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (Module == nullptr) {
-        PLANA_LOG_ERROR(Rhi, "Slang module load failed ({}): {}", Request.ModuleName, Result.Diagnostics);
+        PLANA_LOG_ERROR("Slang module load failed ({}): {}", Request.ModuleName, Result.Diagnostics);
         ++Impl->FailedCount;
         return Result;
     }
@@ -472,7 +472,6 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (SLANG_FAILED(EntryPointResult) || EntryPoint == nullptr) {
         PLANA_LOG_ERROR(
-            Rhi,
             "Slang entry point '{}' not found in '{}': {}",
             Request.EntryPoint,
             Request.ModuleName,
@@ -502,7 +501,7 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     const SlangResult LinkResult = Composite->link(LinkedProgram.writeRef(), DiagnosticsBlob.writeRef());
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (SLANG_FAILED(LinkResult) || LinkedProgram == nullptr) {
-        PLANA_LOG_ERROR(Rhi, "Slang link failed ({}): {}", Request.ModuleName, Result.Diagnostics);
+        PLANA_LOG_ERROR("Slang link failed ({}): {}", Request.ModuleName, Result.Diagnostics);
         ++Impl->FailedCount;
         return Result;
     }
@@ -514,7 +513,7 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (SLANG_FAILED(CodeResult) || SpirvBlob == nullptr || SpirvBlob->getBufferSize() == 0 ||
         (SpirvBlob->getBufferSize() % sizeof(u32)) != 0) {
-        PLANA_LOG_ERROR(Rhi, "Slang SPIR-V codegen failed ({}): {}", Request.ModuleName, Result.Diagnostics);
+        PLANA_LOG_ERROR("Slang SPIR-V codegen failed ({}): {}", Request.ModuleName, Result.Diagnostics);
         ++Impl->FailedCount;
         return Result;
     }
@@ -608,7 +607,7 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
         if (const core::Result<void> Stored = StoreInCache(CachePath, MainSource, *Module, Result);
             !Stored && !Impl->CacheWriteFailed) {
             Impl->CacheWriteFailed = true;
-            PLANA_LOG_WARN(Rhi, "Could not keep a compiled shader: {}", Stored.error().Message);
+            PLANA_LOG_WARN("Could not keep a compiled shader: {}", Stored.error().Message);
         }
     }
     return Result;

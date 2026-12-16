@@ -1175,7 +1175,7 @@ core::Result<void> PipelineRegistry::LoadShaders(
         std::string Diagnostics;
         const std::vector<u32> Spirv = Loader.Load(Recipe, Diagnostics);
         if (Spirv.empty()) {
-            PLANA_LOG_ERROR(Render, "Shader load failed ({}:{}): {}", Recipe.FileName, Recipe.EntryPoint, Diagnostics);
+            PLANA_LOG_ERROR("Shader load failed ({}:{}): {}", Recipe.FileName, Recipe.EntryPoint, Diagnostics);
             Failures += std::format("{}:{}: {}\n", Recipe.FileName, Recipe.EntryPoint, Diagnostics);
             OutShaders.*Recipe.Slot = {};
             continue;
@@ -1219,7 +1219,7 @@ core::Result<void> PipelineRegistry::CreatePipelines(
                                                   : (MustCover->*Recipe.ComputeSlot).IsValid());
         }
         if (!Created && Required) {
-            PLANA_LOG_ERROR(Render, "Pipeline creation failed: {}", Recipe.Name);
+            PLANA_LOG_ERROR("Pipeline creation failed: {}", Recipe.Name);
             Failures += std::format("pipeline creation failed: {}\n", Recipe.Name);
         }
     }

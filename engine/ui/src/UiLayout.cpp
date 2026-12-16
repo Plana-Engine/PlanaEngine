@@ -523,7 +523,7 @@ void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextServic
         const UiTextStyle* Style = Source != nullptr ? World.GetResource<UiStyles>().FindText(Source->Style) : nullptr;
         if (Style == nullptr) {
             if (Source != nullptr && Text.ReportOnce("text style", Source->Style)) {
-                PLANA_LOG_ERROR(Ui, "Text style '{}' does not exist; the text is not shown", Source->Style.GetText());
+                PLANA_LOG_ERROR("Text style '{}' does not exist; the text is not shown", Source->Style.GetText());
             }
             if (YGNodeHasMeasureFunc(Node)) {
                 YGNodeSetMeasureFunc(Node, nullptr);
