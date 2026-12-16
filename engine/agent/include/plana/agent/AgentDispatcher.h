@@ -33,6 +33,11 @@ struct SimObserveParams;
 struct SimSetSpeedParams;
 struct WorldSendRequestParams;
 struct WorldReadMessagesParams;
+struct LogReadParams;
+struct LogSetLevelParams;
+struct DebugDrawParams;
+struct EngineQuitParams;
+struct EngineRebuildRestartParams;
 
 struct RebuildRestartOptions {
     bool Fresh = false;
@@ -132,8 +137,8 @@ private:
         return (Dispatcher.*Handler)(*Typed);
     }
     [[nodiscard]] core::Result<core::Json> NoteSceneReplacedOnSuccess(core::Result<core::Json> Result);
-    [[nodiscard]] core::Result<core::Json> HandleEngineQuit(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleEngineRebuildRestart(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEngineQuit(const EngineQuitParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEngineRebuildRestart(const EngineRebuildRestartParams& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleWorldQuery(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEngineState(const core::Json& Params);
@@ -156,12 +161,12 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleLogRead(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleLogRead(const LogReadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const WorldSendRequestParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldReadMessages(const WorldReadMessagesParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const LogSetLevelParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const SimSetSpeedParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const DebugDrawParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterial(std::string_view Action, const core::Json& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleReplay(std::string_view Action, const core::Json& Params);

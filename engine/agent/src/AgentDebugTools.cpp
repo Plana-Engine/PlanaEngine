@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <format>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,22 +20,57 @@
 
 namespace plana::agent {
 
+constexpr std::initializer_list<std::string_view> LogLevelNames{"debug", "info", "warn", "error", "fatal"};
+
+const core::TypeDescriptor& LogReadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LogReadParams>("LogReadParams")
+                                                       .Field("AfterSequence", &LogReadParams::AfterSequence)
+                                                       .Field("Limit", &LogReadParams::Limit)
+                                                       .Range(1.0, 500.0)
+                                                       .Field("MinLevel", &LogReadParams::MinLevel)
+                                                       .OneOf(LogLevelNames)
+                                                       .Field("Contains", &LogReadParams::Contains)
+                                                       .Field("Category", &LogReadParams::Category)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& LogSetLevelParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LogSetLevelParams>("LogSetLevelParams")
+                                                       .Field("Level", &LogSetLevelParams::Level)
+                                                       .Required()
+                                                       .OneOf(LogLevelNames)
+                                                       .Field("Category", &LogSetLevelParams::Category)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& DebugDrawParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawParams>("DebugDrawParams")
+                                                       .Field("Kind", &DebugDrawParams::Kind)
+                                                       .OneOf({"line", "box", "sphere", "axes", "clear"})
+                                                       .Field("Start", &DebugDrawParams::Start)
+                                                       .Describe("line")
+                                                       .Field("End", &DebugDrawParams::End)
+                                                       .Describe("line")
+                                                       .Field("Center", &DebugDrawParams::Center)
+                                                       .Describe("box, sphere")
+                                                       .Field("Origin", &DebugDrawParams::Origin)
+                                                       .Describe("axes")
+                                                       .Field("HalfExtents", &DebugDrawParams::HalfExtents)
+                                                       .Describe("box")
+                                                       .Field("Radius", &DebugDrawParams::Radius)
+                                                       .Describe("sphere")
+                                                       .Field("Length", &DebugDrawParams::Length)
+                                                       .Describe("axes")
+                                                       .Field("Color", &DebugDrawParams::Color)
+                                                       .Field("DepthTest", &DebugDrawParams::DepthTest)
+                                                       .Field("DurationFrames", &DebugDrawParams::DurationFrames)
+                                                       .Build();
+    return Descriptor;
+}
+
 namespace {
-
-std::optional<core::LogCategory> ReadOptionalLogCategory(AgentParamsReader& Reader) {
-    const std::string Name = Reader.ReadString("category");
-    if (Name.empty()) {
-        return std::nullopt;
-    }
-    return core::EnumFromName<core::LogCategory>(Name);
-}
-
-core::WorldPosition64 ReadSchemaCheckedPosition(const core::Json& Params, std::string_view Key) {
-    if (!Params.Contains(Key)) {
-        return core::WorldPosition64{};
-    }
-    return core::FieldCodec<core::WorldPosition64>::FromJson(Params[Key]).value_or(core::WorldPosition64{});
-}
 
 core::Json LogMinLevelsJson() {
     core::Json MinLevels = core::Json::MakeObject();
@@ -47,18 +83,13 @@ core::Json LogMinLevelsJson() {
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandleLogRead(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const u64 AfterSequence = Reader.ReadU64("after_sequence", 0u);
-    const u32 Limit = Reader.ReadU32("limit", 50u);
-    const std::string LevelName = Reader.ReadString("min_level", "warn");
-    const std::string Contains = Reader.ReadString("contains");
-    const std::optional<core::LogCategory> OnlyCategory = ReadOptionalLogCategory(Reader);
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+core::Result<core::Json> AgentDispatcher::HandleLogRead(const LogReadParams& Params) {
+    const u64 AfterSequence = Params.AfterSequence;
+    const u32 Limit = Params.Limit;
+    const std::string& Contains = Params.Contains;
+    const std::optional<core::LogCategory>& OnlyCategory = Params.Category;
     core::LogLevel MinLevel = core::LogLevel::Warn;
-    (void)core::TryParseLogLevel(LevelName, MinLevel);
+    (void)core::TryParseLogLevel(Params.MinLevel, MinLevel);
 
     const core::LogHistory& History = TargetRuntime.GetLogHistory();
     const bool Filtered = !Contains.empty() || OnlyCategory.has_value();
@@ -110,15 +141,10 @@ core::Result<core::Json> AgentDispatcher::HandleLogRead(const core::Json& Params
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleLogSetLevel(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string LevelName = Reader.ReadString("level");
-    const std::optional<core::LogCategory> OnlyCategory = ReadOptionalLogCategory(Reader);
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+core::Result<core::Json> AgentDispatcher::HandleLogSetLevel(const LogSetLevelParams& Params) {
     core::LogLevel Level = core::LogLevel::Info;
-    (void)core::TryParseLogLevel(LevelName, Level);
+    (void)core::TryParseLogLevel(Params.Level, Level);
+    const std::optional<core::LogCategory>& OnlyCategory = Params.Category;
     if (OnlyCategory.has_value()) {
         core::Logger::SetMinLevel(*OnlyCategory, Level);
     } else {
@@ -127,61 +153,32 @@ core::Result<core::Json> AgentDispatcher::HandleLogSetLevel(const core::Json& Pa
     return core::Json{{"min_levels", LogMinLevelsJson()}};
 }
 
-core::Result<core::Json> AgentDispatcher::HandleDebugDraw(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string Kind = Reader.ReadString("kind", "line");
-    const u32 Duration = Reader.ReadU32("duration_frames", 1u);
-    const bool DepthTest = Reader.ReadBool("depth_test", true);
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-
-    core::Vec4 Color{0.25f, 0.95f, 0.40f, 1.0f};
-    if (Params.Contains("color")) {
-        core::Result<core::Vec4> Parsed = core::FieldCodec<core::Vec4>::FromJson(Params["color"]);
-        if (!Parsed) {
-            return core::Fail(std::move(Parsed).error().WithContext("color"));
-        }
-        Color = *Parsed;
-    }
-
+core::Result<core::Json> AgentDispatcher::HandleDebugDraw(const DebugDrawParams& Params) {
     world::DebugDrawBuffer& Debug = TargetRuntime.GetWorld().GetDebugDraw();
+    const std::string& Kind = Params.Kind;
     if (Kind == "clear") {
         Debug.Clear();
     } else if (Kind == "line") {
-        const core::Result<core::WorldPosition64> Start = core::FieldCodec<core::WorldPosition64>::FromJson(
-            Params.Contains("start") ? Params["start"] : core::Json()
-        );
-        const core::Result<core::WorldPosition64> End =
-            core::FieldCodec<core::WorldPosition64>::FromJson(Params.Contains("end") ? Params["end"] : core::Json());
-        if (!Start || !End) {
+        if (!Params.Start.has_value() || !Params.End.has_value()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays"
             );
         }
-        Debug.AddLine(*Start, *End, Color, DepthTest, Duration);
+        Debug.AddLine(*Params.Start, *Params.End, Params.Color, Params.DepthTest, Params.DurationFrames);
     } else if (Kind == "box") {
-        const core::WorldPosition64 Center = ReadSchemaCheckedPosition(Params, "center");
-        const core::Vec3 DefaultHalfExtents{0.5f, 0.5f, 0.5f};
-        const core::Vec3 HalfExtents = Params.Contains("half_extents")
-            ? core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"]).value_or(DefaultHalfExtents)
-            : DefaultHalfExtents;
-        Debug.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest, Duration);
+        Debug.AddWireBox(
+            Params.Center,
+            Params.HalfExtents,
+            core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+            Params.Color,
+            Params.DepthTest,
+            Params.DurationFrames
+        );
     } else if (Kind == "sphere") {
-        const core::WorldPosition64 Center = ReadSchemaCheckedPosition(Params, "center");
-        const f32 Radius = Reader.ReadF32("radius", 0.5f);
-        if (core::Result<void> Read = Reader.Finish(); !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-        Debug.AddWireSphere(Center, Radius, Color, 16, DepthTest, Duration);
-    } else {  // "axes": the tool schema holds kind to the five names.
-        const core::WorldPosition64 Origin = ReadSchemaCheckedPosition(Params, "origin");
-        const f32 Length = Reader.ReadF32("length", 1.5f);
-        if (core::Result<void> Read = Reader.Finish(); !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-        Debug.AddWorldAxes(Origin, Length, DepthTest, Duration);
+        Debug.AddWireSphere(Params.Center, Params.Radius, Params.Color, 16, Params.DepthTest, Params.DurationFrames);
+    } else {  // "axes": OneOf holds kind to the five names.
+        Debug.AddWorldAxes(Params.Origin, Params.Length, Params.DepthTest, Params.DurationFrames);
     }
 
     return Debug.Inspect();

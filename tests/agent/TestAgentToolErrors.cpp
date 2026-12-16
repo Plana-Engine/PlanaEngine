@@ -154,7 +154,7 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         );
         CHECK(
             ErrorMessage(Call("debug_draw", {{"kind", "box"}, {"color", {1.0, 1.0, 1.0, 1.0e300}}})) ==
-            "color: expected finite [x, y, z, w] numeric array"
+            "DebugDrawParams.color: expected finite [x, y, z, w] numeric array"
         );
         CHECK(Call(
                   "debug_draw",

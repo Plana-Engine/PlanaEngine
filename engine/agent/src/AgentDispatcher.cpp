@@ -161,19 +161,29 @@ core::Result<core::Json> AgentDispatcher::NoteSceneReplacedOnSuccess(core::Resul
     return Result;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEngineQuit(const core::Json& /*Params*/) {
+const core::TypeDescriptor& EngineQuitParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EngineQuitParams>("EngineQuitParams").Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EngineRebuildRestartParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EngineRebuildRestartParams>("EngineRebuildRestartParams")
+            .Field("Fresh", &EngineRebuildRestartParams::Fresh)
+            .Describe("Start the scene from its file instead of where the game was")
+            .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleEngineQuit(const EngineQuitParams& /*Params*/) {
     QuitRequested = true;
     TargetRuntime.GetPlatform().RequestQuit();
     PLANA_LOG_INFO(Agent, "Received engine_quit request");
     return core::Json{{"quitting", true}};
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEngineRebuildRestart(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const RebuildRestartOptions Options{.Fresh = Reader.ReadBool("fresh", false)};
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+core::Result<core::Json> AgentDispatcher::HandleEngineRebuildRestart(const EngineRebuildRestartParams& Params) {
+    const RebuildRestartOptions Options{.Fresh = Params.Fresh};
     if (RebuildRestart == nullptr || !RebuildRestart->IsAvailable()) {
         return core::Fail(
             core::ErrorCode::Refused,

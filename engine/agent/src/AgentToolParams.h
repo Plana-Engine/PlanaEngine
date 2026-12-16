@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -96,6 +97,49 @@ struct WorldSendRequestParams {
 
 struct WorldReadMessagesParams {
     std::string Type;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct LogReadParams {
+    u64 AfterSequence = 0;
+    u32 Limit = 50;
+    std::string MinLevel = "warn";
+    std::string Contains;
+    std::optional<core::LogCategory> Category;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct LogSetLevelParams {
+    std::string Level;
+    std::optional<core::LogCategory> Category;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct DebugDrawParams {
+    std::string Kind = "line";
+    std::optional<core::WorldPosition64> Start;
+    std::optional<core::WorldPosition64> End;
+    core::WorldPosition64 Center{};
+    core::WorldPosition64 Origin{};
+    core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
+    f32 Radius = 0.5f;
+    f32 Length = 1.5f;
+    core::Vec4 Color{0.25f, 0.95f, 0.40f, 1.0f};
+    bool DepthTest = true;
+    u32 DurationFrames = 1;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EngineQuitParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EngineRebuildRestartParams {
+    bool Fresh = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

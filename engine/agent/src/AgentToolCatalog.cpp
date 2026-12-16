@@ -42,10 +42,6 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
     for (const std::string_view Name : runtime::Runtime::GetEngineStateNames()) {
         EngineStateTargets.PushBack(Name);
     }
-    core::Json LogCategoryNames = core::Json::MakeArray();
-    for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
-        LogCategoryNames.PushBack(std::string(core::Logger::CategoryToString(Category)));
-    }
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
@@ -420,7 +416,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "log_read",
-            .Run = &CallHandler<&AgentDispatcher::HandleLogRead>,
+            .Run = &CallTyped<LogReadParams, &AgentDispatcher::HandleLogRead>,
             .Description =
                 "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
                 "after_sequence = the last_sequence of your previous read to get only new lines; check this "
@@ -429,17 +425,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "filters by text (message, category or system); category keeps one category (the module that "
                 "logged: Render, Physics, Game ...). min_levels in the reply is each category's lowest kept level "
                 "(log_set_level changes it)",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"after_sequence", {{"type", "integer"}, {"minimum", 0}}},
-                     {"min_level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
-                     {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 500}}},
-                     {"contains", {{"type", "string"}}},
-                     {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
-                 }},
-            },
+            .InputSchema = LogReadParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -447,22 +433,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "log_set_level",
-            .Run = &CallHandler<&AgentDispatcher::HandleLogSetLevel>,
+            .Run = &CallTyped<LogSetLevelParams, &AgentDispatcher::HandleLogSetLevel>,
             .Description =
                 "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, "
                 "for all. Lines below it are never made, so log_read cannot show them. Every category starts at "
                 "info; use debug on one category while chasing a problem, then set it back to info. "
                 "Live only (the person sets start values with --log-level). log_read's min_levels shows the "
                 "current levels",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
-                     {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
-                 }},
-                {"required", {"level"}},
-            },
+            .InputSchema = LogSetLevelParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -583,25 +561,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "debug_draw",
-            .Run = &CallHandler<&AgentDispatcher::HandleDebugDraw>,
+            .Run = &CallTyped<DebugDrawParams, &AgentDispatcher::HandleDebugDraw>,
             .Description = "Emit WorldPosition64 debug lines, wire boxes, wire spheres, or axes",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"kind", {{"type", "string"}, {"enum", {"line", "box", "sphere", "axes", "clear"}}}},
-                     {"start", WorldPositionSchema},
-                     {"end", WorldPositionSchema},
-                     {"center", WorldPositionSchema},
-                     {"origin", WorldPositionSchema},
-                     {"half_extents", WorldPositionSchema},
-                     {"radius", {{"type", "number"}}},
-                     {"length", {{"type", "number"}}},
-                     {"color", {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 4}, {"maxItems", 4}}},
-                     {"depth_test", {{"type", "boolean"}}},
-                     {"duration_frames", {{"type", "integer"}, {"minimum", 0}}},
-                 }},
-            },
+            .InputSchema = DebugDrawParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -609,13 +571,13 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "engine_quit",
-            .Run = &CallHandler<&AgentDispatcher::HandleEngineQuit>,
+            .Run = &CallTyped<EngineQuitParams, &AgentDispatcher::HandleEngineQuit>,
             .Description = "Quit the running engine: its window closes and the process exits after this reply, so "
                            "every later tool call fails until the user starts the engine again. Unsaved "
                            "entity_spawn / entity_patch changes are lost (scene_save first to keep them). Quit "
                            "only when the user asks or at the end of a headless batch job; to restart the scene "
                            "use scene_reload instead",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+            .InputSchema = EngineQuitParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -623,7 +585,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "engine_rebuild_restart",
-            .Run = &CallHandler<&AgentDispatcher::HandleEngineRebuildRestart>,
+            .Run = &CallTyped<EngineRebuildRestartParams, &AgentDispatcher::HandleEngineRebuildRestart>,
             .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
                            "executables and starts again where the game was (every entity, field and running "
                            "state, the pause and the unsaved scene changes); the conversation continues with a "
@@ -631,15 +593,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "or retyped field) and the times taken. On a failed build the previous executable "
                            "starts the same way and the message has the compiler errors. fresh: true starts the "
                            "scene from its file instead. Works only from the DevTools AI chat",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"fresh",
-                      {{"type", "boolean"},
-                       {"description", "Start the scene from its file instead of where the game was"}}},
-                 }},
-            },
+            .InputSchema = EngineRebuildRestartParams::DescribeType().BuildJsonSchema(),
         }
     );
 

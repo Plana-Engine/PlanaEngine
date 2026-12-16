@@ -114,6 +114,13 @@ Json FieldDescriptor::BuildJsonSchema() const {
     if (!Description.empty()) {
         Schema["description"] = Description;
     }
+    if (!AllowedStrings.empty()) {
+        Json Names = Json::MakeArray();
+        for (const std::string& Name : AllowedStrings) {
+            Names.PushBack(Name);
+        }
+        Schema["enum"] = std::move(Names);
+    }
 
     if (HasRange()) {
         Json* Target = &Schema;
