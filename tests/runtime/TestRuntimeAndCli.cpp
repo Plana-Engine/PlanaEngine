@@ -321,7 +321,8 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(Snapshot["stats"]["frames_executed"] == 10);
     REQUIRE(Snapshot["stats"]["sim_ticks_executed"] == 10);
 
-    const plana::core::Json& StageMs = Snapshot["stats"]["cpu_stages_ms"];
+    const plana::core::Json Performance = EngineRuntime.CapturePerformanceSnapshot();
+    const plana::core::Json& StageMs = Performance["cpu_stages_ms"];
     REQUIRE(StageMs.IsObject());
     REQUIRE(StageMs.Size() == AllStages.size());
     for (SystemStage Stage : AllStages) {
@@ -983,7 +984,7 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
     );
 
     const plana::runtime::RuntimeStats Stats = EngineRuntime.Run();
-    OutSnapshot = EngineRuntime.Inspect();
+    OutSnapshot = EngineRuntime.CapturePerformanceSnapshot();
     EngineRuntime.Shutdown();
     return Stats;
 }
@@ -1003,8 +1004,8 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(Stats.TimedFrames == 6);
         REQUIRE(Stats.MaxFrameTimeMs >= StallMs);
         REQUIRE(Stats.StageTimings[PrePhysicsIndex].MaxMs >= StallMs);
-        REQUIRE(Snapshot["stats"]["timing_warmup_frames"] == 0);
-        REQUIRE(Snapshot["stats"]["timed_frames"] == 6);
+        REQUIRE(Snapshot["frame_wall_time_ms"]["warmup_frames"] == 0);
+        REQUIRE(Snapshot["frame_wall_time_ms"]["timed_frames"] == 6);
     }
 
     SECTION("One warm-up frame removes the stall while every frame still executes") {
@@ -1020,10 +1021,10 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(PrePhysics.MaxMs < StallMs);
         REQUIRE(PrePhysics.AverageMs == Catch::Approx(PrePhysics.TotalMs / 5.0));
 
-        REQUIRE(Snapshot["stats"]["frames_executed"] == 6);
-        REQUIRE(Snapshot["stats"]["timing_warmup_frames"] == 1);
-        REQUIRE(Snapshot["stats"]["timed_frames"] == 5);
-        REQUIRE(Snapshot["stats"]["max_frame_time_ms"].AsF64().value_or(0.0) < StallMs);
+        REQUIRE(Snapshot["frames_executed"] == 6);
+        REQUIRE(Snapshot["frame_wall_time_ms"]["warmup_frames"] == 1);
+        REQUIRE(Snapshot["frame_wall_time_ms"]["timed_frames"] == 5);
+        REQUIRE(Snapshot["frame_wall_time_ms"]["max_ms"].AsF64().value_or(0.0) < StallMs);
     }
 
     SECTION("Warm-up covering the whole run leaves the aggregates empty but keeps the last frame") {
@@ -1101,7 +1102,7 @@ TEST_CASE("A frame stops when its system schedule does not build", "[runtime][sc
     CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore + 1u);
 }
 
-TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "[runtime][perf][agent]") {
+TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime][perf][agent]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime EngineRuntime;
@@ -1130,25 +1131,31 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "perf_inspect"},
-        {"params", {{"gpu", false}, {"reset_peaks", true}}},
+        {"params", {{"reset_peaks", true}}},
     });
     REQUIRE(Performance.Contains("result"));
     const plana::core::Json& Result = Performance["result"];
     REQUIRE(Result["frame_wall_time_ms"]["long_frames"] == Stats.LongFrames);
     REQUIRE(Result["frame_wall_time_ms"]["long_frame_threshold_ms"].AsF64().value_or(0.0) == Catch::Approx(25.0));
-    REQUIRE(Result["gpu"]["skipped"] == true);
+    REQUIRE(Result["gpu"]["graphics_active"] == false);
+    REQUIRE(Result["frame_wall_time_ms"]["recent_frames"] == Stats.TimedFrames);
+    REQUIRE(Result["frame_wall_time_ms"]["recent_p99_ms"].AsF64().value_or(0.0) >= 40.0);
+    REQUIRE(Result["slowest_recent_frame"]["wall_ms"].AsF64().value_or(0.0) >= 40.0);
     REQUIRE(Result["audio_output"].Contains("underrun_frames"));
 
     REQUIRE(EngineRuntime.GetStats().LongFrames == Stats.LongFrames);
-    REQUIRE(EngineRuntime.Inspect()["stats"]["long_frames"] == Stats.LongFrames);
 
-    const plana::core::Json BadGpu = Dispatcher.ExecuteRequest({
+    const plana::core::Json AfterReset = EngineRuntime.CapturePerformanceSnapshot();
+    REQUIRE(AfterReset["frame_wall_time_ms"]["recent_frames"] == 0);
+    REQUIRE(AfterReset["slowest_recent_frame"].IsNull());
+
+    const plana::core::Json BadTop = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "perf_inspect"},
-        {"params", {{"gpu", "no"}}},
+        {"params", {{"top_systems", "no"}}},
     });
-    REQUIRE(BadGpu.Contains("error"));
+    REQUIRE(BadTop.Contains("error"));
 
     const plana::core::Json Audio = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},

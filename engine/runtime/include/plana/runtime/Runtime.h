@@ -19,6 +19,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderExtract.h"
+#include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/GameProjectConfig.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
@@ -174,6 +175,12 @@ struct RuntimeStats {
     std::array<StageTimingStats, world::StageCount<world::SystemStage>> StageTimings{};
 };
 
+struct PerformanceSnapshotOptions {
+    bool ResetPeaks = false;
+    // How many systems the snapshot lists, by total time spent; 0 lists every system.
+    u32 TopSystems = 5;
+};
+
 enum class FrameHookPoint : u8 {
     BeforeTicks,
     BeforeRender,
@@ -307,7 +314,8 @@ public:
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
 
-    [[nodiscard]] core::Json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
+    [[nodiscard]] const FrameHistory& GetFrameHistory() const noexcept;
+    [[nodiscard]] core::Json CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options = {});
     [[nodiscard]] core::Json BuildCaptureMetadata();
     [[nodiscard]] core::Result<core::Json> BuildInputRecording();
     [[nodiscard]] core::Result<core::Json> StartReplay(const core::Json& Recording, f64 WatchLastSec);
@@ -402,10 +410,14 @@ private:
     [[nodiscard]] bool FreeFlyMovesPerFrame() const noexcept;
     [[nodiscard]] bool RunFrameStages(const FrameContext& Context, StageTimes& Stages);
     void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
+    [[nodiscard]] FrameSample MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const;
 
     void RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
     [[nodiscard]] core::Json BuildTickStatsJson() const;
+    [[nodiscard]] core::Json BuildGpuTimingsJson() const;
+    [[nodiscard]] core::Json BuildSystemTimingsJson(u32 TopSystems) const;
+    [[nodiscard]] core::Json BuildSlowestRecentFrameJson() const;
     void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
     void RecordDroppedSimTime(f64 DroppedSec);
     world::EntityId UpdateActiveCamera();

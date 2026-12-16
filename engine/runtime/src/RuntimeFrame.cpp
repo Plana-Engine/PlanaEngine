@@ -621,7 +621,34 @@ void Runtime::RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const S
     for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
         RecordStageDuration(Stage, Stages.Ms[static_cast<usize>(Stage)], Clock.Timed);
     }
+    if (Clock.Timed) {
+        Self->Frames.Add(MakeFrameSample(FrameWallMs, Stages));
+    }
+    Self->Systems.EndTimingFrame();
     PLANA_PROFILE_PLOT("FrameWallMs", FrameWallMs);
+}
+
+FrameSample Runtime::MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const {
+    FrameSample Sample{
+        .FrameIndex = Self->Stats.FramesExecuted,
+        .WallMs = FrameWallMs,
+        .Ticks = Self->Stats.LastFrameTicks,
+        .StageMs = Stages.Ms,
+    };
+    // Keep the slowest systems of this frame, slowest first (insertion into a short sorted array).
+    auto& Slowest = Sample.SlowestSystems;
+    Self->Systems.ForEachSystemTiming([&Slowest](const world::SystemDescription&, const world::SystemTiming& Timing) {
+        if (!(Timing.FrameMs > Slowest.back().Ms)) {
+            return;
+        }
+        usize Slot = Slowest.size() - 1;
+        while (Slot > 0 && Slowest[Slot - 1].Ms < Timing.FrameMs) {
+            Slowest[Slot] = Slowest[Slot - 1];
+            --Slot;
+        }
+        Slowest[Slot] = FrameSystemTime{.System = Timing.Name, .Ms = Timing.FrameMs};
+    });
+    return Sample;
 }
 
 void Runtime::RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept {
@@ -644,7 +671,7 @@ void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
         PLANA_LOG_WARN(
             Runtime,
             "Simulation fell behind: a frame owed more than {} fixed ticks, so {:.1f} ms of game time was dropped and "
-            "the game plays slower than real time while this lasts (logged once; Inspect stats.ticks)",
+            "the game plays slower than real time while this lasts (logged once; perf_inspect ticks)",
             Self->Config.MaxTicksPerFrame,
             DroppedSec * 1000.0
         );

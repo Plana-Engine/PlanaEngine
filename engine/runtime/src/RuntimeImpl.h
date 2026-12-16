@@ -54,6 +54,7 @@ struct Runtime::Impl {
     bool ReleaseAssetsAfterNextFrame = false;
     bool SceneStarted = false;
     RuntimeStats Stats{};
+    FrameHistory Frames;
     core::JobSystem Jobs;
     platform::Platform PlatformLayer;
     platform::VirtualFileSystem Vfs;

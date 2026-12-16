@@ -529,15 +529,19 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Kind = AgentToolKind::Query,
             .Name = "perf_inspect",
             .Run = &CallHandler<&AgentDispatcher::HandlePerformanceSnapshot>,
-            .Description = "Capture 8-stage CPU timings, Vulkan GPU timestamp queries, arena memory, "
-                           "drawcall stats, long frames and audio output underruns. gpu=false skips the GPU section "
-                           "and its device wait (for sampling a live run without stalling it)",
+            .Description = "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, "
+                           "max and p50/p95/p99 of the recent frames, the slowest recent frame broken down into "
+                           "stages and its slowest systems, the systems with the most total time (top_systems, "
+                           "default 5, 0 = all), per-stage CPU time, GPU time per render pass (the last measured "
+                           "frame, read without waiting for the GPU), draw counts, long frames and audio underruns. "
+                           "Start from the largest number. reset_peaks starts a new measuring window: maxima and the "
+                           "recent frames are cleared after this answer",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
                      {"reset_peaks", {{"type", "boolean"}}},
-                     {"gpu", {{"type", "boolean"}}},
+                     {"top_systems", {{"type", "integer"}, {"minimum", 0}}},
                  }},
             },
         }

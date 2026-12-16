@@ -13,6 +13,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/world/EngineService.h"
 #include "plana/world/Message.h"
@@ -164,6 +165,17 @@ struct BasicSystemDescription {
 };
 using SystemDescription = BasicSystemDescription<SystemStage>;
 
+// How long one system's Run took, measured by the scheduler on every run. perf_inspect is the one reader.
+struct SystemTiming {
+    core::StringId Name{};
+    u64 RunCount = 0;
+    f64 LastMs = 0.0;
+    f64 FrameMs =
+        0.0;  // Summed over this frame's runs (FixedUpdate systems run once per tick); EndTimingFrame clears it.
+    f64 TotalMs = 0.0;
+    f64 MaxMs = 0.0;
+};
+
 template <typename StageType>
 class BasicSystemScheduler {
     static_assert(
@@ -217,6 +229,23 @@ public:
 
     [[nodiscard]] core::Json Inspect() const;
 
+    template <typename Visitor>
+    void ForEachSystemTiming(Visitor&& Visit) const {
+        for (const SystemEntry& Entry : Systems) {
+            Visit(Entry.Description, Entry.Timing);
+        }
+    }
+    void EndTimingFrame() noexcept {
+        for (SystemEntry& Entry : Systems) {
+            Entry.Timing.FrameMs = 0.0;
+        }
+    }
+    void ResetTimingPeaks() noexcept {
+        for (SystemEntry& Entry : Systems) {
+            Entry.Timing.MaxMs = Entry.Timing.LastMs;
+        }
+    }
+
     using RunObserver = std::function<void(const DescriptionType& System, bool Finished)>;
     void SetRunObserver(RunObserver InObserver) {
         Observer = std::move(InObserver);
@@ -227,10 +256,7 @@ private:
         DescriptionType Description;
         bool IsSyncPoint = false;
         bool Enabled = true;
-        u64 RunCount = 0;
-        f64 LastMs = 0.0;
-        f64 TotalMs = 0.0;
-        f64 MaxMs = 0.0;
+        SystemTiming Timing{};
     };
 
     [[nodiscard]] std::string AddRequestEdges(

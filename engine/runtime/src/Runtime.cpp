@@ -900,58 +900,105 @@ f64 Runtime::GetLongFrameThresholdMs() const noexcept {
     return Self->Config.GetFixedTimestepSec() * 1500.0;
 }
 
-core::Json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu) {
-    core::Json CpuStagesJson = BuildCpuStageTimingsJson();
+const FrameHistory& Runtime::GetFrameHistory() const noexcept {
+    return Self->Frames;
+}
 
-    core::Json GpuJson{
-        {"graphics_active", IsGraphicsActive()},
-        {"timestamps_supported", false},
-        {"frame_time_ms", 0.0},
-        {"draw_calls", 0u},
-        {"instances_submitted", 0u},
-        {"shadow_cascades_rendered", 0u},
-        {"triangles_submitted", 0u},
-        {"debug_lines_submitted", 0u},
-        {"overlay_draw_calls", 0u},
-        {"uploaded_asset_bytes", 0u},
-        {"passes", core::Json::MakeArray()},
+core::Json Runtime::BuildGpuTimingsJson() const {
+    if (!IsGraphicsActive()) {
+        return core::Json{{"graphics_active", false}};
+    }
+    // The last frame whose GPU timestamps came back: one or two frames behind, read without waiting for the GPU.
+    const rhi::Device& Device = Self->RendererLayer->GetDevice();
+    const render::RenderFrameStats& RStats = Self->RendererLayer->GetLastFrameStats();
+    core::Json PassesArray = core::Json::MakeArray();
+    for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {
+        PassesArray.PushBack({
+            {"name", Pass.Name},
+            {"duration_ms", Pass.DurationMs},
+        });
+    }
+    return core::Json{
+        {"graphics_active", true},
+        {"timestamps_supported", Device.GetProperties().SupportsTimestampQueries},
+        {"frame_time_ms", Device.GetLastGpuFrameTimeMs()},
+        {"draw_calls", RStats.DrawCalls},
+        {"instances_submitted", RStats.InstancesSubmitted},
+        {"shadow_cascades_rendered", RStats.ShadowCascadesRendered},
+        {"triangles_submitted", RStats.TrianglesSubmitted},
+        {"debug_lines_submitted", RStats.DebugLinesSubmitted},
+        {"overlay_draw_calls", RStats.OverlayDrawCalls},
+        {"uploaded_asset_bytes", RStats.UploadedAssetBytes},
+        {"passes", std::move(PassesArray)},
     };
+}
 
+core::Json Runtime::BuildSystemTimingsJson(u32 TopSystems) const {
+    struct Row {
+        const world::SystemDescription* System = nullptr;
+        world::SystemTiming Timing{};
+    };
+    std::vector<Row> Rows;
+    Self->Systems.ForEachSystemTiming(
+        [&Rows](const world::SystemDescription& System, const world::SystemTiming& Timing) {
+            if (Timing.RunCount > 0) {
+                Rows.push_back(Row{.System = &System, .Timing = Timing});
+            }
+        }
+    );
+    std::ranges::sort(Rows, [](const Row& Left, const Row& Right) {
+        return Left.Timing.TotalMs > Right.Timing.TotalMs;
+    });
+    if (TopSystems > 0 && Rows.size() > TopSystems) {
+        Rows.resize(TopSystems);
+    }
+    core::Json Systems = core::Json::MakeArray();
+    for (const Row& Entry : Rows) {
+        Systems.PushBack({
+            {"name", Entry.System->Name},
+            {"stage", std::string(core::EnumName(Entry.System->Stage))},
+            {"runs", Entry.Timing.RunCount},
+            {"total_ms", Entry.Timing.TotalMs},
+            {"avg_ms", Entry.Timing.TotalMs / static_cast<f64>(Entry.Timing.RunCount)},
+            {"max_ms", Entry.Timing.MaxMs},
+        });
+    }
+    return Systems;
+}
+
+core::Json Runtime::BuildSlowestRecentFrameJson() const {
+    const FrameSample* const Slowest = Self->Frames.FindSlowest();
+    if (Slowest == nullptr) {
+        return core::Json{};
+    }
+    core::Json StagesJson = core::Json::MakeObject();
+    for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
+        StagesJson[std::string(core::EnumName(Stage))] = Slowest->StageMs[static_cast<usize>(Stage)];
+    }
+    core::Json SystemsJson = core::Json::MakeArray();
+    for (const FrameSystemTime& System : Slowest->SlowestSystems) {
+        if (System.System.IsEmpty()) {
+            break;
+        }
+        SystemsJson.PushBack({{"name", std::string(System.System.GetText())}, {"ms", System.Ms}});
+    }
+    return core::Json{
+        {"frame", Slowest->FrameIndex},
+        {"wall_ms", Slowest->WallMs},
+        {"ticks", Slowest->Ticks},
+        {"stages_ms", std::move(StagesJson)},
+        {"slowest_systems", std::move(SystemsJson)},
+    };
+}
+
+core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options) {
     core::Json ValidationJson{
         {"enabled", false},
         {"error_count", 0u},
         {"warning_count", 0u},
     };
-
-    if (!IncludeGpu) {
-        GpuJson = {{"graphics_active", IsGraphicsActive()}, {"skipped", true}};
-    } else if (IsGraphicsActive()) {
-        rhi::Device& Device = Self->RendererLayer->GetDevice();
-        Device.WaitIdle();
-
-        const render::RenderFrameStats& RStats = Self->RendererLayer->GetLastFrameStats();
-        core::Json PassesArray = core::Json::MakeArray();
-        for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {
-            PassesArray.PushBack({
-                {"name", Pass.Name},
-                {"duration_ms", Pass.DurationMs},
-            });
-        }
-
-        GpuJson = {
-            {"graphics_active", true},
-            {"timestamps_supported", Device.GetProperties().SupportsTimestampQueries},
-            {"frame_time_ms", Device.GetLastGpuFrameTimeMs()},
-            {"draw_calls", RStats.DrawCalls},
-            {"instances_submitted", RStats.InstancesSubmitted},
-            {"shadow_cascades_rendered", RStats.ShadowCascadesRendered},
-            {"triangles_submitted", RStats.TrianglesSubmitted},
-            {"debug_lines_submitted", RStats.DebugLinesSubmitted},
-            {"overlay_draw_calls", RStats.OverlayDrawCalls},
-            {"uploaded_asset_bytes", RStats.UploadedAssetBytes},
-            {"passes", std::move(PassesArray)},
-        };
-
+    if (IsGraphicsActive()) {
+        const rhi::Device& Device = Self->RendererLayer->GetDevice();
         const rhi::ValidationStats Value = Device.GetValidationStats();
         ValidationJson = {
             {"enabled", Device.IsValidationEnabled()},
@@ -960,6 +1007,7 @@ core::Json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu)
         };
     }
 
+    const FrameHistory& Frames = Self->Frames;
     core::Json Snapshot{
         {"instance_name", Self->Config.InstanceName},
         {"frames_executed", Self->Stats.FramesExecuted},
@@ -974,10 +1022,16 @@ core::Json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu)
              {"long_frames", Self->Stats.LongFrames},
              {"long_frame_threshold_ms", GetLongFrameThresholdMs()},
              {"warmup_frames", Self->Config.TimingWarmupFrames},
+             {"recent_frames", Frames.GetCount()},
+             {"recent_p50_ms", Frames.GetWallMsPercentile(0.50)},
+             {"recent_p95_ms", Frames.GetWallMsPercentile(0.95)},
+             {"recent_p99_ms", Frames.GetWallMsPercentile(0.99)},
          }},
+        {"slowest_recent_frame", BuildSlowestRecentFrameJson()},
         {"ticks", BuildTickStatsJson()},
-        {"cpu_stages_ms", std::move(CpuStagesJson)},
-        {"gpu", std::move(GpuJson)},
+        {"cpu_stages_ms", BuildCpuStageTimingsJson()},
+        {"systems_ms", BuildSystemTimingsJson(Options.TopSystems)},
+        {"gpu", BuildGpuTimingsJson()},
         {"assets",
          {
              {"pending_async_jobs", Self->Assets.GetPendingAsyncCount()},
@@ -998,13 +1052,15 @@ core::Json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu)
         {"validation", std::move(ValidationJson)},
     };
 
-    if (ResetPeaks) {
+    if (Options.ResetPeaks) {
         Self->Stats.MaxFrameTimeMs = Self->Stats.LastFrameTimeMs;
         Self->Stats.MaxTickTimeMs = Self->Stats.LastTickTimeMs;
         Self->Stats.MaxFrameTicks = Self->Stats.LastFrameTicks;
         for (StageTimingStats& Timing : Self->Stats.StageTimings) {
             Timing.MaxMs = Timing.LastMs;
         }
+        Self->Systems.ResetTimingPeaks();
+        Self->Frames.Clear();
     }
 
     return Snapshot;
@@ -1045,19 +1101,10 @@ core::Json Runtime::Inspect() const {
          {
              {"frames_executed", Self->Stats.FramesExecuted},
              {"timing_warmup_frames", Self->Config.TimingWarmupFrames},
-             {"timed_frames", Self->Stats.TimedFrames},
              {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
-             {"last_frame_time_ms", Self->Stats.LastFrameTimeMs},
-             {"total_wall_time_ms", Self->Stats.TotalWallTimeMs},
-             {"avg_frame_time_ms", Self->Stats.AverageFrameTimeMs},
-             {"max_frame_time_ms", Self->Stats.MaxFrameTimeMs},
-             {"long_frames", Self->Stats.LongFrames},
-             {"long_frame_threshold_ms", GetLongFrameThresholdMs()},
              {"hot_reload_events_applied", Self->Stats.HotReloadEventsApplied},
              {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
              {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
-             {"cpu_stages_ms", BuildCpuStageTimingsJson()},
-             {"ticks", BuildTickStatsJson()},
          }},
         {"job_system", Self->Jobs.Inspect()},
         {"platform", Self->PlatformLayer.Inspect()},

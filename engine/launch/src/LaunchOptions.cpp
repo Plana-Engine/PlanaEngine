@@ -435,7 +435,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--inspect",
         .ValueName = "",
-        .Help = "Print Runtime::Inspect() JSON to stdout on exit",
+        .Help = "Print Runtime::Inspect() JSON, with the perf_inspect result under \"performance\", to stdout on exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
