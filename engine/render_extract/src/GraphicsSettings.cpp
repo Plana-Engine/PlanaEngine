@@ -19,7 +19,7 @@ struct QualityCaps {
     i32 LocalShadowAtlasResolution = 0;
     f32 MeshLodDistanceScale = 0.0f;
     render::ScreenReflectionQuality ScreenReflectionQuality = render::ScreenReflectionQuality::Off;
-    i32 GiProbesPerFrame = 0;
+    u32 GiProbesPerFrame = 0;
 };
 
 constexpr QualityCaps LowCaps{
@@ -45,8 +45,8 @@ RenderTuningParams Capped(RenderTuningParams Params, const QualityCaps& Caps) {
     Params.LocalShadowMaxLights = std::min(Params.LocalShadowMaxLights, Caps.LocalShadowMaxLights);
     Params.LocalShadowAtlasResolution = std::min(Params.LocalShadowAtlasResolution, Caps.LocalShadowAtlasResolution);
     Params.MeshLodDistanceScale = std::min(Params.MeshLodDistanceScale, Caps.MeshLodDistanceScale);
-    Params.ScreenReflectionQuality = std::min(Params.ScreenReflectionQuality, Caps.ScreenReflectionQuality);
-    Params.GiProbesPerFrame = std::min(Params.GiProbesPerFrame, Caps.GiProbesPerFrame);
+    Params.ScreenReflection.Quality = std::min(Params.ScreenReflection.Quality, Caps.ScreenReflectionQuality);
+    Params.Gi.ProbesPerFrame = std::min(Params.Gi.ProbesPerFrame, Caps.GiProbesPerFrame);
     return Params;
 }
 

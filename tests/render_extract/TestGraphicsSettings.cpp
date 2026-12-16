@@ -45,32 +45,32 @@ TEST_CASE(
     Developer.LocalShadowMaxLights = 8;
     Developer.LocalShadowAtlasResolution = 4096;
     Developer.MeshLodDistanceScale = 1.0f;
-    Developer.ScreenReflectionQuality = render::ScreenReflectionQuality::High;
-    Developer.GiProbesPerFrame = 2048;
+    Developer.ScreenReflection.Quality = render::ScreenReflectionQuality::High;
+    Developer.Gi.ProbesPerFrame = 2048;
 
     const RenderTuningParams High = render_extract::WithGraphicsQuality(Developer, GraphicsQuality::High);
     CHECK(High.SunShadowMapResolution == 4096);
     CHECK(High.LocalShadowMaxLights == 8);
     CHECK(High.LocalShadowAtlasResolution == 4096);
     CHECK(High.MeshLodDistanceScale == 1.0f);
-    CHECK(High.ScreenReflectionQuality == render::ScreenReflectionQuality::High);
-    CHECK(High.GiProbesPerFrame == 2048);
+    CHECK(High.ScreenReflection.Quality == render::ScreenReflectionQuality::High);
+    CHECK(High.Gi.ProbesPerFrame == 2048);
 
     const RenderTuningParams Medium = render_extract::WithGraphicsQuality(Developer, GraphicsQuality::Medium);
     CHECK(Medium.SunShadowMapResolution == 2048);
     CHECK(Medium.LocalShadowMaxLights == 4);
     CHECK(Medium.LocalShadowAtlasResolution == 2048);
     CHECK(Medium.MeshLodDistanceScale == 0.75f);
-    CHECK(Medium.ScreenReflectionQuality == render::ScreenReflectionQuality::Low);
-    CHECK(Medium.GiProbesPerFrame == 1024);
+    CHECK(Medium.ScreenReflection.Quality == render::ScreenReflectionQuality::Low);
+    CHECK(Medium.Gi.ProbesPerFrame == 1024);
 
     const RenderTuningParams Low = render_extract::WithGraphicsQuality(Developer, GraphicsQuality::Low);
     CHECK(Low.SunShadowMapResolution == 1024);
     CHECK(Low.LocalShadowMaxLights == 2);
     CHECK(Low.LocalShadowAtlasResolution == 1024);
     CHECK(Low.MeshLodDistanceScale == 0.5f);
-    CHECK(Low.ScreenReflectionQuality == render::ScreenReflectionQuality::Off);
-    CHECK(Low.GiProbesPerFrame == 512);
+    CHECK(Low.ScreenReflection.Quality == render::ScreenReflectionQuality::Off);
+    CHECK(Low.Gi.ProbesPerFrame == 512);
     CHECK(Low.ToneMapper == Developer.ToneMapper);
 
     RenderTuningParams Modest{};
@@ -78,13 +78,13 @@ TEST_CASE(
     Modest.LocalShadowMaxLights = 1;
     Modest.LocalShadowAtlasResolution = 512;
     Modest.MeshLodDistanceScale = 0.25f;
-    Modest.GiProbesPerFrame = 128;
+    Modest.Gi.ProbesPerFrame = 128;
     const RenderTuningParams ModestLow = render_extract::WithGraphicsQuality(Modest, GraphicsQuality::Low);
     CHECK(ModestLow.SunShadowMapResolution == 512);
     CHECK(ModestLow.LocalShadowMaxLights == 1);
     CHECK(ModestLow.LocalShadowAtlasResolution == 512);
     CHECK(ModestLow.MeshLodDistanceScale == 0.25f);
-    CHECK(ModestLow.GiProbesPerFrame == 128);
+    CHECK(ModestLow.Gi.ProbesPerFrame == 128);
 }
 
 TEST_CASE(

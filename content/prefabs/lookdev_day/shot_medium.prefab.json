@@ -14,9 +14,9 @@
           "bloom_enabled": true,
           "bloom_intensity": 0.08,
           "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
+          "color_grading_highlight_tint": [1.04, 1.01, 0.96],
+          "color_grading_saturation": 1.06,
+          "color_grading_shadow_tint": [0.95, 0.97, 1.06]
         },
         "Projection": {
           "far_plane_m": 300.0,

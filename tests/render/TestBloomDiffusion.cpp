@@ -144,7 +144,7 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
 TEST_CASE("The PostProcess component validates and applies bloom diffusion settings", "[render][runtime][bloom]") {
     const core::TypeDescriptor& Descriptor = render_extract::PostProcessComponent::DescribeType();
     render_extract::PostProcessComponent Post{};
-    CHECK(Post.BloomDiffusionStrength == 0.0f);
+    CHECK(Post.Bloom.DiffusionStrength == 0.0f);
     REQUIRE(Descriptor.PatchFromJson(
         &Post,
         core::Json{

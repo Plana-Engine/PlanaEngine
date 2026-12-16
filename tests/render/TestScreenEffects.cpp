@@ -173,9 +173,9 @@ TEST_CASE("The PostProcess component holds the exposure range and screen effects
         core::Json{
             {"auto_exposure_min_compensation_ev", -1.0},
             {"auto_exposure_max_compensation_ev", 0.0},
-            {"vignette_strength", 0.5},
-            {"vignette_start_fraction", 0.2},
-            {"film_grain_strength", 0.08}
+            {"screen_effects_vignette_strength", 0.5},
+            {"screen_effects_vignette_start_fraction", 0.2},
+            {"screen_effects_film_grain_strength", 0.08}
         }
     ));
     render::RenderPostProcessSettings Applied{};
@@ -188,6 +188,6 @@ TEST_CASE("The PostProcess component holds the exposure range and screen effects
 
     CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"auto_exposure_min_compensation_ev", 0.5}}));
     CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"auto_exposure_max_compensation_ev", -0.5}}));
-    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"vignette_strength", 1.5}}));
-    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"film_grain_strength", -0.1}}));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"screen_effects_vignette_strength", 1.5}}));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"screen_effects_film_grain_strength", -0.1}}));
 }

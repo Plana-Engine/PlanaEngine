@@ -85,7 +85,7 @@ struct RenderDepthOfFieldSettings {
 struct RenderMotionBlurSettings {
     bool Enabled = false;
     f32 ShutterFraction = 0.5f;
-    f32 MaxBlurRadiusPixels = 24.0f;
+    f32 MaxRadiusPixels = 24.0f;
     u32 SampleCount = 12;
     f32 ReferenceHeightPixels = 1080.0f;
 };
