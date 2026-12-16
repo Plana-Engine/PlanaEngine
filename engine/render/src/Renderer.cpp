@@ -473,7 +473,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->RhiDevice.WaitIdle();
     }
     Impl->LastFrameCaptured = F.DoCapture;
-    Impl->LastStats.GpuFrameTimeMs = Impl->RhiDevice.GetLastGpuFrameTimeMs();
     ++Impl->RenderedFrames;
     return true;
 }

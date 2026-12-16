@@ -30,6 +30,7 @@
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
 #include "ImGuiTextureId.h"
+#include "PerformancePanel.h"
 #include "Shortcuts.h"
 #include "ViewMenu.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -407,6 +408,7 @@ struct DevToolsSession::ImplState {
     // person's edit never joins the AI chat's undo turn (one undo stack for both is planned).
     std::unique_ptr<agent::AgentDispatcher> EditCommands;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
+    PerformancePanel Performance;
 
     [[nodiscard]] std::string_view GetActiveGameName() const noexcept {
         const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
@@ -1313,6 +1315,7 @@ struct DevToolsSession::ImplState {
             ImGui::MenuItem("Inspector", nullptr, &Config.ShowInspector);
             ImGui::MenuItem("Tuning & PostFX", nullptr, &Config.ShowTuning);
             ImGui::MenuItem("Diagnostics & RenderGraph", nullptr, &Config.ShowDiagnostics);
+            ImGui::MenuItem("Performance", nullptr, &Config.ShowPerformance);
             ImGui::MenuItem("AI Chat", nullptr, &Config.ShowAiChat);
             ImGui::MenuItem("Content Browser", nullptr, &Config.ShowContentBrowser);
             ImGui::Separator();
@@ -1372,6 +1375,7 @@ struct DevToolsSession::ImplState {
         ImGui::DockBuilderDockWindow("Inspector", RightId);
         ImGui::DockBuilderDockWindow("Tuning & PostFX", RightBottomId);
         ImGui::DockBuilderDockWindow("Diagnostics & RenderGraph", BottomId);
+        ImGui::DockBuilderDockWindow("Performance", BottomId);
         ImGui::DockBuilderDockWindow("Content Browser", BottomId);
         ImGui::DockBuilderDockWindow("AI Chat", ChatId);
         ImGui::DockBuilderFinish(DockspaceId);
@@ -1658,23 +1662,14 @@ struct DevToolsSession::ImplState {
             return;
         }
         if (ImGui::Begin("Diagnostics & RenderGraph", &Config.ShowDiagnostics)) {
-            const runtime::RuntimeStats& RStats = RuntimePtr->GetStats();
-            const f64 Fps = (RStats.LastFrameTimeMs > 0.001) ? (1000.0 / RStats.LastFrameTimeMs) : 0.0;
-            ImGui::Text(
-                "CPU Wall: %.2f ms (%.1f FPS) | Average: %.2f ms | Hot-Reloads: %" PRIu64,
-                RStats.LastFrameTimeMs,
-                Fps,
-                RStats.AverageFrameTimeMs,
-                RStats.HotReloadEventsApplied
-            );
+            ImGui::Text("Hot-Reloads: %" PRIu64, RuntimePtr->GetStats().HotReloadEventsApplied);
 
             if (RuntimePtr->GetRenderer() != nullptr) {
                 const render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
                 const render::RenderFrameStats& FStats = TargetRenderer.GetLastFrameStats();
                 const rhi::Device& Device = TargetRenderer.GetDevice();
                 ImGui::Text(
-                    "GPU Frame: %.2f ms | Draws: %u | Instances: %u | Triangles: %u | CSM Cascades: %u",
-                    FStats.GpuFrameTimeMs,
+                    "Draws: %u | Instances: %u | Triangles: %u | CSM Cascades: %u",
                     FStats.DrawCalls,
                     FStats.InstancesSubmitted,
                     FStats.TrianglesSubmitted,
@@ -1714,15 +1709,6 @@ struct DevToolsSession::ImplState {
                             );
                         }
                     );
-
-                if (ImGui::CollapsingHeader(
-                        "GPU Pass Timings (Vulkan 1.3 Timestamps)",
-                        ImGuiTreeNodeFlags_DefaultOpen
-                    )) {
-                    for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {
-                        ImGui::BulletText("%-28s : %.3f ms", Pass.Name.c_str(), Pass.DurationMs);
-                    }
-                }
             }
         }
         ImGui::End();
@@ -1847,6 +1833,7 @@ struct DevToolsSession::ImplState {
         DrawInspectorWindow();
         DrawTuningWindow();
         DrawDiagnosticsWindow();
+        Performance.Draw(*RuntimePtr, &Config.ShowPerformance);
         if (ContentBrowser != nullptr) {
             ContentBrowser->Draw(&Config.ShowContentBrowser);
         }

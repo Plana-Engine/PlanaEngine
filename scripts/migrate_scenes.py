@@ -36,7 +36,39 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
 # {component: {old JSON key: new key, or None when the field was removed}}
-RENAMED_FIELDS: dict[str, dict[str, str | None]] = {}
+RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
+    # Fog and PostProcess hold the renderer's settings structs; their keys follow the nested C++ names.
+    "Fog": {
+        "height_fog_density": "fog_height_density",
+        "height_fog_base_y": "fog_height_base_y",
+        "height_fog_falloff": "fog_height_falloff",
+        "anisotropy": "fog_anisotropy",
+        "sun_scatter_scale": "fog_sun_scatter_scale",
+        "local_light_scatter_scale": "fog_local_light_scatter_scale",
+        "ambient_radiance": "fog_ambient_radiance",
+        "max_distance_m": "fog_max_distance_m",
+        "froxel_tile_size_pixels": "fog_froxel_tile_size_pixels",
+        "froxel_slices": "fog_froxel_slices",
+        "temporal_blend": "fog_temporal_blend",
+        "spot_beams_enabled": "fog_spot_beams_enabled",
+        "beam_max_lights": "fog_beam_max_lights",
+        "beam_steps": "fog_beam_steps",
+        "beam_method": "fog_beam_method",
+    },
+    "PostProcess": {
+        "shadow_tint": "color_grading_shadow_tint",
+        "midtone_tint": "color_grading_midtone_tint",
+        "highlight_tint": "color_grading_highlight_tint",
+        "shadow_mid_pivot": "color_grading_shadow_mid_pivot",
+        "mid_highlight_pivot": "color_grading_mid_highlight_pivot",
+        "saturation": "color_grading_saturation",
+        "contrast": "color_grading_contrast",
+        "lut_strength": "color_grading_lut_strength",
+        "vignette_strength": "screen_effects_vignette_strength",
+        "vignette_start_fraction": "screen_effects_vignette_start_fraction",
+        "film_grain_strength": "screen_effects_film_grain_strength",
+    },
+}
 
 # {component: {JSON key: {old enum value: new value}}}
 RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {}

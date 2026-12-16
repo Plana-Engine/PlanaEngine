@@ -210,11 +210,8 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
     Push.NearPlane = F.Camera.NearPlane;
     Push.FarPlane = F.Camera.FarPlane;
     Push.ShutterFraction = BlurConfig.ShutterFraction;
-    Push.MaxBlurRadiusPixels = std::clamp(
-        BlurConfig.MaxBlurRadiusPixels * ViewHf / std::max(1.0f, BlurConfig.ReferenceHeightPixels),
-        1.0f,
-        64.0f
-    );
+    Push.MaxRadiusPixels =
+        std::clamp(BlurConfig.MaxRadiusPixels * ViewHf / std::max(1.0f, BlurConfig.ReferenceHeightPixels), 1.0f, 64.0f);
     Push.FrameIndex = static_cast<u32>(TemporalFrame() % 1024ULL);
 
     const RenderGraphTextureHandle RenderGraphSource = F.RenderGraphResolvedHdr;

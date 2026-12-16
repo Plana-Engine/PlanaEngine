@@ -93,7 +93,7 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
 TEST_CASE("The PostProcess component validates and applies motion blur settings", "[render][runtime][motionblur]") {
     const core::TypeDescriptor& Descriptor = render_extract::PostProcessComponent::DescribeType();
     render_extract::PostProcessComponent Post{};
-    CHECK_FALSE(Post.MotionBlurEnabled);
+    CHECK_FALSE(Post.MotionBlur.Enabled);
     REQUIRE(Descriptor.PatchFromJson(
         &Post,
         core::Json{
@@ -108,7 +108,7 @@ TEST_CASE("The PostProcess component validates and applies motion blur settings"
     Post.ApplyTo(Applied);
     CHECK(Applied.MotionBlur.Enabled);
     CHECK(Applied.MotionBlur.ShutterFraction == 0.25f);
-    CHECK(Applied.MotionBlur.MaxBlurRadiusPixels == 32.0f);
+    CHECK(Applied.MotionBlur.MaxRadiusPixels == 32.0f);
     CHECK(Applied.MotionBlur.SampleCount == 16u);
 
     CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_shutter_fraction", 1.5}}));

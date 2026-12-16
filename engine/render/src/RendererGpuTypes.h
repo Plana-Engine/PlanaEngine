@@ -562,7 +562,7 @@ struct MotionBlurPushConstants {
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
     f32 ShutterFraction = 0.5f;
-    f32 MaxBlurRadiusPixels = 24.0f;
+    f32 MaxRadiusPixels = 24.0f;
     u32 FrameIndex = 0;
     f32 Reserved0 = 0.0f;
     f32 Reserved1 = 0.0f;

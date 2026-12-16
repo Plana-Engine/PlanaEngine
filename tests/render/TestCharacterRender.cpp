@@ -575,8 +575,8 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
              core::Json{{"ao_slice_count", 0}},
              core::Json{{"ao_radius_m", 0.0}},
              core::Json{{"exposure_compensation_ev", 9.0}},
-             core::Json{{"mid_highlight_pivot", 0.4}},
-             core::Json{{"shadow_mid_pivot", 0.5}},
+             core::Json{{"color_grading_mid_highlight_pivot", 0.4}},
+             core::Json{{"color_grading_shadow_mid_pivot", 0.5}},
          }) {
         render_extract::PostProcessComponent Bad = Post;
         CHECK_FALSE(PostDescriptor.PatchFromJson(&Bad, BadPatch));
@@ -638,7 +638,7 @@ TEST_CASE(
     REQUIRE(Vfs.WriteTextAtomic("engine://looks/broken.cube", "LUT_3D_SIZE 2\n0 0 0\n"));
 
     render_extract::PostProcessComponent Params;
-    Params.ColorGradingEnabled = true;
+    Params.ColorGrading.Enabled = true;
     Params.LutPath = core::ColorLutPath("engine://looks/identity.cube");
     render_extract::RenderLookLutCache Cache;
     render::RenderColorGradingSettings Grading;

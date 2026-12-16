@@ -20,17 +20,17 @@
           "sky_zenith_color": [0.005, 0.008, 0.02]
         },
         "Fog": {
-          "ambient_radiance": [0.008, 0.01, 0.016],
-          "anisotropy": 0.4,
+          "fog_ambient_radiance": [0.008, 0.01, 0.016],
+          "fog_anisotropy": 0.4,
           "fog_density": 0.035,
           "fog_enabled": true,
-          "froxel_slices": 96,
-          "height_fog_density": 0.04,
-          "height_fog_falloff": 0.35,
-          "local_light_scatter_scale": 2.0,
-          "max_distance_m": 40.0,
-          "spot_beams_enabled": true,
-          "temporal_blend": 0.85
+          "fog_froxel_slices": 96,
+          "fog_height_density": 0.04,
+          "fog_height_falloff": 0.35,
+          "fog_local_light_scatter_scale": 2.0,
+          "fog_max_distance_m": 40.0,
+          "fog_spot_beams_enabled": true,
+          "fog_temporal_blend": 0.85
         },
         "Tag": {
           "tag": "Environment"

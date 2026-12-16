@@ -39,7 +39,6 @@ struct RenderFrameStats {
     u32 DebugLinesSubmitted = 0;
     u32 OverlayDrawCalls = 0;
     usize UploadedAssetBytes = 0;
-    f64 GpuFrameTimeMs = 0.0;
 
     u32 ToonInstances = 0;
     u32 OutlineInstances = 0;
