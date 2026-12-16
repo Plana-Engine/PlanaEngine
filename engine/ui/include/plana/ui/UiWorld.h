@@ -107,6 +107,8 @@ struct UiInput {
     bool PointerPressed = false;
     bool PointerDown = false;
     bool PointerReleased = false;
+    // Mouse wheel notches this frame; positive scrolls up.
+    f32 WheelSteps = 0.0f;
     bool UpPressed = false;
     bool DownPressed = false;
     bool LeftPressed = false;
@@ -132,6 +134,7 @@ struct UiInputUse {
     static constexpr std::string_view ResourceName = "UiInputUse";
 
     bool PointerUsed = false;
+    bool WheelUsed = false;
     bool NavigationUsed = false;
     bool AllInputUsed = false;
     std::vector<UiRequestedAction> Actions;

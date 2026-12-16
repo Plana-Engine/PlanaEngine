@@ -291,15 +291,25 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
             .Describe("Array field, such as Inventory.items")
             .Field("Template", &UiListComponent::Template)
             .Describe("Item .ui.json file")
+            .Field("Virtual", &UiListComponent::Virtual)
+            .Describe(
+                "Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and the template's "
+                "root has a fixed px height"
+            )
             .Build();
     return Description;
 }
 
 const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiListRuntimeComponent>("UiListRuntime", "The items a UiList made")
+        core::TypeBuilder<UiListRuntimeComponent>("UiListRuntime", "The rows a UiList made")
             .MarkRuntimeOnly()
+            .Field("ItemIndexes", &UiListRuntimeComponent::ItemIndexes)
+            .Describe("The array item each row shows")
             .Field("ItemCount", &UiListRuntimeComponent::ItemCount)
+            .Describe("Items in the game array")
+            .Field("RowHeightPixels", &UiListRuntimeComponent::RowHeightPixels)
+            .Describe("A virtual list's row height in reference pixels; 0 when every item has a row")
             .Build();
     return Description;
 }

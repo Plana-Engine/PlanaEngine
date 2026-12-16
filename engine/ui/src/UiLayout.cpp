@@ -88,7 +88,8 @@ using LayoutWorld = world::SystemWorld<
         UiWorldView,
         GlobalZIndexComponent,
         DropdownPopupComponent,
-        DropdownRuntimeComponent>,
+        DropdownRuntimeComponent,
+        UiListRuntimeComponent>,
     world::Writes<NodeRuntimeComponent, UiLayoutService, UiTextService>>;
 
 constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
@@ -722,6 +723,11 @@ void PlaceTree(
         Placed->ClipMaxPixels = Frame.ClipMaxPixels;
         const std::vector<world::EntityId>& Children = Tree.Children.at(Frame.Entity.Pack64());
         Placed->ContentSizePixels = MeasureContent(Tree, Layout, Frame.Entity, Node);
+        if (const auto* Rows = World.TryGet<UiListRuntimeComponent>(Frame.Entity);
+            Rows != nullptr && Rows->RowHeightPixels > 0.0f) {
+            const f32 AllRows = static_cast<f32>(Rows->ItemCount) * Rows->RowHeightPixels * Factor;
+            Placed->ContentSizePixels.y = Placed->PaddingPixels.y + AllRows + Placed->PaddingPixels.w;
+        }
         Placed->ScrollOffsetPixels =
             ApplyScroll(*Style, *Placed, World.TryGet<ScrollPositionComponent>(Frame.Entity), Factor);
         PlaceFrame ChildFrame{

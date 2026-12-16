@@ -430,6 +430,7 @@ struct UiBindComponent {
 struct UiListComponent {
     UiBindSource From;
     std::string Template;
+    bool Virtual = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -439,7 +440,9 @@ struct UiListRuntimeComponent {
     using WriteKey = UiWriteKey;
 
     std::vector<world::EntityRef> Items;
+    std::vector<u32> ItemIndexes;
     u32 ItemCount = 0;
+    f32 RowHeightPixels = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

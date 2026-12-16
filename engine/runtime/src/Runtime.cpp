@@ -1106,6 +1106,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
         .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
         .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
+        .WheelSteps = Input.ScrollDelta,
         .UpPressed = Pressed(platform::UiUpAction),
         .DownPressed = Pressed(platform::UiDownAction),
         .LeftPressed = Pressed(platform::UiLeftAction),
@@ -1117,6 +1118,9 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     Self->UiTakesAllInput = Used.AllInputUsed;
     if (Used.PointerUsed) {
         Input.ConsumeKeyPress(KeyCode::MouseLeft);
+    }
+    if (Used.WheelUsed) {
+        Input.ScrollDelta = 0.0f;
     }
     if (Used.NavigationUsed) {
         for (const core::StringId Action :

@@ -100,6 +100,8 @@ using UiListTemplates = std::unordered_map<std::string, core::Json>;
     const world::World* Game,
     const UiListItemKind* Item
 );
+// A list template's row height: its root Node's height when that is a length in pixels.
+[[nodiscard]] std::optional<f32> FindTemplateRowHeight(const core::Json& Template);
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const world::World* Game);
 [[nodiscard]] world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent);
 

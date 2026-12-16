@@ -2,6 +2,7 @@
 // per item of a game array (UiList); and the checks a screen file's bindings pass when it loads.
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <optional>
 #include <ranges>
@@ -170,9 +171,10 @@ std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Ga
             const auto Found = std::ranges::find_if(Items->Items, [&](const world::EntityRef& Item) {
                 return World.Resolve(Item) == Current;
             });
-            if (Found != Items->Items.end()) {
+            const auto Row = static_cast<usize>(Found - Items->Items.begin());
+            if (Found != Items->Items.end() && Row < Items->ItemIndexes.size()) {
                 const std::optional<core::Json> Array = ReadGameValue(Game, List->From);
-                const auto Index = static_cast<usize>(Found - Items->Items.begin());
+                const usize Index = Items->ItemIndexes[Row];
                 if (!Array || !Array->IsArray() || Index >= Array->Size()) {
                     return std::nullopt;
                 }
@@ -389,6 +391,72 @@ core::Result<void> CheckEntityBindings(
     return {};
 }
 
+namespace {
+
+struct RowRange {
+    u32 First = 0;
+    u32 End = 0;
+};
+
+// A virtual list's rows in view, one row more on each side so focus can move onto the next row; before the list's
+// first layout its height counts as the whole display's.
+RowRange FindRowsInView(const world::World& Ui, world::EntityId List, f32 RowHeight, u32 Count) {
+    constexpr u32 ExtraRows = 1;
+    const auto* Scale = Ui.TryGetResource<UiScale>();
+    const auto* Display = Ui.TryGetResource<UiViewport>();
+    const f32 Factor = Scale != nullptr && Scale->Factor > 0.0f ? Scale->Factor : 1.0f;
+    const auto* Placed = Ui.TryGet<NodeRuntimeComponent>(List);
+    f32 ViewPixels = Display != nullptr ? static_cast<f32>(Display->HeightPixels) : 0.0f;
+    if (Placed != nullptr && Placed->SizePixels.y > 0.0f) {
+        ViewPixels = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w - Placed->PaddingPixels.y -
+            Placed->PaddingPixels.w;
+    }
+    const f32 View = std::max(ViewPixels, 0.0f) / Factor;
+    const f32 Reach = std::max((static_cast<f32>(Count) * RowHeight) - View, 0.0f);
+    const auto* Scroll = Ui.TryGet<ScrollPositionComponent>(List);
+    const f32 Top = Scroll != nullptr ? std::clamp(Scroll->OffsetPixels.y, 0.0f, Reach) : 0.0f;
+    const f32 Bottom = Top + View;
+    const auto FirstInView = static_cast<u32>(std::floor(Top / RowHeight));
+    const auto EndInView = static_cast<u32>(std::ceil(Bottom / RowHeight));
+    return RowRange{
+        .First = std::min(FirstInView > ExtraRows ? FirstInView - ExtraRows : 0u, Count),
+        .End = std::min(EndInView + ExtraRows, Count),
+    };
+}
+
+void PlaceVirtualRow(world::World& Ui, world::EntityId Row, u32 Index, f32 RowHeight) {
+    auto* Node = Ui.TryGet<NodeComponent>(Row);
+    if (Node == nullptr) {
+        return;
+    }
+    NodeComponent Placed = *Node;
+    Placed.PositionType = UiPositionType::Absolute;
+    Placed.Top = UiLength::Px(static_cast<f32>(Index) * RowHeight);
+    Placed.Left = UiLength::Px(0.0f);
+    Placed.Right = UiLength::Px(0.0f);
+    if (!(Placed == *Node)) {
+        *Node = Placed;
+    }
+}
+
+}  // namespace
+
+std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
+    for (const core::Json& Entity : Template["entities"].Elements()) {
+        const core::Json& Components = Entity["components"];
+        if (Components.Contains(world::ChildOfComponent::DescribeType().Name)) {
+            continue;
+        }
+        const core::Result<UiLength> Height =
+            core::FieldCodec<UiLength>::FromJson(Components[NodeComponent::DescribeType().Name]["height"]);
+        if (Height && Height->Kind == UiLength::Unit::Px && Height->Value > 0.0f) {
+            return Height->Value;
+        }
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const world::World* Game) {
     PLANA_PROFILE_SCOPE("ui.list");
     if (Game == nullptr) {
@@ -405,24 +473,49 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         if (Template == Templates.end() || !Array || !Array->IsArray()) {
             continue;
         }
-        UiListRuntimeComponent Items = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
+        const auto Count = static_cast<u32>(Array->Size());
+        const std::optional<f32> RowHeight = Source.Virtual ? FindTemplateRowHeight(Template->second) : std::nullopt;
+        const RowRange Wanted =
+            RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Count) : RowRange{.First = 0, .End = Count};
+
+        UiListRuntimeComponent Old = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
             ? *Ui.TryGet<UiListRuntimeComponent>(List)
             : UiListRuntimeComponent{};
-        std::erase_if(Items.Items, [&](const world::EntityRef& Item) {
-            return !Ui.Resolve(Item).IsValid();
-        });
-        while (Items.Items.size() > Array->Size()) {
-            (void)Ui.Despawn(Ui.Resolve(Items.Items.back()));
-            Items.Items.pop_back();
+        std::unordered_map<u32, world::EntityId> Kept;
+        for (usize Row = 0; Row < Old.Items.size(); ++Row) {
+            const world::EntityId Entity = Ui.Resolve(Old.Items[Row]);
+            if (!Entity.IsValid()) {
+                continue;
+            }
+            const u32 Index = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
+            if (Index >= Wanted.First && Index < Wanted.End && !Kept.contains(Index)) {
+                Kept.emplace(Index, Entity);
+            } else {
+                (void)Ui.Despawn(Entity);
+            }
         }
-        while (Items.Items.size() < Array->Size()) {
-            const world::EntityId Root = SpawnTemplate(Ui, Template->second, List);
-            if (!Root.IsValid()) {
+        UiListRuntimeComponent Items{
+            .Items = {},
+            .ItemIndexes = {},
+            .ItemCount = Count,
+            .RowHeightPixels = RowHeight.value_or(0.0f),
+        };
+        for (u32 Index = Wanted.First; Index < Wanted.End; ++Index) {
+            world::EntityId Row{};
+            if (const auto Found = Kept.find(Index); Found != Kept.end()) {
+                Row = Found->second;
+            } else {
+                Row = SpawnTemplate(Ui, Template->second, List);
+            }
+            if (!Row.IsValid()) {
                 break;
             }
-            Items.Items.push_back(Ui.MakeRef(Root));
+            if (RowHeight.has_value()) {
+                PlaceVirtualRow(Ui, Row, Index, *RowHeight);
+            }
+            Items.Items.push_back(Ui.MakeRef(Row));
+            Items.ItemIndexes.push_back(Index);
         }
-        Items.ItemCount = static_cast<u32>(Items.Items.size());
         Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, std::move(Items));
     }
 }

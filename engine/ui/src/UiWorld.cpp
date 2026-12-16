@@ -342,6 +342,24 @@ core::Result<UiInputMode> ReadInputMode(const core::Json& Screen) {
     return core::Fail(core::ErrorCode::InvalidData, R"(input_mode is "game" (the default) or "menu")");
 }
 
+core::Result<void> CheckVirtualList(const core::Json& Components, const core::Json& Template, std::string_view Path) {
+    const core::Json& Node = Components[NodeComponent::DescribeType().Name];
+    if (!Node["overflow_y"].IsString() || *Node["overflow_y"].AsString() != "Scroll" ||
+        !Components.Contains(ScrollPositionComponent::DescribeType().Name)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            R"(a virtual UiList scrolls: its Node has "overflow_y": "Scroll" and it has a ScrollPosition)"
+        );
+    }
+    if (!FindTemplateRowHeight(Template).has_value()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(R"(template '{}': a virtual UiList's row root has a fixed height, such as "48px")", Path)
+        );
+    }
+    return {};
+}
+
 core::Result<UiListTemplates> ReadListTemplates(
     const core::Json& Screen,
     const world::World* Game,
@@ -390,6 +408,11 @@ core::Result<UiListTemplates> ReadListTemplates(
         }
         if (Roots != 1) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("template '{}' needs exactly one root", *Path));
+        }
+        if (List["virtual"].AsBool().value_or(false)) {
+            if (core::Result<void> Virtual = CheckVirtualList(Components, *Template, *Path); !Virtual) {
+                return core::Fail(std::move(Virtual).error());
+            }
         }
         if (core::Result<void> Checked = CheckScreenFile(*Template, Allowed, Styles); !Checked) {
             return core::Fail(Checked.error().Code, std::format("template '{}': {}", *Path, Checked.error().Message));

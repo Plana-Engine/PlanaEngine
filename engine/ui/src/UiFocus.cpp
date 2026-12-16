@@ -1,5 +1,5 @@
-// ui.focus: Button interactions, the input focus, pressed Buttons' actions and Checkbox, Slider and Dropdown changes
-// from the frame's UiInput.
+// ui.focus: Button interactions, the input focus, pressed Buttons' actions, Checkbox, Slider and Dropdown changes and
+// wheel scrolling from the frame's UiInput; moving the focus scrolls the focused Button into view.
 // ui.button_look: each Button's panel and text style from its button style and state, and the text of each Dropdown's
 // chosen option on the Dropdown.
 
@@ -40,6 +40,7 @@ using FocusWorld = world::SystemWorld<
         SliderComponent,
         DropdownComponent,
         DropdownRuntimeComponent,
+        ScrollPositionComponent,
         InputFocus,
         UiInputUse>>;
 
@@ -69,10 +70,24 @@ std::vector<world::EntityId> FindDropdownOptions(WorldType& World, world::Entity
 
 struct InputTargets {
     const UiScreenLayer* Menu = nullptr;
+    std::unordered_set<u64> Roots;
     std::unordered_set<u64> Buttons;
     world::EntityId OpenDropdown{};
     std::vector<world::EntityId> Options;
 };
+
+world::EntityId FindRoot(FocusWorld& World, world::EntityId Entity) {
+    world::EntityId Root = Entity;
+    for (const auto* Parent = World.TryGet<world::ChildOfComponent>(Root); Parent != nullptr;
+         Parent = World.TryGet<world::ChildOfComponent>(Root)) {
+        const world::EntityId Next = World.Resolve(Parent->Parent);
+        if (!Next.IsValid()) {
+            break;
+        }
+        Root = Next;
+    }
+    return Root;
+}
 
 InputTargets FindInputTargets(FocusWorld& World) {
     InputTargets Targets;
@@ -85,23 +100,13 @@ InputTargets FindInputTargets(FocusWorld& World) {
             break;
         }
     }
-    std::unordered_set<u64> TargetRoots;
     for (usize Layer = FirstLayer; Layer < Layers.size(); ++Layer) {
         for (const world::EntityRef& Root : Layers[Layer].Roots) {
-            TargetRoots.insert(World.Resolve(Root).Pack64());
+            Targets.Roots.insert(World.Resolve(Root).Pack64());
         }
     }
     World.Each<ButtonComponent>([&](world::EntityId Entity, const ButtonComponent&) {
-        world::EntityId Root = Entity;
-        for (const auto* Parent = World.TryGet<world::ChildOfComponent>(Root); Parent != nullptr;
-             Parent = World.TryGet<world::ChildOfComponent>(Root)) {
-            const world::EntityId Next = World.Resolve(Parent->Parent);
-            if (!Next.IsValid()) {
-                break;
-            }
-            Root = Next;
-        }
-        if (TargetRoots.contains(Root.Pack64())) {
+        if (Targets.Roots.contains(FindRoot(World, Entity).Pack64())) {
             Targets.Buttons.insert(Entity.Pack64());
         }
     });
@@ -141,6 +146,77 @@ bool CanFocus(FocusWorld& World, const InputTargets& Targets, world::EntityId En
     const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
     return Targets.Buttons.contains(Entity.Pack64()) && Button != nullptr && !Button->Disabled && Placed != nullptr &&
         Placed->Shown;
+}
+
+bool Scrolls(const NodeComponent& Style) {
+    return Style.OverflowY == UiOverflow::Scroll;
+}
+
+// Moves a scrolling Node's ScrollPosition by Pixels (reference pixels, down is positive), kept inside the content
+// last frame's layout measured.
+void ScrollBy(FocusWorld& World, world::EntityId Entity, f32 Pixels) {
+    auto* Scroll = World.TryGet<ScrollPositionComponent>(Entity);
+    const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+    if (Scroll == nullptr || Placed == nullptr) {
+        return;
+    }
+    const f32 Factor = std::max(World.GetResource<UiScale>().Factor, 0.001f);
+    const f32 Visible = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w;
+    const f32 Reach = std::max(Placed->ContentSizePixels.y - Visible, 0.0f) / Factor;
+    Scroll->OffsetPixels.y = std::clamp(Scroll->OffsetPixels.y + Pixels, 0.0f, Reach);
+}
+
+bool ScrollByWheel(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
+    constexpr f32 WheelStepPixels = 96.0f;
+    if (!Input.PointerPresent || Input.WheelSteps == 0.0f) {
+        return false;
+    }
+    world::EntityId Pointed{};
+    u32 TopIndex = 0;
+    World.Each<ScrollPositionComponent, NodeComponent, NodeRuntimeComponent>([&](world::EntityId Entity,
+                                                                                 const ScrollPositionComponent&,
+                                                                                 const NodeComponent& Style,
+                                                                                 const NodeRuntimeComponent& Placed) {
+        if (Scrolls(Style) && Placed.Shown && Contains(Placed, Input.PointerPixels) &&
+            (!Pointed.IsValid() || Placed.StackIndex > TopIndex) &&
+            Targets.Roots.contains(FindRoot(World, Entity).Pack64())) {
+            Pointed = Entity;
+            TopIndex = Placed.StackIndex;
+        }
+    });
+    if (!Pointed.IsValid()) {
+        return false;
+    }
+    ScrollBy(World, Pointed, -Input.WheelSteps * WheelStepPixels);
+    return true;
+}
+
+// Scrolls the nearest scrolling ancestor of Entity until Entity is inside its box.
+void ScrollIntoView(FocusWorld& World, world::EntityId Entity) {
+    const auto* Item = World.TryGet<NodeRuntimeComponent>(Entity);
+    if (Item == nullptr) {
+        return;
+    }
+    for (const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity); Parent != nullptr;) {
+        const world::EntityId Ancestor = World.Resolve(Parent->Parent);
+        const auto* Style = World.TryGet<NodeComponent>(Ancestor);
+        const auto* View = World.TryGet<NodeRuntimeComponent>(Ancestor);
+        if (Style != nullptr && View != nullptr && Scrolls(*Style) && World.Has<ScrollPositionComponent>(Ancestor)) {
+            const f32 ViewTop = View->PositionPixels.y + View->BorderPixels.y;
+            const f32 ViewBottom = View->PositionPixels.y + View->SizePixels.y - View->BorderPixels.w;
+            const f32 ItemTop = Item->PositionPixels.y;
+            const f32 ItemBottom = ItemTop + Item->SizePixels.y;
+            f32 Pixels = 0.0f;
+            if (ItemTop < ViewTop || ItemBottom - ItemTop > ViewBottom - ViewTop) {
+                Pixels = ItemTop - ViewTop;
+            } else if (ItemBottom > ViewBottom) {
+                Pixels = ItemBottom - ViewBottom;
+            }
+            ScrollBy(World, Ancestor, Pixels / std::max(World.GetResource<UiScale>().Factor, 0.001f));
+            return;
+        }
+        Parent = World.TryGet<world::ChildOfComponent>(Ancestor);
+    }
 }
 
 world::EntityId FindPointed(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
@@ -343,6 +419,7 @@ void Navigate(
         if (Next.IsValid()) {
             Focused = Next;
             Focus.Focused = World.MakeRef(Next);
+            ScrollIntoView(World, Next);
         }
         Use.NavigationUsed = Use.NavigationUsed || Focused.IsValid();
     }
@@ -373,6 +450,9 @@ void FocusSystem(FocusWorld& World) {
             Held = Entity;
         }
     });
+    if (ScrollByWheel(World, Targets, Input)) {
+        Use.WheelUsed = true;
+    }
     const world::EntityId Pointed = FindPointed(World, Targets, Input);
     if (Input.PointerPressed && Targets.OpenDropdown.IsValid() && !Pointed.IsValid()) {
         Use.PointerUsed = true;
