@@ -98,9 +98,8 @@ constexpr std::chrono::seconds AuthDeadline{5};
 // Makes a blocking recv() on the socket give up after Timeout; zero waits forever.
 void SetReceiveTimeout(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
 #if defined(_WIN32)
-    const auto Milliseconds = static_cast<DWORD>(Timeout.count());
-    (void)
-        setsockopt(Socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&Milliseconds), sizeof(Milliseconds));
+    const auto TimeoutMs = static_cast<DWORD>(Timeout.count());
+    (void)setsockopt(Socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&TimeoutMs), sizeof(TimeoutMs));
 #else
     timeval Value{};
     Value.tv_sec = static_cast<time_t>(Timeout.count() / 1000);
