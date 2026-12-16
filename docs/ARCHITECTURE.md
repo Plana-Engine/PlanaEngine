@@ -415,6 +415,10 @@ flowchart TD
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
 powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1
 
+# Where frame time goes, line by line: an optimized build with Tracy zones (every system gets its own zone),
+# then connect the Tracy profiler (tracy-profiler.exe, same version as the vcpkg port) to the running plana.exe
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-profile -SkipTests
+
 # Launcher (AI agents: pass -NonInteractive) and opening a game project in DevTools
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample

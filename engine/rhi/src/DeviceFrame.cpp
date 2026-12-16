@@ -43,6 +43,7 @@ void HarvestFrameTimestamps(DeviceImplState& State, FrameSyncSlot& Frame) {
     };
 
     State.LastGpuFrameTimeMs = ToMs(Ticks[0], Ticks[1]);
+    PLANA_PROFILE_PLOT("GpuFrameMs", State.LastGpuFrameTimeMs);
     State.LastGpuPassTimings.clear();
     State.LastGpuPassTimings.reserve(Frame.TimestampScopes.size());
     for (const TimestampScopeRecord& Scope : Frame.TimestampScopes) {

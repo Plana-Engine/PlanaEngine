@@ -111,6 +111,16 @@
       }
     },
     {
+      "name": "windows-profile",
+      "displayName": "Windows Profile (optimized with symbols + Tracy zones; connect the Tracy profiler)",
+      "inherits": "windows-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "PLANA_ENABLE_TRACY": "ON",
+        "PLANA_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "windows-shipping",
       "displayName": "Windows Shipping games (SDL3, plana::launch only: no agent, DevTools, CLI or tests)",
       "inherits": "base",
@@ -159,6 +169,10 @@
     {
       "name": "windows-release",
       "configurePreset": "windows-release"
+    },
+    {
+      "name": "windows-profile",
+      "configurePreset": "windows-profile"
     },
     {
       "name": "windows-shipping",
