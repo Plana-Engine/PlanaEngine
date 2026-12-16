@@ -36,7 +36,7 @@ CPP_SUFFIXES = (".cpp", ".h", ".hpp", ".inl", ".cc")
 TIDY_ROOTS = ("engine/", "tools/", "tests/", "games/")
 # Same flags CMakeLists.txt gives clang-tidy: for an MSVC compile command the cl-only flags, for a
 # GCC one the GCC-only warning flags (-Wno-maybe-uninitialized), which clang-tidy would report as errors.
-# /Y-: clang cannot read cl's precompiled header (PLANA_PRECOMPILED_HEADERS); it parses the forced-include header instead.
+# /Y-: clang cannot read cl's precompiled header (PLANA_PRECOMPILED_HEADERS), so it parses the forced-include header.
 MSVC_TIDY_ARGS = ["--extra-arg=-Wno-unused-command-line-argument", "--extra-arg=/Y-"]
 GCC_TIDY_ARGS = ["--extra-arg=-Wno-unknown-warning-option"]
 DIAGNOSTIC_LINE = re.compile(r"(error|warning):")
@@ -191,7 +191,9 @@ def sources_reached(headers: list[str], deps: str, entries: list[dict], build_di
             objects.add(path_key(current, build_directory))
     # A precompiled header's own object (cmake_pch.cxx.obj) records its headers; the target's other objects do not list
     # them again, so a header it reaches reaches every object of that target (same <target>.dir folder).
-    pch_targets = {os.path.dirname(obj) + os.sep for obj in objects if os.path.basename(obj).startswith("cmake_pch.")}
+    pch_targets = {
+        os.path.dirname(name) + os.sep for name in objects if os.path.basename(name).startswith("cmake_pch.")
+    }
     sources = set()
     for entry in entries:
         directory = Path(entry["directory"])

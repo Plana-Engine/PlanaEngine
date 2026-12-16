@@ -71,10 +71,14 @@ def reached(*headers: str) -> list[str]:
 class SourcesReached(unittest.TestCase):
     def test_only_sources_whose_object_read_the_header(self) -> None:
         self.assertEqual(reached("games/demo/include/Doors.h"), ["games/demo/src/Doors.cpp"])
-        self.assertEqual(reached("engine/core/include/plana/core/Math.h"), ["games/demo/src/Doors.cpp", "games/demo/src/Keys.cpp"])
+        self.assertEqual(
+            reached("engine/core/include/plana/core/Math.h"), ["games/demo/src/Doors.cpp", "games/demo/src/Keys.cpp"]
+        )
 
     def test_header_in_precompiled_header_reaches_every_source_of_its_target(self) -> None:
-        self.assertEqual(reached("engine/world/include/plana/world/World.h"), ["games/demo/src/Doors.cpp", "games/demo/src/Keys.cpp"])
+        self.assertEqual(
+            reached("engine/world/include/plana/world/World.h"), ["games/demo/src/Doors.cpp", "games/demo/src/Keys.cpp"]
+        )
 
     def test_header_no_object_read_reaches_nothing(self) -> None:
         self.assertEqual(reached("engine/core/include/plana/core/Log.h"), [])
