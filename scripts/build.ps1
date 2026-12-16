@@ -4,7 +4,7 @@
     Automatically enters the Visual Studio x64 Developer Shell if cl.exe/cmake.exe are not in PATH.
 #>
 param(
-    [ValidateSet("windows-debug", "windows-release", "headless-debug", "headless-release")]
+    [ValidateSet("windows-debug", "windows-release", "windows-profile", "headless-debug", "headless-release")]
     [string]$Preset = "windows-debug",
 
     [switch]$SkipTests

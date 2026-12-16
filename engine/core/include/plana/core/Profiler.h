@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -27,6 +29,8 @@ struct ProfileSourceLocation {
 class ProfileScopeGuard {
 public:
     explicit ProfileScopeGuard(const ProfileSourceLocation* Location) noexcept;
+    // A zone named at run time (a system's name): Tracy copies the name, so it costs an allocation per entry.
+    ProfileScopeGuard(std::string_view Name, const char* Function, const char* File, u32 Line) noexcept;
     ~ProfileScopeGuard() noexcept;
 
     ProfileScopeGuard(const ProfileScopeGuard&) = delete;
@@ -56,6 +60,13 @@ private:
         &PLANA_PROFILE_CONCAT(ProfileLocation, __LINE__) \
     )
 #define PLANA_PROFILE_SCOPE(ZoneNameLiteral) PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, 0u)
+#define PLANA_PROFILE_SCOPE_TEXT(ZoneNameText) \
+    ::plana::core::ProfileScopeGuard PLANA_PROFILE_CONCAT(ProfileGuard, __LINE__)( \
+        (ZoneNameText), \
+        __func__, \
+        __FILE__, \
+        static_cast<::plana::u32>(__LINE__) \
+    )
 #define PLANA_PROFILE_THREAD(ThreadNameLiteral) ::plana::core::Profiler::SetThreadName(ThreadNameLiteral)
 #define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpression) \
     ::plana::core::Profiler::PlotValue((PlotNameLiteral), static_cast<::plana::f64>(ValueExpression))
@@ -64,6 +75,7 @@ private:
 
 #define PLANA_PROFILE_FRAME() ((void)0)
 #define PLANA_PROFILE_SCOPE(ZoneNameLiteral) ((void)(ZoneNameLiteral))
+#define PLANA_PROFILE_SCOPE_TEXT(ZoneNameText) ((void)(ZoneNameText))
 #define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) ((void)(ZoneNameLiteral), (void)(ColorHex))
 #define PLANA_PROFILE_THREAD(ThreadNameLiteral) ((void)(ThreadNameLiteral))
 #define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpression) ((void)(PlotNameLiteral), (void)(ValueExpression))

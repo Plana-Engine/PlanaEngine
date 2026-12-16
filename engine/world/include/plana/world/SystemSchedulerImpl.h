@@ -13,6 +13,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Profiler.h"
 #include "plana/core/Random.h"
 #include "plana/core/Timer.h"
 #include "plana/world/SystemScheduler.h"
@@ -422,6 +423,7 @@ core::Result<void> BasicSystemScheduler<StageType>::RunStage(StageType Stage, Co
             Observer(Entry.Description, false);
         }
         {
+            PLANA_PROFILE_SCOPE_TEXT(Entry.Description.Name);
             const core::LogContextScope LogScope(Entry.Description.Name, LogTick);
             Entry.Description.Run(Context);
         }
