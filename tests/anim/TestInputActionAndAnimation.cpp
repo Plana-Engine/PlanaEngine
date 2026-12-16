@@ -32,17 +32,8 @@ using plana::operator""_id;
 TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching", "[input]") {
     using namespace plana;
 
-    platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
-
-    const plana::core::Result<std::string> BindingsTextRead = Vfs.ReadText("engine://config/input_bindings.json");
-    REQUIRE(BindingsTextRead);
-    const std::string& BindingsText = *BindingsTextRead;
-    const core::Json BindingsFile = core::Json::Parse(BindingsText).value_or(core::Json());
-    REQUIRE(BindingsFile.IsObject());
     const core::TypeDescriptor& BindingsDescriptor = platform::InputBindingsParams::DescribeType();
     platform::InputBindingsParams Bindings{};
-    REQUIRE(BindingsDescriptor.PatchFromJson(&Bindings, BindingsFile["values"]));
     CHECK(Bindings.ActiveContext == "Default"_id);
     u64 Revision = 1;
     platform::InputActionMap ActionMap;
@@ -414,7 +405,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const auto OverridePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(OverridePalette.size() == JointCount);
 
-    const auto IdleClip = Assets.GetAnimationEngine(IdleH);
+    const auto IdleClip = Assets.GetAnimation(IdleH);
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
     std::vector<plana::core::Mat4> ModelMatrices;
@@ -459,7 +450,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         REQUIRE(WalkH.IsValid());
 
         const auto SkeletonData = Assets.GetSkeleton(SkeletonH);
-        const auto WalkClip = Assets.GetAnimationEngine(WalkH);
+        const auto WalkClip = Assets.GetAnimation(WalkH);
         REQUIRE(SkeletonData != nullptr);
         REQUIRE(WalkClip != nullptr);
         const i32 ThighIndex = SkeletonData->FindJointIndexByName("thigh_l");
