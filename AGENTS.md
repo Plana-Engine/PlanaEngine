@@ -156,10 +156,10 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** the compiler (`throw`/`try` do not compile), `cmake/CheckArchitecture.cmake` (`OutError` parameters, nlohmann/json outside `engine/core/src`).
 - **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final`; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
   **Checked:** `cmake/CheckArchitecture.cmake`.
-- **Tuning Values Have One Source** (`tuning-single-source`): A value the whole game shares is one world tuning resource (`world::TuningResource`) that systems only read, and code holds only its default values; its JSON under `content/config/` equals the struct defaults (a world tuning resource's `values`; change both in one commit; a new config file joins the audit).
+- **Tuning Values Have One Source** (`tuning-single-source`): A value the whole game shares is one world tuning resource (`world::TuningResource`) that systems only read, and code holds its default values; an optional `config/<name>.json` holds only the fields that differ from them (`world::SaveTuningFile` writes just those).
   Values that differ per kind of entity are component fields, kept in its prefab, never a tuning domain or a named profile.
   Details: ARCHITECTURE 3.3 (`world::TuningResource`).
-  **Checked:** CTest static config audit (`tests/world/TestWorldEcsAndScene.cpp`).
+  **Checked:** CTest static config audit (`tests/world/TestWorldEcsAndScene.cpp`: a config file loads and repeats no default).
 - **JSON Keys Come From C++ Names** (`json-keys-from-names`): A reflected field is registered as `.Field("Member", &Type::Member)` (`"Outer.Inner"` when nested) and its snake_case JSON key (`chassis_mass_kg`) is derived, the only spelling files, patches and agents accept; hand-written JSON (`*.animgraph.json`) uses snake_case keys too, and renaming or removing a field adds its old key to `scripts/migrate_scenes.py`.
   Enum values are written as the enumerator name (`"LitPbr"`, `core::EnumName`), never integers or an `XToString` switch.
   A data file leaves out a field whose value is its default (the engine's scene and prefab writer drops them itself; hand-written files such as `*.particle.json` follow the same rule).

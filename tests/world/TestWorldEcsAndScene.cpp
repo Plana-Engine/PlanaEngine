@@ -888,28 +888,6 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     Engine.Shutdown();
 }
 
-namespace {
-
-void CheckSameTuningValues(const plana::core::Json& CodeValues, const plana::core::Json& FileValues) {
-    for (const auto& [Key, CodeValue] : CodeValues.Members()) {
-        const plana::core::Json& FileValue = FileValues[Key];
-        if (CodeValue.IsObject() && FileValue.IsObject()) {
-            CheckSameTuningValues(CodeValue, FileValue);
-            continue;
-        }
-        INFO(
-            "Tuning field '" << Key << "' differs between the C++ default ("
-                             << plana::core::ToCompactJsonText(CodeValue) << ") and the file ("
-                             << plana::core::ToCompactJsonText(FileValue)
-                             << "). Change the struct default and the file together (AGENTS.md rule "
-                                "`tuning-single-source`)."
-        );
-        CHECK(FileValue == CodeValue);
-    }
-}
-
-}  // namespace
-
 TEST_CASE(
     "Static audit of all declarative scene and config JSON files (engine and game content roots)",
     "[world][scene][tuning][guardrails]"
@@ -1006,7 +984,6 @@ TEST_CASE(
     }
     CHECK(CheckedScenes >= 4u);
 
-    plana::u32 CheckedConfigs = 0;
     for ([[maybe_unused]] const auto& [Root, Prefix, Module] : Roots) {
         if (!std::filesystem::is_directory(Root / "config")) {
             continue;
@@ -1031,20 +1008,28 @@ TEST_CASE(
 
             const std::string Stem = Entry.path().stem().generic_string();
             if (Engine.GetWorld().FindTuning(Stem) != nullptr) {
-                plana::world::World Defaults;
-                plana::runtime::Runtime::RegisterEngineComponents(Defaults);
                 plana::world::World Loaded;
                 plana::runtime::Runtime::RegisterEngineComponents(Loaded);
-                REQUIRE(Loaded.FindTuning(Stem) != nullptr);
+                const plana::world::TuningSlot* const Slot = Loaded.FindTuning(Stem);
+                REQUIRE(Slot != nullptr);
                 CHECK(plana::world::LoadTuningFile(Loaded, Stem, Vfs, LogicalPath));
-                CheckSameTuningValues(Defaults.TuningToJson(Stem), Loaded.TuningToJson(Stem));
+                const plana::core::Json* const ValuesFound = Parsed.Find("values");
+                const plana::core::Json FileValues =
+                    ValuesFound != nullptr ? *ValuesFound : plana::core::Json::MakeObject();
+                for (const auto& [Key, FileValue] : FileValues.Members()) {
+                    INFO(
+                        "Tuning field '" << Key
+                                         << "' repeats its C++ default; a config file holds only changed values "
+                                            "(AGENTS.md rule `tuning-single-source`)."
+                    );
+                    const plana::core::Json* const Default = Slot->Defaults.Find(Key);
+                    CHECK((Default == nullptr || *Default != FileValue));
+                }
             } else {
                 FAIL("No loader checks config file " << LogicalPath << "; add it to this audit.");
             }
-            ++CheckedConfigs;
         }
     }
-    CHECK(CheckedConfigs > 0u);  // the folder was read: each file above is checked on its own
 
     Engine.Shutdown();
 }

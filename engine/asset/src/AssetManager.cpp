@@ -1542,7 +1542,7 @@ AssetLoadState AssetManager::GetAnimationState(AnimationAssetHandle Handle) cons
     return Impl->Animations.GetState(Handle);
 }
 
-AnimationAssetPtr AssetManager::GetAnimationEngine(AnimationAssetHandle Handle) const {
+AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const {
     std::scoped_lock Lock(Impl->TableMutex);
     return Impl->Animations.Get(Handle);
 }

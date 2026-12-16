@@ -174,6 +174,10 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
                 if (Named) {
                     Named = CheckSliderRange(Fields);
                 }
+            } else if (Component == TextInputComponent::DescribeType().Name) {
+                Named = CheckStyleName(Fields, Component, "text input", [&](core::StringId Name) {
+                    return Styles.FindTextInput(Name) != nullptr;
+                });
             }
             if (!Named) {
                 return Named;
@@ -215,6 +219,62 @@ core::Result<void> CheckDropdownPopups(const core::Json& Screen) {
     return {};
 }
 
+core::Result<void> CheckTextInputs(const core::Json& Screen) {
+    const std::string_view Input = TextInputComponent::DescribeType().Name;
+    const std::string_view Node = NodeComponent::DescribeType().Name;
+    std::map<std::string, u32, std::less<>> TextsOfInput;
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        const core::Json& Components = Entity["components"];
+        if (!Components.Contains(Input)) {
+            continue;
+        }
+        const std::string* Overflow = Components[Node]["overflow_x"].AsString();
+        if (Overflow == nullptr || *Overflow != "Scroll") {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                R"(a 'TextInput' scrolls sideways to its caret: its Node has "overflow_x": "Scroll")"
+            );
+        }
+        TextsOfInput.try_emplace(Entity["uuid"].AsString() != nullptr ? *Entity["uuid"].AsString() : "", 0u);
+    }
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        const core::Json& Components = Entity["components"];
+        const std::string* Parent = Components[world::ChildOfComponent::DescribeType().Name]["parent"].AsString();
+        const auto Found = Parent != nullptr ? TextsOfInput.find(*Parent) : TextsOfInput.end();
+        if (Found == TextsOfInput.end() || !Components.Contains(TextComponent::DescribeType().Name)) {
+            continue;
+        }
+        const std::string* LineBreak = Components[TextLayoutComponent::DescribeType().Name]["line_break"].AsString();
+        if (LineBreak == nullptr || *LineBreak != "NoWrap") {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                R"(a 'TextInput''s Text is one line: "TextLayout": {"line_break": "NoWrap"})"
+            );
+        }
+        const core::Json& Shrink = Components[Node]["flex_shrink_factor"];
+        if (!Shrink.IsNumber() || Shrink.AsF64().value_or(1.0) != 0.0) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                R"(a 'TextInput''s Text keeps its whole line wide so the field can scroll: its Node has "flex_shrink_factor": 0)"
+            );
+        }
+        ++Found->second;
+    }
+    for (const auto& [Uuid, Count] : TextsOfInput) {
+        if (Count != 1u) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "'TextInput' {} has {} Text children; it needs one (its key is the placeholder)",
+                    Uuid,
+                    Count
+                )
+            );
+        }
+    }
+    return {};
+}
+
 core::Result<void> CheckScreenFile(
     const core::Json& Screen,
     const std::set<std::string, std::less<>>& Allowed,
@@ -247,6 +307,9 @@ core::Result<void> CheckScreenFile(
     }
     if (core::Result<void> Popups = CheckDropdownPopups(Screen); !Popups) {
         return Popups;
+    }
+    if (core::Result<void> Inputs = CheckTextInputs(Screen); !Inputs) {
+        return Inputs;
     }
     return CheckScreenStyles(Screen, Styles);
 }
@@ -342,6 +405,24 @@ core::Result<UiInputMode> ReadInputMode(const core::Json& Screen) {
     return core::Fail(core::ErrorCode::InvalidData, R"(input_mode is "game" (the default) or "menu")");
 }
 
+core::Result<void> CheckVirtualList(const core::Json& Components, const core::Json& Template, std::string_view Path) {
+    const core::Json& Node = Components[NodeComponent::DescribeType().Name];
+    if (!Node["overflow_y"].IsString() || *Node["overflow_y"].AsString() != "Scroll" ||
+        !Components.Contains(ScrollPositionComponent::DescribeType().Name)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            R"(a virtual UiList scrolls: its Node has "overflow_y": "Scroll" and it has a ScrollPosition)"
+        );
+    }
+    if (!FindTemplateRowHeight(Template).has_value()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(R"(template '{}': a virtual UiList's row root has a fixed height, such as "48px")", Path)
+        );
+    }
+    return {};
+}
+
 core::Result<UiListTemplates> ReadListTemplates(
     const core::Json& Screen,
     const world::World* Game,
@@ -390,6 +471,20 @@ core::Result<UiListTemplates> ReadListTemplates(
         }
         if (Roots != 1) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("template '{}' needs exactly one root", *Path));
+        }
+        if (Components.Contains(UiTreeComponent::DescribeType().Name) && !List["virtual"].AsBool().value_or(false)) {
+            return core::Fail(core::ErrorCode::InvalidData, R"(a UiTree's UiList is virtual: "virtual": true)");
+        }
+        if (Components.Contains(UiTreeComponent::DescribeType().Name) && Item.ElementKind != core::FieldKind::Object) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "a UiTree's items are objects with a whole-number \"depth\""
+            );
+        }
+        if (List["virtual"].AsBool().value_or(false)) {
+            if (core::Result<void> Virtual = CheckVirtualList(Components, *Template, *Path); !Virtual) {
+                return core::Fail(std::move(Virtual).error());
+            }
         }
         if (core::Result<void> Checked = CheckScreenFile(*Template, Allowed, Styles); !Checked) {
             return core::Fail(Checked.error().Code, std::format("template '{}': {}", *Path, Checked.error().Message));
@@ -890,6 +985,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<UiBindComponent>();
     RegisterScreenComponent.operator()<UiListComponent>();
     (void)Entities.RegisterComponent<UiListRuntimeComponent>();
+    RegisterScreenComponent.operator()<UiTreeComponent>();
+    (void)Entities.RegisterComponent<UiTreeRuntimeComponent>();
+    RegisterScreenComponent.operator()<TreeToggleComponent>();
     RegisterScreenComponent.operator()<ButtonComponent>();
     (void)Entities.RegisterComponent<InteractionRuntimeComponent>();
     RegisterScreenComponent.operator()<UiActionComponent>();
@@ -898,6 +996,8 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<DropdownComponent>();
     (void)Entities.RegisterComponent<DropdownRuntimeComponent>();
     RegisterScreenComponent.operator()<DropdownPopupComponent>();
+    RegisterScreenComponent.operator()<TextInputComponent>();
+    (void)Entities.RegisterComponent<TextInputRuntimeComponent>();
     RegisterScreenComponent.operator()<GlobalZIndexComponent>();
     (void)Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
@@ -925,6 +1025,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
 
     UiScheduler& Systems = Ui.GetSystems();
     if (core::Result<void> Added = AddFocusSystems(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddTextInputSystems(Systems); !Added) {
         return Added;
     }
     if (core::Result<void> Added = AddBindSystems(Systems); !Added) {

@@ -230,7 +230,7 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
         return TargetRenderer->Inspect()["shadow_map_resolution"].AsU32().value_or(0);
     };
 
-    // render.json keeps a 2048 atlas and 2048 sun cascades; the atlas and sun sizes follow the render tuning.
+    // The render tuning defaults to a 2048 atlas and 2048 sun cascades; the atlas and sun sizes follow it.
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(AtlasResolution() == 2048u);
     CHECK(SunResolution() == 2048u);

@@ -3,6 +3,8 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
@@ -31,9 +33,21 @@ const TuningSlot* FindTuningByConfigPath(const World& Source, std::string_view L
 }
 
 core::Json TuningFileJson(const World& Source, std::string_view Name) {
+    core::Json Values = Source.TuningToJson(Name);
+    if (const TuningSlot* const Slot = Source.FindTuning(Name); Slot != nullptr && Values.IsObject()) {
+        std::vector<std::string> DefaultKeys;
+        for (const auto& [Key, Value] : std::as_const(Values).Members()) {
+            if (const core::Json* const Default = Slot->Defaults.Find(Key); Default != nullptr && *Default == Value) {
+                DefaultKeys.push_back(Key);
+            }
+        }
+        for (const std::string& Key : DefaultKeys) {
+            (void)Values.Erase(Key);
+        }
+    }
     return core::Json{
         {"schema_version", TuningFileSchemaVersion},
-        {"values", Source.TuningToJson(Name)},
+        {"values", std::move(Values)},
     };
 }
 
@@ -85,7 +99,7 @@ core::Json InspectTuning(const World& Source, std::string_view Name) {
     const TuningSlot* const Found = Source.FindTuning(Name);
     return core::Json{
         {"revision", Found != nullptr ? Found->Revision : 0u},
-        {"config", TuningFileJson(Source, Name)},
+        {"values", Source.TuningToJson(Name)},
     };
 }
 

@@ -39,7 +39,26 @@ constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bo
     }
 }
 
-[[nodiscard]] KeyCode MapSdlScancodeToKeyCode(SDL_Scancode Scancode) noexcept {
+constexpr std::array TextEditKeys = {
+    KeyCode::Backspace,
+    KeyCode::Delete,
+    KeyCode::Left,
+    KeyCode::Right,
+    KeyCode::Home,
+    KeyCode::End,
+    KeyCode::Enter,
+    KeyCode::Escape,
+    KeyCode::KeyA,
+    KeyCode::KeyC,
+    KeyCode::KeyV,
+    KeyCode::KeyX,
+};
+
+bool IsTextEditKey(KeyCode Key) {
+    return std::ranges::find(TextEditKeys, Key) != TextEditKeys.end();
+}
+
+[[nodiscard]] constexpr KeyCode MapSdlScancodeToKeyCode(SDL_Scancode Scancode) noexcept {
     switch (Scancode) {
         case SDL_SCANCODE_A:
             return KeyCode::KeyA;
@@ -270,6 +289,9 @@ struct Platform::ImplState {
 
     Platform::NativeEventCallback EventCallback = nullptr;
     void* EventCallbackUserData = nullptr;
+
+    TextInputFrame Text;
+    bool TextInputOn = false;
 
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
@@ -539,6 +561,15 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                         (void)SetWindowFullScreen(!IsWindowFullScreen());
                     }
                     const KeyCode MappedKey = MapSdlScancodeToKeyCode(Event.key.scancode);
+                    if (Down && Impl->TextInputOn && IsTextEditKey(MappedKey)) {
+                        Impl->Text.Presses.push_back(
+                            TextEditKeyPress{
+                                .Key = MappedKey,
+                                .Shift = (Event.key.mod & SDL_KMOD_SHIFT) != 0,
+                                .Control = (Event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0,
+                            }
+                        );
+                    }
                     if (MappedKey != KeyCode::Count) {
                         SetKeyBit(Impl->KeyboardMouseKeysDownMask, MappedKey, Down);
                         if (!Event.key.repeat) {
@@ -556,6 +587,18 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 
                 case SDL_EVENT_MOUSE_WHEEL:
                     Frame.ScrollDelta += Event.wheel.y;
+                    break;
+
+                case SDL_EVENT_TEXT_INPUT:
+                    if (Impl->TextInputOn && Event.text.text != nullptr) {
+                        Impl->Text.Typed.append(Event.text.text);
+                    }
+                    break;
+
+                case SDL_EVENT_TEXT_EDITING:
+                    if (Impl->TextInputOn) {
+                        Impl->Text.Composition = Event.edit.text != nullptr ? Event.edit.text : "";
+                    }
                     break;
 
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -901,6 +944,62 @@ void* Platform::GetNativeWindowHandle() const noexcept {
     return Impl ? Impl->SdlWindow : nullptr;
 #else
     return nullptr;
+#endif
+}
+
+TextInputFrame Platform::TakeTextInput() {
+    TextInputFrame Taken = std::move(Impl->Text);
+    Impl->Text = TextInputFrame{.Typed = {}, .Composition = Taken.Composition, .Presses = {}};
+    return Taken;
+}
+
+void Platform::SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow != nullptr) {
+        if (On) {
+            const SDL_Rect Area{
+                .x = static_cast<i32>(AreaMinPixels.x),
+                .y = static_cast<i32>(AreaMinPixels.y),
+                .w = static_cast<i32>(AreaSizePixels.x),
+                .h = static_cast<i32>(AreaSizePixels.y),
+            };
+            (void)SDL_SetTextInputArea(Impl->SdlWindow, &Area, 0);
+        }
+        if (On && !Impl->TextInputOn) {
+            (void)SDL_StartTextInput(Impl->SdlWindow);
+        } else if (!On && Impl->TextInputOn) {
+            (void)SDL_StopTextInput(Impl->SdlWindow);
+        }
+    }
+#else
+    (void)AreaMinPixels;
+    (void)AreaSizePixels;
+#endif
+    if (!On) {
+        Impl->Text = TextInputFrame{};
+    }
+    Impl->TextInputOn = On;
+}
+
+std::string Platform::GetClipboardText() const {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlInitialized) {
+        char* Text = SDL_GetClipboardText();
+        std::string Copied = Text != nullptr ? Text : "";
+        SDL_free(Text);
+        return Copied;
+    }
+#endif
+    return {};
+}
+
+void Platform::SetClipboardText(const std::string& Text) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlInitialized) {
+        (void)SDL_SetClipboardText(Text.c_str());
+    }
+#else
+    (void)Text;
 #endif
 }
 

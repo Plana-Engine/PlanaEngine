@@ -643,12 +643,14 @@ private:
                 return;
             }
         }
-        SetResource(TuningType{});
+        const TuningType DefaultValues{};
+        SetResource(DefaultValues);
         Tunings.push_back(
             TuningSlot{
                 .Type = Key,
                 .Name = TuningType::TuningName,
                 .Descriptor = &TuningType::DescribeType(),
+                .Defaults = TuningType::DescribeType().ToJson(&DefaultValues),
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },

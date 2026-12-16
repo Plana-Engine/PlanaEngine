@@ -35,6 +35,9 @@ using StackWorld = world::SystemWorld<
         UiTransitionRuntimeComponent,
         CheckboxComponent,
         SliderComponent,
+        TextInputComponent,
+        TextInputRuntimeComponent,
+        UiTime,
         UiStyles,
         UiScreens,
         UiViewport,
@@ -338,6 +341,88 @@ void DrawWidgetParts(
     }
 }
 
+// The selection, the IME's unfinished text and the caret of an edited TextInput, in pixels from its Text's corner.
+struct EditMarks {
+    const UiTextInputStyle* Style = nullptr;
+    f32 LineHeight = 0.0f;
+    f32 SelectionMin = 0.0f;
+    f32 SelectionMax = 0.0f;
+    f32 CompositionMin = 0.0f;
+    f32 CompositionMax = 0.0f;
+    f32 Caret = 0.0f;
+    bool CaretShown = false;
+};
+
+std::optional<EditMarks> FindEditMarks(StackWorld& World, world::EntityId Entity, const TextRuntimeComponent& Text) {
+    constexpr f64 CaretBlinkSec = 0.5;
+    const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
+    const world::EntityId Field = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+    const auto* Input = Field.IsValid() ? World.TryGet<TextInputComponent>(Field) : nullptr;
+    const auto* State = Field.IsValid() ? World.TryGet<TextInputRuntimeComponent>(Field) : nullptr;
+    const UiTextInputStyle* Style =
+        Input != nullptr ? World.GetResource<UiStyles>().FindTextInput(Input->Style) : nullptr;
+    if (State == nullptr || !State->Editing || Style == nullptr) {
+        return std::nullopt;
+    }
+    const auto Composition = static_cast<u32>(State->Composition.size());
+    // With nothing typed the Text shows its placeholder, and the caret stands at its start.
+    const bool Typed = !Input->Text.empty() || Composition > 0;
+    const auto At = [&](u32 Byte) {
+        return Typed ? CaretX(Text.CaretStops, Byte) : 0.0f;
+    };
+    const u32 First = std::min(State->CaretByte, State->AnchorByte);
+    const u32 Last = std::max(State->CaretByte, State->AnchorByte);
+    const f64 Blink = World.GetResource<UiTime>().ElapsedSec - State->CaretMovedSec;
+    return EditMarks{
+        .Style = Style,
+        .LineHeight = Text.LineHeightPixels,
+        .SelectionMin = At(First),
+        .SelectionMax = At(Last),
+        .CompositionMin = At(State->CaretByte),
+        .CompositionMax = At(State->CaretByte + Composition),
+        .Caret = At(State->CaretByte + Composition),
+        .CaretShown = std::fmod(std::max(Blink, 0.0), 2.0 * CaretBlinkSec) < CaretBlinkSec,
+    };
+}
+
+void DrawEditMarks(
+    StackWorld& World,
+    const EditMarks& Marks,
+    const NodeRuntimeComponent& Placed,
+    const DrawPlace& Place,
+    const core::UiScissor& Scissor,
+    bool OverText,
+    core::UiDrawList& Out
+) {
+    const f32 Scale = World.GetResource<UiScale>().Factor;
+    const core::Vec2 Origin = Placed.PositionPixels +
+        core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
+    const f32 Thickness = Marks.Style->CaretWidthPixels * Scale;
+    if (!OverText) {
+        const WidgetPart Selection{
+            .Style = Marks.Style->Selection,
+            .Min = Origin + core::Vec2{Marks.SelectionMin, 0.0f},
+            .Size = core::Vec2{Marks.SelectionMax - Marks.SelectionMin, Marks.LineHeight},
+        };
+        DrawWidgetPart(World, Selection, Place, Scissor, Out);
+        return;
+    }
+    const WidgetPart Underline{
+        .Style = Marks.Style->Caret,
+        .Min = Origin + core::Vec2{Marks.CompositionMin, Marks.LineHeight - Thickness},
+        .Size = core::Vec2{Marks.CompositionMax - Marks.CompositionMin, Thickness},
+    };
+    DrawWidgetPart(World, Underline, Place, Scissor, Out);
+    if (Marks.CaretShown) {
+        const WidgetPart Caret{
+            .Style = Marks.Style->Caret,
+            .Min = Origin + core::Vec2{Marks.Caret, 0.0f},
+            .Size = core::Vec2{Thickness, Marks.LineHeight},
+        };
+        DrawWidgetPart(World, Caret, Place, Scissor, Out);
+    }
+}
+
 void DrawNode(
     StackWorld& World,
     world::EntityId Entity,
@@ -392,6 +477,10 @@ void DrawNode(
     const auto* Text = World.TryGet<TextRuntimeComponent>(Entity);
     const auto* Source = World.TryGet<TextComponent>(Entity);
     const UiTextStyle* TextStyle = Source != nullptr ? Styles.FindText(Source->Style) : nullptr;
+    const std::optional<EditMarks> Marks = Text != nullptr ? FindEditMarks(World, Entity, *Text) : std::nullopt;
+    if (Marks.has_value()) {
+        DrawEditMarks(World, *Marks, Placed, Place, Scissor, false, Out);
+    }
     if (Text != nullptr && !Text->Glyphs.empty() && TextStyle != nullptr) {
         const core::Vec4 TextColor = Shown != nullptr ? Shown->TextColor : TextStyle->Color;
         Out.AddSdfText(
@@ -408,6 +497,9 @@ void DrawNode(
                 .Scissor = Scissor,
             }
         );
+    }
+    if (Marks.has_value()) {
+        DrawEditMarks(World, *Marks, Placed, Place, Scissor, true, Out);
     }
 }
 

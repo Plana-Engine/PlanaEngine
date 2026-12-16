@@ -77,6 +77,22 @@ ProfileScopeGuard::ProfileScopeGuard(const ProfileSourceLocation* Location) noex
     Context.Active = Zone.active;
 }
 
+ProfileScopeGuard::ProfileScopeGuard(std::string_view Name, const char* Function, const char* File, u32 Line) noexcept {
+    const u64 Location = ___tracy_alloc_srcloc_name(
+        Line,
+        File,
+        std::strlen(File),
+        Function,
+        std::strlen(Function),
+        Name.data(),
+        Name.size(),
+        0
+    );
+    const TracyCZoneCtx Zone = ___tracy_emit_zone_begin_alloc(Location, 1);
+    Context.Id = Zone.id;
+    Context.Active = Zone.active;
+}
+
 ProfileScopeGuard::~ProfileScopeGuard() noexcept {
     const TracyCZoneCtx Zone{.id = Context.Id, .active = Context.Active};
     ___tracy_emit_zone_end(Zone);
