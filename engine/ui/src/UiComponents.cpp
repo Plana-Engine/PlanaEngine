@@ -9,6 +9,8 @@
 #include <string_view>
 #include <utility>
 
+#include "plana/world/Components.h"
+
 namespace plana::core {
 
 Json FieldCodec<ui::UiLength>::ToJson(const ui::UiLength& Value) {
@@ -300,6 +302,34 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& UiTreeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiTreeComponent>("UiTree", "A virtual UiList of tree items that expand and collapse")
+            .Requires<UiListComponent>()
+            .Field("IndentPixels", &UiTreeComponent::IndentPixels)
+            .Describe("Indent per depth level, reference pixels")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiTreeRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiTreeRuntimeComponent>("UiTreeRuntime", "Which items of a UiTree are expanded")
+            .MarkRuntimeOnly()
+            .Field("Expanded", &UiTreeRuntimeComponent::Expanded)
+            .Describe("Array indexes of the expanded items")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TreeToggleComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TreeToggleComponent>("TreeToggle", "The Checkbox that expands its tree row's item")
+            .Requires<CheckboxComponent, world::VisibilityComponent>()
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiListRuntimeComponent>("UiListRuntime", "The rows a UiList made")
@@ -307,7 +337,7 @@ const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
             .Field("ItemIndexes", &UiListRuntimeComponent::ItemIndexes)
             .Describe("The array item each row shows")
             .Field("ItemCount", &UiListRuntimeComponent::ItemCount)
-            .Describe("Items in the game array")
+            .Describe("Rows the list has: every array item, for a UiTree those whose ancestors are expanded")
             .Field("RowHeightPixels", &UiListRuntimeComponent::RowHeightPixels)
             .Describe("A virtual list's row height in reference pixels; 0 when every item has a row")
             .Build();

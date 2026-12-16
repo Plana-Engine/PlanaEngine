@@ -435,6 +435,31 @@ struct UiListComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// A virtual UiList whose items are a tree in depth-first order: each item object has a whole-number "depth" (0 for a
+// root, one more than its parent's). A row is shown while every ancestor of its item is expanded, and sits
+// depth x IndentPixels from the list's left edge.
+struct UiTreeComponent {
+    f32 IndentPixels = 24.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct UiTreeRuntimeComponent {
+    using RuntimeOf = UiTreeComponent;
+    using WriteKey = UiWriteKey;
+
+    // Array indexes of the expanded items; every item starts collapsed.
+    std::vector<u32> Expanded;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The Checkbox in a tree row's template that expands (checked) or collapses its item; hidden on items without
+// children.
+struct TreeToggleComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct UiListRuntimeComponent {
     using RuntimeOf = UiListComponent;
     using WriteKey = UiWriteKey;

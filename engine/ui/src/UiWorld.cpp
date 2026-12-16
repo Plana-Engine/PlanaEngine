@@ -409,6 +409,15 @@ core::Result<UiListTemplates> ReadListTemplates(
         if (Roots != 1) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("template '{}' needs exactly one root", *Path));
         }
+        if (Components.Contains(UiTreeComponent::DescribeType().Name) && !List["virtual"].AsBool().value_or(false)) {
+            return core::Fail(core::ErrorCode::InvalidData, R"(a UiTree's UiList is virtual: "virtual": true)");
+        }
+        if (Components.Contains(UiTreeComponent::DescribeType().Name) && Item.ElementKind != core::FieldKind::Object) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "a UiTree's items are objects with a whole-number \"depth\""
+            );
+        }
         if (List["virtual"].AsBool().value_or(false)) {
             if (core::Result<void> Virtual = CheckVirtualList(Components, *Template, *Path); !Virtual) {
                 return core::Fail(std::move(Virtual).error());
@@ -913,6 +922,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<UiBindComponent>();
     RegisterScreenComponent.operator()<UiListComponent>();
     (void)Entities.RegisterComponent<UiListRuntimeComponent>();
+    RegisterScreenComponent.operator()<UiTreeComponent>();
+    (void)Entities.RegisterComponent<UiTreeRuntimeComponent>();
+    RegisterScreenComponent.operator()<TreeToggleComponent>();
     RegisterScreenComponent.operator()<ButtonComponent>();
     (void)Entities.RegisterComponent<InteractionRuntimeComponent>();
     RegisterScreenComponent.operator()<UiActionComponent>();

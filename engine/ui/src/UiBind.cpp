@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -424,18 +426,107 @@ RowRange FindRowsInView(const world::World& Ui, world::EntityId List, f32 RowHei
     };
 }
 
-void PlaceVirtualRow(world::World& Ui, world::EntityId Row, u32 Index, f32 RowHeight) {
+void PlaceVirtualRow(world::World& Ui, world::EntityId Row, u32 Position, f32 RowHeight, f32 IndentPixels) {
     auto* Node = Ui.TryGet<NodeComponent>(Row);
     if (Node == nullptr) {
         return;
     }
     NodeComponent Placed = *Node;
     Placed.PositionType = UiPositionType::Absolute;
-    Placed.Top = UiLength::Px(static_cast<f32>(Index) * RowHeight);
-    Placed.Left = UiLength::Px(0.0f);
+    Placed.Top = UiLength::Px(static_cast<f32>(Position) * RowHeight);
+    Placed.Left = UiLength::Px(IndentPixels);
     Placed.Right = UiLength::Px(0.0f);
     if (!(Placed == *Node)) {
         *Node = Placed;
+    }
+}
+
+struct TreeShape {
+    std::vector<u32> Depths;
+    std::vector<u32> ShownItems;
+};
+
+bool HasChildren(const TreeShape& Shape, u32 Item) {
+    return Item + 1 < Shape.Depths.size() && Shape.Depths[Item + 1] > Shape.Depths[Item];
+}
+
+// The items whose ancestors are all expanded, in array order.
+TreeShape ShapeTree(const core::Json& Array, const std::vector<u32>& Expanded) {
+    TreeShape Shape;
+    for (const core::Json& Item : Array.Elements()) {
+        const core::Json& Depth = Item.IsObject() ? Item["depth"] : core::Json();
+        Shape.Depths.push_back(static_cast<u32>(std::max(Depth.AsF64().value_or(0.0), 0.0)));
+    }
+    u32 HiddenBelow = std::numeric_limits<u32>::max();
+    for (u32 Item = 0; Item < Shape.Depths.size(); ++Item) {
+        if (Shape.Depths[Item] > HiddenBelow) {
+            continue;
+        }
+        HiddenBelow = std::ranges::binary_search(Expanded, Item) ? std::numeric_limits<u32>::max() : Shape.Depths[Item];
+        Shape.ShownItems.push_back(Item);
+    }
+    return Shape;
+}
+
+// Each TreeToggle under one of Rows (row entity -> item index), with that item.
+std::vector<std::pair<world::EntityId, u32>> FindToggles(world::World& Ui, const std::unordered_map<u64, u32>& Rows) {
+    std::vector<std::pair<world::EntityId, u32>> Toggles;
+    if (Rows.empty()) {
+        return Toggles;
+    }
+    Ui.Each<TreeToggleComponent>([&](world::EntityId Toggle, const TreeToggleComponent&) {
+        world::EntityId Current = Toggle;
+        for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Current.IsValid(); ++Depth) {
+            if (const auto Found = Rows.find(Current.Pack64()); Found != Rows.end()) {
+                Toggles.emplace_back(Toggle, Found->second);
+                return;
+            }
+            const auto* Parent = Ui.TryGet<world::ChildOfComponent>(Current);
+            Current = Parent != nullptr ? Ui.Resolve(Parent->Parent) : world::EntityId{};
+        }
+    });
+    return Toggles;
+}
+
+std::unordered_map<u64, u32> RowItems(const world::World& Ui, const UiListRuntimeComponent& Rows) {
+    std::unordered_map<u64, u32> Items;
+    for (usize Row = 0; Row < Rows.Items.size() && Row < Rows.ItemIndexes.size(); ++Row) {
+        if (const world::EntityId Entity = Ui.Resolve(Rows.Items[Row]); Entity.IsValid()) {
+            Items.emplace(Entity.Pack64(), Rows.ItemIndexes[Row]);
+        }
+    }
+    return Items;
+}
+
+// Takes the expanded state of the toggles a person clicked since the toggles were last written.
+void ReadToggles(world::World& Ui, const UiListRuntimeComponent& Rows, std::vector<u32>& Expanded) {
+    for (const auto& [Toggle, Item] : FindToggles(Ui, RowItems(Ui, Rows))) {
+        const bool Checked = Ui.Get<CheckboxComponent>(Toggle).Checked;
+        const auto At = std::ranges::lower_bound(Expanded, Item);
+        const bool Was = At != Expanded.end() && *At == Item;
+        if (Checked && !Was) {
+            Expanded.insert(At, Item);
+        } else if (!Checked && Was) {
+            Expanded.erase(At);
+        }
+    }
+}
+
+void WriteToggles(
+    world::World& Ui,
+    const UiListRuntimeComponent& Rows,
+    const TreeShape& Shape,
+    const std::vector<u32>& Expanded
+) {
+    for (const auto& [Toggle, Item] : FindToggles(Ui, RowItems(Ui, Rows))) {
+        auto& Checkbox = Ui.Get<CheckboxComponent>(Toggle);
+        Checkbox.Checked = std::ranges::binary_search(Expanded, Item);
+        auto& Visibility = Ui.Get<world::VisibilityComponent>(Toggle);
+        const world::Visibility Wanted =
+            HasChildren(Shape, Item) ? world::Visibility::Inherited : world::Visibility::Hidden;
+        if (Visibility.Value != Wanted) {
+            Visibility.Value = Wanted;
+        }
     }
 }
 
@@ -474,22 +565,44 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             continue;
         }
         const auto Count = static_cast<u32>(Array->Size());
-        const std::optional<f32> RowHeight = Source.Virtual ? FindTemplateRowHeight(Template->second) : std::nullopt;
-        const RowRange Wanted =
-            RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Count) : RowRange{.First = 0, .End = Count};
-
         UiListRuntimeComponent Old = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
             ? *Ui.TryGet<UiListRuntimeComponent>(List)
             : UiListRuntimeComponent{};
+
+        const auto* Tree = Ui.TryGet<UiTreeComponent>(List);
+        const f32 Indent = Tree != nullptr ? Tree->IndentPixels : 0.0f;
+        std::vector<u32> Expanded;
+        TreeShape Shape;
+        if (Tree != nullptr) {
+            if (const auto* State = Ui.TryGet<UiTreeRuntimeComponent>(List); State != nullptr) {
+                Expanded = State->Expanded;
+            }
+            ReadToggles(Ui, Old, Expanded);
+            std::erase_if(Expanded, [&](u32 Item) {
+                return Item >= Count;
+            });
+            Shape = ShapeTree(*Array, Expanded);
+        } else {
+            Shape.ShownItems.resize(Count);
+            for (u32 Item = 0; Item < Count; ++Item) {
+                Shape.ShownItems[Item] = Item;
+            }
+        }
+        const auto Shown = static_cast<u32>(Shape.ShownItems.size());
+        const std::optional<f32> RowHeight = Source.Virtual ? FindTemplateRowHeight(Template->second) : std::nullopt;
+        const RowRange Wanted =
+            RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Shown) : RowRange{.First = 0, .End = Shown};
+        const auto WantedItems = std::span(Shape.ShownItems).subspan(Wanted.First, Wanted.End - Wanted.First);
+
         std::unordered_map<u32, world::EntityId> Kept;
         for (usize Row = 0; Row < Old.Items.size(); ++Row) {
             const world::EntityId Entity = Ui.Resolve(Old.Items[Row]);
             if (!Entity.IsValid()) {
                 continue;
             }
-            const u32 Index = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
-            if (Index >= Wanted.First && Index < Wanted.End && !Kept.contains(Index)) {
-                Kept.emplace(Index, Entity);
+            const u32 Item = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
+            if (std::ranges::binary_search(WantedItems, Item) && !Kept.contains(Item)) {
+                Kept.emplace(Item, Entity);
             } else {
                 (void)Ui.Despawn(Entity);
             }
@@ -497,12 +610,13 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         UiListRuntimeComponent Items{
             .Items = {},
             .ItemIndexes = {},
-            .ItemCount = Count,
+            .ItemCount = Shown,
             .RowHeightPixels = RowHeight.value_or(0.0f),
         };
-        for (u32 Index = Wanted.First; Index < Wanted.End; ++Index) {
+        for (u32 Position = Wanted.First; Position < Wanted.End; ++Position) {
+            const u32 Item = Shape.ShownItems[Position];
             world::EntityId Row{};
-            if (const auto Found = Kept.find(Index); Found != Kept.end()) {
+            if (const auto Found = Kept.find(Item); Found != Kept.end()) {
                 Row = Found->second;
             } else {
                 Row = SpawnTemplate(Ui, Template->second, List);
@@ -510,11 +624,20 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             if (!Row.IsValid()) {
                 break;
             }
+            const f32 RowIndent = Tree != nullptr ? static_cast<f32>(Shape.Depths[Item]) * Indent : 0.0f;
             if (RowHeight.has_value()) {
-                PlaceVirtualRow(Ui, Row, Index, *RowHeight);
+                PlaceVirtualRow(Ui, Row, Position, *RowHeight, RowIndent);
             }
             Items.Items.push_back(Ui.MakeRef(Row));
-            Items.ItemIndexes.push_back(Index);
+            Items.ItemIndexes.push_back(Item);
+        }
+        if (Tree != nullptr) {
+            WriteToggles(Ui, Items, Shape, Expanded);
+            Ui.AddOrReplace<UiTreeRuntimeComponent>(
+                UiWrite,
+                List,
+                UiTreeRuntimeComponent{.Expanded = std::move(Expanded)}
+            );
         }
         Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, std::move(Items));
     }
