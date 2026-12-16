@@ -22,8 +22,9 @@
       6. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files, read
                  from the windows-debug compile_commands.json; headers included
       7. tests   the windows-debug CTest tests tagged with the changed modules ([runtime] for engine/runtime,
-                 tests/runtime ...; the whole suite when a changed file is outside engine/, tools/ and tests/<module>/
-                 or with -FullTests); skipped tests are listed by name
+                 tests/runtime ...) and the repository-wide checks (label repo_checks); the whole suite when a
+                 changed file is outside engine/, tools/ and tests/<module>/ or with -FullTests; skipped tests are
+                 listed by name
       8. linux-tidy  in WSL, clang-tidy on the changed C++ files with the Linux headless-debug build's (GCC)
                    compile commands: what CI's Linux clang-tidy jobs find and the windows-debug tidy step does not
                    (libstdc++: unchecked std::optional access, use after move); the incremental Linux build comes first
@@ -160,8 +161,9 @@ try {
         $Parallel = if ($env:CTEST_PARALLEL_LEVEL) { $env:CTEST_PARALLEL_LEVEL } else { "4" }
         $LabelArguments = @()
         if ($Modules.Count -gt 0) {
-            Write-Host "pre_pr_check: tests tagged $($Modules -join ', ') (changed modules; -FullTests runs the whole suite)"
-            $LabelArguments = @("--label-regex", "^($($Modules -join '|'))$")
+            $Labels = @($Modules) + "repo_checks"
+            Write-Host "pre_pr_check: tests tagged $($Labels -join ', ') (changed modules + repository checks; -FullTests runs all)"
+            $LabelArguments = @("--label-regex", "^($($Labels -join '|'))$")
         }
         ctest --preset $Preset --parallel $Parallel @LabelArguments | Tee-Object -FilePath $TestLog | Write-Host
         $Status = if ($LASTEXITCODE -eq 0) { "PASS" } else { "FAIL" }
