@@ -26,6 +26,7 @@ struct DevToolsConfig {
     bool ShowInspector = true;
     bool ShowTuning = true;
     bool ShowDiagnostics = true;
+    bool ShowPerformance = true;
     bool ShowContentBrowser = true;
     bool ShowAiChat = true;
     bool ConnectAiChatAtStart = false;

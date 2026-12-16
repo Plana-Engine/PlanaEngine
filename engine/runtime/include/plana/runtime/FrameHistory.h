@@ -27,6 +27,9 @@ struct FrameSample {
     std::array<f64, world::StageCount<world::SystemStage>> StageMs{};
     // Slowest first; entries past the number of systems that ran stay empty.
     std::array<FrameSystemTime, SlowestSystemCount> SlowestSystems{};
+
+    // Offers one system's time this frame: kept when it is among the slowest so far.
+    void AddSystemTime(core::StringId System, f64 Ms) noexcept;
 };
 
 class FrameHistory {

@@ -635,18 +635,8 @@ FrameSample Runtime::MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) 
         .Ticks = Self->Stats.LastFrameTicks,
         .StageMs = Stages.Ms,
     };
-    // Keep the slowest systems of this frame, slowest first (insertion into a short sorted array).
-    auto& Slowest = Sample.SlowestSystems;
-    Self->Systems.ForEachSystemTiming([&Slowest](const world::SystemDescription&, const world::SystemTiming& Timing) {
-        if (!(Timing.FrameMs > Slowest.back().Ms)) {
-            return;
-        }
-        usize Slot = Slowest.size() - 1;
-        while (Slot > 0 && Slowest[Slot - 1].Ms < Timing.FrameMs) {
-            Slowest[Slot] = Slowest[Slot - 1];
-            --Slot;
-        }
-        Slowest[Slot] = FrameSystemTime{.System = Timing.Name, .Ms = Timing.FrameMs};
+    Self->Systems.ForEachSystemTiming([&Sample](const world::SystemDescription&, const world::SystemTiming& Timing) {
+        Sample.AddSystemTime(Timing.Name, Timing.FrameMs);
     });
     return Sample;
 }
