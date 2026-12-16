@@ -351,7 +351,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "perf_inspect",
-            .Run = &CallTyped<PerfInspectParams, &AgentDispatcher::HandlePerformanceSnapshot>,
+            .Run = &CallTyped<PerformanceInspectParams, &AgentDispatcher::HandlePerformanceSnapshot>,
             .Description = "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, "
                            "max and p50/p95/p99 of the recent frames, the slowest recent frame broken down into "
                            "stages and its slowest systems, the systems with the most total time (top_systems, "
@@ -359,7 +359,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "frame, read without waiting for the GPU), draw counts, long frames and audio underruns. "
                            "Start from the largest number. reset_peaks starts a new measuring window: maxima and the "
                            "recent frames are cleared after this answer",
-            .InputSchema = PerfInspectParams::DescribeType().BuildJsonSchema(),
+            .InputSchema = PerformanceInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
 

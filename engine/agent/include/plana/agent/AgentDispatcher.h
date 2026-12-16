@@ -41,7 +41,7 @@ struct EngineRebuildRestartParams;
 struct RenderCaptureParams;
 struct CaptureReadParams;
 struct CaptureRestoreParams;
-struct PerfInspectParams;
+struct PerformanceInspectParams;
 struct MaterialInspectParams;
 struct MaterialPatchParams;
 struct MaterialResetParams;
@@ -173,7 +173,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const CaptureReadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRestore(const CaptureRestoreParams& Params);
     [[nodiscard]] core::Result<core::Json> ReadCaptureMetadata(const std::string& Path);
-    [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const PerfInspectParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const PerformanceInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const SceneLoadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneSave(const SceneSaveParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);

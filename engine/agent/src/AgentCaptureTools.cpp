@@ -269,11 +269,12 @@ const core::TypeDescriptor& CaptureRestoreParams::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& PerfInspectParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PerfInspectParams>("PerfInspectParams")
-                                                       .Field("ResetPeaks", &PerfInspectParams::ResetPeaks)
-                                                       .Field("TopSystems", &PerfInspectParams::TopSystems)
-                                                       .Build();
+const core::TypeDescriptor& PerformanceInspectParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PerformanceInspectParams>("PerformanceInspectParams")
+            .Field("ResetPeaks", &PerformanceInspectParams::ResetPeaks)
+            .Field("TopSystems", &PerformanceInspectParams::TopSystems)
+            .Build();
     return Descriptor;
 }
 
@@ -488,7 +489,7 @@ core::Result<core::Json> AgentDispatcher::ReadCaptureMetadata(const std::string&
     return Metadata;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePerformanceSnapshot(const PerfInspectParams& Params) {
+core::Result<core::Json> AgentDispatcher::HandlePerformanceSnapshot(const PerformanceInspectParams& Params) {
     return TargetRuntime.CapturePerformanceSnapshot(
         runtime::PerformanceSnapshotOptions{.ResetPeaks = Params.ResetPeaks, .TopSystems = Params.TopSystems}
     );

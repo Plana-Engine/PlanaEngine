@@ -169,7 +169,7 @@ struct CaptureRestoreParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct PerfInspectParams {
+struct PerformanceInspectParams {
     bool ResetPeaks = false;
     u32 TopSystems = 5;
 
