@@ -16,6 +16,7 @@
 #include "plana/core/ByteIo.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/ChildProcess.h"
 
 namespace plana::cooker {
@@ -360,8 +361,9 @@ core::Result<VideoCookSummary> CookVideoFile(
         );
     }
     std::error_code Ec;
+    // One folder per cook: two cooks of the same source (parallel builds or tests) must not share ffmpeg's files.
     const std::filesystem::path Scratch =
-        std::filesystem::temp_directory_path(Ec) / ("plana_video_" + SourceHash.ToString());
+        std::filesystem::temp_directory_path(Ec) / ("plana_video_" + core::Uuid::NewRandom().ToString());
     std::filesystem::create_directories(Scratch, Ec);
     if (Ec) {
         return core::Fail(core::ErrorCode::IoFailed, "cannot make the scratch folder " + PathToUtf8(Scratch));
