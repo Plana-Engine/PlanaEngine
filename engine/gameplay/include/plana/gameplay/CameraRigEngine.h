@@ -39,6 +39,7 @@ namespace plana::gameplay {
 
 struct ThirdPersonCameraComponent {
     bool Enabled = true;
+    u32 FollowPlayerSlot = 0;
     world::EntityRef Target{};
 
     world::EntityRef PivotOverride{};
@@ -80,6 +81,7 @@ struct ThirdPersonCameraRuntimeComponent {
 
 struct FirstPersonCameraComponent {
     bool Enabled = true;
+    u32 FollowPlayerSlot = 0;
     world::EntityRef Target{};
     bool LockMouse = true;
     core::Vec3 EyeOffsetM{0.0f, 1.6f, 0.0f};
@@ -105,6 +107,21 @@ struct FirstPersonCameraRuntimeComponent {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+// The entity a camera rig follows: its Target when one is set (a cutscene subject, a spectated character), else the
+// character the player in slot FollowPlayerSlot controls now, so a respawned character needs no camera rewiring.
+template <typename SourceType, typename RigType>
+[[nodiscard]] world::EntityId FindFollowedEntity(const SourceType& SourceWorld, const RigType& Rig) {
+    if (Rig.Target.IsSet()) {
+        return SourceWorld.Resolve(Rig.Target);
+    }
+    const world::EntityId PlayerEntity =
+        SourceWorld.template Find<PlayerComponent>([&](world::EntityId /*Entity*/, const PlayerComponent& Player) {
+            return Player.Slot == Rig.FollowPlayerSlot;
+        });
+    const auto* const Player = SourceWorld.template TryGet<PlayerComponent>(PlayerEntity);
+    return Player != nullptr ? SourceWorld.Resolve(Player->Controlled) : world::EntityId{};
+}
 
 struct CameraAimRequest {
     world::EntityRef Camera{};

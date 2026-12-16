@@ -64,6 +64,18 @@ std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
     return Found;
 }
 
+world::EntityRef SpawnAtPlayerStart(PlayerStartWorld World, const core::PrefabPath& Prefab) {
+    const std::optional<world::EntityId> Start = FindPlayerStart(World);
+    if (!Start) {
+        return world::EntityRef{};
+    }
+    const auto& Place = World.Get<world::TransformComponent>(*Start);
+    return World.GetCommands().SpawnPrefab(
+        Prefab,
+        world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
+    );
+}
+
 core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(

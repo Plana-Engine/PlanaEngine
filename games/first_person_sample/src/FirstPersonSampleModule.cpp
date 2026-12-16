@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <format>
-#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -31,27 +30,13 @@ constexpr std::string_view CrosshairScreen = "game://ui/crosshair.ui.json";
 
 using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
-    world::Writes<gameplay::PlayerComponent, gameplay::FirstPersonCameraComponent>,
+    world::Writes<gameplay::PlayerComponent>,
     world::Sends<gameplay::OpenScreenRequest>>;
 
 void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
-    const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
-    if (!Start) {
+    Player.Controlled = gameplay::SpawnAtPlayerStart(WorldRef, prefabs::FirstPersonCharacter());
+    if (!Player.Controlled.IsSet()) {
         return;
-    }
-    const world::EntityId Camera =
-        WorldRef.Find<gameplay::FirstPersonCameraComponent>([&](world::EntityId /*Entity*/,
-                                                                const gameplay::FirstPersonCameraComponent& Rig) {
-            return !WorldRef.Resolve(Rig.Target).IsValid();
-        });
-    const auto& Place = WorldRef.Get<world::TransformComponent>(*Start);
-    const world::EntityRef Character = WorldRef.GetCommands().SpawnPrefab(
-        prefabs::FirstPersonCharacter(),
-        world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
-    );
-    Player.Controlled = Character;
-    if (Camera.IsValid()) {
-        WorldRef.Get<gameplay::FirstPersonCameraComponent>(Camera).Target = Character;
     }
     WorldRef.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(CrosshairScreen)});
 }
@@ -109,7 +94,7 @@ struct LauncherBalls {
     FireWorld& WorldRef,
     const gameplay::FirstPersonCameraComponent& Camera
 ) {
-    const world::EntityId Character = WorldRef.Resolve(Camera.Target);
+    const world::EntityId Character = gameplay::FindFollowedEntity(WorldRef, Camera);
     const auto* Controller = WorldRef.TryGet<physics::CharacterControllerComponent>(Character);
     if (Controller == nullptr || !Controller->Enabled) {
         return nullptr;

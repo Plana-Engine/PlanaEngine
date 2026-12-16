@@ -140,7 +140,7 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
                 Look->PitchDeg = Rig.StartPitchDeg;
                 Look->HasStarted = true;
             }
-            const world::EntityId TargetEntity = TargetWorld.Resolve(Rig.Target);
+            const world::EntityId TargetEntity = FindFollowedEntity(ReadWorld, Rig);
             if (!TargetEntity.IsValid()) {
                 return;
             }
@@ -184,8 +184,10 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &ThirdPersonCameraComponent::Enabled)
+            .Field("FollowPlayerSlot", &ThirdPersonCameraComponent::FollowPlayerSlot)
+            .Describe("Player slot whose controlled character the camera follows while Target is unset")
             .Field("Target", &ThirdPersonCameraComponent::Target)
-            .Describe("Uuid of the entity the camera follows")
+            .Describe("Uuid of an entity to follow instead of the player's character (cutscene, spectating)")
             .Field("PivotOverride", &ThirdPersonCameraComponent::PivotOverride)
             .ReadOnly()
             .Describe(
@@ -243,8 +245,10 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
             .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &FirstPersonCameraComponent::Enabled)
+            .Field("FollowPlayerSlot", &FirstPersonCameraComponent::FollowPlayerSlot)
+            .Describe("Player slot whose controlled character the camera rides on while Target is unset")
             .Field("Target", &FirstPersonCameraComponent::Target)
-            .Describe("Uuid of the character the camera rides on")
+            .Describe("Uuid of a character to ride on instead of the player's character (cutscene, spectating)")
             .Field("LockMouse", &FirstPersonCameraComponent::LockMouse)
             .Field("EyeOffsetM", &FirstPersonCameraComponent::EyeOffsetM)
             .Field("StartYawDeg", &FirstPersonCameraComponent::StartYawDeg)
@@ -315,7 +319,7 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
                 return;
             }
             ThirdPersonCameraRuntimeComponent& RigRun = *RigRunPtr;
-            const world::EntityId TargetEntity = TargetWorld.Resolve(Rig.Target);
+            const world::EntityId TargetEntity = FindFollowedEntity(TargetWorld, Rig);
             if (!TargetEntity.IsValid()) {
                 return;
             }
@@ -407,7 +411,7 @@ std::optional<core::Quat> CameraRigEngine::ResolveFirstPersonLook(
     }
     core::Degrees YawDeg = Look->YawDeg;
     core::Degrees PitchDeg = Look->PitchDeg;
-    if (IsLocalPlayerTarget(SourceWorld, SourceWorld.Resolve(Rig->Target))) {
+    if (IsLocalPlayerTarget(SourceWorld, FindFollowedEntity(SourceWorld, *Rig))) {
         TurnLook(YawDeg, PitchDeg, PendingLookDelta, *Rig);
     }
     world::TransformComponent Turned = *CameraTransform;
@@ -429,7 +433,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
         SourceWorld.TryGet<world::ChildOfComponent>(CameraEntity) != nullptr) {
         return std::nullopt;
     }
-    const world::EntityId TargetEntity = SourceWorld.Resolve(Rig->Target);
+    const world::EntityId TargetEntity = FindFollowedEntity(SourceWorld, *Rig);
     if (!TargetEntity.IsValid()) {
         return std::nullopt;
     }
@@ -474,7 +478,7 @@ world::EntityId CameraRigEngine::FindThirdPersonPivot(
     if (Rig == nullptr) {
         return world::EntityId{};
     }
-    const world::EntityId TargetEntity = SourceWorld.Resolve(Rig->Target);
+    const world::EntityId TargetEntity = FindFollowedEntity(SourceWorld, *Rig);
     return TargetEntity.IsValid() ? ResolveOrbitPivot(SourceWorld, *Rig, TargetEntity) : world::EntityId{};
 }
 

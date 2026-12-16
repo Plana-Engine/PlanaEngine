@@ -34,8 +34,6 @@ struct FallRespawnComponent {
 };
 
 struct FallRespawnPendingComponent {
-    world::EntityRef Fallen{};
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

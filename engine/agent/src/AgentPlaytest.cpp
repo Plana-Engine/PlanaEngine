@@ -526,7 +526,8 @@ private:
             }
             for (const core::Json& Camera : (*Rigs)["entities"].Elements()) {
                 const core::Json& Fields = Camera["components"][Rig];
-                if (Fields.StringOr("target") != View.CharacterUuid || Fields["enabled"].AsBool() == false) {
+                const core::Json& Followed = Camera["components"][std::string(Rig) + "Runtime"];
+                if (Followed.StringOr("followed") != View.CharacterUuid || Fields["enabled"].AsBool() == false) {
                     continue;
                 }
                 const core::Json& Global = Camera["components"]["GlobalTransform"];
