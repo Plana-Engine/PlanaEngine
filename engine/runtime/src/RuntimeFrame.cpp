@@ -364,6 +364,7 @@ std::optional<f64> Runtime::RunFixedTick(
     if (!RunFixedTickStages(Stages)) {
         return std::nullopt;
     }
+    TakeTickEndRequests();
     DropUntakenRequests(Context.SimTick);
     ApplyPendingSaveGame();
     WritePlayerSettingsIfChanged();

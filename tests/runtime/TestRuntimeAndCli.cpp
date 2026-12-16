@@ -739,9 +739,6 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "gameplay.state_transition",
             "gameplay.despawn_on_exit",
             "gameplay.apply_state_exit",
-            "runtime.scene_load",
-            "runtime.save_game",
-            "runtime.ui_screens",
             "render_extract.graphics_settings"
         }
     );

@@ -15,8 +15,6 @@ add_library(plana_runtime STATIC
     src/RuntimeSystems.cpp
     src/RuntimeSequence.cpp
     src/RuntimeTuning.cpp
-    src/SceneLoadSystems.cpp
-    src/UiScreenSystems.cpp
     src/UiVideoPlayers.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
