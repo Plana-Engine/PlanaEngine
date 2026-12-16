@@ -227,6 +227,8 @@ public:
 
     void SetViewerCameraEnabled(bool Enabled) noexcept;
     [[nodiscard]] ViewerCameraInfo GetViewerCameraInfo() const noexcept;
+    // Keeps the viewer camera's direction and moves it back until a sphere around Center fills the view (DevTools F).
+    void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
 

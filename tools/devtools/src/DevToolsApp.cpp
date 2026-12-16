@@ -29,6 +29,7 @@
 
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
+#include "FocusSelection.h"
 #include "ImGuiTextureId.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
@@ -1092,9 +1093,11 @@ struct DevToolsSession::ImplState {
             case DevToolsCommand::ToggleDebugDraw:
                 ToggleDebugDrawing(*RuntimePtr, HiddenDebugDraw);
                 return;
+            case DevToolsCommand::FocusSelection:
+                FocusSelection();
+                return;
             case DevToolsCommand::StepBackOneTick:
             case DevToolsCommand::RenameSelected:
-            case DevToolsCommand::FocusSelection:
             case DevToolsCommand::Undo:
             case DevToolsCommand::Redo:
             case DevToolsCommand::DuplicateSelected:
@@ -1121,6 +1124,23 @@ struct DevToolsSession::ImplState {
                 SetImmersive(!Immersive);
                 return;
         }
+    }
+
+    void FocusSelection() {
+        // While playing, F belongs to the game (and the game camera draws the view).
+        if (!RuntimePtr->GetViewerCameraInfo().Enabled) {
+            return;
+        }
+        if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+            StatusBanner = "Focus: select an entity in Scene Hierarchy first";
+            return;
+        }
+        const std::optional<EntityBounds> Bounds = MeasureEntityBounds(*RuntimePtr, SelectedEntity);
+        if (!Bounds.has_value()) {
+            StatusBanner = "Focus: the selected entity has no position";
+            return;
+        }
+        RuntimePtr->FocusViewerCamera(Bounds->Center, Bounds->RadiusM);
     }
 
     void SetImmersive(bool On) {
@@ -2199,6 +2219,12 @@ bool DevToolsSession::IsUiMouseEnabled() const noexcept {
 void DevToolsSession::InjectReleaseViewportFocusKey() noexcept {
     if (Impl && Impl->Initialized) {
         Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ReleaseViewportFocus).Chord);
+    }
+}
+
+void DevToolsSession::InjectFocusSelectionKey() noexcept {
+    if (Impl && Impl->Initialized) {
+        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::FocusSelection).Chord);
     }
 }
 

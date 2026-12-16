@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <filesystem>
 #include <string_view>
 #include <utility>
@@ -95,6 +96,37 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.BuildWorldRenderScene().Camera.WorldOrigin.Y == Catch::Approx(7.0));
     CHECK(Engine.GetViewerCameraInfo().Position.Y == Catch::Approx(7.0));
+    Engine.Shutdown();
+}
+
+TEST_CASE("FocusViewerCamera keeps the view direction and backs off until the sphere fits", "[runtime][camera]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana_viewer_focus");
+    std::filesystem::create_directories(Content.Path / "scenes");
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-viewer-focus");
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    WriteCameraScene(Engine.GetVfs(), "engine://scenes/camera.scene.json", 2.0);
+    REQUIRE(Engine.LoadScene("engine://scenes/camera.scene.json"));
+    Engine.SetViewerCameraEnabled(true);
+    REQUIRE(Engine.StepFrame());
+    const render::RenderScene Before = Engine.BuildWorldRenderScene();
+
+    const core::WorldPosition64 Center{10.0, 1.0, -5.0};
+    constexpr f32 RadiusM = 2.0f;
+    Engine.FocusViewerCamera(Center, RadiusM);
+
+    const runtime::ViewerCameraInfo Focused = Engine.GetViewerCameraInfo();
+    const f64 ExpectedDistanceM = RadiusM / std::sin(0.5 * glm::radians(55.0));
+    CHECK(Focused.Position.DistanceTo(Center) == Catch::Approx(ExpectedDistanceM).epsilon(1e-4));
+    const core::Vec3 Forward = Focused.Rotation * core::Axis::Forward;
+    const core::Vec3 ToCenter = glm::normalize(core::Vec3{Center.OffsetFrom(Focused.Position)});
+    CHECK(glm::dot(Forward, ToCenter) == Catch::Approx(1.0f).epsilon(1e-4));
+    const render::RenderScene After = Engine.BuildWorldRenderScene();
+    CHECK(After.Camera.WorldOrigin.DistanceTo(Focused.Position) == Catch::Approx(0.0).margin(1e-6));
+    CHECK(After.CameraCutKey != Before.CameraCutKey);
     Engine.Shutdown();
 }
 

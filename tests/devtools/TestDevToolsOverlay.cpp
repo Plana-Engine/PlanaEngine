@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "plana/core/CanonicalJson.h"
@@ -505,6 +506,56 @@ TEST_CASE("plana::devtools draws from the viewer camera until Play and again aft
     CHECK(Engine.GetViewerCameraInfo().Enabled);
     Session.Shutdown();
     CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
+    Engine.Shutdown();
+}
+
+TEST_CASE("plana::devtools F moves the viewer camera to the selected entity", "[devtools][camera]") {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-focus-selection-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/default_sandbox.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools focus selection test");
+    }
+    plana::devtools::DevToolsConfig ToolsConfig{};
+    ToolsConfig.StartPaused = true;
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+    REQUIRE(Engine.StepFrames(2) == 2);
+
+    plana::world::EntityId Target{};
+    std::as_const(Engine.GetWorld())
+        .Each<plana::world::NameComponent>([&](plana::world::EntityId Entity, const plana::world::NameComponent& Name) {
+            if (Name.Name == "CenterBox") {
+                Target = Entity;
+            }
+        });
+    REQUIRE(Target.IsValid());
+    const auto* const Box = Engine.GetWorld().TryGet<plana::world::GlobalTransformComponent>(Target);
+    REQUIRE(Box != nullptr);
+    const plana::core::WorldPosition64 BoxCenter = Box->Position;
+    const plana::core::WorldPosition64 Start = Engine.GetViewerCameraInfo().Position;
+
+    Session.SelectEntity(Target);
+    Session.InjectFocusSelectionKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    const plana::runtime::ViewerCameraInfo Focused = Engine.GetViewerCameraInfo();
+    CHECK(Focused.Enabled);
+    CHECK(Focused.Position.DistanceTo(Start) > 1.0);
+    const plana::core::Vec3 Forward = glm::normalize(Focused.Rotation * plana::core::Axis::Forward);
+    const plana::core::Vec3 ToBox = plana::core::Vec3{BoxCenter.OffsetFrom(Focused.Position)};
+    CHECK(glm::dot(Forward, glm::normalize(ToBox)) > 0.999f);
+    // Box half diagonal (0.866 x 1.3 m) fills the 55 degree default view: 2.44 m away.
+    CHECK(glm::length(ToBox) > 2.3f);
+    CHECK(glm::length(ToBox) < 2.6f);
+
+    Session.Shutdown();
     Engine.Shutdown();
 }
 
