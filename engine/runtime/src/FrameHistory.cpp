@@ -5,6 +5,18 @@
 
 namespace plana::runtime {
 
+void FrameSample::AddSystemTime(core::StringId System, f64 Ms) noexcept {
+    if (!(Ms > SlowestSystems.back().Ms)) {
+        return;
+    }
+    usize Slot = SlowestSystems.size() - 1;
+    while (Slot > 0 && SlowestSystems[Slot - 1].Ms < Ms) {
+        SlowestSystems[Slot] = SlowestSystems[Slot - 1];
+        --Slot;
+    }
+    SlowestSystems[Slot] = FrameSystemTime{.System = System, .Ms = Ms};
+}
+
 void FrameHistory::Add(const FrameSample& Sample) {
     if (Samples.empty()) {
         Samples.resize(Capacity);
