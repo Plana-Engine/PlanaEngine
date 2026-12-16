@@ -109,7 +109,7 @@ void PerformancePanel::Draw(const runtime::Runtime& Engine, bool* Open) {
         const f32 Left = ImGui::GetItemRectMin().x;
         const f32 Width = std::max(1.0f, ImGui::GetItemRectSize().x);
         const f32 Fraction = std::clamp((ImGui::GetMousePos().x - Left) / Width, 0.0f, 1.0f);
-        const auto Index = std::min(static_cast<usize>(Fraction * static_cast<f32>(WallMs.size())), WallMs.size() - 1);
+        const usize Index = std::min(static_cast<usize>(Fraction * static_cast<f32>(WallMs.size())), WallMs.size() - 1);
         PickedFrame = Frames.Get(Index).FrameIndex;
     }
 
