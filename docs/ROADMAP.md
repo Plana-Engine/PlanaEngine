@@ -39,7 +39,7 @@ flowchart TB
 
     classDef done fill:#d9f2e3,stroke:#2e8b57,color:#1b4d33
     classDef stage fill:#fff1c9,stroke:#c99a06,color:#5c4500,font-weight:bold
-    class M0,M9,M10,M11,M12,S1,S2 done
+    class M0,M9,M10,M11,M12,M13,S1,S2 done
     class S3,S4,S5 stage
 ```
 
@@ -89,7 +89,7 @@ flowchart TB
 
 ---
 
-## M13: Interaction & Game Flow (`plana::gameplay`)
+## M13: Interaction & Game Flow (`plana::gameplay`) — 완료
 **목표**: 바라보는 물건을 이름 있는 액션 하나로 다루고, 메뉴 → 플레이 → 끝 → 다시 하기를 게임 흐름 상태 하나로 관리하며, 게임 규칙 사건을 메시지로 주고받습니다.
 
 - **들어간 것**: 상호작용 대상 찾기, 키네마틱 이동(문·승강기), 게임 흐름 상태(Bevy `States`·`DespawnOnExit` 구조), `SceneLoadRequest`로 다시 하기.
@@ -461,6 +461,10 @@ flowchart TB
   **착수 조건**: 점프·정지·Idle까지 맞는 모캡을 확보할 때.
 - **Visualization mode 더하기**: 오버드로·셰이더 복잡도·밉/텍셀 밀도·트리거 볼륨.
   **착수 조건**: 그 문제를 찾아야 할 때.
+- **선택형 어빌리티 모듈 (`plana::ability`)**: 수치(`Attributes` 컴포넌트), 효과·버프, 쿨다운, 상태 태그, 발동 요청과 결과 메시지, `.ability.json`·`.effect.json` 데이터를 쓰고 싶은 게임만 켜는 모듈입니다.
+  미리 설계하지 않고, 첫 전투 게임(Stage 4)의 게임 코드에 먼저 만든 뒤 장르가 달라도 같은 공통 부분만 엔진으로 올립니다.
+  Unreal GAS를 참고하되 예측·복제는 그 게임이 필요로 할 때만 넣습니다.
+  **착수 조건**: 전투 게임에서 수치·효과·쿨다운 코드가 게임 시스템 여러 곳에 같은 모양으로 늘어날 때.
 - **게임 시스템 묶음**(Bevy `SystemSet`의 `chain` + `run_if`): 지금은 시스템마다 `After`/`Before`와 상태를 적어, 묶음을 더하면 순서를 정하는 두 번째 길이 생기므로 두지 않습니다.
   **착수 조건**: 같은 단계·순서·상태 지정이 여러 게임 시스템에 거듭 나타날 때.
 
