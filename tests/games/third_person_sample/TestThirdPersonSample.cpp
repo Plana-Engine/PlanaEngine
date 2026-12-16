@@ -331,7 +331,7 @@ TEST_CASE(
     REQUIRE(Camera.IsValid());
     const world::EntityId Joined = World.Resolve(Player->Controlled);
     REQUIRE(Joined.IsValid());
-    CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraComponent>(Camera).Target) == Joined);
+    CHECK(gameplay::FindFollowedEntity(World, World.Get<gameplay::ThirdPersonCameraComponent>(Camera)) == Joined);
     const core::WorldPosition64 StartPosition = World.Get<world::TransformComponent>(Joined).Position;
     REQUIRE(Engine.StepFrames(5) == 5u);
 
@@ -349,7 +349,7 @@ TEST_CASE(
     REQUIRE(Respawned.IsValid());
     CHECK(Respawned != Joined);
     CHECK(World.Get<world::TransformComponent>(Respawned).Position.DistanceTo(StartPosition) < 0.5);
-    CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraComponent>(Camera).Target) == Respawned);
+    CHECK(gameplay::FindFollowedEntity(World, World.Get<gameplay::ThirdPersonCameraComponent>(Camera)) == Respawned);
     CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).Followed) == Respawned);
     CHECK(World.Get<world::TransformComponent>(Camera).TeleportSerial > CameraSerial);
 

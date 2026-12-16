@@ -1,8 +1,5 @@
 #include "plana/games/horror_sample/Players.h"
 
-#include <optional>
-
-#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
@@ -18,27 +15,10 @@ namespace {
 
 using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
-    world::Writes<gameplay::PlayerComponent, gameplay::FirstPersonCameraComponent>>;
+    world::Writes<gameplay::PlayerComponent>>;
 
 void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
-    const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
-    if (!Start) {
-        return;
-    }
-    const world::EntityId Camera =
-        WorldRef.Find<gameplay::FirstPersonCameraComponent>([&](world::EntityId /*Entity*/,
-                                                                const gameplay::FirstPersonCameraComponent& Rig) {
-            return !WorldRef.Resolve(Rig.Target).IsValid();
-        });
-    const auto& Place = WorldRef.Get<world::TransformComponent>(*Start);
-    const world::EntityRef Character = WorldRef.GetCommands().SpawnPrefab(
-        prefabs::HorrorCharacter(),
-        world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
-    );
-    Player.Controlled = Character;
-    if (Camera.IsValid()) {
-        WorldRef.Get<gameplay::FirstPersonCameraComponent>(Camera).Target = Character;
-    }
+    Player.Controlled = gameplay::SpawnAtPlayerStart(WorldRef, prefabs::HorrorCharacter());
 }
 
 }  // namespace

@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -123,6 +124,26 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
 #endif
 }
 
+TEST_CASE("SpawnAtPlayerStart spawns the prefab on the free start, facing its way", "[gameplay][player]") {
+    const test::ScopedConsoleSilence Silence;
+    SpawnWorld Scene;
+    gameplay::PlayerStartWorld View(Scene.World);
+    const core::PrefabPath Hero("game://prefabs/hero.prefab.json");
+
+    CHECK_FALSE(gameplay::SpawnAtPlayerStart(View, Hero).IsSet());
+
+    const core::Quat Turned = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
+    (void)Scene.AddStart({4.0, 0.0, 2.0}, Turned);
+    const world::EntityRef Spawned = gameplay::SpawnAtPlayerStart(View, Hero);
+    REQUIRE(Spawned.IsSet());
+    Scene.World.ApplyCommands();
+    const world::EntityId Character = Scene.World.Resolve(Spawned);
+    REQUIRE(Character.IsValid());
+    const auto& Place = Scene.World.Get<world::TransformComponent>(Character);
+    CHECK(Place.Position.DistanceTo(core::WorldPosition64{4.0, 0.0, 2.0}) < 1e-6);
+    CHECK(std::abs(glm::dot(Place.Rotation, Turned)) == Catch::Approx(1.0f));
+}
+
 namespace {
 
 using JoinWorld = gameplay::GameWorld<world::Reads<>, world::Writes<gameplay::PlayerComponent>>;
@@ -236,4 +257,49 @@ TEST_CASE(
     CHECK(World.Get<gameplay::FirstPersonCameraRuntimeComponent>(Eyes).YawDeg.Value == Catch::Approx(0.0f));
     CHECK(World.Get<world::TransformComponent>(Orbit).TeleportSerial == OrbitSerial + 1u);
     CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Orbit).Followed) == Second);
+}
+
+TEST_CASE(
+    "A camera rig without a Target follows the character its player slot controls, and a Target wins",
+    "[gameplay][camera][player]"
+) {
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-follow-player-slot")));
+    world::World& World = Engine.GetWorld();
+    const auto AddCharacter = [&World](const char* Name, f64 X) {
+        const world::EntityId Character = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Character).Position = core::WorldPosition64{X, 0.0, 0.0};
+        return Character;
+    };
+    const world::EntityId First = AddCharacter("First", 0.0);
+    const world::EntityId Second = AddCharacter("Second", 40.0);
+    const world::EntityId Spectated = AddCharacter("Spectated", -40.0);
+    const world::EntityId PlayerEntity = World.Spawn("SlotTwo");
+    World.AddOrReplace<gameplay::PlayerComponent>(PlayerEntity) =
+        gameplay::PlayerComponent{.Slot = 2, .Controlled = World.MakeRef(First)};
+    const auto AddCamera = [&World](const char* Name) {
+        const world::EntityId Camera = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Camera);
+        World.AddOrReplace<world::CameraComponent>(Camera);
+        return Camera;
+    };
+    const world::EntityId Eyes = AddCamera("Eyes");
+    World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Eyes).FollowPlayerSlot = 2;
+    const world::EntityId Spectator = AddCamera("Spectator");
+    World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Spectator) =
+        gameplay::FirstPersonCameraComponent{.FollowPlayerSlot = 2, .Target = World.MakeRef(Spectated)};
+
+    const auto XOf = [&World](world::EntityId Entity) {
+        return World.Get<world::TransformComponent>(Entity).Position.X;
+    };
+    REQUIRE(Engine.StepFrame());
+    CHECK(XOf(Eyes) == Catch::Approx(0.0));
+    CHECK(XOf(Spectator) == Catch::Approx(-40.0));
+
+    const u32 EyesSerial = World.Get<world::TransformComponent>(Eyes).TeleportSerial;
+    World.Get<gameplay::PlayerComponent>(PlayerEntity).Controlled = World.MakeRef(Second);
+    REQUIRE(Engine.StepFrame());
+    CHECK(XOf(Eyes) == Catch::Approx(40.0));
+    CHECK(World.Get<world::TransformComponent>(Eyes).TeleportSerial == EyesSerial + 1u);
+    CHECK(XOf(Spectator) == Catch::Approx(-40.0));
 }

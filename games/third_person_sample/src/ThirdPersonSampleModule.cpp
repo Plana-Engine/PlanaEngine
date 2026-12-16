@@ -1,7 +1,5 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 
-#include <optional>
-
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
@@ -37,31 +35,10 @@ void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
 
 using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
-    world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent>>;
-
-void SpawnMannequinAtStart(SpawnPlayersWorld WorldRef, gameplay::PlayerComponent& Player, world::EntityRef Previous) {
-    const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
-    if (!Start) {
-        return;
-    }
-    const world::EntityId Camera =
-        WorldRef.Find<gameplay::ThirdPersonCameraComponent>([&](world::EntityId /*Entity*/,
-                                                                const gameplay::ThirdPersonCameraComponent& Rig) {
-            return Rig.Target.Id == Previous.Id;
-        });
-    const auto& Place = WorldRef.Get<world::TransformComponent>(*Start);
-    const world::EntityRef Character = WorldRef.GetCommands().SpawnPrefab(
-        prefabs::PlayerMannequin(),
-        world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
-    );
-    Player.Controlled = Character;
-    if (Camera.IsValid()) {
-        WorldRef.Get<gameplay::ThirdPersonCameraComponent>(Camera).Target = Character;
-    }
-}
+    world::Writes<gameplay::PlayerComponent>>;
 
 void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
-    SpawnMannequinAtStart(WorldRef, Player, world::EntityRef{});
+    Player.Controlled = gameplay::SpawnAtPlayerStart(WorldRef, prefabs::PlayerMannequin());
 }
 
 using FallDespawnWorld = gameplay::GameWorld<
@@ -76,19 +53,19 @@ void DespawnFallenCharacters(FallDespawnWorld& WorldRef) {
         const auto* const Transform = WorldRef.TryGet<world::TransformComponent>(Character);
         if (Fall != nullptr && Transform != nullptr && Transform->Position.Y < Fall->MinHeightM) {
             WorldRef.GetCommands().Despawn(Character);
-            WorldRef.GetCommands().Insert(PlayerEntity, FallRespawnPendingComponent{.Fallen = Player.Controlled});
+            WorldRef.GetCommands().Insert(PlayerEntity, FallRespawnPendingComponent{});
         }
     });
 }
 
 using FallRespawnWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
-    world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent, FallRespawnPendingComponent>>;
+    world::Writes<gameplay::PlayerComponent, FallRespawnPendingComponent>>;
 
 void RespawnFallenPlayers(FallRespawnWorld& WorldRef) {
     WorldRef.Each<gameplay::PlayerComponent, FallRespawnPendingComponent>(
-        [&](world::EntityId PlayerEntity, gameplay::PlayerComponent& Player, FallRespawnPendingComponent& Pending) {
-            SpawnMannequinAtStart(WorldRef, Player, Pending.Fallen);
+        [&](world::EntityId PlayerEntity, gameplay::PlayerComponent& Player, FallRespawnPendingComponent& /*Pending*/) {
+            Player.Controlled = gameplay::SpawnAtPlayerStart(WorldRef, prefabs::PlayerMannequin());
             WorldRef.GetCommands().Remove<FallRespawnPendingComponent>(PlayerEntity);
         }
     );
@@ -114,8 +91,6 @@ const core::TypeDescriptor& FallRespawnPendingComponent::DescribeType() {
             "FallRespawnPending",
             "Third-person sample: a player whose fallen character was despawned gets a new one at a PlayerStart."
         )
-            .Field("Fallen", &FallRespawnPendingComponent::Fallen)
-            .ReadOnly()
             .Build();
     return Descriptor;
 }

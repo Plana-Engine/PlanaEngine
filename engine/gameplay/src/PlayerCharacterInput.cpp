@@ -14,13 +14,13 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
     World.Each<ThirdPersonCameraComponent>([&](world::EntityId Camera, const ThirdPersonCameraComponent& Rig) {
         const auto* RigRun = World.TryGet<ThirdPersonCameraRuntimeComponent>(Camera);
         if (Rig.Enabled && RigRun != nullptr) {
-            LookYaws.emplace_back(World.Resolve(Rig.Target), core::ToRadians(RigRun->OrbitYawDeg));
+            LookYaws.emplace_back(FindFollowedEntity(World, Rig), core::ToRadians(RigRun->OrbitYawDeg));
         }
     });
     World.Each<FirstPersonCameraComponent>([&](world::EntityId Camera, const FirstPersonCameraComponent& Rig) {
         const auto* Look = World.TryGet<FirstPersonCameraRuntimeComponent>(Camera);
         if (Rig.Enabled && Look != nullptr) {
-            LookYaws.emplace_back(World.Resolve(Rig.Target), core::ToRadians(Look->YawDeg));
+            LookYaws.emplace_back(FindFollowedEntity(World, Rig), core::ToRadians(Look->YawDeg));
         }
     });
     World.Each<PlayerComponent>([&](world::EntityId /*PlayerEntity*/, const PlayerComponent& Player) {
