@@ -22,7 +22,8 @@ class AssetManager;
 
 namespace plana::platform {
 class Platform;
-}
+class VirtualFileSystem;
+}  // namespace plana::platform
 
 namespace plana::rhi {
 class Device;
@@ -89,6 +90,8 @@ struct RendererConfig {
     bool EnableReadback = false;
     std::string ShaderSearchDirectory;
     platform::Platform* TargetPlatform = nullptr;
+    // Where a shipping build reads its cooked shaders ('shader://'); development builds compile the Slang sources.
+    const platform::VirtualFileSystem* Files = nullptr;
     asset::AssetManager* Assets = nullptr;
 };
 

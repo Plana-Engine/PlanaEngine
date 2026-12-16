@@ -319,11 +319,12 @@ jobs:
           exit $LASTEXITCODE
 
       # The sample games as Windows shipping games, packaged (plana_cooker --package) outside the checkout, like the
-      # Linux shipping step. The engine objects other than rhi and render match the windows-release build above, so
-      # they come from its sccache; its plana cooks the shaders. The runner has no Vulkan driver, so the packages run
-      # without --render. Standing in for "a PC without the SDK": every DLL that the packaged executable and its DLLs
-      # import is in the package, or ships with Windows (System32, API sets) or with the GPU driver (vulkan-1.dll);
-      # the Visual C++ runtime does not count as Windows, so it must be in the package.
+      # Linux shipping step. Shipping builds link every library and the Visual C++ runtime statically (/MT), so their
+      # objects do not come from the windows-release build's sccache; that build's plana cooks the shaders. The runner
+      # has no Vulkan driver, so the packages run without --render. Standing in for "a PC without the SDK": every DLL
+      # that the packaged executable imports is in the package, or ships with Windows (System32, API sets) or with the
+      # GPU driver (vulkan-1.dll); the Visual C++ runtime does not count as Windows, so the executable must not import
+      # it.
       - name: Build, package, and run the Windows shipping games
         if: env.RUN_BUILD == 'true' && matrix.preset == 'windows-release' && matrix.part.name == 'build'
         shell: pwsh

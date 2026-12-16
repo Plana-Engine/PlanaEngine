@@ -10,7 +10,7 @@
 #endif
 
 int main(int Argc, char** Argv) {
-    plana::platform::InstallCrashHandler();
+    plana::platform::InstallCrashHandler({.AppFolderName = "@PLANA_GP_NAME@"});
     @PLANA_GP_MODULE_CLASS@ Module;
     const plana::runtime::GameProjectConfig Project{
         .DefaultScene = "@PLANA_GP_DEFAULT_SCENE@",

@@ -523,6 +523,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         RenderConfig.EnableReadback = Self->Config.EnableFrameReadback;
         RenderConfig.TargetPlatform = &Self->PlatformLayer;
         RenderConfig.Assets = &Self->Assets;
+        RenderConfig.Files = &Self->Vfs;
         RenderConfig.ShaderSearchDirectory = Self->Config.ShaderSearchDirectory;
 
         const core::Result<void> RendererUp = CandidateRenderer->Initialize(RenderConfig);

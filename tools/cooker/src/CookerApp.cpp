@@ -47,7 +47,8 @@ std::string GetCookerUsageText() {
            "  --force                    Force recooking even if Content-Addressed file exists\n"
            "  --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode\n"
            "  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new\n"
-           "                             folder --output: executable, libraries, <GAME>.pak, cooked shaders, licenses\n"
+           "                             folder --output: the executable and Data/ (<GAME>.pak with the cooked\n"
+           "                             shaders, licenses)\n"
            "  --json                     Print structured JSON cook report to stdout\n"
            "  -h, --help                 Show this help message\n";
 }

@@ -72,11 +72,6 @@ std::vector<fs::path> ListPackedFiles(const fs::path& Directory, const std::vect
     return Files;
 }
 
-bool IsSharedLibrary(const fs::path& File) {
-    const std::string Name = ToLowerAscii(PathToUtf8(File.filename()));
-    return Name.ends_with(".dll") || Name.ends_with(".so") || Name.contains(".so.");
-}
-
 bool IsLicenseFile(const fs::path& File) {
     return ToLowerAscii(PathToUtf8(File.filename())).starts_with("license");
 }
@@ -125,6 +120,7 @@ core::Result<GamePackageSummary> PackageGame(
     }
 
     const std::vector<platform::PakSource> Sources{
+        {.Alias = "shader", .Directory = PathToUtf8(Bin / "shaders")},
         {.Alias = "engine", .Directory = PathToUtf8(Bin / "content"), .SkipFolders = {"local", "cooked"}},
         {.Alias = "cooked", .Directory = PathToUtf8(Bin / "content" / "cooked")},
         {.Alias = "game",
@@ -173,31 +169,25 @@ core::Result<GamePackageSummary> PackageGame(
         );
     }
 
+    const fs::path Data = Out / platform::PackageDataFolderName;
     GamePackageSummary Summary{};
     Summary.PackedFileCount = PackedFileCount;
-    Summary.PakPath = PathToUtf8(Out / (std::string(GameName) + ".pak"));
-    fs::create_directories(Out, Ec);
+    Summary.PakPath = PathToUtf8(Data / (std::string(GameName) + ".pak"));
+    fs::create_directories(Data, Ec);
     if (core::Result<void> Written = platform::WritePakFile(Summary.PakPath, Sources); !Written) {
         return core::Fail(Written.error());
     }
 
+    const fs::path Licenses = fs::path(platform::PackageDataFolderName) / "licenses";
     std::vector<std::pair<fs::path, fs::path>> Copies{{Bin / *Executable, *Executable}};
-    for (const fs::directory_entry& Entry : fs::directory_iterator(Bin, Ec)) {
-        if (Entry.is_regular_file(Ec) && IsSharedLibrary(Entry.path())) {
-            Copies.emplace_back(Entry.path(), Entry.path().filename());
-        }
-    }
-    for (const fs::path& Shader : ListPackedFiles(CookedShaders, {})) {
-        Copies.emplace_back(Shader, fs::path("shaders") / "cooked" / Shader.lexically_relative(CookedShaders));
-    }
     // Third-party notices the build staged (CMakeLists.txt: shipping builds copy each library's copyright file).
     if (const fs::path Notices = Bin / "licenses"; fs::is_directory(Notices, Ec)) {
         for (const fs::path& Notice : ListPackedFiles(Notices, {})) {
-            Copies.emplace_back(Notice, fs::path("licenses") / Notice.lexically_relative(Notices));
+            Copies.emplace_back(Notice, Licenses / Notice.lexically_relative(Notices));
         }
     }
     for (const auto& [From, To] : LicenseFiles) {
-        Copies.emplace_back(From, fs::path("licenses") / To);
+        Copies.emplace_back(From, Licenses / To);
     }
     for (const auto& [From, To] : Copies) {
         if (core::Result<void> Copied = CopyInto(From, Out / To); !Copied) {

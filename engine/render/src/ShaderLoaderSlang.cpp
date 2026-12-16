@@ -3,6 +3,8 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -64,7 +66,10 @@ ShaderLoader::ShaderLoader()
 
 ShaderLoader::~ShaderLoader() = default;
 
-core::Result<void> ShaderLoader::Initialize(const std::string& ConfiguredDirectory) {
+core::Result<void> ShaderLoader::Initialize(
+    const std::string& ConfiguredDirectory,
+    const platform::VirtualFileSystem* /*Files*/
+) {
     Impl->ShaderDirectory = ResolveShaderDirectory(ConfiguredDirectory);
     if (Impl->ShaderDirectory.empty()) {
         return core::Fail(core::ErrorCode::NotFound, "the Slang shader folder (with PbrCommon.slang) was not found");
@@ -102,6 +107,11 @@ std::vector<u32> ShaderLoader::Load(const ShaderRecipe& Recipe, std::string& Out
     return std::move(Blob.SpirvWords);
 }
 
+std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
+    std::ifstream File(Impl->ShaderDirectory / platform::Utf8ToPath(FileName), std::ios::binary);
+    return {std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+}
+
 const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {
     return Impl->ShaderDirectory;
 }
@@ -115,7 +125,7 @@ core::Json ShaderLoader::Inspect() const {
 
 core::Result<u32> CookShaders(std::string_view OutDirectory, const std::string& ShaderDirectory) {
     ShaderLoader Loader;
-    if (core::Result<void> Started = Loader.Initialize(ShaderDirectory); !Started) {
+    if (core::Result<void> Started = Loader.Initialize(ShaderDirectory, nullptr); !Started) {
         return core::Fail(std::move(Started).error());
     }
     const std::filesystem::path Output = platform::Utf8ToPath(OutDirectory);

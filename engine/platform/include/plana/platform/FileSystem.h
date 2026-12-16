@@ -42,6 +42,10 @@ public:
     VirtualFileSystem& operator=(const VirtualFileSystem&) = delete;
 
     [[nodiscard]] static std::string GetExecutableDirectory();
+    // The player's per-user folder of one program: '<%LOCALAPPDATA% on Windows, $XDG_DATA_HOME or ~/.local/share
+    // elsewhere>/<AppFolderName>', where saves and crash reports go (an install folder may not be writable). Empty
+    // when the environment names no such folder.
+    [[nodiscard]] static std::string GetUserDataDirectory(std::string_view AppFolderName);
 
     [[nodiscard]] bool Initialize(const VfsConfig& Config = {});
     void Shutdown();

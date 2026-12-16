@@ -306,6 +306,7 @@ function(plana_add_game_project)
 
     _plana_generate_prefab_names("${_name}" "${_module_target}" "${_descriptor_rel}")
 
+    set(PLANA_GP_NAME "${_name}")
     set(PLANA_GP_DESCRIPTOR_REL "${_descriptor_rel}")
     set(PLANA_GP_MODULE_HEADER "${_module_header}")
     set(PLANA_GP_MODULE_CLASS "${_module_class}")

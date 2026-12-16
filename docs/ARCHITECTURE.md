@@ -380,7 +380,7 @@ flowchart TD
   외부 형식(MMD, VRM 0.x, glTF)의 축·단위 변환은 `SourceConventions.h` 한 파일에 있습니다(AGENTS.md 규칙 `source-conventions`).
 - **VFS와 배포 패키징**: 콘텐츠는 논리 경로로만 읽고 씁니다.
   경로는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이고, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
-  마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆의 `*.pak`은 자동으로 마운트됩니다.
+  마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆 `Data/` 폴더(`platform::PackageDataFolderName`)의 `*.pak`은 자동으로 마운트됩니다.
   배포 빌드(`PLANA_SHIPPING`)는 agent·devtools와 셰이더 컴파일러(Slang)를 빼고 미리 쿠킹한 SPIR-V만 읽습니다.
   텍스처는 배포 빌드만 블록 압축하고 개발 빌드는 RGBA8로 쿠킹합니다(인코딩이 Debug에서 수 분 걸림); 노멀 압축이 Z를 버리므로 셰이더는 언제나 X·Y에서 Z를 다시 계산합니다.
   게임 패키지는 로컬 전용 경로(`engine://local/`, `game://local/`)를 가리키는 콘텐츠가 있으면 거부합니다.
@@ -465,14 +465,17 @@ python scripts/motion_variants.py run scratch/variants/<date> --batch A
 # Headless-load every gitignored content/local scene (scripts/build.ps1 runs it after every build)
 powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 
-# Game package from a shipping build: executable, libraries, <game>.pak, cooked shaders, licenses in one new folder.
+# Game package from a shipping build in one new folder: the executable (every library and, on Windows, the Visual C++
+# runtime linked in) and Data/ (<game>.pak with the content and cooked shaders, licenses).
 # Package outside the checkout: a game run inside it also reads the repository's content folders.
+# The shaders are cooked by a release build's plana, built right before so they match the sources.
 cmake --preset headless-shipping && cmake --build --preset headless-shipping
+cmake --build --preset headless-release --target plana_cli
 build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
 build/headless-shipping/bin/plana_cooker --package horror_sample --input build/headless-shipping/bin --output ../package/horror_sample
-# Windows: the same with windows-shipping (the shaders are cooked by a windows-release build's plana.exe). The package
-# also holds the Visual C++ runtime DLLs, so it runs on a Windows PC without Visual Studio or the SDK.
+# Windows: the same with windows-shipping and windows-release.
 cmake --preset windows-shipping; cmake --build --preset windows-shipping
+cmake --build --preset windows-release --target plana_cli
 .\build\windows-release\bin\plana.exe --cook-shaders build\windows-shipping\bin\shaders\cooked
 .\build\windows-shipping\bin\plana_cooker.exe --package horror_sample --input build\windows-shipping\bin --output ..\package\horror_sample
 

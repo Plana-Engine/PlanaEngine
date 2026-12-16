@@ -9,9 +9,11 @@
 #include <format>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 #include "plana/core/Types.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 
@@ -62,20 +64,6 @@ struct CrashHandlerGlobals {
 CrashHandlerGlobals& GetGlobals() {
     static CrashHandlerGlobals Globals;
     return Globals;
-}
-
-std::filesystem::path DefaultReportDirectory(const std::filesystem::path& ExecutableDirectory) {
-    std::error_code Error;
-    for (std::filesystem::path Probe = ExecutableDirectory; !Probe.empty(); Probe = Probe.parent_path()) {
-        if (std::filesystem::exists(Probe / "CMakeLists.txt", Error) &&
-            std::filesystem::exists(Probe / "content", Error) && std::filesystem::exists(Probe / "engine", Error)) {
-            return Probe / "scratch" / "crashes";
-        }
-        if (Probe.parent_path() == Probe) {
-            break;
-        }
-    }
-    return ExecutableDirectory / "crashes";
 }
 
 std::filesystem::path MakeReportBasePath() {
@@ -471,6 +459,22 @@ void InstallOsHandlers() {
 
 }  // namespace
 
+std::string DefaultCrashReportDirectory(std::string_view ExecutableDirectory, std::string_view AppFolderName) {
+    const std::filesystem::path Executable = Utf8ToPath(ExecutableDirectory);
+    std::error_code Error;
+    for (std::filesystem::path Probe = Executable; !Probe.empty(); Probe = Probe.parent_path()) {
+        if (std::filesystem::exists(Probe / "CMakeLists.txt", Error) &&
+            std::filesystem::exists(Probe / "content", Error) && std::filesystem::exists(Probe / "engine", Error)) {
+            return PathToUtf8(Probe / "scratch" / "crashes");
+        }
+        if (Probe.parent_path() == Probe) {
+            break;
+        }
+    }
+    const std::filesystem::path UserData = Utf8ToPath(VirtualFileSystem::GetUserDataDirectory(AppFolderName));
+    return PathToUtf8((UserData.empty() ? Executable : UserData) / "crashes");
+}
+
 bool IsCrashHandlerAvailable() noexcept {
 #if defined(PLANA_CRASH_HANDLER_SANITIZED)
     return false;
@@ -484,8 +488,11 @@ void InstallCrashHandler(const CrashHandlerConfig& Config) {
     CrashHandlerGlobals& Globals = GetGlobals();
     {
         std::scoped_lock Lock(Globals.Mutex);
-        Globals.ReportDirectory = Config.ReportDirectory.empty() ? DefaultReportDirectory(ExecutablePath.parent_path())
-                                                                 : Utf8ToPath(Config.ReportDirectory);
+        Globals.ReportDirectory = Utf8ToPath(
+            Config.ReportDirectory.empty()
+                ? DefaultCrashReportDirectory(PathToUtf8(ExecutablePath.parent_path()), Config.AppFolderName)
+                : Config.ReportDirectory
+        );
         Globals.ExecutableStem = PathToUtf8(ExecutablePath.stem());
         if (Globals.ExecutableStem.empty()) {
             Globals.ExecutableStem = "plana";

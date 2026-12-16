@@ -125,11 +125,7 @@ void Renderer::ImplState::EnsureTonyLut() {
         return;
     }
     LookTextures.TonyLutAttempted = true;
-    const std::filesystem::path LutPath = ShaderFiles.GetShaderDirectory() / TonyMcMapfaceLutFileName;
-    std::vector<u8> Bytes;
-    if (std::ifstream File(LutPath, std::ios::binary); File) {
-        Bytes.assign(std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>());
-    }
+    const std::vector<u8> Bytes = ShaderFiles.ReadDataFile(TonyMcMapfaceLutFileName);
     const core::Result<DecodedLut3D> Decoded = DecodeRgb9e5DdsLut(Bytes);
     std::string Error;
     if (Bytes.empty()) {
@@ -167,7 +163,7 @@ void Renderer::ImplState::EnsureTonyLut() {
     PLANA_LOG_WARN(
         Render,
         "Tony McMapface LUT '{}' unavailable ({}); TonyMcMapface falls back to Neutral",
-        LutPath.generic_string(),
+        TonyMcMapfaceLutFileName,
         Error
     );
 }

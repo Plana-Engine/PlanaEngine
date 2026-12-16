@@ -15,7 +15,6 @@
     "registries": []
   },
   "dependencies": [
-    "catch2",
     "dav1d",
     {
       "name": "freetype",
@@ -39,11 +38,9 @@
     "nlohmann-json",
     "opus",
     "recastnavigation",
-    "shader-slang",
     "volk",
     "vulkan-headers",
     "vulkan-memory-allocator",
-    "vulkan-validationlayers",
     "yoga"
   ],
   "features": {
@@ -59,6 +56,31 @@
         "stb"
       ]
     },
+    "development": {
+      "description": "Slang shader compiler and Vulkan validation layers; never in PLANA_SHIPPING builds",
+      "dependencies": [
+        "shader-slang",
+        "vulkan-validationlayers"
+      ]
+    },
+    "devtools": {
+      "description": "Developer DevTools UI (Dear ImGui on SDL3); never in PLANA_SHIPPING builds",
+      "dependencies": [
+        {
+          "name": "imgui",
+          "features": [
+            "docking-experimental",
+            "sdl3-binding"
+          ]
+        }
+      ]
+    },
+    "tests": {
+      "description": "Catch2 test framework for the automated test suite",
+      "dependencies": [
+        "catch2"
+      ]
+    },
     "tracy": {
       "description": "Tracy CPU/GPU real-time profiler instrumentation",
       "dependencies": [
@@ -71,15 +93,8 @@
       ]
     },
     "window": {
-      "description": "Windowed platform, input, and developer DevTools UI via SDL3 and Dear ImGui",
+      "description": "Windowed platform and input via SDL3",
       "dependencies": [
-        {
-          "name": "imgui",
-          "features": [
-            "docking-experimental",
-            "sdl3-binding"
-          ]
-        },
         {
           "name": "sdl3",
           "features": [
