@@ -3,7 +3,8 @@
 // Hud: what the player sees on screen. Each game state has one screen (ScreenOf), opened when the game enters the
 // state and closed when it leaves it: the title, the HUD while playing, and the caught and escaped screens. The game
 // never touches UI entities: horror_sample.update_hud writes HorrorHudResource each tick, and the screens' bindings
-// (content/ui/*.ui.json) copy its fields. Every string players read is a string-table key (content/loc/ko.json).
+// (content/ui/*.ui.json) copy its fields. Every string players read is a string-table key
+// (content/localization/ko.json).
 //   prompt   the focused object's InteractableComponent::Prompt, over the object (UiWorldAnchor)
 //   memo     what a memo says (MemoTextKey), while the player keeps looking at a memo they read
 //   keys     the keys the player carries (KeyTextKey), in pickup order

@@ -588,7 +588,7 @@ const std::string* FindKeyString(
     if (!Locale.Language.empty() && Service.ReportOnce(Locale.DefaultLanguage, Key)) {
         PLANA_LOG_ERROR(
             Ui,
-            "Text key '{}' has no string in the default language '{}'; add it to its loc table",
+            "Text key '{}' has no string in the default language '{}'; add it to its localization table",
             Key.GetText(),
             Locale.DefaultLanguage
         );

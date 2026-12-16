@@ -26,15 +26,15 @@ def make_repository(root, game_language=None):
         "engine/ui/include/plana/ui/UiWorld.h",
         'inline constexpr std::string_view EngineContentLanguage = "ko";\n',
     )
-    write(root, "content/loc/engine_ko.json", {"menu.start": "시작"})
-    write(root, "content/loc/engine_en.json", {"menu.start": "Start"})
+    write(root, "content/localization/engine_ko.json", {"menu.start": "시작"})
+    write(root, "content/localization/engine_en.json", {"menu.start": "Start"})
     write(root, "engine/ui/src/Menu.cpp", 'const char* Key = "menu.start";\n')
     descriptor = {"name": "forest"}
     if game_language is not None:
         descriptor["default_language"] = game_language
     write(root, "games/forest/plana_project.json", descriptor)
-    write(root, "games/forest/content/loc/ko.json", {"hud.ammo": "탄약 {ammo}", "hud.old": "옛날"})
-    write(root, "games/forest/content/loc/en.json", {"hud.ammo": "Ammo {ammo}"})
+    write(root, "games/forest/content/localization/ko.json", {"hud.ammo": "탄약 {ammo}", "hud.old": "옛날"})
+    write(root, "games/forest/content/localization/en.json", {"hud.ammo": "Ammo {ammo}"})
     write(
         root,
         "games/forest/content/ui/hud.ui.json",
@@ -67,22 +67,24 @@ class CheckLocalizationTest(unittest.TestCase):
     def test_a_key_only_another_language_has_is_an_error(self):
         with tempfile.TemporaryDirectory() as root:
             make_repository(root)
-            write(root, "games/forest/content/loc/en.json", {"hud.ammo": "Ammo", "hud.amo": "typo"})
+            write(root, "games/forest/content/localization/en.json", {"hud.ammo": "Ammo", "hud.amo": "typo"})
             errors, _ = check_localization.check_repository(root)
-            self.assertEqual(errors, ["forest: 'hud.amo' is in loc/en.json but not in the default language 'ko'"])
+            self.assertEqual(
+                errors, ["forest: 'hud.amo' is in localization/en.json but not in the default language 'ko'"]
+            )
 
     def test_the_game_default_language_comes_from_its_project(self):
         with tempfile.TemporaryDirectory() as root:
             make_repository(root, game_language="en")
             errors, _ = check_localization.check_repository(root)
-            self.assertIn("forest: 'hud.old' is in loc/ko.json but not in the default language 'en'", errors)
+            self.assertIn("forest: 'hud.old' is in localization/ko.json but not in the default language 'en'", errors)
 
     def test_broken_tables_are_errors(self):
         with tempfile.TemporaryDirectory() as root:
             make_repository(root)
-            write(root, "games/forest/content/loc/ja.json", "{")
-            write(root, "games/forest/content/loc/de.json", {"hud.ammo": 3})
-            write(root, "content/loc/README.txt", "not a table")
+            write(root, "games/forest/content/localization/ja.json", "{")
+            write(root, "games/forest/content/localization/de.json", {"hud.ammo": 3})
+            write(root, "content/localization/README.txt", "not a table")
             errors, _ = check_localization.check_repository(root)
             self.assertEqual(len(errors), 2)
             self.assertTrue(any("ja.json" in error for error in errors))
@@ -91,10 +93,10 @@ class CheckLocalizationTest(unittest.TestCase):
     def test_tables_without_the_default_language_are_an_error(self):
         with tempfile.TemporaryDirectory() as root:
             make_repository(root)
-            os.remove(os.path.join(root, "content", "loc", "engine_ko.json"))
-            os.remove(os.path.join(root, "games", "forest", "content", "loc", "ko.json"))
+            os.remove(os.path.join(root, "content", "localization", "engine_ko.json"))
+            os.remove(os.path.join(root, "games", "forest", "content", "localization", "ko.json"))
             errors, _ = check_localization.check_repository(root)
-            self.assertIn("engine: no string table in the default language 'ko' (loc/engine_ko.json)", errors)
+            self.assertIn("engine: no string table in the default language 'ko' (localization/engine_ko.json)", errors)
 
     def test_engine_language_comes_from_the_header(self):
         with tempfile.TemporaryDirectory() as root:
