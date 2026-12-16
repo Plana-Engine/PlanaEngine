@@ -121,11 +121,11 @@
       "background_color": "text"
     },
     "text_input": {
-      "background_color": "panel",
+      "background_color": "surface",
       "border_color": "panel_border"
     },
     "text_input_hovered": {
-      "background_color": "panel",
+      "background_color": "surface",
       "border_color": "accent"
     },
     "text_selection": {
@@ -146,6 +146,7 @@
     "text_input": {
       "caret": "text_caret",
       "caret_width_pixels": 2,
+      "placeholder": "placeholder",
       "selection": "text_selection"
     }
   },
@@ -169,6 +170,11 @@
       "color": "text_muted",
       "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 24
+    },
+    "placeholder": {
+      "color": "text_muted",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 32
     },
     "title": {
       "color": "text",

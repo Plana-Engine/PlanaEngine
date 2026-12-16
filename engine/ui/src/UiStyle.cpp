@@ -284,6 +284,12 @@ core::Result<void> ReadTextInputStyles(const core::Json& Section, UiStyles& Styl
         UiTextInputStyle Style;
         ReadPanelName(Reader, "caret", Styles, Style.Caret);
         ReadPanelName(Reader, "selection", Styles, Style.Selection);
+        std::string Placeholder;
+        Reader.ReadRequired("placeholder", Placeholder);
+        Style.Placeholder = core::StringId::FromText(Placeholder);
+        if (!Reader.HasError() && Styles.FindText(Style.Placeholder) == nullptr) {
+            Reader.Fail("placeholder", std::format("'{}' is not a text style", Placeholder));
+        }
         Reader.Read("caret_width_pixels", Style.CaretWidthPixels);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return Read;

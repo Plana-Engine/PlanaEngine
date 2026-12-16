@@ -100,6 +100,8 @@ struct UiSliderStyle {
 struct UiTextInputStyle {
     core::StringId Caret;
     core::StringId Selection;
+    // Text style of the Text child while it shows the placeholder (nothing typed).
+    core::StringId Placeholder;
     f32 CaretWidthPixels = 2.0f;
 };
 

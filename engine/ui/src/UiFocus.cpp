@@ -510,7 +510,9 @@ using ButtonLookWorld = world::SystemWorld<
         world::ChildOfComponent,
         NodeComponent,
         DropdownComponent,
-        DropdownPopupComponent>,
+        DropdownPopupComponent,
+        TextInputComponent,
+        TextInputRuntimeComponent>,
     world::Writes<PanelComponent, TextComponent>>;
 
 UiButtonState LookState(ButtonLookWorld& World, world::EntityId Entity, const ButtonComponent& Button) {
@@ -524,6 +526,18 @@ UiButtonState LookState(ButtonLookWorld& World, world::EntityId Entity, const Bu
     const bool Focused = World.Resolve(World.GetResource<InputFocus>().Focused) == Entity;
     return (Focused || (State != nullptr && State->Value == UiInteraction::Hovered)) ? UiButtonState::Hovered
                                                                                      : UiButtonState::Normal;
+}
+
+// The placeholder text style of a TextInput that shows its placeholder (nothing typed or being composed); empty
+// otherwise.
+core::StringId PlaceholderStyle(ButtonLookWorld& World, world::EntityId Field) {
+    const auto* Input = World.TryGet<TextInputComponent>(Field);
+    const auto* State = World.TryGet<TextInputRuntimeComponent>(Field);
+    if (Input == nullptr || !Input->Text.empty() || (State != nullptr && !State->Composition.empty())) {
+        return {};
+    }
+    const UiTextInputStyle* Style = World.GetResource<UiStyles>().FindTextInput(Input->Style);
+    return Style != nullptr ? Style->Placeholder : core::StringId{};
 }
 
 void ButtonLookSystem(ButtonLookWorld& World) {
@@ -562,6 +576,9 @@ void ButtonLookSystem(ButtonLookWorld& World) {
             const UiButtonStyle* Style = Button != nullptr ? Styles.FindButton(Button->Style) : nullptr;
             if (Style != nullptr) {
                 Text.Style = Style->Get(LookState(World, ParentEntity, *Button)).Text;
+            }
+            if (const core::StringId Placeholder = PlaceholderStyle(World, ParentEntity); !Placeholder.IsEmpty()) {
+                Text.Style = Placeholder;
             }
             if (const auto Chosen = ChosenText.find(ParentEntity.Pack64()); Chosen != ChosenText.end() &&
                 (Text.Key != Chosen->second->Key || !(Text.Args == Chosen->second->Args))) {
