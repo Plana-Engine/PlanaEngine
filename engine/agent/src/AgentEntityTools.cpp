@@ -598,14 +598,20 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const core::Json& Params) {
+const core::TypeDescriptor& WorldSendRequestParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldSendRequestParams>("WorldSendRequestParams")
+                                                       .Field("Type", &WorldSendRequestParams::Type)
+                                                       .Required()
+                                                       .Field("Fields", &WorldSendRequestParams::Fields)
+                                                       .Describe("The request's fields")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const WorldSendRequestParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    AgentParamsReader Reader(Params);
-    const std::string TypeName = Reader.ReadString("type");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    const core::Json Fields = Params.Contains("fields") ? Params["fields"] : core::Json::MakeObject();
+    const std::string& TypeName = Params.Type;
+    const core::Json& Fields = Params.Fields;
     if (core::Result<void> Sent = TargetRuntime.SendRequestJson(TypeName, Fields); !Sent) {
         const std::string& Error = Sent.error().Message;
         std::string Known;
@@ -630,13 +636,17 @@ core::Error WithKnownMessageTypes(const world::World& WorldRef, core::Error Fail
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandleWorldReadMessages(const core::Json& Params) {
+const core::TypeDescriptor& WorldReadMessagesParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldReadMessagesParams>("WorldReadMessagesParams")
+                                                       .Field("Type", &WorldReadMessagesParams::Type)
+                                                       .Required()
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleWorldReadMessages(const WorldReadMessagesParams& Params) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
-    AgentParamsReader Reader(Params);
-    const std::string TypeName = Reader.ReadString("type");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+    const std::string& TypeName = Params.Type;
     core::Result<core::Json> Messages = WorldRef.ReadMessagesJson(TypeName);
     if (!Messages) {
         return core::Fail(WithKnownMessageTypes(WorldRef, std::move(Messages).error()));

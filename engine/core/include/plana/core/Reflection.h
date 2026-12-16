@@ -462,7 +462,33 @@ struct FieldCodec<Uuid> {
     }
 };
 
+// Raw JSON whose shape another descriptor checks later (request fields, world_query params); the schema allows any
+// value.
+template <>
+struct FieldCodec<Json> {
+    static constexpr FieldKind Kind = FieldKind::Object;
+
+    [[nodiscard]] static Json ToJson(const Json& Value) {
+        return Value;
+    }
+
+    [[nodiscard]] static Result<Json> FromJson(const Json& Value) {
+        return Value;
+    }
+
+    [[nodiscard]] static Json Schema() {
+        return Json::MakeObject();
+    }
+};
+
 [[nodiscard]] std::string JsonKeyFromCppName(std::string_view CppName);
+
+class TypeDescriptor;
+
+template <typename ValueType>
+concept ReflectedType = requires {
+    { ValueType::DescribeType() } -> std::same_as<const TypeDescriptor&>;
+};
 
 template <typename ElementType>
 struct FieldCodec<std::vector<ElementType>> {
@@ -494,6 +520,12 @@ struct FieldCodec<std::vector<ElementType>> {
         }
         return std::move(Parsed);
     }
+
+    [[nodiscard]] static Json Schema()
+        requires ReflectedType<ElementType>
+    {
+        return Json{{"type", "array"}, {"items", FieldCodec<ElementType>::Schema()}};
+    }
 };
 
 [[nodiscard]] Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions);
@@ -511,13 +543,6 @@ template <typename ValueType>
         return BuildKindSchema(FieldCodec<ValueType>::Kind, FieldKind::Int32, {});
     }
 }
-
-class TypeDescriptor;
-
-template <typename ValueType>
-concept ReflectedType = requires {
-    { ValueType::DescribeType() } -> std::same_as<const TypeDescriptor&>;
-};
 
 template <ReflectedType ValueType>
 struct FieldCodec<ValueType> {

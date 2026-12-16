@@ -2,12 +2,17 @@
 
 // Reading agent RPC params, shared by the Agent*Tools.cpp files.
 
+#include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/world/World.h"
 
@@ -35,6 +40,62 @@ struct SceneReloadParams {
 
 struct SceneClearParams {
     std::string SceneName = "empty";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SimInputFrameParams {
+    core::Vec2 MoveAxis{0.0f, 0.0f};
+    core::Vec2 LookDelta{0.0f, 0.0f};
+    core::Vec2 Pointer{0.0f, 0.0f};
+    f32 LeftTrigger = 0.0f;
+    f32 RightTrigger = 0.0f;
+    std::optional<f32> RawLeftTrigger;
+    std::optional<f32> RawRightTrigger;
+    std::optional<bool> HasGamepadAnalog;
+    std::optional<core::Vec2> RawLeftStick;
+    std::optional<core::Vec2> RawRightStick;
+    std::vector<std::string> Keys;
+    std::vector<std::string> Actions;
+    std::unordered_map<core::StringId, f32, core::StringIdHasher> Axes;
+    u32 Repeat = 1;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SimObserveParams {
+    std::vector<std::string> Entities;
+    std::vector<std::string> EngineState;
+    core::Json Query;
+    bool Input = false;
+    core::Json Capture;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SimStepParams {
+    u64 Frames = 1;
+    std::vector<SimInputFrameParams> Inputs;
+    std::optional<SimObserveParams> Observe;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SimSetSpeedParams {
+    f64 Speed = 1.0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct WorldSendRequestParams {
+    std::string Type;
+    core::Json Fields = core::Json::MakeObject();
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct WorldReadMessagesParams {
+    std::string Type;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

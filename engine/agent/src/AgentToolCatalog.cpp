@@ -30,12 +30,6 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         {"properties", ComponentProperties},
         {"additionalProperties", false},
     };
-    const core::Json Vector2Schema{
-        {"type", "array"},
-        {"items", {{"type", "number"}}},
-        {"minItems", 2},
-        {"maxItems", 2},
-    };
     const core::Json WorldPositionSchema{
         {"type", "array"},
         {"items", {{"type", "number"}}},
@@ -289,7 +283,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "sim_step",
-            .Run = &CallHandler<&AgentDispatcher::HandleSimStep>,
+            .Run = &CallTyped<SimStepParams, &AgentDispatcher::HandleSimStep>,
             .Description =
                 "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
                 "then optionally observe the result in the same call. Each inputs[] entry is one frame "
@@ -303,44 +297,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "paused (DevTools), each frame advances one "
                 "tick "
                 "and the simulation stays paused.",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"frames", {{"type", "integer"}, {"minimum", 0}, {"maximum", 100000}}},
-                     {"inputs",
-                      {{"type", "array"},
-                       {"items",
-                        {{"type", "object"},
-                         {"properties",
-                          {
-                              {"move_axis", Vector2Schema},
-                              {"look_delta", Vector2Schema},
-                              {"pointer", Vector2Schema},
-                              {"left_trigger", {{"type", "number"}}},
-                              {"right_trigger", {{"type", "number"}}},
-                              {"raw_left_trigger", {{"type", "number"}}},
-                              {"raw_right_trigger", {{"type", "number"}}},
-                              {"has_gamepad_analog", {{"type", "boolean"}}},
-                              {"raw_left_stick", Vector2Schema},
-                              {"raw_right_stick", Vector2Schema},
-                              {"actions", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                              {"axes", {{"type", "object"}, {"additionalProperties", {{"type", "number"}}}}},
-                              {"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                              {"repeat", {{"type", "integer"}, {"minimum", 1}, {"maximum", 10000}}},
-                          }}}}}},
-                     {"observe",
-                      {{"type", "object"},
-                       {"properties",
-                        {
-                            {"entities", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                            {"engine_state", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                            {"query", {{"type", "object"}}},
-                            {"input", {{"type", "boolean"}}},
-                            {"capture", {{"type", {"boolean", "object"}}}},
-                        }}}},
-                 }},
-            },
+            .InputSchema = SimStepParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -348,38 +305,26 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "world_send_request",
-            .Run = &CallHandler<&AgentDispatcher::HandleWorldSendRequest>,
+            .Run = &CallTyped<WorldSendRequestParams, &AgentDispatcher::HandleWorldSendRequest>,
             .Description =
                 "Send a one-shot command to an engine system, the same request game code sends with "
                 "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: <uuid>, "
                 "state_name: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
                 "world_query include_schemas lists every request type and its fields under request_schemas",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"type", {{"type", "string"}}},
-                     {"fields", {{"type", "object"}}},
-                 }},
-                {"required", {"type"}},
-            },
+            .InputSchema = WorldSendRequestParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "world_read_messages",
-            .Run = &CallHandler<&AgentDispatcher::HandleWorldReadMessages>,
+            .Run = &CallTyped<WorldReadMessagesParams, &AgentDispatcher::HandleWorldReadMessages>,
             .Description =
                 "Read what happened in the last tick: the messages of one type that engine and game systems wrote "
                 "(type CollisionMessage: contacts and trigger overlaps; AnimationNotifyMessage: footsteps). Step "
                 "with sim_step, then read; each tick starts empty. world_query include_schemas lists every message "
                 "type and its fields under message_schemas",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"type", {{"type", "string"}}}}},
-                {"required", {"type"}},
-            },
+            .InputSchema = WorldReadMessagesParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -387,17 +332,13 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "sim_set_speed",
-            .Run = &CallHandler<&AgentDispatcher::HandleSimSetSpeed>,
+            .Run = &CallTyped<SimSetSpeedParams, &AgentDispatcher::HandleSimSetSpeed>,
             .Description =
                 "Set how fast the game plays for watching: 1 normal, below 1 slow motion (each tick advances "
                 "less time), above 1 fast forward (more ticks per frame). Range 0.05 to 4; sound plays only "
                 "at 1. The person changes it with F7/F8 in DevTools; set it back to 1 when you are done. "
                 "Headless runs (deterministic clock) keep one tick per sim_step frame and ignore fast forward",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"speed", {{"type", "number"}, {"minimum", 0.05}, {"maximum", 4.0}}}}},
-                {"required", {"speed"}},
-            },
+            .InputSchema = SimSetSpeedParams::DescribeType().BuildJsonSchema(),
         }
     );
 

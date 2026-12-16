@@ -28,6 +28,11 @@ struct SceneLoadParams;
 struct SceneSaveParams;
 struct SceneReloadParams;
 struct SceneClearParams;
+struct SimStepParams;
+struct SimObserveParams;
+struct SimSetSpeedParams;
+struct WorldSendRequestParams;
+struct WorldReadMessagesParams;
 
 struct RebuildRestartOptions {
     bool Fresh = false;
@@ -140,7 +145,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandlePrefabCreate(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandlePrefabThumbnail(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityPatch(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleSimStep(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSimStep(const SimStepParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRestore(const core::Json& Params);
@@ -152,17 +157,17 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogRead(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleWorldReadMessages(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const WorldSendRequestParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleWorldReadMessages(const WorldReadMessagesParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const SimSetSpeedParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterial(std::string_view Action, const core::Json& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleReplay(std::string_view Action, const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandlePlaytestRun(const core::Json& Params);
 
-    [[nodiscard]] core::Json BuildObservation(const core::Json& Specification);
+    [[nodiscard]] core::Json BuildObservation(const SimObserveParams& Specification);
 
     runtime::Runtime& TargetRuntime;
     AgentUndoJournal* UndoJournal = nullptr;
