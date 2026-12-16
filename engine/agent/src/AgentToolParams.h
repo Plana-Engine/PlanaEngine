@@ -327,5 +327,11 @@ struct PlaytestRunParams {
     const runtime::Runtime& Engine,
     std::string_view LogicalPath
 );
+// Like ResolveAgentWritePath, but only a .png in the capture mount: an image tool must never overwrite a scene,
+// prefab, cooked asset or save.
+[[nodiscard]] core::Result<std::string> ResolveAgentCapturePngPath(
+    const runtime::Runtime& Engine,
+    std::string_view LogicalPath
+);
 
 }  // namespace plana::agent

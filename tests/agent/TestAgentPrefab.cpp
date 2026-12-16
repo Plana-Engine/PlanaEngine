@@ -290,6 +290,8 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
                  plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "../lamp.png"}},
                  plana::core::Json{{"prefab", "game://prefabs/none.prefab.json"}, {"output_path", "capture/none.png"}},
                  plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/taken.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "game://lamp.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/lamp.json"}},
              }) {
             INFO(plana::core::ToCompactJsonText(Params));
             CHECK(CallThumbnail(Dispatcher, Params).Contains("error"));

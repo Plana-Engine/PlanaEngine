@@ -37,6 +37,7 @@ constexpr NativeSocket InvalidNativeSocket = INVALID_SOCKET;
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 using NativeSocket = plana::i32;
 constexpr NativeSocket InvalidNativeSocket = -1;
@@ -85,6 +86,27 @@ bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
         SentTotal += static_cast<usize>(Sent);
     }
     return true;
+}
+
+// Limits for connections that have not sent agent.auth yet, so a local program cannot tie up threads or memory
+// without the token: the auth request is tiny, and a real client sends it right after connecting.
+constexpr usize MaxClientConnections = 16;
+constexpr usize MaxUnauthenticatedBufferBytes = 4096;
+constexpr usize MaxAuthenticatedBufferBytes = 65ULL * 1024ULL * 1024ULL;
+constexpr std::chrono::seconds AuthDeadline{5};
+
+// Makes a blocking recv() on the socket give up after Timeout; zero waits forever.
+void SetReceiveTimeout(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
+#if defined(_WIN32)
+    const auto Milliseconds = static_cast<DWORD>(Timeout.count());
+    (void)
+        setsockopt(Socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&Milliseconds), sizeof(Milliseconds));
+#else
+    timeval Value{};
+    Value.tv_sec = static_cast<time_t>(Timeout.count() / 1000);
+    Value.tv_usec = static_cast<suseconds_t>((Timeout.count() % 1000) * 1000);
+    (void)setsockopt(Socket, SOL_SOCKET, SO_RCVTIMEO, &Value, sizeof(Value));
+#endif
 }
 
 constexpr i32 RpcAuthError = -32001;
@@ -184,6 +206,8 @@ struct AgentIpcServer::ImplState {
         ReceiveBuffer.reserve(4096);
         std::vector<char> Chunk(4096);
         bool Authenticated = false;
+        const auto AuthExpiry = std::chrono::steady_clock::now() + AuthDeadline;
+        SetReceiveTimeout(ClientSocket, AuthDeadline);
 
         while (Running.load(std::memory_order_acquire)) {
 #if defined(_WIN32)
@@ -194,8 +218,10 @@ struct AgentIpcServer::ImplState {
             if (BytesRead <= 0) {
                 break;
             }
-            constexpr usize MaxReceiveBufferBytes = 65ULL * 1024ULL * 1024ULL;
-            if (ReceiveBuffer.size() + static_cast<usize>(BytesRead) > MaxReceiveBufferBytes) {
+            const usize MaxBufferBytes = Authenticated ? MaxAuthenticatedBufferBytes : MaxUnauthenticatedBufferBytes;
+            if (ReceiveBuffer.size() + static_cast<usize>(BytesRead) > MaxBufferBytes ||
+                (!Authenticated && std::chrono::steady_clock::now() > AuthExpiry)) {
+                RejectedConnections.fetch_add(Authenticated ? 0u : 1u, std::memory_order_relaxed);
                 break;
             }
             ReceiveBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
@@ -225,6 +251,7 @@ struct AgentIpcServer::ImplState {
                         break;
                     }
                     Authenticated = true;
+                    SetReceiveTimeout(ClientSocket, std::chrono::milliseconds{0});
                     continue;
                 }
 
@@ -303,6 +330,12 @@ struct AgentIpcServer::ImplState {
                     return false;
                 });
                 std::erase(ClientSockets, InvalidNativeSocket);
+                if (ClientThreads.size() >= MaxClientConnections) {
+                    RejectedConnections.fetch_add(1, std::memory_order_relaxed);
+                    NativeSocket ToClose = Accepted;
+                    ShutdownAndCloseSocket(ToClose);
+                    continue;
+                }
 
                 auto DoneFlag = std::make_shared<std::atomic<bool>>(false);
                 ClientSockets.push_back(Accepted);

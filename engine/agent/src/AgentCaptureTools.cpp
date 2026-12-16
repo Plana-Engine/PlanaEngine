@@ -326,7 +326,7 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const RenderCaptur
 
     std::string ResolvedOutputPath;
     if (!Params.OutputPath.empty()) {
-        core::Result<std::string> OutputPath = ResolveAgentWritePath(TargetRuntime, Params.OutputPath);
+        core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.OutputPath);
         if (!OutputPath) {
             return core::Fail(std::move(OutputPath).error());
         }
@@ -367,7 +367,8 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const RenderCaptur
         const bool WantDiffImage = !Params.DiffOutputPath.empty();
         std::string DiffPath;
         if (WantDiffImage) {
-            core::Result<std::string> ResolvedDiffPath = ResolveAgentWritePath(TargetRuntime, Params.DiffOutputPath);
+            core::Result<std::string> ResolvedDiffPath =
+                ResolveAgentCapturePngPath(TargetRuntime, Params.DiffOutputPath);
             if (!ResolvedDiffPath) {
                 return core::Fail(std::move(ResolvedDiffPath).error());
             }

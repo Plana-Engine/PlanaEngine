@@ -2,6 +2,7 @@
 
 #include "AgentToolParams.h"
 
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
@@ -9,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -57,6 +59,21 @@ core::Result<std::string> ResolveAgentWritePath(const runtime::Runtime& Engine, 
         );
     }
     return Physical;
+}
+
+core::Result<std::string> ResolveAgentCapturePngPath(const runtime::Runtime& Engine, std::string_view LogicalPath) {
+    const bool InCaptureMount = LogicalPath.starts_with("capture/") || LogicalPath.starts_with("capture://");
+    const bool IsPng = core::ToLowerAscii(std::filesystem::path(LogicalPath).extension().string()) == ".png";
+    if (!InCaptureMount || !IsPng) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "'{}' is not a PNG in the capture folder; pass a path such as 'capture/<name>.png'",
+                LogicalPath
+            )
+        );
+    }
+    return ResolveAgentWritePath(Engine, LogicalPath);
 }
 
 }  // namespace plana::agent
