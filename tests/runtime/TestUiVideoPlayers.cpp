@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -51,19 +52,23 @@ struct VideoTest {
     audio::AudioEngine Audio;
     FakeTextures Textures;
     std::vector<u8> Cooked;
-    std::optional<runtime::UiVideoPlayers> Players;
+    std::unique_ptr<runtime::UiVideoPlayers> Players;
 
     VideoTest() {
         REQUIRE(Audio.Initialize(audio::AudioEngineConfig{}));
         core::Result<cooker::CookedVideo> Video = cooker::CookVideoData(test::TwoColorsIvf, {}, core::Uuid{3u, 4u});
         REQUIRE(Video);
         Cooked = std::move(Video->ContainerBytes);
-        Players.emplace(Audio, Textures.Make(), [this](std::string_view Key) -> core::Result<std::vector<u8>> {
-            if (Key != "game://videos/two_colors") {
-                return core::Fail(core::ErrorCode::NotFound, "no such video");
+        Players = std::make_unique<runtime::UiVideoPlayers>(
+            Audio,
+            Textures.Make(),
+            [this](std::string_view Key) -> core::Result<std::vector<u8>> {
+                if (Key != "game://videos/two_colors") {
+                    return core::Fail(core::ErrorCode::NotFound, "no such video");
+                }
+                return Cooked;
             }
-            return Cooked;
-        });
+        );
     }
 
     std::optional<ui::UiVideoFrame> Show(
@@ -85,20 +90,20 @@ struct VideoTest {
 
 TEST_CASE("A shown VideoNode plays its picture and sound until no Node shows it", "[video][runtime]") {
     VideoTest Test;
-    const std::optional<ui::UiVideoFrame> Frame = Test.Show(1u);
-    REQUIRE(Frame.has_value());
-    CHECK(Test.Textures.SizeBytes.at(Frame->LumaTextureIndex) == 64u * 64u);
-    CHECK(Test.Textures.SizeBytes.at(Frame->Chroma.ChromaBlueTextureIndex) == 32u * 32u);
-    CHECK(Test.Textures.SizeBytes.at(Frame->Chroma.ChromaRedTextureIndex) == 32u * 32u);
+    const ui::UiVideoFrame Frame = Test.Show(1u).value_or(ui::UiVideoFrame{});
+    REQUIRE(Frame.LumaTextureIndex != core::UiNoTexture);
+    CHECK(Test.Textures.SizeBytes.at(Frame.LumaTextureIndex) == 64u * 64u);
+    CHECK(Test.Textures.SizeBytes.at(Frame.Chroma.ChromaBlueTextureIndex) == 32u * 32u);
+    CHECK(Test.Textures.SizeBytes.at(Frame.Chroma.ChromaRedTextureIndex) == 32u * 32u);
     CHECK(Test.Audio.GetStreamCount() == 1u);
     CHECK(Test.Players->EndFrame().empty());
 
     // The picture waits for the sound: no new upload until the mix reaches the next frame's time.
     (void)Test.Show(1u);
-    CHECK(Test.Textures.Uploads.at(Frame->LumaTextureIndex) == 1u);
+    CHECK(Test.Textures.Uploads.at(Frame.LumaTextureIndex) == 1u);
     Test.Mix(HalfSecondFrames);
     (void)Test.Show(1u);
-    CHECK(Test.Textures.Uploads.at(Frame->LumaTextureIndex) == 2u);
+    CHECK(Test.Textures.Uploads.at(Frame.LumaTextureIndex) == 2u);
     CHECK(Test.Players->EndFrame().empty());
 
     CHECK(Test.Players->EndFrame().empty());
@@ -120,14 +125,14 @@ TEST_CASE("A video that ends holds its picture and asks once for its FinishedAct
 
 TEST_CASE("A looping video starts its picture over with its sound and never finishes", "[video][runtime]") {
     VideoTest Test;
-    const std::optional<ui::UiVideoFrame> Frame = Test.Show(1u, true);
-    REQUIRE(Frame.has_value());
+    const ui::UiVideoFrame Frame = Test.Show(1u, true).value_or(ui::UiVideoFrame{});
+    REQUIRE(Frame.LumaTextureIndex != core::UiNoTexture);
     Test.Mix(HalfSecondFrames + (HalfSecondFrames / 2u));
     (void)Test.Show(1u, true);
-    const u32 BlueUploads = Test.Textures.Uploads.at(Frame->LumaTextureIndex);
+    const u32 BlueUploads = Test.Textures.Uploads.at(Frame.LumaTextureIndex);
     Test.Mix(HalfSecondFrames);
     (void)Test.Show(1u, true);
-    CHECK(Test.Textures.Uploads.at(Frame->LumaTextureIndex) == BlueUploads + 1u);
+    CHECK(Test.Textures.Uploads.at(Frame.LumaTextureIndex) == BlueUploads + 1u);
     CHECK(Test.Players->EndFrame().empty());
 }
 

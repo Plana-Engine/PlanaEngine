@@ -41,6 +41,12 @@ struct VideoDecoder::Impl {
     PlaneBuffer ChromaBlue;
     PlaneBuffer ChromaRed;
 
+    Impl() = default;
+    Impl(const Impl&) = delete;
+    Impl& operator=(const Impl&) = delete;
+    Impl(Impl&&) = delete;
+    Impl& operator=(Impl&&) = delete;
+
     ~Impl() {
         if (Context != nullptr) {
             dav1d_close(&Context);
@@ -48,26 +54,26 @@ struct VideoDecoder::Impl {
     }
 
     [[nodiscard]] core::Result<void> KeepPicture(Dav1dPicture& Picture) {
-        const auto Width = static_cast<u32>(Picture.p.w);
-        const auto Height = static_cast<u32>(Picture.p.h);
-        if (Picture.p.layout != DAV1D_PIXEL_LAYOUT_I420 || Picture.p.bpc != 8 || Width % 2u != 0u ||
-            Height % 2u != 0u) {
+        const auto PictureWidth = static_cast<u32>(Picture.p.w);
+        const auto PictureHeight = static_cast<u32>(Picture.p.h);
+        if (Picture.p.layout != DAV1D_PIXEL_LAYOUT_I420 || Picture.p.bpc != 8 || PictureWidth % 2u != 0u ||
+            PictureHeight % 2u != 0u) {
             dav1d_picture_unref(&Picture);
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
                     "video picture is not even-sized 8-bit 4:2:0 ({}x{}, {} bits)",
-                    Width,
-                    Height,
+                    PictureWidth,
+                    PictureHeight,
                     Picture.p.bpc
                 )
             );
         }
-        Luma.CopyFrom(Picture.data[0], Picture.stride[0], Width, Height);
-        ChromaBlue.CopyFrom(Picture.data[1], Picture.stride[1], Width / 2u, Height / 2u);
-        ChromaRed.CopyFrom(Picture.data[2], Picture.stride[1], Width / 2u, Height / 2u);
-        this->Width = Width;
-        this->Height = Height;
+        Luma.CopyFrom(Picture.data[0], Picture.stride[0], PictureWidth, PictureHeight);
+        ChromaBlue.CopyFrom(Picture.data[1], Picture.stride[1], PictureWidth / 2u, PictureHeight / 2u);
+        ChromaRed.CopyFrom(Picture.data[2], Picture.stride[1], PictureWidth / 2u, PictureHeight / 2u);
+        Width = PictureWidth;
+        Height = PictureHeight;
         dav1d_picture_unref(&Picture);
         return {};
     }

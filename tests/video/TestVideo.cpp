@@ -73,7 +73,10 @@ TEST_CASE("A cooked video keeps every AV1 frame with its time and a sound as lon
 }
 
 TEST_CASE("A video's sound is cut or padded with silence to the video's length", "[video][cooker]") {
-    cooker::DecodedAudio Long{.Channels = 2u, .Samples = std::vector<f32>(3u * core::AudioSampleRateHz * 2u, 0.25f)};
+    cooker::DecodedAudio Long{
+        .Channels = 2u,
+        .Samples = std::vector<f32>(static_cast<usize>(core::AudioSampleRateHz) * 6u, 0.25f)
+    };
     CHECK(SoundLengthFrames(CookTwoColors(Long)) == core::AudioSampleRateHz);
     cooker::DecodedAudio Short{.Channels = 1u, .Samples = std::vector<f32>(core::AudioSampleRateHz / 4u, 0.25f)};
     CHECK(SoundLengthFrames(CookTwoColors(Short)) == core::AudioSampleRateHz);
