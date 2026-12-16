@@ -5,15 +5,14 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
 
 #include "AudioSystems.h"
-#include "SceneLoadSystems.h"
 #include "SequenceSystems.h"
-#include "UiScreenSystems.h"
 #include "UiVideoPlayers.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
@@ -24,9 +23,12 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Timer.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
+#include "plana/gameplay/UiScreen.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
@@ -47,6 +49,22 @@
 #include "plana/world/World.h"
 
 namespace plana::runtime {
+
+// Requests the runtime itself carries out, taken from the world at the end of each tick (after every fixed stage),
+// then applied once the tick's untaken requests are dropped.
+struct PendingSceneLoad {
+    std::optional<gameplay::SceneLoadRequest> Request;
+};
+
+struct PendingSaveGame {
+    std::optional<core::StringId> SaveSlot;
+    std::optional<core::StringId> LoadSlot;
+};
+
+struct PendingUiScreens {
+    std::vector<gameplay::CloseScreenRequest> Closes;
+    std::vector<gameplay::OpenScreenRequest> Opens;
+};
 
 struct Runtime::Impl {
     core::LogHistory Logs;

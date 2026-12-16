@@ -405,6 +405,7 @@ private:
     [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
     [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
     [[nodiscard]] bool RunAnimationWithoutTick(bool WaitForAssets);
+    void TakeTickEndRequests();
     void DropUntakenRequests(u64 Tick);
     void ApplyPendingSaveGame();
     void LoadPlayerSettings();

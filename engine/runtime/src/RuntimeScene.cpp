@@ -32,6 +32,7 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/SaveGame.h"
+#include "plana/gameplay/UiScreen.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/JsonFileLibrary.h"
@@ -76,6 +77,25 @@ template <typename FormatTraits>
                 return Library.FromJson(Path, Root);
             },
     };
+}
+
+// The last request of the tick wins; the others are reported.
+template <typename RequestType, typename DescribeFunction>
+[[nodiscard]] std::optional<RequestType> TakeLastRequest(world::World& Source, DescribeFunction&& Describe) {
+    std::vector<RequestType> Requests = Source.TakeRequests<RequestType>();
+    if (Requests.empty()) {
+        return std::nullopt;
+    }
+    if (Requests.size() > 1) {
+        PLANA_LOG_WARN(
+            Runtime,
+            "{} {}s in one tick; the last one ({}) wins",
+            Requests.size(),
+            RequestType::DescribeType().Name,
+            Describe(Requests.back())
+        );
+    }
+    return std::move(Requests.back());
 }
 
 [[nodiscard]] std::vector<world::EntityId> CollectCoveredEntities(
@@ -223,6 +243,31 @@ core::Result<void> Runtime::LoadSceneJson(
     (void)JoinPlayer(Self->ActiveWorld, 0);
     CheckSceneGameModuleRequirement();
     return {};
+}
+
+void Runtime::TakeTickEndRequests() {
+    world::World& Source = Self->ActiveWorld;
+    const auto SlotText = [](const auto& Request) {
+        return std::format("slot '{}'", Request.Slot.GetText());
+    };
+    if (std::optional<gameplay::SaveGameRequest> Save = TakeLastRequest<gameplay::SaveGameRequest>(Source, SlotText)) {
+        Self->SaveGame.SaveSlot = Save->Slot;
+    }
+    if (std::optional<gameplay::LoadGameRequest> Load = TakeLastRequest<gameplay::LoadGameRequest>(Source, SlotText)) {
+        Self->SaveGame.LoadSlot = Load->Slot;
+    }
+    if (std::optional<gameplay::SceneLoadRequest> Load =
+            TakeLastRequest<gameplay::SceneLoadRequest>(Source, [](const gameplay::SceneLoadRequest& Request) {
+                return std::format("'{}'", Request.Path.IsSet() ? Request.Path.GetPath() : "current scene");
+            })) {
+        Self->SceneLoad.Request = std::move(Load);
+    }
+    for (gameplay::CloseScreenRequest& Request : Source.TakeRequests<gameplay::CloseScreenRequest>()) {
+        Self->UiScreenChanges.Closes.push_back(std::move(Request));
+    }
+    for (gameplay::OpenScreenRequest& Request : Source.TakeRequests<gameplay::OpenScreenRequest>()) {
+        Self->UiScreenChanges.Opens.push_back(std::move(Request));
+    }
 }
 
 void Runtime::ApplyPendingSaveGame() {

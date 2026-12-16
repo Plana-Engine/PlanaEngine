@@ -13,9 +13,7 @@
 #include "AudioSystems.h"
 #include "InterpolationSystems.h"
 #include "RuntimeImpl.h"
-#include "SceneLoadSystems.h"
 #include "SequenceSystems.h"
-#include "UiScreenSystems.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
@@ -81,8 +79,6 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(ai::AddNavigationSystems(Self->Systems, Self->ActiveWorld, Self->Navigation));
     AddModule(ai::AddPerceptionSystems(Self->Systems));
     AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
-    AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad, Self->SaveGame));
-    AddModule(AddUiScreenSystems(Self->Systems, Self->ActiveWorld, Self->UiScreenChanges));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(character::AddCharacterSystems(Self->Systems));
     AddModule(AddInterpolationSystems(Self->Systems));
@@ -126,9 +122,6 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "gameplay.state_transition",
          "gameplay.despawn_on_exit",
          "gameplay.apply_state_exit",
-         "runtime.scene_load",
-         "runtime.save_game",
-         "runtime.ui_screens",
          "render_extract.graphics_settings",
          "world.sync_frame_transforms",
          "world.select_active_camera",
