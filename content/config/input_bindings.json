@@ -10,6 +10,7 @@
           "crouch": ["LeftControl", "KeyC", "GamepadLeftStick"],
           "interact": ["KeyE", "KeyF", "GamepadWest"],
           "jump": ["Space", "GamepadSouth"],
+          "menu": ["Escape", "GamepadStart"],
           "primary_action": ["MouseLeft"],
           "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
         },

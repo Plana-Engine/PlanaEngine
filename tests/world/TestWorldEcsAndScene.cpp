@@ -992,6 +992,8 @@ TEST_CASE(
             Staging.GetPrefabs().SetFileSystem(&SceneVfs);
             Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
             if (Module != nullptr) {
+                // Clones carry component types, not resources; a game naming its UI actions needs this one.
+                Staging.SetResource(plana::gameplay::UiActionNames{});
                 plana::gameplay::GameComponentRegistrar Registrar(Staging);
                 Module->OnRegisterComponents(Registrar);
             }
