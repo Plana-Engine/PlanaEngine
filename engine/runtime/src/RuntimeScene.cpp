@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <format>
-#include <iterator>
+#include <functional>
 #include <optional>
 #include <string>
 #include <thread>
@@ -34,6 +34,7 @@
 #include "plana/gameplay/SaveGame.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/JsonFileLibrary.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -49,6 +50,33 @@
 namespace plana::runtime {
 
 namespace {
+
+// A content library whose files are watched once read: an edit to one of them reloads that file.
+struct HotReloadLibrary {
+    std::string_view Kind;
+    std::function<std::vector<std::string>()> TakeNewlyReadPaths;
+    std::function<bool(std::string_view)> Contains;
+    std::function<core::Result<void>(std::string_view, const core::Json&)> Reload;
+};
+
+template <typename FormatTraits>
+[[nodiscard]] HotReloadLibrary MakeHotReloadLibrary(platform::JsonFileLibrary<FormatTraits>& Library) {
+    return {
+        .Kind = FormatTraits::Name,
+        .TakeNewlyReadPaths =
+            [&Library] {
+                return Library.TakeNewlyReadPaths();
+            },
+        .Contains =
+            [&Library](std::string_view Path) {
+                return Library.Contains(Path);
+            },
+        .Reload =
+            [&Library](std::string_view Path, const core::Json& Root) {
+                return Library.FromJson(Path, Root);
+            },
+    };
+}
 
 [[nodiscard]] std::vector<world::EntityId> CollectCoveredEntities(
     const world::World& TargetWorld,
@@ -648,22 +676,50 @@ u32 Runtime::PollHotReload() {
         return 0;
     }
 
-    std::vector<std::string> FirstReadPaths = Self->Particles.GetEffects().TakeNewlyReadPaths();
-    std::ranges::move(Self->Sounds.GetCues().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
-    std::ranges::move(Self->Animation.GetAnimationGraphs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
-    std::ranges::move(Self->ActiveWorld.GetPrefabs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
-    std::ranges::move(Self->Behaviors.GetBehaviors().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
-    std::ranges::move(Self->Sequences.GetSequences().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
-    for (const std::string& FirstReadPath : FirstReadPaths) {
-        const std::string Physical = Self->Vfs.ResolveReadPath(FirstReadPath);
-        if (!Physical.empty()) {
-            WatchForHotReload(Self->Watcher, FirstReadPath, Physical);
+    world::PrefabLibrary& Prefabs = Self->ActiveWorld.GetPrefabs();
+    const std::array<HotReloadLibrary, 6> Libraries{
+        MakeHotReloadLibrary(Self->Particles.GetEffects()),
+        MakeHotReloadLibrary(Self->Sounds.GetCues()),
+        MakeHotReloadLibrary(Self->Behaviors.GetBehaviors()),
+        MakeHotReloadLibrary(Self->Sequences.GetSequences()),
+        MakeHotReloadLibrary(Self->Animation.GetAnimationGraphs()),
+        HotReloadLibrary{
+            .Kind = "Prefab",
+            .TakeNewlyReadPaths =
+                [&Prefabs] {
+                    return Prefabs.TakeNewlyReadPaths();
+                },
+            .Contains =
+                [&Prefabs](std::string_view Path) {
+                    return Prefabs.Contains(Path);
+                },
+            .Reload =
+                [&Prefabs, &Target = Self->ActiveWorld](std::string_view Path, const core::Json& Root) {
+                    return Prefabs.Reload(Target, core::PrefabPath(Path), Root);
+                },
+        },
+    };
+    for (const HotReloadLibrary& Library : Libraries) {
+        for (const std::string& FirstReadPath : Library.TakeNewlyReadPaths()) {
+            const std::string Physical = Self->Vfs.ResolveReadPath(FirstReadPath);
+            if (!Physical.empty()) {
+                WatchForHotReload(Self->Watcher, FirstReadPath, Physical);
+            }
         }
     }
 
     const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless) || Self->FullReloadRequested;
     const std::vector<platform::WatchedFileEvent> Events = Self->Watcher.PollChanges(ForceHash);
     u32 Reloaded = 0;
+    const auto Report = [&](std::string_view Kind, std::string_view Path, const core::Result<void>& Applied) {
+        if (Applied) {
+            ++Reloaded;
+            ++Self->Stats.HotReloadEventsApplied;
+            PLANA_LOG_INFO(Runtime, "Live-reloaded {} '{}'", Kind, Path);
+        } else {
+            PLANA_LOG_WARN(Runtime, "{} '{}' reload failed, kept the old one: {}", Kind, Path, Applied.error().Message);
+        }
+    };
     for (const platform::WatchedFileEvent& Event : Events) {
         std::optional<core::Json> ParsedText = core::Json::Parse(Event.Content);
         if (!ParsedText.has_value()) {
@@ -684,113 +740,37 @@ u32 Runtime::PollHotReload() {
 
             const core::Result<void> Applied =
                 world::SceneSerializer::HotReloadFromJson(Self->ActiveWorld, Parsed, PreviousPtr);
+            Report("scene", Event.LogicalPath, Applied);
             if (Applied) {
                 Self->LastLoadedSceneText = Event.Content;
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded scene '{}' (rev={})", Event.LogicalPath, Event.Revision);
                 CheckSceneGameModuleRequirement();
-            } else {
-                PLANA_LOG_WARN(
-                    Runtime,
-                    "Scene reload validation failed for '{}': {}",
-                    Event.LogicalPath,
-                    Applied.error().Message
-                );
             }
         } else if (
             Self->Ui != nullptr && std::ranges::find(ui::UiStyleFiles, Event.LogicalPath) != ui::UiStyleFiles.end()
         ) {
-            if (const core::Result<void> Styles = Self->Ui->LoadStyles(); Styles) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded UI styles '{}' (rev={})", Event.LogicalPath, Event.Revision);
-            } else {
-                PLANA_LOG_WARN(Runtime, "UI style reload kept the old styles: {}", Styles.error().Message);
-            }
+            Report("UI styles", Event.LogicalPath, Self->Ui->LoadStyles());
         } else if (Self->Ui != nullptr && Self->Ui->IsScreenOpen(Event.LogicalPath)) {
-            if (const core::Result<void> Screen = Self->Ui->ReloadScreen(Event.LogicalPath, Parsed); Screen) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded UI screen '{}' (rev={})", Event.LogicalPath, Event.Revision);
-            } else {
-                PLANA_LOG_WARN(Runtime, "UI screen reload kept the old screen: {}", Screen.error().Message);
-            }
+            Report("UI screen", Event.LogicalPath, Self->Ui->ReloadScreen(Event.LogicalPath, Parsed));
         } else if (std::ranges::contains(Self->WatchedManifestLogicalPaths, Event.LogicalPath)) {
-            if (const core::Result<void> Manifest = Self->Assets.ReloadManifest(Event.LogicalPath)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN(Runtime, "Asset manifest reload kept the old routes: {}", Manifest.error().Message);
-            }
-        } else if (Self->Particles.GetEffects().Contains(Event.LogicalPath)) {
-            if (const core::Result<void> Applied = Self->Particles.GetEffects().FromJson(Event.LogicalPath, Parsed)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded particle effect '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN(
-                    Runtime,
-                    "Particle effect '{}' reload failed: {}",
-                    Event.LogicalPath,
-                    Applied.error().Message
-                );
-            }
-        } else if (Self->Sounds.GetCues().Contains(Event.LogicalPath)) {
-            if (const core::Result<void> Applied = Self->Sounds.GetCues().FromJson(Event.LogicalPath, Parsed)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded sound cue '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN(Runtime, "Sound cue '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
-            }
-        } else if (Self->Behaviors.GetBehaviors().Contains(Event.LogicalPath)) {
-            if (const core::Result<void> Applied = Self->Behaviors.GetBehaviors().FromJson(Event.LogicalPath, Parsed)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded behavior '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN(Runtime, "Behavior '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
-            }
-        } else if (Self->Sequences.GetSequences().Contains(Event.LogicalPath)) {
-            if (const core::Result<void> Applied = Self->Sequences.GetSequences().FromJson(Event.LogicalPath, Parsed)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded sequence '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN(Runtime, "Sequence '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
-            }
-        } else if (Self->Animation.GetAnimationGraphs().Contains(Event.LogicalPath)) {
-            if (const core::Result<void> Applied =
-                    Self->Animation.GetAnimationGraphs().FromJson(Event.LogicalPath, Parsed)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded animation graph '{}'", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN(Runtime, "Animation graph reload failed: {}", Applied.error().Message);
-            }
-        } else if (Self->ActiveWorld.GetPrefabs().Contains(Event.LogicalPath)) {
-            if (const core::Result<void> Applied =
-                    Self->ActiveWorld.GetPrefabs()
-                        .Reload(Self->ActiveWorld, core::PrefabPath(Event.LogicalPath), Parsed)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded prefab '{}' into its instances", Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN(Runtime, "Prefab '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
-            }
+            Report("cooked asset manifest", Event.LogicalPath, Self->Assets.ReloadManifest(Event.LogicalPath));
+        } else if (
+            const auto Library = std::ranges::find_if(
+                Libraries,
+                [&Event](const HotReloadLibrary& Candidate) {
+                    return Candidate.Contains(Event.LogicalPath);
+                }
+            );
+            Library != Libraries.end()
+        ) {
+            Report(Library->Kind, Event.LogicalPath, Library->Reload(Event.LogicalPath, Parsed));
         } else if (
             const world::TuningSlot* Domain = world::FindTuningByConfigPath(Self->ActiveWorld, Event.LogicalPath);
             Domain != nullptr
         ) {
-            if (const core::Result<void> Applied = ReplaceTuning(Domain->Name, Parsed)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
+            const core::Result<void> Applied = ReplaceTuning(Domain->Name, Parsed);
+            Report("tuning", Event.LogicalPath, Applied);
+            if (Applied) {
                 ++Self->Recording.HotReloadEvents;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
-            } else {
-                PLANA_LOG_WARN(Runtime, "Tuning '{}' reload failed: {}", Domain->Name, Applied.error().Message);
             }
         }
     }
