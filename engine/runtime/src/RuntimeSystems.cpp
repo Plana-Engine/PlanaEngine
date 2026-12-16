@@ -129,6 +129,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "runtime.scene_load",
          "runtime.save_game",
          "runtime.ui_screens",
+         "render_extract.graphics_settings",
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "render_extract.camera_focus",
