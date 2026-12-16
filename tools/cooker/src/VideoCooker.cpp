@@ -108,14 +108,15 @@ struct FfmpegRun {
         return core::Fail(Started.error().WithContext("ffmpeg did not start"));
     }
     Process.CloseInput();
+    // The exit code comes only once the child ended and both pipes are read to the end; IsRunning turns false earlier.
     FfmpegRun Run;
-    while (Process.IsRunning()) {
+    while (!Run.ExitCode) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
         (void)Process.TakeOutputLines();
+        Run.ExitCode = Process.GetExitCode();
     }
     std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
-    Run.ExitCode = Process.GetExitCode();
     return Run;
 }
 
