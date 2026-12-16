@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -88,12 +89,14 @@ void CheckBlue(const video::VideoPicture& Picture) {
         return false;
     }
     Process.CloseInput();
-    while (Process.IsRunning()) {
+    std::optional<i32> ExitCode;
+    while (!ExitCode) {
         (void)Process.TakeOutputLines();
         (void)Process.TakeErrorLines();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ExitCode = Process.GetExitCode();
     }
-    return Process.GetExitCode() == 0;
+    return ExitCode == 0;
 }
 
 }  // namespace
