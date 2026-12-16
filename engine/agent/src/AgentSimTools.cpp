@@ -237,8 +237,10 @@ core::Json AgentDispatcher::BuildObservation(const SimObserveParams& Specificati
     }
     const core::Json& Capture = Specification.Capture;
     if (!Capture.IsNull() && !(Capture.IsBool() && !Capture.AsBool().value_or(false))) {
-        core::Result<core::Json> Captured =
-            HandleRenderCapture(Capture.IsObject() ? Capture : core::Json::MakeObject());
+        core::Result<RenderCaptureParams> CaptureParams =
+            core::FieldCodec<RenderCaptureParams>::FromJson(Capture.IsObject() ? Capture : core::Json::MakeObject());
+        core::Result<core::Json> Captured = CaptureParams ? HandleRenderCapture(*CaptureParams)
+                                                          : core::Result<core::Json>(core::Fail(CaptureParams.error()));
         Out["capture"] = Captured ? std::move(Captured).value() : core::Json{{"error", Captured.error().Message}};
     }
     return Out;

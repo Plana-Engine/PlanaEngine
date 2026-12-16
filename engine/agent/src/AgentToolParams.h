@@ -144,6 +144,38 @@ struct EngineRebuildRestartParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct RenderCaptureParams {
+    std::string OutputPath;
+    std::string GoldenPath;
+    std::string DiffOutputPath;
+    std::optional<f64> MaxRmse;
+    std::optional<f64> MinSsim;
+    bool IncludeBase64 = false;
+    std::optional<std::string> VisualizationMode;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct CaptureReadParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct CaptureRestoreParams {
+    std::string Path;
+    bool LoadScene = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct PerfInspectParams {
+    bool ResetPeaks = false;
+    u32 TopSystems = 5;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 class AgentParamsReader final {
 public:
     explicit AgentParamsReader(const core::Json& InObject)

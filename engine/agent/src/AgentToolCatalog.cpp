@@ -342,7 +342,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "render_capture",
-            .Run = &CallHandler<&AgentDispatcher::HandleRenderCapture>,
+            .Run = &CallTyped<RenderCaptureParams, &AgentDispatcher::HandleRenderCapture>,
             .Description =
                 "Render the current scene offscreen, save PNG, and optionally run Golden Image "
                 "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
@@ -353,48 +353,30 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "CsmCascades, ScreenOcclusion, ScreenReflections, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
                 "world_query include_resources: render visualization_mode description). To keep a mode on, "
                 "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"output_path", {{"type", "string"}}},
-                     {"golden_path", {{"type", "string"}}},
-                     {"diff_output_path", {{"type", "string"}}},
-                     {"max_rmse", {{"type", "number"}}},
-                     {"min_ssim", {{"type", "number"}}},
-                     {"include_base64", {{"type", "boolean"}}},
-                     {"visualization_mode", {{"type", "string"}}},
-                 }},
-            },
+            .InputSchema = RenderCaptureParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    const core::Json CapturePathSchema{
-        {"type", "object"},
-        {"properties", {{"path", {{"type", "string"}}}}},
-        {"required", {"path"}},
-    };
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "capture_read",
-            .Run = &CallHandler<&AgentDispatcher::HandleCaptureRead>,
+            .Run = &CallTyped<CaptureReadParams, &AgentDispatcher::HandleCaptureRead>,
             .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
                            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
                            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). path is a "
                            "logical VFS path such as 'capture/<name>.png'",
-            .InputSchema = CapturePathSchema,
+            .InputSchema = CaptureReadParams::DescribeType().BuildJsonSchema(),
         }
     );
-    core::Json RestoreSchema = CapturePathSchema;
-    RestoreSchema["properties"]["load_scene"] = {{"type", "boolean"}};
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "capture_restore",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    core::Result<core::Json> Restored = Dispatcher.HandleCaptureRestore(Params);
+                    core::Result<core::Json> Restored =
+                        CallTyped<CaptureRestoreParams, &AgentDispatcher::HandleCaptureRestore>(Dispatcher, Params);
                     if (Restored && Dispatcher.UndoJournal != nullptr &&
                         (*Restored)["scene_loaded"].AsBool().value_or(false)) {
                         Dispatcher.UndoJournal->NoteSceneReplaced();
@@ -408,7 +390,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
                 "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
                 "and same_config in the reply before comparing pixels",
-            .InputSchema = RestoreSchema,
+            .InputSchema = CaptureRestoreParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -448,7 +430,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "perf_inspect",
-            .Run = &CallHandler<&AgentDispatcher::HandlePerformanceSnapshot>,
+            .Run = &CallTyped<PerfInspectParams, &AgentDispatcher::HandlePerformanceSnapshot>,
             .Description = "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, "
                            "max and p50/p95/p99 of the recent frames, the slowest recent frame broken down into "
                            "stages and its slowest systems, the systems with the most total time (top_systems, "
@@ -456,14 +438,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "frame, read without waiting for the GPU), draw counts, long frames and audio underruns. "
                            "Start from the largest number. reset_peaks starts a new measuring window: maxima and the "
                            "recent frames are cleared after this answer",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"reset_peaks", {{"type", "boolean"}}},
-                     {"top_systems", {{"type", "integer"}, {"minimum", 0}}},
-                 }},
-            },
+            .InputSchema = PerfInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
 

@@ -38,6 +38,10 @@ struct LogSetLevelParams;
 struct DebugDrawParams;
 struct EngineQuitParams;
 struct EngineRebuildRestartParams;
+struct RenderCaptureParams;
+struct CaptureReadParams;
+struct CaptureRestoreParams;
+struct PerfInspectParams;
 
 struct RebuildRestartOptions {
     bool Fresh = false;
@@ -151,11 +155,11 @@ private:
     [[nodiscard]] core::Result<core::Json> HandlePrefabThumbnail(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityPatch(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimStep(const SimStepParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleCaptureRestore(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> ReadCaptureMetadataParam(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const RenderCaptureParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const CaptureReadParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleCaptureRestore(const CaptureRestoreParams& Params);
+    [[nodiscard]] core::Result<core::Json> ReadCaptureMetadata(const std::string& Path);
+    [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const PerfInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const SceneLoadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneSave(const SceneSaveParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
