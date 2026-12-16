@@ -40,13 +40,7 @@ void ReachExit(ReachExitWorld& WorldRef) {
         if (WorldRef.TryGet<ExitZoneComponent>(Entered.Sensor) == nullptr) {
             continue;
         }
-        const world::EntityId Character = WorldRef.Resolve(Entered.Other);
-        bool IsPlayerCharacter = false;
-        WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/,
-                                                     const gameplay::PlayerComponent& Player) {
-            IsPlayerCharacter = IsPlayerCharacter || WorldRef.Resolve(Player.Controlled) == Character;
-        });
-        if (IsPlayerCharacter) {
+        if (gameplay::FindControllingPlayer(WorldRef, WorldRef.Resolve(Entered.Other)).IsValid()) {
             WorldRef.WriteMessage(PlayerEscapedMessage{.Character = Entered.Other});
         }
     }
@@ -69,10 +63,12 @@ void StopCharacters(StopWorld& WorldRef) {
 
 void StartRound(StartRoundWorld& WorldRef) {
     const gameplay::PlayerInputs& Inputs = WorldRef.GetResource<gameplay::PlayerInputs>();
-    bool Pressed = false;
-    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/, const gameplay::PlayerComponent& Player) {
-        Pressed = Pressed || Inputs.ForPlayer(Player).WasActionPressed(StartAction);
-    });
+    const bool Pressed =
+        WorldRef
+            .Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/, const gameplay::PlayerComponent& Player) {
+                return Inputs.ForPlayer(Player).WasActionPressed(StartAction);
+            })
+            .IsValid();
     if (Pressed) {
         WorldRef.SendRequest(gameplay::ChangeGameState(HorrorState::Playing));
     }
