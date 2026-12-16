@@ -157,6 +157,7 @@ TEST_CASE("The cooker turns an exported video into AV1 with ffmpeg and skips an 
 
     const core::Result<cooker::VideoCookSummary> First =
         cooker::CookVideoFile(Source.string(), Output, cooker::VideoCookOptions{.LogicalKey = "game://videos/intro"});
+    INFO((First ? std::string() : First.error().Message));
     REQUIRE(First);
     CHECK_FALSE(First->SkippedUpToDate);
     CHECK(First->Width == 96u);
@@ -165,6 +166,7 @@ TEST_CASE("The cooker turns an exported video into AV1 with ffmpeg and skips an 
     CHECK(First->DurationMicroseconds == 500'000u);
     const core::Result<cooker::VideoCookSummary> Again =
         cooker::CookVideoFile(Source.string(), Output, cooker::VideoCookOptions{.LogicalKey = "game://videos/intro"});
+    INFO((Again ? std::string() : Again.error().Message));
     REQUIRE(Again);
     CHECK(Again->SkippedUpToDate);
 
@@ -188,6 +190,7 @@ TEST_CASE("The decoder shows the frame due at a time and starts over after Resta
     CHECK_FALSE(Decoder.HasPicture());
 
     const core::Result<bool> First = Decoder.AdvanceTo(0u);
+    INFO((First ? std::string() : First.error().Message));
     REQUIRE(First);
     CHECK(*First);
     REQUIRE(Decoder.HasPicture());
@@ -211,6 +214,7 @@ TEST_CASE("The decoder shows the frame due at a time and starts over after Resta
 
     Decoder.Restart();
     const core::Result<bool> Again = Decoder.AdvanceTo(0u);
+    INFO((Again ? std::string() : Again.error().Message));
     REQUIRE(Again);
     CHECK(*Again);
     CheckRed(Decoder.GetPicture());
