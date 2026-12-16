@@ -55,6 +55,7 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSystem(DescriptionType De
     }
 
     SystemEntry Entry{};
+    Entry.Timing.Name = core::StringId::FromText(Description.Name);
     Entry.Description = std::move(Description);
     Systems.push_back(std::move(Entry));
     Dirty = true;
@@ -428,10 +429,12 @@ core::Result<void> BasicSystemScheduler<StageType>::RunStage(StageType Stage, Co
             Observer(Entry.Description, true);
         }
         const f64 ElapsedMs = SystemTimer.ElapsedMs();
-        ++Entry.RunCount;
-        Entry.LastMs = ElapsedMs;
-        Entry.TotalMs += ElapsedMs;
-        Entry.MaxMs = std::max(Entry.MaxMs, ElapsedMs);
+        SystemTiming& Timing = Entry.Timing;
+        ++Timing.RunCount;
+        Timing.LastMs = ElapsedMs;
+        Timing.FrameMs += ElapsedMs;
+        Timing.TotalMs += ElapsedMs;
+        Timing.MaxMs = std::max(Timing.MaxMs, ElapsedMs);
     }
     if (DescribeStage(Stage).ChangesStructure && Context.TargetWorld != nullptr) {
         Context.TargetWorld->ApplyCommands();
@@ -496,10 +499,7 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
                     {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
                     {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
                     {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
-                    {"run_count", Entry.RunCount},
-                    {"last_ms", Entry.LastMs},
-                    {"avg_ms", Entry.RunCount > 0 ? Entry.TotalMs / static_cast<f64>(Entry.RunCount) : 0.0},
-                    {"max_ms", Entry.MaxMs},
+                    {"run_count", Entry.Timing.RunCount},
                 }
             );
         }

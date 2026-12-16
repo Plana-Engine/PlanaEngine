@@ -638,7 +638,6 @@ core::Json Renderer::Inspect() const {
              {"debug_lines_submitted", Impl->LastStats.DebugLinesSubmitted},
              {"overlay_draw_calls", Impl->LastStats.OverlayDrawCalls},
              {"uploaded_asset_bytes", Impl->LastStats.UploadedAssetBytes},
-             {"gpu_frame_time_ms", Impl->RhiDevice.GetLastGpuFrameTimeMs()},
              {"toon_instances", Impl->LastStats.ToonInstances},
              {"outline_instances", Impl->LastStats.OutlineInstances},
              {"hair_stencil_instances", Impl->LastStats.HairStencilInstances},

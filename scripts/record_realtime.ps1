@@ -14,8 +14,8 @@
     Capture runs at the display's exact refresh rate (DWM, e.g. 60000/1001) unless -Fps is given, so the recorder
     neither drops nor duplicates frames just because the display is 59.94 Hz.
 
-    While recording, the engine is sampled over the agent IPC with `perf_inspect {"gpu": false}` (no GPU wait, so
-    sampling does not stall the frames it measures). Engine hitches are counted as missed refreshes: per sample,
+    While recording, the engine is sampled over the agent IPC with `perf_inspect` (it reads GPU times without waiting
+    for the GPU, so sampling does not stall the frames it measures). Engine hitches are counted as missed refreshes: per sample,
     the engine's own elapsed wall time times the refresh rate, minus the frames it presented. (CPU frame times
     alone cannot tell: with FIFO vsync the frame loop blocks in bursts, ~3 refreshes every third frame, while the
     display still gets a new image every refresh.) Audio output underruns come from the same snapshots. The result
@@ -106,7 +106,7 @@ function Invoke-Agent($Conn, [string]$Method, $Params) {
 }
 
 function Get-Perf($Conn) {
-    $Perf = Invoke-Agent $Conn "perf_inspect" @{ gpu = $false; reset_peaks = $true }
+    $Perf = Invoke-Agent $Conn "perf_inspect" @{ reset_peaks = $true }
     return [pscustomobject]@{
         T = $script:Clock.Elapsed.TotalSeconds
         Frames = [double]$Perf.frames_executed

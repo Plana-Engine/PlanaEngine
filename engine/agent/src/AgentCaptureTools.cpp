@@ -474,12 +474,13 @@ core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::J
 
 core::Result<core::Json> AgentDispatcher::HandlePerformanceSnapshot(const core::Json& Params) {
     AgentParamsReader Reader(Params);
-    const bool ResetPeaks = Reader.ReadBool("reset_peaks", false);
-    const bool IncludeGpu = Reader.ReadBool("gpu", true);
+    runtime::PerformanceSnapshotOptions Options{};
+    Options.ResetPeaks = Reader.ReadBool("reset_peaks", Options.ResetPeaks);
+    Options.TopSystems = Reader.ReadU32("top_systems", Options.TopSystems);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
-    return TargetRuntime.CapturePerformanceSnapshot(ResetPeaks, IncludeGpu);
+    return TargetRuntime.CapturePerformanceSnapshot(Options);
 }
 
 }  // namespace plana::agent

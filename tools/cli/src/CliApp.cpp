@@ -252,6 +252,7 @@ i32 RunCli(
     core::Json InspectJson;
     if (Parsed->PrintInspectJson) {
         InspectJson = EngineRuntime.Inspect();
+        InspectJson["performance"] = EngineRuntime.CapturePerformanceSnapshot();
         if (IpcServer != nullptr) {
             InspectJson["agent_ipc"] = IpcServer->Inspect();
         }
@@ -331,6 +332,7 @@ i32 RunCli(
     if (Parsed->PrintInspectJson) {
         if (InspectJson.IsEmpty()) {
             InspectJson = EngineRuntime.Inspect();
+            InspectJson["performance"] = EngineRuntime.CapturePerformanceSnapshot();
         }
         std::cout << core::ToCanonicalJsonText(InspectJson) << '\n';
     }

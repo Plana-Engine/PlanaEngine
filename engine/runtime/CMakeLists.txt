@@ -1,5 +1,6 @@
 add_library(plana_runtime STATIC
     src/AudioSystems.cpp
+    src/FrameHistory.cpp
     src/InputTickLog.cpp
     src/InterpolationSystems.cpp
     src/PlayerJoin.cpp

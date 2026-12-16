@@ -258,14 +258,14 @@ try {
 
             $Inspect = ($RawJson -join "`n") | ConvertFrom-Json
             $FrameStats = $Inspect.renderer.last_frame_stats
-            $AvgCpuFrameMs = [double]$Inspect.stats.avg_frame_time_ms
-            $LastGpuFrameMs = [double]$FrameStats.gpu_frame_time_ms
+            $AvgCpuFrameMs = [double]$Inspect.performance.frame_wall_time_ms.avg_ms
+            $LastGpuFrameMs = [double]$Inspect.performance.gpu.frame_time_ms
             $AvgFps = if ($AvgCpuFrameMs -gt 0.001) { 1000.0 / $AvgCpuFrameMs } else { 0.0 }
             $GpuFps = if ($LastGpuFrameMs -gt 0.001) { 1000.0 / $LastGpuFrameMs } else { 0.0 }
 
             Write-Host ("  Avg Frame Wall Time : {0:N3} ms ({1:N1} FPS)" -f $AvgCpuFrameMs, $AvgFps) -ForegroundColor Green
             Write-Host ("  Last GPU Frame Time : {0:N3} ms ({1:N1} GPU FPS)" -f $LastGpuFrameMs, $GpuFps) -ForegroundColor Green
-            $Ticks = $Inspect.stats.ticks
+            $Ticks = $Inspect.performance.ticks
             Write-Host ("  Fixed Tick CPU Time : avg {0:N3} ms, max {1:N3} ms (budget {2:N3} ms), dropped sim time {3:N3} s" -f [double]$Ticks.avg_tick_ms, [double]$Ticks.max_tick_ms, [double]$Ticks.tick_budget_ms, [double]$Ticks.dropped_sim_time_sec) -ForegroundColor Green
             Write-Host ("  " + (($Entry.Stats | ForEach-Object { "${_}: $($FrameStats.$_)" }) -join " | "))
 

@@ -343,7 +343,7 @@ public:
         } else if (!GoalMet) {
             Report["failure"] = core::Json{{"reason", "the steps ran but the goal was not reached"}};
         }
-        if (core::Result<core::Json> Performance = Call("perf_inspect", {{"gpu", false}})) {
+        if (core::Result<core::Json> Performance = Call("perf_inspect", core::Json::MakeObject())) {
             Report["performance"] = std::move(*Performance);
         }
         return Report;

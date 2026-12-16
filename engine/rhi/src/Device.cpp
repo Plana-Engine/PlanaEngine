@@ -1029,14 +1029,6 @@ void Device::ResetValidationStats() {
 
 core::Json Device::Inspect() const {
     const ValidationStats Value = GetValidationStats();
-    core::Json PassTimingsJson = core::Json::MakeArray();
-    for (const GpuPassTiming& Timing : Impl->LastGpuPassTimings) {
-        PassTimingsJson.PushBack({
-            {"pass", Timing.Name},
-            {"duration_ms", Timing.DurationMs},
-        });
-    }
-
     return core::Json{
         {"subsystem", "plana::rhi::Device"},
         {"initialized", Impl->Initialized},
@@ -1046,8 +1038,6 @@ core::Json Device::Inspect() const {
         {"swapchain_height", Impl->SwapchainHeight},
         {"swapchain_format", core::EnumName(Impl->SwapchainRhiFormat)},
         {"completed_timeline_value", GetCompletedTimelineValue()},
-        {"last_gpu_frame_time_ms", Impl->LastGpuFrameTimeMs},
-        {"last_gpu_pass_timings", std::move(PassTimingsJson)},
         {"bindless_registered_textures", Impl->NextBindlessTextureSlot},
         {"bindless_free_texture_slots", Impl->FreeBindlessTextureSlots.size()},
         {"bindless_registered_buffers", Impl->NextBindlessBufferSlot},
