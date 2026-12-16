@@ -18,11 +18,39 @@
 
 namespace plana::agent {
 
-core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const core::Json& Params) {
-    if (!Params.Contains("path") || !Params["path"].IsString()) {
-        return core::Fail(core::ErrorCode::InvalidData, "missing string parameter 'path'");
-    }
-    const auto& Path = *Params["path"].AsString();
+const core::TypeDescriptor& SceneLoadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneLoadParams>("SceneLoadParams")
+                                                       .Field("Path", &SceneLoadParams::Path)
+                                                       .Required()
+                                                       .Describe("Logical VFS path of the .scene.json file")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SceneSaveParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneSaveParams>("SceneSaveParams")
+                                                       .Field("Path", &SceneSaveParams::Path)
+                                                       .Required()
+                                                       .Describe("Logical VFS path inside a writable mount")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SceneReloadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneReloadParams>("SceneReloadParams").Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SceneClearParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneClearParams>("SceneClearParams")
+                                                       .Field("SceneName", &SceneClearParams::SceneName)
+                                                       .Describe("Name of the new empty scene")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams& Params) {
+    const std::string& Path = Params.Path;
     if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
         return core::Fail(std::move(Physical).error());
     }
@@ -38,11 +66,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const core::Json& Para
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Params) {
-    if (!Params.Contains("path") || !Params["path"].IsString()) {
-        return core::Fail(core::ErrorCode::InvalidData, "missing string parameter 'path'");
-    }
-    const auto& Path = *Params["path"].AsString();
+core::Result<core::Json> AgentDispatcher::HandleSceneSave(const SceneSaveParams& Params) {
+    const std::string& Path = Params.Path;
     core::Result<std::string> PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path);
     if (!PhysicalPath) {
         return core::Fail(std::move(PhysicalPath).error());
@@ -81,7 +106,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Para
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneReload(const core::Json& /*Params*/) {
+core::Result<core::Json> AgentDispatcher::HandleSceneReload(const SceneReloadParams& /*Params*/) {
     const std::string Path = TargetRuntime.GetLoadedScenePath();
     if (Path.empty()) {
         return core::Fail(
@@ -103,12 +128,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneReload(const core::Json& /*
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneClear(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string NewName = Reader.ReadString("scene_name", "empty");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+core::Result<core::Json> AgentDispatcher::HandleSceneClear(const SceneClearParams& Params) {
+    const std::string& NewName = Params.SceneName;
     TargetRuntime.ClearWorldScene(NewName);
     return core::Json{
         {"cleared", true},
@@ -117,47 +138,77 @@ core::Result<core::Json> AgentDispatcher::HandleSceneClear(const core::Json& Par
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Params) {
-    const std::string Domain = *Params["domain"].AsString();
+const core::TypeDescriptor& TuningPatchParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<TuningPatchParams>("TuningPatchParams")
+            .Field("Domain", &TuningPatchParams::Domain)
+            .Required()
+            .Describe("Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)")
+            .Field("Patch", &TuningPatchParams::Patch)
+            .Required()
+            .Describe(R"(Fields to change, e.g. {"tone_mapper": "Aces"})")
+            .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const TuningPatchParams& Params) {
+    const std::string& Domain = Params.Domain;
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params["patch"]);
+    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params.Patch);
     if (!Patched) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
     return Patched;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleMaterial(std::string_view Action, const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string Target = Action == "inspect" ? Reader.ReadString("target") : std::string{};
-    const std::string Path = Action == "inspect" ? std::string{} : Reader.ReadString("path");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    if (Action == "inspect") {
-        return InspectMaterials(TargetRuntime, Target);
-    }
+const core::TypeDescriptor& MaterialInspectParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<MaterialInspectParams>("MaterialInspectParams")
+            .Field("Target", &MaterialInspectParams::Target)
+            .Required()
+            .Describe("A cooked model name or a material path <model>/mat_<n>")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& MaterialPatchParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialPatchParams>("MaterialPatchParams")
+                                                       .Field("Path", &MaterialPatchParams::Path)
+                                                       .Required()
+                                                       .Describe("<model>/mat_<n>, from material_inspect")
+                                                       .Field("Fields", &MaterialPatchParams::Fields)
+                                                       .Required()
+                                                       .Describe("An object of .cook.json material keys")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& MaterialResetParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialResetParams>("MaterialResetParams")
+                                                       .Field("Path", &MaterialResetParams::Path)
+                                                       .Describe("One material; empty resets all")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleMaterialInspect(const MaterialInspectParams& Params) {
+    return InspectMaterials(TargetRuntime, Params.Target);
+}
+
+core::Result<core::Json> AgentDispatcher::HandleMaterialPatch(const MaterialPatchParams& Params) {
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeMaterialChange(TargetRuntime);
     }
-    if (Action == "reset") {
-        return core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Path)}};
+    return PatchMaterial(TargetRuntime, Params.Path, Params.Fields);
+}
+
+core::Result<core::Json> AgentDispatcher::HandleMaterialReset(const MaterialResetParams& Params) {
+    if (UndoJournal != nullptr) {
+        UndoJournal->BeforeMaterialChange(TargetRuntime);
     }
-    if (Path.empty()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "material_patch needs path (<model>/mat_<n>, from material_inspect)"
-        );
-    }
-    if (!Params.Contains("fields")) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "material_patch needs fields (an object of .cook.json material keys)"
-        );
-    }
-    return PatchMaterial(TargetRuntime, Path, Params["fields"]);
+    return core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Params.Path)}};
 }
 
 }  // namespace plana::agent

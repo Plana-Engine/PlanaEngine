@@ -1,9 +1,11 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
 #include <functional>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <span>
@@ -30,6 +32,7 @@ enum class FieldFlags : u32 {
     None = 0,
     Transient = 1u << 0,
     ReadOnly = 1u << 1,
+    Required = 1u << 2,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {
@@ -461,7 +464,73 @@ struct FieldCodec<Uuid> {
     }
 };
 
+// An enum read and written by its enumerator name ("Physics"), for plain Field() members; EnumField() predates it.
+template <typename EnumType>
+    requires std::is_enum_v<EnumType>
+struct FieldCodec<EnumType> {
+    static constexpr FieldKind Kind = FieldKind::Enum;
+
+    [[nodiscard]] static Json ToJson(EnumType Value) {
+        return std::string(EnumName(Value));
+    }
+
+    [[nodiscard]] static Result<EnumType> FromJson(const Json& Value) {
+        const std::string* Wanted = Value.AsString();
+        if (Wanted == nullptr) {
+            return Fail(ErrorCode::InvalidData, "expected an enum name string");
+        }
+        if (const std::optional<EnumType> Parsed = EnumFromName<EnumType>(*Wanted)) {
+            return *Parsed;
+        }
+        return Fail(ErrorCode::InvalidData, std::format("unknown name '{}' (known: {})", *Wanted, KnownNames()));
+    }
+
+    [[nodiscard]] static Json Schema() {
+        Json Names = Json::MakeArray();
+        for (const EnumType Value : EnumValues<EnumType>) {
+            Names.PushBack(std::string(EnumName(Value)));
+        }
+        return Json{{"type", "string"}, {"enum", std::move(Names)}};
+    }
+
+private:
+    [[nodiscard]] static std::string KnownNames() {
+        std::string Known;
+        for (const EnumType Value : EnumValues<EnumType>) {
+            Known += Known.empty() ? "" : ", ";
+            Known += EnumName(Value);
+        }
+        return Known;
+    }
+};
+
+// Raw JSON whose shape another descriptor checks later (request fields, world_query params); the schema allows any
+// value.
+template <>
+struct FieldCodec<Json> {
+    static constexpr FieldKind Kind = FieldKind::Object;
+
+    [[nodiscard]] static Json ToJson(const Json& Value) {
+        return Value;
+    }
+
+    [[nodiscard]] static Result<Json> FromJson(const Json& Value) {
+        return Value;
+    }
+
+    [[nodiscard]] static Json Schema() {
+        return Json::MakeObject();
+    }
+};
+
 [[nodiscard]] std::string JsonKeyFromCppName(std::string_view CppName);
+
+class TypeDescriptor;
+
+template <typename ValueType>
+concept ReflectedType = requires {
+    { ValueType::DescribeType() } -> std::same_as<const TypeDescriptor&>;
+};
 
 template <typename ElementType>
 struct FieldCodec<std::vector<ElementType>> {
@@ -493,6 +562,12 @@ struct FieldCodec<std::vector<ElementType>> {
         }
         return std::move(Parsed);
     }
+
+    [[nodiscard]] static Json Schema()
+        requires ReflectedType<ElementType> || std::is_enum_v<ElementType>
+    {
+        return Json{{"type", "array"}, {"items", FieldCodec<ElementType>::Schema()}};
+    }
 };
 
 [[nodiscard]] Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions);
@@ -510,13 +585,6 @@ template <typename ValueType>
         return BuildKindSchema(FieldCodec<ValueType>::Kind, FieldKind::Int32, {});
     }
 }
-
-class TypeDescriptor;
-
-template <typename ValueType>
-concept ReflectedType = requires {
-    { ValueType::DescribeType() } -> std::same_as<const TypeDescriptor&>;
-};
 
 template <ReflectedType ValueType>
 struct FieldCodec<ValueType> {
@@ -600,6 +668,7 @@ struct FieldDescriptor {
     FieldKind ElementKind = FieldKind::Int32;
     FieldFlags Flags = FieldFlags::None;
     std::vector<EnumEntry> EnumOptions;
+    std::vector<std::string> AllowedStrings;
     std::optional<f64> Minimum;
     std::optional<f64> Maximum;
     f64 Step = 0.0;
@@ -640,6 +709,9 @@ public:
         const Json& PatchJson,
         FieldFilter Filter = FieldFilter::All
     ) const;
+
+    // Fails naming the first Required() field the object lacks or sets to null.
+    [[nodiscard]] Result<void> CheckRequiredFields(const Json& Object) const;
 
     [[nodiscard]] Json BuildJsonSchema() const;
 };
@@ -765,6 +837,38 @@ public:
     TypeBuilder& ReadOnly() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient | FieldFlags::ReadOnly;
+        return *this;
+    }
+
+    // A full read (FieldCodec FromJson, agent tool params) fails when the key is missing; patches stay partial.
+    TypeBuilder& Required() {
+        FieldDescriptor& Last = LastField();
+        Last.Flags = Last.Flags | FieldFlags::Required;
+        return *this;
+    }
+
+    // A string field that takes only these values; the schema lists them as its enum.
+    TypeBuilder& OneOf(std::initializer_list<std::string_view> Values) {
+        FieldDescriptor& Last = LastField();
+        PLANA_ASSERT(
+            Last.Kind == FieldKind::String,
+            "{}.{}: OneOf() needs a string field",
+            Descriptor.Name,
+            Last.CppName
+        );
+        Last.AllowedStrings.assign(Values.begin(), Values.end());
+        Last.WriteJson = [Write = std::move(Last.WriteJson),
+                          Allowed = Last.AllowedStrings](void* RawInstance, const Json& Value) -> Result<void> {
+            const std::string* Text = Value.AsString();
+            if (Text != nullptr && std::ranges::find(Allowed, *Text) == Allowed.end()) {
+                std::string Known;
+                for (const std::string& Name : Allowed) {
+                    Known += Known.empty() ? Name : ", " + Name;
+                }
+                return Fail(ErrorCode::InvalidData, std::format("unknown value '{}' (known: {})", *Text, Known));
+            }
+            return Write(RawInstance, Value);
+        };
         return *this;
     }
 
@@ -899,6 +1003,9 @@ Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
     ValueType Parsed{};
     if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value); !Written) {
         return Fail(std::move(Written).error());
+    }
+    if (Result<void> Present = ValueType::DescribeType().CheckRequiredFields(Value); !Present) {
+        return Fail(std::move(Present).error());
     }
     return std::move(Parsed);
 }

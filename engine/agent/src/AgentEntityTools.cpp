@@ -130,40 +130,104 @@ core::Result<void> ValidateTransformParenting(
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Params) {
-    const bool UiWorld = Params["world"].AsString() != nullptr && *Params["world"].AsString() == "ui";
+const core::TypeDescriptor& WorldQueryParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldQueryParams>("WorldQueryParams")
+                                                       .Field("World", &WorldQueryParams::World)
+                                                       .OneOf({"game", "ui"})
+                                                       .Field("WithComponents", &WorldQueryParams::WithComponents)
+                                                       .Field("WithoutComponents", &WorldQueryParams::WithoutComponents)
+                                                       .Field("Name", &WorldQueryParams::Name)
+                                                       .Field("NameContains", &WorldQueryParams::NameContains)
+                                                       .Field("Tag", &WorldQueryParams::Tag)
+                                                       .Describe("Only entities whose Tag component is this")
+                                                       .Field("Uuid", &WorldQueryParams::Uuid)
+                                                       .Field("IncludeComponents", &WorldQueryParams::IncludeComponents)
+                                                       .Field("IncludeSchemas", &WorldQueryParams::IncludeSchemas)
+                                                       .Field("IncludeResources", &WorldQueryParams::IncludeResources)
+                                                       .Field("Limit", &WorldQueryParams::Limit)
+                                                       .Field("Offset", &WorldQueryParams::Offset)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EngineStateParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EngineStateParams>("EngineStateParams")
+                                                       .Field("Subsystem", &EngineStateParams::Subsystem)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EntityTargetParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityTargetParams>("EntityTargetParams")
+                                                       .Field("Uuid", &EntityTargetParams::Uuid)
+                                                       .Required()
+                                                       .Describe("The entity's uuid; world_query finds it by name")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& LocalPointParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LocalPointParams>("LocalPointParams")
+                                                       .Field("Position", &LocalPointParams::Position)
+                                                       .Required()
+                                                       .Field("Rotation", &LocalPointParams::Rotation)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EntityLocalToWorldParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EntityLocalToWorldParams>("EntityLocalToWorldParams")
+            .Field("Uuid", &EntityLocalToWorldParams::Uuid)
+            .Required()
+            .Field("Points", &EntityLocalToWorldParams::Points)
+            .Required()
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EntitySpawnParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntitySpawnParams>("EntitySpawnParams")
+                                                       .Field("Name", &EntitySpawnParams::Name)
+                                                       .Field("Uuid", &EntitySpawnParams::Uuid)
+                                                       .Describe("Empty picks a new random uuid")
+                                                       .Field("Components", &EntitySpawnParams::Components)
+                                                       .Field("LookAt", &EntitySpawnParams::LookAt)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EntityPatchParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityPatchParams>("EntityPatchParams")
+                                                       .Field("Uuid", &EntityPatchParams::Uuid)
+                                                       .Required()
+                                                       .Field("SetName", &EntityPatchParams::SetName)
+                                                       .Field("Components", &EntityPatchParams::Components)
+                                                       .Field("RemoveComponents", &EntityPatchParams::RemoveComponents)
+                                                       .Field("LookAt", &EntityPatchParams::LookAt)
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const WorldQueryParams& Params) {
+    const bool UiWorld = Params.World == "ui";
     const world::World* Target = UiWorld ? TargetRuntime.GetUiWorld() : &TargetRuntime.GetWorld();
     if (Target == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
     }
     const world::World& WorldRef = *Target;
 
-    std::vector<std::string> WithComponents;
-    std::vector<std::string> WithoutComponents;
-    if (Params.Contains("with_components")) {
-        for (const auto& Entry : Params["with_components"].Elements()) {
-            WithComponents.push_back(*Entry.AsString());
-        }
-    }
-    if (Params.Contains("without_components")) {
-        for (const auto& Entry : Params["without_components"].Elements()) {
-            WithoutComponents.push_back(*Entry.AsString());
-        }
-    }
-
-    AgentParamsReader Reader(Params);
-    const std::string ExactName = Reader.ReadString("name");
-    const std::string NameContains = Reader.ReadString("name_contains");
-    const std::string ExactTag = Reader.ReadString("tag");
-    const std::string UuidFilter = Reader.ReadString("uuid");
-    const bool IncludeComponents = Reader.ReadBool("include_components", true);
-    const bool IncludeSchemas = Reader.ReadBool("include_schemas", false);
-    const bool IncludeResources = Reader.ReadBool("include_resources", false);
-    const auto Limit = static_cast<usize>(Reader.ReadU64("limit", 10000));
-    const auto Offset = static_cast<usize>(Reader.ReadU64("offset", 0));
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+    const std::vector<std::string>& WithComponents = Params.WithComponents;
+    const std::vector<std::string>& WithoutComponents = Params.WithoutComponents;
+    const std::string& ExactName = Params.Name;
+    const std::string& NameContains = Params.NameContains;
+    const std::string& ExactTag = Params.Tag;
+    const std::string& UuidFilter = Params.Uuid;
+    const bool IncludeComponents = Params.IncludeComponents;
+    const bool IncludeSchemas = Params.IncludeSchemas;
+    const bool IncludeResources = Params.IncludeResources;
+    const auto Limit = static_cast<usize>(Params.Limit);
+    const auto Offset = static_cast<usize>(Params.Offset);
 
     const std::vector<world::EntityId> AllAlive = WorldRef.GetAliveEntitiesSorted();
     core::Json MatchedEntities = core::Json::MakeArray();
@@ -267,12 +331,8 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEngineState(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string Target = Reader.ReadString("subsystem", "all");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+core::Result<core::Json> AgentDispatcher::HandleEngineState(const EngineStateParams& Params) {
+    const std::string& Target = Params.Subsystem;
 
     if (Target == "all") {
         core::Json Response = TargetRuntime.Inspect();
@@ -289,9 +349,9 @@ core::Result<core::Json> AgentDispatcher::HandleEngineState(const core::Json& Pa
     return core::Fail(core::ErrorCode::InvalidData, std::format("unknown subsystem '{}'", Target));
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const EntityTargetParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params);
+    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
         return core::Fail(Resolved.error());
     }
@@ -308,32 +368,24 @@ core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const core::Json& 
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const EntityLocalToWorldParams& Params) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
-    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(TargetRuntime.GetWorld(), Params);
+    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
         return core::Fail(Resolved.error());
+    }
+    if (Params.Points.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "points needs at least one point");
     }
     const auto* Anchor = WorldRef.TryGet<world::GlobalTransformComponent>(*Resolved);
     if (Anchor == nullptr) {
         return core::Fail(core::ErrorCode::InvalidData, "the anchor has no Transform, so there is no pose to place by");
     }
-    const auto Number = [](const core::Json& Array, usize Index) {
-        return Array[Index].AsF64().value_or(0.0);
-    };
     const glm::dquat AnchorRotation{Anchor->Rotation};
     core::Json WorldPoints = core::Json::MakeArray();
-    for (const core::Json& Point : Params["points"].Elements()) {
-        const core::Json& Local = Point["position"];
-        const core::DVec3 LocalPosition{Number(Local, 0), Number(Local, 1), Number(Local, 2)};
-        core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
-        if (const core::Json* Rotation = Point.Find("rotation")) {
-            core::Result<core::Quat> Parsed = core::FieldCodec<core::Quat>::FromJson(*Rotation);
-            if (!Parsed) {
-                return core::Fail(std::move(Parsed).error().WithContext("a point's rotation"));
-            }
-            LocalRotation = *Parsed;
-        }
+    for (const LocalPointParams& Point : Params.Points) {
+        const core::DVec3 LocalPosition{Point.Position.X, Point.Position.Y, Point.Position.Z};
+        const core::Quat LocalRotation = Point.Rotation.value_or(core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
         const core::WorldPosition64 Position = Anchor->Position.Translated(AnchorRotation * LocalPosition);
         const core::Quat Rotation = glm::normalize(Anchor->Rotation * LocalRotation);
         WorldPoints.PushBack(
@@ -354,22 +406,15 @@ core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const core::J
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const EntitySpawnParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
     core::Uuid ExplicitUuid{};
-    if (Params.Contains("uuid") && !Params["uuid"].IsNull()) {
-        if (!Params["uuid"].IsString() || !core::Uuid::TryParse(*Params["uuid"].AsString(), ExplicitUuid) ||
-            !ExplicitUuid.IsValid()) {
-            return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
-        }
+    if (!Params.Uuid.empty() && (!core::Uuid::TryParse(Params.Uuid, ExplicitUuid) || !ExplicitUuid.IsValid())) {
+        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
-
-    AgentParamsReader Reader(Params);
-    const std::string Name = Reader.ReadString("name");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+    const std::string& Name = Params.Name;
+    const core::Json* SpawnComponents = Params.Components.IsNull() ? nullptr : &Params.Components;
 
     if (ExplicitUuid.IsValid() && WorldRef.FindEntityByUuid(ExplicitUuid).IsValid()) {
         return core::Fail(
@@ -378,29 +423,15 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
         );
     }
 
-    if (Params.Contains("components") && !Params["components"].IsNull()) {
+    if (SpawnComponents != nullptr) {
         if (core::Result<void> Valid =
-                WorldRef
-                    .ValidateEntityComponentsJson(world::EntityId{}, Params["components"], core::FieldFilter::Editable);
+                WorldRef.ValidateEntityComponentsJson(world::EntityId{}, *SpawnComponents, core::FieldFilter::Editable);
             !Valid) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
         }
     }
 
-    bool HasLookAt = false;
-    core::WorldPosition64 TargetPosition{};
-    if (Params.Contains("look_at") && !Params["look_at"].IsNull()) {
-        core::Result<core::WorldPosition64> Parsed =
-            core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"]);
-        if (!Parsed) {
-            return core::Fail(std::move(Parsed).error().WithContext("look_at"));
-        }
-        TargetPosition = *Parsed;
-        HasLookAt = true;
-    }
-
-    const core::Json* SpawnComponents =
-        (Params.Contains("components") && !Params["components"].IsNull()) ? &Params["components"] : nullptr;
+    const bool HasLookAt = Params.LookAt.has_value();
     if (core::Result<void> Parenting =
             ValidateTransformParenting(WorldRef, world::EntityId{}, SpawnComponents, HasLookAt);
         !Parenting) {
@@ -423,9 +454,9 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
         );
     }
 
-    if (Params.Contains("components") && !Params["components"].IsNull()) {
+    if (SpawnComponents != nullptr) {
         if (core::Result<void> Applied =
-                WorldRef.ApplyEntityComponentsJson(Created, Params["components"], core::FieldFilter::Editable);
+                WorldRef.ApplyEntityComponentsJson(Created, *SpawnComponents, core::FieldFilter::Editable);
             !Applied) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
@@ -433,7 +464,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
 
     if (HasLookAt) {
         auto& Transform = WorldRef.GetOrAdd<world::TransformComponent>(Created);
-        Transform.SetLookAt(TargetPosition);
+        Transform.SetLookAt(*Params.LookAt);
     }
 
     WorldRef.SyncTransforms();
@@ -451,9 +482,9 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
     return WorldRef.SerializeEntity(Created, core::FieldFilter::All);
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntityDespawn(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandleEntityDespawn(const EntityTargetParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params);
+    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
         return core::Fail(Resolved.error());
     }
@@ -474,27 +505,16 @@ core::Result<core::Json> AgentDispatcher::HandleEntityDespawn(const core::Json& 
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const EntityPatchParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params);
+    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
         return core::Fail(Resolved.error());
     }
     const world::EntityId Target = *Resolved;
 
-    const bool HasSetName = Params.Contains("set_name") && !Params["set_name"].IsNull();
-    AgentParamsReader Reader(Params);
-    std::string NewName = HasSetName ? Reader.ReadString("set_name") : std::string{};
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-
-    const core::Json* ComponentPatch = nullptr;
-    if (Params.Contains("components") && !Params["components"].IsNull()) {
-        ComponentPatch = &Params["components"];
-    } else if (Params.Contains("set_components") && !Params["set_components"].IsNull()) {
-        ComponentPatch = &Params["set_components"];
-    }
+    const bool HasSetName = Params.SetName.has_value();
+    const core::Json* ComponentPatch = Params.Components.IsNull() ? nullptr : &Params.Components;
     if (ComponentPatch != nullptr) {
         if (core::Result<void> Valid =
                 WorldRef.ValidateEntityComponentsJson(Target, *ComponentPatch, core::FieldFilter::Editable);
@@ -503,27 +523,12 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
         }
     }
 
-    std::vector<std::string> RemoveNames;
-    if (Params.Contains("remove_components") && !Params["remove_components"].IsNull()) {
-        for (const auto& Item : Params["remove_components"].Elements()) {  // A string array (tool schema).
-            RemoveNames.push_back(*Item.AsString());
-        }
-    }
+    const std::vector<std::string>& RemoveNames = Params.RemoveComponents;
     if (core::Result<void> Removable = WorldRef.CheckComponentsRemovable(RemoveNames); !Removable) {
         return core::Fail(std::move(Removable).error());
     }
 
-    bool HasLookAt = false;
-    core::WorldPosition64 TargetPosition{};
-    if (Params.Contains("look_at") && !Params["look_at"].IsNull()) {
-        core::Result<core::WorldPosition64> Parsed =
-            core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"]);
-        if (!Parsed) {
-            return core::Fail(std::move(Parsed).error().WithContext("look_at"));
-        }
-        TargetPosition = *Parsed;
-        HasLookAt = true;
-    }
+    const bool HasLookAt = Params.LookAt.has_value();
 
     if (core::Result<void> Parenting = ValidateTransformParenting(WorldRef, Target, ComponentPatch, HasLookAt);
         !Parenting) {
@@ -543,7 +548,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     }
     if (HasSetName) {
         auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
-        NameEntry.Name = std::move(NewName);
+        NameEntry.Name = *Params.SetName;
     }
 
     world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
@@ -579,7 +584,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
 
     if (HasLookAt) {
         if (core::Result<void> Turned =
-                TargetRuntime.EditEntityComponents(Target, LookAtRotationPatch(WorldRef, Target, TargetPosition));
+                TargetRuntime.EditEntityComponents(Target, LookAtRotationPatch(WorldRef, Target, *Params.LookAt));
             !Turned) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Turned).error().Message);
         }
@@ -598,14 +603,20 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const core::Json& Params) {
+const core::TypeDescriptor& WorldSendRequestParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldSendRequestParams>("WorldSendRequestParams")
+                                                       .Field("Type", &WorldSendRequestParams::Type)
+                                                       .Required()
+                                                       .Field("Fields", &WorldSendRequestParams::Fields)
+                                                       .Describe("The request's fields")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const WorldSendRequestParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    AgentParamsReader Reader(Params);
-    const std::string TypeName = Reader.ReadString("type");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    const core::Json Fields = Params.Contains("fields") ? Params["fields"] : core::Json::MakeObject();
+    const std::string& TypeName = Params.Type;
+    const core::Json& Fields = Params.Fields;
     if (core::Result<void> Sent = TargetRuntime.SendRequestJson(TypeName, Fields); !Sent) {
         const std::string& Error = Sent.error().Message;
         std::string Known;
@@ -630,13 +641,17 @@ core::Error WithKnownMessageTypes(const world::World& WorldRef, core::Error Fail
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandleWorldReadMessages(const core::Json& Params) {
+const core::TypeDescriptor& WorldReadMessagesParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldReadMessagesParams>("WorldReadMessagesParams")
+                                                       .Field("Type", &WorldReadMessagesParams::Type)
+                                                       .Required()
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleWorldReadMessages(const WorldReadMessagesParams& Params) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
-    AgentParamsReader Reader(Params);
-    const std::string TypeName = Reader.ReadString("type");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+    const std::string& TypeName = Params.Type;
     core::Result<core::Json> Messages = WorldRef.ReadMessagesJson(TypeName);
     if (!Messages) {
         return core::Fail(WithKnownMessageTypes(WorldRef, std::move(Messages).error()));

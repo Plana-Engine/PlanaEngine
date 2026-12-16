@@ -72,15 +72,13 @@ public:
         }
     }
 
-    [[nodiscard]] core::Result<void> Apply(const core::Json& Params) {
-        if (!Params.Contains("visualization_mode")) {
+    [[nodiscard]] core::Result<void> Apply(const std::optional<std::string>& Mode) {
+        if (!Mode.has_value()) {
             return {};
         }
         core::Json Before = CurrentMode();
-        if (const core::Result<core::Json> Patched = Target.PatchTuning(
-                render_extract::RenderTuningParams::TuningName,
-                core::Json{{ModeKey, Params["visualization_mode"]}}
-            );
+        if (const core::Result<core::Json> Patched =
+                Target.PatchTuning(render_extract::RenderTuningParams::TuningName, core::Json{{ModeKey, *Mode}});
             !Patched) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
@@ -236,7 +234,51 @@ constexpr u32 MaxClipWaitFrames = 120;
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& Params) {
+const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<RenderCaptureParams>("RenderCaptureParams")
+            .Field("OutputPath", &RenderCaptureParams::OutputPath)
+            .Describe("PNG to write, e.g. 'capture/<name>.png'")
+            .Field("GoldenPath", &RenderCaptureParams::GoldenPath)
+            .Describe("Reference PNG to compare against")
+            .Field("DiffOutputPath", &RenderCaptureParams::DiffOutputPath)
+            .Field("MaxRmse", &RenderCaptureParams::MaxRmse)
+            .Field("MinSsim", &RenderCaptureParams::MinSsim)
+            .Field("IncludeBase64", &RenderCaptureParams::IncludeBase64)
+            .Field("VisualizationMode", &RenderCaptureParams::VisualizationMode)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& CaptureReadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureReadParams>("CaptureReadParams")
+                                                       .Field("Path", &CaptureReadParams::Path)
+                                                       .Required()
+                                                       .Describe("A capture PNG, e.g. 'capture/<name>.png'")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& CaptureRestoreParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureRestoreParams>("CaptureRestoreParams")
+                                                       .Field("Path", &CaptureRestoreParams::Path)
+                                                       .Required()
+                                                       .Describe("A capture PNG, e.g. 'capture/<name>.png'")
+                                                       .Field("LoadScene", &CaptureRestoreParams::LoadScene)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& PerformanceInspectParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PerformanceInspectParams>("PerformanceInspectParams")
+            .Field("ResetPeaks", &PerformanceInspectParams::ResetPeaks)
+            .Field("TopSystems", &PerformanceInspectParams::TopSystems)
+            .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const RenderCaptureParams& Params) {
     if (!TargetRuntime.IsGraphicsActive()) {
         return core::Fail(
             core::ErrorCode::Unsupported,
@@ -245,7 +287,7 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
     }
 
     ScopedVisualizationMode CaptureMode(TargetRuntime);
-    if (core::Result<void> Applied = CaptureMode.Apply(Params); !Applied) {
+    if (core::Result<void> Applied = CaptureMode.Apply(Params.VisualizationMode); !Applied) {
         return core::Fail(std::move(Applied).error());
     }
 
@@ -283,9 +325,8 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
     const std::string CaptureMetadataText = core::ToCanonicalJsonText(TargetRuntime.BuildCaptureMetadata());
 
     std::string ResolvedOutputPath;
-    if (Params.Contains("output_path") && Params["output_path"].IsString() &&
-        !Params["output_path"].AsString()->empty()) {
-        core::Result<std::string> OutputPath = ResolveAgentWritePath(TargetRuntime, *Params["output_path"].AsString());
+    if (!Params.OutputPath.empty()) {
+        core::Result<std::string> OutputPath = ResolveAgentWritePath(TargetRuntime, Params.OutputPath);
         if (!OutputPath) {
             return core::Fail(std::move(OutputPath).error());
         }
@@ -306,10 +347,8 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
          TargetRuntime.GetWorld().TuningToJson(render_extract::RenderTuningParams::TuningName)["visualization_mode"]},
     };
 
-    if (Params.Contains("golden_path") && Params["golden_path"].IsString() &&
-        !Params["golden_path"].AsString()->empty()) {
-        const std::string RawGolden = *Params["golden_path"].AsString();
-        const core::Result<std::string> GoldenToLoad = ResolveAgentReadPath(TargetRuntime, RawGolden);
+    if (!Params.GoldenPath.empty()) {
+        const core::Result<std::string> GoldenToLoad = ResolveAgentReadPath(TargetRuntime, Params.GoldenPath);
         if (!GoldenToLoad) {
             return core::Fail(GoldenToLoad.error());
         }
@@ -321,20 +360,14 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         const render::ImageRgba8& GoldenImage = *LoadedGolden;
 
         render::GoldenDiffThresholds Thresholds{};
-        AgentParamsReader ThresholdReader(Params);
-        Thresholds.MaxRmse = ThresholdReader.ReadF64("max_rmse", Thresholds.MaxRmse);
-        Thresholds.MinSsim = ThresholdReader.ReadF64("min_ssim", Thresholds.MinSsim);
-        if (core::Result<void> Read = ThresholdReader.Finish(); !Read) {
-            return core::Fail(std::move(Read).error());
-        }
+        Thresholds.MaxRmse = Params.MaxRmse.value_or(Thresholds.MaxRmse);
+        Thresholds.MinSsim = Params.MinSsim.value_or(Thresholds.MinSsim);
 
         render::ImageRgba8 Heatmap{};
-        const bool WantDiffImage = Params.Contains("diff_output_path") && Params["diff_output_path"].IsString() &&
-            !Params["diff_output_path"].AsString()->empty();
+        const bool WantDiffImage = !Params.DiffOutputPath.empty();
         std::string DiffPath;
         if (WantDiffImage) {
-            core::Result<std::string> ResolvedDiffPath =
-                ResolveAgentWritePath(TargetRuntime, *Params["diff_output_path"].AsString());
+            core::Result<std::string> ResolvedDiffPath = ResolveAgentWritePath(TargetRuntime, Params.DiffOutputPath);
             if (!ResolvedDiffPath) {
                 return core::Fail(std::move(ResolvedDiffPath).error());
             }
@@ -352,12 +385,7 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         Response["golden_diff"] = Diff.ToJson();
     }
 
-    AgentParamsReader Reader(Params);
-    const bool IncludeBase64 = Reader.ReadBool("include_base64", false);
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    if (IncludeBase64) {
+    if (Params.IncludeBase64) {
         const core::Result<std::vector<u8>> PngBytes = render::EncodePng(Captured, CaptureMetadataText);
         if (!PngBytes) {
             return core::Fail(PngBytes.error().WithContext("include_base64"));
@@ -368,25 +396,21 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleCaptureRead(const core::Json& Params) {
-    core::Result<core::Json> Metadata = ReadCaptureMetadataParam(Params);
+core::Result<core::Json> AgentDispatcher::HandleCaptureRead(const CaptureReadParams& Params) {
+    core::Result<core::Json> Metadata = ReadCaptureMetadata(Params.Path);
     if (!Metadata) {
         return core::Fail(std::move(Metadata).error());
     }
     return core::Json{{"metadata", std::move(Metadata).value()}};
 }
 
-core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const core::Json& Params) {
-    core::Result<core::Json> ReadMetadata = ReadCaptureMetadataParam(Params);
+core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const CaptureRestoreParams& Params) {
+    core::Result<core::Json> ReadMetadata = ReadCaptureMetadata(Params.Path);
     if (!ReadMetadata) {
         return core::Fail(std::move(ReadMetadata).error());
     }
     const core::Json Metadata = std::move(ReadMetadata).value();
-    AgentParamsReader Reader(Params);
-    const bool LoadScene = Reader.ReadBool("load_scene", true);
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+    const bool LoadScene = Params.LoadScene;
 
     std::string ScenePath;
     if (Metadata.Contains("scene") && Metadata["scene"].IsString()) {
@@ -438,8 +462,7 @@ core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const core::Json&
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::Json& Params) {
-    const std::string Path = Params.StringOr("path", "");
+core::Result<core::Json> AgentDispatcher::ReadCaptureMetadata(const std::string& Path) {
     const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
     if (!Physical) {
         return core::Fail(Physical.error());
@@ -466,15 +489,10 @@ core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::J
     return Metadata;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePerformanceSnapshot(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    runtime::PerformanceSnapshotOptions Options{};
-    Options.ResetPeaks = Reader.ReadBool("reset_peaks", Options.ResetPeaks);
-    Options.TopSystems = Reader.ReadU32("top_systems", Options.TopSystems);
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    return TargetRuntime.CapturePerformanceSnapshot(Options);
+core::Result<core::Json> AgentDispatcher::HandlePerformanceSnapshot(const PerformanceInspectParams& Params) {
+    return TargetRuntime.CapturePerformanceSnapshot(
+        runtime::PerformanceSnapshotOptions{.ResetPeaks = Params.ResetPeaks, .TopSystems = Params.TopSystems}
+    );
 }
 
 }  // namespace plana::agent

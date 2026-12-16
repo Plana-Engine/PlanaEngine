@@ -57,10 +57,10 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         const u64 FramesBefore = Engine.GetStats().FramesExecuted;
         const std::string NotUuid =
             ErrorMessage(Call("sim_step", {{"frames", 1}, {"observe", {{"entities", core::Json::MakeArray({5})}}}}));
-        CHECK(NotUuid == "sim_step: params.observe.entities[0] must be of type \"string\" (got integer)");
+        CHECK(NotUuid == "SimStepParams.observe: SimObserveParams.entities: element 0: expected string");
         CHECK(
             ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{"keys", {"NotAKey"}}}})}})) ==
-            "unknown KeyCode name in 'inputs.keys'"
+            "unknown KeyCode name 'NotAKey' in 'inputs.keys'"
         );
         CHECK(StartsWith(
             ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{"axes", {{"no_such_axis", 1.0f}}}}})}})),
@@ -77,7 +77,8 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         for (const char* Axis : {"move_axis", "look_delta", "raw_left_stick", "raw_right_stick"}) {
             CHECK(
                 ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{Axis, {0.0, 1.0e300}}}})}})) ==
-                std::string("inputs.") + Axis + ": expected finite [x, y] numeric array"
+                std::string("SimStepParams.inputs: element 0: SimInputFrameParams.") + Axis +
+                    ": expected finite [x, y] numeric array"
             );
         }
         CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
@@ -87,8 +88,9 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         const std::string Message = ErrorMessage(
             Call("sim_step", {{"inputs", core::Json::MakeArray({core::Json::MakeObject(), {{"no_such_key", 1}}})}})
         );
-        CHECK(Message.find("params.inputs[1]") != std::string::npos);
-        CHECK(Message.find("params.inputs[0]") == std::string::npos);
+        CHECK(Message.find("inputs: element 1") != std::string::npos);
+        CHECK(Message.find("no_such_key") != std::string::npos);
+        CHECK(Message.find("element 0") == std::string::npos);
     }
 
     SECTION("sim_step observation reports each failed item after the frames ran") {
@@ -153,7 +155,7 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         );
         CHECK(
             ErrorMessage(Call("debug_draw", {{"kind", "box"}, {"color", {1.0, 1.0, 1.0, 1.0e300}}})) ==
-            "color: expected finite [x, y, z, w] numeric array"
+            "DebugDrawParams.color: expected finite [x, y, z, w] numeric array"
         );
         CHECK(Call(
                   "debug_draw",

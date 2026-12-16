@@ -19,139 +19,152 @@
 
 namespace plana::agent {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const u64 Frames = Reader.ReadU64("frames", 1);
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
+const core::TypeDescriptor& SimInputFrameParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SimInputFrameParams>("SimInputFrameParams", "One frame of input; repeat sends it N frames")
+            .Field("MoveAxis", &SimInputFrameParams::MoveAxis)
+            .Field("LookDelta", &SimInputFrameParams::LookDelta)
+            .Field("Pointer", &SimInputFrameParams::Pointer)
+            .Describe("[x, y] display pixels")
+            .Field("LeftTrigger", &SimInputFrameParams::LeftTrigger)
+            .Field("RightTrigger", &SimInputFrameParams::RightTrigger)
+            .Field("RawLeftTrigger", &SimInputFrameParams::RawLeftTrigger)
+            .Field("RawRightTrigger", &SimInputFrameParams::RawRightTrigger)
+            .Field("HasGamepadAnalog", &SimInputFrameParams::HasGamepadAnalog)
+            .Describe("Default: true when a raw trigger or stick is given")
+            .Field("RawLeftStick", &SimInputFrameParams::RawLeftStick)
+            .Field("RawRightStick", &SimInputFrameParams::RawRightStick)
+            .Field("Keys", &SimInputFrameParams::Keys)
+            .Describe("KeyCode names held this frame")
+            .Field("Actions", &SimInputFrameParams::Actions)
+            .Describe("Input action names")
+            .Field("Axes", &SimInputFrameParams::Axes)
+            .Describe("Input axis name -> value")
+            .Field("Repeat", &SimInputFrameParams::Repeat)
+            .Range(1.0, 10000.0)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SimObserveParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SimObserveParams>("SimObserveParams", "What to report after stepping")
+            .Field("Entities", &SimObserveParams::Entities)
+            .Describe("Entity uuids to inspect")
+            .Field("EngineState", &SimObserveParams::EngineState)
+            .Describe("engine_state part names")
+            .Field("Query", &SimObserveParams::Query)
+            .Describe("world_query params")
+            .Field("Input", &SimObserveParams::Input)
+            .Field("Capture", &SimObserveParams::Capture)
+            .Describe("true, or render_capture params")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SimStepParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStepParams>("SimStepParams")
+                                                       .Field("Frames", &SimStepParams::Frames)
+                                                       .Range(0.0, 100000.0)
+                                                       .Field("Inputs", &SimStepParams::Inputs)
+                                                       .Field("Observe", &SimStepParams::Observe)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SimSetSpeedParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetSpeedParams>("SimSetSpeedParams")
+                                                       .Field("Speed", &SimSetSpeedParams::Speed)
+                                                       .Required()
+                                                       .Range(0.05, 4.0)
+                                                       .Build();
+    return Descriptor;
+}
+
+namespace {
+
+struct StagedFrame {
+    platform::InputFrame Frame;
+    core::Json ActionContexts = core::Json::MakeObject();
+    core::Json AxisContexts = core::Json::MakeObject();
+};
+
+[[nodiscard]] core::Result<StagedFrame> MakeInputFrame(
+    const SimInputFrameParams& Input,
+    const platform::InputBindingsParams& Bindings
+) {
+    StagedFrame Staged;
+    platform::InputFrame& Frame = Staged.Frame;
+    Frame.MoveAxis = Input.MoveAxis;
+    Frame.LookDelta = Input.LookDelta;
+    Frame.PointerPosition = Input.Pointer;
+    Frame.LeftTrigger = Input.LeftTrigger;
+    Frame.RightTrigger = Input.RightTrigger;
+    Frame.RawLeftTrigger = Input.RawLeftTrigger.value_or(0.0f);
+    Frame.RawRightTrigger = Input.RawRightTrigger.value_or(0.0f);
+    Frame.HasGamepadAnalog =
+        Input.HasGamepadAnalog.value_or(Input.RawLeftTrigger.has_value() || Input.RawRightTrigger.has_value());
+    if (Input.RawLeftStick.has_value() || Input.RawRightStick.has_value()) {
+        Frame.RawLeftStick = Input.RawLeftStick.value_or(core::Vec2{0.0f, 0.0f});
+        Frame.RawRightStick = Input.RawRightStick.value_or(core::Vec2{0.0f, 0.0f});
+        Frame.HasGamepadAnalog = true;
     }
+    for (const std::string& KeyName : Input.Keys) {
+        const std::optional<platform::KeyCode> Key = core::EnumFromName<platform::KeyCode>(KeyName);
+        if (!Key) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("unknown KeyCode name '{}' in 'inputs.keys'", KeyName)
+            );
+        }
+        Frame.SetKeyDown(*Key, true);
+    }
+    for (const std::string& ActionName : Input.Actions) {
+        core::Result<core::StringId> Context =
+            platform::InputActionMap::ApplyActionToFrame(Bindings, core::StringId::FromText(ActionName), Frame);
+        if (!Context) {
+            return core::Fail(core::ErrorCode::NotFound, std::format("inputs.actions: {}", Context.error().Message));
+        }
+        Staged.ActionContexts[ActionName] = Context->GetText();
+    }
+    for (const auto& [AxisName, AxisValue] : Input.Axes) {
+        core::Result<core::StringId> Context =
+            platform::InputActionMap::ApplyAxisToFrame(Bindings, AxisName, AxisValue, Frame);
+        if (!Context) {
+            return core::Fail(core::ErrorCode::NotFound, std::format("inputs.axes: {}", Context.error().Message));
+        }
+        Staged.AxisContexts[AxisName.GetText()] = Context->GetText();
+    }
+    return Staged;
+}
 
-    const core::Json* Observe =
-        (Params.Contains("observe") && !Params["observe"].IsNull()) ? &Params["observe"] : nullptr;
+}  // namespace
 
+core::Result<core::Json> AgentDispatcher::HandleSimStep(const SimStepParams& Params) {
+    const u64 Frames = Params.Frames;
     const auto& Bindings = TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>();
     core::Json ActionContexts = core::Json::MakeObject();
     core::Json AxisContexts = core::Json::MakeObject();
 
     std::vector<platform::InputFrame> StagedInputs;
-    if (Params.Contains("inputs") && !Params["inputs"].IsNull()) {
-        StagedInputs.reserve(Params["inputs"].Size());
-        for (const core::Json& InObject : Params["inputs"].Elements()) {
-            platform::InputFrame Frame{};
-            if (InObject.Contains("move_axis") && !InObject["move_axis"].IsNull()) {
-                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["move_axis"]);
-                if (!Parsed) {
-                    return core::Fail(std::move(Parsed).error().WithContext("inputs.move_axis"));
-                }
-                Frame.MoveAxis = *Parsed;
-            }
-            if (InObject.Contains("look_delta") && !InObject["look_delta"].IsNull()) {
-                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["look_delta"]);
-                if (!Parsed) {
-                    return core::Fail(std::move(Parsed).error().WithContext("inputs.look_delta"));
-                }
-                Frame.LookDelta = *Parsed;
-            }
-            if (InObject.Contains("pointer") && !InObject["pointer"].IsNull()) {
-                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["pointer"]);
-                if (!Parsed) {
-                    return core::Fail(std::move(Parsed).error().WithContext("inputs.pointer"));
-                }
-                Frame.PointerPosition = *Parsed;
-            }
-            AgentParamsReader InputReader(InObject);
-            Frame.LeftTrigger = InputReader.ReadF32("left_trigger", 0.0f);
-            Frame.RightTrigger = InputReader.ReadF32("right_trigger", 0.0f);
-            Frame.RawLeftTrigger = InputReader.ReadF32("raw_left_trigger", 0.0f);
-            Frame.RawRightTrigger = InputReader.ReadF32("raw_right_trigger", 0.0f);
-            Frame.HasGamepadAnalog = InputReader.ReadBool("has_gamepad_analog", false);
-            if (core::Result<void> Read = InputReader.Finish(); !Read) {
-                return core::Fail(std::move(Read).error());
-            }
-            const bool ExplicitGamepadFlag =
-                InObject.Contains("has_gamepad_analog") && !InObject["has_gamepad_analog"].IsNull();
-            if (!ExplicitGamepadFlag &&
-                ((InObject.Contains("raw_left_trigger") && !InObject["raw_left_trigger"].IsNull()) ||
-                 (InObject.Contains("raw_right_trigger") && !InObject["raw_right_trigger"].IsNull()))) {
-                Frame.HasGamepadAnalog = true;
-            }
-            if (InObject.Contains("raw_left_stick") && !InObject["raw_left_stick"].IsNull()) {
-                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["raw_left_stick"]);
-                if (!Parsed) {
-                    return core::Fail(std::move(Parsed).error().WithContext("inputs.raw_left_stick"));
-                }
-                Frame.RawLeftStick = *Parsed;
-                Frame.HasGamepadAnalog = true;
-            }
-            if (InObject.Contains("raw_right_stick") && !InObject["raw_right_stick"].IsNull()) {
-                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["raw_right_stick"]);
-                if (!Parsed) {
-                    return core::Fail(std::move(Parsed).error().WithContext("inputs.raw_right_stick"));
-                }
-                Frame.RawRightStick = *Parsed;
-                Frame.HasGamepadAnalog = true;
-            }
-            if (InObject.Contains("keys") && !InObject["keys"].IsNull()) {
-                for (const auto& KeyName : InObject["keys"].Elements()) {
-                    const std::optional<platform::KeyCode> Key =
-                        core::EnumFromName<platform::KeyCode>(*KeyName.AsString());
-                    if (!Key) {
-                        return core::Fail(core::ErrorCode::InvalidData, "unknown KeyCode name in 'inputs.keys'");
-                    }
-                    Frame.SetKeyDown(*Key, true);
-                }
-            }
-            if (InObject.Contains("actions") && !InObject["actions"].IsNull()) {
-                for (const auto& ActionName : InObject["actions"].Elements()) {
-                    const auto& NameRef = *ActionName.AsString();
-                    core::Result<core::StringId> Context = platform::InputActionMap::ApplyActionToFrame(
-                        Bindings,
-                        core::StringId::FromText(NameRef),
-                        Frame
-                    );
-                    if (!Context) {
-                        return core::Fail(
-                            core::ErrorCode::NotFound,
-                            std::format("inputs.actions: {}", Context.error().Message)
-                        );
-                    }
-                    ActionContexts[NameRef] = Context->GetText();
-                }
-            }
-            if (InObject.Contains("axes") && !InObject["axes"].IsNull()) {
-                for (const auto& AxisItem : InObject["axes"].Members()) {
-                    const std::string& AxisName = AxisItem.first;
-                    const core::Json& AxisValue = AxisItem.second;
-                    core::Result<core::StringId> Context = platform::InputActionMap::ApplyAxisToFrame(
-                        Bindings,
-                        core::StringId::FromText(AxisName),
-                        AxisValue.AsF32().value_or(0.0f),
-                        Frame
-                    );
-                    if (!Context) {
-                        return core::Fail(
-                            core::ErrorCode::NotFound,
-                            std::format("inputs.axes: {}", Context.error().Message)
-                        );
-                    }
-                    AxisContexts[AxisName] = Context->GetText();
-                }
-            }
-            const u32 RepeatCount = InputReader.ReadU32("repeat", 1u);
-            if (core::Result<void> Read = InputReader.Finish(); !Read) {
-                return core::Fail(std::move(Read).error());
-            }
-            if (StagedInputs.size() + RepeatCount > 100000u) {
-                return core::Fail(
-                    core::ErrorCode::InvalidData,
-                    "total expanded 'inputs' count exceeds safety cap (100000)"
-                );
-            }
-            for (u32 Rep = 0; Rep < RepeatCount; ++Rep) {
-                StagedInputs.push_back(Frame);
-            }
+    for (const SimInputFrameParams& Input : Params.Inputs) {
+        core::Result<StagedFrame> Staged = MakeInputFrame(Input, Bindings);
+        if (!Staged) {
+            return core::Fail(std::move(Staged).error());
         }
+        for (const auto& [Name, Context] : Staged->ActionContexts.Members()) {
+            ActionContexts[Name] = Context;
+        }
+        for (const auto& [Name, Context] : Staged->AxisContexts.Members()) {
+            AxisContexts[Name] = Context;
+        }
+        if (StagedInputs.size() + Input.Repeat > 100000u) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "total expanded 'inputs' count exceeds safety cap (100000)"
+            );
+        }
+        StagedInputs.insert(StagedInputs.end(), Input.Repeat, Staged->Frame);
     }
 
     for (const platform::InputFrame& Frame : StagedInputs) {
@@ -187,67 +200,56 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
     if (!ActionContexts.IsEmpty() || !AxisContexts.IsEmpty()) {
         Response["resolved_inputs"] = {{"actions", std::move(ActionContexts)}, {"axes", std::move(AxisContexts)}};
     }
-    if (Observe != nullptr) {
-        Response["observe"] = BuildObservation(*Observe);
+    if (Params.Observe.has_value()) {
+        Response["observe"] = BuildObservation(*Params.Observe);
     }
     return Response;
 }
 
-core::Json AgentDispatcher::BuildObservation(const core::Json& Specification) {
+core::Json AgentDispatcher::BuildObservation(const SimObserveParams& Specification) {
     core::Json Out = core::Json::MakeObject();
-    if (Specification.Contains("entities")) {
+    if (!Specification.Entities.empty()) {
         core::Json Entities = core::Json::MakeArray();
-        for (const core::Json& Item : Specification["entities"].Elements()) {
-            core::Result<core::Json> Inspected = HandleEntityInspect({{"uuid", Item}});
+        for (const std::string& Uuid : Specification.Entities) {
+            core::Result<core::Json> Inspected = HandleEntityInspect(EntityTargetParams{.Uuid = Uuid});
             if (Inspected) {
                 Entities.PushBack(std::move(Inspected).value());
             } else {
-                Entities.PushBack({{"query", Item}, {"error", Inspected.error().Message}});
+                Entities.PushBack({{"query", Uuid}, {"error", Inspected.error().Message}});
             }
         }
         Out["entities"] = std::move(Entities);
     }
-    if (Specification.Contains("engine_state")) {
+    if (!Specification.EngineState.empty()) {
         core::Json Parts = core::Json::MakeObject();
-        for (const core::Json& Name : Specification["engine_state"].Elements()) {
-            core::Result<core::Json> Inspected = HandleEngineState({{"subsystem", Name}});
-            if (Inspected) {
-                Parts[*Name.AsString()] = std::move(Inspected).value();
-            } else {
-                Parts[*Name.AsString()] = {{"error", Inspected.error().Message}};
-            }
+        for (const std::string& Name : Specification.EngineState) {
+            core::Result<core::Json> Inspected = HandleEngineState(EngineStateParams{.Subsystem = Name});
+            Parts[Name] = Inspected ? std::move(Inspected).value() : core::Json{{"error", Inspected.error().Message}};
         }
         Out["engine_state"] = std::move(Parts);
     }
-    if (Specification.Contains("query")) {
-        core::Result<core::Json> Queried = InvokeMethod("world_query", Specification["query"], nullptr);
-        Out["query"] = Queried ? std::move(Queried).value() : core::Json{{"error", Queried.error().Message}};
+    if (!Specification.Query.IsNull()) {
+        core::Result<core::Json> Queried = InvokeMethod("world_query", Specification.Query, nullptr);
+        Out["query"] = Queried ? std::move(Queried).value()
+                               : core::Json{{"error", std::format("world_query: {}", Queried.error().Message)}};
     }
-    if (Specification["input"].AsBool().value_or(false)) {
+    if (Specification.Input) {
         Out["input"] = TargetRuntime.GetInputActionMap().InspectLastResolved();
     }
-    if (Specification.Contains("capture") &&
-        !(Specification["capture"].IsBool() && !Specification["capture"].AsBool().value_or(false))) {
-        const core::Json CaptureParams =
-            Specification["capture"].IsObject() ? Specification["capture"] : core::Json::MakeObject();
-        core::Result<core::Json> Captured = HandleRenderCapture(CaptureParams);
-        if (Captured) {
-            Out["capture"] = std::move(Captured).value();
-        } else {
-            Out["capture"] = {{"error", Captured.error().Message}};
-        }
+    const core::Json& Capture = Specification.Capture;
+    if (!Capture.IsNull() && !(Capture.IsBool() && !Capture.AsBool().value_or(false))) {
+        core::Result<RenderCaptureParams> CaptureParams =
+            core::FieldCodec<RenderCaptureParams>::FromJson(Capture.IsObject() ? Capture : core::Json::MakeObject());
+        core::Result<core::Json> Captured = CaptureParams ? HandleRenderCapture(*CaptureParams)
+                                                          : core::Result<core::Json>(core::Fail(CaptureParams.error()));
+        Out["capture"] = Captured ? std::move(Captured).value() : core::Json{{"error", Captured.error().Message}};
     }
     return Out;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSimSetSpeed(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const f64 Speed = Reader.ReadF64("speed", 1.0);
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+core::Result<core::Json> AgentDispatcher::HandleSimSetSpeed(const SimSetSpeedParams& Params) {
     const f64 Previous = TargetRuntime.GetPlaySpeed();
-    TargetRuntime.SetPlaySpeed(Speed);
+    TargetRuntime.SetPlaySpeed(Params.Speed);
     return core::Json{
         {"speed", TargetRuntime.GetPlaySpeed()},
         {"previous_speed", Previous},

@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-#include "JsonSchemaCheck.h"
+#include "AgentToolParams.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/EnumNames.h"
@@ -15,6 +15,21 @@
 #include "plana/world/World.h"
 
 namespace plana::agent {
+
+namespace {
+
+// A tool's reflected schema with one property whose allowed values are only known at run time (component names).
+[[nodiscard]] core::Json WithPropertySchema(
+    const core::TypeDescriptor& Params,
+    std::string_view Key,
+    const core::Json& PropertySchema
+) {
+    core::Json Schema = Params.BuildJsonSchema();
+    Schema["properties"][Key] = PropertySchema;
+    return Schema;
+}
+
+}  // namespace
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(const world::World& SourceWorld) {
@@ -29,33 +44,17 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         {"properties", ComponentProperties},
         {"additionalProperties", false},
     };
-    const core::Json Vector2Schema{
-        {"type", "array"},
-        {"items", {{"type", "number"}}},
-        {"minItems", 2},
-        {"maxItems", 2},
-    };
-    const core::Json WorldPositionSchema{
-        {"type", "array"},
-        {"items", {{"type", "number"}}},
-        {"minItems", 3},
-        {"maxItems", 3},
-    };
 
     std::vector<AgentToolSpecification> Tools;
     core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
     for (const std::string_view Name : runtime::Runtime::GetEngineStateNames()) {
         EngineStateTargets.PushBack(Name);
     }
-    core::Json LogCategoryNames = core::Json::MakeArray();
-    for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
-        LogCategoryNames.PushBack(std::string(core::Logger::CategoryToString(Category)));
-    }
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "world_query",
-            .Run = &CallHandler<&AgentDispatcher::HandleWorldQuery>,
+            .Run = &CallTyped<WorldQueryParams, &AgentDispatcher::HandleWorldQuery>,
             .Description = "The one way to read the World: alive entities and their component values (filters, "
                            "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
                            "by tuning_patch domain, game resources by type name), include_schemas for the component, "
@@ -63,24 +62,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "entity's engine internals entity_inspect, timings perf_inspect. world \"ui\" reads the UI "
                            "world instead: the open screens' entities, NodeRuntime their boxes in display pixels, "
                            "InteractionRuntime their button states (screens and focus: engine_state ui)",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"world", {{"type", "string"}, {"enum", {"game", "ui"}}}},
-                     {"with_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                     {"without_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                     {"name", {{"type", "string"}}},
-                     {"name_contains", {{"type", "string"}}},
-                     {"tag", {{"type", "string"}, {"description", "Only entities whose Tag component is this"}}},
-                     {"uuid", {{"type", "string"}}},
-                     {"include_components", {{"type", "boolean"}}},
-                     {"include_schemas", {{"type", "boolean"}}},
-                     {"include_resources", {{"type", "boolean"}}},
-                     {"limit", {{"type", "integer"}, {"minimum", 0}}},
-                     {"offset", {{"type", "integer"}, {"minimum", 0}}},
-                 }},
-            },
+            .InputSchema = WorldQueryParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -88,7 +70,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "engine_state",
-            .Run = &CallHandler<&AgentDispatcher::HandleEngineState>,
+            .Run = &CallTyped<EngineStateParams, &AgentDispatcher::HandleEngineState>,
             .Description =
                 "Engine internals that are not World data, by part ('all' = every part): GPU, assets, jobs, "
                 "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
@@ -97,13 +79,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "cancel action) and the focused button. Entities, components and resources (tunings, game "
                 "values, SequencePlayer and SequencePlayerRuntime) are world_query; one entity's engine internals "
                 "entity_inspect; timings perf_inspect",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"subsystem", {{"type", "string"}, {"enum", EngineStateTargets}}},
-                 }},
-            },
+            .InputSchema = WithPropertySchema(
+                EngineStateParams::DescribeType(),
+                "subsystem",
+                {{"type", "string"}, {"enum", EngineStateTargets}}
+            ),
         }
     );
 
@@ -111,29 +91,19 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "entity_inspect",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntityInspect>,
+            .Run = &CallTyped<EntityTargetParams, &AgentDispatcher::HandleEntityInspect>,
             .Description = "One entity's engine internals by uuid (world_query finds it by name): physics (Jolt "
                            "body/character/ragdoll) and anim (graph, blend space, IK, retarget, morphs). Its component "
                            "values are world_query {uuid}",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"uuid", {{"type", "string"}}}}},
-                {"required", {"uuid"}},
-            },
+            .InputSchema = EntityTargetParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    const core::Json RotationSchema{
-        {"type", "array"},
-        {"items", {{"type", "number"}}},
-        {"minItems", 3},
-        {"maxItems", 3},
-    };
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "entity_local_to_world",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntityLocalToWorld>,
+            .Run = &CallTyped<EntityLocalToWorldParams, &AgentDispatcher::HandleEntityLocalToWorld>,
             .Description =
                 "Turn points given in an anchor entity's own space into world values to put into entity_spawn, "
                 "prefab_spawn or entity_patch as they are: 'in front of X by 2 m' is position [0, 0, -2] (the "
@@ -141,21 +111,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "camera's front is where it looks) and never its scale: offsets are meters. rotation [pitch, yaw, "
                 "roll] "
                 "in degrees turns a point relative to the anchor (left out: the anchor's own)",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"uuid", {{"type", "string"}}},
-                     {"points",
-                      {{"type", "array"},
-                       {"minItems", 1},
-                       {"items",
-                        {{"type", "object"},
-                         {"properties", {{"position", WorldPositionSchema}, {"rotation", RotationSchema}}},
-                         {"required", {"position"}}}}}},
-                 }},
-                {"required", {"uuid", "points"}},
-            },
+            .InputSchema = EntityLocalToWorldParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -163,21 +119,12 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "entity_spawn",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntitySpawn>,
+            .Run = &CallTyped<EntitySpawnParams, &AgentDispatcher::HandleEntitySpawn>,
             .Description = "Spawn an ECS entity in WorldPosition64 coordinates with declarative components. Axes: "
                            "right-handed, +Y up, meters; every entity (cameras too) faces local -Z, right is local "
                            "+X. look_at turns local -Z toward the point. To place it relative to another entity, get "
                            "the world position and rotation from entity_local_to_world",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"name", {{"type", "string"}}},
-                     {"uuid", {{"type", "string"}}},
-                     {"components", ComponentsMapSchema},
-                     {"look_at", WorldPositionSchema},
-                 }},
-            },
+            .InputSchema = WithPropertySchema(EntitySpawnParams::DescribeType(), "components", ComponentsMapSchema),
         }
     );
 
@@ -185,7 +132,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "prefab_spawn",
-            .Run = &CallHandler<&AgentDispatcher::HandlePrefabSpawn>,
+            .Run = &CallTyped<PrefabSpawnParams, &AgentDispatcher::HandlePrefabSpawn>,
             .Description =
                 "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
                 "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
@@ -193,19 +140,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "look_at turns the root's local -Z toward the point. parent (an entity uuid) attaches the root "
                 "to that entity; position is then relative to it and look_at is refused. To place it relative to "
                 "an entity without attaching it, get the world position from entity_local_to_world",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"prefab", {{"type", "string"}}},
-                     {"name", {{"type", "string"}}},
-                     {"uuid", {{"type", "string"}}},
-                     {"parent", {{"type", "string"}}},
-                     {"position", WorldPositionSchema},
-                     {"look_at", WorldPositionSchema},
-                 }},
-                {"required", {"prefab"}},
-            },
+            .InputSchema = PrefabSpawnParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -213,18 +148,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "prefab_create",
-            .Run = &CallHandler<&AgentDispatcher::HandlePrefabCreate>,
+            .Run = &CallTyped<PrefabCreateParams, &AgentDispatcher::HandlePrefabCreate>,
             .Description = "Save an entity and its children as a new prefab file (engine:// or "
                            "game://prefabs/<name>.prefab.json; an existing file is refused) and turn them into an "
                            "instance of it: the root keeps its uuid, name, placement and parent, the children get "
                            "prefab instance uuids. Entities already in a prefab instance, or links to entities outside "
                            "the selection, are refused. Writes the file right away; the scene records the instance "
                            "root for scene_save",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"uuid", {{"type", "string"}}}, {"path", {{"type", "string"}}}}},
-                {"required", {"uuid", "path"}},
-            },
+            .InputSchema = PrefabCreateParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -232,16 +163,12 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "prefab_thumbnail",
-            .Run = &CallHandler<&AgentDispatcher::HandlePrefabThumbnail>,
+            .Run = &CallTyped<PrefabThumbnailParams, &AgentDispatcher::HandlePrefabThumbnail>,
             .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
                            "active camera from the front, captures, then removes the instance and puts the camera "
                            "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
                            "output_path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"prefab", {{"type", "string"}}}, {"output_path", {{"type", "string"}}}}},
-                {"required", {"prefab", "output_path"}},
-            },
+            .InputSchema = PrefabThumbnailParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -249,23 +176,12 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "entity_patch",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntityPatch>,
+            .Run = &CallTyped<EntityPatchParams, &AgentDispatcher::HandleEntityPatch>,
             .Description = "Modify an existing entity by uuid (partial field patch; world_query finds the uuid by "
                            "name). Removing an entity is entity_despawn. Axes: right-handed, +Y up, meters; "
                            "every entity (cameras too) faces local -Z, "
                            "right is local +X. look_at turns local -Z toward the point",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"uuid"}},
-                {"properties",
-                 {
-                     {"uuid", {{"type", "string"}}},
-                     {"set_name", {{"type", "string"}}},
-                     {"components", ComponentsMapSchema},
-                     {"remove_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                     {"look_at", WorldPositionSchema},
-                 }},
-            },
+            .InputSchema = WithPropertySchema(EntityPatchParams::DescribeType(), "components", ComponentsMapSchema),
         }
     );
 
@@ -273,14 +189,10 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "entity_despawn",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntityDespawn>,
+            .Run = &CallTyped<EntityTargetParams, &AgentDispatcher::HandleEntityDespawn>,
             .Description = "Despawn an entity by uuid, with its children (entities whose ChildOf chain leads to it); "
                            "returns every removed uuid in despawned_uuids",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"uuid", {{"type", "string"}}}}},
-                {"required", {"uuid"}},
-            },
+            .InputSchema = EntityTargetParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -288,7 +200,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "sim_step",
-            .Run = &CallHandler<&AgentDispatcher::HandleSimStep>,
+            .Run = &CallTyped<SimStepParams, &AgentDispatcher::HandleSimStep>,
             .Description =
                 "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
                 "then optionally observe the result in the same call. Each inputs[] entry is one frame "
@@ -302,44 +214,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "paused (DevTools), each frame advances one "
                 "tick "
                 "and the simulation stays paused.",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"frames", {{"type", "integer"}, {"minimum", 0}, {"maximum", 100000}}},
-                     {"inputs",
-                      {{"type", "array"},
-                       {"items",
-                        {{"type", "object"},
-                         {"properties",
-                          {
-                              {"move_axis", Vector2Schema},
-                              {"look_delta", Vector2Schema},
-                              {"pointer", Vector2Schema},
-                              {"left_trigger", {{"type", "number"}}},
-                              {"right_trigger", {{"type", "number"}}},
-                              {"raw_left_trigger", {{"type", "number"}}},
-                              {"raw_right_trigger", {{"type", "number"}}},
-                              {"has_gamepad_analog", {{"type", "boolean"}}},
-                              {"raw_left_stick", Vector2Schema},
-                              {"raw_right_stick", Vector2Schema},
-                              {"actions", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                              {"axes", {{"type", "object"}, {"additionalProperties", {{"type", "number"}}}}},
-                              {"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                              {"repeat", {{"type", "integer"}, {"minimum", 1}, {"maximum", 10000}}},
-                          }}}}}},
-                     {"observe",
-                      {{"type", "object"},
-                       {"properties",
-                        {
-                            {"entities", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                            {"engine_state", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                            {"query", {{"type", "object"}}},
-                            {"input", {{"type", "boolean"}}},
-                            {"capture", {{"type", {"boolean", "object"}}}},
-                        }}}},
-                 }},
-            },
+            .InputSchema = SimStepParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -347,38 +222,26 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "world_send_request",
-            .Run = &CallHandler<&AgentDispatcher::HandleWorldSendRequest>,
+            .Run = &CallTyped<WorldSendRequestParams, &AgentDispatcher::HandleWorldSendRequest>,
             .Description =
                 "Send a one-shot command to an engine system, the same request game code sends with "
                 "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: <uuid>, "
                 "state_name: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
                 "world_query include_schemas lists every request type and its fields under request_schemas",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"type", {{"type", "string"}}},
-                     {"fields", {{"type", "object"}}},
-                 }},
-                {"required", {"type"}},
-            },
+            .InputSchema = WorldSendRequestParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "world_read_messages",
-            .Run = &CallHandler<&AgentDispatcher::HandleWorldReadMessages>,
+            .Run = &CallTyped<WorldReadMessagesParams, &AgentDispatcher::HandleWorldReadMessages>,
             .Description =
                 "Read what happened in the last tick: the messages of one type that engine and game systems wrote "
                 "(type CollisionMessage: contacts and trigger overlaps; AnimationNotifyMessage: footsteps). Step "
                 "with sim_step, then read; each tick starts empty. world_query include_schemas lists every message "
                 "type and its fields under message_schemas",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"type", {{"type", "string"}}}}},
-                {"required", {"type"}},
-            },
+            .InputSchema = WorldReadMessagesParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -386,17 +249,13 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "sim_set_speed",
-            .Run = &CallHandler<&AgentDispatcher::HandleSimSetSpeed>,
+            .Run = &CallTyped<SimSetSpeedParams, &AgentDispatcher::HandleSimSetSpeed>,
             .Description =
                 "Set how fast the game plays for watching: 1 normal, below 1 slow motion (each tick advances "
                 "less time), above 1 fast forward (more ticks per frame). Range 0.05 to 4; sound plays only "
                 "at 1. The person changes it with F7/F8 in DevTools; set it back to 1 when you are done. "
                 "Headless runs (deterministic clock) keep one tick per sim_step frame and ignore fast forward",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"speed", {{"type", "number"}, {"minimum", 0.05}, {"maximum", 4.0}}}}},
-                {"required", {"speed"}},
-            },
+            .InputSchema = SimSetSpeedParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -404,7 +263,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "render_capture",
-            .Run = &CallHandler<&AgentDispatcher::HandleRenderCapture>,
+            .Run = &CallTyped<RenderCaptureParams, &AgentDispatcher::HandleRenderCapture>,
             .Description =
                 "Render the current scene offscreen, save PNG, and optionally run Golden Image "
                 "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
@@ -415,48 +274,30 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "CsmCascades, ScreenOcclusion, ScreenReflections, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
                 "world_query include_resources: render visualization_mode description). To keep a mode on, "
                 "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"output_path", {{"type", "string"}}},
-                     {"golden_path", {{"type", "string"}}},
-                     {"diff_output_path", {{"type", "string"}}},
-                     {"max_rmse", {{"type", "number"}}},
-                     {"min_ssim", {{"type", "number"}}},
-                     {"include_base64", {{"type", "boolean"}}},
-                     {"visualization_mode", {{"type", "string"}}},
-                 }},
-            },
+            .InputSchema = RenderCaptureParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    const core::Json CapturePathSchema{
-        {"type", "object"},
-        {"properties", {{"path", {{"type", "string"}}}}},
-        {"required", {"path"}},
-    };
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "capture_read",
-            .Run = &CallHandler<&AgentDispatcher::HandleCaptureRead>,
+            .Run = &CallTyped<CaptureReadParams, &AgentDispatcher::HandleCaptureRead>,
             .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
                            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
                            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). path is a "
                            "logical VFS path such as 'capture/<name>.png'",
-            .InputSchema = CapturePathSchema,
+            .InputSchema = CaptureReadParams::DescribeType().BuildJsonSchema(),
         }
     );
-    core::Json RestoreSchema = CapturePathSchema;
-    RestoreSchema["properties"]["load_scene"] = {{"type", "boolean"}};
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "capture_restore",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    core::Result<core::Json> Restored = Dispatcher.HandleCaptureRestore(Params);
+                    core::Result<core::Json> Restored =
+                        CallTyped<CaptureRestoreParams, &AgentDispatcher::HandleCaptureRestore>(Dispatcher, Params);
                     if (Restored && Dispatcher.UndoJournal != nullptr &&
                         (*Restored)["scene_loaded"].AsBool().value_or(false)) {
                         Dispatcher.UndoJournal->NoteSceneReplaced();
@@ -470,7 +311,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
                 "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
                 "and same_config in the reply before comparing pixels",
-            .InputSchema = RestoreSchema,
+            .InputSchema = CaptureRestoreParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -478,7 +319,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "log_read",
-            .Run = &CallHandler<&AgentDispatcher::HandleLogRead>,
+            .Run = &CallTyped<LogReadParams, &AgentDispatcher::HandleLogRead>,
             .Description =
                 "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
                 "after_sequence = the last_sequence of your previous read to get only new lines; check this "
@@ -487,17 +328,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "filters by text (message, category or system); category keeps one category (the module that "
                 "logged: Render, Physics, Game ...). min_levels in the reply is each category's lowest kept level "
                 "(log_set_level changes it)",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"after_sequence", {{"type", "integer"}, {"minimum", 0}}},
-                     {"min_level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
-                     {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 500}}},
-                     {"contains", {{"type", "string"}}},
-                     {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
-                 }},
-            },
+            .InputSchema = LogReadParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -505,22 +336,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "log_set_level",
-            .Run = &CallHandler<&AgentDispatcher::HandleLogSetLevel>,
+            .Run = &CallTyped<LogSetLevelParams, &AgentDispatcher::HandleLogSetLevel>,
             .Description =
                 "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, "
                 "for all. Lines below it are never made, so log_read cannot show them. Every category starts at "
                 "info; use debug on one category while chasing a problem, then set it back to info. "
                 "Live only (the person sets start values with --log-level). log_read's min_levels shows the "
                 "current levels",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
-                     {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
-                 }},
-                {"required", {"level"}},
-            },
+            .InputSchema = LogSetLevelParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -528,7 +351,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "perf_inspect",
-            .Run = &CallHandler<&AgentDispatcher::HandlePerformanceSnapshot>,
+            .Run = &CallTyped<PerformanceInspectParams, &AgentDispatcher::HandlePerformanceSnapshot>,
             .Description = "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, "
                            "max and p50/p95/p99 of the recent frames, the slowest recent frame broken down into "
                            "stages and its slowest systems, the systems with the most total time (top_systems, "
@@ -536,14 +359,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "frame, read without waiting for the GPU), draw counts, long frames and audio underruns. "
                            "Start from the largest number. reset_peaks starts a new measuring window: maxima and the "
                            "recent frames are cleared after this answer",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"reset_peaks", {{"type", "boolean"}}},
-                     {"top_systems", {{"type", "integer"}, {"minimum", 0}}},
-                 }},
-            },
+            .InputSchema = PerformanceInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -553,16 +369,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "scene_load",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(Dispatcher.HandleSceneLoad(Params));
+                    return Dispatcher.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneLoadParams, &AgentDispatcher::HandleSceneLoad>(Dispatcher, Params)
+                    );
                 },
             .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
                            "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
                            "'game://scenes/<name>.scene.json'",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"path"}},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = SceneLoadParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -570,7 +384,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "scene_save",
-            .Run = &CallHandler<&AgentDispatcher::HandleSceneSave>,
+            .Run = &CallTyped<SceneSaveParams, &AgentDispatcher::HandleSceneSave>,
             .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
                            "was loaded (values as they were set; positions the simulation moved are never saved). "
                            "'path' is a logical VFS path inside a writable mount such as "
@@ -578,11 +392,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "instance (entity_patch shows 'prefab_instance') are saved into that prefab file instead, "
                            "and every live instance takes them; 'prefabs' lists the files with their instance counts. "
                            "Save only when the user asks or at the end of a headless batch job",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"path"}},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = SceneSaveParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -592,13 +402,15 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "scene_reload",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(Dispatcher.HandleSceneReload(Params));
+                    return Dispatcher.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneReloadParams, &AgentDispatcher::HandleSceneReload>(Dispatcher, Params)
+                    );
                 },
             .Description = "Restart the loaded scene: read its .scene.json file from disk again and reset the "
                            "simulation to the file's starting state. Unsaved entity_spawn / entity_patch changes "
                            "are discarded (scene_save first to keep them); live tuning_patch values stay. Fails "
                            "when no scene file is loaded",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+            .InputSchema = SceneReloadParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -608,13 +420,12 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "scene_clear",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(Dispatcher.HandleSceneClear(Params));
+                    return Dispatcher.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneClearParams, &AgentDispatcher::HandleSceneClear>(Dispatcher, Params)
+                    );
                 },
             .Description = "Clear all entities and switch to an empty scene",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"scene_name", {{"type", "string"}}}}},
-            },
+            .InputSchema = SceneClearParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -622,23 +433,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "tuning_patch",
-            .Run = &CallHandler<&AgentDispatcher::HandleTuningPatch>,
+            .Run = &CallTyped<TuningPatchParams, &AgentDispatcher::HandleTuningPatch>,
             .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
                            "fields only (world_query include_resources shows them). Live only: "
                            "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"domain",
-                      {{"type", "string"},
-                       {"description", "Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)"}}},
-                     {"patch",
-                      {{"type", "object"}, {"description", R"(Fields to change, e.g. {"tone_mapper": "Aces"})"}}},
-                 }},
-                {"required", {"domain", "patch"}},
-                {"additionalProperties", false},
-            },
+            .InputSchema = TuningPatchParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -646,25 +445,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "debug_draw",
-            .Run = &CallHandler<&AgentDispatcher::HandleDebugDraw>,
+            .Run = &CallTyped<DebugDrawParams, &AgentDispatcher::HandleDebugDraw>,
             .Description = "Emit WorldPosition64 debug lines, wire boxes, wire spheres, or axes",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"kind", {{"type", "string"}, {"enum", {"line", "box", "sphere", "axes", "clear"}}}},
-                     {"start", WorldPositionSchema},
-                     {"end", WorldPositionSchema},
-                     {"center", WorldPositionSchema},
-                     {"origin", WorldPositionSchema},
-                     {"half_extents", WorldPositionSchema},
-                     {"radius", {{"type", "number"}}},
-                     {"length", {{"type", "number"}}},
-                     {"color", {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 4}, {"maxItems", 4}}},
-                     {"depth_test", {{"type", "boolean"}}},
-                     {"duration_frames", {{"type", "integer"}, {"minimum", 0}}},
-                 }},
-            },
+            .InputSchema = DebugDrawParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -672,13 +455,13 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "engine_quit",
-            .Run = &CallHandler<&AgentDispatcher::HandleEngineQuit>,
+            .Run = &CallTyped<EngineQuitParams, &AgentDispatcher::HandleEngineQuit>,
             .Description = "Quit the running engine: its window closes and the process exits after this reply, so "
                            "every later tool call fails until the user starts the engine again. Unsaved "
                            "entity_spawn / entity_patch changes are lost (scene_save first to keep them). Quit "
                            "only when the user asks or at the end of a headless batch job; to restart the scene "
                            "use scene_reload instead",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+            .InputSchema = EngineQuitParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -686,7 +469,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "engine_rebuild_restart",
-            .Run = &CallHandler<&AgentDispatcher::HandleEngineRebuildRestart>,
+            .Run = &CallTyped<EngineRebuildRestartParams, &AgentDispatcher::HandleEngineRebuildRestart>,
             .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
                            "executables and starts again where the game was (every entity, field and running "
                            "state, the pause and the unsaved scene changes); the conversation continues with a "
@@ -694,47 +477,28 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "or retyped field) and the times taken. On a failed build the previous executable "
                            "starts the same way and the message has the compiler errors. fresh: true starts the "
                            "scene from its file instead. Works only from the DevTools AI chat",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"fresh",
-                      {{"type", "boolean"},
-                       {"description", "Start the scene from its file instead of where the game was"}}},
-                 }},
-            },
+            .InputSchema = EngineRebuildRestartParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    const core::Json NumberArray{{"type", "array"}, {"items", {{"type", "number"}}}};
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "material_inspect",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleMaterial("inspect", Params);
-                },
+            .Run = &CallTyped<MaterialInspectParams, &AgentDispatcher::HandleMaterialInspect>,
             .Description =
                 "Material look values in the <model>.cook.json rule vocabulary. target = a cooked model name "
                 "(lists every material its meshes use) or a material path <model>/mat_<n>. Each entry "
                 "has path, source_name (the glTF material name a cook.json rule matches with \"name\"), "
                 "values, and for overridden materials the cooked values plus cook_json_rule",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"target", {{"type", "string"}}}}},
-                {"required", {"target"}},
-            },
+            .InputSchema = MaterialInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "material_patch",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleMaterial("patch", Params);
-                },
+            .Run = &CallTyped<MaterialPatchParams, &AgentDispatcher::HandleMaterialPatch>,
             .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json keys: "
                            "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
                            "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
@@ -745,55 +509,17 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "only: lasts until material_reset or quit. To keep it, add the returned cook_json_rule "
                            "to the materials list of the model's .cook.json (after rules it must win over) and "
                            "recook",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"path", {{"type", "string"}}},
-                     {"fields",
-                      {
-                          {"type", "object"},
-                          {"properties",
-                           {
-                               {"shading_model", {{"type", "string"}, {"enum", {"LitPbr", "Unlit", "Toon"}}}},
-                               {"role",
-                                {{"type", "string"},
-                                 {"enum", {"None", "Face", "Skin", "Hair", "Eye", "Brow", "Cloth", "Metal"}}}},
-                               {"outline", {{"type", "boolean"}}},
-                               {"see_through", {{"type", "boolean"}}},
-                               {"eye_parallax", {{"type", "boolean"}}},
-                               {"custom_params", NumberArray},
-                               {"toon_params", NumberArray},
-                               {"shade_color", NumberArray},
-                               {"outline_color", NumberArray},
-                               {"ior", {{"type", "number"}}},
-                               {"specular_factor", {{"type", "number"}}},
-                               {"specular_color", NumberArray},
-                               {"clearcoat", NumberArray},
-                               {"detail_uv_scale", {{"type", "number"}}},
-                               {"detail_normal_scale", {{"type", "number"}}},
-                           }},
-                          {"additionalProperties", false},
-                      }},
-                 }},
-                {"required", {"path", "fields"}},
-            },
+            .InputSchema = MaterialPatchParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "material_reset",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleMaterial("reset", Params);
-                },
+            .Run = &CallTyped<MaterialResetParams, &AgentDispatcher::HandleMaterialReset>,
             .Description = "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
                            "values show again",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = MaterialResetParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -801,20 +527,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "replay_save",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleReplay("save", Params);
-                },
+            .Run = &CallTyped<ReplaySaveParams, &AgentDispatcher::HandleReplaySave>,
             .Description = "Save the input the engine recorded since the scene last started (load, reload or replay; "
                            "up to an hour) as a .replay.json file, with the start state (scene with its unsaved "
                            "changes, tuning) and the current simulation state hash as the expected end. Use it when "
                            "the person says something just looked wrong, then replay_play it to see it again. "
                            "'path' is a logical path ending in .replay.json (default "
                            "capture/replays/replay_<time>.replay.json)",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = ReplaySaveParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
@@ -823,7 +543,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "replay_play",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(Dispatcher.HandleReplay("play", Params));
+                    return Dispatcher.NoteSceneReplacedOnSuccess(
+                        CallTyped<ReplayPlayParams, &AgentDispatcher::HandleReplayPlay>(Dispatcher, Params)
+                    );
                 },
             .Description = "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
                            "changes are dropped) and feed its recorded input tick by tick instead of live input. "
@@ -832,42 +554,27 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "watching) and return the result. At the end the simulation pauses on the last recorded "
                            "tick; replay_inspect says whether the state matches the recording (same build and "
                            "platform only)",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"path"}},
-                {"properties",
-                 {
-                     {"path", {{"type", "string"}}},
-                     {"watch_last_sec", {{"type", "number"}, {"minimum", 0.0}}},
-                     {"run_to_end", {{"type", "boolean"}}},
-                 }},
-            },
+            .InputSchema = ReplayPlayParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "replay_inspect",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleReplay("inspect", Params);
-                },
+            .Run = &CallTyped<ReplayInspectParams, &AgentDispatcher::HandleReplayInspect>,
             .Description = "Replay progress and result (phase idle / playing / finished / stopped, tick, matches "
                            "with expected and actual state hash) and what is being recorded now (start tick, ticks, "
                            "changes a replay would not repeat)",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+            .InputSchema = ReplayInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "replay_stop",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleReplay("stop", Params);
-                },
+            .Run = &CallTyped<ReplayStopParams, &AgentDispatcher::HandleReplayStop>,
             .Description = "Stop a running replay; live input drives the game again from the current state",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+            .InputSchema = ReplayStopParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -875,7 +582,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "playtest_run",
-            .Run = &CallHandler<&AgentDispatcher::HandlePlaytestRun>,
+            .Run = &CallTyped<PlaytestRunParams, &AgentDispatcher::HandlePlaytestRun>,
             .Description =
                 "Play a .playtest.json scenario inside this call and return its report: the steps "
                 "(Step, MoveTo, LookAt, WaitUntil, Check, Call) play through sim_step input and the "
@@ -883,11 +590,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "whether every goal check held at the end. The report also has each step's result, the "
                 "simulated and wall seconds (sim_sec, wall_sec) and perf_inspect. 'path' is a logical path such as "
                 "'game://playtests/<name>.playtest.json'",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"path"}},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = PlaytestRunParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -903,9 +606,6 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 Tool.Description += ". [control: drives the running engine; scene_save never keeps it]";
                 break;
         }
-    }
-    for (AgentToolSpecification& Tool : Tools) {
-        CloseObjectSchemas(Tool.InputSchema);
     }
     return Tools;
 }

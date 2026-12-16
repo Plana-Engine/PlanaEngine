@@ -294,3 +294,89 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         CHECK(Schema["anyOf"][1]["type"] == "null");
     }
 }
+
+namespace {
+
+struct RequiredProbe {
+    std::string Path;
+    i32 Count = 1;
+
+    static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<RequiredProbe>("RequiredProbe", "probe")
+                .Field("Path", &RequiredProbe::Path)
+                .Required()
+                .Field("Count", &RequiredProbe::Count)
+                .Build();
+        return Descriptor;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A full read refuses a missing required field; a patch does not ask for it", "[core][reflection]") {
+    CHECK(
+        FailureMessage(FieldCodec<RequiredProbe>::FromJson(Json{{"count", 2}})) ==
+        "RequiredProbe: missing required field 'path'"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<RequiredProbe>::FromJson(Json{{"path", Json()}})) ==
+        "RequiredProbe.path: expected string"
+    );
+    const plana::core::Result<RequiredProbe> Read = FieldCodec<RequiredProbe>::FromJson(Json{{"path", "a"}});
+    REQUIRE(Read);
+    CHECK(Read->Path == "a");
+    CHECK(Read->Count == 1);
+
+    RequiredProbe Patched{.Path = "kept"};
+    REQUIRE(RequiredProbe::DescribeType().PatchFromJson(&Patched, Json{{"count", 3}}));
+    CHECK(Patched.Path == "kept");
+    CHECK(Patched.Count == 3);
+
+    Json RequiredKeys = Json::MakeArray();
+    RequiredKeys.PushBack("path");
+    CHECK(RequiredProbe::DescribeType().BuildJsonSchema()["required"] == RequiredKeys);
+}
+
+namespace {
+
+enum class ProbeShape : plana::u8 {
+    Box,
+    Sphere,
+};
+
+struct ChoiceProbe {
+    std::string Mode = "fast";
+    std::optional<ProbeShape> Shape;
+
+    static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<ChoiceProbe>("ChoiceProbe", "probe")
+                .Field("Mode", &ChoiceProbe::Mode)
+                .OneOf({"fast", "slow"})
+                .Field("Shape", &ChoiceProbe::Shape)
+                .Build();
+        return Descriptor;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A OneOf string and an enum field take only their names and list them", "[core][reflection]") {
+    const plana::core::Result<ChoiceProbe> Read =
+        FieldCodec<ChoiceProbe>::FromJson(Json{{"mode", "slow"}, {"shape", "Sphere"}});
+    REQUIRE(Read);
+    CHECK(Read->Mode == "slow");
+    CHECK(Read->Shape == ProbeShape::Sphere);
+    CHECK(
+        FailureMessage(FieldCodec<ChoiceProbe>::FromJson(Json{{"mode", "medium"}})) ==
+        "ChoiceProbe.mode: unknown value 'medium' (known: fast, slow)"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<ChoiceProbe>::FromJson(Json{{"shape", "Cone"}})) ==
+        "ChoiceProbe.shape: unknown name 'Cone' (known: Box, Sphere)"
+    );
+    const Json Schema = ChoiceProbe::DescribeType().BuildJsonSchema();
+    CHECK(Schema["properties"]["mode"]["enum"].Size() == 2u);
+    CHECK(Schema["properties"]["shape"]["anyOf"][0]["enum"].Size() == 2u);
+}

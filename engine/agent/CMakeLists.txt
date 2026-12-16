@@ -16,7 +16,6 @@ add_library(plana_agent STATIC
     src/AgentToolParams.cpp
     src/AgentUndoJournal.cpp
     src/JsonRpcFraming.cpp
-    src/JsonSchemaCheck.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
     src/MaterialOverrides.cpp

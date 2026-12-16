@@ -114,6 +114,13 @@ Json FieldDescriptor::BuildJsonSchema() const {
     if (!Description.empty()) {
         Schema["description"] = Description;
     }
+    if (!AllowedStrings.empty()) {
+        Json Names = Json::MakeArray();
+        for (const std::string& Name : AllowedStrings) {
+            Names.PushBack(Name);
+        }
+        Schema["enum"] = std::move(Names);
+    }
 
     if (HasRange()) {
         Json* Target = &Schema;
@@ -334,10 +341,32 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
     return Written;
 }
 
+Result<void> TypeDescriptor::CheckRequiredFields(const Json& Object) const {
+    for (const FieldDescriptor& Field : Fields) {
+        if (!HasFieldFlag(Field.Flags, FieldFlags::Required)) {
+            continue;
+        }
+        const Json* Value = Object.IsObject() ? Object.Find(Field.JsonKey) : nullptr;
+        if (Value == nullptr || Value->IsNull()) {
+            return Fail(
+                ErrorCode::InvalidData,
+                Field.Description.empty()
+                    ? std::format("{}: missing required field '{}'", Name, Field.JsonKey)
+                    : std::format("{}: missing required field '{}' ({})", Name, Field.JsonKey, Field.Description)
+            );
+        }
+    }
+    return {};
+}
+
 Json TypeDescriptor::BuildJsonSchema() const {
     Json Properties = Json::MakeObject();
+    Json RequiredKeys = Json::MakeArray();
     for (const FieldDescriptor& Field : Fields) {
         Properties[Field.JsonKey] = Field.BuildJsonSchema();
+        if (HasFieldFlag(Field.Flags, FieldFlags::Required)) {
+            RequiredKeys.PushBack(Field.JsonKey);
+        }
     }
 
     Json Schema{
@@ -346,6 +375,9 @@ Json TypeDescriptor::BuildJsonSchema() const {
         {"additionalProperties", false},
         {"properties", std::move(Properties)},
     };
+    if (!RequiredKeys.IsEmpty()) {
+        Schema["required"] = std::move(RequiredKeys);
+    }
     if (!Description.empty()) {
         Schema["description"] = Description;
     }
