@@ -90,8 +90,8 @@ void RegisterDrawerComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<DrawerComponent>();
 }
 
-core::Result<void> RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems) {
-    return Systems.AddInState(
+void RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.use_drawers",
          .Stage = world::SystemStage::PostPhysics,

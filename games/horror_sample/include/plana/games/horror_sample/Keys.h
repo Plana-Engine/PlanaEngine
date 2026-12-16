@@ -8,7 +8,6 @@
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 
 namespace plana::gameplay {
@@ -35,6 +34,6 @@ struct KeyRingComponent {
 void AddKey(KeyRingComponent& Ring, core::StringId Key);
 
 void RegisterKeyComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterKeySystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterKeySystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

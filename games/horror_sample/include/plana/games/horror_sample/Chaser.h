@@ -20,7 +20,6 @@
 #include "plana/core/GameTimer.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/world/EntityRef.h"
@@ -85,6 +84,6 @@ enum class ChaserState : u8 {
 );
 
 void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

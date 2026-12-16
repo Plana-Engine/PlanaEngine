@@ -104,18 +104,15 @@ void RegisterCheckpointComponents(gameplay::GameComponentRegistrar& Components) 
     Components.RegisterGameResource<CheckpointResource>();
 }
 
-core::Result<void> RegisterCheckpointSystems(gameplay::GameSystemRegistrar& Systems) {
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Playing,
-            {.Name = "horror_sample.restore_checkpoint",
-             .Stage = world::SystemStage::PostPhysics,
-             .Before = {"horror_sample.use_doors", "horror_sample.use_drawers"}},
-            RestoreCheckpoint
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddInState(
+void RegisterCheckpointSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.restore_checkpoint",
+         .Stage = world::SystemStage::PostPhysics,
+         .Before = {"horror_sample.use_doors", "horror_sample.use_drawers"}},
+        RestoreCheckpoint
+    );
+    Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.save_checkpoint",
          .Stage = world::SystemStage::PostPhysics,

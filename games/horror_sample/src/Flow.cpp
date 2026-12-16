@@ -108,37 +108,24 @@ void RegisterFlowComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterUiAction(EndingDoneAction.GetText());
 }
 
-core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Playing,
-            {.Name = "horror_sample.reach_exit", .Stage = world::SystemStage::PostPhysics},
-            ReachExit
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Playing,
-            {.Name = "horror_sample.end_round", .Stage = world::SystemStage::PostPhysics},
-            EndRound
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added =
-            Systems.AddOnExit(HorrorState::Playing, {.Name = "horror_sample.stop_characters"}, StopCharacters);
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Title,
-            {.Name = "horror_sample.start_round", .Stage = world::SystemStage::Input},
-            StartRound
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddInState(
+void RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.reach_exit", .Stage = world::SystemStage::PostPhysics},
+        ReachExit
+    );
+    Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.end_round", .Stage = world::SystemStage::PostPhysics},
+        EndRound
+    );
+    Systems.AddOnExit(HorrorState::Playing, {.Name = "horror_sample.stop_characters"}, StopCharacters);
+    Systems.AddInState(
+        HorrorState::Title,
+        {.Name = "horror_sample.start_round", .Stage = world::SystemStage::Input},
+        StartRound
+    );
+    Systems.AddInState(
         HorrorState::Escaped,
         {.Name = "horror_sample.return_to_title", .Stage = world::SystemStage::PostPhysics},
         ReturnToTitle

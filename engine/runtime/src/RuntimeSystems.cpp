@@ -155,12 +155,11 @@ core::Result<void> Runtime::RegisterEngineSystems() {
             std::format("{}.", Module->GetName()),
             std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>()
         );
-        if (core::Result<void> Registered = Module->OnRegisterSystems(Registrar); !Registered) {
-            return core::Fail(
-                std::move(Registered)
-                    .error()
-                    .WithContext(std::format("game module '{}' did not register its systems", Module->GetName()))
-            );
+        Module->OnRegisterSystems(Registrar);
+        if (const core::Result<void>& Registered = Registrar.Status(); !Registered) {
+            return core::Fail(Registered.error().WithContext(
+                std::format("game module '{}' did not register its systems", Module->GetName())
+            ));
         }
     }
 

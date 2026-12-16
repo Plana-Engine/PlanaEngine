@@ -63,9 +63,7 @@ public:
         Components.RegisterGameResource<ProgressResource>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar&) override {
-        return {};
-    }
+    void OnRegisterSystems(gameplay::GameSystemRegistrar&) override {}
 };
 
 u32 RoomJoins = 0;
@@ -87,8 +85,8 @@ public:
         return "save_rooms";
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.AddOnPlayerJoined({.Name = "save_rooms.take_hero"}, TakeHero);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.AddOnPlayerJoined({.Name = "save_rooms.take_hero"}, TakeHero);
     }
 };
 

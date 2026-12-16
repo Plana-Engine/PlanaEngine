@@ -75,13 +75,9 @@ public:
         Components.RegisterGameResource<KeysSeenResource>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        if (core::Result<void> Added =
-                Systems.Add({.Name = "key_game.collect", .Stage = world::SystemStage::PrePhysics}, CollectKey);
-            !Added) {
-            return Added;
-        }
-        return Systems.Add(
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "key_game.collect", .Stage = world::SystemStage::PrePhysics}, CollectKey);
+        Systems.Add(
             {.Name = "key_game.observe", .Stage = world::SystemStage::PostPhysics, .After = {"key_game.collect"}},
             ObserveKeys
         );
@@ -191,11 +187,8 @@ public:
         Components.RegisterGameResource<KeyBalanceSeenResource>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.Add(
-            {.Name = "key_balance_game.read_balance", .Stage = world::SystemStage::PrePhysics},
-            ReadKeyBalance
-        );
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "key_balance_game.read_balance", .Stage = world::SystemStage::PrePhysics}, ReadKeyBalance);
     }
 };
 

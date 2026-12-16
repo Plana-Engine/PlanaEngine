@@ -112,8 +112,8 @@ void RegisterHidingComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<HidingSpotComponent>();
 }
 
-core::Result<void> RegisterHidingSystems(gameplay::GameSystemRegistrar& Systems) {
-    return Systems.AddInState(
+void RegisterHidingSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.search_hiding_spots", .Stage = world::SystemStage::PrePhysics},
         SearchHidingSpots

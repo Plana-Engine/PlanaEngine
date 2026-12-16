@@ -339,6 +339,8 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
 
 namespace {
 
+using ProbeNothingWorld = plana::gameplay::GameWorld<plana::world::Reads<>, plana::world::Writes<>>;
+
 class LifecycleProbeModule final : public plana::gameplay::IGameModule {
 public:
     explicit LifecycleProbeModule(bool InRegisterSucceeds)
@@ -348,13 +350,14 @@ public:
         return "lifecycle_probe";
     }
 
-    plana::core::Result<void> OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems) override {
-        (void)Systems;
+    void OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems) override {
         ++RegisterCalls;
         if (!RegisterSucceeds) {
-            return plana::core::Fail(plana::core::ErrorCode::Refused, "lifecycle_probe refuses its systems");
+            Systems.Add<ProbeNothingWorld>(
+                {.Name = "physics.extra", .Stage = plana::world::SystemStage::Input},
+                [](ProbeNothingWorld& /*World*/) {}
+            );
         }
-        return {};
     }
 
     plana::i32 RegisterCalls = 0;
@@ -424,7 +427,8 @@ TEST_CASE("Runtime::Initialize says why it did not start", "[runtime]") {
         Config.GameModule = &Rejecting;
         CHECK(
             plana::test::FailureMessage(EngineRuntime.Initialize(Config)) ==
-            "game module 'lifecycle_probe' did not register its systems: lifecycle_probe refuses its systems"
+            "game module 'lifecycle_probe' did not register its systems: game system 'physics.extra' must be "
+            "named 'lifecycle_probe.<system>'"
         );
     }
     SECTION("an initial scene that does not load") {
@@ -541,49 +545,22 @@ public:
         Components.RegisterGameResource<StageOrderProbeResource>();
     }
 
-    plana::core::Result<void> OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems) override {
-        const plana::core::Result<void> Foreign = Systems.Add<ProbeWorld>(
-            plana::world::SystemPlacement{
-                .Name = "physics.extra",
-                .Stage = plana::world::SystemStage::Input,
-            },
-            [](ProbeWorld& /*World*/) {}
+    void OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "stage_order_probe.input", .Stage = plana::world::SystemStage::Input}, ProbeInput);
+        Systems.Add(
+            {.Name = "stage_order_probe.pre_physics",
+             .Stage = plana::world::SystemStage::PrePhysics,
+             .After = {"character.root_motion_handoff"},
+             .Before = {"character.ragdoll_activation"}},
+            ProbePrePhysics
         );
-        RejectedForeignName = !Foreign && Foreign.error().Code == plana::core::ErrorCode::InvalidData &&
-            Foreign.error().Message == "game system 'physics.extra' must be named 'stage_order_probe.<system>'";
-        const auto Add = [&](void (*Run)(ProbeWorld&),
-                             const std::string& Name,
-                             plana::world::SystemStage Stage,
-                             std::vector<std::string> After,
-                             std::vector<std::string> Before) {
-            plana::world::SystemPlacement Description{};
-            Description.Name = Name;
-            Description.Stage = Stage;
-            Description.After = std::move(After);
-            Description.Before = std::move(Before);
-            return Systems.Add(std::move(Description), Run);
-        };
-        for (plana::core::Result<void> Added : {
-                 Add(ProbeInput, "stage_order_probe.input", plana::world::SystemStage::Input, {}, {}),
-                 Add(ProbePrePhysics,
-                     "stage_order_probe.pre_physics",
-                     plana::world::SystemStage::PrePhysics,
-                     {"character.root_motion_handoff"},
-                     {"character.ragdoll_activation"}),
-                 Add(ProbePostPhysics,
-                     "stage_order_probe.post_physics",
-                     plana::world::SystemStage::PostPhysics,
-                     {},
-                     {"character.humanoid_post_physics"}),
-             }) {
-            if (!Added) {
-                return Added;
-            }
-        }
-        return {};
+        Systems.Add(
+            {.Name = "stage_order_probe.post_physics",
+             .Stage = plana::world::SystemStage::PostPhysics,
+             .Before = {"character.humanoid_post_physics"}},
+            ProbePostPhysics
+        );
     }
-
-    bool RejectedForeignName = false;
 };
 
 template <typename T>
@@ -777,8 +754,6 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{"stage_order_probe.input", "stage_order_probe.pre_physics", "stage_order_probe.post_physics"}
     );
     CHECK(Seen->SawResolvedInput);
-    CHECK(Probe.RejectedForeignName);
-    CHECK_FALSE(Systems.HasSystem("physics.extra"));
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::world::FixedTime>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::PlayerInputs>());

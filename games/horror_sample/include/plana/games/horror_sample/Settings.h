@@ -9,7 +9,6 @@
 #include <string_view>
 
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/GraphicsSettings.h"
 
@@ -38,6 +37,6 @@ struct HorrorSettingsResource {
 // Registers HorrorSettingsResource and the screen's UI actions, and, on the title, horror_sample.open_settings,
 // horror_sample.settings_actions and horror_sample.show_settings.
 void RegisterSettingsComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterSettingsSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterSettingsSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

@@ -255,32 +255,22 @@ void FirstPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
     Components.RegisterComponent<ProjectileComponent>();
 }
 
-core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
-    if (core::Result<void> Added =
-            Systems.AddOnPlayerJoined({.Name = "first_person_sample.spawn_players"}, SpawnPlayer);
-        !Added) {
-        return Added;
-    }
+void FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddOnPlayerJoined({.Name = "first_person_sample.spawn_players"}, SpawnPlayer);
 
-    if (core::Result<void> Added = Systems.Add(
-            {.Name = "first_person_sample.player_character_input", .Stage = world::SystemStage::Input},
-            gameplay::ApplyPlayerCharacterInput
-        );
-        !Added) {
-        return Added;
-    }
+    Systems.Add(
+        {.Name = "first_person_sample.player_character_input", .Stage = world::SystemStage::Input},
+        gameplay::ApplyPlayerCharacterInput
+    );
 
-    if (core::Result<void> Added = Systems.Add(
-            {.Name = "first_person_sample.fire_projectiles",
-             .Stage = world::SystemStage::PrePhysics,
-             .Before = {"physics.sync_from_world"}},
-            FireProjectiles
-        );
-        !Added) {
-        return Added;
-    }
+    Systems.Add(
+        {.Name = "first_person_sample.fire_projectiles",
+         .Stage = world::SystemStage::PrePhysics,
+         .Before = {"physics.sync_from_world"}},
+        FireProjectiles
+    );
 
-    return Systems.Add(
+    Systems.Add(
         {.Name = "first_person_sample.projectile_hits", .Stage = world::SystemStage::PostPhysics},
         RecordProjectileHits
     );

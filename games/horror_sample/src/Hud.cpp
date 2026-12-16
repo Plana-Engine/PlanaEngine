@@ -88,16 +88,10 @@ void CloseScreen(ScreenWorld& WorldRef) {
 }
 
 template <HorrorState State>
-core::Result<void> AddScreenSystems(gameplay::GameSystemRegistrar& Systems) {
+void AddScreenSystems(gameplay::GameSystemRegistrar& Systems) {
     const std::string StateName = core::JsonKeyFromCppName(core::EnumName(State));
-    if (core::Result<void> Added =
-            Systems
-                .AddOnEnter(State, {.Name = std::format("horror_sample.open_{}_screen", StateName)}, OpenScreen<State>);
-        !Added) {
-        return Added;
-    }
-    return Systems
-        .AddOnExit(State, {.Name = std::format("horror_sample.close_{}_screen", StateName)}, CloseScreen<State>);
+    Systems.AddOnEnter(State, {.Name = std::format("horror_sample.open_{}_screen", StateName)}, OpenScreen<State>);
+    Systems.AddOnExit(State, {.Name = std::format("horror_sample.close_{}_screen", StateName)}, CloseScreen<State>);
 }
 
 }  // namespace
@@ -148,28 +142,19 @@ void RegisterHudComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterGameResource<HorrorHudResource>();
 }
 
-core::Result<void> RegisterHudSystems(gameplay::GameSystemRegistrar& Systems) {
+void RegisterHudSystems(gameplay::GameSystemRegistrar& Systems) {
     // PostPhysics, after this tick's pickups and reads, so a key taken or a memo read shows on the same tick.
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Playing,
-            {.Name = "horror_sample.update_hud",
-             .Stage = world::SystemStage::PostPhysics,
-             .After = {"horror_sample.pick_up_keys", "horror_sample.read_memos"}},
-            UpdateHud
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddScreenSystems<HorrorState::Title>(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddScreenSystems<HorrorState::Playing>(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddScreenSystems<HorrorState::Caught>(Systems); !Added) {
-        return Added;
-    }
-    return AddScreenSystems<HorrorState::Escaped>(Systems);
+    Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.update_hud",
+         .Stage = world::SystemStage::PostPhysics,
+         .After = {"horror_sample.pick_up_keys", "horror_sample.read_memos"}},
+        UpdateHud
+    );
+    AddScreenSystems<HorrorState::Title>(Systems);
+    AddScreenSystems<HorrorState::Playing>(Systems);
+    AddScreenSystems<HorrorState::Caught>(Systems);
+    AddScreenSystems<HorrorState::Escaped>(Systems);
 }
 
 }  // namespace plana::games::horror_sample

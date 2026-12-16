@@ -121,6 +121,8 @@ struct EventSystemPlacement {
     std::vector<std::string> Before{};
 };
 
+// Adds a game module's systems. A failed Add keeps its error and every later Add does nothing; the runtime reports
+// Status() once OnRegisterSystems returns, so registration code is a plain list of Add calls.
 class GameSystemRegistrar {
 public:
     GameSystemRegistrar(
@@ -130,18 +132,14 @@ public:
     );
 
     template <typename GameWorldType>
-    [[nodiscard]] core::Result<void> Add(world::SystemPlacement Placement, void (*Run)(GameWorldType&)) {
-        return AddChecked<GameWorldType>(std::move(Placement), RunCondition{}, Run);
+    void Add(world::SystemPlacement Placement, void (*Run)(GameWorldType&)) {
+        AddChecked<GameWorldType>(std::move(Placement), RunCondition{}, Run);
     }
 
     template <typename GameWorldType, typename StateEnum>
         requires std::is_enum_v<StateEnum>
-    [[nodiscard]] core::Result<void> AddInState(
-        StateEnum State,
-        world::SystemPlacement Placement,
-        void (*Run)(GameWorldType&)
-    ) {
-        return AddChecked<GameWorldType>(
+    void AddInState(StateEnum State, world::SystemPlacement Placement, void (*Run)(GameWorldType&)) {
+        AddChecked<GameWorldType>(
             std::move(Placement),
             RunCondition{.When = RunWhen::InState, .State = GameStateName(State)},
             Run
@@ -150,12 +148,8 @@ public:
 
     template <typename GameWorldType, typename StateEnum>
         requires std::is_enum_v<StateEnum>
-    [[nodiscard]] core::Result<void> AddOnEnter(
-        StateEnum State,
-        EventSystemPlacement Placement,
-        void (*Run)(GameWorldType&)
-    ) {
-        return AddChecked<GameWorldType>(
+    void AddOnEnter(StateEnum State, EventSystemPlacement Placement, void (*Run)(GameWorldType&)) {
+        AddChecked<GameWorldType>(
             ToStateTransition(std::move(Placement), RunWhen::OnEnter),
             RunCondition{.When = RunWhen::OnEnter, .State = GameStateName(State)},
             Run
@@ -164,12 +158,8 @@ public:
 
     template <typename GameWorldType, typename StateEnum>
         requires std::is_enum_v<StateEnum>
-    [[nodiscard]] core::Result<void> AddOnExit(
-        StateEnum State,
-        EventSystemPlacement Placement,
-        void (*Run)(GameWorldType&)
-    ) {
-        return AddChecked<GameWorldType>(
+    void AddOnExit(StateEnum State, EventSystemPlacement Placement, void (*Run)(GameWorldType&)) {
+        AddChecked<GameWorldType>(
             ToStateTransition(std::move(Placement), RunWhen::OnExit),
             RunCondition{.When = RunWhen::OnExit, .State = GameStateName(State)},
             Run
@@ -177,10 +167,7 @@ public:
     }
 
     template <typename GameWorldType>
-    [[nodiscard]] core::Result<void> AddOnPlayerJoined(
-        EventSystemPlacement Placement,
-        void (*Run)(GameWorldType&, PlayerComponent&)
-    ) {
+    void AddOnPlayerJoined(EventSystemPlacement Placement, void (*Run)(GameWorldType&, PlayerComponent&)) {
         static_assert(
             IsGameWorld<GameWorldType>,
             "a game system's view is a gameplay::GameWorld<world::Reads<...>, world::Writes<...>>"
@@ -191,12 +178,10 @@ public:
             "Writes<>"
         );
         if (!Run) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("game system '{}' has no Run function", Placement.Name)
-            );
+            FailNoRun(Placement.Name);
+            return;
         }
-        return AddErased(
+        Keep(AddErased(
             ToPlayerJoined(std::move(Placement)),
             RunCondition{.When = RunWhen::OnPlayerJoined},
             GameWorldType::ReadAccess().With(world::SystemAccess::Of<JoinedPlayers>()),
@@ -208,7 +193,12 @@ public:
                     Run(View, Player);
                 });
             }
-        );
+        ));
+    }
+
+    // Success, or the error of the first Add that failed.
+    [[nodiscard]] const core::Result<void>& Status() const noexcept {
+        return Outcome;
     }
 
 private:
@@ -225,22 +215,16 @@ private:
     };
 
     template <typename GameWorldType>
-    [[nodiscard]] core::Result<void> AddChecked(
-        world::SystemPlacement Placement,
-        RunCondition Condition,
-        void (*Run)(GameWorldType&)
-    ) {
+    void AddChecked(world::SystemPlacement Placement, RunCondition Condition, void (*Run)(GameWorldType&)) {
         static_assert(
             IsGameWorld<GameWorldType>,
             "a game system's view is a gameplay::GameWorld<world::Reads<...>, world::Writes<...>>"
         );
         if (!Run) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("game system '{}' has no Run function", Placement.Name)
-            );
+            FailNoRun(Placement.Name);
+            return;
         }
-        return AddErased(
+        Keep(AddErased(
             std::move(Placement),
             std::move(Condition),
             GameWorldType::ReadAccess(),
@@ -250,14 +234,17 @@ private:
                 GameWorldType View(Target);
                 Run(View);
             }
-        );
+        ));
     }
 
     [[nodiscard]] static world::SystemPlacement ToStateTransition(EventSystemPlacement Placement, RunWhen When);
     [[nodiscard]] static world::SystemPlacement ToPlayerJoined(EventSystemPlacement Placement);
     static void ForEachJoinedPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
+    void FailNoRun(const std::string& SystemName);
+    void Keep(core::Result<void> Added);
 
     using ErasedRun = std::function<void(world::World&)>;
+    // Does nothing once an earlier Add failed.
     [[nodiscard]] core::Result<void> AddErased(
         world::SystemPlacement Placement,
         RunCondition Condition,
@@ -270,6 +257,7 @@ private:
     world::SystemScheduler* Systems = nullptr;
     std::string NamePrefix;  // "<project_name>." that every system name must start with.
     const GameStateResource* States = nullptr;
+    core::Result<void> Outcome;
 };
 
 class GameComponentRegistrar final {
@@ -331,9 +319,8 @@ public:
         (void)Components;
     }
 
-    [[nodiscard]] virtual core::Result<void> OnRegisterSystems(GameSystemRegistrar& Systems) {
+    virtual void OnRegisterSystems(GameSystemRegistrar& Systems) {
         (void)Systems;
-        return {};
     }
 };
 

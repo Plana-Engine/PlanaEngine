@@ -111,29 +111,13 @@ public:
         Components.RegisterGameResource<FlowLogResource>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        if (core::Result<void> Added = Systems.AddOnEnter(FlowState::Menu, {.Name = "flow_game.enter_menu"}, EnterMenu);
-            !Added) {
-            return Added;
-        }
-        if (core::Result<void> Added = Systems.AddOnExit(FlowState::Menu, {.Name = "flow_game.exit_menu"}, ExitMenu);
-            !Added) {
-            return Added;
-        }
-        if (core::Result<void> Added =
-                Systems.AddOnEnter(FlowState::Playing, {.Name = "flow_game.enter_playing"}, EnterPlaying);
-            !Added) {
-            return Added;
-        }
-        if (core::Result<void> Added = Systems.AddInState(
-                FlowState::Playing,
-                {.Name = "flow_game.play", .Stage = world::SystemStage::PrePhysics},
-                Play
-            );
-            !Added) {
-            return Added;
-        }
-        return Systems.AddOnEnter(FlowState::GameOver, {.Name = "flow_game.enter_game_over"}, EnterGameOver);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.AddOnEnter(FlowState::Menu, {.Name = "flow_game.enter_menu"}, EnterMenu);
+        Systems.AddOnExit(FlowState::Menu, {.Name = "flow_game.exit_menu"}, ExitMenu);
+        Systems.AddOnEnter(FlowState::Playing, {.Name = "flow_game.enter_playing"}, EnterPlaying);
+        Systems
+            .AddInState(FlowState::Playing, {.Name = "flow_game.play", .Stage = world::SystemStage::PrePhysics}, Play);
+        Systems.AddOnEnter(FlowState::GameOver, {.Name = "flow_game.enter_game_over"}, EnterGameOver);
     }
 };
 
@@ -266,25 +250,18 @@ TEST_CASE("Game state registration and state systems refuse what cannot work", "
     void (*const Run)(StateWorld&) = [](StateWorld&) {};
     world::SystemScheduler Systems;
     gameplay::GameSystemRegistrar Stateless(Systems, "flow_game.");
-    const std::string NoState =
-        test::FailureMessage(Stateless.AddInState(FlowState::Playing, {.Name = "flow_game.play"}, Run));
-    CHECK(NoState.find("RegisterGameState") != std::string::npos);
+    Stateless.AddInState(FlowState::Playing, {.Name = "flow_game.play"}, Run);
+    CHECK(test::FailureMessage(Stateless.Status()).find("RegisterGameState") != std::string::npos);
 
-    gameplay::GameSystemRegistrar Registrar(
-        Systems,
-        "flow_game.",
-        std::as_const(TargetWorld).TryGetResource<gameplay::GameStateResource>()
-    );
-    const std::string InTransition = test::FailureMessage(
-        Registrar.Add({.Name = "flow_game.late", .Stage = world::SystemStage::StateTransition}, Run)
-    );
-    CHECK(InTransition.find("AddOnEnter") != std::string::npos);
-    REQUIRE(Registrar.AddOnExit(FlowState::Menu, {.Name = "flow_game.exit_menu"}, Run));
-    REQUIRE(Registrar.AddInState(
-        FlowState::Playing,
-        {.Name = "flow_game.play", .Stage = world::SystemStage::PrePhysics},
-        Run
-    ));
+    const auto* const States = std::as_const(TargetWorld).TryGetResource<gameplay::GameStateResource>();
+    gameplay::GameSystemRegistrar InTransition(Systems, "flow_game.", States);
+    InTransition.Add({.Name = "flow_game.late", .Stage = world::SystemStage::StateTransition}, Run);
+    CHECK(test::FailureMessage(InTransition.Status()).find("AddOnEnter") != std::string::npos);
+
+    gameplay::GameSystemRegistrar Registrar(Systems, "flow_game.", States);
+    Registrar.AddOnExit(FlowState::Menu, {.Name = "flow_game.exit_menu"}, Run);
+    Registrar.AddInState(FlowState::Playing, {.Name = "flow_game.play", .Stage = world::SystemStage::PrePhysics}, Run);
+    REQUIRE(Registrar.Status());
 }
 
 TEST_CASE(
@@ -418,24 +395,18 @@ public:
         Components.RegisterGameResource<PauseLogResource>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        if (core::Result<void> Added = Systems.AddInState(
-                PauseState::Playing,
-                {.Name = "pause_game.play", .Stage = world::SystemStage::Input},
-                PlayUntilPaused
-            );
-            !Added) {
-            return Added;
-        }
-        if (core::Result<void> Added = Systems.AddInState(
-                PauseState::Paused,
-                {.Name = "pause_game.menu", .Stage = world::SystemStage::Input},
-                RunPauseMenu
-            );
-            !Added) {
-            return Added;
-        }
-        return Systems.Add({.Name = "pause_game.always", .Stage = world::SystemStage::PrePhysics}, CountOtherTick);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.AddInState(
+            PauseState::Playing,
+            {.Name = "pause_game.play", .Stage = world::SystemStage::Input},
+            PlayUntilPaused
+        );
+        Systems.AddInState(
+            PauseState::Paused,
+            {.Name = "pause_game.menu", .Stage = world::SystemStage::Input},
+            RunPauseMenu
+        );
+        Systems.Add({.Name = "pause_game.always", .Stage = world::SystemStage::PrePhysics}, CountOtherTick);
     }
 };
 

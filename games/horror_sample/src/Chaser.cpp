@@ -408,44 +408,32 @@ void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<ChaserComponent>();
 }
 
-core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems) {
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Playing,
-            {.Name = "horror_sample.chaser_appears", .Stage = world::SystemStage::PostPhysics},
-            ChaserAppears
-        );
-        !Added) {
-        return Added;
-    }
+void RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.chaser_appears", .Stage = world::SystemStage::PostPhysics},
+        ChaserAppears
+    );
 
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Playing,
-            {.Name = "horror_sample.steer_chaser", .Stage = world::SystemStage::Input},
-            SteerChaser
-        );
-        !Added) {
-        return Added;
-    }
+    Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.steer_chaser", .Stage = world::SystemStage::Input},
+        SteerChaser
+    );
 
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Playing,
-            {.Name = "horror_sample.chaser_opens_doors", .Stage = world::SystemStage::PrePhysics},
-            ChaserOpensDoors
-        );
-        !Added) {
-        return Added;
-    }
+    Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.chaser_opens_doors", .Stage = world::SystemStage::PrePhysics},
+        ChaserOpensDoors
+    );
 
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Playing,
-            {.Name = "horror_sample.catch", .Stage = world::SystemStage::PostPhysics},
-            Catch
-        );
-        !Added) {
-        return Added;
-    }
+    Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.catch", .Stage = world::SystemStage::PostPhysics},
+        Catch
+    );
 
-    return Systems.AddInState(
+    Systems.AddInState(
         HorrorState::Caught,
         {.Name = "horror_sample.restart_after_catch", .Stage = world::SystemStage::PostPhysics},
         RestartAfterCatch
