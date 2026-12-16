@@ -442,7 +442,7 @@ core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::J
     if (!Params.Contains("path") || !Params["path"].IsString()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "missing string parameter 'path' (a capture PNG, e.g. 'captures/<name>.png')"
+            "missing string parameter 'path' (a capture PNG, e.g. 'capture/<name>.png')"
         );
     }
     const auto& Path = *Params["path"].AsString();

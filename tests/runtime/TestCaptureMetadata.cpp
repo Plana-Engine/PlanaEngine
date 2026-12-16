@@ -182,11 +182,11 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["tuning"]["animation"].Contains("lod_half_rate_distance_m"));
         CHECK(Metadata["tuning"]["render"]["local_shadow_max_lights"].AsI64().value_or(0) == 8);
 
-        const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/restore_test.png");
+        const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("capture/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
         REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
 
-        const core::Json Read = Invoke(Dispatcher, "capture_read", {{"path", "captures/restore_test.png"}});
+        const core::Json Read = Invoke(Dispatcher, "capture_read", {{"path", "capture/restore_test.png"}});
         CHECK(Read["metadata"] == plana::test::ParseJsonText(core::ToCanonicalJsonText(Metadata)));
 
         Fixture.CameraTransform().Position = core::WorldPosition64{-9.0, 0.0, 9.0};
@@ -196,7 +196,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
             {{"domain", "render"}, {"patch", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
         );
 
-        const core::Json Restored = Invoke(Dispatcher, "capture_restore", {{"path", "captures/restore_test.png"}});
+        const core::Json Restored = Invoke(Dispatcher, "capture_restore", {{"path", "capture/restore_test.png"}});
         CHECK(Restored["scene_loaded"] == true);
         CHECK(Restored["camera_restored"] == true);
         CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
@@ -222,7 +222,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
             plana::test::InvokeTool(
                 Dispatcher,
                 "capture_restore",
-                {{"path", "captures/restore_test.png"}},
+                {{"path", "capture/restore_test.png"}},
                 Result,
                 ErrorCode,
                 Error
@@ -258,12 +258,12 @@ TEST_CASE(
     REQUIRE(Metadata["sequences"].Size() == 1u);
     Metadata["sequences"].PushBack(core::Json{{"uuid", 5}});
     Metadata["camera"]["uuid"] = "018f3a10-0000-4000-8000-0000000000ff";
-    const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/fallback_test.png");
+    const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("capture/fallback_test.png");
     REQUIRE_FALSE(PngPath.empty());
     REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
 
     const core::Json Restored =
-        Invoke(Dispatcher, "capture_restore", {{"path", "captures/fallback_test.png"}, {"load_scene", false}});
+        Invoke(Dispatcher, "capture_restore", {{"path", "capture/fallback_test.png"}, {"load_scene", false}});
     CHECK(Restored["scene_loaded"] == false);
     CHECK(Restored["sequences_seeked"] == 1);
     CHECK(Restored["frames_stepped"].AsU32().value_or(0u) >= 1u);
@@ -284,7 +284,7 @@ TEST_CASE(
         plana::test::InvokeTool(
             Dispatcher,
             "capture_restore",
-            {{"path", "captures/fallback_test.png"}, {"load_scene", false}},
+            {{"path", "capture/fallback_test.png"}, {"load_scene", false}},
             Result,
             ErrorCode,
             Error

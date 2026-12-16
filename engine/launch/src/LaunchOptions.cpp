@@ -232,7 +232,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--capture-dir",
         .ValueName = "<DIR>",
-        .Help = "Folder behind the writable captures/ mount (default <repo>/scratch/captures)",
+        .Help = "Folder behind the writable capture/ mount (default <repo>/scratch/captures)",
         .Group = SceneAndContent,
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {

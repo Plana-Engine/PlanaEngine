@@ -110,7 +110,7 @@ void PlayScript(runtime::Runtime& Engine, u64 Frames) {
 class ScopedReplayFile final {
 public:
     ScopedReplayFile(const runtime::Runtime& Engine, std::string_view Stem)
-        : Logical(std::format("captures/replays/{}_{}.replay.json", Stem, test::GetProcessTemporaryToken()))
+        : Logical(std::format("capture/replays/{}_{}.replay.json", Stem, test::GetProcessTemporaryToken()))
         , Physical(Engine.GetVfs().ResolveMountedWritePath(Logical)) {}
     ~ScopedReplayFile() {
         std::error_code Ec;
@@ -304,7 +304,7 @@ TEST_CASE(
         CHECK(Status["recording"]["unrepeated_changes"].IsEmpty());
 
         CHECK(
-            InvokeError(Dispatcher, "replay_save", {{"path", "captures/replays/x.json"}}).find(".replay.json") !=
+            InvokeError(Dispatcher, "replay_save", {{"path", "capture/replays/x.json"}}).find(".replay.json") !=
             std::string::npos
         );
         CHECK(
@@ -374,7 +374,7 @@ TEST_CASE(
                 .find("not both") != std::string::npos
         );
         CHECK(
-            InvokeError(Dispatcher, "replay_play", {{"path", "captures/replays/missing.replay.json"}})
+            InvokeError(Dispatcher, "replay_play", {{"path", "capture/replays/missing.replay.json"}})
                 .find("not an existing file") != std::string::npos
         );
     }

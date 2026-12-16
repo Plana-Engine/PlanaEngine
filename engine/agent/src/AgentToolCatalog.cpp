@@ -236,7 +236,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
                            "active camera from the front, captures, then removes the instance and puts the camera "
                            "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
-                           "output_path is a logical VFS path such as 'captures/thumbnails/<name>.png'",
+                           "output_path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
             .InputSchema = {
                 {"type", "object"},
                 {"properties", {{"prefab", {{"type", "string"}}}, {"output_path", {{"type", "string"}}}}},
@@ -408,7 +408,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Description =
                 "Render the current scene offscreen, save PNG, and optionally run Golden Image "
                 "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
-                "'captures/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
+                "'capture/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
                 "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
                 "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
                 "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
@@ -444,7 +444,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
                            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
                            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). path is a "
-                           "logical VFS path such as 'captures/<name>.png'",
+                           "logical VFS path such as 'capture/<name>.png'",
             .InputSchema = CapturePathSchema,
         }
     );
@@ -806,7 +806,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "changes, tuning) and the current simulation state hash as the expected end. Use it when "
                            "the person says something just looked wrong, then replay_play it to see it again. "
                            "'path' is a logical path ending in .replay.json (default "
-                           "captures/replays/replay_<time>.replay.json)",
+                           "capture/replays/replay_<time>.replay.json)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties", {{"path", {{"type", "string"}}}}},

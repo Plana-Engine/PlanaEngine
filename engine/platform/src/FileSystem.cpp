@@ -485,7 +485,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         CaptureRoot =
             SourceRepoRoot.empty() ? Impl->ExecutableDirectory / "captures" : SourceRepoRoot / "scratch" / "captures";
     }
-    Impl->MountUnlocked("captures", PathToUtf8(CaptureRoot), 100, true);
+    Impl->MountUnlocked("capture", PathToUtf8(CaptureRoot), 100, true);
     const std::string SaveFolderName = Config.GameProjectName.empty() ? std::string("plana") : Config.GameProjectName;
     std::filesystem::path SaveRoot = Utf8ToPath(Config.SaveDirectory);
     if (SaveRoot.empty()) {
