@@ -45,6 +45,7 @@
 #include "plana/render/CameraData.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/InputTickLog.h"
+#include "plana/runtime/JobPools.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
@@ -58,31 +59,6 @@
 #include "plana/world/World.h"
 
 namespace plana::runtime {
-
-namespace {
-
-// Asset loading gets a quarter of the cores, at least one and at most four (Bevy's AsyncComputeTaskPool split).
-constexpr u32 CoresPerBackgroundWorker = 4u;
-constexpr u32 MaxBackgroundWorkers = 4u;
-
-[[nodiscard]] u32 HardwareThreadCount() {
-    return std::max(std::thread::hardware_concurrency(), 1u);
-}
-
-[[nodiscard]] u32 BackgroundWorkerCount() {
-    return std::clamp(HardwareThreadCount() / CoresPerBackgroundWorker, 1u, MaxBackgroundWorkers);
-}
-
-// RequestedWorkers (--threads) wins; otherwise the cores left after the main thread and the background workers.
-[[nodiscard]] u32 FrameWorkerCount(u32 RequestedWorkers, u32 BackgroundWorkers) {
-    if (RequestedWorkers > 0u) {
-        return RequestedWorkers;
-    }
-    const u32 Cores = HardwareThreadCount();
-    return Cores > BackgroundWorkers + 1u ? Cores - BackgroundWorkers - 1u : 1u;
-}
-
-}  // namespace
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     render_extract::RenderExtractor::RegisterComponents(TargetWorld);
@@ -420,9 +396,9 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Sequences.GetSequences().Clear();
     Self->Sequences.GetSequences().SetFileSystem(&Self->Vfs);
 
-    const u32 BackgroundWorkers = BackgroundWorkerCount();
-    Self->Jobs.Initialize(FrameWorkerCount(Self->Config.WorkerThreads, BackgroundWorkers));
-    Self->BackgroundJobs.Initialize(BackgroundWorkers);
+    const JobPoolSizes PoolSizes = ChooseJobPoolSizes(std::thread::hardware_concurrency(), Self->Config.WorkerThreads);
+    Self->Jobs.Initialize(PoolSizes.FrameWorkers);
+    Self->BackgroundJobs.Initialize(PoolSizes.BackgroundWorkers);
     Rollback.JobsUp = true;
     if (!Self->Assets.Initialize(Self->Vfs, Self->BackgroundJobs, {})) {
         return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the asset manager did not start"});
