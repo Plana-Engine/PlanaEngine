@@ -2,7 +2,8 @@
 
 // Memos: notes lying in the level that the player reads by looking at them and pressing "interact". Reading one
 // writes MemoReadMessage and puts it on the reader's MemoLog; the memo stays where it lies and can be read again. What
-// a memo says is the string-table entry MemoTextKey(Memo) (content/loc/<language>.json); the HUD (Hud.h) shows it.
+// a memo says is the string-table entry MemoTextKey(Memo) (content/localization/<language>.json); the HUD (Hud.h)
+// shows it.
 
 #include <string>
 #include <vector>

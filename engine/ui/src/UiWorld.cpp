@@ -38,7 +38,7 @@ core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::s
     UiStrings Strings;
     bool AnyTable = false;
     // The engine's tables have their own file name, so a game's table never sits at an engine file's path.
-    for (const std::string_view PathFormat : {"engine://loc/engine_{}.json", "game://loc/{}.json"}) {
+    for (const std::string_view PathFormat : {"engine://localization/engine_{}.json", "game://localization/{}.json"}) {
         const std::string Path = std::vformat(PathFormat, std::make_format_args(Language));
         const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
         if (!Bytes) {
@@ -64,8 +64,8 @@ core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::s
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
-                "language '{0}' has no string table: neither engine://loc/engine_{0}.json nor game://loc/{0}.json "
-                "exists",
+                "language '{0}' has no string table: neither engine://localization/engine_{0}.json nor "
+                "game://localization/{0}.json exists",
                 Language
             )
         );

@@ -28,10 +28,11 @@ using LocaleFiles = std::map<std::string, std::string, std::less<>>;
 
 std::shared_ptr<LocaleFiles> MakeLocaleFiles() {
     return std::make_shared<LocaleFiles>(LocaleFiles{
-        {"engine://loc/engine_ko.json", R"({"menu.start": "시작", "menu.quit": "끝내기", "hud.ammo": "탄약 {ammo}"})"},
-        {"game://loc/ko.json", R"({"menu.quit": "그만하기", "game.title": "숲의 노래"})"},
-        {"engine://loc/engine_en.json", R"({"menu.start": "Start", "hud.ammo": "Ammo {ammo}"})"},
-        {"game://loc/en.json", R"({"game.title": "Song of the Forest"})"},
+        {"engine://localization/engine_ko.json",
+         R"({"menu.start": "시작", "menu.quit": "끝내기", "hud.ammo": "탄약 {ammo}"})"},
+        {"game://localization/ko.json", R"({"menu.quit": "그만하기", "game.title": "숲의 노래"})"},
+        {"engine://localization/engine_en.json", R"({"menu.start": "Start", "hud.ammo": "Ammo {ammo}"})"},
+        {"game://localization/en.json", R"({"game.title": "Song of the Forest"})"},
     });
 }
 
@@ -43,7 +44,7 @@ struct LocaleReader {
         if (const auto Found = Files->find(Path); Found != Files->end()) {
             return std::vector<u8>(Found->second.begin(), Found->second.end());
         }
-        if (Path.starts_with("engine://loc/") || Path.starts_with("game://")) {
+        if (Path.starts_with("engine://localization/") || Path.starts_with("game://")) {
             return core::Fail(core::ErrorCode::NotFound, std::format("'{}' does not exist", Path));
         }
         return Fonts(Path);
@@ -151,9 +152,9 @@ TEST_CASE("A language that cannot load is refused and the shown one stays", "[ui
     LocaleTestWorld Test;
     REQUIRE(Test.Ui.SetLanguage("ko"));
     const world::EntityId Start = Test.SpawnText("menu.start");
-    (*Test.Files)["engine://loc/engine_fr.json"] = R"({"menu.start": 1})";
-    (*Test.Files)["engine://loc/engine_de.json"] = R"({"menu.start": )";
-    (*Test.Files)["game://loc/ja.json"] = R"(["menu.start"])";
+    (*Test.Files)["engine://localization/engine_fr.json"] = R"({"menu.start": 1})";
+    (*Test.Files)["engine://localization/engine_de.json"] = R"({"menu.start": )";
+    (*Test.Files)["game://localization/ja.json"] = R"(["menu.start"])";
 
     for (const char* Refused : {"fr", "de", "ja", "es", "../ko", "KO", ""}) {
         INFO(Refused);
@@ -161,10 +162,10 @@ TEST_CASE("A language that cannot load is refused and the shown one stays", "[ui
     }
     CHECK(Test.Ui.SetLanguage("es").error().Code == core::ErrorCode::NotFound);
     CHECK(Test.Ui.SetLanguage("../ko").error().Code == core::ErrorCode::InvalidData);
-    CHECK(Test.Ui.SetLanguage("fr").error().Message.find("engine://loc/engine_fr.json") != std::string::npos);
+    CHECK(Test.Ui.SetLanguage("fr").error().Message.find("engine://localization/engine_fr.json") != std::string::npos);
 
-    Test.Files->erase("engine://loc/engine_ko.json");
-    Test.Files->erase("game://loc/ko.json");
+    Test.Files->erase("engine://localization/engine_ko.json");
+    Test.Files->erase("game://localization/ko.json");
     const core::Result<void> NoDefault = Test.Ui.SetLanguage("en");
     REQUIRE_FALSE(NoDefault);
     CHECK(NoDefault.error().Message.find("default language") != std::string::npos);

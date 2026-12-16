@@ -53,7 +53,7 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   빌드가 ffmpeg로 `game://videos/<이름>`에 쿡하므로 빌드하는 PC에는 ffmpeg가 있어야 합니다(Windows: `winget install ffmpeg`).
 - 화면: 상태마다 화면 하나(타이틀, 플레이 중 HUD, 잡힘, 엔딩)가 그 상태에 들어갈 때 열리고 나갈 때 닫힙니다(`content/ui/`).
   HUD는 바라보는 물건 위에 상호작용 안내(`E  문 열기·닫기`), 읽은 메모의 글, 오른쪽 위에 가진 열쇠를 보여 줍니다.
-  화면에 나오는 글은 모두 문자열 표 `games/horror_sample/content/loc/ko.json`의 키이고, 메모의 글은 `memo.<메모 이름>` 키입니다.
+  화면에 나오는 글은 모두 문자열 표 `games/horror_sample/content/localization/ko.json`의 키이고, 메모의 글은 `memo.<메모 이름>` 키입니다.
 
 ## 구성
 

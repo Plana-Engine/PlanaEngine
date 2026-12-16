@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Checks the UI string tables of the engine content (content/loc/engine_<language>.json) and of every game
-(loc/<language>.json). Run by CTest `plana_localization_check`; standard library only.
+"""Checks the UI string tables of the engine content (content/localization/engine_<language>.json) and of every game
+(localization/<language>.json). Run by CTest `plana_localization_check`; standard library only.
 
     python3 -B scripts/check_localization.py            # the engine content and every games/<name>/
     python3 -B scripts/check_localization.py --quiet    # errors only
@@ -36,11 +36,11 @@ def read_engine_language(header_path=UI_WORLD_HEADER):
 
 
 def load_tables(content_directory, prefix=""):
-    """{language: {key: string}} of content_directory/loc/<prefix><language>.json; a broken table is an error string
-    instead."""
+    """{language: {key: string}} of content_directory/localization/<prefix><language>.json; a broken table is an
+    error string instead."""
     tables = {}
     errors = []
-    localization_directory = os.path.join(content_directory, "loc")
+    localization_directory = os.path.join(content_directory, "localization")
     if not os.path.isdir(localization_directory):
         return tables, errors
     for file_name in sorted(os.listdir(localization_directory)):
@@ -71,7 +71,7 @@ def merge_tables(engine_tables, game_tables):
 def walk_files(directories):
     for directory in directories:
         for folder, folder_names, file_names in os.walk(directory):
-            folder_names[:] = [name for name in folder_names if name not in ("loc", "local", "cooked")]
+            folder_names[:] = [name for name in folder_names if name not in ("localization", "local", "cooked")]
             for file_name in file_names:
                 if file_name.endswith(SOURCE_EXTENSIONS):
                     yield os.path.join(folder, file_name)
@@ -94,14 +94,14 @@ def screen_text_keys(path):
 
 def check_project(name, tables, default_language, searched_directories, root, own_keys=None, prefix=""):
     """(errors, notes) of one project: the engine or a game, paths named relative to root, its tables named
-    loc/<prefix><language>.json. Only own_keys (default: every key) can be unused: a game does not report the engine's
-    keys."""
+    localization/<prefix><language>.json. Only own_keys (default: every key) can be unused: a game does not report the
+    engine's keys."""
     errors = []
     notes = []
     default_table = tables.get(default_language)
     if default_table is None:
         if tables:
-            table_path = f"loc/{prefix}{default_language}.json"
+            table_path = f"localization/{prefix}{default_language}.json"
             errors.append(f"{name}: no string table in the default language '{default_language}' ({table_path})")
         default_table = {}
 
@@ -109,7 +109,7 @@ def check_project(name, tables, default_language, searched_directories, root, ow
         if language == default_language:
             continue
         for key in sorted(set(table) - set(default_table)):
-            table_path = f"loc/{prefix}{language}.json"
+            table_path = f"localization/{prefix}{language}.json"
             errors.append(f"{name}: '{key}' is in {table_path} but not in the default language '{default_language}'")
         missing = sorted(set(default_table) - set(table))
         if missing:

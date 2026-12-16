@@ -243,7 +243,8 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--language",
         .ValueName = "<CODE>",
-        .Help = "Language the UI shows: its loc/<CODE>.json string tables (default: the project's default language)",
+        .Help = "Language the UI shows: its localization/<CODE>.json string tables (default: the project's default "
+                "language)",
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
