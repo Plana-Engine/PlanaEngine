@@ -474,7 +474,7 @@ jobs:
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
           # mull-19 needs the mull package of its own version, and the repository can publish a newer mull before the
           # matching mull-19 (0.39.2 came without one), so both are pinned; scripts/wsl_checks.sh pins the same.
-          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb ninja-build pkg-config curl zip unzip tar \
+          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb ninja-build pkg-config curl zip unzip tar nasm \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
           ls -l /usr/lib/mull-ir-frontend-19
@@ -621,7 +621,9 @@ jobs:
           scripts/ci/apt_update.sh
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
-          packages="ninja-build pkg-config curl zip unzip tar libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
+          # dav1d's port needs the system nasm on Linux (vcpkg downloads it only on Windows); the video cooker tests
+          # need ffmpeg.
+          packages="ninja-build pkg-config curl zip unzip tar nasm ffmpeg libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
             libx11-xcb-dev libxrandr-dev libwayland-dev"
           echo "packages=$(echo $packages)" >> "$GITHUB_OUTPUT"
           # The .deb file names carry the versions, so the hash changes exactly when apt would fetch new files.

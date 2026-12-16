@@ -85,6 +85,12 @@ void UiDrawList::AddRect(const UiRectDrawOptions& Options) {
     );
 }
 
+void UiDrawList::AddVideoRect(const UiRectDrawOptions& Options, UiVideoPlanes Chroma) {
+    AddRect(Options);
+    Commands.back().Kind = UiShapeKind::VideoRect;
+    Commands.back().Video = Chroma;
+}
+
 void UiDrawList::AddNineSlice(const UiNineSliceDrawOptions& Options) {
     if (Options.Size.x <= 0.0f || Options.Size.y <= 0.0f || Options.ImageSizePixels.x <= 0.0f ||
         Options.ImageSizePixels.y <= 0.0f) {

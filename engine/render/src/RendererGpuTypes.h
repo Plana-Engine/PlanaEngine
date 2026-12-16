@@ -657,8 +657,10 @@ struct OverlayPushConstants {
     u32 BorderColorRgba8 = 0;
     u32 GradientEndColorRgba8 = 0;
     f32 RectRotationRadians = 0.0f;
+    u32 ChromaBlueTextureIndex = rhi::Device::InvalidBindlessIndex;
+    u32 ChromaRedTextureIndex = rhi::Device::InvalidBindlessIndex;
 };
-static_assert(sizeof(OverlayPushConstants) == 80, "OverlayPushConstants must match Overlay2D.slang");
+static_assert(sizeof(OverlayPushConstants) == 88, "OverlayPushConstants must match Overlay2D.slang");
 
 struct SelectionOutlinePushConstants {
     core::Mat4 Mvp{1.0f};

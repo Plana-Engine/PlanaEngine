@@ -435,6 +435,8 @@ void Renderer::ImplState::DrawUiCommands(
         Push.GradientDirection = CommandItem.Rect.GradientDirection;
         Push.GradientEndColorRgba8 = CommandItem.Rect.GradientEndColorRgba8;
         Push.RectRotationRadians = CommandItem.Rect.Rotation.Value;
+        Push.ChromaBlueTextureIndex = CommandItem.Video.ChromaBlueTextureIndex;
+        Push.ChromaRedTextureIndex = CommandItem.Video.ChromaRedTextureIndex;
         PassCommand.PushConstants(Pipelines.OverlayPipeline, &Push, sizeof(Push), 0);
         PassCommand.DrawIndexed(CommandItem.IndexCount, 1, CommandItem.FirstIndex, CommandItem.VertexOffset, 0);
         ++LastStats.DrawCalls;

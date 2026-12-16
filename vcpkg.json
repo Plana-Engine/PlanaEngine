@@ -16,6 +16,7 @@
   },
   "dependencies": [
     "catch2",
+    "dav1d",
     {
       "name": "freetype",
       "default-features": false

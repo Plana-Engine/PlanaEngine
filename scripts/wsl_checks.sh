@@ -39,7 +39,7 @@ setup() {
     apt-get update
     # The CI job's packages, then what the runners already have (compilers, git, Python venv; ccache in place of the
     # build job's sccache).
-    apt-get install -y --no-install-recommends build-essential git ca-certificates python3-venv ninja-build pkg-config         curl zip unzip tar libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
+    apt-get install -y --no-install-recommends build-essential git ca-certificates python3-venv ninja-build pkg-config         curl zip unzip tar nasm libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
     case "${step}" in
         coverage)
             apt-get install -y --no-install-recommends mesa-vulkan-drivers ccache

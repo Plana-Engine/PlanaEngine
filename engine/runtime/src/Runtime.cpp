@@ -529,6 +529,31 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (RendererUp) {
             Self->RendererLayer = std::move(CandidateRenderer);
             WatchShaderSources();
+            render::Renderer& Target = *Self->RendererLayer;
+            Self->UiVideos = std::make_unique<UiVideoPlayers>(
+                Self->Audio,
+                UiVideoTextures{
+                    .Create =
+                        [&Target](u32 Width, u32 Height) {
+                            return Target.CreateUiTexture(Width, Height);
+                        },
+                    .Upload =
+                        [&Target](u32 Texture, std::span<const u8> Pixels) {
+                            return Target.UploadUiTexture(Texture, Pixels);
+                        },
+                    .Destroy =
+                        [&Target](u32 Texture) {
+                            Target.DestroyUiTexture(Texture);
+                        },
+                },
+                [this](std::string_view VideoKey) -> core::Result<std::vector<u8>> {
+                    const std::string Cooked = Self->Assets.ResolveCookedPath(VideoKey);
+                    if (Cooked.empty()) {
+                        return core::Fail(core::ErrorCode::NotFound, "no cooked video has this key");
+                    }
+                    return Self->Vfs.ReadBytes(Cooked);
+                }
+            );
             auto CandidateUi = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
                 .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
                     return Self->Vfs.ReadBytes(Path);
@@ -544,6 +569,10 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
                             core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
                     };
                 },
+                .PlayVideo =
+                    [this](const ui::UiVideoShow& Shown) {
+                        return Self->UiVideos->Show(Shown);
+                    },
                 .GlyphAtlasSizePixels = ui::UiWorldConfig{}.GlyphAtlasSizePixels,
                 .DefaultLanguage = Self->Config.Project.DefaultLanguage,
             });
@@ -696,6 +725,7 @@ void Runtime::Shutdown() {
 
     Self->Assets.Shutdown();
     Self->Ui.reset();
+    Self->UiVideos.reset();
     if (Self->RendererLayer) {
         Self->RendererLayer->Shutdown();
         Self->RendererLayer.reset();
@@ -1276,6 +1306,9 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
     };
     if (!Self->Ui->Update(Options)) {
         return;
+    }
+    for (const core::StringId Action : Self->UiVideos->EndFrame()) {
+        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
     }
     if (const ui::UiGlyphAtlasInfo Atlas = Self->Ui->GetGlyphAtlas();
         Atlas.Revision != Self->UploadedGlyphAtlasRevision) {

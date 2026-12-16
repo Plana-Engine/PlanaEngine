@@ -15,6 +15,7 @@
 #include "plana/cooker/GamePackager.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/TextureCooker.h"
+#include "plana/cooker/VideoCooker.h"
 #include "plana/cooker/VmdCooker.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -25,17 +26,19 @@ namespace plana::cooker {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0, VRM, Texture, Audio & VMD Motion Asset Cooker:\n"
+           "Offline glTF 2.0, VRM, Texture, Audio, Video & VMD Motion Asset Cooker:\n"
            "  --input <FILE|DIR>         Source .gltf/.glb/.vrm file or directory to scan "
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
            "                             or one .vmd motion (baked at 60 keys a second onto --model)\n"
            "                             or one .png/.jpg/.tga image (cooked to an sRGB color texture)\n"
            "                             or one .ies light profile (cooked to a linear lookup texture)\n"
+           "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
            "  --prefix <LOGICAL_PREFIX>  Asset key prefix naming its content root (default: engine://models/<stem>,\n"
            "                             engine://music/<stem> for audio, engine://motions/<stem> for .vmd,\n"
+           "                             engine://videos/<stem> for a video,\n"
            "                             engine://textures/<stem> for an image)\n"
            "  --model <GLTF>             .vmd only: model converted by scripts/convert_pmx_to_gltf.py\n"
            "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model stem>)\n"
@@ -156,9 +159,138 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
     return 0;
 }
 
+i32 RunAudioCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
+    AudioCookOptions AudioOptions{};
+    AudioOptions.ForceRecook = Options.ForceRecook;
+    AudioOptions.LogicalKey = Options.LogicalPrefix;
+    const core::Result<AudioCookSummary> Cooked =
+        CookAudioFile(PathToUtf8(InPath), Options.OutputCookedDirectory, AudioOptions);
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    const AudioCookSummary& Audio = *Cooked;
+    if (Options.PrintJson) {
+        const core::Json Report{
+            {"ok", true},
+            {"audio_key", Audio.LogicalKey},
+            {"cooked_path", Audio.CookedRelativePath},
+            {"total_frames", Audio.TotalFrames},
+            {"channels", Audio.Channels},
+            {"skipped_up_to_date", Audio.SkippedUpToDate},
+            {"manifest_path", Audio.ManifestPath},
+        };
+        std::cout << core::ToCanonicalJsonText(Report);
+    } else {
+        PLANA_LOG_INFO(
+            Cooker,
+            "Cooked audio '{}' -> {} ({} frames, {} ch{})",
+            Audio.LogicalKey,
+            Audio.CookedRelativePath,
+            Audio.TotalFrames,
+            Audio.Channels,
+            Audio.SkippedUpToDate ? ", cached" : ""
+        );
+    }
+    return 0;
+}
+
+i32 RunVmdCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
+    if (Options.ModelPath.empty()) {
+        std::cerr << "Error: --model <GLTF> is required for .vmd input\n";
+        return 1;
+    }
+    VmdCookOptions VmdOptions{};
+    VmdOptions.ForceRecook = Options.ForceRecook;
+    VmdOptions.LogicalKey = Options.LogicalPrefix;
+    VmdOptions.ModelPrefix = Options.ModelPrefix;
+    const core::Result<VmdCookSummary> Cooked =
+        CookVmdFile(PathToUtf8(InPath), Options.ModelPath, Options.OutputCookedDirectory, VmdOptions);
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    const VmdCookSummary& Motion = *Cooked;
+    if (Options.PrintJson) {
+        const core::Json Report{
+            {"ok", true},
+            {"motion_key", Motion.LogicalKey},
+            {"cooked_path", Motion.CookedRelativePath},
+            {"duration_sec", Motion.DurationSec},
+            {"cut_times", Motion.CutTimes},
+            {"bone_channels", Motion.Stats.BoneChannels},
+            {"ik_channels", Motion.Stats.IkChannels},
+            {"camera_keys", Motion.Stats.CameraKeys},
+            {"light_keys", Motion.Stats.LightKeys},
+            {"unmatched_bones_cp932_hex", Motion.Stats.UnmatchedBones},
+            {"unmatched_morphs_cp932_hex", Motion.Stats.UnmatchedMorphs},
+            {"baked_samples", Motion.Stats.BakedSamples},
+            {"kept_samples", Motion.Stats.KeptSamples},
+            {"skipped_up_to_date", Motion.SkippedUpToDate},
+            {"manifest_path", Motion.ManifestPath},
+        };
+        std::cout << core::ToCanonicalJsonText(Report);
+    } else {
+        PLANA_LOG_INFO(
+            Cooker,
+            "Cooked motion '{}' -> {} ({:.2f} s, {} bone channels, {} cuts, {} unmatched bones, {} unmatched "
+            "morphs{})",
+            Motion.LogicalKey,
+            Motion.CookedRelativePath,
+            Motion.DurationSec,
+            Motion.Stats.BoneChannels,
+            Motion.CutTimes.size(),
+            Motion.Stats.UnmatchedBones.size(),
+            Motion.Stats.UnmatchedMorphs.size(),
+            Motion.SkippedUpToDate ? ", cached" : ""
+        );
+    }
+    return 0;
+}
+
+i32 RunVideoCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
+    const core::Result<VideoCookSummary> Cooked = CookVideoFile(
+        PathToUtf8(InPath),
+        Options.OutputCookedDirectory,
+        VideoCookOptions{.ForceRecook = Options.ForceRecook, .LogicalKey = Options.LogicalPrefix}
+    );
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    const VideoCookSummary& Video = *Cooked;
+    if (Options.PrintJson) {
+        const core::Json Report{
+            {"ok", true},
+            {"video_key", Video.LogicalKey},
+            {"cooked_path", Video.CookedRelativePath},
+            {"width", Video.Width},
+            {"height", Video.Height},
+            {"frame_count", Video.FrameCount},
+            {"duration_us", Video.DurationMicroseconds},
+            {"skipped_up_to_date", Video.SkippedUpToDate},
+            {"manifest_path", Video.ManifestPath},
+        };
+        std::cout << core::ToCanonicalJsonText(Report);
+    } else if (Video.SkippedUpToDate) {
+        PLANA_LOG_INFO(Cooker, "Video '{}' is already cooked from this source", Video.LogicalKey);
+    } else {
+        PLANA_LOG_INFO(
+            Cooker,
+            "Cooked video '{}' -> {} ({}x{}, {} frames, {:.2f} s)",
+            Video.LogicalKey,
+            Video.CookedRelativePath,
+            Video.Width,
+            Video.Height,
+            Video.FrameCount,
+            static_cast<f64>(Video.DurationMicroseconds) / 1e6
+        );
+    }
+    return 0;
+}
+
 }  // namespace
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 i32 RunCookerCli(std::span<const std::string_view> Args) {
     const core::Result<CookerCliOptions> ParsedOptions = ParseCookerArgs(Args);
     if (!ParsedOptions) {
@@ -204,94 +336,16 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     }
 
     if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {
-        AudioCookOptions AudioOptions{};
-        AudioOptions.ForceRecook = Options.ForceRecook;
-        AudioOptions.LogicalKey = Options.LogicalPrefix;
-        const core::Result<AudioCookSummary> Cooked =
-            CookAudioFile(PathToUtf8(InPath), Options.OutputCookedDirectory, AudioOptions);
-        if (!Cooked) {
-            std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
-            return 1;
-        }
-        const AudioCookSummary& Audio = *Cooked;
-        if (Options.PrintJson) {
-            const core::Json Report{
-                {"ok", true},
-                {"audio_key", Audio.LogicalKey},
-                {"cooked_path", Audio.CookedRelativePath},
-                {"total_frames", Audio.TotalFrames},
-                {"channels", Audio.Channels},
-                {"skipped_up_to_date", Audio.SkippedUpToDate},
-                {"manifest_path", Audio.ManifestPath},
-            };
-            std::cout << core::ToCanonicalJsonText(Report);
-        } else {
-            PLANA_LOG_INFO(
-                Cooker,
-                "Cooked audio '{}' -> {} ({} frames, {} ch{})",
-                Audio.LogicalKey,
-                Audio.CookedRelativePath,
-                Audio.TotalFrames,
-                Audio.Channels,
-                Audio.SkippedUpToDate ? ", cached" : ""
-            );
-        }
-        return 0;
+        return RunAudioCook(Options, InPath);
     }
     if (!IsInputDirectory && IsImageSourceExtension(PathToUtf8(InPath.extension()))) {
         return RunImageCook(Options, InPath);
     }
+    if (!IsInputDirectory && IsVideoSourceExtension(PathToUtf8(InPath.extension()))) {
+        return RunVideoCook(Options, InPath);
+    }
     if (!IsInputDirectory && IsVmdExtension(PathToUtf8(InPath.extension()))) {
-        if (Options.ModelPath.empty()) {
-            std::cerr << "Error: --model <GLTF> is required for .vmd input\n";
-            return 1;
-        }
-        VmdCookOptions VmdOptions{};
-        VmdOptions.ForceRecook = Options.ForceRecook;
-        VmdOptions.LogicalKey = Options.LogicalPrefix;
-        VmdOptions.ModelPrefix = Options.ModelPrefix;
-        const core::Result<VmdCookSummary> Cooked =
-            CookVmdFile(PathToUtf8(InPath), Options.ModelPath, Options.OutputCookedDirectory, VmdOptions);
-        if (!Cooked) {
-            std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
-            return 1;
-        }
-        const VmdCookSummary& Motion = *Cooked;
-        if (Options.PrintJson) {
-            const core::Json Report{
-                {"ok", true},
-                {"motion_key", Motion.LogicalKey},
-                {"cooked_path", Motion.CookedRelativePath},
-                {"duration_sec", Motion.DurationSec},
-                {"cut_times", Motion.CutTimes},
-                {"bone_channels", Motion.Stats.BoneChannels},
-                {"ik_channels", Motion.Stats.IkChannels},
-                {"camera_keys", Motion.Stats.CameraKeys},
-                {"light_keys", Motion.Stats.LightKeys},
-                {"unmatched_bones_cp932_hex", Motion.Stats.UnmatchedBones},
-                {"unmatched_morphs_cp932_hex", Motion.Stats.UnmatchedMorphs},
-                {"baked_samples", Motion.Stats.BakedSamples},
-                {"kept_samples", Motion.Stats.KeptSamples},
-                {"skipped_up_to_date", Motion.SkippedUpToDate},
-                {"manifest_path", Motion.ManifestPath},
-            };
-            std::cout << core::ToCanonicalJsonText(Report);
-        } else {
-            PLANA_LOG_INFO(
-                Cooker,
-                "Cooked motion '{}' -> {} ({:.2f} s, {} bone channels, {} cuts, {} unmatched bones, {} unmatched "
-                "morphs{})",
-                Motion.LogicalKey,
-                Motion.CookedRelativePath,
-                Motion.DurationSec,
-                Motion.Stats.BoneChannels,
-                Motion.CutTimes.size(),
-                Motion.Stats.UnmatchedBones.size(),
-                Motion.Stats.UnmatchedMorphs.size(),
-                Motion.SkippedUpToDate ? ", cached" : ""
-            );
-        }
-        return 0;
+        return RunVmdCook(Options, InPath);
     }
     std::vector<std::filesystem::path> GltfFiles;
     if (IsInputDirectory) {

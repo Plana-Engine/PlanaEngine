@@ -230,6 +230,24 @@ struct UiImageInfo {
 
 using UiImageResolver = std::function<std::optional<UiImageInfo>(std::string_view Path)>;
 
+// One drawn VideoNode this frame. NodeKey names the Node (a new Node, even at the same place, is a new key).
+struct UiVideoShow {
+    u64 NodeKey = 0;
+    std::string_view Video;
+    bool Loop = false;
+    core::StringId FinishedAction;
+};
+
+// The picture to draw: its Y plane and its half-size U (blue) and V (red) planes.
+struct UiVideoFrame {
+    u32 LumaTextureIndex = core::UiNoTexture;
+    core::UiVideoPlanes Chroma{};
+};
+
+// Plays the video and returns its current picture, or nothing yet. The runtime stops a video its Node did not show in a
+// frame.
+using UiVideoPlayer = std::function<std::optional<UiVideoFrame>(const UiVideoShow& Show)>;
+
 inline constexpr std::string_view EngineContentLanguage = "ko";
 
 enum class UiLanguageSource : u8 {
@@ -255,6 +273,7 @@ struct UiStartLanguage {
 struct UiWorldConfig {
     UiFileReader ReadFile;
     UiImageResolver ResolveImage;
+    UiVideoPlayer PlayVideo;
     u32 GlyphAtlasSizePixels = 2048;
     std::string DefaultLanguage;
 };

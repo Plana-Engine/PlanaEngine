@@ -17,6 +17,7 @@ add_library(plana_runtime STATIC
     src/RuntimeTuning.cpp
     src/SceneLoadSystems.cpp
     src/UiScreenSystems.cpp
+    src/UiVideoPlayers.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
 plana_optimize_in_debug(plana_runtime)
@@ -42,6 +43,7 @@ target_link_libraries(plana_runtime
         plana::particles
         plana::audio
         plana::ui
+        plana::video
         plana::gameplay
         plana::ai
 )

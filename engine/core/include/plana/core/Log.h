@@ -26,6 +26,7 @@ enum class LogCategory : u8 {
     Render,
     Asset,
     Audio,
+    Video,
     Physics,
     Animation,
     Character,

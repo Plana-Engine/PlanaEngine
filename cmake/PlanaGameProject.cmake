@@ -12,7 +12,7 @@
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
-set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config loc models motions music particles playtests prefabs scenes sequences ui local cooked)
+set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config loc models motions music particles playtests prefabs scenes sequences ui videos local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 
 function(_plana_game_project_get OUT_VAR JSON_TEXT DESCRIPTOR KEY)
@@ -93,7 +93,13 @@ function(_plana_mirror_game_content SRC_DIR DST_DIR)
             endif()
         endforeach()
     endif()
-    file(COPY "${SRC_DIR}/" DESTINATION "${DST_DIR}" PATTERN "cooked" EXCLUDE)
+    # Source videos are only read cooked; a copy would put them in the package twice.
+    file(COPY "${SRC_DIR}/" DESTINATION "${DST_DIR}"
+        PATTERN "cooked" EXCLUDE
+        PATTERN "*.mp4" EXCLUDE
+        PATTERN "*.mov" EXCLUDE
+        PATTERN "*.webm" EXCLUDE
+        PATTERN "*.mkv" EXCLUDE)
 endfunction()
 
 function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
@@ -188,13 +194,20 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-function(_plana_cook_game_images NAME MODULE_TARGET CONTENT_DIR)
-    file(GLOB_RECURSE _images CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}" "${CONTENT_DIR}/*.png")
-    list(FILTER _images EXCLUDE REGEX "^(local|cooked)/")
-    if(NOT _images OR NOT TARGET plana_cooker)
+# Cooks a game's images (.png) and videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/
+# (minus local/ and cooked/) to the keys game://<path without extension>.
+function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
+    file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
+        "${CONTENT_DIR}/*.png"
+        "${CONTENT_DIR}/*.mp4"
+        "${CONTENT_DIR}/*.mov"
+        "${CONTENT_DIR}/*.webm"
+        "${CONTENT_DIR}/*.mkv")
+    list(FILTER _sources_rel EXCLUDE REGEX "^(local|cooked)/")
+    if(NOT _sources_rel OR NOT TARGET plana_cooker)
         return()
     endif()
-    list(SORT _images)
+    list(SORT _sources_rel)
     if(PLANA_SHIPPING)
         set(_cooked_dir "${CMAKE_CURRENT_BINARY_DIR}/cooked")
         set(_compression --compress-textures)
@@ -204,8 +217,8 @@ function(_plana_cook_game_images NAME MODULE_TARGET CONTENT_DIR)
     endif()
     set(_sources "")
     set(_commands "")
-    foreach(_rel IN LISTS _images)
-        string(REGEX REPLACE "\\.png$" "" _key "${_rel}")
+    foreach(_rel IN LISTS _sources_rel)
+        string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _key "${_rel}")
         list(APPEND _sources "${CONTENT_DIR}/${_rel}")
         list(APPEND _commands
             COMMAND $<TARGET_FILE:plana_cooker>
@@ -224,11 +237,11 @@ function(_plana_cook_game_images NAME MODULE_TARGET CONTENT_DIR)
             "${_cooked_dir}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content/cooked"
         DEPENDS plana_cooker ${_sources}
-        COMMENT "Cooking the images of game project '${NAME}' into ${_cooked_dir}"
+        COMMENT "Cooking the images and videos of game project '${NAME}' into ${_cooked_dir}"
         VERBATIM
     )
-    add_custom_target(plana_cook_${NAME}_images DEPENDS "${_manifest}")
-    add_dependencies(${MODULE_TARGET} plana_cook_${NAME}_images)
+    add_custom_target(plana_cook_${NAME}_content DEPENDS "${_manifest}")
+    add_dependencies(${MODULE_TARGET} plana_cook_${NAME}_content)
 endfunction()
 
 function(plana_add_game_project)
@@ -327,7 +340,7 @@ function(plana_add_game_project)
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/content")
         set(_content_dir "${CMAKE_CURRENT_SOURCE_DIR}/content")
         _plana_mirror_game_content("${_content_dir}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${_name}/content")
-        _plana_cook_game_images("${_name}" "${_module_target}" "${_content_dir}")
+        _plana_cook_game_content("${_name}" "${_module_target}" "${_content_dir}")
     endif()
 
     set_property(GLOBAL APPEND PROPERTY PLANA_GAME_PROJECTS "${_name}")

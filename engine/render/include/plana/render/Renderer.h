@@ -128,6 +128,7 @@ public:
     void SetUiDrawList(UiDrawLayer Layer, core::UiDrawList DrawList);
     [[nodiscard]] u32 CreateUiTexture(u32 Width, u32 Height);
     [[nodiscard]] bool UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pixels);
+    void DestroyUiTexture(u32 BindlessTextureIndex);
     [[nodiscard]] std::optional<UiImageTextureInfo> ResolveUiImage(std::string_view CookedTextureKey);
 
     void SetViewportCompositionMode(bool Enabled) noexcept;
