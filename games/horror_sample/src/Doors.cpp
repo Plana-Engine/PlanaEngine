@@ -21,18 +21,18 @@ using UseDoorsWorld = gameplay::GameWorld<
     world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest, ai::NoiseRequest>>;
 
 void UseDoor(UseDoorsWorld& WorldRef, world::EntityRef User, world::EntityRef Target) {
-    auto* Door = WorldRef.TryGet<DoorComponent>(WorldRef.Resolve(Target));
+    auto* Door = WorldRef.TryGet<DoorComponent>(Target);
     if (Door == nullptr) {
         return;
     }
     const KeyRingComponent NoKeys{};
-    const auto* Ring = WorldRef.TryGet<KeyRingComponent>(WorldRef.Resolve(User));
+    const auto* Ring = WorldRef.TryGet<KeyRingComponent>(User);
     const bool Operated = OperateDoor(*Door, Ring != nullptr ? *Ring : NoKeys);
     const core::SoundCuePath& Sound = !Operated ? Door->LockedSound : (Door->Open ? Door->OpenSound : Door->CloseSound);
     if (Sound.IsSet()) {
         WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Emitter = Target});
     }
-    if (const auto* Place = WorldRef.TryGet<world::TransformComponent>(WorldRef.Resolve(Target))) {
+    if (const auto* Place = WorldRef.TryGet<world::TransformComponent>(Target)) {
         WorldRef.SendRequest(
             ai::NoiseRequest{.Source = User, .Position = Place->Position, .RangeM = Door->NoiseRangeM}
         );
@@ -55,7 +55,6 @@ void UseDoors(UseDoorsWorld& WorldRef) {
 }  // namespace
 
 const core::TypeDescriptor& DoorComponent::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Transient | core::FieldFlags::ReadOnly;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<DoorComponent>(
             "Door",
@@ -69,8 +68,10 @@ const core::TypeDescriptor& DoorComponent::DescribeType() {
             .Field("LockedSound", &DoorComponent::LockedSound)
             .Field("NoiseRangeM", &DoorComponent::NoiseRangeM)
             .AtLeast(0.0)
-            .Field("Unlocked", &DoorComponent::Unlocked, StateFlags)
-            .Field("Open", &DoorComponent::Open, StateFlags)
+            .Field("Unlocked", &DoorComponent::Unlocked)
+            .ReadOnly()
+            .Field("Open", &DoorComponent::Open)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }

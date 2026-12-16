@@ -77,8 +77,7 @@ void Prepare(PrepareSystemWorld& World) {
             .QuarterRateDistanceM = std::max(Params.LodHalfRateDistanceM + 1.0f, Params.LodQuarterRateDistanceM),
         }
     );
-    Animation
-        .Prepare(World, World.GetResource<asset::AssetManager>(), static_cast<f32>(Time.DeltaSec), Time.Deterministic);
+    Animation.Prepare(World, World.GetResource<asset::AssetManager>(), Time.DeltaSec, Time.Deterministic);
 }
 
 using StageSystemWorld = world::SystemWorld<

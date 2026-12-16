@@ -116,7 +116,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   A constructor parameter that would shadow a member takes the `In` prefix (`Skeleton(InSkeleton)`); angular velocities stay `f32`.
   Checked part: case, `Plana`/`plana_` prefixes, abbreviations (`BANNED_ABBREVIATIONS` in `cmake/CheckStyle.cmake`, `scripts/check_python_names.py`), unit suffixes on reflected fields (`tests/core/TestUnitSuffixes.cpp`), `core::Degrees`/`core::Radians` angles, fixed-width integers (`i32`, `u8`, `usize`; clang-tidy `custom-fixed-width-integers`), suffix synonyms (`cmake/CheckArchitecture.cmake`), `-Wshadow`/`-Wconversion`; each failure names the replacement.
 - **Names Are StringIds** (`string-ids`): A name that code compares or looks up (input actions, tuning names, animation states, systems, component, request and message types) is a `core::StringId`: `"jump"_id` in code, `core::StringId::FromText` for names read from data.
-  A content path kept in a component, request or tuning value is the `core::AssetPath` of its kind (`core::MeshPath`, `core::PrefabPath`); other paths, log lines and text shown on screen stay `std::string`; a closed set of names the engine knows is an enum.
+  A content path kept in a component, request, tuning value or parsed content file (`JsonObjectReader::Read` checks its form) is the `core::AssetPath` of its kind (`core::MeshPath`, `core::PrefabPath`); other paths, log lines and text shown on screen stay `std::string`; a closed set of names the engine knows is an enum.
   Checked part: a `std::string` never converts to a `StringId` or an `AssetPath`, nor a path of one kind to another (compile error); a path read from data names its content root (`core::CheckAssetPathForm`).
 - **Local-Only Content** (`local-only-content`): Assets whose license forbids redistribution and everything derived from them live only in gitignored paths (`content/local/<kind>/<asset>/`, `content/cooked/`, `build/`, `downloads/`, `scratch/`); never commit, upload or reference them from committed files.
   Each asset folder keeps the source readme and license.
@@ -162,8 +162,9 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** CTest static config audit (`tests/world/TestWorldEcsAndScene.cpp`).
 - **JSON Keys Come From C++ Names** (`json-keys-from-names`): A reflected field is registered as `.Field("Member", &Type::Member)` (`"Outer.Inner"` when nested) and its snake_case JSON key (`chassis_mass_kg`) is derived, the only spelling files, patches and agents accept; hand-written JSON (`*.animgraph.json`) uses snake_case keys too, and renaming or removing a field adds its old key to `scripts/migrate_scenes.py`.
   Enum values are written as the enumerator name (`"LitPbr"`, `core::EnumName`), never integers or an `XToString` switch.
+  A data file leaves out a field whose value is its default (the engine's scene and prefab writer drops them itself; hand-written files such as `*.particle.json` follow the same rule).
   **Checked:** `core::JsonKeyFromCppName`, name = member in `cmake/CheckArchitecture.cmake`.
-  **Unchecked:** hand-written JSON, old keys in the migrator.
+  **Unchecked:** hand-written JSON (keys and left-out defaults), old keys in the migrator.
 - **Foreign Conventions in One File** (`source-conventions`): Axis, handedness and unit conversions from MMD (PMX/VMD), Unity (VRM 0.x) and the turn of +Z-facing glTF to the engine's -Z live only in `tools/cooker/include/plana/cooker/SourceConventions.h`; the cooker calls its `conventions::` functions, each with a known-answer case in `tests/cooker/TestSourceConventions.cpp`.
   **Checked:** `cmake/CheckArchitecture.cmake`, known answers (C++ and `tests/scripts/test_pmx_converter.py`).
   **Unchecked:** Python converters.

@@ -737,8 +737,9 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
             Thumbnail = Entry.path();
         }
         REQUIRE(Thumbnail.filename().string().starts_with("crate-"));
-        plana::render::ImageRgba8 Image{};
-        REQUIRE(plana::render::LoadPng(Thumbnail, Image));
+        const plana::core::Result<plana::render::ImageRgba8> ImageLoaded = plana::render::LoadPng(Thumbnail);
+        REQUIRE(ImageLoaded);
+        const plana::render::ImageRgba8& Image = *ImageLoaded;
         CHECK(Image.Width == 128u);
         CHECK(plana::test::MeanLuma(Image, 48u, 48u, 80u, 80u) != plana::test::MeanLuma(Image, 0u, 0u, 8u, 8u));
         (void)plana::test::SaveTestImage("devtools_prefab_thumbnail", Image);

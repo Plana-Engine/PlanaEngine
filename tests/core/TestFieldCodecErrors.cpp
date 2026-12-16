@@ -43,12 +43,10 @@ const plana::core::TypeDescriptor& DescribeFlagProbe() {
     static const plana::core::TypeDescriptor Descriptor =
         plana::core::TypeBuilder<FlagProbe>("FlagProbe")
             .Field("Tunable", &FlagProbe::Tunable)
-            .Field(
-                "Telemetry",
-                &FlagProbe::Telemetry,
-                plana::core::FieldFlags::Transient | plana::core::FieldFlags::ReadOnly
-            )
-            .Field("Transient", &FlagProbe::Transient, plana::core::FieldFlags::Transient)
+            .Field("Telemetry", &FlagProbe::Telemetry)
+            .ReadOnly()
+            .Field("Transient", &FlagProbe::Transient)
+            .Transient()
             .Field("Block.Count", &FlagProbe::Block, &NestedBlock::Count)
             .Build();
     return Descriptor;

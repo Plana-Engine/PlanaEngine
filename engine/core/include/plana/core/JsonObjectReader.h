@@ -15,6 +15,7 @@
 //   if (core::Result<void> Read = Reader.Finish(); !Read) { return core::Fail(std::move(Read).error()); }
 //   // InvalidData "turn_around: unknown key 'duraton_sec' (known: ...)"
 
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -23,6 +24,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -68,6 +70,40 @@ public:
             } else {
                 FailUnknownName(Key, *Name, EnumNameList<EnumType>());
             }
+        }
+    }
+
+    // A content path must name its root and match its kind's form (core::CheckAssetPathForm); "" is an error.
+    template <AssetPathKind Kind>
+    void Read(std::string_view Key, AssetPath<Kind>& InOutValue) {
+        if (const std::string* Text = TakeString(Key)) {
+            if (Text->empty()) {
+                Fail(Key, std::format("expected {} path", DescribeAssetPathKind(Kind)));
+                return;
+            }
+            if (std::string Problem = CheckAssetPathForm(Kind, *Text); !Problem.empty()) {
+                Fail(Key, Problem);
+                return;
+            }
+            InOutValue = AssetPath<Kind>(*Text);
+        }
+    }
+
+    template <AssetPathKind Kind>
+    void Read(std::string_view Key, std::vector<AssetPath<Kind>>& InOutValue) {
+        std::vector<std::string> Texts;
+        Read(Key, Texts);
+        std::vector<AssetPath<Kind>> Parsed;
+        Parsed.reserve(Texts.size());
+        for (const std::string& Text : Texts) {
+            if (std::string Problem = CheckAssetPathForm(Kind, Text); !Problem.empty()) {
+                Fail(Key, Problem);
+                return;
+            }
+            Parsed.emplace_back(Text);
+        }
+        if (!Texts.empty()) {
+            InOutValue = std::move(Parsed);
         }
     }
 

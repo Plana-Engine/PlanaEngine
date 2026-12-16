@@ -581,6 +581,8 @@ def read_glb_take(path: pathlib.Path, animation_name: str, target_fps: float) ->
 
 def side_of(name: str) -> str:
     lower = name.lower().replace("-", "_").replace(".", "_").replace(":", "_")
+    if len(name) > 1 and name[0] in "LR" and name[1].isupper():  # CMU BVH: LHipJoint, RThumb
+        return "left" if name[0] == "L" else "right"
     if lower.startswith(("left", "l_")) or lower.endswith(("_l", "left")) or "_l_" in lower or "left" in lower:
         return "left"
     if lower.startswith(("right", "r_")) or lower.endswith(("_r", "right")) or "_r_" in lower or "right" in lower:
@@ -620,7 +622,11 @@ def map_humanoid(take: Take, rest_positions: list[Vector]) -> dict[str, int]:
     for side, prefix in (("left", "left"), ("right", "right")):
         leg_root = next(c for c in big_children if side_of(take.names[c]) == side)
         chain = main_chain(leg_root, 4)
-        while len(chain) >= 2 and v_length(v_sub(rest_positions[chain[1]], rest_positions[chain[0]])) < 1e-4:
+        # A joint at the hips' own position (CMU BVH LHipJoint) is a pelvis helper, not the thigh.
+        while len(chain) >= 2 and (
+            v_length(v_sub(rest_positions[chain[1]], rest_positions[chain[0]])) < 1e-4
+            or v_length(v_sub(rest_positions[chain[0]], rest_positions[hips])) < 1e-4
+        ):
             chain = main_chain(chain[1], 4)
         for vrm_name, joint in zip(("UpperLeg", "LowerLeg", "Foot", "Toes"), chain, strict=False):
             mapping[prefix + vrm_name] = joint

@@ -233,7 +233,7 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
             Reader.Fail("land_blend_out_sec", "must be > 0");
         }
         if (!Description.MovingLandClips.empty() &&
-            (Description.LandClipPath.empty() ||
+            (!Description.LandClipPath.IsSet() ||
              Description.MovingLandClips.size() != Description.MovingClips.size())) {
             Reader.Fail("moving_land_clips", "needs land_clip and one entry for each of moving_clips");
         }
@@ -247,29 +247,8 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
             Reader.Fail("air_rise_speed_mps", "air_rise_speed_mps and air_fall_speed_mps must be > 0");
         }
         if (!Description.MovingAirClips.empty() &&
-            (Description.AirClipPath.empty() || Description.MovingAirClips.size() != Description.MovingClips.size())) {
+            (!Description.AirClipPath.IsSet() || Description.MovingAirClips.size() != Description.MovingClips.size())) {
             Reader.Fail("moving_air_clips", "needs air_clip and one entry for each of moving_clips");
-        }
-        const auto HasContentRoot = [](const std::string& ClipPath) {
-            return ClipPath.starts_with("engine://") || ClipPath.starts_with("game://");
-        };
-        if (!HasContentRoot(Description.ClipPath)) {
-            Reader.Fail("clip", "must start with engine:// or game://");
-        }
-        if (!std::ranges::all_of(Description.MovingClips, HasContentRoot)) {
-            Reader.Fail("moving_clips", "every clip must start with engine:// or game://");
-        }
-        if (!Description.LandClipPath.empty() && !HasContentRoot(Description.LandClipPath)) {
-            Reader.Fail("land_clip", "must start with engine:// or game://");
-        }
-        if (!std::ranges::all_of(Description.MovingLandClips, HasContentRoot)) {
-            Reader.Fail("moving_land_clips", "every clip must start with engine:// or game://");
-        }
-        if (!Description.AirClipPath.empty() && !HasContentRoot(Description.AirClipPath)) {
-            Reader.Fail("air_clip", "must start with engine:// or game://");
-        }
-        if (!std::ranges::all_of(Description.MovingAirClips, HasContentRoot)) {
-            Reader.Fail("moving_air_clips", "every clip must start with engine:// or game://");
         }
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());

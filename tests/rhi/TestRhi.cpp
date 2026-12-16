@@ -238,8 +238,9 @@ TEST_CASE(
     };
     const plana::i32 CliResult = plana::cli::RunCli(CliArgs);
     REQUIRE(std::filesystem::exists(CliOutPng));
-    plana::render::ImageRgba8 CliImage{};
-    REQUIRE(plana::render::LoadPng(CliOutPng, CliImage));
+    const plana::core::Result<plana::render::ImageRgba8> CliImageLoaded = plana::render::LoadPng(CliOutPng);
+    REQUIRE(CliImageLoaded);
+    const plana::render::ImageRgba8& CliImage = *CliImageLoaded;
     plana::test::CheckGoldenImage("cli_point_shadow_320x240.png", CliImage, SoftwareRasterizer);
     REQUIRE(CliResult == 0);
     std::error_code Ec;

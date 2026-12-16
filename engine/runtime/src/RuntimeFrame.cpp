@@ -445,7 +445,7 @@ void Runtime::PublishTickResources(
         world::FixedTime{
             .Tick = Tick,
             .StepSec = Self->Config.GetFixedTimestepSec(),
-            .DeltaSec = Time.DeltaSec,
+            .DeltaSec = static_cast<f32>(Time.DeltaSec),
             .Speed = Time.Speed,
             .RealTime = std::abs(Time.Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 &&
                 !Time.ReplayCatchingUp,
@@ -458,7 +458,7 @@ void Runtime::PublishTickResources(
 bool Runtime::RunAnimationWithoutTick(bool WaitForAssets) {
     const world::FixedTime LatestTick = *std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>();
     world::FixedTime Still = LatestTick;
-    Still.DeltaSec = 0.0;
+    Still.DeltaSec = 0.0f;
     Still.Speed = 0.0;
     Still.RealTime = false;
     Still.Deterministic = WaitForAssets;
@@ -484,16 +484,17 @@ bool Runtime::RunFixedTickStages(StageTimes& Stages) {
 }
 
 bool Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Context) {
-    if (Self->Systems.RunStage(Stage, Context)) {
+    const core::Result<void> Ran = Self->Systems.RunStage(Stage, Context);
+    if (Ran) {
         return true;
     }
     PLANA_LOG_ERROR(
         Runtime,
-        "Stage {} did not run on frame {} (tick {}): the system schedule does not build or a stage is already running; "
-        "the frame stops",
+        "Stage {} did not run on frame {} (tick {}), so the frame stops: {}",
         core::EnumName(Stage),
         Self->Stats.FramesExecuted,
-        Self->Stats.SimTicksExecuted
+        Self->Stats.SimTicksExecuted,
+        Ran.error().Message
     );
     return false;
 }

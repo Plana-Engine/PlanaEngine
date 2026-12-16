@@ -804,12 +804,12 @@ core::Result<void> SceneSerializer::LoadSceneFile(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalOrPhysicalPath
 ) {
-    std::string RawText;
-    if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("scene file not found: '{}'", LogicalOrPhysicalPath));
+    const core::Result<std::string> RawText = Vfs.ReadText(LogicalOrPhysicalPath);
+    if (!RawText) {
+        return core::Fail(RawText.error().WithContext("scene"));
     }
 
-    std::optional<core::Json> ParsedText = core::Json::Parse(RawText);
+    std::optional<core::Json> ParsedText = core::Json::Parse(*RawText);
     if (!ParsedText.has_value()) {
         return core::Fail(
             core::ErrorCode::InvalidData,

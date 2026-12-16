@@ -1056,7 +1056,7 @@ TEST_CASE("AssetManager says why a manifest does not load", "[asset]") {
 
     CHECK(
         plana::test::FailureMessage(Assets.ReloadManifest("cooked/missing.json")) ==
-        "asset manifest 'cooked/missing.json' could not be read"
+        "asset manifest: 'cooked/missing.json': file not found"
     );
     REQUIRE(Vfs.WriteTextAtomic("cooked/old.json", R"({"schema_version": 1, "assets": {}, "models": {}})"));
     CHECK(

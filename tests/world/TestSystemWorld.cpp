@@ -33,10 +33,10 @@ struct NudgeRequest {
     i32 Amount = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Description =
-            core::TypeBuilder<NudgeRequest>("NudgeRequest", "Test request")
-                .Field("Amount", &NudgeRequest::Amount, core::FieldFlags::None, "Payload")
-                .Build();
+        static const core::TypeDescriptor Description = core::TypeBuilder<NudgeRequest>("NudgeRequest", "Test request")
+                                                            .Field("Amount", &NudgeRequest::Amount)
+                                                            .Describe("Payload")
+                                                            .Build();
         return Description;
     }
 };
@@ -59,11 +59,11 @@ concept CanTake = requires(const ViewType& View) { View.template TakeRequests<Re
 template <typename ViewType>
 concept HasWorldGetter = requires(const ViewType& View) { View.GetWorld(); };
 
-static_assert(
-    std::is_same_v<decltype(std::declval<WideWorld&>().TryGet<world::NameComponent>({})), const world::NameComponent*>
-);
 static_assert(std::is_same_v<
-              decltype(std::declval<WideWorld&>().TryGet<world::TransformComponent>({})),
+              decltype(std::declval<WideWorld&>().TryGet<world::NameComponent>(world::EntityId{})),
+              const world::NameComponent*>);
+static_assert(std::is_same_v<
+              decltype(std::declval<WideWorld&>().TryGet<world::TransformComponent>(world::EntityId{})),
               world::TransformComponent*>);
 static_assert(!CanTryGet<WideWorld, world::CameraComponent>);
 static_assert(!HasWorldGetter<WideWorld>);

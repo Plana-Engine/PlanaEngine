@@ -69,13 +69,14 @@ void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_vi
 
 ContentBrowserPanel::ContentBrowserPanel(
     runtime::Runtime& InRuntime,
+    agent::AgentDispatcher& InEditCommands,
     rhi::SamplerHandle InThumbnailSampler,
     std::string RendererPath
 )
     : RuntimePtr(&InRuntime)
     , ThumbnailSampler(InThumbnailSampler)
     , ThumbnailRendererPath(RendererPath.empty() ? platform::GetCurrentExecutablePath() : std::move(RendererPath))
-    , Dispatcher(std::make_unique<agent::AgentDispatcher>(InRuntime)) {}
+    , EditCommands(&InEditCommands) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
     RenderProcess.reset();
@@ -218,11 +219,15 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
 
 bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
     render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
-    render::ImageRgba8 Image{};
-    if (TargetRenderer == nullptr || !ThumbnailSampler.IsValid() || !render::LoadPng(Entry.ImagePath, Image) ||
-        !Image.IsValid()) {
+    if (TargetRenderer == nullptr || !ThumbnailSampler.IsValid()) {
         return false;
     }
+    const core::Result<render::ImageRgba8> Loaded = render::LoadPng(Entry.ImagePath);
+    if (!Loaded) {
+        PLANA_LOG_WARN(DevTools, "Prefab thumbnail: {}", Loaded.error().Message);
+        return false;
+    }
+    const render::ImageRgba8& Image = *Loaded;
     rhi::Device& Device = TargetRenderer->GetDevice();
     Entry.Texture = Device.CreateTexture(
         rhi::TextureDescription{
@@ -385,7 +390,7 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f
         Camera.WorldOrigin.Z + (static_cast<f64>(Direction.z) * Distance),
     };
 
-    const core::Json Response = Dispatcher->ExecuteRequest({
+    const core::Json Response = EditCommands->ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "prefab_spawn"},

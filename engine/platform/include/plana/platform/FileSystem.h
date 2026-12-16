@@ -55,7 +55,7 @@ public:
         bool Writable = false
     );
 
-    [[nodiscard]] bool MountPak(std::string_view PakFilePath, i32 Priority = 0);
+    [[nodiscard]] core::Result<void> MountPak(std::string_view PakFilePath, i32 Priority = 0);
 
     [[nodiscard]] std::string ResolveReadPath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
@@ -72,15 +72,16 @@ public:
         bool Recursive = false
     ) const;
 
-    [[nodiscard]] bool ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const;
-    [[nodiscard]] bool ReadBytes(std::string_view LogicalOrPhysicalPath, std::vector<u8>& OutBytes) const;
+    [[nodiscard]] core::Result<std::string> ReadText(std::string_view LogicalOrPhysicalPath) const;
+    [[nodiscard]] core::Result<std::vector<u8>> ReadBytes(std::string_view LogicalOrPhysicalPath) const;
 
-    [[nodiscard]] bool ReadRange(
+    // Reads up to SizeBytes from OffsetBytes into OutBuffer; the value is how many bytes were read (fewer at the end of
+    // the file).
+    [[nodiscard]] core::Result<usize> ReadRange(
         std::string_view LogicalOrPhysicalPath,
         u64 OffsetBytes,
         usize SizeBytes,
-        std::span<u8> OutBuffer,
-        usize& OutBytesRead
+        std::span<u8> OutBuffer
     ) const;
 
     core::Result<void> WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text);

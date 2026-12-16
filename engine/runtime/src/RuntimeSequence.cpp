@@ -96,12 +96,10 @@ core::Result<SequenceDescription> SequenceFormat::Parse(const core::Json& Root, 
     Reader.Read("lock_player_input", Out.LockPlayerInput);
     Reader.Read("hold_at_end", Out.HoldAtEnd);
     Reader.ReadArray("tracks", Out.Tracks, [](core::JsonObjectReader& Item, SequenceTrack& Track) {
-        std::string Clip;
-        std::string Sound;
         Item.Read("name", Track.Name);
         Item.ReadRequired("type", Track.Type);
-        Item.Read("clip", Clip);
-        Item.Read("sound", Sound);
+        Item.Read("clip", Track.Clip);
+        Item.Read("sound", Track.Sound);
         Item.Read("offset_sec", Track.OffsetSec);
         Item.ReadArray("keys", Track.Keys, [](core::JsonObjectReader& KeyItem, SequenceKey& Key) {
             core::Vec3 PitchYawRollDeg{0.0f};
@@ -111,8 +109,6 @@ core::Result<SequenceDescription> SequenceFormat::Parse(const core::Json& Root, 
             KeyItem.Read("fov_y_deg", Key.FovYDeg);
             Key.Rotation = core::QuatFromPitchYawRollDeg(PitchYawRollDeg);
         });
-        Track.Clip = core::AnimationClipPath(Clip);
-        Track.Sound = core::SoundPath(Sound);
     });
     if (!Reader.Has("tracks")) {
         Reader.Fail("tracks", "is required (the camera, animation, light and audio tracks)");
@@ -304,15 +300,17 @@ void OpenTrackMusic(
     if (TrackCache.Stream.IsValid() || TrackCache.AudioFailed || !Audio.IsInitialized()) {
         return;
     }
-    std::vector<u8> Bytes;
     const std::string Cooked = Assets.ResolveCookedPath(Track.Sound.GetPath());
-    const bool Read = (!Cooked.empty() && Vfs.ReadBytes(Cooked, Bytes)) || Vfs.ReadBytes(Track.Sound.GetPath(), Bytes);
-    if (!Read) {
+    core::Result<std::vector<u8>> Bytes = Cooked.empty() ? Vfs.ReadBytes(Track.Sound.GetPath()) : Vfs.ReadBytes(Cooked);
+    if (!Bytes && !Cooked.empty()) {
+        Bytes = Vfs.ReadBytes(Track.Sound.GetPath());
+    }
+    if (!Bytes) {
         TrackCache.AudioFailed = true;
-        PLANA_LOG_WARN(Runtime, "Sequence audio '{}' failed to open: file not found", Track.Sound.GetPath());
+        PLANA_LOG_WARN(Runtime, "Sequence audio failed to open: {}", Bytes.error().Message);
     } else if (
         core::Result<audio::AudioStreamHandle> Opened =
-            Audio.OpenStreamFromMemory(std::move(Bytes), Track.Sound.GetPath());
+            Audio.OpenStreamFromMemory(std::move(*Bytes), Track.Sound.GetPath());
         Opened
     ) {
         TrackCache.Stream = *Opened;

@@ -202,7 +202,7 @@ public:
         return !Dirty;
     }
 
-    [[nodiscard]] bool RunStage(StageType Stage, ContextType& Context);
+    [[nodiscard]] core::Result<void> RunStage(StageType Stage, ContextType& Context);
     [[nodiscard]] bool IsRunning() const noexcept {
         return Running;
     }

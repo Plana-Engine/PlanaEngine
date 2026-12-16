@@ -112,7 +112,7 @@ void StepFrames(
     f32 FrameDeltaSec = TickSec
 ) {
     for (i32 Index = 0; Index < Count; ++Index) {
-        SimWorld.SetResource(world::FixedTime{.DeltaSec = static_cast<f64>(FrameDeltaSec)});
+        SimWorld.SetResource(world::FixedTime{.DeltaSec = FrameDeltaSec});
         SimWorld.SyncTransforms();
         Simulation.Step(particles::ParticleStepWorld(SimWorld, particles::ParticlesWrite));
         SimWorld.ApplyCommands();
@@ -342,7 +342,7 @@ TEST_CASE(
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.RotationDeg.Max == Catch::Approx(360.0f));
     CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(-90.0f));
-    CHECK(Emitter.TexturePath == "engine://particles/textures/smoke_puff_4x4");
+    CHECK(Emitter.TexturePath.GetPath() == "engine://particles/textures/smoke_puff_4x4");
     CHECK(Emitter.FlipbookColumns == 4u);
     CHECK(Emitter.FlipbookRows == 4u);
     CHECK(Emitter.FlipbookFramesPerSec == Catch::Approx(12.0f));
@@ -350,7 +350,7 @@ TEST_CASE(
     CHECK(Emitter.VelocityStretchSec == Catch::Approx(0.02f));
 
     const particles::ParticleEmitterDescription Plain = particles::ParticleEmitterDescription{};
-    CHECK(Plain.TexturePath.empty());
+    CHECK_FALSE(Plain.TexturePath.IsSet());
     CHECK(Plain.FlipbookColumns == 1u);
     CHECK(Plain.VelocityStretchSec == 0.0f);
 
@@ -361,11 +361,11 @@ TEST_CASE(
               WithRender({{"type", "Sprite"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}})
     ).starts_with("emitters[0].render.flipbook: needs a \"texture\""));
     CHECK(ParseError(
-              WithRender({{"type", "Sprite"}, {"texture", "t"}, {"flipbook", {{"columns", 0}, {"rows", 2}}}})
+              WithRender({{"type", "Sprite"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 0}, {"rows", 2}}}})
     ).starts_with("emitters[0].render.flipbook.columns"));
     CHECK(
         ParseError(
-            WithRender({{"type", "Sprite"}, {"texture", "t"}, {"flipbook", {{"columns", 2}}}})
+            WithRender({{"type", "Sprite"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 2}}}})
         ).find(".rows: is required") != std::string::npos
     );
     CHECK(ParseError(WithRender({{"type", "Sprite"}, {"texture", ""}})).starts_with("emitters[0].render.texture"));
@@ -396,14 +396,14 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Renderer == particles::ParticleRendererType::Ribbon);
     CHECK(Emitter.BlendMode == particles::ParticleBlendMode::Additive);
-    CHECK(Emitter.TexturePath == "engine://particles/textures/spark_streak");
+    CHECK(Emitter.TexturePath.GetPath() == "engine://particles/textures/spark_streak");
     CHECK(Emitter.SortPriority == 2);
     CHECK(particles::ParticleEmitterDescription{}.Renderer == particles::ParticleRendererType::Sprite);
 
     CHECK(ParseError(
               WithRender(
                   core::Json::MakeArray(),
-                  {{"type", "Ribbon"}, {"texture", "t"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}}
+                  {{"type", "Ribbon"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}}
               )
     ).starts_with("emitters[0].render.flipbook: applies to a Sprite"));
     CHECK(ParseError(WithRender(core::Json::MakeArray(), {{"type", "Ribbon"}, {"velocity_stretch_sec", 0.1}}))
@@ -431,8 +431,8 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
     );
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Renderer == particles::ParticleRendererType::Mesh);
-    CHECK(Emitter.MeshPath == "engine://primitives/box");
-    CHECK(Emitter.MaterialPath == "engine://materials/checker");
+    CHECK(Emitter.MeshPath.GetPath() == "engine://primitives/box");
+    CHECK(Emitter.MaterialPath.GetPath() == "engine://materials/checker");
     CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(360.0f));
 
     CHECK(ParseError(WithRender({{"type", "Mesh"}})).starts_with("emitters[0].render.mesh: is required"));
@@ -446,7 +446,7 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
     CHECK(ParseError(WithRender({{"type", "Ribbon"}, {"material", "m"}}))
               .starts_with("emitters[0].render.material: applies to a Mesh only"));
 
-    core::Json TooMany = WithRender({{"type", "Mesh"}, {"mesh", "m"}});
+    core::Json TooMany = WithRender({{"type", "Mesh"}, {"mesh", "engine://m"}});
     TooMany["emitters"][0]["max_particles"] = particles::ParticleMeshEmitterMaxParticles + 1u;
     CHECK(ParseError(TooMany).starts_with("emitters[0].max_particles: a Mesh emitter draws at most 4096"));
 
@@ -460,7 +460,7 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
               {"lifetime_loss", 0.0},
               {"surface_thickness_m", 0.5}}}
         ),
-        {{"type", "Mesh"}, {"mesh", "m"}}
+        {{"type", "Mesh"}, {"mesh", "engine://m"}}
     );
     CHECK(ParseError(Colliding).starts_with("emitters[0].update[0].type: DepthCollision does not apply to a Mesh"));
 }
@@ -837,16 +837,15 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
         REQUIRE(Root.IsObject());
         const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
         for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
-            if (Emitter.TexturePath.empty()) {
+            const std::string& TexturePath = Emitter.TexturePath.GetPath();
+            if (TexturePath.empty()) {
                 continue;
             }
-            INFO(Emitter.TexturePath);
+            INFO(TexturePath);
             constexpr std::string_view EngineRoot = "engine://";
-            REQUIRE(Emitter.TexturePath.starts_with(EngineRoot));
+            REQUIRE(TexturePath.starts_with(EngineRoot));
             CHECK(
-                std::filesystem::exists(
-                    test::GetContentDirectory() / (Emitter.TexturePath.substr(EngineRoot.size()) + ".png")
-                )
+                std::filesystem::exists(test::GetContentDirectory() / (TexturePath.substr(EngineRoot.size()) + ".png"))
             );
         }
     }
@@ -1648,16 +1647,16 @@ TEST_CASE(
     );
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Dissolve.Enabled);
-    CHECK(Emitter.Dissolve.TexturePath == "engine://particles/textures/noise_perlin");
+    CHECK(Emitter.Dissolve.TexturePath.GetPath() == "engine://particles/textures/noise_perlin");
     CHECK(Emitter.Dissolve.Amount.Evaluate(0.5f) == Catch::Approx(0.5f));
     CHECK(Emitter.Dissolve.EdgeWidth == Catch::Approx(0.1f));
     CHECK(Emitter.Dissolve.EdgeColor == core::Vec3{1.0f, 0.5f, 0.2f});
     CHECK(Emitter.Dissolve.EdgeNits == Catch::Approx(800.0f));
     CHECK(Emitter.UvScrollPerSec == core::Vec2{0.0f, 0.5f});
-    CHECK(Emitter.UvDistortion.TexturePath == "engine://particles/textures/noise_voronoi");
+    CHECK(Emitter.UvDistortion.TexturePath.GetPath() == "engine://particles/textures/noise_voronoi");
     CHECK(Emitter.UvDistortion.Strength == Catch::Approx(0.05f));
     CHECK(Emitter.UvDistortion.ScrollPerSec == core::Vec2{0.1f, 0.0f});
-    CHECK(Emitter.AlphaMaskPath == "engine://particles/textures/soft_circle");
+    CHECK(Emitter.AlphaMaskPath.GetPath() == "engine://particles/textures/soft_circle");
     CHECK_FALSE(particles::ParticleEmitterDescription{}.Dissolve.Enabled);
 
     const auto WithRender = [](const core::Json& Update, const core::Json& RenderBlock) {
@@ -1679,7 +1678,7 @@ TEST_CASE(
               WithRender(
                   NoUpdate,
                   {{"type", "Sprite"},
-                   {"texture", "t"},
+                   {"texture", "engine://t"},
                    {"flipbook", {{"columns", 2}, {"rows", 2}}},
                    {"uv_scroll", {0.0, 1.0}}}
               )

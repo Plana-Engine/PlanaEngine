@@ -135,8 +135,9 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
         Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::ToJson(LiveWorld)))
     );
 
-    std::string SavedText;
-    REQUIRE(Vfs.ReadText(Path, SavedText));
+    const plana::core::Result<std::string> SavedTextRead = Vfs.ReadText(Path);
+    REQUIRE(SavedTextRead);
+    const std::string& SavedText = *SavedTextRead;
     CHECK(plana::core::ToCanonicalJsonText(plana::test::ParseJsonText(SavedText)) == SavedText);
 
     plana::core::Json OnDisk = plana::test::ParseJsonText(SavedText);
@@ -162,8 +163,9 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     CHECK(Skipped.empty());
     REQUIRE(Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(ToSave)));
 
-    std::string PatchedText;
-    REQUIRE(Vfs.ReadText(Path, PatchedText));
+    const plana::core::Result<std::string> PatchedTextRead = Vfs.ReadText(Path);
+    REQUIRE(PatchedTextRead);
+    const std::string& PatchedText = *PatchedTextRead;
     const plana::core::Json Patched = plana::test::ParseJsonText(PatchedText);
     const std::string CrateUuid = LiveWorld.GetUuid(Crate).ToString();
     for (const plana::core::Json& Entry : Patched["entities"].Elements()) {

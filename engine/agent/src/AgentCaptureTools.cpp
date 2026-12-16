@@ -206,7 +206,8 @@ constexpr u32 MaxClipWaitFrames = 120;
         if (!WorldRef.IsAlive(Target)) {
             Warnings.emplace_back("the loaded scene has no camera; camera not restored");
         } else if (CameraJson.Contains("components") && CameraJson["components"].IsObject()) {
-            if (core::Result<void> Applied = WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"]);
+            if (core::Result<void> Applied =
+                    TargetRuntime.EditEntityComponents(Target, CameraJson["components"], core::FieldFilter::All);
                 !Applied) {
                 return core::Fail(core::ErrorCode::InvalidData, "camera: " + Applied.error().Message);
             }
@@ -289,11 +290,8 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
             return core::Fail(std::move(OutputPath).error());
         }
         ResolvedOutputPath = std::move(OutputPath).value();
-        if (!render::SavePng(ResolvedOutputPath, Captured, CaptureMetadataText)) {
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("Failed to save PNG to '{}'", *Params["output_path"].AsString())
-            );
+        if (core::Result<void> Saved = render::SavePng(ResolvedOutputPath, Captured, CaptureMetadataText); !Saved) {
+            return core::Fail(std::move(Saved).error());
         }
     }
 
@@ -316,13 +314,11 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
             return core::Fail(GoldenToLoad.error());
         }
 
-        render::ImageRgba8 GoldenImage{};
-        if (!render::LoadPng(*GoldenToLoad, GoldenImage)) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("Failed to load golden reference PNG '{}'", RawGolden)
-            );
+        core::Result<render::ImageRgba8> LoadedGolden = render::LoadPng(*GoldenToLoad);
+        if (!LoadedGolden) {
+            return core::Fail(std::move(LoadedGolden).error().WithContext("golden reference"));
         }
+        const render::ImageRgba8& GoldenImage = *LoadedGolden;
 
         render::GoldenDiffThresholds Thresholds{};
         AgentParamsReader ThresholdReader(Params);
@@ -348,11 +344,8 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
             render::CompareGoldenImage(Captured, GoldenImage, Thresholds, WantDiffImage ? &Heatmap : nullptr);
 
         if (WantDiffImage && Heatmap.IsValid()) {
-            if (!render::SavePng(DiffPath, Heatmap)) {
-                return core::Fail(
-                    core::ErrorCode::IoFailed,
-                    std::format("Failed to write the golden diff image '{}'", DiffPath)
-                );
+            if (core::Result<void> Saved = render::SavePng(DiffPath, Heatmap); !Saved) {
+                return core::Fail(std::move(Saved).error().WithContext("golden diff image"));
             }
             Response["diff_output_path"] = DiffPath;
         }
@@ -365,11 +358,11 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         return core::Fail(std::move(Read).error());
     }
     if (IncludeBase64) {
-        std::vector<u8> PngBytes;
-        if (!render::EncodePng(Captured, CaptureMetadataText, PngBytes)) {
-            return core::Fail(core::ErrorCode::InvalidData, "Failed to encode the capture as PNG for include_base64");
+        const core::Result<std::vector<u8>> PngBytes = render::EncodePng(Captured, CaptureMetadataText);
+        if (!PngBytes) {
+            return core::Fail(PngBytes.error().WithContext("include_base64"));
         }
-        Response["png_base64"] = EncodeBase64(PngBytes);
+        Response["png_base64"] = EncodeBase64(*PngBytes);
     }
 
     return Response;
@@ -457,18 +450,19 @@ core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::J
     if (!Physical) {
         return core::Fail(Physical.error());
     }
-    std::string Text;
-    if (!render::ReadPngCaptureMetadata(*Physical, Text)) {
+    const core::Result<std::string> Text = render::ReadPngCaptureMetadata(*Physical);
+    if (!Text) {
         return core::Fail(
-            core::ErrorCode::InvalidData,
+            Text.error().Code,
             std::format(
-                "'{}' has no '{}' capture metadata (not a PNG, or saved by something other than the engine)",
+                "'{}' has no '{}' capture metadata ({}); only PNGs the engine saved carry it",
                 Path,
-                render::CaptureMetadataPngKey
+                render::CaptureMetadataPngKey,
+                Text.error().Message
             )
         );
     }
-    core::Json Metadata = core::Json::Parse(Text).value_or(core::Json());
+    core::Json Metadata = core::Json::Parse(*Text).value_or(core::Json());
     if (!Metadata.IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,

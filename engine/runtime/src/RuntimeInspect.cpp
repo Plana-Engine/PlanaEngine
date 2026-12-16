@@ -109,8 +109,20 @@ core::Json Runtime::InspectEntityEngineState(world::EntityId Entity) const {
     };
 }
 
-void Runtime::FollowEditedTransform(world::EntityId Entity) {
-    physics::FollowEditedTransform(Self->ActiveWorld, Entity);
+core::Result<void> Runtime::EditEntityComponents(
+    world::EntityId Entity,
+    const core::Json& Components,
+    core::FieldFilter Filter
+) {
+    if (core::Result<void> Applied = Self->ActiveWorld.ApplyEntityComponentsJson(Entity, Components, Filter);
+        !Applied) {
+        return Applied;
+    }
+    if (Components.Contains(world::TransformComponent::DescribeType().Name)) {
+        physics::FollowEditedTransform(Self->ActiveWorld, Entity);
+    }
+    Self->ActiveWorld.SyncTransforms();
+    return {};
 }
 
 }  // namespace plana::runtime

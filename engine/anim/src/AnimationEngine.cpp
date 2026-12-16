@@ -465,19 +465,21 @@ struct AnimationEngine::ImplState {
                 WaitForAssets
             );
         } else if (Item.Graph != nullptr) {
+            const auto ResolveGraphClip = [&](const core::AnimationClipPath& ClipPath) {
+                return ResolveClipWithRetarget(
+                    Assets,
+                    State.GraphClipLeases[ClipPath.GetPath()],
+                    ClipPath.GetPath(),
+                    *SkeletonPtr,
+                    State.Avatar,
+                    WaitForAssets
+                );
+            };
             Item.GraphSamples2D.reserve(Item.Graph->LocomotionSamples2D.size());
             for (const BlendSpaceSample2D& Sample : Item.Graph->LocomotionSamples2D) {
-                ClipLeaseSlot& Slot = State.GraphClipLeases[Sample.ClipPath];
                 Item.GraphSamples2D.push_back(
                     EvaluateSampleInput{
-                        .Ref = ResolveClipWithRetarget(
-                            Assets,
-                            Slot,
-                            Sample.ClipPath,
-                            *SkeletonPtr,
-                            State.Avatar,
-                            WaitForAssets
-                        ),
+                        .Ref = ResolveGraphClip(Sample.ClipPath),
                         .VelocityLocal = Sample.VelocityLocal,
                         .PlaybackScale = Sample.PlaybackScale,
                     }
@@ -489,24 +491,14 @@ struct AnimationEngine::ImplState {
                 ? Run.LandingStateKey
                 : GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
             for (const auto& [StateKey, StateClip] : Item.Graph->StateClips) {
-                if (StateClip.LandClipPath.empty()) {
+                if (!StateClip.LandClipPath.IsSet()) {
                     continue;
                 }
-                const auto Resolve = [&](const std::string& ClipPath) {
-                    return ResolveClipWithRetarget(
-                        Assets,
-                        State.GraphClipLeases[ClipPath],
-                        ClipPath,
-                        *SkeletonPtr,
-                        State.Avatar,
-                        WaitForAssets
-                    );
-                };
-                ResolvedClipRef LandClip = Resolve(StateClip.LandClipPath);
+                ResolvedClipRef LandClip = ResolveGraphClip(StateClip.LandClipPath);
                 std::vector<ResolvedClipRef> MovingLandClips;
                 MovingLandClips.reserve(StateClip.MovingLandClips.size());
-                for (const std::string& ClipPath : StateClip.MovingLandClips) {
-                    MovingLandClips.push_back(Resolve(ClipPath));
+                for (const core::AnimationClipPath& ClipPath : StateClip.MovingLandClips) {
+                    MovingLandClips.push_back(ResolveGraphClip(ClipPath));
                 }
                 if (StateKey == LandingKey) {
                     Item.LandClip = std::move(LandClip);
@@ -518,15 +510,7 @@ struct AnimationEngine::ImplState {
             if (Run.TargetState != LocomotionAnimationState::Grounded) {
                 const core::StringId StateKey = GraphStateKey(Run.TargetState, Run.TargetCustomStateName);
                 if (const auto StIt = Item.Graph->StateClips.find(StateKey); StIt != Item.Graph->StateClips.end()) {
-                    ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
-                    Item.ActiveStateClip = ResolveClipWithRetarget(
-                        Assets,
-                        Slot,
-                        StIt->second.ClipPath,
-                        *SkeletonPtr,
-                        State.Avatar,
-                        WaitForAssets
-                    );
+                    Item.ActiveStateClip = ResolveGraphClip(StIt->second.ClipPath);
                     Item.ActiveStateLooping = StIt->second.Looping;
                     Item.ActiveStateExtractsRootMotion = StIt->second.ExtractRootMotion;
                     Item.ActiveStateOnFinish = StIt->second.OnFinishState;
@@ -537,35 +521,14 @@ struct AnimationEngine::ImplState {
                     Item.AirBlendSec = StIt->second.AirBlendSec;
                     Item.AirRiseSpeedMps = StIt->second.AirRiseSpeedMps;
                     Item.AirFallSpeedMps = StIt->second.AirFallSpeedMps;
-                    if (!StIt->second.AirClipPath.empty()) {
-                        Item.AirStateClip = ResolveClipWithRetarget(
-                            Assets,
-                            State.GraphClipLeases[StIt->second.AirClipPath],
-                            StIt->second.AirClipPath,
-                            *SkeletonPtr,
-                            State.Avatar,
-                            WaitForAssets
-                        );
+                    if (StIt->second.AirClipPath.IsSet()) {
+                        Item.AirStateClip = ResolveGraphClip(StIt->second.AirClipPath);
                     }
-                    for (const std::string& ClipPath : StIt->second.MovingAirClips) {
-                        Item.MovingAirClips.push_back(ResolveClipWithRetarget(
-                            Assets,
-                            State.GraphClipLeases[ClipPath],
-                            ClipPath,
-                            *SkeletonPtr,
-                            State.Avatar,
-                            WaitForAssets
-                        ));
+                    for (const core::AnimationClipPath& ClipPath : StIt->second.MovingAirClips) {
+                        Item.MovingAirClips.push_back(ResolveGraphClip(ClipPath));
                     }
-                    for (const std::string& ClipPath : StIt->second.MovingClips) {
-                        Item.MovingStateClips.push_back(ResolveClipWithRetarget(
-                            Assets,
-                            State.GraphClipLeases[ClipPath],
-                            ClipPath,
-                            *SkeletonPtr,
-                            State.Avatar,
-                            WaitForAssets
-                        ));
+                    for (const core::AnimationClipPath& ClipPath : StIt->second.MovingClips) {
+                        Item.MovingStateClips.push_back(ResolveGraphClip(ClipPath));
                     }
                 } else if (
                     Run.TargetState == LocomotionAnimationState::CustomState &&
@@ -590,7 +553,7 @@ struct AnimationEngine::ImplState {
             if (Item.Graph != nullptr) {
                 if (const auto LayerIt = Item.Graph->UpperBodyLayers.find(Run.TargetUpperBodyAction);
                     LayerIt != Item.Graph->UpperBodyLayers.end()) {
-                    LayerClipPath = LayerIt->second.ClipPath;
+                    LayerClipPath = LayerIt->second.ClipPath.GetPath();
                     Item.UpperLayerAdditive = LayerIt->second.Additive;
                     Item.UpperLayerLooping = LayerIt->second.Looping;
                     Item.UpperSpineFeather = LayerIt->second.SpineFeatherWeight;

@@ -21,14 +21,16 @@ struct FixedTime {
 
     u64 Tick = 0;
     f64 StepSec = core::DefaultFixedTickSec;
-    f64 DeltaSec = core::DefaultFixedTickSec;
+    // The tick's step times Speed, as f32 like the f32 math that uses it (Unity, Unreal and Bevy do the same).
+    // Code that sums time over many ticks or rounds it to whole steps uses StepSec and Speed, which stay f64.
+    f32 DeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     f64 Speed = 1.0;
     bool RealTime = true;
     bool Deterministic = false;
     bool PausedByGame = false;
 
     [[nodiscard]] bool IsPaused() const noexcept {
-        return !(DeltaSec > 0.0);
+        return !(DeltaSec > 0.0f);
     }
 
     [[nodiscard]] bool IsPausedByTools() const noexcept {

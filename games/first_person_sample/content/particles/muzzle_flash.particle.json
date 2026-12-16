@@ -29,7 +29,6 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 150000.0,
-        "lighting": "Unlit",
         "texture": "engine://particles/textures/muzzle_flash"
       },
       "spawn": {
@@ -93,7 +92,6 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 120000.0,
-        "lighting": "Unlit",
         "texture": "engine://particles/textures/spark_streak",
         "velocity_stretch_sec": 0.025
       },

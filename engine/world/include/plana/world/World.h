@@ -281,6 +281,15 @@ public:
         const auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
     }
+    template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType>)
+    [[nodiscard]] ComponentType* TryGet(const EntityRef& Ref) noexcept {
+        return TryGet<ComponentType>(Resolve(Ref));
+    }
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] const ComponentType* TryGet(const EntityRef& Ref) const noexcept {
+        return TryGet<ComponentType>(Resolve(Ref));
+    }
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
@@ -653,14 +662,6 @@ private:
                     }
                     *Current = std::move(Candidate);
                     return {};
-                },
-                .EditCopy = [](const World& Source,
-                               const std::function<bool(void*)>& Edit) -> std::optional<core::Json> {
-                    TuningType Copy = *Source.template TryGetResource<TuningType>();
-                    if (!Edit(&Copy)) {
-                        return std::nullopt;
-                    }
-                    return TuningType::DescribeType().ToJson(&Copy, core::FieldFilter::Editable);
                 },
                 .GameOwned = GameOwned,
             }

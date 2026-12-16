@@ -141,12 +141,16 @@ const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
             "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"
         )
             .Requires<CharacterControllerComponent>()
-            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput, core::FieldFlags::Transient)
-            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad, core::FieldFlags::Transient)
-            .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps, core::FieldFlags::Transient)
+            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput)
+            .Transient()
+            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad)
+            .Transient()
+            .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps)
+            .Transient()
             .AtLeast(0.0)
             .Step(0.05)
-            .Field("Crouch", &CharacterMoveInputComponent::Crouch, core::FieldFlags::Transient)
+            .Field("Crouch", &CharacterMoveInputComponent::Crouch)
+            .Transient()
             .Build();
     return Descriptor;
 }
@@ -493,7 +497,7 @@ void StepCharacters(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     CharacterStepWorld TargetWorld,
-    f64 FixedDeltaSec
+    f32 DeltaSec
 ) {
     std::set<world::EntityId> Jumps;
     for (const CharacterJumpRequest& Jump : TargetWorld.TakeRequests<CharacterJumpRequest>()) {
@@ -509,11 +513,9 @@ void StepCharacters(
     for (const CharacterAnimationTurnRequest& Turn : TargetWorld.TakeRequests<CharacterAnimationTurnRequest>()) {
         Turns[TargetWorld.Resolve(Turn.Target)] += Turn.YawDeltaRad;
     }
-    if (Sim.CharactersByEntity.empty() || FixedDeltaSec <= 0.0) {
+    if (Sim.CharactersByEntity.empty() || DeltaSec <= 0.0f) {
         return;
     }
-
-    const auto DeltaSec = static_cast<f32>(FixedDeltaSec);
 
     const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
     const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);

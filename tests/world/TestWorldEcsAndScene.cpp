@@ -1019,8 +1019,9 @@ TEST_CASE(
             LogicalPath += FileName;
             INFO("Validating config file: " << LogicalPath);
 
-            std::string RawText;
-            REQUIRE(Vfs.ReadText(LogicalPath, RawText));
+            const plana::core::Result<std::string> RawTextRead = Vfs.ReadText(LogicalPath);
+            REQUIRE(RawTextRead);
+            const std::string& RawText = *RawTextRead;
             const std::optional<plana::core::Json> MaybeParsed = plana::core::Json::Parse(RawText);
             REQUIRE(MaybeParsed.has_value());
             const plana::core::Json Parsed = MaybeParsed.value_or(plana::core::Json());

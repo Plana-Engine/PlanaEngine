@@ -74,23 +74,34 @@ u64 AudioFramesBefore(u64 FrameNumber, f64 FrameDurationSec, u32 SampleRate) {
 
 }  // namespace
 
-bool WriteWavPcm16(
+core::Result<void> WriteWavPcm16(
     const std::filesystem::path& FilePath,
     std::span<const f32> InterleavedSamples,
     u32 Channels,
     u32 SampleRate
 ) {
     if (Channels == 0u || SampleRate == 0u || (InterleavedSamples.size() % Channels) != 0u) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "WAV: {} samples do not fill {} channels at {} Hz",
+                InterleavedSamples.size(),
+                Channels,
+                SampleRate
+            )
+        );
     }
     constexpr u32 BytesPerSample = 2;
     const u64 DataBytes = static_cast<u64>(InterleavedSamples.size()) * BytesPerSample;
     if (DataBytes > 0xFFFFFFFFull - 36u) {
-        return false;
+        return core::Fail(core::ErrorCode::Unsupported, std::format("WAV: {} bytes of audio is over 4 GB", DataBytes));
     }
     std::ofstream Stream(FilePath, std::ios::binary | std::ios::trunc);
     if (!Stream) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' could not be opened for writing", FilePath.string())
+        );
     }
     Stream.write("RIFF", 4);
     WriteLittleEndian(Stream, static_cast<u32>(36u + DataBytes), 4);
@@ -109,18 +120,21 @@ bool WriteWavPcm16(
         const auto Quantized = static_cast<i16>(std::lround(Clamped * 32767.0f));
         WriteLittleEndian(Stream, static_cast<u32>(static_cast<u16>(Quantized)), 2);
     }
-    return static_cast<bool>(Stream);
+    if (!Stream) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}': writing the audio failed", FilePath.string()));
+    }
+    return {};
 }
 
 MovieRecorder::~MovieRecorder() {
     StopAudio();
 }
 
-bool MovieRecorder::Fail(std::string Message) {
-    if (Error.empty()) {
-        Error = std::move(Message);
+core::Result<void> MovieRecorder::Stop(core::Error Failure) {
+    if (!Error) {
+        Error = std::move(Failure);
     }
-    return false;
+    return core::Fail(*Error);
 }
 
 void MovieRecorder::StopAudio() {
@@ -130,16 +144,21 @@ void MovieRecorder::StopAudio() {
     }
 }
 
-bool MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem::path& TargetDirectory) {
+core::Result<void> MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem::path& TargetDirectory) {
     const runtime::RuntimeConfig& Config = EngineRuntime.GetConfig();
     if (!EngineRuntime.IsGraphicsActive() || EngineRuntime.GetRenderer() == nullptr) {
-        return Fail("--write-movie needs GPU rendering, which is unavailable");
+        return Stop(
+            {.Code = core::ErrorCode::Unsupported, .Message = "--write-movie needs GPU rendering, which is unavailable"}
+        );
     }
     if (Config.Mode != runtime::RuntimeMode::Headless || !Config.DeterministicClock || !Config.EnableFrameReadback) {
-        return Fail("--write-movie needs the Headless mode, the deterministic clock and frame readback");
+        return Stop(
+            {.Code = core::ErrorCode::Unsupported,
+             .Message = "--write-movie needs the Headless mode, the deterministic clock and frame readback"}
+        );
     }
-    if (const core::Result<void> Prepared = PrepareMovieDirectory(TargetDirectory); !Prepared) {
-        return Fail(Prepared.error().Message);
+    if (core::Result<void> Prepared = PrepareMovieDirectory(TargetDirectory); !Prepared) {
+        return Stop(std::move(Prepared).error());
     }
     Engine = &EngineRuntime;
     Directory = TargetDirectory;
@@ -153,7 +172,7 @@ bool MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem
     AudioLagFrames = Config.GetDeterministicFrameSec() == Config.GetFixedTimestepSec()
         ? 0u
         : static_cast<u64>(std::ceil(Config.GetFixedTimestepSec() * SampleRate));
-    return true;
+    return {};
 }
 
 void MovieRecorder::SetPaused(bool PausedNow) noexcept {
@@ -161,27 +180,28 @@ void MovieRecorder::SetPaused(bool PausedNow) noexcept {
 }
 
 bool MovieRecorder::IsRecording() const noexcept {
-    return Engine != nullptr && Error.empty();
+    return Engine != nullptr && !Error;
 }
 
 u64 MovieRecorder::GetFramesWritten() const noexcept {
     return FramesWritten;
 }
 
-bool MovieRecorder::CaptureNewFrames() {
+core::Result<void> MovieRecorder::CaptureNewFrames() {
     if (!IsRecording()) {
-        return false;
+        return Stop({.Code = core::ErrorCode::Refused, .Message = "The movie recording never started"});
     }
     const u64 FramesExecuted = Engine->GetStats().FramesExecuted;
     if (FramesExecuted == LastFrameSeen) {
-        return true;
+        return {};
     }
     if (FramesExecuted != LastFrameSeen + 1u) {
-        return Fail(
-            std::format(
-                "{} frames ran between two movie captures; call CaptureNewFrames after every frame",
-                FramesExecuted - LastFrameSeen
-            )
+        return Stop(
+            {.Code = core::ErrorCode::Refused,
+             .Message = std::format(
+                 "{} frames ran between two movie captures; call CaptureNewFrames after every frame",
+                 FramesExecuted - LastFrameSeen
+             )}
         );
     }
     LastFrameSeen = FramesExecuted;
@@ -200,12 +220,15 @@ bool MovieRecorder::CaptureNewFrames() {
     AudioFramesTaken += Take;
     if (Paused) {
         ++FramesDropped;
-        return true;
+        return {};
     }
 
     render::ImageRgba8 Image{};
     if (!Engine->GetRenderer()->CaptureOffscreenImage(Image)) {
-        return Fail(std::format("Reading back frame {} failed", FramesExecuted));
+        return Stop(
+            {.Code = core::ErrorCode::DeviceLost,
+             .Message = std::format("Reading back frame {} failed", FramesExecuted)}
+        );
     }
     for (usize Index = 3; Index < Image.Pixels.size(); Index += 4u) {
         Image.Pixels[Index] = 255u;
@@ -218,21 +241,21 @@ bool MovieRecorder::CaptureNewFrames() {
         Height = Image.Height;
     }
     const std::filesystem::path FramePath = Directory / std::format("frame_{:06}.png", FramesWritten);
-    if (!render::SavePng(FramePath, Image, MetadataText)) {
-        return Fail(std::format("Saving '{}' failed", FramePath.string()));
+    if (core::Result<void> Saved = render::SavePng(FramePath, Image, MetadataText); !Saved) {
+        return Stop(std::move(Saved).error());
     }
     AudioSamples.insert(AudioSamples.end(), FrameAudio.begin(), FrameAudio.end());
     WrittenAudioFrames += Target - AudioFramesBefore(FrameNumber, FrameDurationSec, SampleRate);
     ++FramesWritten;
-    return true;
+    return {};
 }
 
-MovieWriteResult MovieRecorder::Finish() {
-    MovieWriteResult Result{};
+core::Result<MovieWriteSummary> MovieRecorder::Finish() {
+    MovieWriteSummary Result{};
     Result.FramesWritten = FramesWritten;
     const f64 FrameDurationSec = Engine != nullptr ? Engine->GetConfig().GetDeterministicFrameSec() : 0.0;
     const bool WasRecording = Engine != nullptr;
-    if (WasRecording && Error.empty()) {
+    if (WasRecording && !Error) {
         const usize Wanted = static_cast<usize>(WrittenAudioFrames) * Channels;
         if (AudioSamples.size() < Wanted) {
             FrameAudio.assign(Wanted - AudioSamples.size(), 0.0f);
@@ -242,13 +265,14 @@ MovieWriteResult MovieRecorder::Finish() {
         AudioSamples.resize(Wanted);
     }
     StopAudio();
-    if (!Error.empty() || !WasRecording) {
-        Result.ErrorMessage = Error.empty() ? "The movie recording never started" : Error;
-        return Result;
+    if (Error) {
+        return core::Fail(*Error);
     }
-    if (!WriteWavPcm16(Directory / "audio.wav", AudioSamples, Channels, SampleRate)) {
-        Result.ErrorMessage = "Saving audio.wav failed";
-        return Result;
+    if (!WasRecording) {
+        return core::Fail(core::ErrorCode::Refused, "The movie recording never started");
+    }
+    if (core::Result<void> Saved = WriteWavPcm16(Directory / "audio.wav", AudioSamples, Channels, SampleRate); !Saved) {
+        return core::Fail(std::move(Saved).error());
     }
     Result.AudioFramesWritten = AudioSamples.size() / Channels;
 
@@ -268,28 +292,26 @@ MovieWriteResult MovieRecorder::Finish() {
     std::ofstream DescriptionStream(Directory / "movie.json", std::ios::binary | std::ios::trunc);
     DescriptionStream << core::ToCanonicalJsonText(Description);
     if (!DescriptionStream) {
-        Result.ErrorMessage = "Saving movie.json failed";
-        return Result;
+        return core::Fail(core::ErrorCode::IoFailed, "Saving movie.json failed");
     }
-    Result.Ok = true;
     return Result;
 }
 
-MovieWriteResult WriteMovie(runtime::Runtime& EngineRuntime, const MovieWriteOptions& Options) {
+core::Result<MovieWriteSummary> WriteMovie(runtime::Runtime& EngineRuntime, const MovieWriteOptions& Options) {
     if (Options.Frames == 0u) {
-        return MovieWriteResult{.ErrorMessage = "--write-movie needs at least one frame"};
+        return core::Fail(core::ErrorCode::InvalidData, "--write-movie needs at least one frame");
     }
     MovieRecorder Recorder;
-    if (!Recorder.Start(EngineRuntime, Options.Directory)) {
-        return Recorder.Finish();
+    if (core::Result<void> Started = Recorder.Start(EngineRuntime, Options.Directory); !Started) {
+        return core::Fail(std::move(Started).error());
     }
     const u64 TotalFrames = Options.WarmupFrames + Options.Frames;
     for (u64 FrameNumber = 0; FrameNumber < TotalFrames; ++FrameNumber) {
         if (!EngineRuntime.StepFrame()) {
-            MovieWriteResult Result = Recorder.Finish();
-            Result.Ok = false;
-            Result.ErrorMessage = std::format("The runtime stopped at frame {} of {}", FrameNumber, TotalFrames);
-            return Result;
+            return core::Fail(
+                core::ErrorCode::Cancelled,
+                std::format("The runtime stopped at frame {} of {}", FrameNumber, TotalFrames)
+            );
         }
         Recorder.SetPaused(FrameNumber < Options.WarmupFrames);
         if (!Recorder.CaptureNewFrames()) {

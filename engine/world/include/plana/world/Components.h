@@ -85,6 +85,14 @@ struct TransformComponent {
         return core::SafeNormalize(Rotation * core::Axis::Right, core::Axis::Right);
     }
 
+    [[nodiscard]] core::Vec3 TransformVector(const core::Vec3& Local) const noexcept {
+        return Rotation * (Local * Scale);
+    }
+
+    [[nodiscard]] core::WorldPosition64 TransformPoint(const core::Vec3& Local) const noexcept {
+        return Position.Translated(TransformVector(Local));
+    }
+
     void SetLookAt(
         const core::WorldPosition64& Target,
         const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}
@@ -140,6 +148,14 @@ struct GlobalTransformComponent {
     }
     [[nodiscard]] core::Vec3 GetRight() const noexcept {
         return glm::normalize(Rotation * core::Axis::Right);
+    }
+
+    [[nodiscard]] core::Vec3 TransformVector(const core::Vec3& Local) const noexcept {
+        return Rotation * (Local * Scale);
+    }
+
+    [[nodiscard]] core::WorldPosition64 TransformPoint(const core::Vec3& Local) const noexcept {
+        return Position.Translated(TransformVector(Local));
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

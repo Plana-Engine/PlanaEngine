@@ -157,6 +157,32 @@ def drip(random_source):
     return samples
 
 
+def chaser_sting(random_source):
+    """The chaser's reveal (games/horror_sample/content/sequences/chaser_reveal.sequence.json): a low, uneasy drone
+    while the body lies still and rises, a hit with a dissonant high cluster when the close-up cuts in at 4.6 s, and a
+    ringing tail into the last shot."""
+    count = frames(7.4)
+    hit_sec = 4.6
+    hiss = low_pass(noise(random_source, count), 2500.0)
+    crack = noise(random_source, count)
+    samples = []
+    for frame in range(count):
+        t = frame / SAMPLE_RATE_HZ
+        drone = min(1.0, t / 3.0) * (1.0 - 0.6 * max(0.0, min(1.0, (t - hit_sec) / 2.0)))
+        drone *= envelope(frame, count, 0.05, 0.8)
+        tone = 0.45 * math.sin(2.0 * math.pi * 55.0 * t) + 0.3 * math.sin(2.0 * math.pi * 58.3 * t)
+        value = 0.35 * drone * (tone + 0.25 * hiss[frame])
+        since_hit = t - hit_sec
+        if since_hit >= 0.0:
+            ring = math.exp(-since_hit / 1.1)
+            cluster = sum(math.sin(2.0 * math.pi * pitch * t) for pitch in (622.3, 659.3, 698.5, 740.0)) / 4.0
+            boom = math.sin(2.0 * math.pi * (38.0 + 30.0 * math.exp(-since_hit * 8.0)) * since_hit)
+            value += 0.35 * ring * cluster + 0.5 * math.exp(-since_hit / 0.5) * boom
+            value += 0.4 * math.exp(-since_hit / 0.04) * crack[frame]
+        samples.append(max(-1.0, min(1.0, value)))
+    return samples
+
+
 SOUND_MAKERS = {
     "door_open": door_open,
     "door_close": door_close,
@@ -169,6 +195,7 @@ SOUND_MAKERS = {
     "footstep_3": footstep,
     "fridge_hum": fridge_hum,
     "drip": drip,
+    "chaser_sting": chaser_sting,
 }
 SOUND_CUES = {
     "door_open": (["door_open"], {"max_distance_m": 20.0}),

@@ -32,8 +32,12 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
 - 빛은 카메라에 붙은 손전등과 복도 모퉁이·로비의 희미한 비상등뿐이고, 하역장만 달빛을 받습니다.
   층 전체를 덮는 GI 볼륨 하나(`gi_volume` 프리팹, 프로브 1 m 간격)가 손전등과 비상등의 튄 빛을 실시간으로 따라가고, 옅은 안개가 손전등 빛줄기를 보이게 합니다.
   카메라 후처리는 GTAO, 약한 블룸, 어두운 쪽을 차갑게 하고 채도를 낮춘 색 보정, 비네트, 필름 그레인입니다.
-- 첫 열쇠를 주우면 동쪽 복도에 추적자(표준 마네킹)가 나타나 링 복도의 네 모서리를 순찰합니다(1.2 m/s).
-  시야(90도, 15 m)에 들어오면 본 자리로 쫓아오고(1.9 m/s, 뛰지 않음), 8초 동안 못 보면 마지막으로 보거나 들은 자리를 15초 수색한 뒤 순찰로 돌아갑니다.
+- 첫 열쇠를 주우면 동쪽 복도에 추적자(표준 마네킹)가 나타나고, 7.4초짜리 등장 컷신(`games/horror_sample/content/sequences/chaser_reveal.sequence.json`)이 한 번 나옵니다.
+  복도 바닥에 엎드린 추적자를 멀리서 비추다가, 바닥 높이에서 올려다보는 컷에서 일어나고(CMU 모션 캡처 `GetUpFaceDownCMU140_01`), 얼굴 클로즈업으로 끊기며 충격음이 터진 뒤, 복도 전경으로 돌아옵니다.
+  추적자 몸은 컷신 중에 생기므로, 추적자를 만드는 코드가 시퀀스의 `Chaser` 트랙을 그 몸에 연결합니다.
+  컷신 동안 플레이어 조작은 막히고 추적자는 제자리에 있으며, 끝나면 추적자가 링 복도의 네 모서리를 순찰합니다(1.2 m/s).
+  체크포인트를 불러오면 컷신은 다시 나오지 않습니다(추적자가 저장되어 있으므로).
+  시야(90도, 15 m)에 들어오면 본 자리로 쫓아오고(1.9 m/s, 뛰지 않음), 8초 동안 못 보면 마지막으로 보거나 들은 자리로 가서 그 앞·오른쪽·뒤·왼쪽 2 m 지점을 차례로 걸으며 15초 수색한 뒤 순찰로 돌아갑니다.
   플레이어가 뛰는 소리(12 m)와 문 쓰는 소리(10 m)를 듣고, 벽 하나마다 절반으로 줄어듭니다.
   길은 내비게이션 메시로 찾고, 길을 막은 잠기지 않은 문은 열고 지나갑니다; 플레이어가 보이는 채로 1.2 m 안에 들면 잡혀 2초 뒤 마지막 체크포인트에서 다시 합니다.
 - 객실 101·102, 리넨실, 경비실에 옷장이 하나씩 있습니다(`Hiding.cpp`).
@@ -57,7 +61,7 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라지며, `KeyPickedUp` 메시지를 남깁니다.
   - `Flow`: 판 상태 `HorrorState`(Title, Playing, Caught, Escaped)와 탈출 구역(`ExitZone`, 엔진 `Sensor` 콜라이더); 플레이어 캐릭터가 들어오면 `PlayerEscaped` 메시지를 남기고, `end_round`가 `PlayerCaught`·`PlayerEscaped` 메시지로 판을 끝냅니다.
     Playing을 벗어나면 모든 캐릭터가 멈추고, 플레이어 조작은 Playing에서만 됩니다.
-  - `Chaser`: 첫 `KeyPickedUp` 메시지에 `ChaserStart`에서 나타나 순찰·추적·수색하고, 잡으면 `PlayerCaught` 메시지를 남기며, Caught에서 `RestartTimer`(`GameTimer`)가 끝나면 체크포인트를 불러오고(`LoadGameRequest`), 체크포인트가 없으면 씬을 다시 불러옵니다(`SceneLoadRequest`).
+  - `Chaser`: 첫 `KeyPickedUp` 메시지에 `ChaserStart`에서 나타나(그 표식의 엔진 `SequencePlayer`로 등장 컷신을 틀고, 끝날 때까지 서 있음) 순찰·추적·수색하고, 잡으면 `PlayerCaught` 메시지를 남기며, Caught에서 `RestartTimer`(`GameTimer`)가 끝나면 체크포인트를 불러오고(`LoadGameRequest`), 체크포인트가 없으면 씬을 다시 불러옵니다(`SceneLoadRequest`).
     플레이어와 캐릭터처럼 두 엔티티입니다: 몸(`chaser` 프리팹: 메시, 감지, 내비게이션)과 그 몸을 조종하는 AI 컨트롤러(`chaser_controller` 프리팹: `AiController`, `Behavior`, `Chaser`).
   - `Drawers`: 서랍은 윗면 가운데에 원점을 둔 `KinematicMover`이고, `interact`로 앞쪽으로 빼고 넣습니다; 처음 열 때 `Contents` 프리팹(출입 카드)이 서랍 안에 나타납니다.
   - `Memos`: `Memo`를 바라보고 `interact`하면 캐릭터의 `MemoLog`에 남고 `MemoRead` 메시지를 남깁니다.
@@ -65,5 +69,5 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   - `Checkpoints`: `KeyPickedUp` 메시지에 연 문·서랍을 게임 리소스 `Checkpoint`에 적고 `SaveGameRequest`를 보냅니다; 불러온 뒤 첫 틱에 그 문·서랍을 다시 엽니다.
     저장되는 엔티티는 `Saved`를 단 프리팹(캐릭터, 카메라, 추적자, 열쇠)입니다.
   - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.
-- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `OperateDrawer`, `AddMemo`, `ChaserStateOf`, `ChaserSpeedMps`, `IsHeardRunning`, `IsCatching`, `OpensHidingSpot`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 타이틀에서 시작해 열쇠 두 개(하나는 서랍 속)와 메모를 거쳐 하역장으로 탈출하고 타이틀로 돌아오는 판 전체와, 잡히면 체크포인트에서 다시 시작하는 흐름, 두 번째 열쇠에서 저장한 체크포인트를 새 실행에서 불러오는 흐름, 추적자의 순찰 → 추적 → 수색 → 순찰과 문 너머 뛰는 소리를 듣고 문을 열어 쫓아오는 흐름, 숨는 걸 본 추적자가 옷장을 열어 잡는 흐름과 보지 못한 추적자가 옷장 앞을 수색하다 떠나는 흐름, 순찰 → 복도에서 발견 → 닫힌 린넨실 문을 열고 쫓아옴 → 옷장에 숨은 플레이어를 놓침 → 수색 → 순찰로 복도에 돌아가는 NPC AI 완료 시나리오, 같은 입력으로 1,000프레임을 작업 스레드 1개와 4개로 돌려 추적자 위치·상태가 비트 단위로 같은지를 확인합니다.
+- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `OperateDrawer`, `AddMemo`, `ChaserStateOf`, `ChaserSpeedMps`, `IsHeardRunning`, `IsCatching`, `OpensHidingSpot`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 타이틀에서 시작해 열쇠 두 개(하나는 서랍 속)와 메모를 거쳐 하역장으로 탈출하고 타이틀로 돌아오는 판 전체와, 잡히면 체크포인트에서 다시 시작하는 흐름, 두 번째 열쇠에서 저장한 체크포인트를 새 실행에서 불러오는 흐름, 첫 열쇠의 등장 컷신 동안 플레이어와 추적자가 멈춰 있다가 끝나면 움직이고 체크포인트를 불러와도 다시 나오지 않는 흐름, 추적자의 순찰 → 추적 → 수색 → 순찰과 문 너머 뛰는 소리를 듣고 문을 열어 쫓아오는 흐름, 숨는 걸 본 추적자가 옷장을 열어 잡는 흐름과 보지 못한 추적자가 옷장 앞을 수색하다 떠나는 흐름, 순찰 → 복도에서 발견 → 닫힌 린넨실 문을 열고 쫓아옴 → 옷장에 숨은 플레이어를 놓침 → 수색 → 순찰로 복도에 돌아가는 NPC AI 완료 시나리오, 같은 입력으로 1,000프레임을 작업 스레드 1개와 4개로 돌려 추적자 위치·상태가 비트 단위로 같은지를 확인합니다.
   골든 이미지 `tests/golden/horror_lobby_flashlight_320x240.png`는 손전등으로 로비 데스크를 비춘 고정 시점입니다.

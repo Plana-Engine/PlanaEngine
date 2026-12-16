@@ -11,6 +11,7 @@
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/TurnAround.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
@@ -21,7 +22,7 @@
 namespace plana::anim {
 
 struct BlendSpaceSample2D {
-    std::string ClipPath;
+    core::AnimationClipPath ClipPath;
     core::Vec2 VelocityLocal{0.0f, 0.0f};  // [x, z] in the character frame (forward is -Z, core::Axis)
     f32 PlaybackScale = 1.0f;
 };
@@ -40,29 +41,29 @@ struct AnimationNotifyTriggerDescription {
 };
 
 struct AnimationStateClipDescription {
-    std::string ClipPath;
+    core::AnimationClipPath ClipPath;
     bool Looping = false;
     bool ExtractRootMotion = false;
     core::StringId OnFinishState;
     f32 EnterHalfLifeSec = 0.0f;
-    std::vector<std::string> MovingClips;
+    std::vector<core::AnimationClipPath> MovingClips;
     f32 MovingSpeedMps = 1.0f;
     f32 FallStartSec = 0.0f;
-    std::string AirClipPath;
-    std::vector<std::string> MovingAirClips;
+    core::AnimationClipPath AirClipPath;
+    std::vector<core::AnimationClipPath> MovingAirClips;
     f32 AirStartSec = 0.0f;
     f32 AirBlendSec = 0.1f;
     f32 AirRiseSpeedMps = 5.0f;
     f32 AirFallSpeedMps = 6.0f;
-    std::string LandClipPath;
-    std::vector<std::string> MovingLandClips;
+    core::AnimationClipPath LandClipPath;
+    std::vector<core::AnimationClipPath> MovingLandClips;
     f32 LandContactSec = 0.0f;
     f32 LandBlendOutSec = 0.2f;
 };
 
 struct AnimationUpperLayerDescription {
     core::StringId Name;
-    std::string ClipPath;
+    core::AnimationClipPath ClipPath;
     bool Additive = false;
     bool Looping = true;
     f32 SpineFeatherWeight = 0.45f;

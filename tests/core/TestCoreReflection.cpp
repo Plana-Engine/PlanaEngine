@@ -218,8 +218,9 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
 
     const std::vector<std::string> Flat = Vfs.ListFiles("engine://vfs_list_test", ".scene.json");
     REQUIRE(Flat == std::vector<std::string>{"engine://vfs_list_test/top.scene.json"});
-    std::string FlatText;
-    REQUIRE(Vfs.ReadText(Flat.front(), FlatText));
+    const plana::core::Result<std::string> FlatTextRead = Vfs.ReadText(Flat.front());
+    REQUIRE(FlatTextRead);
+    const std::string& FlatText = *FlatTextRead;
     REQUIRE(FlatText == "{}");
 
     const std::vector<std::string> Deep = Vfs.ListFiles("engine://vfs_list_test", ".scene.json", true);
@@ -260,8 +261,9 @@ TEST_CASE(
     REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 10})"));
     REQUIRE(Vfs.Exists("engine://config/test_live.json"));
 
-    std::string ReadBack;
-    REQUIRE(Vfs.ReadText("engine://config/test_live.json", ReadBack));
+    const plana::core::Result<std::string> LiveRead = Vfs.ReadText("engine://config/test_live.json");
+    REQUIRE(LiveRead);
+    const std::string& ReadBack = *LiveRead;
     REQUIRE(ReadBack == R"({"speed": 10})");
 
     const std::string PhysicalPath = Vfs.ResolveReadPath("engine://config/test_live.json");
@@ -284,11 +286,9 @@ TEST_CASE(
     std::filesystem::create_directories(AltDirectory / "config", Ec);
     REQUIRE(Vfs.MountDirectory("engine", AltDirectory.generic_string(), 10, true));
     REQUIRE(Vfs.WriteTextAtomic((AltDirectory / "config/test_live.json").generic_string(), R"({"speed": 999})"));
-    REQUIRE(Vfs.ReadText("engine://config/test_live.json", ReadBack));
-    REQUIRE(ReadBack == R"({"speed": 25})");
+    REQUIRE(Vfs.ReadText("engine://config/test_live.json").value_or("") == R"({"speed": 25})");
     REQUIRE(Vfs.MountDirectory("engine", AltDirectory.generic_string(), 200, true));
-    REQUIRE(Vfs.ReadText("engine://config/test_live.json", ReadBack));
-    REQUIRE(ReadBack == R"({"speed": 999})");
+    REQUIRE(Vfs.ReadText("engine://config/test_live.json").value_or("") == R"({"speed": 999})");
 
     REQUIRE(Vfs.ResolveReadPath("engine://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveWritePath("engine://C:/Windows/win.ini").empty());
@@ -301,8 +301,9 @@ TEST_CASE(
     // UTF-8 non-ASCII (Korean) logical paths round-trip cleanly on Windows & Linux.
     const std::string Utf8Logical = "engine://scenes/한글_유니코드_테스트.json";
     REQUIRE(Vfs.WriteTextAtomic(Utf8Logical, R"({"utf8_ok": true})"));
-    std::string Utf8Read;
-    REQUIRE(Vfs.ReadText(Utf8Logical, Utf8Read));
+    const plana::core::Result<std::string> Utf8Text = Vfs.ReadText(Utf8Logical);
+    REQUIRE(Utf8Text);
+    const std::string& Utf8Read = *Utf8Text;
     REQUIRE(Utf8Read == R"({"utf8_ok": true})");
 
     Vfs.Shutdown();
@@ -329,11 +330,9 @@ TEST_CASE(
     CHECK_FALSE(std::filesystem::exists(std::filesystem::current_path() / "plana_bare_write_test.json"));
     CHECK_FALSE(std::filesystem::exists(std::filesystem::current_path() / "plana_bare_write_test"));
     CHECK(Vfs.ResolveWritePath("plana_bare_write_test.json").empty());
-    std::vector<plana::u8> Bytes;
-    CHECK_FALSE(Vfs.ReadBytes("plana_bare_write_test.json", Bytes));
+    CHECK_FALSE(Vfs.ReadBytes("plana_bare_write_test.json"));
     std::array<plana::u8, 4> Range{};
-    plana::usize BytesRead = 0;
-    CHECK_FALSE(Vfs.ReadRange("plana_bare_write_test.json", 0, Range.size(), Range, BytesRead));
+    CHECK_FALSE(Vfs.ReadRange("plana_bare_write_test.json", 0, Range.size(), Range));
     RequireRefused("nowhere://plana_bare_write_test.json", "no writable location");
 
     REQUIRE(Vfs.WriteTextAtomic("engine://plana_bare_write_test.json", "{}"));

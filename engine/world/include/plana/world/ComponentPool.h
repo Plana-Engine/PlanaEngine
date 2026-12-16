@@ -53,7 +53,6 @@ public:
     [[nodiscard]] virtual const core::TypeDescriptor& GetTypeDescriptor() const noexcept = 0;
     [[nodiscard]] virtual usize Size() const noexcept = 0;
     [[nodiscard]] virtual bool Contains(EntityId Entity) const noexcept = 0;
-    [[nodiscard]] virtual void* GetRaw(EntityId Entity) noexcept = 0;
     [[nodiscard]] virtual const void* GetRaw(EntityId Entity) const noexcept = 0;
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
@@ -136,10 +135,6 @@ public:
 
     [[nodiscard]] bool HasWriteOwner() const noexcept override {
         return OwnedComponent<ComponentType>;
-    }
-
-    [[nodiscard]] void* GetRaw(EntityId Entity) noexcept override {
-        return TryGet(Entity);
     }
 
     [[nodiscard]] const void* GetRaw(EntityId Entity) const noexcept override {

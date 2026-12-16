@@ -108,6 +108,9 @@ TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli]
 
     REQUIRE(!cli::WriteWavPcm16(FilePath, std::span<const f32>(Samples).first(5), 2, 48000));
     REQUIRE(!cli::WriteWavPcm16(FilePath, Samples, 0, 48000));
+    const core::Result<void> IntoFolder = cli::WriteWavPcm16(Directory.Path, Samples, 2, 48000);
+    REQUIRE_FALSE(IntoFolder);
+    CHECK(IntoFolder.error().Code == core::ErrorCode::IoFailed);
 }
 
 TEST_CASE(
@@ -148,23 +151,24 @@ TEST_CASE(
 
     const test::ScopedTemporaryDirectory Parent("plana_movie_test");
     const std::filesystem::path Directory = Parent.Path / "clip";
-    const cli::MovieWriteResult Result = cli::WriteMovie(
+    const core::Result<cli::MovieWriteSummary> Result = cli::WriteMovie(
         EngineRuntime,
         cli::MovieWriteOptions{.Directory = Directory, .Frames = Frames, .WarmupFrames = WarmupFrames}
     );
-    INFO(Result.ErrorMessage);
-    REQUIRE(Result.Ok);
-    REQUIRE(Result.FramesWritten == Frames);
-    REQUIRE(Result.AudioFramesWritten == Frames * FrameAudio);
+    INFO((Result ? std::string() : Result.error().Message));
+    REQUIRE(Result);
+    REQUIRE(Result->FramesWritten == Frames);
+    REQUIRE(Result->AudioFramesWritten == Frames * FrameAudio);
     REQUIRE(CountFrames(Directory) == Frames);
 
-    render::ImageRgba8 First{};
-    REQUIRE(render::LoadPng(Directory / "frame_000000.png", First));
+    const plana::core::Result<plana::render::ImageRgba8> FirstLoaded =
+        plana::render::LoadPng(Directory / "frame_000000.png");
+    REQUIRE(FirstLoaded);
+    const plana::render::ImageRgba8& First = *FirstLoaded;
     REQUIRE(First.Width == 160u);
     REQUIRE(First.Height == 90u);
-    std::string MetadataText;
-    REQUIRE(render::ReadPngCaptureMetadata(Directory / "frame_000000.png", MetadataText));
-    REQUIRE(!render::ReadPngCaptureMetadata(Directory / "frame_000001.png", MetadataText));
+    REQUIRE(render::ReadPngCaptureMetadata(Directory / "frame_000000.png"));
+    REQUIRE(!render::ReadPngCaptureMetadata(Directory / "frame_000001.png"));
 
     const WavContents Wav = ReadWav(Directory / "audio.wav");
     REQUIRE(Wav.SampleRate == SampleRate);
@@ -185,19 +189,21 @@ TEST_CASE(
     REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
     REQUIRE(Description["capture_metadata"].IsObject());
 
-    const cli::MovieWriteResult Again =
+    const core::Result<cli::MovieWriteSummary> Again =
         cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Directory, .Frames = 1});
-    REQUIRE(!Again.Ok);
+    REQUIRE(!Again);
     REQUIRE(CountFrames(Directory) == Frames);
 
     cli::MovieRecorder Skipping;
     REQUIRE(Skipping.Start(EngineRuntime, Parent.Path / "skipping"));
     REQUIRE(Skipping.IsRecording());
+    REQUIRE(Skipping.CaptureNewFrames());
+    REQUIRE(Skipping.GetFramesWritten() == 0u);
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(!Skipping.CaptureNewFrames());
     REQUIRE(!Skipping.IsRecording());
-    REQUIRE(!Skipping.Finish().Ok);
+    REQUIRE(!Skipping.Finish());
     EngineRuntime.Shutdown();
 
     const std::filesystem::path CliDirectory = Parent.Path / "cli_clip";
@@ -228,11 +234,24 @@ TEST_CASE("Offline movie output refuses a runtime without frame readback", "[cli
     Config.EnableHotReload = false;
     REQUIRE(EngineRuntime.Initialize(Config));
     const test::ScopedTemporaryDirectory Parent("plana_movie_refuse_test");
-    const cli::MovieWriteResult Result =
+    const core::Result<cli::MovieWriteSummary> Result =
         cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Parent.Path / "clip", .Frames = 1});
-    REQUIRE(!Result.Ok);
-    REQUIRE(!Result.ErrorMessage.empty());
+    REQUIRE(!Result);
+    REQUIRE(Result.error().Code == core::ErrorCode::Unsupported);
+    REQUIRE(Result.error().Message.find("GPU rendering") != std::string::npos);
     REQUIRE(!std::filesystem::exists(Parent.Path / "clip"));
+
+    cli::MovieRecorder Recorder;
+    REQUIRE(!Recorder.Start(EngineRuntime, Parent.Path / "clip"));
+    const core::Result<void> Captured = Recorder.CaptureNewFrames();
+    REQUIRE(!Captured);
+    REQUIRE(Captured.error().Message.find("GPU rendering") != std::string::npos);
+    const core::Result<cli::MovieWriteSummary> Finished = Recorder.Finish();
+    REQUIRE(!Finished);
+    REQUIRE(Finished.error().Message.find("GPU rendering") != std::string::npos);
+    REQUIRE(!cli::MovieRecorder().IsRecording());
+    REQUIRE(!cli::MovieRecorder().Finish());
+    REQUIRE(!cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Parent.Path / "none", .Frames = 0}));
     EngineRuntime.Shutdown();
 }
 
@@ -265,12 +284,12 @@ TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render
         EngineRuntime.Shutdown();
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the review clip");
     }
-    const cli::MovieWriteResult Result = cli::WriteMovie(
+    const core::Result<cli::MovieWriteSummary> Result = cli::WriteMovie(
         EngineRuntime,
         cli::MovieWriteOptions{.Directory = Directory, .Frames = 240, .WarmupFrames = 0}
     );
-    INFO(Result.ErrorMessage);
-    REQUIRE(Result.Ok);
-    REQUIRE(Result.FramesWritten == 240u);
+    INFO((Result ? std::string() : Result.error().Message));
+    REQUIRE(Result);
+    REQUIRE(Result->FramesWritten == 240u);
     EngineRuntime.Shutdown();
 }

@@ -50,12 +50,10 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     REQUIRE(Vfs.Initialize());
     REQUIRE(Vfs.MountPak(PakPath, 200));
 
-    std::string Text;
-    REQUIRE(Vfs.ReadText("engine://pak_test/a.scene.json", Text));
-    CHECK(Text == "{\"a\":1}");
-    std::vector<u8> Bytes;
-    REQUIRE(Vfs.ReadBytes("cooked/pak_test_asset.passet", Bytes));
-    CHECK(std::string(Bytes.begin(), Bytes.end()) == "cooked bytes");
+    CHECK(Vfs.ReadText("engine://pak_test/a.scene.json").value_or("") == "{\"a\":1}");
+    const plana::core::Result<std::vector<u8>> Bytes = Vfs.ReadBytes("cooked/pak_test_asset.passet");
+    REQUIRE(Bytes);
+    CHECK(std::string(Bytes->begin(), Bytes->end()) == "cooked bytes");
     CHECK(Vfs.Exists("cooked://pak_test_asset.passet"));
     CHECK_FALSE(Vfs.Exists("engine://pak_test_local/secret.txt"));
     CHECK_FALSE(Vfs.Exists("engine://pak_test/missing.txt"));
@@ -66,12 +64,13 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     CHECK(SizeBytes == 10u);
 
     std::array<u8, 8> Buffer{};
-    usize BytesRead = 0;
-    REQUIRE(Vfs.ReadRange("engine://pak_test/notes.txt", 2, 3, Buffer, BytesRead));
-    CHECK(std::string(Buffer.begin(), Buffer.begin() + static_cast<std::ptrdiff_t>(BytesRead)) == "234");
-    REQUIRE(Vfs.ReadRange("engine://pak_test/notes.txt", 7, 8, Buffer, BytesRead));
-    CHECK(std::string(Buffer.begin(), Buffer.begin() + static_cast<std::ptrdiff_t>(BytesRead)) == "789");
-    CHECK_FALSE(Vfs.ReadRange("engine://pak_test/notes.txt", 11, 1, Buffer, BytesRead));
+    const plana::core::Result<usize> Middle = Vfs.ReadRange("engine://pak_test/notes.txt", 2, 3, Buffer);
+    REQUIRE(Middle);
+    CHECK(std::string(Buffer.begin(), Buffer.begin() + static_cast<std::ptrdiff_t>(*Middle)) == "234");
+    const plana::core::Result<usize> Tail = Vfs.ReadRange("engine://pak_test/notes.txt", 7, 8, Buffer);
+    REQUIRE(Tail);
+    CHECK(std::string(Buffer.begin(), Buffer.begin() + static_cast<std::ptrdiff_t>(*Tail)) == "789");
+    CHECK_FALSE(Vfs.ReadRange("engine://pak_test/notes.txt", 11, 1, Buffer));
 
     CHECK(
         Vfs.ListFiles("engine://pak_test", ".scene.json") == std::vector<std::string>{"engine://pak_test/a.scene.json"}
@@ -84,8 +83,7 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     const std::filesystem::path Loose = Root / "loose";
     WriteTestFile(Loose / "pak_test" / "a.scene.json", "{\"loose\":true}");
     REQUIRE(Vfs.MountDirectory("engine", Loose.generic_string(), 300));
-    REQUIRE(Vfs.ReadText("engine://pak_test/a.scene.json", Text));
-    CHECK(Text == "{\"loose\":true}");
+    CHECK(Vfs.ReadText("engine://pak_test/a.scene.json").value_or("") == "{\"loose\":true}");
 
     std::filesystem::remove_all(Root, Ec);
 }
@@ -124,4 +122,27 @@ TEST_CASE("A .pak is refused when it is damaged or two sources give one path", "
     CHECK_FALSE(Vfs.MountPak((Root / "absent.pak").generic_string()));
 
     std::filesystem::remove_all(Root, Ec);
+}
+
+TEST_CASE("VFS reads say which file failed and why", "[platform][vfs]") {
+    const plana::test::ScopedTemporaryDirectory Root("plana_vfs_read_errors");
+    WriteTestFile(Root.Path / "empty.txt", "");
+    WriteTestFile(Root.Path / "ten.txt", "0123456789");
+    plana::platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = Root.Path.generic_string()}));
+
+    CHECK(Vfs.ReadText("engine://empty.txt").value_or("x").empty());
+    const plana::core::Result<std::string> Missing = Vfs.ReadText("engine://absent.txt");
+    REQUIRE_FALSE(Missing);
+    CHECK(Missing.error().Code == plana::core::ErrorCode::NotFound);
+    CHECK(Missing.error().Message == "'engine://absent.txt': file not found");
+
+    std::array<u8, 2> Small{};
+    const plana::core::Result<usize> TooSmall = Vfs.ReadRange("engine://ten.txt", 0, 4, Small);
+    REQUIRE_FALSE(TooSmall);
+    CHECK(TooSmall.error().Message.find("smaller than the 4 asked for") != std::string::npos);
+    const plana::core::Result<usize> PastEnd = Vfs.ReadRange("engine://ten.txt", 11, 1, Small);
+    REQUIRE_FALSE(PastEnd);
+    CHECK(PastEnd.error().Message.find("past the end") != std::string::npos);
+    CHECK(Vfs.ReadRange("engine://absent.txt", 0, 1, Small).error().Code == plana::core::ErrorCode::NotFound);
 }

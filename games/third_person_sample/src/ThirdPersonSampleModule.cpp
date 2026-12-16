@@ -24,7 +24,7 @@ using CourseGoalWorld = gameplay::GameWorld<
 void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
     for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
         const world::EntityId GoalEntity = WorldRef.Resolve(Entered.Sensor);
-        auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(WorldRef.Resolve(Entered.Other));
+        auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(Entered.Other);
         const auto* Goal = WorldRef.TryGet<CourseGoalComponent>(GoalEntity);
         if (Runner == nullptr || Goal == nullptr || !Runner->Enabled || !Goal->Enabled || Runner->Finished) {
             continue;
@@ -114,11 +114,8 @@ const core::TypeDescriptor& FallRespawnPendingComponent::DescribeType() {
             "FallRespawnPending",
             "Third-person sample: a player whose fallen character was despawned gets a new one at a PlayerStart."
         )
-            .Field(
-                "Fallen",
-                &FallRespawnPendingComponent::Fallen,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
-            )
+            .Field("Fallen", &FallRespawnPendingComponent::Fallen)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }
@@ -141,21 +138,12 @@ const core::TypeDescriptor& CourseRunnerComponent::DescribeType() {
             "Third-person sample course runner: a character that keeps its own course result (finished, when, where)."
         )
             .Field("Enabled", &CourseRunnerComponent::Enabled)
-            .Field(
-                "Finished",
-                &CourseRunnerComponent::Finished,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
-            )
-            .Field(
-                "FinishedSimTick",
-                &CourseRunnerComponent::FinishedSimTick,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
-            )
-            .Field(
-                "FinishedGoal",
-                &CourseRunnerComponent::FinishedGoal,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
-            )
+            .Field("Finished", &CourseRunnerComponent::Finished)
+            .ReadOnly()
+            .Field("FinishedSimTick", &CourseRunnerComponent::FinishedSimTick)
+            .ReadOnly()
+            .Field("FinishedGoal", &CourseRunnerComponent::FinishedGoal)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -30,9 +31,7 @@ struct MovieWriteOptions {
     u64 WarmupFrames = 0;
 };
 
-struct MovieWriteResult {
-    bool Ok = false;
-    std::string ErrorMessage;
+struct MovieWriteSummary {
     u64 FramesWritten = 0;
     u64 AudioFramesWritten = 0;
 };
@@ -44,16 +43,17 @@ public:
     MovieRecorder(const MovieRecorder&) = delete;
     MovieRecorder& operator=(const MovieRecorder&) = delete;
 
-    [[nodiscard]] bool Start(runtime::Runtime& EngineRuntime, const std::filesystem::path& Directory);
-    [[nodiscard]] bool CaptureNewFrames();
+    [[nodiscard]] core::Result<void> Start(runtime::Runtime& EngineRuntime, const std::filesystem::path& Directory);
+    // After a failure the recorder stops; later calls and Finish return that first error.
+    [[nodiscard]] core::Result<void> CaptureNewFrames();
     void SetPaused(bool Paused) noexcept;
-    [[nodiscard]] MovieWriteResult Finish();
+    [[nodiscard]] core::Result<MovieWriteSummary> Finish();
 
     [[nodiscard]] bool IsRecording() const noexcept;
     [[nodiscard]] u64 GetFramesWritten() const noexcept;
 
 private:
-    [[nodiscard]] bool Fail(std::string Message);
+    [[nodiscard]] core::Result<void> Stop(core::Error Failure);
     void StopAudio();
 
     runtime::Runtime* Engine = nullptr;
@@ -69,17 +69,20 @@ private:
     u32 Width = 0;
     u32 Height = 0;
     bool Paused = false;
-    std::string Error;
+    std::optional<core::Error> Error;
     std::vector<f32> AudioSamples;
     std::vector<f32> FrameAudio;
     std::string CaptureMetadataText;
 };
 
-[[nodiscard]] MovieWriteResult WriteMovie(runtime::Runtime& EngineRuntime, const MovieWriteOptions& Options);
+[[nodiscard]] core::Result<MovieWriteSummary> WriteMovie(
+    runtime::Runtime& EngineRuntime,
+    const MovieWriteOptions& Options
+);
 
 [[nodiscard]] core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory);
 
-[[nodiscard]] bool WriteWavPcm16(
+[[nodiscard]] core::Result<void> WriteWavPcm16(
     const std::filesystem::path& FilePath,
     std::span<const f32> InterleavedSamples,
     u32 Channels,

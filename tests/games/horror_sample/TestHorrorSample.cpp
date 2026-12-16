@@ -16,6 +16,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -44,6 +45,7 @@
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -225,14 +227,31 @@ private:
     return false;
 }
 
+[[nodiscard]] bool CutsceneRunning(plana::world::World& World) {
+    bool Running = false;
+    World.Each<plana::world::SequencePlayerRuntimeComponent>(
+        [&](plana::world::EntityId /*Entity*/, const plana::world::SequencePlayerRuntimeComponent& Player) {
+            Running = Running || Player.IsRunning();
+        }
+    );
+    return Running;
+}
+
+// Presses interact and waits a second, and for a cutscene it started (the chaser's reveal) to end.
 void PressInteract(SampleSession& Session) {
     Session.Step(1, {{"actions", {"interact"}}});
     Session.Step(60);
+    for (plana::i32 Second = 0; Second < 10 && CutsceneRunning(Session.Engine.GetWorld()); ++Second) {
+        Session.Step(60);
+    }
 }
 
 [[nodiscard]] std::vector<std::string> SoundsPlaying(SampleSession& Session) {
     std::vector<std::string> Names;
     for (const plana::core::Json& Stream : Session.Engine.GetAudioEngine().Inspect()["streams"].Elements()) {
+        if (Stream["playing"] != true) {
+            continue;  // Opened ahead and paused, such as a cutscene's sound before the cutscene plays.
+        }
         const std::string* Name = Stream["name"].AsString();
         Names.push_back(Name != nullptr ? *Name : std::string{});
     }
@@ -537,6 +556,49 @@ TEST_CASE("Horror Sample: reach holds at its edge and away from the origin", "[h
     const ChaserComponent Chaser{.CatchDistanceM = 5.0f};
     CHECK(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.0}, true));
     CHECK_FALSE(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.5}, true));
+}
+
+TEST_CASE("Horror Sample: a search walks to where the chaser lost the player, then around it", "[horror_sample]") {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    ChaserComponent Chaser{.SearchSpotDistanceM = 2.0f};
+    Chaser.LastKnownPosition = {8.0, 0.0, 4.0};
+    const auto At = [&](u32 Spot) {
+        const core::WorldPosition64 Position = SearchSpotPosition(Chaser, Spot);
+        return std::vector<f64>{Position.X, Position.Y, Position.Z};
+    };
+    CHECK(At(0) == std::vector<f64>{8.0, 0.0, 4.0});
+    CHECK(At(1) == std::vector<f64>{8.0, 0.0, 2.0});  // Forward (-Z).
+    CHECK(At(2) == std::vector<f64>{10.0, 0.0, 4.0});  // Right (+X).
+    CHECK(At(3) == std::vector<f64>{8.0, 0.0, 6.0});
+    CHECK(At(4) == std::vector<f64>{6.0, 0.0, 4.0});
+    CHECK(At(5) == At(1));
+}
+
+TEST_CASE("Horror Sample: a search goes on to the next spot only once the walk there has stopped", "[horror_sample]") {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    CHECK(NextSearchSpot(ChaserState::Search, 0u, false) == 0u);
+    CHECK(NextSearchSpot(ChaserState::Search, 0u, true) == 1u);
+    CHECK(NextSearchSpot(ChaserState::Search, 2u, true) == 3u);
+    CHECK(NextSearchSpot(ChaserState::Search, 4u, true) == 1u);
+    CHECK(NextSearchSpot(ChaserState::Search, 3u, false) == 3u);
+    CHECK(NextSearchSpot(ChaserState::Chase, 3u, true) == 0u);
+    CHECK(NextSearchSpot(ChaserState::Patrol, 2u, false) == 0u);
+
+    const core::WorldPosition64 Spot{8.0, 0.0, 4.0};
+    ai::NavigationAgentRuntimeComponent Walk{.Status = ai::NavigationAgentStatus::Arrived, .Destination = Spot};
+    CHECK(HasArrivedAt(&Walk, Spot));
+    CHECK_FALSE(HasArrivedAt(&Walk, {8.0, 0.0, 5.0}));
+    Walk.Status = ai::NavigationAgentStatus::Unreachable;
+    CHECK(HasArrivedAt(&Walk, Spot));
+    Walk.Status = ai::NavigationAgentStatus::Moving;
+    CHECK_FALSE(HasArrivedAt(&Walk, Spot));
+    Walk.Status = ai::NavigationAgentStatus::Idle;
+    CHECK_FALSE(HasArrivedAt(&Walk, Spot));
+    CHECK_FALSE(HasArrivedAt(nullptr, Spot));
 }
 
 TEST_CASE(
@@ -1317,4 +1379,59 @@ TEST_CASE(
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
     Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Horror Sample: the first key plays the chaser's reveal once; the player waits and the chaser stands until it ends",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    const test::ScopedTemporaryDirectory Saves("plana_horror_reveal");
+    SampleSession Session(2, Saves.Path);
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId Start = World.FindEntityByName("ChaserStart");
+    const world::EntityId RevealCamera = World.FindEntityByName("ChaserRevealCamera");
+    const world::EntityId PlayerCamera = World.FindEntityByName("PlayerCamera");
+    REQUIRE(Start.IsValid());
+    REQUIRE(RevealCamera.IsValid());
+    REQUIRE(PlayerCamera.IsValid());
+    Session.StartRound();
+    REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, World.FindEntityByName("OfficeKeyItem")));
+    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(30);
+
+    const auto RevealRunning = [&] {
+        return World.Get<world::SequencePlayerRuntimeComponent>(Start).IsRunning();
+    };
+    REQUIRE(RevealRunning());
+    CHECK(World.Get<world::CameraComponent>(RevealCamera).IsActive);
+    const world::EntityId Chaser = World.FindEntityByName("Chaser");
+    REQUIRE(Chaser.IsValid());
+    CHECK(World.Get<world::SequencePlayerComponent>(Start).Bindings.at("Chaser"_id).Id == World.GetUuid(Chaser));
+    const core::WorldPosition64 ChaserBefore = PositionOf(World, Chaser);
+    const core::WorldPosition64 PlayerBefore = World.Get<world::TransformComponent>(Character).Position;
+    Session.Step(120, {{"keys", {"KeyW", "LeftShift"}}});
+    CHECK(RevealRunning());
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Chaser).ExternalDriveApplied);
+    CHECK(PositionOf(World, Chaser).DistanceTo(ChaserBefore) < 0.05);
+    CHECK(World.Get<world::TransformComponent>(Character).Position.DistanceTo(PlayerBefore) < 0.05);
+
+    // The reveal is 7.4 s long; 2.5 s of it have passed.
+    Session.Step(330);
+    CHECK_FALSE(RevealRunning());
+    CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Chaser).ExternalDriveApplied);
+    CHECK_FALSE(World.Get<world::CameraComponent>(RevealCamera).IsActive);
+    CHECK(World.Get<world::CameraComponent>(PlayerCamera).IsActive);
+    Session.Step(120);
+    CHECK(PositionOf(World, Chaser).DistanceTo(ChaserBefore) > 0.5);
+    Session.Step(30, {{"keys", {"KeyW"}}});
+    CHECK(World.Get<world::TransformComponent>(Character).Position.DistanceTo(PlayerBefore) > 0.3);
+
+    World.SendRequest(gameplay::LoadGameRequest{.Slot = games::horror_sample::CheckpointSlot});
+    Session.Step(30);
+    REQUIRE(Session.GameState()["state"] == "Playing");
+    const auto* Loaded = World.TryGet<world::SequencePlayerRuntimeComponent>(World.FindEntityByName("ChaserStart"));
+    CHECK((Loaded == nullptr || !Loaded->IsRunning()));
 }

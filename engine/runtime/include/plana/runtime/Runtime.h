@@ -12,6 +12,7 @@
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
@@ -272,6 +273,8 @@ public:
 
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Domain, const core::Json& FileJson);
+    // Sends a request from outside the simulation (agent tools) by its type name; a recording repeats it at its tick.
+    [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
 
     void SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept;
     [[nodiscard]] std::shared_ptr<const render::MaterialOverrideMap> GetMaterialOverrides() const noexcept;
@@ -293,7 +296,6 @@ public:
     [[nodiscard]] world::SystemScheduler& GetSystemScheduler() noexcept;
     [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
 
-    [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
     [[nodiscard]] const gameplay::CameraRigEngine& GetCameraRigEngine() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
@@ -319,7 +321,14 @@ public:
     [[nodiscard]] static std::span<const std::string_view> GetEngineStateNames() noexcept;
     [[nodiscard]] bool InspectEngineState(std::string_view Name, core::Json& OutResult) const;
     [[nodiscard]] core::Json InspectEntityEngineState(world::EntityId Entity) const;
-    void FollowEditedTransform(world::EntityId Entity);
+    // Changes a live entity's components between ticks as an edit (agent tools, DevTools, agent undo): patches
+    // Components (FieldFilter as World::ApplyEntityComponentsJson), refreshes the world transforms, and turns a new
+    // Transform of a body physics moves into a teleport. The caller records the edit (scene edits, undo).
+    [[nodiscard]] core::Result<void> EditEntityComponents(
+        world::EntityId Entity,
+        const core::Json& Components,
+        core::FieldFilter Filter = core::FieldFilter::Editable
+    );
 
 private:
     struct InitializationRollback {
@@ -420,7 +429,7 @@ private:
     );
     void BeginInputRecording();
     void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
-    void RecordTuningChange(core::Json Change);
+    void RecordRepeatedChange(core::Json Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);

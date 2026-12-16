@@ -362,16 +362,13 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
             continue;
         }
         if (const core::Result<void> Applied =
-                TargetWorld.ApplyEntityComponentsJson(Entity, core::Json{{Component, std::move(Patch)}});
+                TargetRuntime
+                    .EditEntityComponents(Entity, core::Json{{Component, std::move(Patch)}}, core::FieldFilter::All);
             !Applied) {
             Result.Problems.push_back(
                 std::format("{} of entity {}: {}", Component, Before.Id.ToString(), Applied.error().Message)
             );
         }
-    }
-
-    if (Before.Components.contains("Transform")) {
-        TargetRuntime.FollowEditedTransform(Entity);
     }
 
     if (Before.Name.has_value()) {

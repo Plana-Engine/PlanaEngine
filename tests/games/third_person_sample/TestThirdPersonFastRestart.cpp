@@ -59,8 +59,9 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks) {
 
 [[nodiscard]] core::Json ReadSnapshot(runtime::Runtime& Engine, const std::string& Path) {
     REQUIRE(Engine.WriteFastRestart(Path));
-    std::string Text;
-    REQUIRE(Engine.GetVfs().ReadText(Path, Text));
+    const plana::core::Result<std::string> TextRead = Engine.GetVfs().ReadText(Path);
+    REQUIRE(TextRead);
+    const std::string& Text = *TextRead;
     return core::Json::Parse(Text).value_or(core::Json());
 }
 

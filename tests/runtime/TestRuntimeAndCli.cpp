@@ -515,7 +515,7 @@ void RecordProbeRun(ProbeWorld& World, std::string Name) {
         !World.GetResource<plana::gameplay::PlayerInputs>()
              .ForPlayer(plana::gameplay::PlayerComponent{})
              .ActiveContext.IsEmpty();
-    Probe.AllDeltasPositive = Probe.AllDeltasPositive && World.GetResource<plana::world::FixedTime>().DeltaSec > 0.0;
+    Probe.AllDeltasPositive = Probe.AllDeltasPositive && World.GetResource<plana::world::FixedTime>().DeltaSec > 0.0f;
 }
 
 void ProbeInput(ProbeWorld& World) {
@@ -607,11 +607,14 @@ concept CanAddComponent =
 template <typename WorldType>
 concept CanSpawn = requires(WorldType& View) { View.Spawn("x"); };
 static_assert(std::is_same_v<
-              decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::TransformComponent>({})),
+              decltype(std::declval<ReadTransformWorld&>()
+                           .TryGet<plana::world::TransformComponent>(plana::world::EntityId{})),
               const plana::world::TransformComponent*>);
-static_assert(std::is_same_v<
-              decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::CameraComponent>({})),
-              plana::world::CameraComponent*>);
+static_assert(
+    std::is_same_v<
+        decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::CameraComponent>(plana::world::EntityId{})),
+        plana::world::CameraComponent*>
+);
 static_assert(!CanTryGet<ReadTransformWorld, plana::world::NameComponent>);
 static_assert(!CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
 static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformComponent>);
@@ -623,7 +626,8 @@ static_assert(
 static_assert(plana::world::OwnedComponent<plana::anim::AnimatorRuntimeComponent>);
 static_assert(!plana::world::OwnedComponent<plana::anim::AnimatorComponent>);
 static_assert(std::is_same_v<
-              decltype(std::declval<plana::world::World&>().TryGet<plana::anim::AnimatorRuntimeComponent>({})),
+              decltype(std::declval<plana::world::World&>()
+                           .TryGet<plana::anim::AnimatorRuntimeComponent>(plana::world::EntityId{})),
               const plana::anim::AnimatorRuntimeComponent*>);
 static_assert(!CanAddComponent<plana::world::World, plana::anim::AnimatorRuntimeComponent>);
 static_assert(CanAddComponent<plana::world::World, plana::anim::AnimatorComponent>);
@@ -1244,7 +1248,7 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(EngineRuntime.StepFrame());
     CHECK(Fixed().Tick == 1u);
-    CHECK(Fixed().DeltaSec == Step);
+    CHECK(Fixed().DeltaSec == static_cast<plana::f32>(Step));
     CHECK(Fixed().Speed == 1.0);
     CHECK(Fixed().RealTime);
     CHECK_FALSE(Fixed().IsPaused());
@@ -1254,7 +1258,7 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     EngineRuntime.SetPlaySpeed(0.5);
     REQUIRE(EngineRuntime.StepFrame());
     CHECK(Fixed().Speed == 0.5);
-    CHECK(Fixed().DeltaSec == Step * 0.5);
+    CHECK(Fixed().DeltaSec == static_cast<plana::f32>(Step * 0.5));
     CHECK_FALSE(Fixed().RealTime);
     CHECK(Frame().GameDeltaSec == Step * 0.5);
     EngineRuntime.SetPlaySpeed(1.0);
@@ -1268,7 +1272,7 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
 
     EngineRuntime.RequestSimulationStep(1);
     REQUIRE(EngineRuntime.StepFrame());
-    CHECK(Fixed().DeltaSec == Step);
+    CHECK(Fixed().DeltaSec == static_cast<plana::f32>(Step));
     CHECK(Frame().GameDeltaSec == Step);
     EngineRuntime.Shutdown();
 }

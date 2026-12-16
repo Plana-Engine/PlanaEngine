@@ -659,8 +659,7 @@ bool IsPopupOpen(LayoutWorld& World, world::EntityId Entity) {
         return true;
     }
     const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
-    const auto* Dropdown =
-        Parent != nullptr ? World.TryGet<DropdownRuntimeComponent>(World.Resolve(Parent->Parent)) : nullptr;
+    const auto* Dropdown = Parent != nullptr ? World.TryGet<DropdownRuntimeComponent>(Parent->Parent) : nullptr;
     return Dropdown != nullptr && Dropdown->Open;
 }
 

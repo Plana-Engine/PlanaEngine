@@ -90,12 +90,8 @@ const core::TypeDescriptor& AiControllerComponent::DescribeType() {
             "An NPC's controller: the entity it steers now (like Player.Controlled); it keeps the decisions, the "
             "controlled entity its senses and legs."
         )
-            .Field(
-                "Controlled",
-                &AiControllerComponent::Controlled,
-                core::FieldFlags::None,
-                "Uuid of the entity this controller steers now; unset = none"
-            )
+            .Field("Controlled", &AiControllerComponent::Controlled)
+            .Describe("Uuid of the entity this controller steers now; unset = none")
             .Build();
     return Descriptor;
 }
@@ -107,7 +103,8 @@ const core::TypeDescriptor& BehaviorComponent::DescribeType() {
             "Moves the AI controller through the states of a behavior file, on what its controlled entity perceives"
         )
             .Requires<AiControllerComponent>()
-            .Field("Behavior", &BehaviorComponent::Behavior, core::FieldFlags::None, "The .behavior.json file")
+            .Field("Behavior", &BehaviorComponent::Behavior)
+            .Describe("The .behavior.json file")
             .Build();
     return Descriptor;
 }
@@ -126,8 +123,10 @@ const core::TypeDescriptor& BehaviorRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& BehaviorEventRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BehaviorEventRequest>("BehaviorEventRequest", "An event for an entity's behavior")
-            .Field("Agent", &BehaviorEventRequest::Agent, core::FieldFlags::None, "Uuid of the AI controller")
-            .Field("Event", &BehaviorEventRequest::Event, core::FieldFlags::None, "The event's name")
+            .Field("Agent", &BehaviorEventRequest::Agent)
+            .Describe("Uuid of the AI controller")
+            .Field("Event", &BehaviorEventRequest::Event)
+            .Describe("The event's name")
             .Build();
     return Descriptor;
 }
@@ -162,8 +161,8 @@ struct Senses {
     const NavigationAgentRuntimeComponent* Walk = nullptr;
 };
 
-bool Lasted(u32 Ticks, f32 AfterSec, f64 DeltaSec) {
-    return static_cast<f64>(Ticks) >= std::round(static_cast<f64>(AfterSec) / DeltaSec);
+bool Lasted(u32 Ticks, f32 AfterSec, f32 DeltaSec) {
+    return static_cast<f64>(Ticks) >= std::round(static_cast<f64>(AfterSec) / static_cast<f64>(DeltaSec));
 }
 
 bool Holds(
@@ -172,7 +171,7 @@ bool Holds(
     const Senses& Entity,
     world::EntityId Agent,
     const std::vector<BehaviorEvent>& Events,
-    f64 DeltaSec
+    f32 DeltaSec
 ) {
     switch (Transition.When) {
         case BehaviorCondition::SeesTarget:
@@ -208,7 +207,7 @@ void RunBehaviors(RunBehaviorsWorld& World) {
         }
         Events.push_back({.Agent = Agent, .Event = Request.Event});
     }
-    const f64 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
+    const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     BehaviorLibrary& Behaviors = World.GetResource<BehaviorService>().GetBehaviors();
     World.Each<AiControllerComponent, BehaviorComponent, BehaviorRuntimeComponent>(
         [&](world::EntityId Entity,

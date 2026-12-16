@@ -94,7 +94,8 @@ const core::TypeDescriptor& CheckpointResource::DescribeType() {
             .Field("OpenDoors", &CheckpointResource::OpenDoors)
             .Field("OpenDrawers", &CheckpointResource::OpenDrawers)
             .Field("EmptiedDrawers", &CheckpointResource::EmptiedDrawers)
-            .Field("Restored", &CheckpointResource::Restored, core::FieldFlags::Transient | core::FieldFlags::ReadOnly)
+            .Field("Restored", &CheckpointResource::Restored)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }

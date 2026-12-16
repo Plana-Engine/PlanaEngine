@@ -262,25 +262,13 @@ void ReadStartModule(Reader& Module, ParticleStartModule Type, ParticleEmitterDe
     }
 }
 
-void ReadMaskTexture(Reader& Object, std::string& Out) {
-    if (Require(Object, "texture")) {
-        Object.Read("texture", Out);
-        if (!Object.HasError() && Out.empty()) {
-            Object.Fail(
-                "texture",
-                R"(expected a cooked texture key such as "engine://particles/textures/noise_perlin")"
-            );
-        }
-    }
-}
-
 void ReadDissolve(Reader& Module, ParticleEmitterDescription& Emitter) {
     if (Emitter.Renderer != ParticleRendererType::Sprite) {
         Module.Fail("type", "Dissolve applies to a Sprite only");
         return;
     }
     ParticleDissolve& Dissolve = Emitter.Dissolve;
-    ReadMaskTexture(Module, Dissolve.TexturePath);
+    Module.ReadRequired("texture", Dissolve.TexturePath);
     if (Require(Module, "amount")) {
         ReadCurve(Module, "amount", Dissolve.Amount);
     }
@@ -384,18 +372,8 @@ void ReadMeshRender(Reader& Render, ParticleEmitterDescription& Emitter) {
             return;
         }
     }
-    if (Require(Render, "mesh")) {
-        Render.Read("mesh", Emitter.MeshPath);
-        if (Emitter.MeshPath.empty()) {
-            Render.Fail("mesh", R"(expected a key such as "engine://primitives/box")");
-        }
-    }
-    if (Render.Has("material")) {
-        Render.Read("material", Emitter.MaterialPath);
-        if (Emitter.MaterialPath.empty()) {
-            Render.Fail("material", R"(expected a key such as "engine://materials/checker")");
-        }
-    }
+    Render.ReadRequired("mesh", Emitter.MeshPath);
+    Render.Read("material", Emitter.MaterialPath);
 }
 
 void ReadFlipbook(Reader& Flipbook, ParticleEmitterDescription& Emitter) {
@@ -425,29 +403,21 @@ void ReadUvMotion(Reader& Render, ParticleEmitterDescription& Emitter) {
         }
     }
     if (Render.Has("uv_scroll")) {
-        if (Emitter.TexturePath.empty() || Emitter.FlipbookColumns * Emitter.FlipbookRows > 1u) {
+        if (!Emitter.TexturePath.IsSet() || Emitter.FlipbookColumns * Emitter.FlipbookRows > 1u) {
             Render.Fail("uv_scroll", R"(needs a "texture" without a "flipbook")");
             return;
         }
         Render.Read("uv_scroll", Emitter.UvScrollPerSec);
     }
     Render.ReadObject("uv_distortion", [&Emitter](Reader& Distortion) {
-        ReadMaskTexture(Distortion, Emitter.UvDistortion.TexturePath);
+        Distortion.ReadRequired("texture", Emitter.UvDistortion.TexturePath);
         ReadBetween(Distortion, "strength", 0.0f, 1.0f, Emitter.UvDistortion.Strength);
         Distortion.Read("scroll", Emitter.UvDistortion.ScrollPerSec);
     });
-    if (Render.Has("uv_distortion") && Emitter.TexturePath.empty()) {
+    if (Render.Has("uv_distortion") && !Emitter.TexturePath.IsSet()) {
         Render.Fail("uv_distortion", R"(needs a "texture" to distort)");
     }
-    if (Render.Has("alpha_mask")) {
-        Render.Read("alpha_mask", Emitter.AlphaMaskPath);
-        if (!Render.HasError() && Emitter.AlphaMaskPath.empty()) {
-            Render.Fail(
-                "alpha_mask",
-                R"(expected a cooked texture key such as "engine://particles/textures/soft_circle")"
-            );
-        }
-    }
+    Render.Read("alpha_mask", Emitter.AlphaMaskPath);
 }
 
 void ReadRefraction(Reader& Render, ParticleEmitterDescription& Emitter) {
@@ -506,13 +476,8 @@ void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     Render.Read("blend_mode", Emitter.BlendMode);
     Render.Read("lighting", Emitter.Lighting);
     Render.Read("emissive_nits", Emitter.EmissiveNits);
-    if (Render.Has("texture")) {
-        Render.Read("texture", Emitter.TexturePath);
-        if (Emitter.TexturePath.empty()) {
-            Render.Fail("texture", R"(expected a cooked texture key such as "engine://particles/textures/smoke_puff")");
-        }
-    }
-    if (Render.Has("flipbook") && Emitter.TexturePath.empty()) {
+    Render.Read("texture", Emitter.TexturePath);
+    if (Render.Has("flipbook") && !Emitter.TexturePath.IsSet()) {
         Render.Fail("flipbook", R"(needs a "texture")");
     }
     Render.ReadObject("flipbook", [&Emitter](Reader& Flipbook) {

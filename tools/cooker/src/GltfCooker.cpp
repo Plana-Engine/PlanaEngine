@@ -77,21 +77,33 @@ GltfCookJob::GltfCookJob(
     , Stem(PathToUtf8(GltfPath.stem()))
     , Prefix(ResolveModelPrefix(Options.LogicalPrefix, GltfPath)) {}
 
-bool GltfCookJob::Run() {
-    if (!AnalyzeNodesAndSkins()) {
-        return false;
+core::Result<void> GltfCookJob::Run() {
+    if (core::Result<void> Step = AnalyzeNodesAndSkins(); !Step) {
+        return Step;
     }
     ManifestFile = ManifestPathIn(OutputDirectory);
     Summary.ManifestPath = PathToUtf8(ManifestFile);
     ManifestJson = LoadManifest(ManifestFile);
-    if (!LoadCookSidecar() || !CookMaterials() || !CookMeshes() || !CookSkeletonAndAvatar() || !CookAnimations()) {
-        return false;
+    if (core::Result<void> Step = LoadCookSidecar(); !Step) {
+        return Step;
+    }
+    if (core::Result<void> Step = CookMaterials(); !Step) {
+        return Step;
+    }
+    if (core::Result<void> Step = CookMeshes(); !Step) {
+        return Step;
+    }
+    if (core::Result<void> Step = CookSkeletonAndAvatar(); !Step) {
+        return Step;
+    }
+    if (core::Result<void> Step = CookAnimations(); !Step) {
+        return Step;
     }
     BuildModelPrefab();
     return WriteModelEntryAndManifest();
 }
 
-bool GltfCookJob::SaveCookedContainer(
+core::Result<void> GltfCookJob::SaveCookedContainer(
     const std::string& LogicalKey,
     asset::AssetKind Kind,
     const core::Uuid& ContentHash,
@@ -100,8 +112,7 @@ bool GltfCookJob::SaveCookedContainer(
     const core::Result<CookedFileWrite> Write =
         WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Options.ForceRecook);
     if (!Write) {
-        Failure = Write.error().WithContext("Failed writing cooked file");
-        return false;
+        return core::Fail(Write.error().WithContext("Failed writing cooked file"));
     }
     const bool Skipped = (*Write == CookedFileWrite::SkippedUpToDate);
     if (Skipped) {
@@ -119,7 +130,7 @@ bool GltfCookJob::SaveCookedContainer(
     );
 
     ManifestJson["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
-    return true;
+    return {};
 }
 
 void GltfCookJob::BuildModelPrefab() {
@@ -179,7 +190,7 @@ void GltfCookJob::BuildModelPrefab() {
     }
 }
 
-bool GltfCookJob::WriteModelEntryAndManifest() {
+core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     // Alias primary mesh directly under Prefix if single-mesh model for convenient scene authoring.
     if (Summary.ModelPrefab.Nodes.size() == 1 && !Summary.ModelPrefab.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.ModelPrefab.Nodes[0].MeshLogicalPath;
@@ -221,10 +232,9 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
     ManifestJson["models"][Prefix] = std::move(ModelEntryJson);
 
     if (core::Result<void> Written = WriteManifest(ManifestFile, ManifestJson); !Written) {
-        Failure = Written.error().WithContext("Failed writing asset_manifest.json");
-        return false;
+        return core::Fail(Written.error().WithContext("Failed writing asset_manifest.json"));
     }
-    return true;
+    return {};
 }
 
 core::Result<GltfCookSummary> CookGltfFile(
@@ -279,8 +289,8 @@ core::Result<GltfCookSummary> CookGltfFile(
     }
 
     GltfCookJob Job(Gltf, std::move(RawGltfJson).value(), GltfPath, BaseDirectory, OutputDirectory, Options, Summary);
-    if (!Job.Run()) {
-        return core::Fail(Job.TakeFailure());
+    if (core::Result<void> Cooked = Job.Run(); !Cooked) {
+        return core::Fail(std::move(Cooked).error());
     }
     return Summary;
 }

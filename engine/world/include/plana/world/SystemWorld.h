@@ -149,6 +149,13 @@ public:
     }
     template <ReflectableComponent ComponentType>
         requires CanRead<ComponentType>
+    [[nodiscard]] std::conditional_t<CanWrite<ComponentType>, ComponentType*, const ComponentType*> TryGet(
+        const EntityRef& Ref
+    ) const noexcept {
+        return TryGet<ComponentType>(Resolve(Ref));
+    }
+    template <ReflectableComponent ComponentType>
+        requires CanRead<ComponentType>
     [[nodiscard]] Access<ComponentType> Get(EntityId Entity) const noexcept {
         auto* const Found = TryGet<ComponentType>(Entity);
         PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);

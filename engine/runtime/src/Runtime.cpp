@@ -143,7 +143,16 @@ bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& 
         return false;
     }
     Self->SubmittedPlayerInputs.Slots[Slot] = Actions;
+    Self->PlayerInputSubmitted = true;
     return true;
+}
+
+core::Result<void> Runtime::SendRequestJson(std::string_view TypeName, const core::Json& Fields) {
+    if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
+        return Sent;
+    }
+    RecordRepeatedChange(core::Json{{"request", TypeName}, {"fields", Fields}});
+    return {};
 }
 
 void Runtime::SetSimulationPaused(bool Paused) noexcept {
@@ -290,10 +299,6 @@ const world::SystemScheduler& Runtime::GetSystemScheduler() const noexcept {
     return Self->Systems;
 }
 
-gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() noexcept {
-    return Self->CameraRig;
-}
-
 const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {
     return Self->CameraRig;
 }
@@ -435,7 +440,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->ActiveWorld.SetResource(
             world::FixedTime{
                 .StepSec = Self->Config.GetFixedTimestepSec(),
-                .DeltaSec = Self->Config.GetFixedTimestepSec(),
+                .DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec()),
                 .Deterministic = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless),
             }
         );
@@ -522,11 +527,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             WatchShaderSources();
             auto CandidateUi = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
                 .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
-                    std::vector<u8> Bytes;
-                    if (!Self->Vfs.ReadBytes(Path, Bytes)) {
-                        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' did not read", Path));
-                    }
-                    return Bytes;
+                    return Self->Vfs.ReadBytes(Path);
                 },
                 .ResolveImage = [this](std::string_view Path) -> std::optional<ui::UiImageInfo> {
                     const std::optional<render::UiImageTextureInfo> Image = Self->RendererLayer->ResolveUiImage(Path);

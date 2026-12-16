@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "plana/core/Angle.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
@@ -79,7 +80,7 @@ struct ParticleGradient {
 
 struct ParticleDissolve {
     bool Enabled = false;
-    std::string TexturePath;
+    core::TexturePath TexturePath;
     ParticleCurve Amount{};
     f32 EdgeWidth = 0.0f;
     core::Vec3 EdgeColor{1.0f, 1.0f, 1.0f};
@@ -87,7 +88,7 @@ struct ParticleDissolve {
 };
 
 struct ParticleUvDistortion {
-    std::string TexturePath;
+    core::TexturePath TexturePath;
     f32 Strength = 0.0f;
     core::Vec2 ScrollPerSec{0.0f, 0.0f};
 };
@@ -121,19 +122,19 @@ struct ParticleEmitterDescription {
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
     ParticleLighting Lighting = ParticleLighting::Unlit;
     f32 EmissiveNits = 0.0f;
-    std::string TexturePath;
+    core::TexturePath TexturePath;
     u32 FlipbookColumns = 1;
     u32 FlipbookRows = 1;
     f32 FlipbookFramesPerSec = 0.0f;
     bool FlipbookRandomStartFrame = false;
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScrollPerSec{0.0f, 0.0f};
-    std::string AlphaMaskPath;
+    core::TexturePath AlphaMaskPath;
     ParticleUvDistortion UvDistortion{};
     f32 RefractionStrength = 0.0f;
     i32 SortPriority = 0;
-    std::string MeshPath;
-    std::string MaterialPath;
+    core::MeshPath MeshPath;
+    core::MaterialPath MaterialPath;
 };
 
 struct ParticleEffectDescription {

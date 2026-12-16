@@ -170,18 +170,18 @@ void GenerateMissingNormalsAndTangents(
 
 }  // namespace
 
-bool GltfCookJob::CookMeshes() {
+core::Result<void> GltfCookJob::CookMeshes() {
     CookedMeshPaths.assign(Gltf.meshes.size(), std::string{});
     CookedMeshMorphNames.assign(Gltf.meshes.size(), std::vector<std::string>{});
     for (usize MeshIndex = 0; MeshIndex < Gltf.meshes.size(); ++MeshIndex) {
-        if (!CookMesh(MeshIndex)) {
-            return false;
+        if (core::Result<void> Step = CookMesh(MeshIndex); !Step) {
+            return Step;
         }
     }
-    return true;
+    return {};
 }
 
-bool GltfCookJob::CookMesh(usize MeshIndex) {
+core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     const fastgltf::Mesh& SourceMesh = Gltf.meshes[MeshIndex];
     RawMeshCookInput MeshIn{};
     bool AnyHasColor0 = false;
@@ -251,7 +251,7 @@ bool GltfCookJob::CookMesh(usize MeshIndex) {
     std::vector<PendingPrimitiveMorph> PrimitiveMorphChunks;
 
     for (const fastgltf::Primitive& Primitive : SourceMesh.primitives) {
-        if (!AppendPrimitive(
+        if (core::Result<void> Step = AppendPrimitive(
                 Primitive,
                 UseExtraStream,
                 AnyHasSkin,
@@ -260,13 +260,14 @@ bool GltfCookJob::CookMesh(usize MeshIndex) {
                 MeshIn,
                 PrimitiveMorphChunks,
                 MeshUsesToonMaterial
-            )) {
-            return false;
+            );
+            !Step) {
+            return Step;
         }
     }
 
     if (MeshIn.Vertices.empty() || MeshIn.Indices.empty()) {
-        return true;
+        return {};
     }
 
     // Toon meshes carry welded smoothed normals for the inverted-hull CharacterOutlinePass.
@@ -294,23 +295,23 @@ bool GltfCookJob::CookMesh(usize MeshIndex) {
     const core::Result<CookedMesh> MeshResult =
         CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
     if (!MeshResult) {
-        Failure = MeshResult.error();
-        return false;
+        return core::Fail(MeshResult.error());
     }
-    if (!SaveCookedContainer(
+    if (core::Result<void> Step = SaveCookedContainer(
             LogicalMesh,
             asset::AssetKind::Mesh,
             MeshResult->ContentHash,
             MeshResult->ContainerBytes
-        )) {
-        return false;
+        );
+        !Step) {
+        return Step;
     }
     ++Summary.MeshesCooked;
     CookedMeshPaths[MeshIndex] = LogicalMesh;
-    return true;
+    return {};
 }
 
-bool GltfCookJob::AppendPrimitive(
+core::Result<void> GltfCookJob::AppendPrimitive(
     const fastgltf::Primitive& Primitive,
     bool UseExtraStream,
     bool AnyHasSkin,
@@ -321,13 +322,13 @@ bool GltfCookJob::AppendPrimitive(
     bool& MeshUsesToonMaterial
 ) {
     if (Primitive.type != fastgltf::PrimitiveType::Triangles) {
-        return true;
+        return {};
     }
     const auto PositionAttribute = Primitive.findAttribute("POSITION");
     if (PositionAttribute == Primitive.attributes.cend() || !Primitive.indicesAccessor.has_value() ||
         PositionAttribute->accessorIndex >= Gltf.accessors.size() ||
         *Primitive.indicesAccessor >= Gltf.accessors.size()) {
-        return true;
+        return {};
     }
 
     const fastgltf::Accessor& PositionAccessor = Gltf.accessors[PositionAttribute->accessorIndex];
@@ -335,7 +336,7 @@ bool GltfCookJob::AppendPrimitive(
     if (PositionAccessor.count == 0 || PositionAccessor.type != fastgltf::AccessorType::Vec3 ||
         IndexAccessor.count < 3 || (IndexAccessor.count % 3u) != 0u ||
         IndexAccessor.type != fastgltf::AccessorType::Scalar) {
-        return true;
+        return {};
     }
 
     std::vector<asset::PbrStaticVertex> PrimitiveVertices(PositionAccessor.count);
@@ -402,10 +403,11 @@ bool GltfCookJob::AppendPrimitive(
             MeshUsesToonMaterial = true;
         }
     } else {
-        MaterialPath = EnsureDefaultMaterialPath();
-        if (MaterialPath.empty()) {
-            return false;
+        core::Result<std::string> DefaultMaterial = EnsureDefaultMaterialPath();
+        if (!DefaultMaterial) {
+            return core::Fail(std::move(DefaultMaterial).error());
         }
+        MaterialPath = *std::move(DefaultMaterial);
     }
 
     u32 LocalMaterialSlot = 0;
@@ -437,7 +439,7 @@ bool GltfCookJob::AppendPrimitive(
             .MaterialSlot = LocalMaterialSlot,
         }
     );
-    return true;
+    return {};
 }
 
 void GltfCookJob::ReadPrimitiveAttributes(

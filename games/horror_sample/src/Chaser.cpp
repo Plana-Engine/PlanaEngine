@@ -1,5 +1,6 @@
 #include "plana/games/horror_sample/Chaser.h"
 
+#include <array>
 #include <cmath>
 #include <optional>
 
@@ -19,6 +20,7 @@
 #include "plana/games/horror_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/world/Components.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
@@ -28,10 +30,13 @@ namespace {
 
 using AppearWorld = gameplay::GameWorld<
     world::Reads<KeyPickedUpMessage, ChaserStartComponent, ChaserComponent, world::TransformComponent>,
-    world::Writes<>>;
+    world::Writes<world::SequencePlayerComponent>,
+    world::Sends<world::SequencePlayRequest>>;
 using SteerWorld = gameplay::GameWorld<
     world::Reads<
         ai::AiControllerComponent,
+        ChaserStartComponent,
+        world::SequencePlayerRuntimeComponent,
         ChaserPatrolPointComponent,
         world::TransformComponent,
         ai::BehaviorRuntimeComponent,
@@ -96,13 +101,31 @@ void ChaserAppears(AppearWorld& WorldRef) {
         prefabs::Chaser(),
         world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation, .Name = "Chaser"}
     );
+    // The reveal's "Chaser" track moves the body spawned just now, so the marker's player is bound to it here.
+    world::SequencePlayerComponent* Reveal = WorldRef.TryGet<world::SequencePlayerComponent>(Start);
+    const bool Reveals = Reveal != nullptr;
+    if (Reveals) {
+        Reveal->Bindings.insert_or_assign("Chaser"_id, Body);
+    }
     WorldRef.GetCommands().SpawnPrefab(
         prefabs::ChaserController(),
-        world::PrefabSpawnOptions{}.SetRootField(&ai::AiControllerComponent::Controlled, Body)
+        world::PrefabSpawnOptions{}
+            .SetRootField(&ai::AiControllerComponent::Controlled, Body)
+            .SetRootField(&ChaserComponent::WaitsForReveal, Reveals)
     );
+    if (Reveals) {
+        WorldRef.SendRequest(world::SequencePlayRequest{.Target = WorldRef.MakeRef(Start), .TimeSec = 0.0f});
+    }
+}
+
+// True while the reveal cutscene on the ChaserStart marker has not played to its end.
+[[nodiscard]] bool RevealPlaying(SteerWorld& WorldRef) {
+    const auto* Reveal = WorldRef.TryGet<world::SequencePlayerRuntimeComponent>(WorldRef.Find<ChaserStartComponent>());
+    return Reveal == nullptr || !Reveal->Started || Reveal->IsRunning();
 }
 
 constexpr f64 ChaseRetargetM = 0.5;
+constexpr u32 SearchSpotsAround = 4;
 constexpr f64 RetargetM = 0.05;
 constexpr f64 DoorReachM = 1.0;
 constexpr f64 DoorHandleHeightM = 1.0;
@@ -133,6 +156,12 @@ void SteerChaser(SteerWorld& WorldRef) {
             if (Move == nullptr || Transform == nullptr) {
                 return;
             }
+            if (Chaser.WaitsForReveal) {
+                Chaser.WaitsForReveal = RevealPlaying(WorldRef);
+                if (Chaser.WaitsForReveal) {
+                    return;
+                }
+            }
             const auto* Behavior = WorldRef.TryGet<ai::BehaviorRuntimeComponent>(Controller);
             const ChaserState State = ChaserStateOf(Behavior != nullptr ? Behavior->State : core::StringId{});
             if (const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Body)) {
@@ -148,6 +177,11 @@ void SteerChaser(SteerWorld& WorldRef) {
             const bool Walking = Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle;
             core::WorldPosition64 Destination = Chaser.LastKnownPosition;
             f64 ToleranceM = State == ChaserState::Chase ? ChaseRetargetM : RetargetM;
+            const bool AtSpot = HasArrivedAt(Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
+            Chaser.SearchSpot = NextSearchSpot(State, Chaser.SearchSpot, AtSpot);
+            if (State == ChaserState::Search) {
+                Destination = SearchSpotPosition(Chaser, Chaser.SearchSpot);
+            }
             if (State == ChaserState::Patrol) {
                 world::EntityId Stop = WorldRef.Resolve(Chaser.PatrolStop);
                 if (!Stop.IsValid()) {
@@ -157,8 +191,7 @@ void SteerChaser(SteerWorld& WorldRef) {
                 if (StopPlace == nullptr) {
                     return;
                 }
-                const bool AtStop = Walking && Walk->Destination.DistanceTo(StopPlace->Position) <= RetargetM &&
-                    Walk->Status != ai::NavigationAgentStatus::Moving;
+                const bool AtStop = HasArrivedAt(Walk, StopPlace->Position);
                 if (const auto* Point = WorldRef.TryGet<ChaserPatrolPointComponent>(Stop);
                     AtStop && Point != nullptr && WorldRef.Resolve(Point->Next).IsValid()) {
                     Stop = WorldRef.Resolve(Point->Next);
@@ -246,7 +279,7 @@ void Catch(CatchWorld& WorldRef) {
 }
 
 void RestartAfterCatch(RestartWorld& WorldRef) {
-    const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
+    const f32 DeltaSec = WorldRef.GetResource<world::FixedTime>().DeltaSec;
     bool Restart = false;
     WorldRef.Each<ChaserComponent>([&](world::EntityId /*Entity*/, ChaserComponent& Chaser) {
         Restart = Chaser.RestartTimer.Tick(DeltaSec) || Restart;
@@ -282,7 +315,6 @@ const core::TypeDescriptor& ChaserPatrolPointComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& ChaserComponent::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Transient | core::FieldFlags::ReadOnly;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ChaserComponent>(
             "Chaser",
@@ -295,9 +327,17 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("CatchDistanceM", &ChaserComponent::CatchDistanceM)
             .AtLeast(0.0)
+            .Field("SearchSpotDistanceM", &ChaserComponent::SearchSpotDistanceM)
+            .AtLeast(0.0)
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
-            .Field("PatrolStop", &ChaserComponent::PatrolStop, StateFlags)
-            .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition, StateFlags)
+            .Field("PatrolStop", &ChaserComponent::PatrolStop)
+            .ReadOnly()
+            .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition)
+            .ReadOnly()
+            .Field("SearchSpot", &ChaserComponent::SearchSpot)
+            .ReadOnly()
+            .Field("WaitsForReveal", &ChaserComponent::WaitsForReveal)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }
@@ -321,6 +361,32 @@ f32 ChaserSpeedMps(const ChaserComponent& Chaser, ChaserState State) {
             return Chaser.PatrolSpeedMps;
     }
     return Chaser.PatrolSpeedMps;
+}
+
+core::WorldPosition64 SearchSpotPosition(const ChaserComponent& Chaser, u32 Spot) {
+    if (Spot == 0u) {
+        return Chaser.LastKnownPosition;
+    }
+    static constexpr std::array<core::Vec3, SearchSpotsAround> Directions{
+        core::Axis::Forward,
+        core::Axis::Right,
+        -core::Axis::Forward,
+        -core::Axis::Right,
+    };
+    const core::Vec3 Offset = Directions[(Spot - 1u) % SearchSpotsAround] * Chaser.SearchSpotDistanceM;
+    return Chaser.LastKnownPosition.Translated(core::DVec3{Offset});
+}
+
+u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot) {
+    if (State != ChaserState::Search) {
+        return 0u;
+    }
+    return ArrivedAtSpot ? Spot % SearchSpotsAround + 1u : Spot;
+}
+
+bool HasArrivedAt(const ai::NavigationAgentRuntimeComponent* Walk, const core::WorldPosition64& Place) {
+    return Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle &&
+        Walk->Status != ai::NavigationAgentStatus::Moving && Walk->Destination.DistanceTo(Place) <= RetargetM;
 }
 
 bool IsCatching(

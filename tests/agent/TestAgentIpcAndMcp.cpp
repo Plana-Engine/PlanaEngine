@@ -37,6 +37,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/particles/ParticleComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -44,6 +45,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -622,10 +624,12 @@ TEST_CASE(
     REQUIRE_FALSE(CapAfterFirst["isError"].AsBool().value_or(true));
     REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].AsString()->size() > 256);
 
-    plana::render::ImageRgba8 ImageBefore{};
-    plana::render::ImageRgba8 ImageAfter{};
-    REQUIRE(plana::render::LoadPng(BeforeCameraPng, ImageBefore));
-    REQUIRE(plana::render::LoadPng(MovedCameraPng, ImageAfter));
+    const plana::core::Result<plana::render::ImageRgba8> LoadedBefore = plana::render::LoadPng(BeforeCameraPng);
+    const plana::core::Result<plana::render::ImageRgba8> LoadedAfter = plana::render::LoadPng(MovedCameraPng);
+    REQUIRE(LoadedBefore);
+    REQUIRE(LoadedAfter);
+    const plana::render::ImageRgba8& ImageBefore = *LoadedBefore;
+    const plana::render::ImageRgba8& ImageAfter = *LoadedAfter;
     const auto ViewpointDiff = plana::render::CompareGoldenImage(ImageBefore, ImageAfter);
     REQUIRE_FALSE(ViewpointDiff.Passed);
 
@@ -1170,6 +1174,24 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     ));
 
     CHECK_FALSE(Invoke("entity_patch", {{"uuid", ChildUuid}, {"look_at", {0.0, 0.0, 10.0}}}, Error));
+
+    // look_at aims from where the entity stands, not from the origin.
+    REQUIRE(Invoke(
+        "entity_patch",
+        {{"uuid", ParentUuid},
+         {"components", {{"Transform", {{"position", {5.0, 0.0, 0.0}}}}}},
+         {"look_at", {5.0, 0.0, 10.0}}},
+        Error
+    ));
+    plana::core::Uuid ParentId;
+    REQUIRE(plana::core::Uuid::TryParse(ParentUuid, ParentId));
+    const plana::core::Vec3 Facing =
+        Engine.GetWorld()
+            .Get<plana::world::TransformComponent>(Engine.GetWorld().FindEntityByUuid(ParentId))
+            .GetForward();
+    CHECK(Facing.x == Catch::Approx(0.0f).margin(1e-4f));
+    CHECK(Facing.z == Catch::Approx(1.0f).margin(1e-4f));
+
     CHECK_FALSE(Invoke(
         "entity_patch",
         {{"uuid", ChildUuid}, {"components", {{"RigidBody", plana::core::Json::MakeObject()}}}},

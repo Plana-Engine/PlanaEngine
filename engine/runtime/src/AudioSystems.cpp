@@ -39,7 +39,8 @@ void UpdateAudio(AudioUpdateWorld& World) {
         Audio.SetOutputSuspended(!Time.RealTime, audio::ComputeTargetBufferedFrames(Time.StepSec));
     }
     world::AudioClock& Clock = World.GetResource<world::AudioClock>();
-    u64 Frames = Clock.TakeTickFrames(Time.DeltaSec);
+    // StepSec * Speed, not the f32 DeltaSec: the audio clock sums frames over hours and must not drift.
+    u64 Frames = Clock.TakeTickFrames(Time.StepSec * Time.Speed);
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
         (void)Audio.ReadFrames(Chunk, {});
@@ -56,7 +57,7 @@ using FootstepsWorld = world::SystemWorld<
 
 void PlayFootsteps(FootstepsWorld& World) {
     for (const anim::AnimationNotifyMessage& Notify : World.ReadMessages<anim::AnimationNotifyMessage>()) {
-        const auto* Footsteps = World.TryGet<world::FootstepSoundComponent>(World.Resolve(Notify.Source));
+        const auto* Footsteps = World.TryGet<world::FootstepSoundComponent>(Notify.Source);
         if (Footsteps != nullptr && Footsteps->Cue.IsSet() && Notify.EventName.GetText().starts_with("Footstep")) {
             World.SendRequest(world::SoundPlayRequest{.Cue = Footsteps->Cue, .Emitter = Notify.Source});
         }
@@ -80,13 +81,17 @@ const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& A
     if (const auto Found = Sounds.GetFiles().find(Path); Found != Sounds.GetFiles().end()) {
         return Found->second;
     }
-    std::vector<u8> Bytes;
     const std::string Cooked = Assets.ResolveCookedPath(Path);
-    if (!(!Cooked.empty() && Sounds.GetVfs().ReadBytes(Cooked, Bytes)) && !Sounds.GetVfs().ReadBytes(Path, Bytes)) {
-        PLANA_LOG_WARN(Runtime, "Sound '{}' not found", Path);
-        Bytes.clear();
+    core::Result<std::vector<u8>> Bytes =
+        Cooked.empty() ? Sounds.GetVfs().ReadBytes(Path) : Sounds.GetVfs().ReadBytes(Cooked);
+    if (!Bytes && !Cooked.empty()) {
+        Bytes = Sounds.GetVfs().ReadBytes(Path);
     }
-    return Sounds.GetFiles().emplace(Path, std::move(Bytes)).first->second;
+    if (!Bytes) {
+        PLANA_LOG_WARN(Runtime, "Sound did not load: {}", Bytes.error().Message);
+        return Sounds.GetFiles().emplace(Path, std::vector<u8>{}).first->second;
+    }
+    return Sounds.GetFiles().emplace(Path, std::move(*Bytes)).first->second;
 }
 
 std::optional<audio::AudioStreamHandle> StartSound(
@@ -96,8 +101,7 @@ std::optional<audio::AudioStreamHandle> StartSound(
 ) {
     SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
-    const auto* Emitter =
-        Request.Spatial ? World.TryGet<world::GlobalTransformComponent>(World.Resolve(Request.Emitter)) : nullptr;
+    const auto* Emitter = Request.Spatial ? World.TryGet<world::GlobalTransformComponent>(Request.Emitter) : nullptr;
     if (Request.Spatial && Emitter == nullptr) {
         PLANA_LOG_WARN(Runtime, "Sound cue '{}' dropped: its emitter is gone", Request.Cue.GetPath());
         return std::nullopt;
@@ -292,7 +296,7 @@ void PlaySounds(PlaySoundsWorld& World) {
     const auto* Listener =
         CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
     const physics::PhysicsWorld* Physics = World.TryGetResource<physics::PhysicsWorld>();
-    const auto DeltaSec = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec);
+    const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     UpdateAmbientSounds(World, Listener, DeltaSec);
     UpdateRoomReverb(World, Listener, DeltaSec);
     const f32 OcclusionStep = DeltaSec / OcclusionChangeSec;

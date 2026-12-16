@@ -50,8 +50,7 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
             WorldRef.Each<ai::AiControllerComponent, ChaserComponent>([&](world::EntityId Controller,
                                                                           const ai::AiControllerComponent& Steers,
                                                                           const ChaserComponent& /*Chaser*/) {
-                const auto* Senses =
-                    WorldRef.TryGet<ai::PerceptionRuntimeComponent>(WorldRef.Resolve(Steers.Controlled));
+                const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Steers.Controlled);
                 if (Senses != nullptr && IsInside(WorldRef.Resolve(Senses->Seen))) {
                     Spot.SeenInsideBy = WorldRef.MakeRef(Controller);
                     InSight = true;
@@ -99,11 +98,8 @@ const core::TypeDescriptor& HidingSpotComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("FrontM", &HidingSpotComponent::FrontM)
             .AtLeast(0.0)
-            .Field(
-                "SeenInsideBy",
-                &HidingSpotComponent::SeenInsideBy,
-                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
-            )
+            .Field("SeenInsideBy", &HidingSpotComponent::SeenInsideBy)
+            .ReadOnly()
             .Build();
     return Descriptor;
 }

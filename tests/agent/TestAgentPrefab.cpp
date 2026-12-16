@@ -246,8 +246,10 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     CHECK(Result["bounds_min"][1].AsF64().value_or(0.0) == Catch::Approx(-0.5));
     CHECK(Result["bounds_max"][1].AsF64().value_or(0.0) == Catch::Approx(1.5));
 
-    render::ImageRgba8 Image{};
-    REQUIRE(render::LoadPng(*Result["output_path"].AsString(), Image));
+    const plana::core::Result<plana::render::ImageRgba8> ImageLoaded =
+        plana::render::LoadPng(*Result["output_path"].AsString());
+    REQUIRE(ImageLoaded);
+    const plana::render::ImageRgba8& Image = *ImageLoaded;
     CHECK(Image.Width == 128u);
     const auto PixelAt = [&Image](u32 X, u32 Y) {
         const usize Offset = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;

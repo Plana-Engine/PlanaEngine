@@ -71,17 +71,25 @@ std::optional<FileLocation> FindInMount(const MountEntry& Entry, std::string_vie
     };
 }
 
-bool ReadLocatedBytes(const FileLocation& Location, u64 OffsetBytes, std::span<u8> Out) {
+core::Result<void> ReadLocatedBytes(const FileLocation& Location, u64 OffsetBytes, std::span<u8> Out) {
     if (Out.empty()) {
-        return true;
+        return {};
     }
     std::ifstream Stream(Location.PhysicalPath, std::ios::binary);
     if (!Stream.is_open()) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' could not be opened", PathToUtf8(Location.PhysicalPath))
+        );
     }
     Stream.seekg(static_cast<std::streamoff>(Location.OffsetBytes + OffsetBytes), std::ios::beg);
-    return Stream.good() &&
-        static_cast<bool>(Stream.read(reinterpret_cast<char*>(Out.data()), static_cast<std::streamsize>(Out.size())));
+    if (!Stream.good() || !Stream.read(reinterpret_cast<char*>(Out.data()), static_cast<std::streamsize>(Out.size()))) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}': reading {} bytes failed", PathToUtf8(Location.PhysicalPath), Out.size())
+        );
+    }
+    return {};
 }
 
 std::string NormalizeSlashes(std::string_view Raw) {
@@ -299,11 +307,10 @@ struct VirtualFileSystem::ImplState {
         return Location && !Location->InPak ? PathToUtf8(Location->PhysicalPath) : std::string{};
     }
 
-    bool MountPakUnlocked(std::string_view PakPath, i32 Priority) {
+    core::Result<void> MountPakUnlocked(std::string_view PakPath, i32 Priority) {
         core::Result<PakIndex> Index = ReadPakIndex(PakPath);
         if (!Index) {
-            PLANA_LOG_ERROR(Platform, "{}", Index.error().Message);
-            return false;
+            return core::Fail(Index.error());
         }
         auto Shared = std::make_shared<const PakIndex>(std::move(*Index));
         std::vector<std::string> Aliases;
@@ -324,7 +331,7 @@ struct VirtualFileSystem::ImplState {
             );
         }
         SortMountsUnlocked();
-        return true;
+        return {};
     }
 
     void SortMountsUnlocked() {
@@ -436,7 +443,9 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     }
     std::ranges::sort(PakFiles);
     for (const std::filesystem::path& PakFile : PakFiles) {
-        (void)Impl->MountPakUnlocked(PathToUtf8(PakFile), 55);
+        if (core::Result<void> Mounted = Impl->MountPakUnlocked(PathToUtf8(PakFile), 55); !Mounted) {
+            PLANA_LOG_ERROR(Platform, "{}", Mounted.error().Message);
+        }
     }
 
     std::filesystem::path Probe = Impl->ExecutableDirectory;
@@ -520,7 +529,7 @@ bool VirtualFileSystem::MountDirectory(
     return Impl->MountUnlocked(Alias, PhysicalDirectory, Priority, Writable);
 }
 
-bool VirtualFileSystem::MountPak(std::string_view PakFilePath, i32 Priority) {
+core::Result<void> VirtualFileSystem::MountPak(std::string_view PakFilePath, i32 Priority) {
     std::unique_lock Lock(Impl->MountMutex);
     return Impl->MountPakUnlocked(PakFilePath, Priority);
 }
@@ -726,59 +735,73 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
     return Results;
 }
 
-bool VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const {
-    OutText.clear();
+core::Result<std::string> VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath) const {
     const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
     if (!Location) {
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalOrPhysicalPath));
     }
-    OutText.resize(static_cast<usize>(Location->SizeBytes));
-    if (!ReadLocatedBytes(*Location, 0, std::span(reinterpret_cast<u8*>(OutText.data()), OutText.size()))) {
-        OutText.clear();
-        return false;
+    std::string Text(static_cast<usize>(Location->SizeBytes), '\0');
+    if (core::Result<void> Read =
+            ReadLocatedBytes(*Location, 0, std::span(reinterpret_cast<u8*>(Text.data()), Text.size()));
+        !Read) {
+        return core::Fail(Read.error());
     }
     Impl->ReadCount.fetch_add(1, std::memory_order_relaxed);
-    return true;
+    return Text;
 }
 
-bool VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath, std::vector<u8>& OutBytes) const {
-    OutBytes.clear();
+core::Result<std::vector<u8>> VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath) const {
     const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
     if (!Location) {
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalOrPhysicalPath));
     }
-    OutBytes.resize(static_cast<usize>(Location->SizeBytes));
-    if (!ReadLocatedBytes(*Location, 0, OutBytes)) {
-        OutBytes.clear();
-        return false;
+    std::vector<u8> Bytes(static_cast<usize>(Location->SizeBytes));
+    if (core::Result<void> Read = ReadLocatedBytes(*Location, 0, Bytes); !Read) {
+        return core::Fail(Read.error());
     }
     Impl->ReadCount.fetch_add(1, std::memory_order_relaxed);
-    return true;
+    return Bytes;
 }
 
-bool VirtualFileSystem::ReadRange(
+core::Result<usize> VirtualFileSystem::ReadRange(
     std::string_view LogicalOrPhysicalPath,
     u64 OffsetBytes,
     usize SizeBytes,
-    std::span<u8> OutBuffer,
-    usize& OutBytesRead
+    std::span<u8> OutBuffer
 ) const {
-    OutBytesRead = 0;
     if (OutBuffer.size() < SizeBytes) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "'{}': buffer of {} bytes is smaller than the {} asked for",
+                LogicalOrPhysicalPath,
+                OutBuffer.size(),
+                SizeBytes
+            )
+        );
     }
     const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
-    if (!Location || OffsetBytes > Location->SizeBytes) {
-        return false;
+    if (!Location) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalOrPhysicalPath));
+    }
+    if (OffsetBytes > Location->SizeBytes) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "'{}': offset {} is past the end ({} bytes)",
+                LogicalOrPhysicalPath,
+                OffsetBytes,
+                Location->SizeBytes
+            )
+        );
     }
     const auto ToRead = static_cast<usize>(std::min<u64>(Location->SizeBytes - OffsetBytes, SizeBytes));
-    if (!ReadLocatedBytes(*Location, OffsetBytes, OutBuffer.first(ToRead))) {
-        return false;
+    if (core::Result<void> Read = ReadLocatedBytes(*Location, OffsetBytes, OutBuffer.first(ToRead)); !Read) {
+        return core::Fail(Read.error());
     }
-    OutBytesRead = ToRead;
     Impl->RangeReadCount.fetch_add(1, std::memory_order_relaxed);
     Impl->RangeBytesRead.fetch_add(static_cast<u64>(ToRead), std::memory_order_relaxed);
-    return true;
+    return ToRead;
 }
 
 core::Result<void> VirtualFileSystem::WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text) {

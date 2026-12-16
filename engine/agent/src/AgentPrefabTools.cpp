@@ -273,8 +273,8 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     if (!Captured) {
         return core::Fail(core::ErrorCode::DeviceLost, "offscreen capture failed");
     }
-    if (!render::SavePng(ResolvedOutput, Image, {})) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("Failed to save PNG to '{}'", OutputPath));
+    if (core::Result<void> Saved = render::SavePng(ResolvedOutput, Image); !Saved) {
+        return core::Fail(std::move(Saved).error());
     }
     return core::Json{
         {"prefab", Spawn.Prefab.GetPath()},

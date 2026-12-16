@@ -1,6 +1,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <span>
 #include <string>
@@ -40,6 +41,37 @@ core::Result<cooker::CookerCliOptions> Parse(std::vector<std::string_view> Args)
 void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
     std::ofstream Out(Path, std::ios::binary);
     Out << Text;
+}
+
+// One triangle; Primitives and Extra (more top-level members, each ending in a comma) vary the file.
+void WriteTriangleGltf(
+    const std::filesystem::path& Directory,
+    std::string_view Primitives = R"([{"attributes": {"POSITION": 0}, "indices": 1}])",
+    std::string_view Extra = "",
+    u16 LastIndex = 2u
+) {
+    const std::array<float, 9> Positions{0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    const std::array<u16, 4> Indices{0u, 1u, LastIndex, 0u};
+    {
+        std::ofstream Out(Directory / "triangle.bin", std::ios::binary);
+        Out.write(reinterpret_cast<const char*>(Positions.data()), sizeof(Positions));
+        Out.write(reinterpret_cast<const char*>(Indices.data()), sizeof(Indices));
+    }
+    WriteFile(
+        Directory / "triangle.gltf",
+        std::format(
+            R"({{"asset": {{"version": "2.0"}}, "scene": 0, "scenes": [{{"nodes": [0]}}], {}
+                "nodes": [{{"name": "Tri", "mesh": 0}}], "meshes": [{{"primitives": {}}}],
+                "buffers": [{{"uri": "triangle.bin", "byteLength": 44}}],
+                "bufferViews": [{{"buffer": 0, "byteOffset": 0, "byteLength": 36}},
+                                {{"buffer": 0, "byteOffset": 36, "byteLength": 6}}],
+                "accessors": [{{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                               "min": [0, 0, 0], "max": [1, 1, 0]}},
+                              {{"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}}]}})",
+            Extra,
+            Primitives
+        )
+    );
 }
 
 std::vector<u8> SilentWav(u32 FrameCount = 0u) {
@@ -226,6 +258,74 @@ TEST_CASE("A cook names the cooked file or manifest it cannot write", "[cooker][
         core::ErrorCode::IoFailed,
         "failed writing manifest"
     );
+}
+
+TEST_CASE("A glTF cook names the cooked file or manifest it cannot write", "[cooker]") {
+    test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_write");
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
+        R"("materials": [{"name": "Red"}],)"
+    );
+    const std::string Source = (Temporary.Path / "triangle.gltf").string();
+    const cooker::GltfCookOptions Options{.GenerateLods = false, .GenerateMipmaps = false};
+
+    const std::filesystem::path FileNotFolder = Temporary.Path / "not_a_folder";
+    WriteFile(FileNotFolder, "x");
+    CheckFails(
+        cooker::CookGltfFile(Source, FileNotFolder.string(), Options),
+        core::ErrorCode::IoFailed,
+        "Failed writing cooked file"
+    );
+    WriteTriangleGltf(Temporary.Path);
+    CheckFails(
+        cooker::CookGltfFile(Source, FileNotFolder.string(), Options),
+        core::ErrorCode::IoFailed,
+        "default material: Failed writing cooked file"
+    );
+
+    const std::filesystem::path Cooked = Temporary.Path / "cooked";
+    std::filesystem::create_directories(Cooked / "asset_manifest.json");
+    WriteFile(Cooked / "asset_manifest.json" / "keep.txt", "x");
+    CheckFails(
+        cooker::CookGltfFile(Source, Cooked.string(), Options),
+        core::ErrorCode::IoFailed,
+        "Failed writing asset_manifest.json"
+    );
+}
+
+TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it cannot use", "[cooker]") {
+    test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_data");
+    const std::string Source = (Temporary.Path / "triangle.gltf").string();
+    const std::string Out = (Temporary.Path / "cooked").string();
+    const cooker::GltfCookOptions Options{.GenerateLods = false, .GenerateMipmaps = false};
+
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1},
+            {"attributes": {"POSITION": 0}, "indices": 1, "mode": 1},
+            {"attributes": {"POSITION": 0}}])",
+        R"("animations": [{"name": "Empty", "channels": [], "samplers": []}],)"
+    );
+    const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(Source, Out, Options);
+    REQUIRE(Cooked);
+    CHECK(Cooked->MeshesCooked == 1u);
+    CHECK(Cooked->MaterialsCooked == 1u);
+    CHECK(Cooked->AnimationsCooked == 0u);
+
+    WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 0}])");
+    WriteFile(Temporary.Path / "triangle.cook.json", "{}");
+    const core::Result<cooker::GltfCookSummary> NothingToDraw = cooker::CookGltfFile(Source, Out, Options);
+    REQUIRE(NothingToDraw);
+    CHECK(NothingToDraw->MeshesCooked == 0u);
+
+    WriteTriangleGltf(Temporary.Path);
+    WriteFile(Temporary.Path / "triangle.cook.json", "{ not json");
+    CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "Invalid cook sidecar");
+    std::filesystem::remove(Temporary.Path / "triangle.cook.json");
+
+    WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 1}])", "", 7u);
+    CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "out of vertex bounds");
 }
 
 TEST_CASE("Mesh, skeleton and animation cooking refuse empty data", "[cooker]") {

@@ -26,7 +26,12 @@ namespace plana::devtools {
 
 class ContentBrowserPanel {
 public:
-    ContentBrowserPanel(runtime::Runtime& InRuntime, rhi::SamplerHandle InThumbnailSampler, std::string RendererPath);
+    ContentBrowserPanel(
+        runtime::Runtime& InRuntime,
+        agent::AgentDispatcher& InEditCommands,
+        rhi::SamplerHandle InThumbnailSampler,
+        std::string RendererPath
+    );
     ~ContentBrowserPanel();
 
     ContentBrowserPanel(const ContentBrowserPanel&) = delete;
@@ -57,7 +62,7 @@ private:
     runtime::Runtime* RuntimePtr = nullptr;
     rhi::SamplerHandle ThumbnailSampler{};
     std::string ThumbnailRendererPath;
-    std::unique_ptr<agent::AgentDispatcher> Dispatcher;
+    agent::AgentDispatcher* EditCommands = nullptr;
     std::vector<core::PrefabPath> Prefabs;
     std::map<std::string, Thumbnail, std::less<>> Thumbnails;
     std::unique_ptr<platform::ChildProcess> RenderProcess;

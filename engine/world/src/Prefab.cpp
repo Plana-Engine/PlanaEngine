@@ -332,8 +332,8 @@ core::Result<PrefabTemplate> ReadPrefabFile(
         !FormError.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(FormError));
     }
-    std::string Text;
-    if (!Vfs.ReadText(Path.GetPath(), Text)) {
+    const core::Result<std::string> Text = Vfs.ReadText(Path.GetPath());
+    if (!Text && Text.error().Code == core::ErrorCode::NotFound) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
@@ -342,7 +342,10 @@ core::Result<PrefabTemplate> ReadPrefabFile(
             )
         );
     }
-    std::optional<core::Json> ParsedRootJson = core::Json::Parse(Text);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("prefab"));
+    }
+    std::optional<core::Json> ParsedRootJson = core::Json::Parse(*Text);
     if (!ParsedRootJson.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("prefab '{}' is not valid JSON", Path.GetPath()));
     }
@@ -398,12 +401,8 @@ core::Json MakePrefabInstanceEntities(
 const core::TypeDescriptor& PrefabComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<PrefabComponent>("Prefab", "Root of a prefab instance: the prefab file it was spawned from")
-            .Field(
-                "Path",
-                &PrefabComponent::Path,
-                core::FieldFlags::None,
-                "engine://prefabs/... or game://prefabs/....prefab.json"
-            )
+            .Field("Path", &PrefabComponent::Path)
+            .Describe("engine://prefabs/... or game://prefabs/....prefab.json")
             .Build();
     return Description;
 }

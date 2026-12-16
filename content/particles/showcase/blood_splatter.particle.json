@@ -40,7 +40,6 @@
       ],
       "render": {
         "type": "Sprite",
-        "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "velocity_stretch_sec": 0.04
       },
@@ -128,7 +127,6 @@
       ],
       "render": {
         "type": "Sprite",
-        "blend_mode": "AlphaBlend",
         "lighting": "Lit"
       },
       "spawn": {
@@ -207,7 +205,6 @@
       ],
       "render": {
         "type": "Sprite",
-        "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "texture": "engine://particles/textures/smoke_puff_4x4",
         "flipbook": {

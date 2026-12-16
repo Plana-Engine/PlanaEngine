@@ -184,113 +184,66 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
             "SpringBoneTuningParams",
             "SpringBone secondary physics every character shares"
         );
-        Builder.Field("Enabled", &Self::Enabled, core::FieldFlags::None, "Simulate SpringBone chains at all")
-            .Field("Substeps", &Self::Substeps, core::FieldFlags::None, "Solver substeps per tick")
+        Builder.Field("Enabled", &Self::Enabled)
+            .Describe("Simulate SpringBone chains at all")
+            .Field("Substeps", &Self::Substeps)
+            .Describe("Solver substeps per tick")
             .Range(1.0, 8.0)
-            .Field(
-                "MaxCatchUpTicks",
-                &Self::MaxCatchUpTicks,
-                core::FieldFlags::None,
-                "Most skipped ticks a throttled character catches up in one step"
-            )
+            .Field("MaxCatchUpTicks", &Self::MaxCatchUpTicks)
+            .Describe("Most skipped ticks a throttled character catches up in one step")
             .Range(1.0, 8.0)
-            .Field(
-                "CollisionIterations",
-                &Self::CollisionIterations,
-                core::FieldFlags::None,
-                "Collider passes per substep"
-            )
+            .Field("CollisionIterations", &Self::CollisionIterations)
+            .Describe("Collider passes per substep")
             .Range(0.0, 8.0)
-            .Field(
-                "MaxJointsPerEntity",
-                &Self::MaxJointsPerEntity,
-                core::FieldFlags::None,
-                "Most simulated joints per character; the rest only follow the animation"
-            )
+            .Field("MaxJointsPerEntity", &Self::MaxJointsPerEntity)
+            .Describe("Most simulated joints per character; the rest only follow the animation")
             .Range(0.0, 4096.0)
-            .Field(
-                "ReferenceRateHz",
-                &Self::ReferenceRateHz,
-                core::FieldFlags::None,
-                "Step rate the per-step joint values are authored for"
-            )
+            .Field("ReferenceRateHz", &Self::ReferenceRateHz)
+            .Describe("Step rate the per-step joint values are authored for")
             .Range(1.0, 1000.0)
-            .Field("StiffnessScale", &Self::StiffnessScale, core::FieldFlags::None, "Scales every joint's stiffness")
+            .Field("StiffnessScale", &Self::StiffnessScale)
+            .Describe("Scales every joint's stiffness")
             .Range(0.0, 10.0)
-            .Field("GravityScale", &Self::GravityScale, core::FieldFlags::None, "Scales every joint's gravity")
+            .Field("GravityScale", &Self::GravityScale)
+            .Describe("Scales every joint's gravity")
             .Range(-10.0, 10.0)
-            .Field("DragScale", &Self::DragScale, core::FieldFlags::None, "Scales every joint's drag")
+            .Field("DragScale", &Self::DragScale)
+            .Describe("Scales every joint's drag")
             .Range(0.0, 10.0)
-            .Field(
-                "HitRadiusScale",
-                &Self::HitRadiusScale,
-                core::FieldFlags::None,
-                "Scales every joint's collision radius"
-            )
+            .Field("HitRadiusScale", &Self::HitRadiusScale)
+            .Describe("Scales every joint's collision radius")
             .Range(0.0, 10.0)
-            .Field(
-                "SideShareFraction",
-                &Self::SideShareFraction,
-                core::FieldFlags::None,
-                "Share of the swing difference to side neighbors a linked strand closes per reference-rate step"
-            )
+            .Field("SideShareFraction", &Self::SideShareFraction)
+            .Describe("Share of the swing difference to side neighbors a linked strand closes per reference-rate step")
             .Range(0.0, 1.0)
-            .Field(
-                "InertiaClampSpeedMps",
-                &Self::InertiaClampSpeedMps,
-                core::FieldFlags::None,
-                "Root motion faster than this is carried instead of turning into swing"
-            )
+            .Field("InertiaClampSpeedMps", &Self::InertiaClampSpeedMps)
+            .Describe("Root motion faster than this is carried instead of turning into swing")
             .Range(0.0, 1.0e4)
-            .Field(
-                "InertiaClampTurnRateDegPerSec",
-                &Self::InertiaClampTurnRateDegPerSec,
-                core::FieldFlags::None,
-                "Root turning faster than this is carried instead of turning into swing"
-            )
+            .Field("InertiaClampTurnRateDegPerSec", &Self::InertiaClampTurnRateDegPerSec)
+            .Describe("Root turning faster than this is carried instead of turning into swing")
             .Range(0.0, 1.0e5)
-            .Field(
-                "TeleportResetSpeedMps",
-                &Self::TeleportResetSpeedMps,
-                core::FieldFlags::None,
-                "Root motion faster than this snaps the chains back to the rest pose"
-            )
+            .Field("TeleportResetSpeedMps", &Self::TeleportResetSpeedMps)
+            .Describe("Root motion faster than this snaps the chains back to the rest pose")
             .Range(0.0, 1.0e8)
-            .Field("MaxTailSpeedMps", &Self::MaxTailSpeedMps, core::FieldFlags::None, "Fastest a joint tail moves")
+            .Field("MaxTailSpeedMps", &Self::MaxTailSpeedMps)
+            .Describe("Fastest a joint tail moves")
             .Range(0.01, 1000.0)
-            .Field(
-                "AnchorInertiaScale",
-                &Self::AnchorInertiaScale,
-                core::FieldFlags::None,
-                "Share of a chain anchor's animated motion that turns into swing"
-            )
+            .Field("AnchorInertiaScale", &Self::AnchorInertiaScale)
+            .Describe("Share of a chain anchor's animated motion that turns into swing")
             .Range(0.0, 1.0)
-            .Field("Wind.Direction", &Self::Wind, &Wind::Direction, core::FieldFlags::None, "Wind direction")
-            .Field("Wind.Strength", &Self::Wind, &Wind::Strength, core::FieldFlags::None, "Steady wind force")
+            .Field("Wind.Direction", &Self::Wind, &Wind::Direction)
+            .Describe("Wind direction")
+            .Field("Wind.Strength", &Self::Wind, &Wind::Strength)
+            .Describe("Steady wind force")
             .Range(-100.0, 100.0)
-            .Field(
-                "Wind.GustStrength",
-                &Self::Wind,
-                &Wind::GustStrength,
-                core::FieldFlags::None,
-                "Gust force on top of the steady wind"
-            )
+            .Field("Wind.GustStrength", &Self::Wind, &Wind::GustStrength)
+            .Describe("Gust force on top of the steady wind")
             .Range(0.0, 100.0)
-            .Field(
-                "Wind.GustFrequencyHz",
-                &Self::Wind,
-                &Wind::GustFrequencyHz,
-                core::FieldFlags::None,
-                "Gusts per second"
-            )
+            .Field("Wind.GustFrequencyHz", &Self::Wind, &Wind::GustFrequencyHz)
+            .Describe("Gusts per second")
             .Range(0.0, 100.0)
-            .Field(
-                "Wind.SpatialPhasePerM",
-                &Self::Wind,
-                &Wind::SpatialPhasePerM,
-                core::FieldFlags::None,
-                "Gust phase change per meter along the wind, so a gust travels"
-            )
+            .Field("Wind.SpatialPhasePerM", &Self::Wind, &Wind::SpatialPhasePerM)
+            .Describe("Gust phase change per meter along the wind, so a gust travels")
             .Range(0.0, 1000.0);
         return Builder.Build();
     }();

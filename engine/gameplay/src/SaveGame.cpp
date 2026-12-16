@@ -318,12 +318,8 @@ const core::TypeDescriptor& SavedComponent::DescribeType() {
 const core::TypeDescriptor& SaveGameRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SaveGameRequest>("SaveGameRequest", "Writes the game into a save slot once the tick ends")
-            .Field(
-                "Slot",
-                &SaveGameRequest::Slot,
-                core::FieldFlags::None,
-                "Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json"
-            )
+            .Field("Slot", &SaveGameRequest::Slot)
+            .Describe("Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json")
             .Build();
     return Descriptor;
 }
@@ -331,12 +327,8 @@ const core::TypeDescriptor& SaveGameRequest::DescribeType() {
 const core::TypeDescriptor& LoadGameRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<LoadGameRequest>("LoadGameRequest", "Loads a save slot once the tick ends")
-            .Field(
-                "Slot",
-                &LoadGameRequest::Slot,
-                core::FieldFlags::None,
-                "Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json"
-            )
+            .Field("Slot", &LoadGameRequest::Slot)
+            .Describe("Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json")
             .Build();
     return Descriptor;
 }
