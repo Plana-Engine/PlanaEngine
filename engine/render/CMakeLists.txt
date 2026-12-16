@@ -3,6 +3,9 @@ add_library(plana_render STATIC
     src/DecalPlan.cpp
     src/GoldenImage.cpp
     src/GpuAssetCache.cpp
+    src/GpuAssetCacheMaterials.cpp
+    src/GpuAssetCacheMeshes.cpp
+    src/GpuAssetCacheTextures.cpp
     src/LightClusters.cpp
     src/LocalShadowAtlas.cpp
     src/MeshLod.cpp
@@ -20,6 +23,11 @@ add_library(plana_render STATIC
     src/RendererInitialize.cpp
     src/RendererParticles.cpp
     src/RendererPipelines.cpp
+    src/RendererPipelinesEffects.cpp
+    src/RendererPipelinesOverlay.cpp
+    src/RendererPipelinesPostProcess.cpp
+    src/RendererPipelinesScene.cpp
+    src/RendererPipelinesSurfaces.cpp
     src/RendererPostProcess.cpp
     src/RendererProbeGi.cpp
     src/RendererResources.cpp
