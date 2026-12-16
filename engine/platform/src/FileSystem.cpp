@@ -434,7 +434,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     MountEngineContent(Impl->ExecutableDirectory / "content", 50);
     MountGameContent(Impl->ExecutableDirectory, 50);
     Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDirectory / "content" / "cooked"), 50, true);
-    Impl->MountUnlocked("shaders", PathToUtf8(Impl->ExecutableDirectory / "shaders"), 50, false);
+    Impl->MountUnlocked("shader", PathToUtf8(Impl->ExecutableDirectory / "shaders"), 50, false);
     std::vector<std::filesystem::path> PakFiles;
     for (const auto& Entry : std::filesystem::directory_iterator(Impl->ExecutableDirectory, Ec)) {
         if (Entry.path().extension() == ".pak") {
@@ -462,7 +462,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
             Impl->MountUnlocked("cooked", PathToUtf8(Probe / "content" / "cooked"), DevicePriority, true);
         }
         if (std::filesystem::exists(Probe / "engine" / "render" / "shaders", Ec)) {
-            Impl->MountUnlocked("shaders", PathToUtf8(Probe / "engine" / "render" / "shaders"), DevicePriority, false);
+            Impl->MountUnlocked("shader", PathToUtf8(Probe / "engine" / "render" / "shaders"), DevicePriority, false);
         }
         const std::filesystem::path Parent = Probe.parent_path();
         if (Parent == Probe) {

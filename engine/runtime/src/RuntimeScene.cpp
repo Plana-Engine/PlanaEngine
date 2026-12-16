@@ -516,8 +516,7 @@ void Runtime::WatchShaderSources() {
     }
     std::ranges::sort(Sources);
     for (const std::filesystem::path& Source : Sources) {
-        const std::string Logical =
-            "shaders/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
+        const std::string Logical = "shader/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         WatchForHotReload(Self->ShaderWatcher, Logical, Source.string());
     }
     PLANA_LOG_INFO(Runtime, "Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
