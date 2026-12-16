@@ -74,7 +74,10 @@ struct Runtime::Impl {
     bool SceneStarted = false;
     RuntimeStats Stats{};
     FrameHistory Frames;
+    // Per-frame work (systems, animation, physics). Asset loading runs on BackgroundJobs instead: a thread waiting
+    // here helps run queued jobs, and a long file decode picked up that way would stall the frame.
     core::JobSystem Jobs;
+    core::JobSystem BackgroundJobs;
     platform::Platform PlatformLayer;
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;

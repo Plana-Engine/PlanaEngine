@@ -381,3 +381,41 @@ TEST_CASE("JobSystem wakes WaitIdle when a job finishes but its handle is still 
 
     CHECK(WaiterReturned.load(std::memory_order_acquire));
 }
+
+// Runtime keeps asset loading on its own pool for this: a frame waiting on its own jobs must never pick up a queued
+// file decode.
+TEST_CASE("JobSystem Wait never runs a second pool's queued jobs", "[core][jobs]") {
+    plana::core::JobSystem FrameJobs;
+    plana::core::JobSystem BackgroundJobs;
+    FrameJobs.Initialize(2);
+    BackgroundJobs.Initialize(1);
+
+    std::atomic<bool> BlockerStarted{false};
+    std::atomic<bool> ReleaseBlocker{false};
+    const plana::core::JobHandle Blocker = BackgroundJobs.Dispatch([&]() {
+        BlockerStarted.store(true, std::memory_order_release);
+        while (!ReleaseBlocker.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    });
+    while (!BlockerStarted.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+    std::atomic<bool> QueuedRan{false};
+    const plana::core::JobHandle Queued = BackgroundJobs.Dispatch([&]() {
+        QueuedRan.store(true, std::memory_order_release);
+    });
+
+    std::atomic<plana::u32> FrameItems{0};
+    FrameJobs.Wait(FrameJobs.ParallelFor(64u, 1u, [&](plana::u32) {
+        FrameItems.fetch_add(1, std::memory_order_relaxed);
+    }));
+
+    CHECK(FrameItems.load(std::memory_order_relaxed) == 64u);
+    CHECK_FALSE(QueuedRan.load(std::memory_order_acquire));
+
+    ReleaseBlocker.store(true, std::memory_order_release);
+    BackgroundJobs.Wait(Queued);
+    BackgroundJobs.Wait(Blocker);
+    CHECK(QueuedRan.load(std::memory_order_acquire));
+}

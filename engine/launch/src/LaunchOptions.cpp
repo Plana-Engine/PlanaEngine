@@ -348,7 +348,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--threads",
         .ValueName = "<N>",
-        .Help = "Job system worker threads (0 = one per core)",
+        .Help = "Frame job worker threads (0 = the cores left after the main thread and asset loading)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {

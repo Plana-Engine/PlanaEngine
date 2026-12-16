@@ -56,7 +56,7 @@ bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) c
     } else if (Name == "platform") {
         OutResult = Self->PlatformLayer.Inspect();
     } else if (Name == "jobs") {
-        OutResult = Self->Jobs.Inspect();
+        OutResult = core::Json{{"frame", Self->Jobs.Inspect()}, {"background", Self->BackgroundJobs.Inspect()}};
     } else if (Name == "vfs") {
         OutResult = Self->Vfs.Inspect();
     } else if (Name == "watcher") {

@@ -59,6 +59,31 @@
 
 namespace plana::runtime {
 
+namespace {
+
+// Asset loading gets a quarter of the cores, at least one and at most four (Bevy's AsyncComputeTaskPool split).
+constexpr u32 CoresPerBackgroundWorker = 4u;
+constexpr u32 MaxBackgroundWorkers = 4u;
+
+[[nodiscard]] u32 HardwareThreadCount() {
+    return std::max(std::thread::hardware_concurrency(), 1u);
+}
+
+[[nodiscard]] u32 BackgroundWorkerCount() {
+    return std::clamp(HardwareThreadCount() / CoresPerBackgroundWorker, 1u, MaxBackgroundWorkers);
+}
+
+// RequestedWorkers (--threads) wins; otherwise the cores left after the main thread and the background workers.
+[[nodiscard]] u32 FrameWorkerCount(u32 RequestedWorkers, u32 BackgroundWorkers) {
+    if (RequestedWorkers > 0u) {
+        return RequestedWorkers;
+    }
+    const u32 Cores = HardwareThreadCount();
+    return Cores > BackgroundWorkers + 1u ? Cores - BackgroundWorkers - 1u : 1u;
+}
+
+}  // namespace
+
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     render_extract::RenderExtractor::RegisterComponents(TargetWorld);
     // Key bindings belong to the game: game://config/input_bindings.json adds or replaces named contexts.
@@ -395,9 +420,11 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Sequences.GetSequences().Clear();
     Self->Sequences.GetSequences().SetFileSystem(&Self->Vfs);
 
-    Self->Jobs.Initialize(Self->Config.WorkerThreads);
+    const u32 BackgroundWorkers = BackgroundWorkerCount();
+    Self->Jobs.Initialize(FrameWorkerCount(Self->Config.WorkerThreads, BackgroundWorkers));
+    Self->BackgroundJobs.Initialize(BackgroundWorkers);
     Rollback.JobsUp = true;
-    if (!Self->Assets.Initialize(Self->Vfs, Self->Jobs, {})) {
+    if (!Self->Assets.Initialize(Self->Vfs, Self->BackgroundJobs, {})) {
         return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the asset manager did not start"});
     }
     Rollback.AssetsUp = true;
@@ -670,11 +697,12 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     PLANA_LOG_INFO(
         Runtime,
-        "Initialized Runtime '{}' (mode={}, graphics={}, workers={}, dt={:.4f}s, seed=0x{:X})",
+        "Initialized Runtime '{}' (mode={}, graphics={}, workers={}+{} background, dt={:.4f}s, seed=0x{:X})",
         Self->Config.InstanceName,
         Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
         IsGraphicsActive(),
         Self->Jobs.GetWorkerCount(),
+        Self->BackgroundJobs.GetWorkerCount(),
         Self->Config.GetFixedTimestepSec(),
         Self->Config.RandomSeed
     );
@@ -707,6 +735,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
         Self->Physics.Shutdown();
     }
     if (Rollback.JobsUp) {
+        Self->BackgroundJobs.Shutdown();
         Self->Jobs.Shutdown();
     }
     Self->ActiveWorld.Clear();
@@ -748,6 +777,7 @@ void Runtime::Shutdown() {
     Self->Sounds.Release(Self->Audio);
     Self->Audio.Shutdown();
     Self->Physics.Shutdown();
+    Self->BackgroundJobs.Shutdown();
     Self->Jobs.Shutdown();
     Self->ActiveWorld.Clear();
     Self->Watcher.Clear();
@@ -1139,7 +1169,7 @@ core::Json Runtime::Inspect() const {
              {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
              {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
          }},
-        {"job_system", Self->Jobs.Inspect()},
+        {"job_system", core::Json{{"frame", Self->Jobs.Inspect()}, {"background", Self->BackgroundJobs.Inspect()}}},
         {"platform", Self->PlatformLayer.Inspect()},
         {"vfs", Self->Vfs.Inspect()},
         {"file_watcher", Self->Watcher.Inspect()},
