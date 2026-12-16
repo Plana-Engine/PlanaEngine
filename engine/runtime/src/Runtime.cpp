@@ -369,9 +369,9 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetName()) : std::string{};
     VfsConfig.GameContentRoot = Self->Config.GameContentRootDirectory;
     VfsConfig.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
-    InitializationRollback Rollback{};
-    const auto AbortInitialize = [this, &Rollback](core::Error Failure) -> core::Result<void> {
-        RollBackInitialize(Rollback);
+    StartedServices Started{};
+    const auto AbortInitialize = [this, &Started](core::Error Failure) -> core::Result<void> {
+        TearDown(Started);
         PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
         return core::Fail(std::move(Failure));
     };
@@ -379,7 +379,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (!Self->Vfs.Initialize(VfsConfig)) {
         return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the virtual file system did not start"});
     }
-    Rollback.VfsUp = true;
+    Started.VfsUp = true;
     Self->Watcher.Clear();
     Self->Particles.GetEffects().Clear();
     Self->Particles.GetEffects().SetFileSystem(&Self->Vfs);
@@ -395,11 +395,11 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Sequences.GetSequences().SetFileSystem(&Self->Vfs);
 
     Self->Jobs.Initialize(Self->Config.WorkerThreads);
-    Rollback.JobsUp = true;
+    Started.JobsUp = true;
     if (!Self->Assets.Initialize(Self->Vfs, Self->Jobs, {})) {
         return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the asset manager did not start"});
     }
-    Rollback.AssetsUp = true;
+    Started.AssetsUp = true;
     for (const std::string& Manifest : Self->Config.AssetManifestPaths) {
         if (!Self->Vfs.Exists(Manifest)) {
             continue;
@@ -427,7 +427,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (!Self->Physics.Initialize(Self->Jobs, &Self->Assets, PhysicsConfig)) {
         return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the physics world did not start"});
     }
-    Rollback.PhysicsUp = true;
+    Started.PhysicsUp = true;
 
     // Mixing is offline (miniaudio noDevice) in every mode, so simulation never depends on the machine. Window mode
     // also plays the mixed frames on the sound card (output ring) and lets its level pace the ticks. The clock
@@ -436,7 +436,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
             return AbortInitialize(std::move(AudioUp).error().WithContext("audio engine"));
         }
-        Rollback.AudioUp = true;
+        Started.AudioUp = true;
         Self->ActiveWorld.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
         Self->ActiveWorld.SetResource(
             world::FixedTime{
@@ -510,7 +510,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (core::Result<void> PlatformUp = Self->PlatformLayer.Initialize(PlatformConfig); !PlatformUp) {
         return AbortInitialize(std::move(PlatformUp).error().WithContext("platform"));
     }
-    Rollback.PlatformUp = true;
+    Started.PlatformUp = true;
 
     if (AttemptGraphics) {
         auto CandidateRenderer = std::make_unique<render::Renderer>();
@@ -679,51 +679,10 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     return {};
 }
 
-void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
-    (void)Self->Systems.RemoveSystemsWithPrefix("");
-    (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
-    (void)Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
-    (void)Self->ActiveWorld.RemoveResource<audio::AudioEngine>();
-    (void)Self->ActiveWorld.RemoveResource<particles::ParticleSimulation>();
-    (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
-    (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
-    (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
-    (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
-    (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
-    Self->Sequences.Release(Self->Audio);
-    Self->Sounds.Release(Self->Audio);
-    if (Rollback.AudioUp) {
-        Self->Audio.Shutdown();
-    }
-
-    if (Rollback.AssetsUp) {
+void Runtime::TearDown(const StartedServices& Started) {
+    if (Started.AssetsUp) {
         Self->Assets.Shutdown();
     }
-    Self->Animation.ResetState();
-    (void)Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
-    if (Rollback.PhysicsUp) {
-        Self->Physics.Shutdown();
-    }
-    if (Rollback.JobsUp) {
-        Self->Jobs.Shutdown();
-    }
-    Self->ActiveWorld.Clear();
-    Self->Watcher.Clear();
-    Self->ShaderWatcher.Clear();
-    if (Rollback.VfsUp) {
-        Self->Vfs.Shutdown();
-    }
-    if (Rollback.PlatformUp) {
-        Self->PlatformLayer.Shutdown();
-    }
-}
-
-void Runtime::Shutdown() {
-    if (!Self->Initialized) {
-        return;
-    }
-
-    Self->Assets.Shutdown();
     Self->Ui.reset();
     Self->UiVideos.reset();
     if (Self->RendererLayer) {
@@ -744,14 +703,24 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     Self->Sequences.Release(Self->Audio);
     Self->Sounds.Release(Self->Audio);
-    Self->Audio.Shutdown();
-    Self->Physics.Shutdown();
-    Self->Jobs.Shutdown();
+    if (Started.AudioUp) {
+        Self->Audio.Shutdown();
+    }
+    if (Started.PhysicsUp) {
+        Self->Physics.Shutdown();
+    }
+    if (Started.JobsUp) {
+        Self->Jobs.Shutdown();
+    }
     Self->ActiveWorld.Clear();
     Self->Watcher.Clear();
     Self->ShaderWatcher.Clear();
-    Self->Vfs.Shutdown();
-    Self->PlatformLayer.Shutdown();
+    if (Started.VfsUp) {
+        Self->Vfs.Shutdown();
+    }
+    if (Started.PlatformUp) {
+        Self->PlatformLayer.Shutdown();
+    }
     Self->FrameHooks.clear();
     Self->BoundaryHooks.clear();
     Self->Extractor.MotionHistory.Clear();
@@ -761,7 +730,22 @@ void Runtime::Shutdown() {
     Self->PendingSimulationSteps = 0;
     Self->InBoundaryHook = false;
     Self->InRenderSync = false;
+}
 
+void Runtime::Shutdown() {
+    if (!Self->Initialized) {
+        return;
+    }
+    TearDown(
+        StartedServices{
+            .VfsUp = true,
+            .JobsUp = true,
+            .AssetsUp = true,
+            .PhysicsUp = true,
+            .AudioUp = true,
+            .PlatformUp = true,
+        }
+    );
     Self->Initialized = false;
     PLANA_LOG_INFO(
         Runtime,

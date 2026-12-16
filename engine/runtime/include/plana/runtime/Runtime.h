@@ -348,7 +348,8 @@ public:
     );
 
 private:
-    struct InitializationRollback {
+    // What Initialize has started so far; TearDown stops only these. Shutdown passes every one.
+    struct StartedServices {
         bool VfsUp = false;
         bool JobsUp = false;
         bool AssetsUp = false;
@@ -356,7 +357,7 @@ private:
         bool AudioUp = false;
         bool PlatformUp = false;
     };
-    void RollBackInitialize(const InitializationRollback& Rollback);
+    void TearDown(const StartedServices& Started);
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
     void HandleUiInput(platform::InputFrame& Input);
     void RunUiFrame(f64 DeltaSec);
