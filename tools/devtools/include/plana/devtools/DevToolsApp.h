@@ -80,6 +80,7 @@ public:
     void InjectReleaseViewportFocusKey() noexcept;
     [[nodiscard]] bool IsImmersive() const noexcept;
     void InjectImmersiveKey() noexcept;
+    void InjectFocusSelectionKey() noexcept;
     [[nodiscard]] bool IsUiMouseEnabled() const noexcept;
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;
 
