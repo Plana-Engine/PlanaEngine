@@ -9,6 +9,8 @@
 #include <string_view>
 #include <utility>
 
+#include "plana/world/Components.h"
+
 namespace plana::core {
 
 Json FieldCodec<ui::UiLength>::ToJson(const ui::UiLength& Value) {
@@ -86,7 +88,7 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 9> NamedTargets = {{
+constexpr std::array<BindTargetName, 10> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
@@ -96,6 +98,7 @@ constexpr std::array<BindTargetName, 9> NamedTargets = {{
     {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.checked"},
     {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.value"},
     {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.selected"},
+    {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.text"},
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
 
@@ -291,15 +294,85 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
             .Describe("Array field, such as Inventory.items")
             .Field("Template", &UiListComponent::Template)
             .Describe("Item .ui.json file")
+            .Field("Virtual", &UiListComponent::Virtual)
+            .Describe(
+                "Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and the template's "
+                "root has a fixed px height"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextInputComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextInputComponent>("TextInput", "A Button a person types one line of text into")
+            .Requires<ButtonComponent, ScrollPositionComponent>()
+            .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
+            .Field("Text", &TextInputComponent::Text)
+            .Describe("What was typed; bind it to the game's value (not written while the field is being edited)")
+            .Field("MaxCharacters", &TextInputComponent::MaxCharacters)
+            .Describe("Most characters Text takes")
+            .Field("Style", &TextInputComponent::Style)
+            .Describe("A text input style name (caret and selection)")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextInputRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextInputRuntimeComponent>("TextInputRuntime", "A TextInput's editing state")
+            .MarkRuntimeOnly()
+            .Field("Editing", &TextInputRuntimeComponent::Editing)
+            .Field("CaretByte", &TextInputRuntimeComponent::CaretByte)
+            .Describe("Caret, a byte offset into Text")
+            .Field("AnchorByte", &TextInputRuntimeComponent::AnchorByte)
+            .Describe("Other end of the selection, a byte offset into Text")
+            .Field("Composition", &TextInputRuntimeComponent::Composition)
+            .Describe("The IME's unfinished text at the caret")
+            .Field("CaretMovedSec", &TextInputRuntimeComponent::CaretMovedSec)
+            .Describe("UI clock time of the last edit, which restarts the caret's blink")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiTreeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiTreeComponent>("UiTree", "A virtual UiList of tree items that expand and collapse")
+            .Requires<UiListComponent>()
+            .Field("IndentPixels", &UiTreeComponent::IndentPixels)
+            .Describe("Indent per depth level, reference pixels")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiTreeRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiTreeRuntimeComponent>("UiTreeRuntime", "Which items of a UiTree are expanded")
+            .MarkRuntimeOnly()
+            .Field("Expanded", &UiTreeRuntimeComponent::Expanded)
+            .Describe("Array indexes of the expanded items")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TreeToggleComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TreeToggleComponent>("TreeToggle", "The Checkbox that expands its tree row's item")
+            .Requires<CheckboxComponent, world::VisibilityComponent>()
             .Build();
     return Description;
 }
 
 const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiListRuntimeComponent>("UiListRuntime", "The items a UiList made")
+        core::TypeBuilder<UiListRuntimeComponent>("UiListRuntime", "The rows a UiList made")
             .MarkRuntimeOnly()
+            .Field("ItemIndexes", &UiListRuntimeComponent::ItemIndexes)
+            .Describe("The array item each row shows")
             .Field("ItemCount", &UiListRuntimeComponent::ItemCount)
+            .Describe("Rows the list has: every array item, for a UiTree those whose ancestors are expanded")
+            .Field("RowHeightPixels", &UiListRuntimeComponent::RowHeightPixels)
+            .Describe("A virtual list's row height in reference pixels; 0 when every item has a row")
             .Build();
     return Description;
 }

@@ -353,6 +353,33 @@ struct DropdownPopupComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// A one-line field a person types into: a Button whose one Text child shows Text (its Text key is the placeholder
+// shown while Text is empty). Clicking it or confirming it while focused starts editing; Enter or Escape, or focus
+// moving away, ends it. Every change asks for the field's UiAction with the new text. The field scrolls sideways to
+// keep the caret in view (overflow_x Scroll).
+struct TextInputComponent {
+    std::string Text;
+    u32 MaxCharacters = 256;
+    core::StringId Style;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct TextInputRuntimeComponent {
+    using RuntimeOf = TextInputComponent;
+    using WriteKey = UiWriteKey;
+
+    bool Editing = false;
+    // Byte offsets into Text: the caret and the other end of the selection (equal when nothing is selected).
+    u32 CaretByte = 0;
+    u32 AnchorByte = 0;
+    // The IME's unfinished text (a Hangul syllable being built), shown at the caret and not yet in Text.
+    std::string Composition;
+    f64 CaretMovedSec = 0.0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct UiTextArgs {
     std::vector<std::pair<std::string, core::Json>> Values;
 
@@ -390,6 +417,15 @@ struct TextLayoutComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Where a caret before the character at Byte would stand, from the text's top-left corner.
+struct UiCaretStop {
+    u32 Byte = 0;
+    f32 XPixels = 0.0f;
+    u32 Line = 0;
+
+    bool operator==(const UiCaretStop&) const noexcept = default;
+};
+
 struct TextRuntimeComponent {
     using RuntimeOf = TextComponent;
     using WriteKey = UiWriteKey;
@@ -397,7 +433,10 @@ struct TextRuntimeComponent {
     std::string String;
     core::Vec2 SizePixels{0.0f, 0.0f};
     u32 LineCount = 0;
+    f32 LineHeightPixels = 0.0f;
     std::vector<core::UiQuad> Glyphs;
+    // One stop per character cluster of String, then one after its end.
+    std::vector<UiCaretStop> CaretStops;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -421,6 +460,7 @@ enum class UiBindTarget : u8 {
     CheckboxChecked,
     SliderValue,
     DropdownSelected,
+    TextInputText,
     WorldAnchor,
 };
 
@@ -441,7 +481,33 @@ struct UiBindComponent {
 struct UiListComponent {
     UiBindSource From;
     std::string Template;
+    bool Virtual = false;
 
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A virtual UiList whose items are a tree in depth-first order: each item object has a whole-number "depth" (0 for a
+// root, one more than its parent's). A row is shown while every ancestor of its item is expanded, and sits
+// depth x IndentPixels from the list's left edge.
+struct UiTreeComponent {
+    f32 IndentPixels = 24.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct UiTreeRuntimeComponent {
+    using RuntimeOf = UiTreeComponent;
+    using WriteKey = UiWriteKey;
+
+    // Array indexes of the expanded items; every item starts collapsed.
+    std::vector<u32> Expanded;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The Checkbox in a tree row's template that expands (checked) or collapses its item; hidden on items without
+// children.
+struct TreeToggleComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -450,7 +516,9 @@ struct UiListRuntimeComponent {
     using WriteKey = UiWriteKey;
 
     std::vector<world::EntityRef> Items;
+    std::vector<u32> ItemIndexes;
     u32 ItemCount = 0;
+    f32 RowHeightPixels = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

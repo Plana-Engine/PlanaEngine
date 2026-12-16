@@ -25,6 +25,7 @@ struct TuningSlot {
     std::type_index Type;
     std::string_view Name;
     const core::TypeDescriptor* Descriptor = nullptr;
+    core::Json Defaults;
     std::function<const void*(const World&)> Find;
     std::function<core::Result<void>(World&, const core::Json& Values, bool OverDefaults)> Write;
     bool GameOwned = false;

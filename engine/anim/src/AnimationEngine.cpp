@@ -154,7 +154,7 @@ struct AnimationEngine::ImplState {
         if (!Slot.Lease.IsValid()) {
             return Out;
         }
-        Out.Clip = Assets.GetAnimationEngine(Slot.Lease);
+        Out.Clip = Assets.GetAnimation(Slot.Lease);
         if (!Out.Clip || Out.Clip->SourceAvatarPath.empty() || TargetAvatar == nullptr) {
             return Out;
         }

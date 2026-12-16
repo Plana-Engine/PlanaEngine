@@ -511,10 +511,10 @@ TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
             return Write(Name, AssetKind::Animation, Chunks);
         };
         const auto Fails = [&](const std::string& Key, std::string_view Reason) {
-            CHECK_FALSE(Assets.GetAnimationEngine(Assets.LoadAnimationSync(Key)));
+            CHECK_FALSE(Assets.GetAnimation(Assets.LoadAnimationSync(Key)));
             CHECK(Warnings.Logged(Key, Reason));
         };
-        REQUIRE(Assets.GetAnimationEngine(Assets.LoadAnimationSync(WriteAnimation("good_clip"))) != nullptr);
+        REQUIRE(Assets.GetAnimation(Assets.LoadAnimationSync(WriteAnimation("good_clip"))) != nullptr);
 
         Channel.SampleCount = 3u;
         Fails(WriteAnimation("key_range"), "channel 0 has a bad target, arity or key range");

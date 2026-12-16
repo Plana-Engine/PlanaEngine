@@ -248,7 +248,7 @@ struct PlayerTick {
     if (Assets.GetAnimationState(Lease) != asset::AssetLoadState::Ready) {
         return nullptr;
     }
-    return Assets.GetAnimationEngine(Lease);
+    return Assets.GetAnimation(Lease);
 }
 
 void CloseStreams(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
