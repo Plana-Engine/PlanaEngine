@@ -14,6 +14,7 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
 | `W` / `A` / `S` / `D` (또는 좌스틱) | 이동 (걷기 2 m/s) |
 | `Left Shift` | 달리기 (4.5 m/s) |
 | `E` / `F` (또는 패드 서쪽 버튼) | 타이틀에서 시작; 바라보는 문·서랍 열기·닫기, 열쇠 줍기, 메모 읽기 |
+| `Esc` (또는 패드 Start) | 타이틀에서 그래픽 설정 열기 (방향키·`Enter` 또는 마우스로 고르고, `Esc`로 닫기) |
 
 ## 호텔 1층
 
@@ -66,6 +67,7 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   - `Drawers`: 서랍은 윗면 가운데에 원점을 둔 `KinematicMover`이고, `interact`로 앞쪽으로 빼고 넣습니다; 처음 열 때 `Contents` 프리팹(출입 카드)이 서랍 안에 나타납니다.
   - `Memos`: `Memo`를 바라보고 `interact`하면 캐릭터의 `MemoLog`에 남고 `MemoRead` 메시지를 남깁니다.
   - `Hud`: 매 틱 플레이어 캐릭터의 초점·열쇠·메모를 게임 리소스 `HorrorHud`에 문자열 표 키로 적고, 화면의 `UiBind`가 그것을 복사합니다; 상태마다 화면을 열고 닫는 시스템도 여기 있습니다.
+  - `Settings`: 타이틀에서 엔진 `menu` 동작(`Esc`)으로 그래픽 설정 화면을 엽니다; 드롭다운이 고른 품질(높음·중간·낮음)을 엔진 `GraphicsSettingsRequest`로 보내면 엔진이 플레이어 설정 파일 `settings.json`에 남기고, 게임 리소스 `HorrorSettings`가 엔진의 품질을 드롭다운에 보여 줍니다.
   - `Checkpoints`: `KeyPickedUp` 메시지에 연 문·서랍을 게임 리소스 `Checkpoint`에 적고 `SaveGameRequest`를 보냅니다; 불러온 뒤 첫 틱에 그 문·서랍을 다시 엽니다.
     저장되는 엔티티는 `Saved`를 단 프리팹(캐릭터, 카메라, 추적자, 열쇠)입니다.
   - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.

@@ -570,12 +570,12 @@ TEST_CASE(
     REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
 
     const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
-    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "captures/before_cam_move.png"}});
+    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "capture/before_cam_move.png"}});
     REQUIRE_FALSE(CapBefore["isError"].AsBool().value_or(true));
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
     const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_outside_capture", ".png");
-    for (const std::string& BadPath : {OutsidePng.generic_string(), std::string("captures/../../escape.png")}) {
+    for (const std::string& BadPath : {OutsidePng.generic_string(), std::string("capture/../../escape.png")}) {
         const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
         INFO("output_path " << BadPath);
         REQUIRE(Rejected["isError"].AsBool().value_or(false));
@@ -619,7 +619,7 @@ TEST_CASE(
         Mcp,
         11,
         "render_capture",
-        {{"output_path", "captures/after_cam_move.png"}, {"include_base64", true}}
+        {{"output_path", "capture/after_cam_move.png"}, {"include_base64", true}}
     );
     REQUIRE_FALSE(CapAfterFirst["isError"].AsBool().value_or(true));
     REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].AsString()->size() > 256);
@@ -1001,7 +1001,7 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
 
     REQUIRE(Engine.LoadScene(OutsideScene.generic_string()));
     REQUIRE(Engine.GetVfs().ResolveMountedWritePath(OutsideScene.generic_string()).empty());
-    REQUIRE_FALSE(Engine.GetVfs().ResolveMountedWritePath("captures/shot.png").empty());
+    REQUIRE_FALSE(Engine.GetVfs().ResolveMountedWritePath("capture/shot.png").empty());
 
     Engine.Shutdown();
     std::filesystem::remove_all(TemporaryContent, Ec);

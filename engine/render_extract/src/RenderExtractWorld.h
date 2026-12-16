@@ -8,6 +8,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/particles/ParticleComponents.h"
 #include "plana/physics/RagdollComponents.h"
+#include "plana/render_extract/GraphicsSettings.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/world/ActiveCamera.h"
@@ -53,6 +54,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::ActiveCamera,
         world::DrawnCamera,
         RenderTuningParams,
+        world::GraphicsSettingsResource,
         world::DebugDrawParams,
         particles::ParticleInstances>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, RenderExtractor>>;

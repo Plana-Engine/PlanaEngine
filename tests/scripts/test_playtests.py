@@ -53,7 +53,7 @@ class Responses(unittest.TestCase):
                 "loading...",
                 json.dumps({"jsonrpc": "2.0", "id": 1, "result": PASSED}),
                 "{not json",
-                json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"path": "captures/escape.replay.json"}}),
+                json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"path": "capture/escape.replay.json"}}),
             ]
         )
         responses = playtests.read_responses(stdout)

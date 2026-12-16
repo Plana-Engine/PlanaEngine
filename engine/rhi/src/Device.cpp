@@ -169,9 +169,9 @@ Device::~Device() {
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-bool Device::Initialize(const DeviceConfig& Config) {
+core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     if (Impl->Initialized) {
-        return true;
+        return {};
     }
 
     Impl->Config = Config;
@@ -183,8 +183,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     }
 
     if (volkInitialize() != VK_SUCCESS) {
-        PLANA_LOG_ERROR(Rhi, "volkInitialize failed (no Vulkan loader found on system)");
-        return false;
+        return core::Fail(core::ErrorCode::Unsupported, "volkInitialize failed (no Vulkan loader found on system)");
     }
 
     u32 LayerCount = 0;
@@ -232,18 +231,21 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     if (Config.EnableSwapchain) {
 #if defined(PLANA_HEADLESS_ONLY)
-        PLANA_LOG_ERROR(Rhi, "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON");
-        return false;
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON"
+        );
 #else
         if (Config.TargetPlatform == nullptr || Config.TargetPlatform->GetNativeWindowHandle() == nullptr) {
-            PLANA_LOG_ERROR(Rhi, "EnableSwapchain=true requires an initialized SDL3 window");
-            return false;
+            return core::Fail(core::ErrorCode::Unsupported, "EnableSwapchain=true requires an initialized SDL3 window");
         }
         Uint32 SdlExtensionCount = 0;
         const char* const* SdlExtensions = SDL_Vulkan_GetInstanceExtensions(&SdlExtensionCount);
         if (SdlExtensions == nullptr || SdlExtensionCount == 0) {
-            PLANA_LOG_ERROR(Rhi, "SDL_Vulkan_GetInstanceExtensions failed: {}", SDL_GetError());
-            return false;
+            return core::Fail(
+                core::ErrorCode::DeviceLost,
+                std::format("SDL_Vulkan_GetInstanceExtensions failed: {}", SDL_GetError())
+            );
         }
         for (Uint32 Index = 0; Index < SdlExtensionCount; ++Index) {
             EnabledInstanceExtensions.push_back(SdlExtensions[Index]);
@@ -281,8 +283,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     }
 
     if (vkCreateInstance(&InstanceInfo, nullptr, &Impl->Instance) != VK_SUCCESS) {
-        PLANA_LOG_ERROR(Rhi, "vkCreateInstance (Vulkan 1.3) failed");
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateInstance (Vulkan 1.3) failed");
     }
     volkLoadInstance(Impl->Instance);
 
@@ -294,9 +295,11 @@ bool Device::Initialize(const DeviceConfig& Config) {
 #if !defined(PLANA_HEADLESS_ONLY)
         auto* Window = static_cast<SDL_Window*>(Config.TargetPlatform->GetNativeWindowHandle());
         if (!SDL_Vulkan_CreateSurface(Window, Impl->Instance, nullptr, &Impl->Surface)) {
-            PLANA_LOG_ERROR(Rhi, "SDL_Vulkan_CreateSurface failed: {}", SDL_GetError());
             Shutdown();
-            return false;
+            return core::Fail(
+                core::ErrorCode::DeviceLost,
+                std::format("SDL_Vulkan_CreateSurface failed: {}", SDL_GetError())
+            );
         }
 #endif
     }
@@ -304,9 +307,8 @@ bool Device::Initialize(const DeviceConfig& Config) {
     u32 PhysicalCount = 0;
     vkEnumeratePhysicalDevices(Impl->Instance, &PhysicalCount, nullptr);
     if (PhysicalCount == 0) {
-        PLANA_LOG_ERROR(Rhi, "No Vulkan physical devices detected");
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::Unsupported, "No Vulkan physical devices detected");
     }
     std::vector<VkPhysicalDevice> PhysicalDevices(PhysicalCount);
     vkEnumeratePhysicalDevices(Impl->Instance, &PhysicalCount, PhysicalDevices.data());
@@ -403,9 +405,8 @@ bool Device::Initialize(const DeviceConfig& Config) {
     }
 
     if (Impl->PhysicalDevice == VK_NULL_HANDLE) {
-        PLANA_LOG_ERROR(Rhi, "No Vulkan 1.3 capable physical device found");
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::Unsupported, "No Vulkan 1.3 capable physical device found");
     }
 
     Impl->GraphicsQueueFamily = BestQueueFamily;
@@ -567,9 +568,8 @@ bool Device::Initialize(const DeviceConfig& Config) {
     DeviceInfo.ppEnabledExtensionNames = EnabledDeviceExtensions.empty() ? nullptr : EnabledDeviceExtensions.data();
 
     if (vkCreateDevice(Impl->PhysicalDevice, &DeviceInfo, nullptr, &Impl->LogicalDevice) != VK_SUCCESS) {
-        PLANA_LOG_ERROR(Rhi, "vkCreateDevice failed");
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDevice failed");
     }
     volkLoadDevice(Impl->LogicalDevice);
     vkGetDeviceQueue(Impl->LogicalDevice, Impl->GraphicsQueueFamily, 0, &Impl->GraphicsQueue);
@@ -587,9 +587,8 @@ bool Device::Initialize(const DeviceConfig& Config) {
     AllocationInfo.pVulkanFunctions = &VmaFunctions;
 
     if (vmaCreateAllocator(&AllocationInfo, &Impl->Allocator) != VK_SUCCESS) {
-        PLANA_LOG_ERROR(Rhi, "vmaCreateAllocator failed");
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vmaCreateAllocator failed");
     }
 
     VkCommandPoolCreateInfo PoolInfo{};
@@ -599,7 +598,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Impl->ImmediatePool) != VK_SUCCESS) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
     }
 
     VkCommandBufferAllocateInfo CommandAllocateInfo{};
@@ -609,14 +608,14 @@ bool Device::Initialize(const DeviceConfig& Config) {
     CommandAllocateInfo.commandBufferCount = 1;
     if (vkAllocateCommandBuffers(Impl->LogicalDevice, &CommandAllocateInfo, &Impl->ImmediateCommand) != VK_SUCCESS) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
     }
 
     VkFenceCreateInfo ImmediateFenceInfo{};
     ImmediateFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     if (vkCreateFence(Impl->LogicalDevice, &ImmediateFenceInfo, nullptr, &Impl->ImmediateFence) != VK_SUCCESS) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
     }
 
     VkSemaphoreTypeCreateInfo TimelineType{};
@@ -629,20 +628,20 @@ bool Device::Initialize(const DeviceConfig& Config) {
     TimelineInfo.pNext = &TimelineType;
     if (vkCreateSemaphore(Impl->LogicalDevice, &TimelineInfo, nullptr, &Impl->TimelineSemaphore) != VK_SUCCESS) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateSemaphore failed");
     }
 
     for (FrameSyncSlot& Frame : Impl->Frames) {
         if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Frame.CommandPool) != VK_SUCCESS) {
             Shutdown();
-            return false;
+            return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
         }
         VkCommandBufferAllocateInfo FrameCommandAllocateInfo = CommandAllocateInfo;
         FrameCommandAllocateInfo.commandPool = Frame.CommandPool;
         if (vkAllocateCommandBuffers(Impl->LogicalDevice, &FrameCommandAllocateInfo, &Frame.CommandBuffer) !=
             VK_SUCCESS) {
             Shutdown();
-            return false;
+            return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
         }
 
         VkFenceCreateInfo SignaledFenceInfo{};
@@ -650,7 +649,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
         SignaledFenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         if (vkCreateFence(Impl->LogicalDevice, &SignaledFenceInfo, nullptr, &Frame.InFlightFence) != VK_SUCCESS) {
             Shutdown();
-            return false;
+            return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
         }
 
         VkSemaphoreCreateInfo BinarySemaphoreInfo{};
@@ -658,7 +657,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
         if (vkCreateSemaphore(Impl->LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore) !=
             VK_SUCCESS) {
             Shutdown();
-            return false;
+            return core::Fail(core::ErrorCode::DeviceLost, "vkCreateSemaphore failed");
         }
 
         if (Impl->Properties.SupportsTimestampQueries) {
@@ -743,7 +742,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     if (vkCreateDescriptorSetLayout(Impl->LogicalDevice, &SetLayoutInfo, nullptr, &Impl->BindlessLayout) !=
         VK_SUCCESS) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDescriptorSetLayout failed");
     }
 
     const u32 CombinedSamplerPoolTotal =
@@ -773,7 +772,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     if (vkCreateDescriptorPool(Impl->LogicalDevice, &DescriptorPoolInfo, nullptr, &Impl->BindlessPool) != VK_SUCCESS) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDescriptorPool failed");
     }
 
     VkDescriptorSetAllocateInfo DescriptorAllocator{};
@@ -784,7 +783,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     if (vkAllocateDescriptorSets(Impl->LogicalDevice, &DescriptorAllocator, &Impl->BindlessSet) != VK_SUCCESS) {
         Shutdown();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateDescriptorSets failed");
     }
 
     if (Config.EnableSwapchain) {
@@ -792,7 +791,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
         const u32 InitialHeight = Config.TargetPlatform->GetWindowHeight();
         if (!CreateOrRecreateSwapchain(*Impl, InitialWidth, InitialHeight)) {
             Shutdown();
-            return false;
+            return core::Fail(core::ErrorCode::DeviceLost, "CreateOrRecreateSwapchain failed");
         }
     }
 
@@ -807,7 +806,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
         Impl->ValidationEnabled,
         Impl->Swapchain != VK_NULL_HANDLE
     );
-    return true;
+    return {};
 }
 
 void Device::Shutdown() {

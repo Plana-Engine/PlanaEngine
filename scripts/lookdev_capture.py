@@ -141,7 +141,7 @@ def build_commands(args, content_root):
                 for _ in range(args.settle - 1):
                     rpc("render_capture", {})
                 file_name = f"{preset}_{shot}.png" if view == "Lit" else f"{preset}_{shot}.{view}.png"
-                rpc("render_capture", {"output_path": f"captures/{file_name}"})
+                rpc("render_capture", {"output_path": f"capture/{file_name}"})
                 images.append({"preset": preset, "shot": shot, "view": view, "file": file_name})
     rpc("tuning_patch", {"domain": "render", "patch": {"visualization_mode": "Lit"}})
     return commands, images

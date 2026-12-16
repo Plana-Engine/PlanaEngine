@@ -217,7 +217,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     if (PrefabText.empty() || OutputPath.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "'prefab' (a prefab path) and 'output_path' (such as 'captures/thumbnails/<name>.png') are required"
+            "'prefab' (a prefab path) and 'output_path' (such as 'capture/thumbnails/<name>.png') are required"
         );
     }
     if (!TargetRuntime.IsGraphicsActive()) {
@@ -237,7 +237,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     if (ResolvedOutput.empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            std::format("'{}' is not inside a writable VFS mount; use 'captures/<name>.png'", OutputPath)
+            std::format("'{}' is not inside a writable VFS mount; use 'capture/<name>.png'", OutputPath)
         );
     }
 

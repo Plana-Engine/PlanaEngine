@@ -306,6 +306,8 @@ flowchart TD
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 상태는 게임 리소스(`world::GameResource`)이고 `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
   반사 타입이라 `world_query`·세이브·되감기가 이름으로 봅니다.
   게임 밸런스 값은 `RegisterTuning`으로 등록한 튜닝 리소스(`game://config/<이름>.json`)입니다.
+- **플레이어 설정**: 플레이어가 설정 화면에서 고르는 값(지금은 그래픽 품질 `world::GraphicsSettingsResource`)은 세이브·튜닝과 따로 `save://settings.json`에 있고, 게임은 요청(`world::GraphicsSettingsRequest`)으로만 바꾸며 런타임이 시작할 때 읽고 바뀌면 씁니다.
+  개발자의 `render` 튜닝을 고치는 둘째 길이 아니라 그 위의 층이라, `render_extract`가 그릴 때 높음은 개발자 값 그대로, 중간·낮음은 비싼 값에 상한만 씌웁니다(`render_extract::WithGraphicsQuality`).
 - **게임 → 엔진 명령**: 계속 유지되는 상태는 컴포넌트 필드에, 한 번 일어나는 일은 요청(`World::SendRequest`)으로 보냅니다.
   요청은 반사되는 일반 데이터라 에이전트도 이름으로 보내고(`world_send_request`), 고정 틱 안에서 보낸 순서대로 처리되므로 즉시 호출과 달리 결정적이고 리플레이·네트워크로 옮길 수 있습니다.
   바로 답이 필요한 조회(레이캐스트)만 읽기 전용 함수이고, `GamePhysics`에는 즉시 명령 퍼사드를 더하지 않습니다.

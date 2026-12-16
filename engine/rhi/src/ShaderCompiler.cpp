@@ -325,9 +325,9 @@ ShaderCompiler::~ShaderCompiler() {
     Shutdown();
 }
 
-bool ShaderCompiler::Initialize(const ShaderCompilerConfig& Config) {
+core::Result<void> ShaderCompiler::Initialize(const ShaderCompilerConfig& Config) {
     if (Impl->Initialized) {
-        return true;
+        return {};
     }
     Impl->CacheDirectory = Config.CacheDirectory;
 
@@ -337,15 +337,17 @@ bool ShaderCompiler::Initialize(const ShaderCompilerConfig& Config) {
 
     const SlangResult Result = slang::createGlobalSession(&GlobalDescription, Impl->GlobalSession.writeRef());
     if (SLANG_FAILED(Result) || Impl->GlobalSession == nullptr) {
-        PLANA_LOG_ERROR(Rhi, "slang::createGlobalSession failed (0x{:08X})", static_cast<u32>(Result));
-        return false;
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            std::format("slang::createGlobalSession failed (0x{:08X})", static_cast<u32>(Result))
+        );
     }
 
     const char* Tag = Impl->GlobalSession->getBuildTagString();
     Impl->BuildTag = (Tag != nullptr) ? Tag : "unknown";
     Impl->Initialized = true;
     PLANA_LOG_INFO(Rhi, "Initialized Slang compiler (version={})", Impl->BuildTag);
-    return true;
+    return {};
 }
 
 void ShaderCompiler::Shutdown() {

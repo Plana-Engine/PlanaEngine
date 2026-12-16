@@ -439,13 +439,7 @@ core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const core::Json&
 }
 
 core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::Json& Params) {
-    if (!Params.Contains("path") || !Params["path"].IsString()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "missing string parameter 'path' (a capture PNG, e.g. 'captures/<name>.png')"
-        );
-    }
-    const auto& Path = *Params["path"].AsString();
+    const std::string Path = Params.StringOr("path", "");
     const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
     if (!Physical) {
         return core::Fail(Physical.error());

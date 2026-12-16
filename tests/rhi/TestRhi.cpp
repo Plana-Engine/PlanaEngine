@@ -41,6 +41,7 @@ TEST_CASE("A BC7 texture uploads whole 4x4 blocks for every mip, partial edge bl
     if (!Device.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
     }
+    REQUIRE(Device.Initialize(Config));
     const plana::rhi::TextureHandle Texture = Device.CreateTexture(
         plana::rhi::TextureDescription{
             .Width = 6,
@@ -71,6 +72,7 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::rhi::ShaderCompiler Compiler;
+    REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
     REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
 
     const char* ComputeShaderSource = R"(

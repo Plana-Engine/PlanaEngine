@@ -198,10 +198,14 @@ TEST_CASE("prefab_thumbnail needs rendering", "[agent]") {
     agent::AgentDispatcher Dispatcher(Engine);
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
-        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/thumbnails/lamp.png"}}
+        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
     );
     REQUIRE(Response.Contains("error"));
     CHECK(Response["error"]["message"].AsString()->find("--render") != std::string::npos);
+    const plana::core::Json NoOutput =
+        CallThumbnail(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", ""}});
+    REQUIRE(NoOutput.Contains("error"));
+    CHECK(NoOutput["error"]["message"].AsString()->find("'capture/thumbnails/") != std::string::npos);
     Engine.Shutdown();
 }
 
@@ -239,7 +243,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
 
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
-        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/thumbnails/lamp.png"}}
+        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
     );
     REQUIRE(Response.Contains("result"));
     const plana::core::Json& Result = Response["result"];
@@ -266,7 +270,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     SECTION("a prefab without a mesh gets a 1 m box around its root") {
         const plana::core::Json Bare = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/bare.prefab.json"}, {"output_path", "captures/thumbnails/bare.png"}}
+            {{"prefab", "game://prefabs/bare.prefab.json"}, {"output_path", "capture/thumbnails/bare.png"}}
         );
         REQUIRE(Bare.Contains("result"));
         CHECK(Bare["result"]["bounds_max"][1].AsF64().value_or(0.0) == Catch::Approx(0.5));
@@ -274,7 +278,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     SECTION("a mesh that cannot be read counts as a 1 m box") {
         const plana::core::Json Unread = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"output_path", "captures/thumbnails/unread.png"}}
+            {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"output_path", "capture/thumbnails/unread.png"}}
         );
         REQUIRE(Unread.Contains("result"));
         CHECK(Unread["result"]["bounds_min"][1].AsF64().value_or(0.0) == Catch::Approx(-0.5));
@@ -284,11 +288,8 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
         for (const plana::core::Json& Params : {
                  plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}},
                  plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "../lamp.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/none.prefab.json"}, {"output_path", "captures/none.png"}},
-                 plana::core::Json{
-                     {"prefab", "game://prefabs/lamp.prefab.json"},
-                     {"output_path", "captures/taken.png"}
-                 },
+                 plana::core::Json{{"prefab", "game://prefabs/none.prefab.json"}, {"output_path", "capture/none.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/taken.png"}},
              }) {
             INFO(plana::core::ToCompactJsonText(Params));
             CHECK(CallThumbnail(Dispatcher, Params).Contains("error"));
@@ -299,7 +300,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
         REQUIRE(WorldRef.Despawn(Camera));
         const plana::core::Json NoCamera = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/thumbnails/lamp.png"}}
+            {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
         );
         REQUIRE(NoCamera.Contains("error"));
         CHECK(NoCamera["error"]["message"].AsString()->find("camera") != std::string::npos);

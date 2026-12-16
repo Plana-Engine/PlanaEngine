@@ -3,6 +3,7 @@ add_library(plana_world STATIC
     src/Components.cpp
     src/DebugDrawBuffer.cpp
     src/GameResource.cpp
+    src/GraphicsSettings.cpp
     src/Prefab.cpp
     src/PrefabAuthoring.cpp
     src/PrefabHotReload.cpp

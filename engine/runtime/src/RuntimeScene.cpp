@@ -91,7 +91,8 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
         world::EntityId Entity = TargetWorld.FindEntityByUuid(Entry.Id);
         if (Entity.IsValid()) {
             std::vector<std::string> Dropped;
-            for (const auto& [Name, Fields] : TargetWorld.SerializeEntity(Entity)["components"].Members()) {
+            const core::Json Current = TargetWorld.SerializeEntity(Entity);
+            for (const auto& [Name, Fields] : Current["components"].Members()) {
                 if (!Entry.Components.Contains(Name) && TargetWorld.CheckComponentsRemovable(std::array{Name})) {
                     Dropped.push_back(Name);
                 }
@@ -224,6 +225,52 @@ void Runtime::ApplyPendingSaveGame() {
                 Loaded.error().Message
             );
         }
+    }
+}
+
+namespace {
+
+constexpr std::string_view PlayerSettingsPath = "save://settings.json";
+constexpr i64 PlayerSettingsSchemaVersion = 1;
+
+}  // namespace
+
+// save://settings.json holds what the player chose in a settings screen: {"schema_version": 1, "graphics": {...}}.
+void Runtime::LoadPlayerSettings() {
+    if (!Self->Vfs.Exists(PlayerSettingsPath)) {
+        return;
+    }
+    const core::Result<std::string> Text = Self->Vfs.ReadText(PlayerSettingsPath);
+    std::string ParseError;
+    const std::optional<core::Json> Root = Text ? core::Json::Parse(*Text, &ParseError) : std::nullopt;
+    const core::Json* Graphics = Root.has_value() ? Root->Find("graphics") : nullptr;
+    if (Graphics == nullptr) {
+        PLANA_LOG_WARN(Runtime, "'{}' has no \"graphics\" settings; using the defaults", PlayerSettingsPath);
+        return;
+    }
+    core::Result<world::GraphicsSettingsResource> Settings = world::GraphicsSettingsFromJson(*Graphics);
+    if (!Settings) {
+        PLANA_LOG_WARN(Runtime, "'{}': {}; using the defaults", PlayerSettingsPath, Settings.error().Message);
+        return;
+    }
+    Self->SettingsFileQuality = Settings->Quality;
+    Self->ActiveWorld.SetResource(*std::move(Settings));
+}
+
+void Runtime::WritePlayerSettingsIfChanged() {
+    const auto* Graphics = std::as_const(Self->ActiveWorld).TryGetResource<world::GraphicsSettingsResource>();
+    if (Graphics == nullptr || Graphics->Quality == Self->SettingsFileQuality) {
+        return;
+    }
+    Self->SettingsFileQuality = Graphics->Quality;
+    const core::Json Root{
+        {"schema_version", PlayerSettingsSchemaVersion},
+        {"graphics", world::GraphicsSettingsToJson(*Graphics)},
+    };
+    if (const core::Result<void> Written =
+            Self->Vfs.WriteTextAtomic(PlayerSettingsPath, core::ToCanonicalJsonText(Root));
+        !Written) {
+        PLANA_LOG_ERROR(Runtime, "Writing '{}' failed: {}", PlayerSettingsPath, Written.error().Message);
     }
 }
 
@@ -516,8 +563,7 @@ void Runtime::WatchShaderSources() {
     }
     std::ranges::sort(Sources);
     for (const std::filesystem::path& Source : Sources) {
-        const std::string Logical =
-            "shaders/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
+        const std::string Logical = "shader/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         WatchForHotReload(Self->ShaderWatcher, Logical, Source.string());
     }
     PLANA_LOG_INFO(Runtime, "Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());

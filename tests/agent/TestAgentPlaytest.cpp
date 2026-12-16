@@ -51,7 +51,7 @@ public:
     }
 
     [[nodiscard]] plana::core::Json RunWritten(std::string_view Name, const plana::core::Json& Scenario) {
-        const std::string Path = std::string("captures/playtest_tests/") + std::string(Name) + ".playtest.json";
+        const std::string Path = std::string("capture/playtest_tests/") + std::string(Name) + ".playtest.json";
         REQUIRE(Engine.GetVfs().WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(Scenario)));
         return Run(Path);
     }

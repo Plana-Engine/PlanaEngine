@@ -1021,6 +1021,7 @@ void ExtractForRenderer(RenderExtractWorld& World) {
 
 void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<RenderTuningParams>();
+    RegisterGraphicsSettingsTypes(TargetWorld);
     TargetWorld.RegisterComponent<PostProcessComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
@@ -1028,6 +1029,9 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
 
 core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = AddCameraLensSystems(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddGraphicsSettingsSystems(Systems); !Added) {
         return Added;
     }
     if (core::Result<void> Added = Systems.AddSystem(
@@ -1050,7 +1054,10 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
     const RenderExtractor::Sources& From = Extractor.GetSources();
-    const RenderTuningParams& RenderParams = World.GetResource<RenderTuningParams>();
+    const RenderTuningParams RenderParams = WithGraphicsQuality(
+        World.GetResource<RenderTuningParams>(),
+        World.GetResource<world::GraphicsSettingsResource>().Quality
+    );
 
     render::RenderScene Scene{};
     Scene.FrameIndex = From.FramesExecuted;
