@@ -102,11 +102,10 @@ i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& 
         }
     );
     if (!Movie) {
-        PLANA_LOG_ERROR(Cli, "{}", Movie.error().Message);
+        PLANA_LOG_ERROR("{}", Movie.error().Message);
         return 1;
     }
     PLANA_LOG_INFO(
-        Cli,
         "Wrote {} frames and {} audio frames to '{}' (MP4: python scripts/encode_movie.py {})",
         Movie->FramesWritten,
         Movie->AudioFramesWritten,
@@ -126,7 +125,7 @@ i32 RunCli(
 ) {
     const core::Result<launch::LaunchOptions> Parsed = launch::ParseArgs(Args, launch::LaunchBuild::Development);
     if (!Parsed) {
-        PLANA_LOG_ERROR(Cli, "{}", Parsed.error().Message);
+        PLANA_LOG_ERROR("{}", Parsed.error().Message);
         std::cerr << launch::GetUsageText(launch::LaunchBuild::Development);
         return 2;
     }
@@ -138,7 +137,7 @@ i32 RunCli(
     if (!Parsed->ShaderCookDirectory.empty()) {
         const core::Result<u32> Cooked = render::CookShaders(Parsed->ShaderCookDirectory);
         if (!Cooked) {
-            PLANA_LOG_ERROR(Cli, "--cook-shaders: {}", Cooked.error().Message);
+            PLANA_LOG_ERROR("--cook-shaders: {}", Cooked.error().Message);
             return 1;
         }
         return 0;
@@ -146,7 +145,7 @@ i32 RunCli(
 
 #if defined(PLANA_HEADLESS_ONLY)
     if (Parsed->Mode == runtime::RuntimeMode::Window) {
-        PLANA_LOG_ERROR(Cli, "--window and --devtools are unavailable when built with PLANA_HEADLESS_ONLY=ON");
+        PLANA_LOG_ERROR("--window and --devtools are unavailable when built with PLANA_HEADLESS_ONLY=ON");
         return 2;
     }
 #endif
@@ -203,7 +202,7 @@ i32 RunCli(
         if (const core::Result<void> Started =
                 IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort});
             !Started) {
-            PLANA_LOG_ERROR(Cli, "The agent server did not start: {}", Started.error().Message);
+            PLANA_LOG_ERROR("The agent server did not start: {}", Started.error().Message);
 #if !defined(PLANA_HEADLESS_ONLY)
             if (ActiveDevTools != nullptr) {
                 ActiveDevTools->Shutdown();
@@ -262,7 +261,7 @@ i32 RunCli(
     if (NeedCapture) {
         render::ImageRgba8 Captured{};
         if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
-            PLANA_LOG_ERROR(Cli, "Failed to capture offscreen frame");
+            PLANA_LOG_ERROR("Failed to capture offscreen frame");
             ExitCode = 1;
         } else {
             if (!Parsed->CapturePath.empty()) {
@@ -272,7 +271,7 @@ i32 RunCli(
                     core::ToCanonicalJsonText(EngineRuntime.BuildCaptureMetadata())
                 );
                 if (!Saved) {
-                    PLANA_LOG_ERROR(Cli, "{}", Saved.error().Message);
+                    PLANA_LOG_ERROR("{}", Saved.error().Message);
                     ExitCode = 1;
                 }
             }
@@ -280,7 +279,7 @@ i32 RunCli(
             if (!Parsed->GoldenPath.empty()) {
                 const core::Result<render::ImageRgba8> LoadedGolden = render::LoadPng(Parsed->GoldenPath);
                 if (!LoadedGolden) {
-                    PLANA_LOG_ERROR(Cli, "Golden image: {}", LoadedGolden.error().Message);
+                    PLANA_LOG_ERROR("Golden image: {}", LoadedGolden.error().Message);
                     ExitCode = 3;
                 } else {
                     const render::ImageRgba8& Expected = *LoadedGolden;
@@ -294,19 +293,14 @@ i32 RunCli(
                     if (!Parsed->GoldenDiffPath.empty() && DiffHeatmap.IsValid()) {
                         if (const core::Result<void> Saved = render::SavePng(Parsed->GoldenDiffPath, DiffHeatmap);
                             !Saved) {
-                            PLANA_LOG_WARN(Cli, "Golden diff image: {}", Saved.error().Message);
+                            PLANA_LOG_WARN("Golden diff image: {}", Saved.error().Message);
                         }
                     }
                     if (Parsed->PrintInspectJson) {
                         InspectJson["golden_diff"] = Diff.ToJson();
                     }
                     if (!Diff.Passed) {
-                        PLANA_LOG_ERROR(
-                            Cli,
-                            "Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})",
-                            Diff.Rmse,
-                            Diff.Ssim
-                        );
+                        PLANA_LOG_ERROR("Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})", Diff.Rmse, Diff.Ssim);
                         ExitCode = 3;
                     }
                 }
@@ -318,7 +312,6 @@ i32 RunCli(
         const rhi::ValidationStats Value = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
         if (Value.ErrorCount > 0 || Value.WarningCount > 0) {
             PLANA_LOG_ERROR(
-                Cli,
                 "Vulkan Validation Layers reported {} errors, {} warnings",
                 Value.ErrorCount,
                 Value.WarningCount
@@ -353,7 +346,7 @@ i32 RunCli(
     EngineRuntime.Shutdown();
     if (Handoff.has_value()) {
         if (const core::Result<void> Launched = platform::LaunchDetachedProcess(*Handoff); !Launched) {
-            PLANA_LOG_ERROR(Cli, "Scene handoff failed: {}", Launched.error().Message);
+            PLANA_LOG_ERROR("Scene handoff failed: {}", Launched.error().Message);
             ExitCode = 1;
         }
     }

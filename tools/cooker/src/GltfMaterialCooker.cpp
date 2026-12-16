@@ -230,7 +230,7 @@ bool GltfCookJob::CookSingleTextureSlot(
     const core::Result<CookedTexture> TextureResult =
         CookDecodedTexture(*Decoded, Semantic, SourceHash, Options.GenerateMipmaps, Options.CompressTextures);
     if (!TextureResult) {
-        PLANA_LOG_WARN(Cooker, "Texture '{}' is left out: {}", LogicalTexture, TextureResult.error().Message);
+        PLANA_LOG_WARN("Texture '{}' is left out: {}", LogicalTexture, TextureResult.error().Message);
         return false;
     }
     if (const core::Result<void> Saved = SaveCookedContainer(
@@ -240,7 +240,7 @@ bool GltfCookJob::CookSingleTextureSlot(
             TextureResult->ContainerBytes
         );
         !Saved) {
-        PLANA_LOG_WARN(Cooker, "Texture '{}' is left out: {}", LogicalTexture, Saved.error().Message);
+        PLANA_LOG_WARN("Texture '{}' is left out: {}", LogicalTexture, Saved.error().Message);
         return false;
     }
     ++Summary.TexturesCooked;
@@ -286,7 +286,7 @@ bool GltfCookJob::CookSidecarTexture(
     const std::filesystem::path PhysicalFile = BaseDirectory / std::filesystem::path(RelativeFile);
     const core::Result<DecodedImageRgba> Decoded = DecodeImageFile(PhysicalFile.generic_string());
     if (!Decoded) {
-        PLANA_LOG_WARN(Cooker, "Sidecar texture '{}' failed to decode: {}", RelativeFile, Decoded.error().Message);
+        PLANA_LOG_WARN("Sidecar texture '{}' failed to decode: {}", RelativeFile, Decoded.error().Message);
         return false;
     }
     std::string Sanitized = std::filesystem::path(RelativeFile).stem().generic_string();
@@ -307,7 +307,7 @@ bool GltfCookJob::CookSidecarTexture(
         Options.CompressTextures
     );
     if (!TextureResult) {
-        PLANA_LOG_WARN(Cooker, "Sidecar texture '{}' is left out: {}", RelativeFile, TextureResult.error().Message);
+        PLANA_LOG_WARN("Sidecar texture '{}' is left out: {}", RelativeFile, TextureResult.error().Message);
         return false;
     }
     if (const core::Result<void> Saved = SaveCookedContainer(
@@ -317,7 +317,7 @@ bool GltfCookJob::CookSidecarTexture(
             TextureResult->ContainerBytes
         );
         !Saved) {
-        PLANA_LOG_WARN(Cooker, "Sidecar texture '{}' is left out: {}", RelativeFile, Saved.error().Message);
+        PLANA_LOG_WARN("Sidecar texture '{}' is left out: {}", RelativeFile, Saved.error().Message);
         return false;
     }
     ++Summary.TexturesCooked;
@@ -343,7 +343,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
         core::Result<asset::MaterialBinaryDescription> Patched =
             asset::ApplyMaterialRuleFields(Rule.LookFields, MaterialData.Description);
         if (!Patched) {
-            PLANA_LOG_WARN(Cooker, "Sidecar rule for material '{}' skipped: {}", MaterialName, Patched.error().Message);
+            PLANA_LOG_WARN("Sidecar rule for material '{}' skipped: {}", MaterialName, Patched.error().Message);
             continue;
         }
         MaterialData.Description = *Patched;

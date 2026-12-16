@@ -15,7 +15,6 @@
 
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/games/horror_sample/Flow.h"
 
@@ -53,6 +52,6 @@ struct HorrorHudResource {
 // Playing) and, for each state, horror_sample.open_<state>_screen (OnEnter) and horror_sample.close_<state>_screen
 // (OnExit).
 void RegisterHudComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterHudSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterHudSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

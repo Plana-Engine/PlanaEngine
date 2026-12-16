@@ -57,11 +57,7 @@ std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
             return !IsStartTaken(World, Transform);
         });
     if (!Found.IsValid()) {
-        PLANA_LOG_ERROR(
-            Gameplay,
-            "No PlayerStart for a player: every PlayerStart of scene '{}' is taken",
-            World.GetSceneName()
-        );
+        PLANA_LOG_ERROR("No PlayerStart for a player: every PlayerStart of scene '{}' is taken", World.GetSceneName());
         PLANA_ASSERT(false, "every PlayerStart of scene '{}' has a player's character on it", World.GetSceneName());
         return std::nullopt;
     }

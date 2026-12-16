@@ -71,7 +71,7 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
         Messages.emplace_back(Record.Message);
     });
 
-    PLANA_LOG_INFO(Test, "Hello log {}", 42);
+    PLANA_LOG_INFO("Hello log {}", 42);
     REQUIRE(Messages.size() == 1);
     REQUIRE(Messages[0] == "Hello log 42");
 
@@ -152,7 +152,7 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(History.CountAfter(0, LogLevel::Error) == 1u);
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    PLANA_LOG_WARN(Test, "log history marker {}", 7);
+    PLANA_LOG_WARN("log history marker {}", 7);
     const plana::core::LogHistoryReadResult Logged = History.Read(5, LogLevel::Warn, 10);
     REQUIRE(Logged.Entries.size() == 1u);
     CHECK(Logged.Entries.front().Message == "log history marker 7");
@@ -187,8 +187,8 @@ TEST_CASE("Log levels are set per category and game code logs as Game", "[core][
     CHECK_FALSE(Logger::IsEnabled(LogLevel::Debug, LogCategory::Render));
     CHECK_FALSE(Logger::IsEnabled(LogLevel::Off, LogCategory::Render));
 
-    PLANA_LOG_DEBUG(Physics, "physics debug {}", 1);
-    PLANA_LOG_DEBUG(Render, "render debug {}", 2);
+    PLANA_LOG_IN_CATEGORY(Debug, Physics, "physics debug {}", 1);
+    PLANA_LOG_IN_CATEGORY(Debug, Render, "render debug {}", 2);
     PLANA_GAME_LOG_INFO("game info {}", 3);
     PLANA_GAME_LOG_DEBUG("game debug {}", 4);
     Logger::SetMinLevel(LogCategory::Game, LogLevel::Error);

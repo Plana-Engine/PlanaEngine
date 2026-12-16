@@ -57,7 +57,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams&
     if (core::Result<void> Loaded = TargetRuntime.LoadScene(Path); !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
-    PLANA_LOG_INFO(Agent, "Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
+    PLANA_LOG_INFO("Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     return core::Json{
         {"loaded", true},
         {"path", Path},
@@ -118,7 +118,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneReload(const SceneReloadPar
     if (core::Result<void> Loaded = TargetRuntime.LoadScene(Path); !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
-    PLANA_LOG_INFO(Agent, "Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
+    PLANA_LOG_INFO("Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     return core::Json{
         {"reloaded", true},
         {"path", Path},

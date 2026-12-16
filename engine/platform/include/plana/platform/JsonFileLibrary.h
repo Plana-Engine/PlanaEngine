@@ -37,20 +37,20 @@ public:
         const core::Result<std::string> Text = Files->ReadText(Path);
         if (!Text) {
             Added.Error = Text.error().Message;
-            PLANA_LOG_WARN(Platform, "{}: {}", FormatTraits::Name, Added.Error);
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Added.Error);
             return nullptr;
         }
         NewlyReadPaths.emplace_back(Path);
         const std::optional<core::Json> Root = core::Json::Parse(*Text);
         if (!Root.has_value()) {
             Added.Error = "malformed JSON";
-            PLANA_LOG_WARN(Platform, "{} '{}' is not valid JSON", FormatTraits::Name, Path);
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is not valid JSON", FormatTraits::Name, Path);
             return nullptr;
         }
         core::Result<Document> Parsed = FormatTraits::Parse(*Root, Path);
         if (!Parsed) {
             Added.Error = Parsed.error().Message;
-            PLANA_LOG_WARN(Platform, "{} '{}' is invalid: {}", FormatTraits::Name, Path, Added.Error);
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is invalid: {}", FormatTraits::Name, Path, Added.Error);
             return nullptr;
         }
         Added.Loaded = std::make_shared<const Document>(std::move(*Parsed));

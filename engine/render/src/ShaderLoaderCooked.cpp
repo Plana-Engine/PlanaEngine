@@ -1,23 +1,23 @@
 // PLANA_SHIPPING builds: the renderer's shaders are the SPIR-V files render::CookShaders wrote, read from
-// '<shader folder>/cooked/'; nothing compiles shaders at run time (ShaderLoader.h).
+// 'shader://cooked/' (the game's .pak, or '<executable dir>/shaders/cooked' of an unpackaged build); nothing compiles
+// shaders at run time (ShaderLoader.h).
 
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string>
-#include <system_error>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ShaderLoader.h"
 #include "plana/core/ByteIo.h"
 #include "plana/platform/FileSystem.h"
-#include "plana/platform/FileUtility.h"
 
 namespace plana::render {
 
 struct ShaderLoader::ImplState {
-    std::filesystem::path ShaderDirectory;
+    const platform::VirtualFileSystem* Files = nullptr;
+    std::filesystem::path NoShaderDirectory;
     u32 LoadedCount = 0;
 };
 
@@ -26,40 +26,51 @@ ShaderLoader::ShaderLoader()
 
 ShaderLoader::~ShaderLoader() = default;
 
-core::Result<void> ShaderLoader::Initialize(const std::string& ConfiguredDirectory) {
-    Impl->ShaderDirectory = ConfiguredDirectory.empty()
-        ? platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "shaders"
-        : platform::Utf8ToPath(ConfiguredDirectory);
-    std::error_code Ec;
-    if (!std::filesystem::is_directory(Impl->ShaderDirectory / "cooked", Ec)) {
+core::Result<void> ShaderLoader::Initialize(
+    const std::string& ConfiguredDirectory,
+    const platform::VirtualFileSystem* Files
+) {
+    if (!ConfiguredDirectory.empty()) {
         return core::Fail(
-            core::ErrorCode::NotFound,
+            core::ErrorCode::Refused,
             std::format(
-                "no cooked shaders in '{}' (make them with `plana --cook-shaders <folder>`)",
-                platform::PathToUtf8(Impl->ShaderDirectory / "cooked")
+                "shipping builds read their shaders from 'shader://cooked/', not from the folder '{}'",
+                ConfiguredDirectory
             )
         );
     }
+    if (Files == nullptr || Files->ListFiles("shader://cooked", ".spv").empty()) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            "no cooked shaders in 'shader://cooked/' (the game's .pak, or <executable dir>/shaders/cooked made with "
+            "`plana --cook-shaders <folder>`)"
+        );
+    }
+    Impl->Files = Files;
     return {};
 }
 
 void ShaderLoader::Shutdown() {}
 
 std::vector<u32> ShaderLoader::Load(const ShaderRecipe& Recipe, std::string& OutDiagnostics) {
-    const std::filesystem::path FilePath = Impl->ShaderDirectory / "cooked" / CookedShaderFileName(Recipe);
-    std::ifstream File(FilePath, std::ios::binary);
-    const std::vector<u8> Bytes((std::istreambuf_iterator<char>(File)), std::istreambuf_iterator<char>());
+    const std::string LogicalPath = "shader://cooked/" + CookedShaderFileName(Recipe);
+    const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(LogicalPath);
     std::vector<u32> Spirv;
-    if (Bytes.empty() || !core::ReadPodArray(Bytes, Spirv)) {
-        OutDiagnostics = std::format("'{}' is missing or not SPIR-V", platform::PathToUtf8(FilePath));
+    if (!Bytes || Bytes->empty() || !core::ReadPodArray(*Bytes, Spirv)) {
+        OutDiagnostics = std::format("'{}' is missing or not SPIR-V", LogicalPath);
         return {};
     }
     ++Impl->LoadedCount;
     return Spirv;
 }
 
+std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
+    core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(std::format("shader://{}", FileName));
+    return Bytes ? std::move(*Bytes) : std::vector<u8>{};
+}
+
 const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {
-    return Impl->ShaderDirectory;
+    return Impl->NoShaderDirectory;
 }
 
 core::Json ShaderLoader::Inspect() const {

@@ -10,7 +10,6 @@
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 
 namespace plana::gameplay {
@@ -38,6 +37,6 @@ struct MemoLogComponent {
 [[nodiscard]] bool AddMemo(MemoLogComponent& Log, core::StringId Memo);
 
 void RegisterMemoComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

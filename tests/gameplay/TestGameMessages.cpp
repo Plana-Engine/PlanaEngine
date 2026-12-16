@@ -86,20 +86,10 @@ public:
         Components.RegisterGameResource<KeyMessageLogResource>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        if (core::Result<void> Added =
-                Systems.Add({.Name = "key_message_game.pick_up", .Stage = world::SystemStage::PrePhysics}, PickUpKey);
-            !Added) {
-            return Added;
-        }
-        if (core::Result<void> Added = Systems.Add(
-                {.Name = "key_message_game.sound", .Stage = world::SystemStage::PostPhysics},
-                HearKeyAsSound
-            );
-            !Added) {
-            return Added;
-        }
-        return Systems.Add({.Name = "key_message_game.ui", .Stage = world::SystemStage::PostPhysics}, HearKeyOnUi);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "key_message_game.pick_up", .Stage = world::SystemStage::PrePhysics}, PickUpKey);
+        Systems.Add({.Name = "key_message_game.sound", .Stage = world::SystemStage::PostPhysics}, HearKeyAsSound);
+        Systems.Add({.Name = "key_message_game.ui", .Stage = world::SystemStage::PostPhysics}, HearKeyOnUi);
     }
 };
 

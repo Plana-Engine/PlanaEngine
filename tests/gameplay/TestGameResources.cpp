@@ -14,6 +14,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/TuningFile.h"
@@ -75,13 +76,9 @@ public:
         Components.RegisterGameResource<KeysSeenResource>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        if (core::Result<void> Added =
-                Systems.Add({.Name = "key_game.collect", .Stage = world::SystemStage::PrePhysics}, CollectKey);
-            !Added) {
-            return Added;
-        }
-        return Systems.Add(
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "key_game.collect", .Stage = world::SystemStage::PrePhysics}, CollectKey);
+        Systems.Add(
             {.Name = "key_game.observe", .Stage = world::SystemStage::PostPhysics, .After = {"key_game.collect"}},
             ObserveKeys
         );
@@ -191,11 +188,8 @@ public:
         Components.RegisterGameResource<KeyBalanceSeenResource>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.Add(
-            {.Name = "key_balance_game.read_balance", .Stage = world::SystemStage::PrePhysics},
-            ReadKeyBalance
-        );
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "key_balance_game.read_balance", .Stage = world::SystemStage::PrePhysics}, ReadKeyBalance);
     }
 };
 
@@ -230,5 +224,35 @@ TEST_CASE("A game's tuning resource loads from game://config and its systems rea
     CHECK_FALSE(Engine.PatchTuning("key_balance", core::Json{{"keys_to_win", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Seen->SeenKeysToWin == 7u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A game's input_bindings.json adds its own context and keeps the engine's", "[gameplay][runtime][input]") {
+    using plana::operator""_id;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameContent("plana_game_input_bindings");
+    std::filesystem::create_directories(GameContent.Path / "config");
+    {
+        std::ofstream File(GameContent.Path / "config" / "input_bindings.json");
+        File << R"({"schema_version": 1, "values": {"contexts": {"Default": {"actions": {"rotate": ["KeyX"]}}}}})";
+    }
+
+    KeyBalanceGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-input-bindings");
+    Config.GameContentRootDirectory = GameContent.Path.generic_string();
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+
+    const world::TuningSlot* Domain = Engine.GetWorld().FindTuning("input_bindings");
+    REQUIRE(Domain != nullptr);
+    CHECK(world::TuningConfigPath(*Domain) == "game://config/input_bindings.json");
+    const auto& Bindings = Engine.GetWorld().GetTuning<platform::InputBindingsParams>();
+    const platform::InputContextBindings* Default = Bindings.FindContext(platform::DefaultInputContext);
+    REQUIRE(Default != nullptr);
+    CHECK(Default->Actions.contains("rotate"_id));
+    CHECK_FALSE(Default->Actions.contains("jump"_id));
+    CHECK(Bindings.FindContext(platform::FreeCameraInputContext) != nullptr);
+    CHECK(Bindings.FindContext(platform::UiInputContext) != nullptr);
     Engine.Shutdown();
 }

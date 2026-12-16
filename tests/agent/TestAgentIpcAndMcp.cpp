@@ -575,7 +575,11 @@ TEST_CASE(
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
     const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_outside_capture", ".png");
-    for (const std::string& BadPath : {OutsidePng.generic_string(), std::string("capture/../../escape.png")}) {
+    for (const std::string& BadPath :
+         {OutsidePng.generic_string(),
+          std::string("capture/../../escape.png"),
+          std::string("game://scenes/overwritten.png"),
+          std::string("capture/not_an_image.scene.json")}) {
         const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
         INFO("output_path " << BadPath);
         REQUIRE(Rejected["isError"].AsBool().value_or(false));
@@ -916,6 +920,13 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
             SpawnEvil;
         REQUIRE_FALSE(Browser.SendRawRequest(HttpRequest));
     }
+    {
+        plana::agent::AgentIpcClient Oversized;
+        REQUIRE(Oversized.ConnectUnauthenticated(Port));
+        const std::string HugeAuth =
+            R"({"jsonrpc":"2.0","id":1,"method":"agent.auth","params":{"token":")" + std::string(8192, 'a') + R"("}})";
+        REQUIRE_FALSE(Oversized.SendRawRequest(HugeAuth));
+    }
     REQUIRE(plana::agent::LooksLikeHttpRequest("GET / HTTP/1.1\r\n"));
     REQUIRE(plana::agent::LooksLikeHttpRequest("\r\nOPTIONS * HTTP/1.1\r\n"));
     REQUIRE_FALSE(plana::agent::LooksLikeHttpRequest(R"({"jsonrpc":"2.0"})"));
@@ -929,7 +940,7 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
 
     const plana::core::Json ServerInspect = Server.Inspect();
     REQUIRE(ServerInspect["auth_required"] == true);
-    REQUIRE(ServerInspect["rejected_connections"].AsU64().value_or(0) >= 4u);
+    REQUIRE(ServerInspect["rejected_connections"].AsU64().value_or(0) >= 5u);
 
     Response = RequireCall(Client, "engine_quit", plana::core::Json::MakeObject());
     OwnerPump.join();
@@ -1863,7 +1874,7 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        PLANA_LOG_WARN(Test, "log read marker {}", 42);
+        PLANA_LOG_WARN("log read marker {}", 42);
         REQUIRE(
             plana::test::InvokeTool(Dispatcher, "log_read", {{"contains", "log read marker"}}, Result, ErrorCode, Error)
         );
@@ -1875,7 +1886,7 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
         CHECK(Result["lines"][0]["source"].AsString()->starts_with("TestAgentIpcAndMcp.cpp:"));
         const std::uint64_t Last = Result["last_sequence"].AsU64().value_or(0);
 
-        PLANA_LOG_INFO(Test, "log read info marker");
+        PLANA_LOG_INFO("log read info marker");
         REQUIRE(plana::test::InvokeTool(Dispatcher, "log_read", {{"after_sequence", Last}}, Result, ErrorCode, Error));
         for (const plana::core::Json& Line : Result["lines"].Elements()) {
             CHECK(Line["message"] != "log read info marker");
@@ -1921,8 +1932,8 @@ TEST_CASE("log_set_level changes one category's lowest kept level", "[agent][log
             )
         );
         CHECK(Result["min_levels"]["Physics"] == "debug");
-        PLANA_LOG_DEBUG(Physics, "set level physics marker");
-        PLANA_LOG_DEBUG(Render, "set level render marker");
+        PLANA_LOG_IN_CATEGORY(Debug, Physics, "set level physics marker");
+        PLANA_LOG_IN_CATEGORY(Debug, Render, "set level render marker");
 
         REQUIRE(
             plana::test::InvokeTool(

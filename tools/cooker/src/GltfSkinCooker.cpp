@@ -377,7 +377,7 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
         if (CookedAvatar.SpringBones.IsEmpty()) {
             core::Result<VrmRawSpringBoneData> Extracted = ExtractVrmSpringBones(RawGltfJson);
             if (!Extracted) {
-                PLANA_LOG_WARN(Cooker, "Spring bones skipped: {}", Extracted.error().Message);
+                PLANA_LOG_WARN("Spring bones skipped: {}", Extracted.error().Message);
             }
             const VrmRawSpringBoneData RawSpringBones = std::move(Extracted).value_or(VrmRawSpringBoneData{});
             CookedAvatar.SpringBones =

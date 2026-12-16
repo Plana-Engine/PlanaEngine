@@ -46,7 +46,11 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
             }}
         })") == "<accepted>");
     CHECK(Bindings.ActiveContext == "Walk"_id);
-    CHECK(Bindings.ListContextNames() == std::vector<core::StringId>{"Walk"_id});
+    // The patch adds Walk beside the engine's contexts instead of replacing them.
+    CHECK(Bindings.ListContextNames().size() == 4u);
+    CHECK(Bindings.FindContext(platform::DefaultInputContext) != nullptr);
+    CHECK(Bindings.FindContext(platform::FreeCameraInputContext) != nullptr);
+    CHECK(Bindings.FindContext(platform::UiInputContext) != nullptr);
     const platform::InputContextBindings* Walk = Bindings.FindContext("Walk"_id);
     REQUIRE(Walk != nullptr);
     CHECK_FALSE(Walk->CameraLook);

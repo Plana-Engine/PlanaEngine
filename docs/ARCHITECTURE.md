@@ -164,7 +164,8 @@ flowchart TD
   큐는 Mutex 보호이고, 프로파일링에서 병목이 될 때만 Lock-Free로 바꿉니다.
 - **리플렉션**: 직렬화, Inspector, 에이전트 JSON 스키마가 타입 정의 하나에서 나옵니다.
   패치는 복사본에서 검사를 끝낸 뒤 적용해, 틀린 JSON이 객체를 반쯤 바꾸지 못합니다.
-- **로그**: 엔진·도구는 `PLANA_LOG_*`, 게임은 `PLANA_GAME_LOG_*`이고, 분류는 로그를 찍는 파일이 속한 모듈입니다(`cmake/CheckArchitecture.cmake`).
+- **로그**: 엔진·도구는 `PLANA_LOG_*`, 게임은 `PLANA_GAME_LOG_*`입니다.
+  분류는 호출에 쓰지 않고, 파일이 빌드되는 모듈 폴더의 `CMakeLists.txt` 첫 줄(`PLANA_LOG_CATEGORY`)이 정합니다.
   분류가 모듈과 같아야 로그 한 줄에서 어느 코드를 볼지 바로 압니다.
 - **예외 경계**: 엔진·도구·게임 코드는 C++ 예외 없이 빌드하고(테스트 프로그램만 Catch2 때문에 켬) 실패를 `core::Result<T>`(`std::expected`를 담은 얇은 래퍼)로 돌려줍니다(AGENTS.md 규칙 `exception-boundary`).
   예외는 보이지 않는 제어 흐름이라 AI가 코드만 읽고 실패 경로를 따라갈 수 없기 때문입니다.
@@ -314,6 +315,8 @@ flowchart TD
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 상태는 게임 리소스(`world::GameResource`)이고 `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
   반사 타입이라 `world_query`·세이브·되감기가 이름으로 봅니다.
   게임 밸런스 값은 `RegisterTuning`으로 등록한 튜닝 리소스(`game://config/<이름>.json`)입니다.
+- **키 바인딩**: 입력 컨텍스트(`platform::InputBindingsParams`)는 게임 튜닝이라 게임이 `game://config/input_bindings.json`에 자기 액션과 키를 적습니다.
+  이름으로 된 맵 필드는 파일이 적은 항목만 더하거나 바꾸므로(Bevy `Map` apply), 게임이 `Default` 컨텍스트만 적어도 엔진의 `FreeCamera`·`Ui` 컨텍스트는 그대로 남습니다.
 - **플레이어 설정**: 플레이어가 설정 화면에서 고르는 값(지금은 그래픽 품질 `world::GraphicsSettingsResource`)은 세이브·튜닝과 따로 `save://settings.json`에 있고, 게임은 요청(`world::GraphicsSettingsRequest`)으로만 바꾸며 런타임이 시작할 때 읽고 바뀌면 씁니다.
   개발자의 `render` 튜닝을 고치는 둘째 길이 아니라 그 위의 층이라, `render_extract`가 그릴 때 높음은 개발자 값 그대로, 중간·낮음은 비싼 값에 상한만 씌웁니다(`render_extract::WithGraphicsQuality`).
 - **게임 → 엔진 명령**: 계속 유지되는 상태는 컴포넌트 필드에, 한 번 일어나는 일은 요청(`World::SendRequest`)으로 보냅니다.
@@ -380,7 +383,7 @@ flowchart TD
   외부 형식(MMD, VRM 0.x, glTF)의 축·단위 변환은 `SourceConventions.h` 한 파일에 있습니다(AGENTS.md 규칙 `source-conventions`).
 - **VFS와 배포 패키징**: 콘텐츠는 논리 경로로만 읽고 씁니다.
   경로는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이고, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
-  마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆의 `*.pak`은 자동으로 마운트됩니다.
+  마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆 `Data/` 폴더(`platform::PackageDataFolderName`)의 `*.pak`은 자동으로 마운트됩니다.
   배포 빌드(`PLANA_SHIPPING`)는 agent·devtools와 셰이더 컴파일러(Slang)를 빼고 미리 쿠킹한 SPIR-V만 읽습니다.
   텍스처는 배포 빌드만 블록 압축하고 개발 빌드는 RGBA8로 쿠킹합니다(인코딩이 Debug에서 수 분 걸림); 노멀 압축이 Z를 버리므로 셰이더는 언제나 X·Y에서 Z를 다시 계산합니다.
   게임 패키지는 로컬 전용 경로(`engine://local/`, `game://local/`)를 가리키는 콘텐츠가 있으면 거부합니다.
@@ -465,14 +468,17 @@ python scripts/motion_variants.py run scratch/variants/<date> --batch A
 # Headless-load every gitignored content/local scene (scripts/build.ps1 runs it after every build)
 powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 
-# Game package from a shipping build: executable, libraries, <game>.pak, cooked shaders, licenses in one new folder.
+# Game package from a shipping build in one new folder: the executable (every library and, on Windows, the Visual C++
+# runtime linked in) and Data/ (<game>.pak with the content and cooked shaders, licenses).
 # Package outside the checkout: a game run inside it also reads the repository's content folders.
+# The shaders are cooked by a release build's plana, built right before so they match the sources.
 cmake --preset headless-shipping && cmake --build --preset headless-shipping
+cmake --build --preset headless-release --target plana_cli
 build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
 build/headless-shipping/bin/plana_cooker --package horror_sample --input build/headless-shipping/bin --output ../package/horror_sample
-# Windows: the same with windows-shipping (the shaders are cooked by a windows-release build's plana.exe). The package
-# also holds the Visual C++ runtime DLLs, so it runs on a Windows PC without Visual Studio or the SDK.
+# Windows: the same with windows-shipping and windows-release.
 cmake --preset windows-shipping; cmake --build --preset windows-shipping
+cmake --build --preset windows-release --target plana_cli
 .\build\windows-release\bin\plana.exe --cook-shaders build\windows-shipping\bin\shaders\cooked
 .\build\windows-shipping\bin\plana_cooker.exe --package horror_sample --input build\windows-shipping\bin --output ..\package\horror_sample
 

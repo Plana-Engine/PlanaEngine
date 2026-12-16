@@ -73,8 +73,8 @@ void RegisterMemoComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<MemoLogComponent>();
 }
 
-core::Result<void> RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems) {
-    return Systems.AddInState(
+void RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.read_memos",
          .Stage = world::SystemStage::PostPhysics,

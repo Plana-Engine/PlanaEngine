@@ -507,7 +507,6 @@ struct DevToolsSession::ImplState {
             .Arguments = BuildSceneHandoffArguments(RuntimePtr->GetConfig(), ScenePath),
         };
         PLANA_LOG_INFO(
-            DevTools,
             "Scene '{}' needs game module '{}': reopening DevTools in '{}'",
             ScenePath,
             Module,
@@ -1953,7 +1952,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
         return true;
     }
     if (!TargetRuntime.IsInitialized() || TargetRuntime.GetRenderer() == nullptr) {
-        PLANA_LOG_ERROR(DevTools, "DevToolsSession requires an initialized Runtime with GPU Renderer");
+        PLANA_LOG_ERROR("DevToolsSession requires an initialized Runtime with GPU Renderer");
         return false;
     }
 
@@ -2053,7 +2052,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     );
 
     Impl->Initialized = true;
-    PLANA_LOG_INFO(DevTools, "Initialized Dear ImGui DevToolsSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
+    PLANA_LOG_INFO("Initialized Dear ImGui DevToolsSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
     return true;
 }
 

@@ -36,9 +36,13 @@ core::Result<VideoClip> VideoClip::Read(std::vector<u8> ContainerBytes) {
     }
     const std::optional<asset::VideoHeaderBinaryDescription> Header =
         core::ReadPod<asset::VideoHeaderBinaryDescription>(ContainerBytes, HeaderChunk->OffsetBytes);
+    constexpr u32 MaxPictureSide = 8192;
     if (!Header || Header->Width == 0u || Header->Height == 0u || Header->Width % 2u != 0u ||
-        Header->Height % 2u != 0u) {
-        return core::Fail(core::ErrorCode::InvalidData, "cooked video has no even picture size");
+        Header->Height % 2u != 0u || Header->Width > MaxPictureSide || Header->Height > MaxPictureSide) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("cooked video needs an even picture size up to {0}x{0}", MaxPictureSide)
+        );
     }
     VideoClip Clip;
     if (FrameChunk->Param0 == 0u ||

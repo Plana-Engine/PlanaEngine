@@ -56,13 +56,15 @@ struct VideoDecoder::Impl {
     [[nodiscard]] core::Result<void> KeepPicture(Dav1dPicture& Picture) {
         const auto PictureWidth = static_cast<u32>(Picture.p.w);
         const auto PictureHeight = static_cast<u32>(Picture.p.h);
-        if (Picture.p.layout != DAV1D_PIXEL_LAYOUT_I420 || Picture.p.bpc != 8 || PictureWidth % 2u != 0u ||
-            PictureHeight % 2u != 0u) {
+        if (Picture.p.layout != DAV1D_PIXEL_LAYOUT_I420 || Picture.p.bpc != 8 ||
+            PictureWidth != Clip->GetHeader().Width || PictureHeight != Clip->GetHeader().Height) {
             dav1d_picture_unref(&Picture);
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "video picture is not even-sized 8-bit 4:2:0 ({}x{}, {} bits)",
+                    "video picture is not the clip's {}x{} 8-bit 4:2:0 ({}x{}, {} bits)",
+                    Clip->GetHeader().Width,
+                    Clip->GetHeader().Height,
                     PictureWidth,
                     PictureHeight,
                     Picture.p.bpc
@@ -143,6 +145,8 @@ core::Result<void> VideoDecoder::Open(const VideoClip& Clip) {
     dav1d_default_settings(&Settings);
     // One frame in, one picture out: frame threading would hold pictures back.
     Settings.max_frame_delay = 1;
+    // A stream claiming a bigger picture than the clip's header is refused before dav1d allocates for it.
+    Settings.frame_size_limit = Clip.GetHeader().Width * Clip.GetHeader().Height;
     if (dav1d_open(&Self->Context, &Settings) < 0) {
         return core::Fail(core::ErrorCode::Unsupported, "the AV1 decoder did not start");
     }

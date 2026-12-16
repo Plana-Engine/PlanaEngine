@@ -151,13 +151,13 @@ struct UiTextService::Impl {
         }
         core::Result<std::vector<u8>> Bytes = ReadFile(Font.Path);
         if (!Bytes) {
-            PLANA_LOG_ERROR(Ui, "UI font '{}' did not load: {}", Font.Path, Bytes.error().Message);
+            PLANA_LOG_ERROR("UI font '{}' did not load: {}", Font.Path, Bytes.error().Message);
             return false;
         }
         Font.Bytes = std::move(*Bytes);
         if (FT_New_Memory_Face(Library, Font.Bytes.data(), static_cast<FT_Long>(Font.Bytes.size()), 0, &Font.Face) !=
             0) {
-            PLANA_LOG_ERROR(Ui, "UI font '{}' is not a font FreeType reads", Font.Path);
+            PLANA_LOG_ERROR("UI font '{}' is not a font FreeType reads", Font.Path);
             Font.Face = nullptr;
             return false;
         }
@@ -389,7 +389,7 @@ UiTextService::UiTextService(UiFileReader ReadFile, u32 AtlasSizePixels)
     : Self(std::make_unique<Impl>()) {
     Self->ReadFile = std::move(ReadFile);
     if (FT_Init_FreeType(&Self->Library) != 0) {
-        PLANA_LOG_ERROR(Ui, "FreeType did not start: UI text draws nothing");
+        PLANA_LOG_ERROR("FreeType did not start: UI text draws nothing");
         Self->Library = nullptr;
     } else {
         FT_Int Spread = SdfSpreadPixels;
@@ -576,7 +576,6 @@ const std::string* FindKeyString(
     if (const auto Found = Table.FallbackStrings.find(Key); Found != Table.FallbackStrings.end()) {
         if (Service.ReportOnce(Locale.Language, Key)) {
             PLANA_LOG_WARN(
-                Ui,
                 "Text key '{}' has no '{}' string; showing the default language's ('{}')",
                 Key.GetText(),
                 Locale.Language,
@@ -587,7 +586,6 @@ const std::string* FindKeyString(
     }
     if (!Locale.Language.empty() && Service.ReportOnce(Locale.DefaultLanguage, Key)) {
         PLANA_LOG_ERROR(
-            Ui,
             "Text key '{}' has no string in the default language '{}'; add it to its localization table",
             Key.GetText(),
             Locale.DefaultLanguage
@@ -807,10 +805,7 @@ void TextLayoutSystem(TextLayoutWorld& World) {
             return;
         }
         if (Attempt == 1) {
-            PLANA_LOG_WARN(
-                Ui,
-                "UI glyph atlas too small for one frame's text: raise UiWorldConfig::GlyphAtlasSizePixels"
-            );
+            PLANA_LOG_WARN("UI glyph atlas too small for one frame's text: raise UiWorldConfig::GlyphAtlasSizePixels");
             return;
         }
         Service.ClearAtlas();

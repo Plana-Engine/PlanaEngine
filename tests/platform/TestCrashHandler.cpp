@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <thread>
@@ -10,6 +11,7 @@
 #include "plana/core/Types.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/CrashHandler.h"
+#include "plana/platform/FileSystem.h"
 
 #ifndef PLANA_TEST_CRASH_PROBE_PATH
 #define PLANA_TEST_CRASH_PROBE_PATH "plana_test_crash_probe"
@@ -70,6 +72,27 @@ TEST_CASE("Callstack capture lists the calling frames", "[platform][crash]") {
 
 TEST_CASE("Crash handler is not installed in the test process", "[platform][crash]") {
     CHECK(plana::platform::GetCrashReportDirectory().empty());
+}
+
+TEST_CASE("Crash reports go to the checkout's scratch folder, else to the player's data folder", "[platform][crash]") {
+    const plana::test::ScopedTemporaryDirectory Directory("crash_handler_default_directory");
+    const std::filesystem::path Checkout = Directory.Path / "checkout";
+    std::filesystem::create_directories(Checkout / "content");
+    std::filesystem::create_directories(Checkout / "engine");
+    std::filesystem::create_directories(Checkout / "build" / "bin");
+    std::ofstream(Checkout / "CMakeLists.txt") << "project(x)";
+    CHECK(
+        std::filesystem::path(
+            plana::platform::DefaultCrashReportDirectory((Checkout / "build" / "bin").string(), "demo")
+        ) == Checkout / "scratch" / "crashes"
+    );
+
+    const std::filesystem::path Installed = Directory.Path / "installed";
+    const std::string UserData = plana::platform::VirtualFileSystem::GetUserDataDirectory("demo");
+    const std::filesystem::path Expected =
+        UserData.empty() ? Installed / "crashes" : std::filesystem::path(UserData) / "crashes";
+    CHECK(std::filesystem::path(plana::platform::DefaultCrashReportDirectory(Installed.string(), "demo")) == Expected);
+    CHECK(std::filesystem::path(UserData).filename() == (UserData.empty() ? "" : "demo"));
 }
 
 TEST_CASE("Minidump writing works on Windows only", "[platform][crash]") {

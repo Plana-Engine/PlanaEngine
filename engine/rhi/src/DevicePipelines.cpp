@@ -13,7 +13,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
         return {};
     }
     if (Description.Wireframe && !Impl->Properties.SupportsWireframe) {
-        PLANA_LOG_WARN(Rhi, "Pipeline '{}' needs wireframe rasterization (fillModeNonSolid)", Description.DebugName);
+        PLANA_LOG_WARN("Pipeline '{}' needs wireframe rasterization (fillModeNonSolid)", Description.DebugName);
         return {};
     }
 
@@ -21,7 +21,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     const ShaderSlot* Fs =
         Description.FragmentShader.IsValid() ? Impl->FindShader(Description.FragmentShader) : nullptr;
     if (Vs == nullptr || (Description.FragmentShader.IsValid() && Fs == nullptr)) {
-        PLANA_LOG_ERROR(Rhi, "CreateGraphicsPipeline requires valid shader handles");
+        PLANA_LOG_ERROR("CreateGraphicsPipeline requires valid shader handles");
         return {};
     }
 
@@ -211,7 +211,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     if (vkCreateGraphicsPipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr, &Pipeline) !=
         VK_SUCCESS) {
         vkDestroyPipelineLayout(Impl->LogicalDevice, Layout, nullptr);
-        PLANA_LOG_ERROR(Rhi, "vkCreateGraphicsPipelines failed for '{}'", Description.DebugName);
+        PLANA_LOG_ERROR("vkCreateGraphicsPipelines failed for '{}'", Description.DebugName);
         return {};
     }
 
@@ -271,7 +271,7 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescrip
 
     const ShaderSlot* Cs = Impl->FindShader(Description.ComputeShader);
     if (Cs == nullptr) {
-        PLANA_LOG_ERROR(Rhi, "CreateComputePipeline requires a valid compute shader");
+        PLANA_LOG_ERROR("CreateComputePipeline requires a valid compute shader");
         return {};
     }
 
@@ -309,7 +309,7 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescrip
     VkPipeline Pipeline = VK_NULL_HANDLE;
     if (vkCreateComputePipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr, &Pipeline) != VK_SUCCESS) {
         vkDestroyPipelineLayout(Impl->LogicalDevice, Layout, nullptr);
-        PLANA_LOG_ERROR(Rhi, "vkCreateComputePipelines failed for '{}'", Description.DebugName);
+        PLANA_LOG_ERROR("vkCreateComputePipelines failed for '{}'", Description.DebugName);
         return {};
     }
 

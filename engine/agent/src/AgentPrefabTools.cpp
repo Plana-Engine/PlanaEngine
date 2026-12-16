@@ -202,7 +202,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const PrefabSpawnPar
     }
 
     PLANA_LOG_INFO(
-        Agent,
         "Spawned prefab '{}' (root uuid={}, {} entities)",
         Spawn.Prefab.GetPath(),
         Spawn.RootUuid.ToString(),
@@ -237,12 +236,9 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const PrefabThum
             "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json"
         );
     }
-    const std::string ResolvedOutput = TargetRuntime.GetVfs().ResolveMountedWritePath(OutputPath);
-    if (ResolvedOutput.empty()) {
-        return core::Fail(
-            core::ErrorCode::Refused,
-            std::format("'{}' is not inside a writable VFS mount; use 'capture/<name>.png'", OutputPath)
-        );
+    core::Result<std::string> ResolvedOutput = ResolveAgentCapturePngPath(TargetRuntime, OutputPath);
+    if (!ResolvedOutput) {
+        return core::Fail(std::move(ResolvedOutput).error());
     }
 
     world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(PrefabText), .RootUuid = core::Uuid::NewRandom()};
@@ -277,12 +273,12 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const PrefabThum
     if (!Captured) {
         return core::Fail(core::ErrorCode::DeviceLost, "offscreen capture failed");
     }
-    if (core::Result<void> Saved = render::SavePng(ResolvedOutput, Image); !Saved) {
+    if (core::Result<void> Saved = render::SavePng(*ResolvedOutput, Image); !Saved) {
         return core::Fail(std::move(Saved).error());
     }
     return core::Json{
         {"prefab", Spawn.Prefab.GetPath()},
-        {"output_path", ResolvedOutput},
+        {"output_path", *ResolvedOutput},
         {"width", Image.Width},
         {"height", Image.Height},
         {"bounds_min", {Box.Min.x, Box.Min.y, Box.Min.z}},
@@ -383,7 +379,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateP
     for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Instance)) {
         EntityUuids.PushBack(Member.ToString());
     }
-    PLANA_LOG_INFO(Agent, "Saved {} entities as prefab '{}'", Selection.size(), PathText);
+    PLANA_LOG_INFO("Saved {} entities as prefab '{}'", Selection.size(), PathText);
     return core::Json{
         {"prefab", PathText},
         {"uuid", RootUuid.ToString()},

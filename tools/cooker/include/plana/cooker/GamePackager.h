@@ -15,10 +15,10 @@ struct GamePackageSummary {
 };
 
 // Packages the game GameName of the shipping build whose binaries are in BinDirectory into OutputDirectory, a folder
-// that runs on its own:
-//   - the game's executable (BinDirectory/projects.json names it) and every shared library beside it,
-//   - <GameName>.pak: engine://, cooked:// and game:// content (VirtualFileSystem mounts it next to the executable),
-//   - shaders/cooked/ (plana --cook-shaders output, which the shipping build reads),
+// that runs on its own and holds only the game's executable (BinDirectory/projects.json names it; shipping builds link
+// every library into it) and the folder platform::PackageDataFolderName with:
+//   - <GameName>.pak: engine://, cooked://, game:// content and shader:// (the cooked SPIR-V that plana --cook-shaders
+//     wrote into BinDirectory/shaders/cooked and the shader data files), which VirtualFileSystem mounts from there,
 //   - licenses/: the third-party notices the build staged and the license files found in the content.
 // Fails without writing anything when OutputDirectory already holds files, when a shader or content folder is missing,
 // or when a content JSON file names a local-only path ('engine://local/', 'game://local/'): local/ folders hold

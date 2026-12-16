@@ -67,8 +67,8 @@ public:
         Components.RegisterUiAction("menu.resume");
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.Add({.Name = "agent_ui_game.count", .Stage = world::SystemStage::PrePhysics}, CountResumes);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "agent_ui_game.count", .Stage = world::SystemStage::PrePhysics}, CountResumes);
     }
 };
 

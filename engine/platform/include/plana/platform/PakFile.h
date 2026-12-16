@@ -12,6 +12,10 @@
 
 namespace plana::platform {
 
+// The folder beside a packaged game's executable that holds everything else of the package: its .pak files, which
+// VirtualFileSystem mounts from there, and the license notices (plana_cooker --package).
+inline constexpr std::string_view PackageDataFolderName = "Data";
+
 struct PakSource {
     std::string Alias;
     std::string Directory;

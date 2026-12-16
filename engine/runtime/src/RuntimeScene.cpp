@@ -88,7 +88,6 @@ template <typename RequestType, typename DescribeFunction>
     }
     if (Requests.size() > 1) {
         PLANA_LOG_WARN(
-            Runtime,
             "{} {}s in one tick; the last one ({}) wins",
             Requests.size(),
             RequestType::DescribeType().Name,
@@ -146,7 +145,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
                 }
             }
             if (core::Result<void> Removed = TargetWorld.RemoveEntityComponentsByName(Entity, Dropped); !Removed) {
-                PLANA_LOG_ERROR(Runtime, "Save game entity {}: {}", Entry.Id.ToString(), Removed.error().Message);
+                PLANA_LOG_ERROR("Save game entity {}: {}", Entry.Id.ToString(), Removed.error().Message);
             }
         } else {
             Entity = Entry.SpawnedAtRuntime ? TargetWorld.SpawnAtRuntime(RuntimeWrite, Entry.Name, Entry.Id)
@@ -154,7 +153,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
         }
         if (core::Result<void> Applied = TargetWorld.ApplyEntityComponentsJson(Entity, Entry.Components, Filter);
             !Applied) {
-            PLANA_LOG_ERROR(Runtime, "Save game entity {}: {}", Entry.Id.ToString(), Applied.error().Message);
+            PLANA_LOG_ERROR("Save game entity {}: {}", Entry.Id.ToString(), Applied.error().Message);
         }
         if (Save.Scope == gameplay::SaveScope::FastRestart) {
             if (auto* const Name = TargetWorld.TryGet<world::NameComponent>(Entity); Name != nullptr) {
@@ -163,7 +162,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
             if (core::Result<void> Restored =
                     TargetWorld.RestoreEngineStateJson(RuntimeWrite, Entity, Entry.EngineState);
                 !Restored) {
-                PLANA_LOG_ERROR(Runtime, "Fast Restart entity {}: {}", Entry.Id.ToString(), Restored.error().Message);
+                PLANA_LOG_ERROR("Fast Restart entity {}: {}", Entry.Id.ToString(), Restored.error().Message);
             }
         }
     }
@@ -184,7 +183,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath) {
     if (const core::Result<void> Watched = Watcher.WatchFile(LogicalPath, PhysicalPath); !Watched) {
-        PLANA_LOG_WARN(Runtime, "Hot reload does not watch '{}': {}", LogicalPath, Watched.error().Message);
+        PLANA_LOG_WARN("Hot reload does not watch '{}': {}", LogicalPath, Watched.error().Message);
     }
 }
 
@@ -273,30 +272,16 @@ void Runtime::TakeTickEndRequests() {
 void Runtime::ApplyPendingSaveGame() {
     if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.SaveSlot, std::nullopt)) {
         if (const core::Result<void> Saved = WriteSaveSlot(*Slot); !Saved) {
-            PLANA_LOG_ERROR(
-                Runtime,
-                "SaveGameRequest for slot '{}' failed: {}",
-                Slot->GetText(),
-                Saved.error().Message
-            );
+            PLANA_LOG_ERROR("SaveGameRequest for slot '{}' failed: {}", Slot->GetText(), Saved.error().Message);
         }
     }
     if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.LoadSlot, std::nullopt)) {
         if (Self->SceneLoad.Request.has_value()) {
-            PLANA_LOG_WARN(
-                Runtime,
-                "LoadGameRequest for slot '{}' drops this tick's SceneLoadRequest",
-                Slot->GetText()
-            );
+            PLANA_LOG_WARN("LoadGameRequest for slot '{}' drops this tick's SceneLoadRequest", Slot->GetText());
             Self->SceneLoad.Request.reset();
         }
         if (const core::Result<void> Loaded = LoadSaveSlot(*Slot); !Loaded) {
-            PLANA_LOG_ERROR(
-                Runtime,
-                "LoadGameRequest for slot '{}' failed: {}",
-                Slot->GetText(),
-                Loaded.error().Message
-            );
+            PLANA_LOG_ERROR("LoadGameRequest for slot '{}' failed: {}", Slot->GetText(), Loaded.error().Message);
         }
     }
 }
@@ -318,12 +303,12 @@ void Runtime::LoadPlayerSettings() {
     const std::optional<core::Json> Root = Text ? core::Json::Parse(*Text, &ParseError) : std::nullopt;
     const core::Json* Graphics = Root.has_value() ? Root->Find("graphics") : nullptr;
     if (Graphics == nullptr) {
-        PLANA_LOG_WARN(Runtime, "'{}' has no \"graphics\" settings; using the defaults", PlayerSettingsPath);
+        PLANA_LOG_WARN("'{}' has no \"graphics\" settings; using the defaults", PlayerSettingsPath);
         return;
     }
     core::Result<world::GraphicsSettingsResource> Settings = world::GraphicsSettingsFromJson(*Graphics);
     if (!Settings) {
-        PLANA_LOG_WARN(Runtime, "'{}': {}; using the defaults", PlayerSettingsPath, Settings.error().Message);
+        PLANA_LOG_WARN("'{}': {}; using the defaults", PlayerSettingsPath, Settings.error().Message);
         return;
     }
     Self->SettingsFileQuality = Settings->Quality;
@@ -343,7 +328,7 @@ void Runtime::WritePlayerSettingsIfChanged() {
     if (const core::Result<void> Written =
             Self->Vfs.WriteTextAtomic(PlayerSettingsPath, core::ToCanonicalJsonText(Root));
         !Written) {
-        PLANA_LOG_ERROR(Runtime, "Writing '{}' failed: {}", PlayerSettingsPath, Written.error().Message);
+        PLANA_LOG_ERROR("Writing '{}' failed: {}", PlayerSettingsPath, Written.error().Message);
     }
 }
 
@@ -447,11 +432,11 @@ void Runtime::ApplyPendingSceneLoad() {
     }
     const std::string Path = Request->Path.IsSet() ? Request->Path.GetPath() : GetLoadedScenePath();
     if (Path.empty()) {
-        PLANA_LOG_ERROR(Runtime, "SceneLoadRequest refused: it names no scene and none is loaded");
+        PLANA_LOG_ERROR("SceneLoadRequest refused: it names no scene and none is loaded");
         return;
     }
     if (const core::Result<void> Loaded = LoadScene(Path); !Loaded) {
-        PLANA_LOG_ERROR(Runtime, "SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
+        PLANA_LOG_ERROR("SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
         return;
     }
     if (!Request->NextState.IsEmpty()) {
@@ -466,7 +451,6 @@ void Runtime::CheckSceneGameModuleRequirement() {
     const bool Mismatch = !Required.empty() && Required != Active;
     if (Mismatch && !Self->SceneGameModuleMismatch) {
         PLANA_LOG_WARN(
-            Runtime,
             "Scene '{}' requires game module '{}' but {}; its game-rule interactions are inactive. "
             "Launch the game executable that provides '{}' (see its plana_project.json).",
             Self->ActiveWorld.GetSceneName(),
@@ -639,7 +623,7 @@ void Runtime::WatchShaderSources() {
         const std::string Logical = "shader/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         WatchForHotReload(Self->ShaderWatcher, Logical, Source.string());
     }
-    PLANA_LOG_INFO(Runtime, "Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
+    PLANA_LOG_INFO("Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
 }
 
 u32 Runtime::PollShaderHotReload() {
@@ -654,7 +638,6 @@ u32 Runtime::PollShaderHotReload() {
     const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
     if (!Result.Success) {
         PLANA_LOG_WARN(
-            Runtime,
             "Shader reload after '{}' failed; previous shaders kept:\n{}",
             Events.front().LogicalPath,
             Result.Diagnostics
@@ -662,7 +645,7 @@ u32 Runtime::PollShaderHotReload() {
         return 0;
     }
     ++Self->Stats.ShaderHotReloadsApplied;
-    PLANA_LOG_INFO(Runtime, "Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
+    PLANA_LOG_INFO("Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
     return 1;
 }
 
@@ -703,7 +686,7 @@ void Runtime::ApplyPendingUiScreens() {
     }
     for (const gameplay::CloseScreenRequest& Close : Changes.Closes) {
         if (const core::Result<void> Closed = Self->Ui->CloseScreen(Close.Path.GetPath()); !Closed) {
-            PLANA_LOG_ERROR(Runtime, "CloseScreenRequest failed: {}", Closed.error().Message);
+            PLANA_LOG_ERROR("CloseScreenRequest failed: {}", Closed.error().Message);
         }
     }
     for (const gameplay::OpenScreenRequest& Open : Changes.Opens) {
@@ -711,7 +694,7 @@ void Runtime::ApplyPendingUiScreens() {
         const core::Result<void> Opened =
             Screen ? Self->Ui->OpenScreen(Open.Path.GetPath(), *Screen) : core::Fail(std::move(Screen).error());
         if (!Opened) {
-            PLANA_LOG_ERROR(Runtime, "OpenScreenRequest failed: {}", Opened.error().Message);
+            PLANA_LOG_ERROR("OpenScreenRequest failed: {}", Opened.error().Message);
         }
     }
 }
@@ -760,15 +743,15 @@ u32 Runtime::PollHotReload() {
         if (Applied) {
             ++Reloaded;
             ++Self->Stats.HotReloadEventsApplied;
-            PLANA_LOG_INFO(Runtime, "Live-reloaded {} '{}'", Kind, Path);
+            PLANA_LOG_INFO("Live-reloaded {} '{}'", Kind, Path);
         } else {
-            PLANA_LOG_WARN(Runtime, "{} '{}' reload failed, kept the old one: {}", Kind, Path, Applied.error().Message);
+            PLANA_LOG_WARN("{} '{}' reload failed, kept the old one: {}", Kind, Path, Applied.error().Message);
         }
     };
     for (const platform::WatchedFileEvent& Event : Events) {
         std::optional<core::Json> ParsedText = core::Json::Parse(Event.Content);
         if (!ParsedText.has_value()) {
-            PLANA_LOG_WARN(Runtime, "Ignored malformed JSON in '{}'", Event.LogicalPath);
+            PLANA_LOG_WARN("Ignored malformed JSON in '{}'", Event.LogicalPath);
             continue;
         }
         const core::Json& Parsed = *ParsedText;

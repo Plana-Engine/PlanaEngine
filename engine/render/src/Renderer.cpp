@@ -40,7 +40,8 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         return core::Fail(std::move(DeviceUp).error().WithContext("Vulkan device"));
     }
 
-    if (core::Result<void> ShadersFound = Impl->ShaderFiles.Initialize(Config.ShaderSearchDirectory); !ShadersFound) {
+    if (core::Result<void> ShadersFound = Impl->ShaderFiles.Initialize(Config.ShaderSearchDirectory, Config.Files);
+        !ShadersFound) {
         Impl->RhiDevice.Shutdown();
         return core::Fail(std::move(ShadersFound).error().WithContext("shaders"));
     }
@@ -75,7 +76,6 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
 
     Impl->Initialized = true;
     PLANA_LOG_INFO(
-        Render,
         "Initialized Renderer ({}x{}, swapchain={})",
         Impl->TargetWidth,
         Impl->TargetHeight,
@@ -306,7 +306,7 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
     }
     const auto Fail = [&](std::string_view Reason) -> std::optional<UiImageTextureInfo> {
         Entry.Failed = true;
-        PLANA_LOG_WARN(Render, "UI image '{}' does not draw: {}", CookedTextureKey, Reason);
+        PLANA_LOG_WARN("UI image '{}' does not draw: {}", CookedTextureKey, Reason);
         return std::nullopt;
     };
     if (!Entry.Lease.IsValid()) {
@@ -549,7 +549,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
         Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, FreshShaders);
         Impl->LastShaderReloadOk = false;
         Impl->LastShaderReloadDiagnostics = Result.Diagnostics;
-        PLANA_LOG_WARN(Render, "Shader Hot Reload failed; keeping the previous shaders");
+        PLANA_LOG_WARN("Shader Hot Reload failed; keeping the previous shaders");
         return Result;
     }
 
@@ -560,7 +560,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
     ++Impl->ShaderReloadsApplied;
     Impl->LastShaderReloadOk = true;
     Impl->LastShaderReloadDiagnostics.clear();
-    PLANA_LOG_INFO(Render, "Shader Hot Reload applied ({} shaders)", Impl->PipelineRecipes.GetShaderRecipes().size());
+    PLANA_LOG_INFO("Shader Hot Reload applied ({} shaders)", Impl->PipelineRecipes.GetShaderRecipes().size());
     Result.Success = true;
     return Result;
 }

@@ -67,7 +67,7 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame)
     if (vkCreateSemaphore(State.LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore) !=
         VK_SUCCESS) {
         Frame.ImageAvailableSemaphore = VK_NULL_HANDLE;
-        PLANA_LOG_ERROR(Rhi, "vkCreateSemaphore failed while abandoning a swapchain image");
+        PLANA_LOG_ERROR("vkCreateSemaphore failed while abandoning a swapchain image");
     }
     State.SwapchainImageAcquired = false;
     State.SwapchainNeedsRecreate = true;
@@ -130,7 +130,7 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
     (void)vkResetFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence);
     Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Impl->ImmediateFence) != VK_SUCCESS;
     if (Impl->DeviceLost) {
-        PLANA_LOG_ERROR(Rhi, "vkQueueSubmit2 failed in ImmediateSubmit; the device submits no more work");
+        PLANA_LOG_ERROR("vkQueueSubmit2 failed in ImmediateSubmit; the device submits no more work");
         return false;
     }
     Impl->NextTimelineValue = SignalValue;
@@ -354,7 +354,7 @@ bool Device::EndFrame(CommandList& Command) {
     (void)vkResetFences(Impl->LogicalDevice, 1, &Frame.InFlightFence);
     Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Frame.InFlightFence) != VK_SUCCESS;
     if (Impl->DeviceLost) {
-        PLANA_LOG_ERROR(Rhi, "vkQueueSubmit2 failed in EndFrame; the device submits no more work");
+        PLANA_LOG_ERROR("vkQueueSubmit2 failed in EndFrame; the device submits no more work");
         Impl->SwapchainImageAcquired = false;
         Impl->FrameActive = false;
         return false;

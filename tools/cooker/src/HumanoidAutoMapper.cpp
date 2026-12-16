@@ -664,7 +664,6 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
                 return std::move(OverrideAvatar).value();
             }
             PLANA_LOG_WARN(
-                Cooker,
                 "Sidecar avatar '{}' ignored: {}",
                 OptionalSidecarAvatarJson.string(),
                 OverrideAvatar.error().Message

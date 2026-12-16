@@ -275,6 +275,23 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         CHECK(FieldCodec<LimbMap>::Schema()["additionalProperties"]["title"] == "LimbProbe");
     }
 
+    SECTION("writing a name-map field adds or replaces the named entries and keeps the rest") {
+        struct BodyProbe {
+            LimbMap Limbs{{"arm"_id, LimbProbe{.LengthM = 0.5f}}};
+        };
+        const plana::core::TypeDescriptor Description =
+            plana::core::TypeBuilder<BodyProbe>("BodyProbe", "probe").Field("Limbs", &BodyProbe::Limbs).Build();
+        BodyProbe Probe{};
+        REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"leg", {{"length_m", 2.0f}}}}}}));
+        REQUIRE(Probe.Limbs.size() == 2u);
+        CHECK(Probe.Limbs.at("arm"_id).LengthM == 0.5f);
+        CHECK(Probe.Limbs.at("leg"_id).LengthM == 2.0f);
+        REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"arm", Json::MakeObject()}}}}));
+        CHECK(Probe.Limbs.at("arm"_id).LengthM == 1.0f);
+        CHECK_FALSE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"tail", {{"length_m", -1.0f}}}}}}));
+        CHECK(Probe.Limbs.size() == 2u);
+    }
+
     SECTION("an optional value is null when empty and its value otherwise") {
         using OptionalLimb = std::optional<LimbProbe>;
         CHECK(FieldCodec<OptionalLimb>::ToJson(std::nullopt).IsNull());

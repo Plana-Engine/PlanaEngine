@@ -63,9 +63,7 @@ public:
         Components.RegisterComponent<DoorType>();
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& /*Systems*/) override {
-        return {};
-    }
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& /*Systems*/) override {}
 };
 
 }  // namespace

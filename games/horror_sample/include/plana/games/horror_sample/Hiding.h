@@ -9,7 +9,6 @@
 // spot faces out through its door (its local -Z). It forgets once nobody is inside.
 
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/games/horror_sample/Chaser.h"
 #include "plana/world/EntityRef.h"
@@ -33,6 +32,6 @@ struct HidingSpotComponent {
 [[nodiscard]] bool OpensHidingSpot(const HidingSpotComponent& Spot, ChaserState State, f64 DistanceM);
 
 void RegisterHidingComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterHidingSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterHidingSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

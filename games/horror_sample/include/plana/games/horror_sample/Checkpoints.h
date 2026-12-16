@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/world/EntityRef.h"
 
@@ -40,6 +39,6 @@ struct CheckpointResource {
 // Registers CheckpointResource, horror_sample.restore_checkpoint (PostPhysics, before the doors and drawers are used)
 // and horror_sample.save_checkpoint (PostPhysics, after keys, doors and drawers), both while Playing.
 void RegisterCheckpointComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterCheckpointSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterCheckpointSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

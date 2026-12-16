@@ -553,7 +553,7 @@ struct GpuAssetCache::ImplState {
     static void LogTextureFallback(CachedGpuTexture& Entry, std::string_view Path, std::string_view Reason) {
         if (!Entry.FailureLogged) {
             Entry.FailureLogged = true;
-            PLANA_LOG_WARN(Render, "Texture '{}' uses the fallback texture: {}", Path, Reason);
+            PLANA_LOG_WARN("Texture '{}' uses the fallback texture: {}", Path, Reason);
         }
     }
 

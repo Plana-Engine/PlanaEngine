@@ -57,7 +57,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
 
     const auto AddModule = [&](const core::Result<void>& Added) {
         if (!Added) {
-            PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Added.error().Message);
+            PLANA_LOG_ERROR("Engine system registration failed: {}", Added.error().Message);
             if (!FirstFailure) {
                 FirstFailure = Added.error().WithContext("engine system registration");
             }
@@ -148,12 +148,11 @@ core::Result<void> Runtime::RegisterEngineSystems() {
             std::format("{}.", Module->GetName()),
             std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>()
         );
-        if (core::Result<void> Registered = Module->OnRegisterSystems(Registrar); !Registered) {
-            return core::Fail(
-                std::move(Registered)
-                    .error()
-                    .WithContext(std::format("game module '{}' did not register its systems", Module->GetName()))
-            );
+        Module->OnRegisterSystems(Registrar);
+        if (const core::Result<void>& Registered = Registrar.Status(); !Registered) {
+            return core::Fail(Registered.error().WithContext(
+                std::format("game module '{}' did not register its systems", Module->GetName())
+            ));
         }
     }
 

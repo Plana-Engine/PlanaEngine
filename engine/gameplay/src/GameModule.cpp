@@ -61,6 +61,16 @@ void GameSystemRegistrar::ForEachJoinedPlayer(
     }
 }
 
+void GameSystemRegistrar::FailNoRun(const std::string& SystemName) {
+    Keep(core::Fail(core::ErrorCode::InvalidData, std::format("game system '{}' has no Run function", SystemName)));
+}
+
+void GameSystemRegistrar::Keep(core::Result<void> Added) {
+    if (Outcome && !Added) {
+        Outcome = std::move(Added);
+    }
+}
+
 // NOLINTNEXTLINE(readability-function-size): one check per placement rule, then the wrapped body.
 core::Result<void> GameSystemRegistrar::AddErased(
     world::SystemPlacement Placement,
@@ -70,6 +80,9 @@ core::Result<void> GameSystemRegistrar::AddErased(
     world::SystemAccess SendNames,
     ErasedRun Run
 ) {
+    if (!Outcome) {
+        return {};
+    }
     if (!Placement.Name.starts_with(NamePrefix) || Placement.Name.size() == NamePrefix.size()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
