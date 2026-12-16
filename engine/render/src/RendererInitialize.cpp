@@ -169,9 +169,9 @@ bool Renderer::ImplState::CreateAutoExposureBuffers() {
     return true;
 }
 
-bool Renderer::ImplState::LoadShadersAndPipelines() {
-    if (!PipelineRecipes.LoadShaders(RhiDevice, ShaderFiles, Shaders)) {
-        return false;
+core::Result<void> Renderer::ImplState::LoadShadersAndPipelines() {
+    if (core::Result<void> Loaded = PipelineRecipes.LoadShaders(RhiDevice, ShaderFiles, Shaders); !Loaded) {
+        return core::Fail(std::move(Loaded).error().WithContext("shaders"));
     }
     return PipelineRecipes.CreatePipelines(RhiDevice, Shaders, Pipelines);
 }

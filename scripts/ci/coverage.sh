@@ -6,8 +6,9 @@
 # MIN_PERCENT of the engine/tools/games lines this pull request adds or changes. Lines in files the Linux build does
 # not compile (Windows-only, SDL3 window or DevTools code) carry no coverage data and are not counted. A line that
 # starts a PLANA_LOG_* call is not counted either: most log lines sit on error paths tests cannot reach (a Vulkan call
-# failing), and they hold no logic. Lines that only moved (a file split; git --color-moved, see
-# diff_without_moved_lines.py) are not counted either. Every other changed line still counts. The per-file report,
+# failing), and they hold no logic. Lines that only moved (a file split; git --color-moved) and `return core::Fail(...)`
+# statements in engine/rhi and engine/render (they run only when the driver or GPU fails) are not counted either; see
+# coverage_diff.py. Every other changed line still counts. The per-file report,
 # with the uncovered line numbers, goes to the job summary.
 #
 # usage: scripts/ci/coverage.sh <build dir> [<base commit>]
@@ -52,7 +53,7 @@ if [ -z "${BASE}" ]; then
     exit 0
 fi
 
-python3 scripts/ci/diff_without_moved_lines.py "${BASE}" "${REPORT_DIR}/changed.diff"
+python3 scripts/ci/coverage_diff.py "${BASE}" "${REPORT_DIR}/changed.diff"
 
 status=0
 diff-cover "${REPORT_DIR}/coverage.xml" \

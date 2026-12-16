@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/CommandList.h"
 #include "plana/rhi/RhiTypes.h"
@@ -38,7 +39,7 @@ public:
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
 
-    [[nodiscard]] bool Initialize(const DeviceConfig& Config);
+    [[nodiscard]] core::Result<void> Initialize(const DeviceConfig& Config);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;

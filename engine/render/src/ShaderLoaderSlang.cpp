@@ -64,11 +64,10 @@ ShaderLoader::ShaderLoader()
 
 ShaderLoader::~ShaderLoader() = default;
 
-bool ShaderLoader::Initialize(const std::string& ConfiguredDirectory) {
+core::Result<void> ShaderLoader::Initialize(const std::string& ConfiguredDirectory) {
     Impl->ShaderDirectory = ResolveShaderDirectory(ConfiguredDirectory);
     if (Impl->ShaderDirectory.empty()) {
-        PLANA_LOG_ERROR(Render, "Could not locate Slang shader directory (PbrCommon.slang)");
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, "the Slang shader folder (with PbrCommon.slang) was not found");
     }
     const rhi::ShaderCompilerConfig CompilerConfig{
         .CacheDirectory = platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "shader_cache",
@@ -116,8 +115,8 @@ core::Json ShaderLoader::Inspect() const {
 
 core::Result<u32> CookShaders(std::string_view OutDirectory, const std::string& ShaderDirectory) {
     ShaderLoader Loader;
-    if (!Loader.Initialize(ShaderDirectory)) {
-        return core::Fail(core::ErrorCode::NotFound, "the Slang shader sources or the compiler could not be found");
+    if (core::Result<void> Started = Loader.Initialize(ShaderDirectory); !Started) {
+        return core::Fail(std::move(Started).error());
     }
     const std::filesystem::path Output = platform::Utf8ToPath(OutDirectory);
     const PipelineRegistry Recipes;

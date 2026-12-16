@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/rhi/Device.h"
 
 namespace plana::render {
@@ -180,19 +181,18 @@ public:
         return Pipelines;
     }
 
-    [[nodiscard]] bool LoadShaders(
+    // Both try every recipe; a failure lists each shader or pipeline that did not build, one per line.
+    [[nodiscard]] core::Result<void> LoadShaders(
         rhi::Device& Device,
         ShaderLoader& Loader,
-        RendererShaders& OutShaders,
-        std::string* OutDiagnostics = nullptr
+        RendererShaders& OutShaders
     ) const;
 
-    [[nodiscard]] bool CreatePipelines(
+    [[nodiscard]] core::Result<void> CreatePipelines(
         rhi::Device& Device,
         const RendererShaders& Shaders,
         RendererPipelines& OutPipelines,
-        const RendererPipelines* MustCover = nullptr,
-        std::string* OutDiagnostics = nullptr
+        const RendererPipelines* MustCover = nullptr
     ) const;
 
     void DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const;

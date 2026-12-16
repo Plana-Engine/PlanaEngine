@@ -522,7 +522,8 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         RenderConfig.Assets = &Self->Assets;
         RenderConfig.ShaderSearchDirectory = Self->Config.ShaderSearchDirectory;
 
-        if (CandidateRenderer->Initialize(RenderConfig)) {
+        const core::Result<void> RendererUp = CandidateRenderer->Initialize(RenderConfig);
+        if (RendererUp) {
             Self->RendererLayer = std::move(CandidateRenderer);
             WatchShaderSources();
             auto CandidateUi = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
@@ -590,11 +591,13 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             Self->UploadedGlyphAtlasRevision = Atlas.Revision;
             Self->Ui = std::move(CandidateUi);
         } else if (RequireGraphics) {
-            return AbortInitialize(
-                {.Code = core::ErrorCode::DeviceLost, .Message = "the required Vulkan 1.3 renderer did not start"}
-            );
+            return AbortInitialize(RendererUp.error().WithContext("the required Vulkan 1.3 renderer did not start"));
         } else {
-            PLANA_LOG_WARN(Runtime, "Vulkan 1.3 Renderer unavailable; continuing without GPU rendering");
+            PLANA_LOG_WARN(
+                Runtime,
+                "Vulkan 1.3 Renderer unavailable ({}); continuing without GPU rendering",
+                RendererUp.error().Message
+            );
         }
     }
 
