@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -15,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/video/VideoClip.h"
 #include "plana/video/VideoDecoder.h"
@@ -181,6 +183,31 @@ TEST_CASE("The cooker turns an exported video into AV1 with ffmpeg and skips an 
     const std::array<std::string_view, 4> Missing{"--input", MissingText, "--output", Output};
     CHECK(cooker::RunCookerCli(Missing) == 1);
     CHECK_FALSE(cooker::CookVideoFile(Source.string(), Output, cooker::VideoCookOptions{.LogicalKey = "videos/x"}));
+}
+
+TEST_CASE("A video whose picture size disagrees with its header or limit is refused", "[video]") {
+    core::Result<cooker::CookedVideo> Cooked = cooker::CookVideoData(test::TwoColorsIvf, {}, core::Uuid{1u, 2u});
+    REQUIRE(Cooked);
+    const core::Result<asset::AssetContainerDirectory> Directory =
+        asset::ParseAssetContainerDirectory(Cooked->ContainerBytes);
+    REQUIRE(Directory);
+    const asset::AssetChunkEntry* const HeaderChunk = asset::FindChunkEntry(Directory->Chunks, asset::ChunkVideoHeader);
+    REQUIRE(HeaderChunk != nullptr);
+    const auto WithSize = [&](u32 Width, u32 Height) {
+        std::vector<u8> Bytes = Cooked->ContainerBytes;
+        std::memcpy(Bytes.data() + HeaderChunk->OffsetBytes, &Width, sizeof(Width));
+        std::memcpy(Bytes.data() + HeaderChunk->OffsetBytes + sizeof(Width), &Height, sizeof(Height));
+        return video::VideoClip::Read(std::move(Bytes));
+    };
+
+    CHECK_FALSE(WithSize(16384u, 64u));
+
+    const core::Result<video::VideoClip> Smaller = WithSize(32u, 32u);
+    REQUIRE(Smaller);
+    video::VideoDecoder Decoder;
+    REQUIRE(Decoder.Open(*Smaller));
+    CHECK_FALSE(Decoder.AdvanceTo(0u));
+    CHECK_FALSE(Decoder.HasPicture());
 }
 
 TEST_CASE("The decoder shows the frame due at a time and starts over after Restart", "[video]") {
