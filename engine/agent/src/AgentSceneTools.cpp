@@ -18,11 +18,51 @@
 
 namespace plana::agent {
 
-core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const core::Json& Params) {
-    if (!Params.Contains("path") || !Params["path"].IsString()) {
+namespace {
+
+[[nodiscard]] core::Result<void> RequirePath(const std::string& Path) {
+    if (Path.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "missing string parameter 'path'");
     }
-    const auto& Path = *Params["path"].AsString();
+    return {};
+}
+
+}  // namespace
+
+const core::TypeDescriptor& SceneLoadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneLoadParams>("SceneLoadParams")
+                                                       .Field("Path", &SceneLoadParams::Path)
+                                                       .Describe("Required. Logical VFS path of the .scene.json file")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SceneSaveParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneSaveParams>("SceneSaveParams")
+                                                       .Field("Path", &SceneSaveParams::Path)
+                                                       .Describe("Required. Logical VFS path inside a writable mount")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SceneReloadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneReloadParams>("SceneReloadParams").Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SceneClearParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneClearParams>("SceneClearParams")
+                                                       .Field("SceneName", &SceneClearParams::SceneName)
+                                                       .Describe("Name of the new empty scene")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams& Params) {
+    if (core::Result<void> Required = RequirePath(Params.Path); !Required) {
+        return core::Fail(std::move(Required).error());
+    }
+    const std::string& Path = Params.Path;
     if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
         return core::Fail(std::move(Physical).error());
     }
@@ -38,11 +78,11 @@ core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const core::Json& Para
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Params) {
-    if (!Params.Contains("path") || !Params["path"].IsString()) {
-        return core::Fail(core::ErrorCode::InvalidData, "missing string parameter 'path'");
+core::Result<core::Json> AgentDispatcher::HandleSceneSave(const SceneSaveParams& Params) {
+    if (core::Result<void> Required = RequirePath(Params.Path); !Required) {
+        return core::Fail(std::move(Required).error());
     }
-    const auto& Path = *Params["path"].AsString();
+    const std::string& Path = Params.Path;
     core::Result<std::string> PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path);
     if (!PhysicalPath) {
         return core::Fail(std::move(PhysicalPath).error());
@@ -81,7 +121,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Para
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneReload(const core::Json& /*Params*/) {
+core::Result<core::Json> AgentDispatcher::HandleSceneReload(const SceneReloadParams& /*Params*/) {
     const std::string Path = TargetRuntime.GetLoadedScenePath();
     if (Path.empty()) {
         return core::Fail(
@@ -103,12 +143,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneReload(const core::Json& /*
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneClear(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string NewName = Reader.ReadString("scene_name", "empty");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+core::Result<core::Json> AgentDispatcher::HandleSceneClear(const SceneClearParams& Params) {
+    const std::string& NewName = Params.SceneName;
     TargetRuntime.ClearWorldScene(NewName);
     return core::Json{
         {"cleared", true},

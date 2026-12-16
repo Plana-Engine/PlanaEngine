@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "AgentToolParams.h"
 #include "JsonSchemaCheck.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
@@ -553,16 +554,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "scene_load",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(Dispatcher.HandleSceneLoad(Params));
+                    return Dispatcher.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneLoadParams, &AgentDispatcher::HandleSceneLoad>(Dispatcher, Params)
+                    );
                 },
             .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
                            "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
                            "'game://scenes/<name>.scene.json'",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"path"}},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = SceneLoadParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -570,7 +569,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "scene_save",
-            .Run = &CallHandler<&AgentDispatcher::HandleSceneSave>,
+            .Run = &CallTyped<SceneSaveParams, &AgentDispatcher::HandleSceneSave>,
             .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
                            "was loaded (values as they were set; positions the simulation moved are never saved). "
                            "'path' is a logical VFS path inside a writable mount such as "
@@ -578,11 +577,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "instance (entity_patch shows 'prefab_instance') are saved into that prefab file instead, "
                            "and every live instance takes them; 'prefabs' lists the files with their instance counts. "
                            "Save only when the user asks or at the end of a headless batch job",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"path"}},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = SceneSaveParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -592,13 +587,15 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "scene_reload",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(Dispatcher.HandleSceneReload(Params));
+                    return Dispatcher.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneReloadParams, &AgentDispatcher::HandleSceneReload>(Dispatcher, Params)
+                    );
                 },
             .Description = "Restart the loaded scene: read its .scene.json file from disk again and reset the "
                            "simulation to the file's starting state. Unsaved entity_spawn / entity_patch changes "
                            "are discarded (scene_save first to keep them); live tuning_patch values stay. Fails "
                            "when no scene file is loaded",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+            .InputSchema = SceneReloadParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -608,13 +605,12 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "scene_clear",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(Dispatcher.HandleSceneClear(Params));
+                    return Dispatcher.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneClearParams, &AgentDispatcher::HandleSceneClear>(Dispatcher, Params)
+                    );
                 },
             .Description = "Clear all entities and switch to an empty scene",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"scene_name", {{"type", "string"}}}}},
-            },
+            .InputSchema = SceneClearParams::DescribeType().BuildJsonSchema(),
         }
     );
 

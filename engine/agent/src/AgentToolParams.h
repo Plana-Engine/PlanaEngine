@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "plana/core/Json.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/World.h"
@@ -15,6 +16,28 @@ class Runtime;
 }
 
 namespace plana::agent {
+
+struct SceneLoadParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SceneSaveParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SceneReloadParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SceneClearParams {
+    std::string SceneName = "empty";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 class AgentParamsReader final {
 public:

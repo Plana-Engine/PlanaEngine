@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
@@ -23,6 +24,10 @@ namespace plana::agent {
 
 class AgentDispatcher;
 class AgentUndoJournal;
+struct SceneLoadParams;
+struct SceneSaveParams;
+struct SceneReloadParams;
+struct SceneClearParams;
 
 struct RebuildRestartOptions {
     bool Fresh = false;
@@ -111,6 +116,16 @@ private:
     [[nodiscard]] static core::Result<core::Json> CallHandler(AgentDispatcher& Dispatcher, const core::Json& Params) {
         return (Dispatcher.*Handler)(Params);
     }
+    // A tool whose params are a reflected struct: the struct's schema is the tool's InputSchema, and its reflection
+    // reads the params (an unknown key or a value out of range is an error).
+    template <typename ParamsType, core::Result<core::Json> (AgentDispatcher::*Handler)(const ParamsType&)>
+    [[nodiscard]] static core::Result<core::Json> CallTyped(AgentDispatcher& Dispatcher, const core::Json& Params) {
+        ParamsType Typed{};
+        if (core::Result<void> Read = ParamsType::DescribeType().PatchFromJson(&Typed, Params); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+        return (Dispatcher.*Handler)(Typed);
+    }
     [[nodiscard]] core::Result<core::Json> NoteSceneReplacedOnSuccess(core::Result<core::Json> Result);
     [[nodiscard]] core::Result<core::Json> HandleEngineQuit(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEngineRebuildRestart(const core::Json& Params);
@@ -131,10 +146,10 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleCaptureRestore(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> ReadCaptureMetadataParam(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleSceneSave(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleSceneReload(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleSceneClear(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const SceneLoadParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneSave(const SceneSaveParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogRead(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const core::Json& Params);
