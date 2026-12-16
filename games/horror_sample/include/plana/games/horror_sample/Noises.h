@@ -4,7 +4,6 @@
 // heard when used (Doors.h).
 
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::gameplay {
@@ -24,6 +23,6 @@ struct RunningNoiseComponent {
 [[nodiscard]] bool IsHeardRunning(const RunningNoiseComponent& Noise, f32 SpeedMps);
 
 void RegisterNoiseComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterNoiseSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterNoiseSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

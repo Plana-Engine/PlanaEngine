@@ -36,41 +36,19 @@ void HorrorSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& 
     RegisterSettingsComponents(Components);
 }
 
-core::Result<void> HorrorSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
-    if (core::Result<void> Added = RegisterPlayerSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterFlowSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterKeySystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterDoorSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterDrawerSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterMemoSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterChaserSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterNoiseSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterHidingSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterHudSystems(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = RegisterCheckpointSystems(Systems); !Added) {
-        return Added;
-    }
-    return RegisterSettingsSystems(Systems);
+void HorrorSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
+    RegisterPlayerSystems(Systems);
+    RegisterFlowSystems(Systems);
+    RegisterKeySystems(Systems);
+    RegisterDoorSystems(Systems);
+    RegisterDrawerSystems(Systems);
+    RegisterMemoSystems(Systems);
+    RegisterChaserSystems(Systems);
+    RegisterNoiseSystems(Systems);
+    RegisterHidingSystems(Systems);
+    RegisterHudSystems(Systems);
+    RegisterCheckpointSystems(Systems);
+    RegisterSettingsSystems(Systems);
 }
 
 }  // namespace plana::games::horror_sample

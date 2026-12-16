@@ -103,8 +103,8 @@ void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<DoorComponent>();
 }
 
-core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems) {
-    return Systems.AddInState(
+void RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.use_doors",
          .Stage = world::SystemStage::PostPhysics,

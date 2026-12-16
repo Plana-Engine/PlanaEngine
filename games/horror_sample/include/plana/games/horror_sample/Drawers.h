@@ -8,7 +8,6 @@
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/world/EntityRef.h"
@@ -43,6 +42,6 @@ struct DrawerComponent {
 );
 
 void RegisterDrawerComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

@@ -155,36 +155,23 @@ void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
     Components.RegisterComponent<FallRespawnPendingComponent>();
 }
 
-core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
-    if (core::Result<void> Added =
-            Systems.AddOnPlayerJoined({.Name = "third_person_sample.spawn_players"}, SpawnPlayer);
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.Add(
-            {.Name = "third_person_sample.fall_despawn", .Stage = world::SystemStage::Input},
-            DespawnFallenCharacters
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.Add(
-            {.Name = "third_person_sample.fall_respawn", .Stage = world::SystemStage::PrePhysics},
-            RespawnFallenPlayers
-        );
-        !Added) {
-        return Added;
-    }
+void ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddOnPlayerJoined({.Name = "third_person_sample.spawn_players"}, SpawnPlayer);
+    Systems.Add(
+        {.Name = "third_person_sample.fall_despawn", .Stage = world::SystemStage::Input},
+        DespawnFallenCharacters
+    );
+    Systems.Add(
+        {.Name = "third_person_sample.fall_respawn", .Stage = world::SystemStage::PrePhysics},
+        RespawnFallenPlayers
+    );
 
-    if (core::Result<void> Added = Systems.Add(
-            {.Name = "third_person_sample.player_character_input", .Stage = world::SystemStage::Input},
-            gameplay::ApplyPlayerCharacterInput
-        );
-        !Added) {
-        return Added;
-    }
+    Systems.Add(
+        {.Name = "third_person_sample.player_character_input", .Stage = world::SystemStage::Input},
+        gameplay::ApplyPlayerCharacterInput
+    );
 
-    return Systems.Add(
+    Systems.Add(
         {.Name = "third_person_sample.course_goal", .Stage = world::SystemStage::PostPhysics},
         RecordFinishedRunners
     );

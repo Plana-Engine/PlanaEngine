@@ -9,7 +9,6 @@
 #include "plana/core/Angle.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/world/EntityRef.h"
@@ -45,6 +44,6 @@ struct DoorComponent {
 [[nodiscard]] gameplay::MoverMoveRequest DoorMove(world::EntityRef Door, const DoorComponent& State);
 
 void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample

@@ -43,13 +43,10 @@ void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player)
 
 }  // namespace
 
-core::Result<void> RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems) {
-    if (core::Result<void> Added = Systems.AddOnPlayerJoined({.Name = "horror_sample.spawn_players"}, SpawnPlayer);
-        !Added) {
-        return Added;
-    }
+void RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddOnPlayerJoined({.Name = "horror_sample.spawn_players"}, SpawnPlayer);
 
-    return Systems.AddInState(
+    Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.player_character_input", .Stage = world::SystemStage::Input},
         gameplay::ApplyPlayerCharacterInput

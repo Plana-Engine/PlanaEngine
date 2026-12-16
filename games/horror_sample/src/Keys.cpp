@@ -77,8 +77,8 @@ void RegisterKeyComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<KeyRingComponent>();
 }
 
-core::Result<void> RegisterKeySystems(gameplay::GameSystemRegistrar& Systems) {
-    return Systems.AddInState(
+void RegisterKeySystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.pick_up_keys",
          .Stage = world::SystemStage::PostPhysics,

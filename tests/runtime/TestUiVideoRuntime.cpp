@@ -63,8 +63,8 @@ public:
         Components.RegisterUiAction("intro.done");
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.Add({.Name = "video_game.count", .Stage = world::SystemStage::PrePhysics}, CountFinished);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "video_game.count", .Stage = world::SystemStage::PrePhysics}, CountFinished);
     }
 };
 

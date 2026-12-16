@@ -46,7 +46,7 @@ public:
     }
 
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override;
-    [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override;
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override;
 };
 
 }  // namespace plana::games::third_person_sample

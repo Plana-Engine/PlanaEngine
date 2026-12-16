@@ -53,8 +53,8 @@ public:
         Components.RegisterUiAction("menu.resume");
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.Add({.Name = "menu_game.menu", .Stage = world::SystemStage::PrePhysics}, HandleMenu);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "menu_game.menu", .Stage = world::SystemStage::PrePhysics}, HandleMenu);
     }
 };
 

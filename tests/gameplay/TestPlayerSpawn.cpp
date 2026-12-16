@@ -139,8 +139,8 @@ public:
         return "join_test";
     }
 
-    [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.AddOnPlayerJoined({.Name = "join_test.count_joins"}, RecordJoin);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.AddOnPlayerJoined({.Name = "join_test.count_joins"}, RecordJoin);
     }
 };
 

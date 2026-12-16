@@ -81,21 +81,18 @@ TEST_CASE(
             Components.RegisterGameResource<DialogueActionsSeenResource>();
         }
 
-        core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-            if (core::Result<void> Added = Systems.Add(
-                    world::SystemPlacement{
-                        .Name = "custom_input_module.player_character_input",
-                        .Stage = world::SystemStage::Input,
-                    },
-                    gameplay::ApplyPlayerCharacterInput
-                );
-                !Added) {
-                return Added;
-            }
+        void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+            Systems.Add(
+                world::SystemPlacement{
+                    .Name = "custom_input_module.player_character_input",
+                    .Stage = world::SystemStage::Input,
+                },
+                gameplay::ApplyPlayerCharacterInput
+            );
             world::SystemPlacement Description{};
             Description.Name = "custom_input_module.read_actions";
             Description.Stage = world::SystemStage::Input;
-            return Systems.Add(std::move(Description), ReadDialogueActions);
+            Systems.Add(std::move(Description), ReadDialogueActions);
         }
     };
 
@@ -319,21 +316,37 @@ void ReadNothing(PlayerOnlyWorld& /*World*/) {}
 TEST_CASE("Game systems run only in fixed-tick stages and read input per player", "[gameplay][guardrails]") {
     using namespace plana;
     world::SystemScheduler Scheduler;
-    gameplay::GameSystemRegistrar Registrar(Scheduler, "stage_game.");
-    const core::Result<void> PerFrame =
+    const auto FirstError = [&Scheduler](auto&& AddSystems) {
+        gameplay::GameSystemRegistrar Registrar(Scheduler, "stage_game.");
+        AddSystems(Registrar);
+        REQUIRE_FALSE(Registrar.Status());
+        return Registrar.Status().error();
+    };
+    const core::Error PerFrame = FirstError([](gameplay::GameSystemRegistrar& Registrar) {
         Registrar.Add({.Name = "stage_game.draw", .Stage = world::SystemStage::FrameUpdate}, ReadNothing);
-    REQUIRE_FALSE(PerFrame);
-    CHECK(PerFrame.error().Code == core::ErrorCode::InvalidData);
-    CHECK(PerFrame.error().Message.find("per-frame stage") != std::string::npos);
-    const core::Result<void> NoRun =
+    });
+    CHECK(PerFrame.Code == core::ErrorCode::InvalidData);
+    CHECK(PerFrame.Message.find("per-frame stage") != std::string::npos);
+    const core::Error NoRun = FirstError([](gameplay::GameSystemRegistrar& Registrar) {
         Registrar.Add<PlayerOnlyWorld>({.Name = "stage_game.empty", .Stage = world::SystemStage::Animation}, nullptr);
-    REQUIRE_FALSE(NoRun);
-    CHECK(NoRun.error().Message == "game system 'stage_game.empty' has no Run function");
-    CHECK(Registrar.Add({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing));
-    const core::Result<void> Twice =
+    });
+    CHECK(NoRun.Message == "game system 'stage_game.empty' has no Run function");
+    const core::Error Foreign = FirstError([](gameplay::GameSystemRegistrar& Registrar) {
+        Registrar.Add({.Name = "physics.extra", .Stage = world::SystemStage::Input}, ReadNothing);
+    });
+    CHECK(Foreign.Code == core::ErrorCode::InvalidData);
+    CHECK(Foreign.Message == "game system 'physics.extra' must be named 'stage_game.<system>'");
+    CHECK_FALSE(Scheduler.HasSystem("physics.extra"));
+
+    const core::Error Twice = FirstError([](gameplay::GameSystemRegistrar& Registrar) {
         Registrar.Add({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing);
-    REQUIRE_FALSE(Twice);
-    CHECK(Twice.error().Message == "system 'stage_game.tick' is already registered");
+        REQUIRE(Registrar.Status());
+        Registrar.Add({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing);
+        Registrar.Add({.Name = "stage_game.after_failure", .Stage = world::SystemStage::Animation}, ReadNothing);
+    });
+    CHECK(Twice.Message == "system 'stage_game.tick' is already registered");
+    CHECK(Scheduler.HasSystem("stage_game.tick"));
+    CHECK_FALSE(Scheduler.HasSystem("stage_game.after_failure"));
 
     gameplay::PlayerInputs Inputs{};
     Inputs.Slots[2].ActiveContext = "Driving"_id;

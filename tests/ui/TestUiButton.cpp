@@ -146,8 +146,8 @@ public:
         Components.RegisterUiAction("menu.quit");
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.Add({.Name = "menu_game.hear", .Stage = world::SystemStage::PrePhysics}, HearMenu);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "menu_game.hear", .Stage = world::SystemStage::PrePhysics}, HearMenu);
     }
 };
 
@@ -200,8 +200,8 @@ public:
         Components.RegisterUiAction("menu.quit");
     }
 
-    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.Add({.Name = "screen_game.flow", .Stage = world::SystemStage::PrePhysics}, RunScreenFlow);
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add({.Name = "screen_game.flow", .Stage = world::SystemStage::PrePhysics}, RunScreenFlow);
     }
 };
 

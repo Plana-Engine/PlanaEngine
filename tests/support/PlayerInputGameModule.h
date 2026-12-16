@@ -15,13 +15,9 @@ public:
         return "player_input_test";
     }
 
-    [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        if (core::Result<void> Added =
-                Systems.AddOnPlayerJoined({.Name = "player_input_test.take_scene_character"}, TakeSceneCharacter);
-            !Added) {
-            return Added;
-        }
-        return Systems.Add(
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.AddOnPlayerJoined({.Name = "player_input_test.take_scene_character"}, TakeSceneCharacter);
+        Systems.Add(
             world::SystemPlacement{
                 .Name = "player_input_test.player_character_input",
                 .Stage = world::SystemStage::Input,

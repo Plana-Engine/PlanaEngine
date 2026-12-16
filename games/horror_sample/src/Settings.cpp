@@ -105,24 +105,18 @@ void RegisterSettingsComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterUiAction(CloseAction.GetText());
 }
 
-core::Result<void> RegisterSettingsSystems(gameplay::GameSystemRegistrar& Systems) {
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Title,
-            {.Name = "horror_sample.open_settings", .Stage = world::SystemStage::Input},
-            OpenSettings
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddInState(
-            HorrorState::Title,
-            {.Name = "horror_sample.settings_actions", .Stage = world::SystemStage::PrePhysics},
-            HandleSettingsActions
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddInState(
+void RegisterSettingsSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.AddInState(
+        HorrorState::Title,
+        {.Name = "horror_sample.open_settings", .Stage = world::SystemStage::Input},
+        OpenSettings
+    );
+    Systems.AddInState(
+        HorrorState::Title,
+        {.Name = "horror_sample.settings_actions", .Stage = world::SystemStage::PrePhysics},
+        HandleSettingsActions
+    );
+    Systems.AddInState(
         HorrorState::Title,
         {.Name = "horror_sample.show_settings", .Stage = world::SystemStage::PostPhysics},
         ShowSettings

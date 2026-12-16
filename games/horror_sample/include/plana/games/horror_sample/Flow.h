@@ -7,7 +7,6 @@
 // leaves Playing, and the player steers and uses things only while Playing.
 
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::gameplay {
@@ -29,6 +28,6 @@ struct ExitZoneComponent {
 };
 
 void RegisterFlowComponents(gameplay::GameComponentRegistrar& Components);
-[[nodiscard]] core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems);
+void RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample
