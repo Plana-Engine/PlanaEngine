@@ -68,9 +68,11 @@ try {
     if ($StaleCompiler) {
         Write-Host "컴파일러가 바뀌어 CMake 캐시를 지우고 다시 구성합니다 (없는 컴파일러: $StaleCompiler)."
     }
+    # PC builds leave clang-tidy to scripts/pre_pr_check.ps1 (its tidy step) and precompile World.h for game code, so
+    # an edit rebuilds in seconds; CI builds with neither (CMakeLists.txt).
+    cmake --preset $Preset -DPLANA_CLANG_TIDY_ON_COMPILE=OFF -DPLANA_PRECOMPILED_HEADERS=ON
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($SkipTests) {
-        cmake --preset $Preset
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         cmake --build --preset $Preset | Write-BuildLine
         $Code = $LASTEXITCODE
         Complete-ProgressLine

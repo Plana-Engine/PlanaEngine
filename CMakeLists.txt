@@ -14,9 +14,14 @@ if(PLANA_SHIPPING AND PLANA_BUILD_TESTS)
 endif()
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
-# CI only: its build jobs compile without clang-tidy and separate clang-tidy jobs build the same objects with it in
-# parallel (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py). Local builds keep it ON.
+# OFF in CI's build jobs, whose separate clang-tidy jobs build the same objects with it in parallel
+# (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py), and in PC builds (scripts/build.ps1), where
+# scripts/pre_pr_check.ps1 runs clang-tidy on the changed files and the files a changed header reaches.
 option(PLANA_CLANG_TIDY_ON_COMPILE "Run clang-tidy on each C++ file as it compiles (needs PLANA_ENFORCE_STYLE)" ON)
+# PC builds only (scripts/build.ps1): gameplay and game libraries precompile World.h, which nearly halves the rebuild
+# after a game .cpp edit. CI builds without it, so a missing #include still fails there; a compiler cache (sccache)
+# cannot cache precompiled-header compiles.
+option(PLANA_PRECOMPILED_HEADERS "Precompile World.h in gameplay and game libraries" OFF)
 # Sanitizer build (GCC/Clang only): empty = none, address = AddressSanitizer + UndefinedBehaviorSanitizer,
 # thread = ThreadSanitizer. The two cannot share one build, so each has its own headless-sanitize-* preset.
 set(PLANA_SANITIZER "" CACHE STRING "Sanitizer build: empty (none), address or thread")
@@ -257,6 +262,15 @@ if(MSVC)
 endif()
 function(plana_optimize_in_debug Target)
     set_target_properties(${Target} PROPERTIES PLANA_OPTIMIZE_IN_DEBUG ON)
+endfunction()
+
+if(PLANA_PRECOMPILED_HEADERS AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache|ccache")
+    message(FATAL_ERROR "PLANA_PRECOMPILED_HEADERS and a compiler cache launcher do not work together; turn one off.")
+endif()
+function(plana_precompile_world_header Target)
+    if(PLANA_PRECOMPILED_HEADERS)
+        target_precompile_headers(${Target} PRIVATE <plana/world/World.h>)
+    endif()
 endfunction()
 
 # C++ exceptions are off in engine, tools and games code (AGENTS.md rule `exception-boundary`): a failure is a

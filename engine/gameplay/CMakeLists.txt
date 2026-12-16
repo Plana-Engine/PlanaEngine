@@ -15,6 +15,7 @@ add_library(plana_gameplay STATIC
     src/SaveGame.cpp
 )
 add_library(plana::gameplay ALIAS plana_gameplay)
+plana_precompile_world_header(plana_gameplay)
 
 target_include_directories(plana_gameplay
     PUBLIC
