@@ -19,7 +19,7 @@
 //     AddOnPlayerJoined systems do not run for it: mark Saved everything they set up (the character, a camera rig
 //     following it). A player whose character is not saved joins as after any scene load.
 // The saved state is entered on the next tick, as a SceneLoadRequest with NextState does. A file is
-// 'saves://<slot>.save.json' (platform::VfsConfig::SaveDirectory); an old file is brought up to date by
+// 'save://<slot>.save.json' (platform::VfsConfig::SaveDirectory); an old file is brought up to date by
 // core::UpgradeSchemaVersion before it is read.
 //   {"schema_version": 1, "scene": "game://scenes/house.scene.json", "game_state": "Playing",
 //    "game_resources": {"CollectedKeys": {"count": 2}},

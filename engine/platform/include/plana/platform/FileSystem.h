@@ -17,7 +17,7 @@ struct VfsConfig {
     std::string GameProjectName{};
     std::string GameContentRoot{};
     std::string CaptureDirectory{};
-    // Writable 'saves' mount for player save files (gameplay::GetSaveSlotPath). Empty: '<repo>/scratch/saves/<game>'
+    // Writable 'save' mount for player save files (gameplay::GetSaveSlotPath). Empty: '<repo>/scratch/saves/<game>'
     // when a source checkout is found above the executable, else the player's data folder '<user data>/<game>/saves'
     // (%LOCALAPPDATA% on Windows, $XDG_DATA_HOME or ~/.local/share elsewhere), so a game installed in a read-only
     // folder still saves; <game> is GameProjectName, or "plana" without one.

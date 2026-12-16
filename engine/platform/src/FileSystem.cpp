@@ -484,7 +484,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
             ? GetUserDataDirectory(Impl->ExecutableDirectory) / Utf8ToPath(SaveFolderName) / "saves"
             : SourceRepoRoot / "scratch" / "saves" / Utf8ToPath(SaveFolderName);
     }
-    Impl->MountUnlocked("saves", PathToUtf8(SaveRoot), 100, true);
+    Impl->MountUnlocked("save", PathToUtf8(SaveRoot), 100, true);
     if (!SourceRepoRoot.empty()) {
         Impl->MountUnlocked("golden", PathToUtf8(SourceRepoRoot / "tests" / "golden"), 60, false);
     }

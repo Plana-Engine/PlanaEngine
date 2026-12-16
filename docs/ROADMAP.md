@@ -183,7 +183,7 @@ flowchart TB
 ## M17: Save System (`plana::gameplay`)
 **목표**: 게임 진행을 세이브 슬롯과 체크포인트에 저장하고, 플레이어 파일이 엔진 버전이 바뀌어도 읽히게 합니다.
 
-- **들어간 것**: 세이브 슬롯 파일 `saves://<slot>.save.json`(`gameplay::SaveGameRequest`/`LoadGameRequest`)에 씬·흐름 상태·게임 리소스·표시한 엔티티, 버전 올리기 단계 `core::UpgradeSchemaVersion`, 읽지 못하는 세이브는 실행 중인 게임을 건드리기 전에 거절.
+- **들어간 것**: 세이브 슬롯 파일 `save://<slot>.save.json`(`gameplay::SaveGameRequest`/`LoadGameRequest`)에 씬·흐름 상태·게임 리소스·표시한 엔티티, 버전 올리기 단계 `core::UpgradeSchemaVersion`, 읽지 못하는 세이브는 실행 중인 게임을 건드리기 전에 거절.
 - **저장 대상은 게임이 고름 (확정)**: 게임이 등록한 게임 리소스는 모두 저장되고, 엔티티는 게임이 `gameplay::SavedComponent`를 단 것과 그 자식만 저장합니다(실행 중 생긴 엔티티 포함).
   불러오면 씬을 다시 읽은 위에 저장된 값을 덮어쓰고, 표시했는데 세이브에 없는 엔티티는 지웁니다.
   저장된 캐릭터를 조종하던 플레이어는 그 캐릭터를 조종한 채 돌아오므로 다시 참가하지 않습니다(`AddOnPlayerJoined`가 다시 돌지 않음).

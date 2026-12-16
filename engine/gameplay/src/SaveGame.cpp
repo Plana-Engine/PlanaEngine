@@ -322,7 +322,7 @@ const core::TypeDescriptor& SaveGameRequest::DescribeType() {
                 "Slot",
                 &SaveGameRequest::Slot,
                 core::FieldFlags::None,
-                "Save slot name (a-z, 0-9, '_', '-'): the file saves://<slot>.save.json"
+                "Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json"
             )
             .Build();
     return Descriptor;
@@ -335,7 +335,7 @@ const core::TypeDescriptor& LoadGameRequest::DescribeType() {
                 "Slot",
                 &LoadGameRequest::Slot,
                 core::FieldFlags::None,
-                "Save slot name (a-z, 0-9, '_', '-'): the file saves://<slot>.save.json"
+                "Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json"
             )
             .Build();
     return Descriptor;
@@ -353,7 +353,7 @@ core::Result<std::string> GetSaveSlotPath(core::StringId Slot) {
             std::format("save slot '{}': expected 1 to {} of a-z, 0-9, '_' and '-'", Name, MaxSlotNameLength)
         );
     }
-    return std::format("saves://{}.save.json", Name);
+    return std::format("save://{}.save.json", Name);
 }
 
 core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene) {

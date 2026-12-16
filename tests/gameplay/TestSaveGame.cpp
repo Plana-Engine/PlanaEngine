@@ -140,8 +140,8 @@ void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
 }  // namespace
 
 TEST_CASE("A save slot name is a portable file name", "[gameplay]") {
-    CHECK(gameplay::GetSaveSlotPath("checkpoint"_id).value_or("") == "saves://checkpoint.save.json");
-    CHECK(gameplay::GetSaveSlotPath("slot_2-b"_id).value_or("") == "saves://slot_2-b.save.json");
+    CHECK(gameplay::GetSaveSlotPath("checkpoint"_id).value_or("") == "save://checkpoint.save.json");
+    CHECK(gameplay::GetSaveSlotPath("slot_2-b"_id).value_or("") == "save://slot_2-b.save.json");
     for (const std::string_view Bad : {"", "Slot1", "../escape", "a/b", "a b", "slot.json"}) {
         const core::Result<std::string> Path = gameplay::GetSaveSlotPath(core::StringId::FromText(Bad));
         REQUIRE_FALSE(Path);
