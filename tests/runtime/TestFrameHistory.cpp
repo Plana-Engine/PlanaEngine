@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <thread>
+#include <vector>
 
 #include "TestRuntimeConfig.h"
 #include "TestSystem.h"
@@ -97,5 +98,14 @@ TEST_CASE("perf_inspect names the system that made the slowest recent frame slow
     CHECK(Systems[0]["runs"] == 6u);
     CHECK(Systems[0]["max_ms"].AsF64().value_or(0.0) >= 30.0);
     CHECK(Engine.CapturePerformanceSnapshot({.TopSystems = 0})["systems_ms"].Size() > 1u);
+
+    const std::vector<runtime::SystemTimingInfo> ByTotal = Engine.GetSystemsByTotalTime(0);
+    REQUIRE(ByTotal.size() == Engine.CapturePerformanceSnapshot({.TopSystems = 0})["systems_ms"].Size());
+    CHECK(ByTotal.front().Name == "test.stall_third_frame");
+    CHECK(ByTotal.front().Stage == world::SystemStage::PostPhysics);
+    for (usize Index = 1; Index < ByTotal.size(); ++Index) {
+        CHECK(ByTotal[Index - 1].Timing.TotalMs >= ByTotal[Index].Timing.TotalMs);
+    }
+    CHECK(Engine.GetSystemsByTotalTime(2).size() == 2u);
     Engine.Shutdown();
 }

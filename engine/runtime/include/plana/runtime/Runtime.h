@@ -181,6 +181,13 @@ struct PerformanceSnapshotOptions {
     u32 TopSystems = 5;
 };
 
+// One system's run times, as Runtime::GetSystemsByTotalTime lists them.
+struct SystemTimingInfo {
+    std::string_view Name;
+    world::SystemStage Stage = world::SystemStage::Input;
+    world::SystemTiming Timing{};
+};
+
 enum class FrameHookPoint : u8 {
     BeforeTicks,
     BeforeRender,
@@ -315,6 +322,8 @@ public:
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
 
     [[nodiscard]] const FrameHistory& GetFrameHistory() const noexcept;
+    // Systems that have run, most total time first; Count 0 lists all. Names stay valid until a system is removed.
+    [[nodiscard]] std::vector<SystemTimingInfo> GetSystemsByTotalTime(u32 Count) const;
     [[nodiscard]] core::Json CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options = {});
     [[nodiscard]] core::Json BuildCaptureMetadata();
     [[nodiscard]] core::Result<core::Json> BuildInputRecording();

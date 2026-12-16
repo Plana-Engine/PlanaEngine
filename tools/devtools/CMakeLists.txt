@@ -2,6 +2,7 @@ add_library(plana_devtools_lib STATIC
     src/AiChatPanel.cpp
     src/ContentBrowser.cpp
     src/DevToolsApp.cpp
+    src/PerformancePanel.cpp
     src/Shortcuts.cpp
     src/ViewMenu.cpp
     src/SceneHandoff.cpp

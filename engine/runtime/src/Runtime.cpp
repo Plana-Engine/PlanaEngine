@@ -933,34 +933,34 @@ core::Json Runtime::BuildGpuTimingsJson() const {
     };
 }
 
-core::Json Runtime::BuildSystemTimingsJson(u32 TopSystems) const {
-    struct Row {
-        const world::SystemDescription* System = nullptr;
-        world::SystemTiming Timing{};
-    };
-    std::vector<Row> Rows;
+std::vector<SystemTimingInfo> Runtime::GetSystemsByTotalTime(u32 Count) const {
+    std::vector<SystemTimingInfo> Systems;
     Self->Systems.ForEachSystemTiming(
-        [&Rows](const world::SystemDescription& System, const world::SystemTiming& Timing) {
+        [&Systems](const world::SystemDescription& System, const world::SystemTiming& Timing) {
             if (Timing.RunCount > 0) {
-                Rows.push_back(Row{.System = &System, .Timing = Timing});
+                Systems.push_back(SystemTimingInfo{.Name = System.Name, .Stage = System.Stage, .Timing = Timing});
             }
         }
     );
-    std::ranges::sort(Rows, [](const Row& Left, const Row& Right) {
+    std::ranges::sort(Systems, [](const SystemTimingInfo& Left, const SystemTimingInfo& Right) {
         return Left.Timing.TotalMs > Right.Timing.TotalMs;
     });
-    if (TopSystems > 0 && Rows.size() > TopSystems) {
-        Rows.resize(TopSystems);
+    if (Count > 0 && Systems.size() > Count) {
+        Systems.resize(Count);
     }
+    return Systems;
+}
+
+core::Json Runtime::BuildSystemTimingsJson(u32 TopSystems) const {
     core::Json Systems = core::Json::MakeArray();
-    for (const Row& Entry : Rows) {
+    for (const SystemTimingInfo& System : GetSystemsByTotalTime(TopSystems)) {
         Systems.PushBack({
-            {"name", Entry.System->Name},
-            {"stage", std::string(core::EnumName(Entry.System->Stage))},
-            {"runs", Entry.Timing.RunCount},
-            {"total_ms", Entry.Timing.TotalMs},
-            {"avg_ms", Entry.Timing.TotalMs / static_cast<f64>(Entry.Timing.RunCount)},
-            {"max_ms", Entry.Timing.MaxMs},
+            {"name", System.Name},
+            {"stage", std::string(core::EnumName(System.Stage))},
+            {"runs", System.Timing.RunCount},
+            {"total_ms", System.Timing.TotalMs},
+            {"avg_ms", System.Timing.TotalMs / static_cast<f64>(System.Timing.RunCount)},
+            {"max_ms", System.Timing.MaxMs},
         });
     }
     return Systems;
