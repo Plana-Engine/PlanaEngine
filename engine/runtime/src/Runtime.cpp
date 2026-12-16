@@ -480,6 +480,8 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
 
+    LoadPlayerSettings();
+
     if (core::Result<void> Registered = RegisterEngineSystems(); !Registered) {
         return AbortInitialize(std::move(Registered).error());
     }

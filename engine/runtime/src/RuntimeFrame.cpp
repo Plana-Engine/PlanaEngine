@@ -366,6 +366,7 @@ std::optional<f64> Runtime::RunFixedTick(
     }
     DropUntakenRequests(Context.SimTick);
     ApplyPendingSaveGame();
+    WritePlayerSettingsIfChanged();
     ApplyPendingSceneLoad();
     ApplyPendingUiScreens();
 

@@ -389,6 +389,8 @@ private:
     [[nodiscard]] bool RunAnimationWithoutTick(bool WaitForAssets);
     void DropUntakenRequests(u64 Tick);
     void ApplyPendingSaveGame();
+    void LoadPlayerSettings();
+    void WritePlayerSettingsIfChanged();
     [[nodiscard]] core::Result<void> WriteSaveSlot(core::StringId Slot);
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     void ApplyPendingSceneLoad();
