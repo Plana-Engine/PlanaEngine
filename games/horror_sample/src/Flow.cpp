@@ -1,8 +1,11 @@
 #include "plana/games/horror_sample/Flow.h"
 
+#include <algorithm>
+
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/UiAction.h"
 #include "plana/games/horror_sample/Messages.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -25,12 +28,12 @@ using StartRoundWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerComponent, gameplay::PlayerInputs>,
     world::Writes<>,
     world::Sends<gameplay::GameStateChangeRequest>>;
-using ReturnToTitleWorld = gameplay::GameWorld<
-    world::Reads<world::FixedTime>,
-    world::Writes<ExitZoneComponent>,
-    world::Sends<gameplay::SceneLoadRequest>>;
+using ReturnToTitleWorld = gameplay::
+    GameWorld<world::Reads<gameplay::UiActionMessage>, world::Writes<>, world::Sends<gameplay::SceneLoadRequest>>;
 
 constexpr core::StringId StartAction = "interact"_id;
+// Sent by the escaped screen (game://ui/escaped.ui.json) when the ending video ends or the player skips it.
+constexpr core::StringId EndingDoneAction = "horror.ending_done"_id;
 
 void ReachExit(ReachExitWorld& WorldRef) {
     for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
@@ -76,12 +79,13 @@ void StartRound(StartRoundWorld& WorldRef) {
 }
 
 void ReturnToTitle(ReturnToTitleWorld& WorldRef) {
-    const f32 DeltaSec = WorldRef.GetResource<world::FixedTime>().DeltaSec;
-    bool Return = false;
-    WorldRef.Each<ExitZoneComponent>([&](world::EntityId /*Entity*/, ExitZoneComponent& Zone) {
-        Return = Zone.TitleTimer.Tick(DeltaSec) || Return;
-    });
-    if (Return) {
+    const bool EndingDone = std::ranges::any_of(
+        WorldRef.ReadMessages<gameplay::UiActionMessage>(),
+        [](const gameplay::UiActionMessage& Message) {
+            return Message.Action == EndingDoneAction;
+        }
+    );
+    if (EndingDone) {
         WorldRef.SendRequest(gameplay::SceneLoadRequest{.NextState = gameplay::GameStateName(HorrorState::Title)});
     }
 }
@@ -92,10 +96,8 @@ const core::TypeDescriptor& ExitZoneComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ExitZoneComponent>(
             "ExitZone",
-            "Horror sample escape area: a player character that comes into this entity's sensor escapes, and the title "
-            "comes back after TitleTimer."
+            "Horror sample escape area: a player character that comes into this entity's sensor escapes."
         )
-            .Field("TitleTimer", &ExitZoneComponent::TitleTimer)
             .Build();
     return Descriptor;
 }
@@ -103,6 +105,7 @@ const core::TypeDescriptor& ExitZoneComponent::DescribeType() {
 void RegisterFlowComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterGameState(HorrorState::Title);
     Components.RegisterComponent<ExitZoneComponent>();
+    Components.RegisterUiAction(EndingDoneAction.GetText());
 }
 
 core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {

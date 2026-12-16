@@ -20,6 +20,7 @@ missing=()
 command -v mono > /dev/null || missing+=(mono-complete)
 command -v ninja > /dev/null || missing+=(ninja-build)
 command -v nasm > /dev/null || missing+=(nasm)
+command -v ffmpeg > /dev/null || missing+=(ffmpeg)
 dpkg -s libxrandr-dev libwayland-dev libx11-xcb-dev > /dev/null 2>&1 || missing+=(libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev)
 if [ "${#missing[@]}" -gt 0 ]; then
     if [ -n "${GITHUB_ACTIONS:-}" ]; then "${REPO_ROOT}/scripts/ci/apt_update.sh"; else sudo apt-get update -qq; fi

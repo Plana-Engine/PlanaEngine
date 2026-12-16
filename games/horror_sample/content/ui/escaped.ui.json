@@ -1,6 +1,7 @@
 {
   "schema_version": 5,
-  "input_mode": "game",
+  "cancel_action": "horror.ending_done",
+  "input_mode": "menu",
   "screen": "escaped",
   "entities": [
     {
@@ -8,45 +9,48 @@
       "uuid": "7a300000-0000-4000-8000-000000000001",
       "components": {
         "Node": {
-          "align_items": "Center",
-          "flex_direction": "Column",
           "height": "100%",
-          "justify_content": "Center",
           "left": "0px",
           "position_type": "Absolute",
-          "row_gap": "24px",
           "top": "0px",
           "width": "100%"
         },
         "Panel": {
-          "style": "horror_backdrop"
+          "style": "horror_settings"
         }
       }
     },
     {
-      "name": "escaped_heading",
+      "name": "ending_video",
       "uuid": "7a300000-0000-4000-8000-000000000002",
       "components": {
-        "Node": {},
         "ChildOf": {
           "parent": "7a300000-0000-4000-8000-000000000001"
         },
-        "Text": {
-          "key": "screen.escaped",
-          "style": "horror_title"
+        "Node": {
+          "height": "100%",
+          "width": "100%"
+        },
+        "VideoNode": {
+          "finished_action": "horror.ending_done",
+          "video": "game://videos/ending"
         }
       }
     },
     {
-      "name": "escaped_hint",
+      "name": "ending_skip",
       "uuid": "7a300000-0000-4000-8000-000000000003",
       "components": {
-        "Node": {},
         "ChildOf": {
           "parent": "7a300000-0000-4000-8000-000000000001"
         },
+        "Node": {
+          "bottom": "40px",
+          "position_type": "Absolute",
+          "right": "56px"
+        },
         "Text": {
-          "key": "screen.escaped_hint",
+          "key": "screen.ending_skip",
           "style": "horror_hint"
         }
       }

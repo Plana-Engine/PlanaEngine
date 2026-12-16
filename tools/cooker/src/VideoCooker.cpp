@@ -355,7 +355,9 @@ core::Result<VideoCookSummary> CookVideoFile(
     if (Ffmpeg.empty()) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            "cooking a video needs ffmpeg on PATH (https://ffmpeg.org/download.html); the game itself does not"
+            "cooking a video needs ffmpeg on PATH (Windows: `winget install ffmpeg`, then open a new terminal; Linux: "
+            "`apt install "
+            "ffmpeg`); the game itself does not"
         );
     }
     std::error_code Ec;

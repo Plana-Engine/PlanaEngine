@@ -207,6 +207,17 @@ jobs:
         if: env.RUN_BUILD == 'true'
         uses: actions/checkout@v7
 
+      # The build cooks the sample games' videos with ffmpeg (a person installs it with `winget install ffmpeg`).
+      - name: Install ffmpeg
+        if: env.RUN_BUILD == 'true'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ffmpeg -hide_banner -version | Select-Object -First 1
+
       - name: Read runner image version
         id: runner-image
         if: env.RUN_BUILD == 'true'
@@ -474,7 +485,7 @@ jobs:
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
           # mull-19 needs the mull package of its own version, and the repository can publish a newer mull before the
           # matching mull-19 (0.39.2 came without one), so both are pinned; scripts/wsl_checks.sh pins the same.
-          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb ninja-build pkg-config curl zip unzip tar nasm \
+          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb ninja-build pkg-config curl zip unzip tar nasm ffmpeg \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
           ls -l /usr/lib/mull-ir-frontend-19
@@ -808,7 +819,6 @@ jobs:
         id: playtests
         if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
-          sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null
           python3 -B scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests \
             --video-sec 15 --summary "$GITHUB_STEP_SUMMARY"
 
@@ -890,7 +900,6 @@ jobs:
             echo "No review movies were rendered."
             exit 0
           fi
-          sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null
           out="$GITHUB_WORKSPACE/scratch/review-movies-mp4"
           mkdir -p "$out"
           if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/motion_matching/movie.json" ]; then

@@ -6,16 +6,12 @@
     {
       "name": "ExitZone",
       "components": {
+        "ExitZone": {},
         "Sensor": {},
         "Transform": {},
         "Collider": {
           "half_extents": [1.8, 1.5, 2.8],
           "surface": "Concrete"
-        },
-        "ExitZone": {
-          "title_timer": {
-            "duration_sec": 4.0
-          }
         }
       }
     }
