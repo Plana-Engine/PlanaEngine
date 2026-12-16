@@ -42,6 +42,13 @@ struct RenderCaptureParams;
 struct CaptureReadParams;
 struct CaptureRestoreParams;
 struct PerfInspectParams;
+struct MaterialInspectParams;
+struct MaterialPatchParams;
+struct MaterialResetParams;
+struct ReplaySaveParams;
+struct ReplayPlayParams;
+struct ReplayInspectParams;
+struct ReplayStopParams;
 
 struct RebuildRestartOptions {
     bool Fresh = false;
@@ -171,9 +178,14 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const LogSetLevelParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const SimSetSpeedParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const DebugDrawParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleMaterial(std::string_view Action, const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleMaterialInspect(const MaterialInspectParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleMaterialPatch(const MaterialPatchParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleMaterialReset(const MaterialResetParams& Params);
 
-    [[nodiscard]] core::Result<core::Json> HandleReplay(std::string_view Action, const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleReplaySave(const ReplaySaveParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleReplayPlay(const ReplayPlayParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleReplayInspect(const ReplayInspectParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleReplayStop(const ReplayStopParams& Params);
     [[nodiscard]] core::Result<core::Json> HandlePlaytestRun(const core::Json& Params);
 
     [[nodiscard]] core::Json BuildObservation(const SimObserveParams& Specification);

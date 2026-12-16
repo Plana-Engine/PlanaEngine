@@ -176,6 +176,47 @@ struct PerfInspectParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct MaterialInspectParams {
+    std::string Target;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct MaterialPatchParams {
+    std::string Path;
+    core::Json Fields;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct MaterialResetParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ReplaySaveParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ReplayPlayParams {
+    std::string Path;
+    std::optional<f64> WatchLastSec;
+    bool RunToEnd = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ReplayInspectParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ReplayStopParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 class AgentParamsReader final {
 public:
     explicit AgentParamsReader(const core::Json& InObject)

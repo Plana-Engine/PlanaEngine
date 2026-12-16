@@ -572,35 +572,24 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    const core::Json NumberArray{{"type", "array"}, {"items", {{"type", "number"}}}};
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "material_inspect",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleMaterial("inspect", Params);
-                },
+            .Run = &CallTyped<MaterialInspectParams, &AgentDispatcher::HandleMaterialInspect>,
             .Description =
                 "Material look values in the <model>.cook.json rule vocabulary. target = a cooked model name "
                 "(lists every material its meshes use) or a material path <model>/mat_<n>. Each entry "
                 "has path, source_name (the glTF material name a cook.json rule matches with \"name\"), "
                 "values, and for overridden materials the cooked values plus cook_json_rule",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"target", {{"type", "string"}}}}},
-                {"required", {"target"}},
-            },
+            .InputSchema = MaterialInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "material_patch",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleMaterial("patch", Params);
-                },
+            .Run = &CallTyped<MaterialPatchParams, &AgentDispatcher::HandleMaterialPatch>,
             .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json keys: "
                            "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
                            "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
@@ -611,55 +600,17 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "only: lasts until material_reset or quit. To keep it, add the returned cook_json_rule "
                            "to the materials list of the model's .cook.json (after rules it must win over) and "
                            "recook",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"path", {{"type", "string"}}},
-                     {"fields",
-                      {
-                          {"type", "object"},
-                          {"properties",
-                           {
-                               {"shading_model", {{"type", "string"}, {"enum", {"LitPbr", "Unlit", "Toon"}}}},
-                               {"role",
-                                {{"type", "string"},
-                                 {"enum", {"None", "Face", "Skin", "Hair", "Eye", "Brow", "Cloth", "Metal"}}}},
-                               {"outline", {{"type", "boolean"}}},
-                               {"see_through", {{"type", "boolean"}}},
-                               {"eye_parallax", {{"type", "boolean"}}},
-                               {"custom_params", NumberArray},
-                               {"toon_params", NumberArray},
-                               {"shade_color", NumberArray},
-                               {"outline_color", NumberArray},
-                               {"ior", {{"type", "number"}}},
-                               {"specular_factor", {{"type", "number"}}},
-                               {"specular_color", NumberArray},
-                               {"clearcoat", NumberArray},
-                               {"detail_uv_scale", {{"type", "number"}}},
-                               {"detail_normal_scale", {{"type", "number"}}},
-                           }},
-                          {"additionalProperties", false},
-                      }},
-                 }},
-                {"required", {"path", "fields"}},
-            },
+            .InputSchema = MaterialPatchParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "material_reset",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleMaterial("reset", Params);
-                },
+            .Run = &CallTyped<MaterialResetParams, &AgentDispatcher::HandleMaterialReset>,
             .Description = "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
                            "values show again",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = MaterialResetParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -667,20 +618,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "replay_save",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleReplay("save", Params);
-                },
+            .Run = &CallTyped<ReplaySaveParams, &AgentDispatcher::HandleReplaySave>,
             .Description = "Save the input the engine recorded since the scene last started (load, reload or replay; "
                            "up to an hour) as a .replay.json file, with the start state (scene with its unsaved "
                            "changes, tuning) and the current simulation state hash as the expected end. Use it when "
                            "the person says something just looked wrong, then replay_play it to see it again. "
                            "'path' is a logical path ending in .replay.json (default "
                            "capture/replays/replay_<time>.replay.json)",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = ReplaySaveParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
@@ -689,7 +634,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "replay_play",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(Dispatcher.HandleReplay("play", Params));
+                    return Dispatcher.NoteSceneReplacedOnSuccess(
+                        CallTyped<ReplayPlayParams, &AgentDispatcher::HandleReplayPlay>(Dispatcher, Params)
+                    );
                 },
             .Description = "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
                            "changes are dropped) and feed its recorded input tick by tick instead of live input. "
@@ -698,42 +645,27 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "watching) and return the result. At the end the simulation pauses on the last recorded "
                            "tick; replay_inspect says whether the state matches the recording (same build and "
                            "platform only)",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"path"}},
-                {"properties",
-                 {
-                     {"path", {{"type", "string"}}},
-                     {"watch_last_sec", {{"type", "number"}, {"minimum", 0.0}}},
-                     {"run_to_end", {{"type", "boolean"}}},
-                 }},
-            },
+            .InputSchema = ReplayPlayParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "replay_inspect",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleReplay("inspect", Params);
-                },
+            .Run = &CallTyped<ReplayInspectParams, &AgentDispatcher::HandleReplayInspect>,
             .Description = "Replay progress and result (phase idle / playing / finished / stopped, tick, matches "
                            "with expected and actual state hash) and what is being recorded now (start tick, ticks, "
                            "changes a replay would not repeat)",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+            .InputSchema = ReplayInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "replay_stop",
-            .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.HandleReplay("stop", Params);
-                },
+            .Run = &CallTyped<ReplayStopParams, &AgentDispatcher::HandleReplayStop>,
             .Description = "Stop a running replay; live input drives the game again from the current state",
-            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+            .InputSchema = ReplayStopParams::DescribeType().BuildJsonSchema(),
         }
     );
 

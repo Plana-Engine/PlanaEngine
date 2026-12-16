@@ -238,7 +238,7 @@ const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RenderCaptureParams>("RenderCaptureParams")
             .Field("OutputPath", &RenderCaptureParams::OutputPath)
-            .Describe("PNG to write, e.g. 'captures/<name>.png'")
+            .Describe("PNG to write, e.g. 'capture/<name>.png'")
             .Field("GoldenPath", &RenderCaptureParams::GoldenPath)
             .Describe("Reference PNG to compare against")
             .Field("DiffOutputPath", &RenderCaptureParams::DiffOutputPath)
@@ -254,7 +254,7 @@ const core::TypeDescriptor& CaptureReadParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureReadParams>("CaptureReadParams")
                                                        .Field("Path", &CaptureReadParams::Path)
                                                        .Required()
-                                                       .Describe("A capture PNG, e.g. 'captures/<name>.png'")
+                                                       .Describe("A capture PNG, e.g. 'capture/<name>.png'")
                                                        .Build();
     return Descriptor;
 }
@@ -263,7 +263,7 @@ const core::TypeDescriptor& CaptureRestoreParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureRestoreParams>("CaptureRestoreParams")
                                                        .Field("Path", &CaptureRestoreParams::Path)
                                                        .Required()
-                                                       .Describe("A capture PNG, e.g. 'captures/<name>.png'")
+                                                       .Describe("A capture PNG, e.g. 'capture/<name>.png'")
                                                        .Field("LoadScene", &CaptureRestoreParams::LoadScene)
                                                        .Build();
     return Descriptor;

@@ -150,35 +150,52 @@ core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Pa
     return Patched;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleMaterial(std::string_view Action, const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string Target = Action == "inspect" ? Reader.ReadString("target") : std::string{};
-    const std::string Path = Action == "inspect" ? std::string{} : Reader.ReadString("path");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    if (Action == "inspect") {
-        return InspectMaterials(TargetRuntime, Target);
-    }
+const core::TypeDescriptor& MaterialInspectParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<MaterialInspectParams>("MaterialInspectParams")
+            .Field("Target", &MaterialInspectParams::Target)
+            .Required()
+            .Describe("A cooked model name or a material path <model>/mat_<n>")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& MaterialPatchParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialPatchParams>("MaterialPatchParams")
+                                                       .Field("Path", &MaterialPatchParams::Path)
+                                                       .Required()
+                                                       .Describe("<model>/mat_<n>, from material_inspect")
+                                                       .Field("Fields", &MaterialPatchParams::Fields)
+                                                       .Required()
+                                                       .Describe("An object of .cook.json material keys")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& MaterialResetParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialResetParams>("MaterialResetParams")
+                                                       .Field("Path", &MaterialResetParams::Path)
+                                                       .Describe("One material; empty resets all")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleMaterialInspect(const MaterialInspectParams& Params) {
+    return InspectMaterials(TargetRuntime, Params.Target);
+}
+
+core::Result<core::Json> AgentDispatcher::HandleMaterialPatch(const MaterialPatchParams& Params) {
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeMaterialChange(TargetRuntime);
     }
-    if (Action == "reset") {
-        return core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Path)}};
+    return PatchMaterial(TargetRuntime, Params.Path, Params.Fields);
+}
+
+core::Result<core::Json> AgentDispatcher::HandleMaterialReset(const MaterialResetParams& Params) {
+    if (UndoJournal != nullptr) {
+        UndoJournal->BeforeMaterialChange(TargetRuntime);
     }
-    if (Path.empty()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "material_patch needs path (<model>/mat_<n>, from material_inspect)"
-        );
-    }
-    if (!Params.Contains("fields")) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "material_patch needs fields (an object of .cook.json material keys)"
-        );
-    }
-    return PatchMaterial(TargetRuntime, Path, Params["fields"]);
+    return core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Params.Path)}};
 }
 
 }  // namespace plana::agent

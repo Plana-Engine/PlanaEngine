@@ -8,6 +8,7 @@
 #include <string_view>
 #include <utility>
 
+#include "AgentToolParams.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -60,64 +61,93 @@ std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, const core::Json& Params) {
-    if (Action == "inspect") {
-        return TargetRuntime.InspectReplay();
-    }
-    if (Action == "stop") {
-        const bool WasActive = TargetRuntime.IsReplayActive();
-        TargetRuntime.StopReplay();
-        return core::Json{{"stopped", WasActive}};
-    }
+const core::TypeDescriptor& ReplaySaveParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ReplaySaveParams>("ReplaySaveParams")
+            .Field("Path", &ReplaySaveParams::Path)
+            .Describe("Ends in .replay.json; empty picks capture/replays/<scene>_<time>.replay.json")
+            .Build();
+    return Descriptor;
+}
 
-    if (Action == "save") {
-        const std::string Path = (Params.Contains("path") && Params["path"].IsString())
-            ? *Params["path"].AsString()
-            : MakeDefaultReplayPath(TargetRuntime);
-        if (!EndsWith(Path, ReplayFileSuffix)) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path)
-            );
-        }
-        if (TargetRuntime.GetVfs().ResolveMountedWritePath(Path).empty()) {
-            return core::Fail(
-                core::ErrorCode::Refused,
-                std::format(
-                    "'{}' is not inside a writable VFS mount; pass a logical path such as "
-                    "'capture/replays/<name>.replay.json' (absolute and '..' paths are rejected)",
-                    Path
-                )
-            );
-        }
-        core::Result<core::Json> Built = TargetRuntime.BuildInputRecording();
-        if (!Built) {
-            return core::Fail(std::move(Built).error());
-        }
-        const core::Json Recording = *std::move(Built);
-        if (core::Result<void> Written =
-                TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Recording));
-            !Written) {
-            return core::Fail(std::move(Written).error().WithContext("input recording"));
-        }
-        const u64 TickCount = Recording["tick_count"].AsU64().value_or(0);
-        const f64 TimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
-        PLANA_LOG_INFO(Agent, "Saved {} recorded ticks to '{}'", TickCount, Path);
-        return core::Json{
-            {"path", Path},
-            {"scene_path", Recording["scene_path"]},
-            {"start_tick", Recording["start_tick"]},
-            {"tick_count", TickCount},
-            {"duration_sec", static_cast<f64>(TickCount) * TimestepSec},
-            {"end_state_hash", Recording["end_state_hash"]},
-            {"unrepeated_changes", Recording["unrepeated_changes"]},
-            {"truncated", Recording["truncated"].AsBool().value_or(false)},
-        };
-    }
+const core::TypeDescriptor& ReplayPlayParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ReplayPlayParams>("ReplayPlayParams")
+                                                       .Field("Path", &ReplayPlayParams::Path)
+                                                       .Required()
+                                                       .Field("WatchLastSec", &ReplayPlayParams::WatchLastSec)
+                                                       .AtLeast(0.0)
+                                                       .Field("RunToEnd", &ReplayPlayParams::RunToEnd)
+                                                       .Build();
+    return Descriptor;
+}
 
-    const auto& Path = *Params["path"].AsString();
-    const bool RunToEnd = Params["run_to_end"].AsBool().value_or(false);
-    if (RunToEnd && Params.Contains("watch_last_sec")) {
+const core::TypeDescriptor& ReplayInspectParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ReplayInspectParams>("ReplayInspectParams").Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& ReplayStopParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ReplayStopParams>("ReplayStopParams").Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleReplayInspect(const ReplayInspectParams& /*Params*/) {
+    return TargetRuntime.InspectReplay();
+}
+
+core::Result<core::Json> AgentDispatcher::HandleReplayStop(const ReplayStopParams& /*Params*/) {
+    const bool WasActive = TargetRuntime.IsReplayActive();
+    TargetRuntime.StopReplay();
+    return core::Json{{"stopped", WasActive}};
+}
+
+core::Result<core::Json> AgentDispatcher::HandleReplaySave(const ReplaySaveParams& Params) {
+    const std::string Path = Params.Path.empty() ? MakeDefaultReplayPath(TargetRuntime) : Params.Path;
+    if (!EndsWith(Path, ReplayFileSuffix)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path)
+        );
+    }
+    if (TargetRuntime.GetVfs().ResolveMountedWritePath(Path).empty()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "'{}' is not inside a writable VFS mount; pass a logical path such as "
+                "'capture/replays/<name>.replay.json' (absolute and '..' paths are rejected)",
+                Path
+            )
+        );
+    }
+    core::Result<core::Json> Built = TargetRuntime.BuildInputRecording();
+    if (!Built) {
+        return core::Fail(std::move(Built).error());
+    }
+    const core::Json Recording = *std::move(Built);
+    if (core::Result<void> Written = TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Recording));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("input recording"));
+    }
+    const u64 TickCount = Recording["tick_count"].AsU64().value_or(0);
+    const f64 TimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
+    PLANA_LOG_INFO(Agent, "Saved {} recorded ticks to '{}'", TickCount, Path);
+    return core::Json{
+        {"path", Path},
+        {"scene_path", Recording["scene_path"]},
+        {"start_tick", Recording["start_tick"]},
+        {"tick_count", TickCount},
+        {"duration_sec", static_cast<f64>(TickCount) * TimestepSec},
+        {"end_state_hash", Recording["end_state_hash"]},
+        {"unrepeated_changes", Recording["unrepeated_changes"]},
+        {"truncated", Recording["truncated"].AsBool().value_or(false)},
+    };
+}
+
+core::Result<core::Json> AgentDispatcher::HandleReplayPlay(const ReplayPlayParams& Params) {
+    const std::string& Path = Params.Path;
+    const bool RunToEnd = Params.RunToEnd;
+    if (RunToEnd && Params.WatchLastSec.has_value()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             "use either run_to_end (no watching) or watch_last_sec, not both"
@@ -142,7 +172,7 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", Path));
     }
     const core::Json& Recording = *ParsedRecording;
-    const f64 WatchLastSec = RunToEnd ? 0.0 : Params["watch_last_sec"].AsF64().value_or(-1.0);
+    const f64 WatchLastSec = RunToEnd ? 0.0 : Params.WatchLastSec.value_or(-1.0);
     core::Result<core::Json> Started = TargetRuntime.StartReplay(Recording, WatchLastSec);
     if (!Started) {
         return core::Fail(std::move(Started).error());
