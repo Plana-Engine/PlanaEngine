@@ -39,6 +39,50 @@ class MigrateScenesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 migrate_scenes.check_schema_version({"schema_version": version, "entities": [crate]})
 
+    def test_timeline_becomes_a_sequence_player_and_file(self):
+        timeline = {
+            "audio_offset_sec": -0.5,
+            "audio_path": "engine://music/zamza_music",
+            "camera": "00000000-0000-4000-8000-000000520001",
+            "camera_clip_path": "engine://motions/zamza_camera",
+            "clip_path": "engine://motions/zamza_dance",
+            "light": "00000000-0000-0000-0000-000000000000",
+            "performer": "00000000-0000-4000-8000-000000520010",
+            "playing": True,
+        }
+        scene = {"entities": [{"components": {"Tag": {"tag": "Timeline"}, "Timeline": timeline}}]}
+        with tempfile.TemporaryDirectory() as directory:
+            scene_path = Path(directory) / "content" / "local" / "scenes" / "stage1" / "night.scene.json"
+            files = migrate_scenes.timeline_sequences(scene, scene_path)
+            sequence_path = Path(directory).resolve() / "content" / "local" / "sequences" / "night.sequence.json"
+            self.assertEqual(list(files), [sequence_path])
+        self.assertEqual(
+            files[sequence_path],
+            {
+                "schema_version": 1,
+                "hold_at_end": True,
+                "tracks": [
+                    {"name": "Performer", "type": "Animation", "clip": "engine://motions/zamza_dance"},
+                    {"name": "Camera", "type": "Camera", "clip": "engine://motions/zamza_camera"},
+                    {"type": "Audio", "sound": "engine://music/zamza_music", "offset_sec": -0.5},
+                ],
+            },
+        )
+        self.assertEqual(
+            scene["entities"][0]["components"],
+            {
+                "Tag": {"tag": "Timeline"},
+                "SequencePlayer": {
+                    "sequence": "engine://local/sequences/night.sequence.json",
+                    "bindings": {
+                        "Performer": "00000000-0000-4000-8000-000000520010",
+                        "Camera": "00000000-0000-4000-8000-000000520001",
+                    },
+                    "play_on_start": True,
+                },
+            },
+        )
+
     def test_split_moves_every_inline_entity_into_a_prefab(self):
         camera, target, crate_a, crate_b, sun, lamp, bulb = (
             "00000000-0000-4000-8000-00000000000" + str(index) for index in range(1, 8)
