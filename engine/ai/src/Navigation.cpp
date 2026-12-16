@@ -74,7 +74,7 @@ bool NavigationService::Update(u64 GeometryVersion, std::span<const core::Vec3> 
     }
     core::Result<NavigationMesh> Built = NavigationMesh::Build(Triangles, Config);
     if (!Built) {
-        PLANA_LOG_WARN(Ai, "No navigation mesh: {}", Built.error().Message);
+        PLANA_LOG_WARN("No navigation mesh: {}", Built.error().Message);
         return true;
     }
     Mesh = std::move(*Built);
@@ -118,7 +118,7 @@ template <typename RequestType>
 world::EntityId FindAgent(FollowPathsWorld& World, const RequestType& Request, std::string_view RequestName) {
     const world::EntityId Agent = World.Resolve(Request.Agent);
     if (World.TryGet<NavigationAgentComponent>(Agent) == nullptr) {
-        PLANA_LOG_WARN(Ai, "{} dropped: entity {} is not a NavigationAgent", RequestName, Request.Agent.Id.ToString());
+        PLANA_LOG_WARN("{} dropped: entity {} is not a NavigationAgent", RequestName, Request.Agent.Id.ToString());
         return {};
     }
     return Agent;

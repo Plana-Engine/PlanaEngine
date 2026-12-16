@@ -133,7 +133,7 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
 
     VkSwapchainKHR NewSwapchain = VK_NULL_HANDLE;
     if (vkCreateSwapchainKHR(State.LogicalDevice, &CreateInfo, nullptr, &NewSwapchain) != VK_SUCCESS) {
-        PLANA_LOG_ERROR(Rhi, "vkCreateSwapchainKHR failed");
+        PLANA_LOG_ERROR("vkCreateSwapchainKHR failed");
         return false;
     }
 

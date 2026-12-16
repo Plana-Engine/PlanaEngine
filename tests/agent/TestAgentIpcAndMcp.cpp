@@ -1863,7 +1863,7 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        PLANA_LOG_WARN(Test, "log read marker {}", 42);
+        PLANA_LOG_WARN("log read marker {}", 42);
         REQUIRE(
             plana::test::InvokeTool(Dispatcher, "log_read", {{"contains", "log read marker"}}, Result, ErrorCode, Error)
         );
@@ -1875,7 +1875,7 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
         CHECK(Result["lines"][0]["source"].AsString()->starts_with("TestAgentIpcAndMcp.cpp:"));
         const std::uint64_t Last = Result["last_sequence"].AsU64().value_or(0);
 
-        PLANA_LOG_INFO(Test, "log read info marker");
+        PLANA_LOG_INFO("log read info marker");
         REQUIRE(plana::test::InvokeTool(Dispatcher, "log_read", {{"after_sequence", Last}}, Result, ErrorCode, Error));
         for (const plana::core::Json& Line : Result["lines"].Elements()) {
             CHECK(Line["message"] != "log read info marker");
@@ -1921,8 +1921,8 @@ TEST_CASE("log_set_level changes one category's lowest kept level", "[agent][log
             )
         );
         CHECK(Result["min_levels"]["Physics"] == "debug");
-        PLANA_LOG_DEBUG(Physics, "set level physics marker");
-        PLANA_LOG_DEBUG(Render, "set level render marker");
+        PLANA_LOG_IN_CATEGORY(Debug, Physics, "set level physics marker");
+        PLANA_LOG_IN_CATEGORY(Debug, Render, "set level render marker");
 
         REQUIRE(
             plana::test::InvokeTool(

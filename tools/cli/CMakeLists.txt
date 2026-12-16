@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Cli)
 add_library(plana_cli_lib STATIC
     src/CliApp.cpp
     src/MovieWriter.cpp

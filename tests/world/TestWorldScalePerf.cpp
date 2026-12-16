@@ -104,13 +104,12 @@ TEST_CASE("World scale timing with 1k, 10k and 100k entities", "[world][perf]") 
                                    REQUIRE(Engine.StepFrames(1) == 1ULL);
                                }));
     }
-    PLANA_LOG_INFO(Test, "World scale perf: empty tick {:.3f} ms", EmptyTickMs);
+    PLANA_LOG_INFO("World scale perf: empty tick {:.3f} ms", EmptyTickMs);
 
     constexpr std::array<u32, 3> Counts{1'000u, 10'000u, 100'000u};
     for (const u32 Count : Counts) {
         const ScaleTimes Times = MeasureScale(Engine, Count, 3);
         PLANA_LOG_INFO(
-            Test,
             "World scale perf: {} entities: spawn {:.3f} ms, each {:.3f} ms, still tick {:.3f} ms, moved tick {:.3f} "
             "ms, despawn {:.3f} ms",
             Count,

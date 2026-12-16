@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Particles)
 add_library(plana_particles STATIC
     src/ParticleEffect.cpp
     src/ParticleSimulation.cpp

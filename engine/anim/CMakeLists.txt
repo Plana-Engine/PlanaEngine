@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Animation)
 add_library(plana_anim STATIC
     src/AnimationComponents.cpp
     src/AnimationGraph.cpp

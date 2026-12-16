@@ -57,7 +57,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
 
     const auto AddModule = [&](const core::Result<void>& Added) {
         if (!Added) {
-            PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Added.error().Message);
+            PLANA_LOG_ERROR("Engine system registration failed: {}", Added.error().Message);
             if (!FirstFailure) {
                 FirstFailure = Added.error().WithContext("engine system registration");
             }

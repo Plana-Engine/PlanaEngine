@@ -313,11 +313,7 @@ struct Platform::ImplState {
                     ActiveGamepad = Opened;
                     ActiveGamepadId = Pads[Index];
                     const char* GamepadName = SDL_GetGamepadName(Opened);
-                    PLANA_LOG_INFO(
-                        Platform,
-                        "Connected SDL3 Gamepad '{}'",
-                        GamepadName != nullptr ? GamepadName : "Gamepad"
-                    );
+                    PLANA_LOG_INFO("Connected SDL3 Gamepad '{}'", GamepadName != nullptr ? GamepadName : "Gamepad");
                     break;
                 }
             }
@@ -365,7 +361,7 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
         Impl->Width = Config.Window.Width;
         Impl->Height = Config.Window.Height;
         Impl->Initialized = true;
-        PLANA_LOG_INFO(Platform, "Initialized Headless platform ({}x{} virtual)", Impl->Width, Impl->Height);
+        PLANA_LOG_INFO("Initialized Headless platform ({}x{} virtual)", Impl->Width, Impl->Height);
         return {};
     }
 
@@ -427,7 +423,7 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
     }
     Impl->Initialized = true;
 
-    PLANA_LOG_INFO(Platform, "Initialized SDL3 Window '{}' ({}x{})", Config.Window.Title, Impl->Width, Impl->Height);
+    PLANA_LOG_INFO("Initialized SDL3 Window '{}' ({}x{})", Config.Window.Title, Impl->Width, Impl->Height);
     return {};
 #endif
 }

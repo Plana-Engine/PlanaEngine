@@ -400,7 +400,7 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
         if (const core::Result<void> Written =
                 platform::WriteFileAtomic(GetAgentToolCatalogFilePath(TokenDirectory), core::TextBytes(Catalog));
             !Written) {
-            PLANA_LOG_WARN(Agent, "Could not write the agent tool catalog: {}", Written.error().Message);
+            PLANA_LOG_WARN("Could not write the agent tool catalog: {}", Written.error().Message);
         }
     }
 
@@ -415,7 +415,6 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
         Impl->AcceptLoop();
     });
     PLANA_LOG_INFO(
-        Agent,
         "Listening on 127.0.0.1:{} (instance='{}')",
         Impl->BoundPort,
         Impl->OwnerRuntime.GetConfig().InstanceName

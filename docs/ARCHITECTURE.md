@@ -164,7 +164,8 @@ flowchart TD
   큐는 Mutex 보호이고, 프로파일링에서 병목이 될 때만 Lock-Free로 바꿉니다.
 - **리플렉션**: 직렬화, Inspector, 에이전트 JSON 스키마가 타입 정의 하나에서 나옵니다.
   패치는 복사본에서 검사를 끝낸 뒤 적용해, 틀린 JSON이 객체를 반쯤 바꾸지 못합니다.
-- **로그**: 엔진·도구는 `PLANA_LOG_*`, 게임은 `PLANA_GAME_LOG_*`이고, 분류는 로그를 찍는 파일이 속한 모듈입니다(`cmake/CheckArchitecture.cmake`).
+- **로그**: 엔진·도구는 `PLANA_LOG_*`, 게임은 `PLANA_GAME_LOG_*`입니다.
+  분류는 호출에 쓰지 않고, 파일이 빌드되는 모듈 폴더의 `CMakeLists.txt` 첫 줄(`PLANA_LOG_CATEGORY`)이 정합니다.
   분류가 모듈과 같아야 로그 한 줄에서 어느 코드를 볼지 바로 압니다.
 - **예외 경계**: 엔진·도구·게임 코드는 C++ 예외 없이 빌드하고(테스트 프로그램만 Catch2 때문에 켬) 실패를 `core::Result<T>`(`std::expected`를 담은 얇은 래퍼)로 돌려줍니다(AGENTS.md 규칙 `exception-boundary`).
   예외는 보이지 않는 제어 흐름이라 AI가 코드만 읽고 실패 경로를 따라갈 수 없기 때문입니다.

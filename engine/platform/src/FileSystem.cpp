@@ -206,7 +206,6 @@ struct VirtualFileSystem::ImplState {
             }
         }
         PLANA_LOG_ERROR(
-            Platform,
             "'{}' has no 'engine://' or 'game://' prefix; content paths must name their root (e.g. 'engine://{}')",
             Path,
             Path
@@ -444,7 +443,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     std::ranges::sort(PakFiles);
     for (const std::filesystem::path& PakFile : PakFiles) {
         if (core::Result<void> Mounted = Impl->MountPakUnlocked(PathToUtf8(PakFile), 55); !Mounted) {
-            PLANA_LOG_ERROR(Platform, "{}", Mounted.error().Message);
+            PLANA_LOG_ERROR("{}", Mounted.error().Message);
         }
     }
 
@@ -649,7 +648,7 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
     std::string Alias;
     std::string SubDirectory;
     if (!TrySplitExplicitScheme(Clean, Alias, SubDirectory) || Alias.empty()) {
-        PLANA_LOG_ERROR(Platform, "ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
+        PLANA_LOG_ERROR("ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
         return Results;
     }
     const std::string ResultPrefix = Alias + "://";

@@ -68,7 +68,7 @@ BufferHandle CreateBufferWithUsage(
             &Allocation,
             &AllocationInfo
         ) != VK_SUCCESS) {
-        PLANA_LOG_ERROR(Rhi, "vmaCreateBuffer failed ({} bytes)", Description.SizeBytes);
+        PLANA_LOG_ERROR("vmaCreateBuffer failed ({} bytes)", Description.SizeBytes);
         return {};
     }
 
@@ -285,13 +285,7 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
     VkImage Image = VK_NULL_HANDLE;
     VmaAllocation Allocation = VK_NULL_HANDLE;
     if (vmaCreateImage(Impl->Allocator, &ImageInfo, &AllocationInfo, &Image, &Allocation, nullptr) != VK_SUCCESS) {
-        PLANA_LOG_ERROR(
-            Rhi,
-            "vmaCreateImage failed ({}x{}x{})",
-            Description.Width,
-            Description.Height,
-            EffectiveLayers
-        );
+        PLANA_LOG_ERROR("vmaCreateImage failed ({}x{}x{})", Description.Width, Description.Height, EffectiveLayers);
         return {};
     }
 
@@ -622,7 +616,7 @@ ShaderHandle Device::CreateShader(
 
     VkShaderModule Module = VK_NULL_HANDLE;
     if (vkCreateShaderModule(Impl->LogicalDevice, &ModuleInfo, nullptr, &Module) != VK_SUCCESS) {
-        PLANA_LOG_ERROR(Rhi, "vkCreateShaderModule failed for '{}'", DebugName);
+        PLANA_LOG_ERROR("vkCreateShaderModule failed for '{}'", DebugName);
         return {};
     }
 

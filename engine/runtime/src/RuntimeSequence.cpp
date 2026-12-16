@@ -307,7 +307,7 @@ void OpenTrackMusic(
     }
     if (!Bytes) {
         TrackCache.AudioFailed = true;
-        PLANA_LOG_WARN(Runtime, "Sequence audio failed to open: {}", Bytes.error().Message);
+        PLANA_LOG_WARN("Sequence audio failed to open: {}", Bytes.error().Message);
     } else if (
         core::Result<audio::AudioStreamHandle> Opened =
             Audio.OpenStreamFromMemory(std::move(*Bytes), Track.Sound.GetPath());
@@ -316,12 +316,7 @@ void OpenTrackMusic(
         TrackCache.Stream = *Opened;
     } else {
         TrackCache.AudioFailed = true;
-        PLANA_LOG_WARN(
-            Runtime,
-            "Sequence audio '{}' failed to open: {}",
-            Track.Sound.GetPath(),
-            Opened.error().Message
-        );
+        PLANA_LOG_WARN("Sequence audio '{}' failed to open: {}", Track.Sound.GetPath(), Opened.error().Message);
     }
     Run.Anchored = false;
 }
@@ -622,7 +617,6 @@ void WarnUnboundTracks(
         const auto Binding = Player.Bindings.find(Track.Name);
         if (Binding == Player.Bindings.end() || !World.Resolve(Binding->second).IsValid()) {
             PLANA_LOG_WARN(
-                Runtime,
                 "Sequence '{}' track '{}' moves nothing: the player's Bindings link no entity to it",
                 Player.Sequence.GetPath(),
                 Track.Name.GetText()
@@ -692,15 +686,11 @@ void StepSequences(SequenceWorld& World) {
     for (const world::SequencePlayRequest& Play : World.TakeRequests<world::SequencePlayRequest>()) {
         const world::EntityId Target = World.Resolve(Play.Target);
         if (World.TryGet<world::SequencePlayerComponent>(Target) == nullptr) {
-            PLANA_LOG_WARN(
-                Runtime,
-                "SequencePlayRequest dropped: entity {} has no SequencePlayer",
-                Play.Target.Id.ToString()
-            );
+            PLANA_LOG_WARN("SequencePlayRequest dropped: entity {} has no SequencePlayer", Play.Target.Id.ToString());
             continue;
         }
         if (Play.TimeSec.has_value() && (!std::isfinite(*Play.TimeSec) || *Play.TimeSec < 0.0f)) {
-            PLANA_LOG_WARN(Runtime, "SequencePlayRequest dropped: TimeSec {} is not a time from 0", *Play.TimeSec);
+            PLANA_LOG_WARN("SequencePlayRequest dropped: TimeSec {} is not a time from 0", *Play.TimeSec);
             continue;
         }
         Plays.insert_or_assign(Target, Play);
