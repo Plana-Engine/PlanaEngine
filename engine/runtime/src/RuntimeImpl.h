@@ -145,7 +145,7 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
-    // The graphics settings saves://settings.json holds, to write the file only when the player changed them.
+    // The graphics settings save://settings.json holds, to write the file only when the player changed them.
     world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
     PendingUiScreens UiScreenChanges;
 

@@ -1,5 +1,5 @@
 // The player's graphics quality: the caps it puts on the developer's render tuning, its settings-file section, and
-// the runtime keeping it in saves://settings.json across runs.
+// the runtime keeping it in save://settings.json across runs.
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>

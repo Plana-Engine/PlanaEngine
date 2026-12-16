@@ -1,7 +1,7 @@
 #pragma once
 
 // The player's graphics quality, chosen in a game's settings screen (GraphicsSettingsRequest) and kept by the runtime
-// in saves://settings.json. It is a layer over the developer's "render" tuning, never a second way to edit it:
+// in save://settings.json. It is a layer over the developer's "render" tuning, never a second way to edit it:
 // render_extract::WithGraphicsQuality keeps the developer's values at High and caps the costly ones below that.
 
 #include <string_view>
@@ -39,7 +39,7 @@ struct GraphicsSettingsRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The "graphics" section of saves://settings.json.
+// The "graphics" section of save://settings.json.
 [[nodiscard]] core::Json GraphicsSettingsToJson(const GraphicsSettingsResource& Settings);
 [[nodiscard]] core::Result<GraphicsSettingsResource> GraphicsSettingsFromJson(const core::Json& Section);
 
