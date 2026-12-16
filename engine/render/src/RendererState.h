@@ -1093,7 +1093,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool CreateIblTextures();
     [[nodiscard]] bool CreateFrameRingBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
-    [[nodiscard]] bool LoadShadersAndPipelines();
+    [[nodiscard]] core::Result<void> LoadShadersAndPipelines();
 
     void ResizeSwapchainTargetsIfNeeded();
     void ResizeViewportTargetsIfNeeded();

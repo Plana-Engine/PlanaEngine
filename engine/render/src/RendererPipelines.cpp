@@ -1161,13 +1161,12 @@ PipelineRegistry::PipelineRegistry()
     : Shaders(BuildShaderRecipes())
     , Pipelines(BuildPipelineRecipes()) {}
 
-bool PipelineRegistry::LoadShaders(
+core::Result<void> PipelineRegistry::LoadShaders(
     rhi::Device& Device,
     ShaderLoader& Loader,
-    RendererShaders& OutShaders,
-    std::string* OutDiagnostics
+    RendererShaders& OutShaders
 ) const {
-    bool AllLoaded = true;
+    std::string Failures;
     for (const ShaderRecipe& Recipe : Shaders) {
         if (Recipe.NeedsRayQuery && !Device.GetProperties().SupportsRayQuery) {
             OutShaders.*Recipe.Slot = {};
@@ -1177,27 +1176,29 @@ bool PipelineRegistry::LoadShaders(
         const std::vector<u32> Spirv = Loader.Load(Recipe, Diagnostics);
         if (Spirv.empty()) {
             PLANA_LOG_ERROR(Render, "Shader load failed ({}:{}): {}", Recipe.FileName, Recipe.EntryPoint, Diagnostics);
-            if (OutDiagnostics != nullptr) {
-                *OutDiagnostics += std::format("{}:{}: {}\n", Recipe.FileName, Recipe.EntryPoint, Diagnostics);
-            }
+            Failures += std::format("{}:{}: {}\n", Recipe.FileName, Recipe.EntryPoint, Diagnostics);
             OutShaders.*Recipe.Slot = {};
-            AllLoaded = false;
             continue;
         }
         OutShaders.*Recipe.Slot = Device.CreateShader(Spirv, Recipe.Stage, Recipe.EntryPoint, Recipe.DebugName);
-        AllLoaded = AllLoaded && (OutShaders.*Recipe.Slot).IsValid();
+        if (!(OutShaders.*Recipe.Slot).IsValid()) {
+            Failures +=
+                std::format("{}:{}: the GPU shader module was not created\n", Recipe.FileName, Recipe.EntryPoint);
+        }
     }
-    return AllLoaded;
+    if (!Failures.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Failures));
+    }
+    return {};
 }
 
-bool PipelineRegistry::CreatePipelines(
+core::Result<void> PipelineRegistry::CreatePipelines(
     rhi::Device& Device,
     const RendererShaders& ShaderSet,
     RendererPipelines& OutPipelines,
-    const RendererPipelines* MustCover,
-    std::string* OutDiagnostics
+    const RendererPipelines* MustCover
 ) const {
-    bool RequiredOk = true;
+    std::string Failures;
     for (const PipelineRecipe& Recipe : Pipelines) {
         if (Recipe.NeedsRayQuery && !Device.GetProperties().SupportsRayQuery) {
             continue;
@@ -1219,13 +1220,13 @@ bool PipelineRegistry::CreatePipelines(
         }
         if (!Created && Required) {
             PLANA_LOG_ERROR(Render, "Pipeline creation failed: {}", Recipe.Name);
-            if (OutDiagnostics != nullptr) {
-                *OutDiagnostics += std::format("pipeline creation failed: {}\n", Recipe.Name);
-            }
-            RequiredOk = false;
+            Failures += std::format("pipeline creation failed: {}\n", Recipe.Name);
         }
     }
-    return RequiredOk;
+    if (!Failures.empty()) {
+        return core::Fail(core::ErrorCode::DeviceLost, std::move(Failures));
+    }
+    return {};
 }
 
 void PipelineRegistry::DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const {

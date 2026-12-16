@@ -147,3 +147,19 @@ add_test(
     NAME plana_architecture_check
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckArchitecture.cmake"
 )
+
+# The repository-wide checks above read the whole tree, so a change in any module can break them: pre_pr_check.ps1
+# runs label repo_checks together with the changed modules' tests.
+foreach(PLANA_REPO_CHECK IN ITEMS
+    plana_local_content_check
+    plana_content_paths_check
+    plana_app_icon_check
+    plana_coding_style_check
+    plana_doc_paths_check
+    plana_architecture_check
+    plana_localization_check
+)
+    if(TEST ${PLANA_REPO_CHECK})
+        set_tests_properties(${PLANA_REPO_CHECK} PROPERTIES LABELS repo_checks)
+    endif()
+endforeach()

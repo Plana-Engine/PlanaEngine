@@ -11,7 +11,6 @@
 
 #include "ShaderLoader.h"
 #include "plana/core/ByteIo.h"
-#include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 
@@ -27,20 +26,21 @@ ShaderLoader::ShaderLoader()
 
 ShaderLoader::~ShaderLoader() = default;
 
-bool ShaderLoader::Initialize(const std::string& ConfiguredDirectory) {
+core::Result<void> ShaderLoader::Initialize(const std::string& ConfiguredDirectory) {
     Impl->ShaderDirectory = ConfiguredDirectory.empty()
         ? platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "shaders"
         : platform::Utf8ToPath(ConfiguredDirectory);
     std::error_code Ec;
     if (!std::filesystem::is_directory(Impl->ShaderDirectory / "cooked", Ec)) {
-        PLANA_LOG_ERROR(
-            Render,
-            "No cooked shaders in '{}' (make them with `plana --cook-shaders <folder>`)",
-            platform::PathToUtf8(Impl->ShaderDirectory / "cooked")
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format(
+                "no cooked shaders in '{}' (make them with `plana --cook-shaders <folder>`)",
+                platform::PathToUtf8(Impl->ShaderDirectory / "cooked")
+            )
         );
-        return false;
     }
-    return true;
+    return {};
 }
 
 void ShaderLoader::Shutdown() {}

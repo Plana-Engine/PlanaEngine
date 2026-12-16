@@ -34,6 +34,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/MotionHistory.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/GraphicsSettings.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/InputTickLog.h"
@@ -144,6 +145,8 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
+    // The graphics settings saves://settings.json holds, to write the file only when the player changed them.
+    world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
     PendingUiScreens UiScreenChanges;
 
     struct InputRecordingState {
