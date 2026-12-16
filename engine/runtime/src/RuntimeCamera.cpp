@@ -34,6 +34,12 @@
 
 namespace plana::runtime {
 
+namespace {
+
+constexpr f32 MinFocusRadiusM = 0.1f;
+
+}  // namespace
+
 world::EntityId Runtime::UpdateActiveCamera() {
     return world::UpdateActiveCamera(Self->ActiveWorld);
 }
@@ -52,6 +58,18 @@ Runtime::FreeFlightTarget Runtime::FindFreeFlightTarget() {
         return {};
     }
     return {.Transform = World.TryGet<world::TransformComponent>(CameraEntity), .Controls = Controls};
+}
+
+void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept {
+    const world::World& World = Self->ActiveWorld;
+    const auto* const Projection = World.TryGet<world::ProjectionComponent>(world::ActiveCameraOf(World));
+    const core::Degrees FovY = Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
+    const f32 HalfFovY = 0.5f * core::ToRadians(FovY).Value;
+    const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfFovY);
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    Viewer.Pose.Position = Center.Translated(-Viewer.Pose.GetForward() * DistanceM);
+    Viewer.Placed = true;
+    ++Viewer.CutSerial;
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
