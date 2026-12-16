@@ -38,6 +38,145 @@
       }
     },
     {
+      "name": "howto",
+      "uuid": "7a100000-0000-4000-8000-000000000004",
+      "components": {
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "48px",
+          "flex_direction": "Row"
+        }
+      }
+    },
+    {
+      "name": "howto_video",
+      "uuid": "7a100000-0000-4000-8000-000000000005",
+      "components": {
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000004"
+        },
+        "Node": {
+          "height": "450px",
+          "width": "800px"
+        },
+        "VideoNode": {
+          "loop": true,
+          "video": "game://videos/tutorial"
+        }
+      }
+    },
+    {
+      "name": "howto_points",
+      "uuid": "7a100000-0000-4000-8000-000000000006",
+      "components": {
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000004"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "row_gap": "20px",
+          "width": "720px"
+        }
+      }
+    },
+    {
+      "name": "howto_heading",
+      "uuid": "7a100000-0000-4000-8000-000000000007",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000006"
+        },
+        "Text": {
+          "key": "howto.heading",
+          "style": "horror_heading"
+        }
+      }
+    },
+    {
+      "name": "howto_move",
+      "uuid": "7a100000-0000-4000-8000-000000000008",
+      "components": {
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000006"
+        },
+        "Node": {
+          "width": "100%"
+        },
+        "Text": {
+          "key": "howto.move",
+          "style": "horror_prompt"
+        }
+      }
+    },
+    {
+      "name": "howto_use",
+      "uuid": "7a100000-0000-4000-8000-000000000009",
+      "components": {
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000006"
+        },
+        "Node": {
+          "width": "100%"
+        },
+        "Text": {
+          "key": "howto.use",
+          "style": "horror_prompt"
+        }
+      }
+    },
+    {
+      "name": "howto_escape",
+      "uuid": "7a100000-0000-4000-8000-000000000010",
+      "components": {
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000006"
+        },
+        "Node": {
+          "width": "100%"
+        },
+        "Text": {
+          "key": "howto.escape",
+          "style": "horror_prompt"
+        }
+      }
+    },
+    {
+      "name": "howto_chaser",
+      "uuid": "7a100000-0000-4000-8000-000000000011",
+      "components": {
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000006"
+        },
+        "Node": {
+          "width": "100%"
+        },
+        "Text": {
+          "key": "howto.chaser",
+          "style": "horror_prompt"
+        }
+      }
+    },
+    {
+      "name": "howto_save",
+      "uuid": "7a100000-0000-4000-8000-000000000012",
+      "components": {
+        "ChildOf": {
+          "parent": "7a100000-0000-4000-8000-000000000006"
+        },
+        "Node": {
+          "width": "100%"
+        },
+        "Text": {
+          "key": "howto.save",
+          "style": "horror_prompt"
+        }
+      }
+    },
+    {
       "name": "title_hint",
       "uuid": "7a100000-0000-4000-8000-000000000003",
       "components": {

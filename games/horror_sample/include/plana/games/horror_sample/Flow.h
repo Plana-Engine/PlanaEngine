@@ -6,7 +6,6 @@
 // after a pause). Characters stop when the round
 // leaves Playing, and the player steers and uses things only while Playing.
 
-#include "plana/core/GameTimer.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -26,8 +25,6 @@ enum class HorrorState : u8 {
 };
 
 struct ExitZoneComponent {
-    core::GameTimer TitleTimer{.DurationSec = 4.0f};
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

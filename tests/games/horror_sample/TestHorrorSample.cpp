@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -26,6 +27,7 @@
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/SaveGame.h"
+#include "plana/gameplay/UiAction.h"
 #include "plana/games/horror_sample/Chaser.h"
 #include "plana/games/horror_sample/Checkpoints.h"
 #include "plana/games/horror_sample/Doors.h"
@@ -973,7 +975,9 @@ TEST_CASE(
     REQUIRE(Memos != nullptr);
     CHECK(Memos->Read == std::vector<core::StringId>{"night_manager_note"_id});
 
-    Session.Step(250);
+    // The ending video's end (or Esc) sends horror.ending_done; a headless run has no screens to send it.
+    World.SendRequest(gameplay::UiActionRequest{.Action = "horror.ending_done"_id});
+    Session.Step(4);
     CHECK(Session.GameState()["state"] == "Title");
 }
 
@@ -1217,7 +1221,8 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Horror Sample: the title, HUD, caught and escaped screens open with their states and read the game's strings",
+    "Horror Sample: the title, HUD, caught and escaped screens open with their states, and the ending goes back to the "
+    "title",
     "[horror_sample][game_project][ui]"
 ) {
     using namespace plana;
@@ -1243,6 +1248,7 @@ TEST_CASE(
     };
     CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
     CHECK(ShownText("title_heading") == "불 꺼진 호텔");
+    CHECK(ShownText("howto_heading") == "조작법");
 
     const auto Enter = [&](HorrorState State) {
         Engine.GetWorld().SendRequest(gameplay::ChangeGameState(State));
@@ -1260,7 +1266,15 @@ TEST_CASE(
     CHECK(ShownText("caught_heading") == "잡혔습니다");
     Enter(HorrorState::Escaped);
     CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/escaped.ui.json"});
-    CHECK(ShownText("escaped_heading") == "탈출했습니다");
+    CHECK(ShownText("ending_skip") == "Esc 건너뛰기");
+
+    // The ending video's end (or Esc) sends horror.ending_done, which loads the scene again at the title.
+    Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "horror.ending_done"_id});
+    REQUIRE(Engine.StepFrames(4) == 4u);
+    const auto* State = std::as_const(Engine.GetWorld()).TryGetResource<gameplay::GameStateResource>();
+    REQUIRE(State != nullptr);
+    CHECK(State->IsIn(HorrorState::Title));
+    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
     Engine.Shutdown();
 }
 
