@@ -202,7 +202,7 @@ void RunBehaviors(RunBehaviorsWorld& World) {
     for (const BehaviorEventRequest& Request : World.TakeRequests<BehaviorEventRequest>()) {
         const world::EntityId Agent = World.Resolve(Request.Agent);
         if (World.TryGet<BehaviorComponent>(Agent) == nullptr) {
-            PLANA_LOG_WARN(Ai, "BehaviorEventRequest dropped: entity {} has no Behavior", Request.Agent.Id.ToString());
+            PLANA_LOG_WARN("BehaviorEventRequest dropped: entity {} has no Behavior", Request.Agent.Id.ToString());
             continue;
         }
         Events.push_back({.Agent = Agent, .Event = Request.Event});

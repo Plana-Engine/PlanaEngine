@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Audio)
 # miniaudio is a single-header C library. Its implementation compiles in its own target without the engine's
 # warning flags and clang-tidy (third-party code), the same isolation VmaUsage.cpp gets through pragmas.
 find_path(PLANA_MINIAUDIO_INCLUDE_DIR NAMES miniaudio.h REQUIRED)

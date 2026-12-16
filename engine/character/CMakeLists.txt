@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Character)
 add_library(plana_character STATIC
     src/CharacterSystems.cpp
     src/LocomotionDebugDraw.cpp

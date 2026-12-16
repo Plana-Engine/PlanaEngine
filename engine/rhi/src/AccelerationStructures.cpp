@@ -120,7 +120,7 @@ namespace {
     CreateInfo.size = Sizes.accelerationStructureSize;
     CreateInfo.type = Type;
     if (vkCreateAccelerationStructureKHR(State.LogicalDevice, &CreateInfo, nullptr, &Slot.Structure) != VK_SUCCESS) {
-        PLANA_LOG_ERROR(Rhi, "vkCreateAccelerationStructureKHR failed ({})", DebugName);
+        PLANA_LOG_ERROR("vkCreateAccelerationStructureKHR failed ({})", DebugName);
         Slot.Structure = VK_NULL_HANDLE;
         return false;
     }

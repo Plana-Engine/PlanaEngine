@@ -131,7 +131,7 @@ core::Result<core::Json> AgentDispatcher::HandleReplaySave(const ReplaySaveParam
     }
     const u64 TickCount = Recording["tick_count"].AsU64().value_or(0);
     const f64 TimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
-    PLANA_LOG_INFO(Agent, "Saved {} recorded ticks to '{}'", TickCount, Path);
+    PLANA_LOG_INFO("Saved {} recorded ticks to '{}'", TickCount, Path);
     return core::Json{
         {"path", Path},
         {"scene_path", Recording["scene_path"]},

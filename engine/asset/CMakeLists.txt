@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Asset)
 add_library(plana_asset STATIC
     src/AssetFormat.cpp
     src/AssetManager.cpp

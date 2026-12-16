@@ -97,7 +97,7 @@ void BasicSystemScheduler<StageType>::RunFrameStartSyncPoint(World& TargetWorld)
 template <typename StageType>
 bool BasicSystemScheduler<StageType>::RemoveSystem(std::string_view Name) {
     if (Running) {
-        PLANA_LOG_ERROR(World, "Cannot remove system '{}' while a stage is running", Name);
+        PLANA_LOG_IN_CATEGORY(Error, World, "Cannot remove system '{}' while a stage is running", Name);
         return false;
     }
     const auto Found = std::ranges::find_if(Systems, [&](const SystemEntry& Entry) {
@@ -114,7 +114,7 @@ bool BasicSystemScheduler<StageType>::RemoveSystem(std::string_view Name) {
 template <typename StageType>
 usize BasicSystemScheduler<StageType>::RemoveSystemsWithPrefix(std::string_view Prefix) {
     if (Running) {
-        PLANA_LOG_ERROR(World, "Cannot remove systems '{}*' while a stage is running", Prefix);
+        PLANA_LOG_IN_CATEGORY(Error, World, "Cannot remove systems '{}*' while a stage is running", Prefix);
         return 0;
     }
     const usize Removed = std::erase_if(Systems, [&](const SystemEntry& Entry) {
@@ -175,7 +175,7 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
         LastBuildError = Message;
         StageOrder.clear();
         Dirty = true;
-        PLANA_LOG_ERROR(World, "System schedule build failed: {}", LastBuildError);
+        PLANA_LOG_IN_CATEGORY(Error, World, "System schedule build failed: {}", LastBuildError);
         return core::Fail(core::ErrorCode::InvalidData, std::move(Message));
     };
 

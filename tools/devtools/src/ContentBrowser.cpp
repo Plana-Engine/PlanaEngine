@@ -137,7 +137,6 @@ void ContentBrowserPanel::UpdateThumbnails() {
             } else {
                 Entry.State = ThumbnailState::Failed;
                 PLANA_LOG_WARN(
-                    DevTools,
                     "Thumbnail of '{}' was not rendered (exit code {}): {}",
                     RenderingPrefab,
                     *ExitCode,
@@ -202,12 +201,7 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
     }
     RenderProcess = std::make_unique<platform::ChildProcess>();
     if (const core::Result<void> Started = RenderProcess->Start(Launch, {}); !Started) {
-        PLANA_LOG_WARN(
-            DevTools,
-            "Cannot start the thumbnail render for '{}': {}",
-            Prefab.GetPath(),
-            Started.error().Message
-        );
+        PLANA_LOG_WARN("Cannot start the thumbnail render for '{}': {}", Prefab.GetPath(), Started.error().Message);
         RenderProcess.reset();
         Entry.State = ThumbnailState::Failed;
         return;
@@ -224,7 +218,7 @@ bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
     }
     const core::Result<render::ImageRgba8> Loaded = render::LoadPng(Entry.ImagePath);
     if (!Loaded) {
-        PLANA_LOG_WARN(DevTools, "Prefab thumbnail: {}", Loaded.error().Message);
+        PLANA_LOG_WARN("Prefab thumbnail: {}", Loaded.error().Message);
         return false;
     }
     const render::ImageRgba8& Image = *Loaded;

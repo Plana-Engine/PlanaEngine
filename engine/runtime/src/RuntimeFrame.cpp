@@ -212,11 +212,10 @@ void Runtime::PollHotReloadIfDue() {
         if (const core::Result<void> Manifest = Self->Assets.ReloadManifest(ManifestPath)) {
             ++ManifestsReloaded;
         } else {
-            PLANA_LOG_WARN(Runtime, "Reload all kept the old asset manifest: {}", Manifest.error().Message);
+            PLANA_LOG_WARN("Reload all kept the old asset manifest: {}", Manifest.error().Message);
         }
     }
     PLANA_LOG_INFO(
-        Runtime,
         "Reload all: {} changed file(s) reloaded, {} asset manifest(s) reloaded",
         Reloaded,
         ManifestsReloaded
@@ -491,7 +490,6 @@ bool Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Con
         return true;
     }
     PLANA_LOG_ERROR(
-        Runtime,
         "Stage {} did not run on frame {} (tick {}), so the frame stops: {}",
         core::EnumName(Stage),
         Self->Stats.FramesExecuted,
@@ -508,7 +506,6 @@ void Runtime::DropUntakenRequests(u64 Tick) {
     for (const world::World::UntakenRequests& Untaken : Self->ActiveWorld.EndRequestTick()) {
         if (Self->ReportedUntakenRequests.insert(Untaken.TypeName).second) {
             PLANA_LOG_WARN(
-                Runtime,
                 "Dropped {} {} no system took by the end of tick {}: nothing consumes it (consumer disabled or not "
                 "registered; logged once per type)",
                 Untaken.Count,
@@ -584,7 +581,7 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
                 Cache.MarkAllUnused();
             }
             if (!Self->RendererLayer->RenderFrame(false)) {
-                PLANA_LOG_ERROR(Runtime, "Renderer::RenderFrame failed on frame {}", Context.FrameIndex);
+                PLANA_LOG_ERROR("Renderer::RenderFrame failed on frame {}", Context.FrameIndex);
                 return false;
             }
             std::vector<particles::ParticleLiveCount> Counts;
@@ -660,7 +657,6 @@ void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
     }
     if (Self->Stats.FramesWithDroppedSimTime == 0u) {
         PLANA_LOG_WARN(
-            Runtime,
             "Simulation fell behind: a frame owed more than {} fixed ticks, so {:.1f} ms of game time was dropped and "
             "the game plays slower than real time while this lasts (logged once; perf_inspect ticks)",
             Self->Config.MaxTicksPerFrame,

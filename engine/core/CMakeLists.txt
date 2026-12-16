@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Core)
 add_library(plana_core STATIC
     src/AssetPath.cpp
     src/Assert.cpp

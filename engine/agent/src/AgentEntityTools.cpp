@@ -473,7 +473,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const EntitySpawnPar
         UndoJournal->AfterEntitySpawned(WorldRef, Created);
     }
     PLANA_LOG_INFO(
-        Agent,
         "Spawned entity '{}' (uuid={}, alive={})",
         Name.empty() ? "<unnamed>" : Name,
         WorldRef.GetUuid(Created).ToString(),

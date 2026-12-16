@@ -605,7 +605,6 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     TargetWorld.Each<ChildOfComponent>([&TargetWorld](EntityId Entity, const ChildOfComponent& ChildOf) {
         if (ChildOf.Parent.IsSet() && !TargetWorld.FindEntityByUuid(ChildOf.Parent.Id).IsValid()) {
             PLANA_LOG_WARN(
-                World,
                 "Entity {} has ChildOf parent {} but no entity has that Uuid; it is not parented",
                 TargetWorld.GetUuid(Entity).ToString(),
                 ChildOf.Parent.Id.ToString()

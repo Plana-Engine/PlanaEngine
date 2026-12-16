@@ -59,13 +59,13 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
 
     render::ImageRgba8 Image{};
     if (!Engine.RenderAndCaptureOffscreen(Image, false) || !Image.IsValid()) {
-        PLANA_LOG_ERROR(Cli, "Failed to render the screenshot");
+        PLANA_LOG_ERROR("Failed to render the screenshot");
         return;
     }
     const core::Result<std::vector<u8>> Png =
         render::EncodePng(Image, core::ToCanonicalJsonText(Engine.BuildCaptureMetadata()));
     if (!Png) {
-        PLANA_LOG_ERROR(Cli, "Screenshot: {}", Png.error().Message);
+        PLANA_LOG_ERROR("Screenshot: {}", Png.error().Message);
         return;
     }
 
@@ -73,7 +73,7 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
     const std::string PhysicalPath = MakeScreenshotPath(Engine, LogicalPath);
     bool Saved = false;
     if (PhysicalPath.empty()) {
-        PLANA_LOG_ERROR(Cli, "No writable 'captures' folder for the screenshot");
+        PLANA_LOG_ERROR("No writable 'captures' folder for the screenshot");
     } else {
         std::error_code Ec;
         std::filesystem::create_directories(std::filesystem::path(PhysicalPath).parent_path(), Ec);
@@ -81,7 +81,7 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
         Out.write(reinterpret_cast<const char*>(Png->data()), static_cast<std::streamsize>(Png->size()));
         Saved = Out.good();
         if (!Saved) {
-            PLANA_LOG_ERROR(Cli, "Failed to write '{}'", PhysicalPath);
+            PLANA_LOG_ERROR("Failed to write '{}'", PhysicalPath);
         }
     }
 
@@ -89,7 +89,6 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
         Engine.GetPlatform().CopyImageToClipboard(Image.Width, Image.Height, Image.Pixels, *Png);
     if (Saved) {
         PLANA_LOG_INFO(
-            Cli,
             "Saved {} ({}x{}){} -> {}",
             LogicalPath,
             Image.Width,

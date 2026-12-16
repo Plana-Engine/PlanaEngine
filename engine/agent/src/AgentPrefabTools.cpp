@@ -202,7 +202,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const PrefabSpawnPar
     }
 
     PLANA_LOG_INFO(
-        Agent,
         "Spawned prefab '{}' (root uuid={}, {} entities)",
         Spawn.Prefab.GetPath(),
         Spawn.RootUuid.ToString(),
@@ -380,7 +379,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateP
     for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Instance)) {
         EntityUuids.PushBack(Member.ToString());
     }
-    PLANA_LOG_INFO(Agent, "Saved {} entities as prefab '{}'", Selection.size(), PathText);
+    PLANA_LOG_INFO("Saved {} entities as prefab '{}'", Selection.size(), PathText);
     return core::Json{
         {"prefab", PathText},
         {"uuid", RootUuid.ToString()},

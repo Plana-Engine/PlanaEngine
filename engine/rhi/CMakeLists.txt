@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Rhi)
 add_library(plana_rhi STATIC
     src/AccelerationStructures.cpp
     src/CommandList.cpp

@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Test)
 include(Catch)
 
 add_executable(plana_test_fake_acp_agent support/FakeAcpAgent.cpp)

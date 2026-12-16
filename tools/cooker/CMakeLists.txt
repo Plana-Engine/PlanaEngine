@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Cooker)
 # stb_vorbis (OGG input) compiles in its own target without the engine's warning flags and clang-tidy.
 add_library(stb_vorbis_backend STATIC
     src/StbVorbisBackend.cpp

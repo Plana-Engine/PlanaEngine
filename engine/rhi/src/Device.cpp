@@ -152,9 +152,9 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     }
 
     if ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0) {
-        PLANA_LOG_ERROR(Rhi, "{}", Message);
+        PLANA_LOG_ERROR("{}", Message);
     } else if ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
-        PLANA_LOG_WARN(Rhi, "{}", Message);
+        PLANA_LOG_WARN("{}", Message);
     }
     return VK_FALSE;
 }
@@ -222,7 +222,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
             HasDebugUtilities = HasExtension(ValidationExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
         }
     } else if (Config.EnableValidation) {
-        PLANA_LOG_WARN(Rhi, "VK_LAYER_KHRONOS_validation requested but not found by loader");
+        PLANA_LOG_WARN("VK_LAYER_KHRONOS_validation requested but not found by loader");
     }
 
     if (Impl->ValidationEnabled && HasDebugUtilities) {
@@ -523,7 +523,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     if (Supported10.textureCompressionBC == VK_TRUE) {
         Enable10.textureCompressionBC = VK_TRUE;
     } else {
-        PLANA_LOG_WARN(Rhi, "The GPU has no BC texture compression: cooked textures draw as the fallback texture");
+        PLANA_LOG_WARN("The GPU has no BC texture compression: cooked textures draw as the fallback texture");
     }
 
     std::vector<const char*> EnabledDeviceExtensions;
@@ -797,7 +797,6 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
 
     Impl->Initialized = true;
     PLANA_LOG_INFO(
-        Rhi,
         "Initialized Vulkan {}.{}.{} on '{}' (validation={}, swapchain={})",
         Impl->Properties.ApiVersionMajor,
         Impl->Properties.ApiVersionMinor,

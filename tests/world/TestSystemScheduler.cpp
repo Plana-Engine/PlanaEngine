@@ -446,7 +446,7 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
         CHECK(
             plana::core::GetLogContext().SimTick == Context.TargetWorld->TryGetResource<plana::world::FixedTime>()->Tick
         );
-        PLANA_LOG_WARN(Test, "scheduler log context marker");
+        PLANA_LOG_WARN("scheduler log context marker");
     };
     const bool NoisyAdded = Scheduler.AddSystem(std::move(Noisy)).has_value();
     REQUIRE(NoisyAdded);
@@ -457,7 +457,7 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
     Context.TargetWorld = &TargetWorld;
     REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
     CHECK(plana::core::GetLogContext().SystemName.empty());
-    PLANA_LOG_WARN(Test, "scheduler log outside marker");
+    PLANA_LOG_WARN("scheduler log outside marker");
 
     const plana::core::LogHistoryReadResult Read = History.Read(0, plana::core::LogLevel::Warn, 16);
     REQUIRE(Read.Entries.size() == 2u);

@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Platform)
 add_library(plana_platform STATIC
     src/FileSystem.cpp
     src/FileUtility.cpp

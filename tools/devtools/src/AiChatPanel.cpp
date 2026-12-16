@@ -296,11 +296,10 @@ bool AiChatPanel::StartChat() {
     Config.ResumeSessionId = SavedSessionId;
     Config.Instructions = std::string(ChatInstructions);
     if (const core::Result<void> Started = Chat.Start(Config); !Started) {
-        PLANA_LOG_ERROR(DevTools, "AI chat: {}", Started.error().Message);
+        PLANA_LOG_ERROR("AI chat: {}", Started.error().Message);
         return false;
     }
     PLANA_LOG_INFO(
-        DevTools,
         "AI chat started with {} (agent port {}, repository '{}')",
         Config.Agent.DisplayName,
         IpcServer->GetBoundPort(),
@@ -369,11 +368,7 @@ void AiChatPanel::BeginUndoTurn() {
     if (Checkpoint) {
         OpenCodeCheckpoint = *std::move(Checkpoint);
     } else {
-        PLANA_LOG_WARN(
-            DevTools,
-            "AI chat: file changes of this reply cannot be undone ({})",
-            Checkpoint.error().Message
-        );
+        PLANA_LOG_WARN("AI chat: file changes of this reply cannot be undone ({})", Checkpoint.error().Message);
     }
 }
 
@@ -387,11 +382,7 @@ void AiChatPanel::EndUndoTurn() {
             Turn.Code = std::move(OpenCodeCheckpoint);
         } else {
             if (!Finished) {
-                PLANA_LOG_WARN(
-                    DevTools,
-                    "AI chat: file changes of this reply cannot be undone ({})",
-                    Finished.error().Message
-                );
+                PLANA_LOG_WARN("AI chat: file changes of this reply cannot be undone ({})", Finished.error().Message);
             }
             std::error_code FileError;
             std::filesystem::remove_all(platform::Utf8ToPath(OpenCodeCheckpoint->StorageDirectory), FileError);
@@ -422,7 +413,7 @@ void AiChatPanel::SaveCodeCheckpoints() {
     if (const core::Result<void> Written =
             agent::WriteAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory(StateDirectory)), Checkpoints);
         !Written) {
-        PLANA_LOG_WARN(DevTools, "AI chat: {}", Written.error().Message);
+        PLANA_LOG_WARN("AI chat: {}", Written.error().Message);
     }
 }
 
@@ -641,7 +632,7 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
         );
         return false;
     }
-    PLANA_LOG_INFO(DevTools, "AI chat: quitting to rebuild '{}' and restart", ExecutablePath);
+    PLANA_LOG_INFO("AI chat: quitting to rebuild '{}' and restart", ExecutablePath);
     Chat.Stop();
     RuntimePtr->GetPlatform().RequestQuit();
     return true;
@@ -663,7 +654,6 @@ void AiChatPanel::LoadRestartedGame(agent::AiChatRestartInfo& Info) {
         Info.Dropped = *std::move(Dropped);
         ContinuesGame = true;
         PLANA_LOG_INFO(
-            DevTools,
             "Fast Restart: build {:.0f} s, start {:.1f} s, restore {:.0f} ms, {} dropped",
             Info.BuildSec,
             Info.StartSec,
