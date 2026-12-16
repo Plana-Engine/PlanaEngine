@@ -9,13 +9,15 @@
 #include "plana/platform/PakFile.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include <algorithm>
 #include <array>
+#include <vector>
 
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/GamePackager.h"
 #endif
 
-// The game package: one folder with the executable, its libraries, one .pak of all content, cooked shaders and the
+// The game package: the executable alone beside one Data folder with a .pak of all content and cooked shaders and the
 // license notices, and never local-only content.
 
 #if defined(PLANA_HAS_COOKER)
@@ -34,10 +36,9 @@ std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
         R"({"schema_version": 1, "projects": [{"name": "demo", "executable": "demo_game", "display_name": "Demo"}]})"
     );
     WriteTestFile(Bin / "demo_game", "executable");
-    WriteTestFile(Bin / "libplana_demo.so", "library");
     WriteTestFile(Bin / "plana_cooker", "a tool, not part of the game");
     WriteTestFile(Bin / "shaders" / "cooked" / "PbrLit.VsMain.vertex.spv", "spirv");
-    WriteTestFile(Bin / "shaders" / "PbrLit.slang", "shader source");
+    WriteTestFile(Bin / "shaders" / "TonyMcMapface.dds", "lut");
     WriteTestFile(Bin / "licenses" / "third_party" / "glm.txt", "MIT");
     WriteTestFile(Bin / "content" / "scenes" / "menu.scene.json", R"({"prefab": "engine://prefabs/door.prefab.json"})");
     WriteTestFile(Bin / "content" / "models" / "kit" / "LICENSE.txt", "CC0");
@@ -53,7 +54,7 @@ std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
 #endif
 
 TEST_CASE(
-    "A game package holds the executable, its libraries, one .pak, cooked shaders and licenses",
+    "A game package holds the executable and a Data folder with one .pak (content and shaders) and licenses",
     "[cooker][pak]"
 ) {
 #if defined(PLANA_HAS_COOKER)
@@ -70,19 +71,24 @@ TEST_CASE(
     const std::string CliOut = (Temporary.Path / "cli_package").string();
     const std::array<std::string_view, 6> Args{"--package", "demo", "--input", BinText, "--output", CliOut};
     CHECK(plana::cooker::RunCookerCli(Args) == 0);
-    CHECK(std::filesystem::exists(Temporary.Path / "cli_package" / "demo.pak"));
-    CHECK(std::filesystem::exists(Out / "demo_game"));
-    CHECK(std::filesystem::exists(Out / "libplana_demo.so"));
-    CHECK_FALSE(std::filesystem::exists(Out / "plana_cooker"));
-    CHECK(std::filesystem::exists(Out / "shaders" / "cooked" / "PbrLit.VsMain.vertex.spv"));
-    CHECK_FALSE(std::filesystem::exists(Out / "shaders" / "PbrLit.slang"));
-    CHECK(std::filesystem::exists(Out / "licenses" / "third_party" / "glm.txt"));
-    CHECK(std::filesystem::exists(Out / "licenses" / "content" / "engine" / "models" / "kit" / "LICENSE.txt"));
-    CHECK_FALSE(std::filesystem::exists(Out / "content"));
+    const std::filesystem::path Data = Out / plana::platform::PackageDataFolderName;
+    CHECK(
+        std::filesystem::exists(Temporary.Path / "cli_package" / plana::platform::PackageDataFolderName / "demo.pak")
+    );
+    std::vector<std::string> TopLevel;
+    for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Out)) {
+        TopLevel.push_back(Entry.path().filename().string());
+    }
+    std::ranges::sort(TopLevel);
+    CHECK(TopLevel == std::vector<std::string>{std::string(plana::platform::PackageDataFolderName), "demo_game"});
+    CHECK(std::filesystem::exists(Data / "licenses" / "third_party" / "glm.txt"));
+    CHECK(std::filesystem::exists(Data / "licenses" / "content" / "engine" / "models" / "kit" / "LICENSE.txt"));
 
     const plana::core::Result<plana::platform::PakIndex> Index =
-        plana::platform::ReadPakIndex((Out / "demo.pak").string());
+        plana::platform::ReadPakIndex((Data / "demo.pak").string());
     REQUIRE(Index);
+    CHECK(Index->Files.contains("shader://cooked/PbrLit.VsMain.vertex.spv"));
+    CHECK(Index->Files.contains("shader://TonyMcMapface.dds"));
     CHECK(Index->Files.contains("engine://scenes/menu.scene.json"));
     CHECK(Index->Files.contains("cooked://asset_manifest.json"));
     CHECK(Index->Files.contains("game://scenes/level.scene.json"));

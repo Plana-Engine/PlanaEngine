@@ -9,7 +9,10 @@
 namespace plana::platform {
 
 struct CrashHandlerConfig {
+    // Empty: DefaultCrashReportDirectory of the executable's folder.
     std::string ReportDirectory;
+    // The game project's name, the folder its saves also use; "plana" for the engine's own tools.
+    std::string AppFolderName = "plana";
 };
 
 // Installs the process-wide crash handler; call it first thing in main() of an executable (never in plana_tests,
@@ -20,6 +23,14 @@ struct CrashHandlerConfig {
 void InstallCrashHandler(const CrashHandlerConfig& Config = {});
 
 [[nodiscard]] bool IsCrashHandlerAvailable() noexcept;
+
+// Where crash reports go by default: '<repository>/scratch/crashes' for an executable inside a checkout, else the
+// per-user folder VirtualFileSystem::GetUserDataDirectory(AppFolderName)/crashes (an installed game's folder may not
+// be writable), else '<ExecutableDirectory>/crashes'.
+[[nodiscard]] std::string DefaultCrashReportDirectory(
+    std::string_view ExecutableDirectory,
+    std::string_view AppFolderName
+);
 
 [[nodiscard]] std::string GetCrashReportDirectory();
 

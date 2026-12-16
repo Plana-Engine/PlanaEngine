@@ -40,7 +40,8 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         return core::Fail(std::move(DeviceUp).error().WithContext("Vulkan device"));
     }
 
-    if (core::Result<void> ShadersFound = Impl->ShaderFiles.Initialize(Config.ShaderSearchDirectory); !ShadersFound) {
+    if (core::Result<void> ShadersFound = Impl->ShaderFiles.Initialize(Config.ShaderSearchDirectory, Config.Files);
+        !ShadersFound) {
         Impl->RhiDevice.Shutdown();
         return core::Fail(std::move(ShadersFound).error().WithContext("shaders"));
     }

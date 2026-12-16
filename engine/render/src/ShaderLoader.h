@@ -8,6 +8,7 @@
 #include <format>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "RendererPipelines.h"
@@ -15,6 +16,10 @@
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+
+namespace plana::platform {
+class VirtualFileSystem;
+}
 
 namespace plana::render {
 
@@ -30,15 +35,23 @@ public:
     ShaderLoader(const ShaderLoader&) = delete;
     ShaderLoader& operator=(const ShaderLoader&) = delete;
 
-    [[nodiscard]] core::Result<void> Initialize(const std::string& ConfiguredDirectory);
+    // ConfiguredDirectory: the Slang source folder (development builds; empty finds the engine's own). Shipping builds
+    // read 'shader://' through Files (the game's .pak, or '<executable dir>/shaders' of an unpackaged build) and refuse
+    // a ConfiguredDirectory. Files may be null in development builds.
+    [[nodiscard]] core::Result<void> Initialize(
+        const std::string& ConfiguredDirectory,
+        const platform::VirtualFileSystem* Files
+    );
     void Shutdown();
 
     // The SPIR-V of one recipe, whose entry point is named Recipe.EntryPoint; empty (and OutDiagnostics says why) when
     // it cannot be had.
     [[nodiscard]] std::vector<u32> Load(const ShaderRecipe& Recipe, std::string& OutDiagnostics);
 
-    // The shader folder: Slang sources (development) or the cooked folder's parent (shipping), with the shader data
-    // files next to them (TonyMcMapface.dds). Empty before Initialize.
+    // A shader data file that sits beside the shaders (TonyMcMapface.dds); empty when it cannot be read.
+    [[nodiscard]] std::vector<u8> ReadDataFile(std::string_view FileName) const;
+
+    // The Slang source folder of a development build; empty in shipping builds and before Initialize.
     [[nodiscard]] const std::filesystem::path& GetShaderDirectory() const noexcept;
 
     [[nodiscard]] core::Json Inspect() const;

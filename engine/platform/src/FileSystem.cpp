@@ -142,24 +142,6 @@ bool IsUnsafeMountSubpath(std::string_view PathText) {
     return Alias == "engine" || Alias == "game";
 }
 
-// The player's per-user data folder (VfsConfig::SaveDirectory): %LOCALAPPDATA% on Windows, $XDG_DATA_HOME or
-// ~/.local/share elsewhere, and Fallback when the environment names none.
-[[nodiscard]] std::filesystem::path GetUserDataDirectory(const std::filesystem::path& Fallback) {
-#if defined(_WIN32)
-    if (const std::string LocalAppData = ReadEnvironmentVariable("LOCALAPPDATA"); !LocalAppData.empty()) {
-        return Utf8ToPath(LocalAppData);
-    }
-#else
-    if (const std::string DataHome = ReadEnvironmentVariable("XDG_DATA_HOME"); !DataHome.empty()) {
-        return Utf8ToPath(DataHome);
-    }
-    if (const std::string Home = ReadEnvironmentVariable("HOME"); !Home.empty()) {
-        return Utf8ToPath(Home) / ".local" / "share";
-    }
-#endif
-    return Fallback;
-}
-
 }  // namespace
 
 struct VirtualFileSystem::ImplState {
@@ -381,6 +363,20 @@ VirtualFileSystem::~VirtualFileSystem() {
     Shutdown();
 }
 
+std::string VirtualFileSystem::GetUserDataDirectory(std::string_view AppFolderName) {
+    std::filesystem::path Base;
+#if defined(_WIN32)
+    Base = Utf8ToPath(ReadEnvironmentVariable("LOCALAPPDATA"));
+#else
+    if (const std::string DataHome = ReadEnvironmentVariable("XDG_DATA_HOME"); !DataHome.empty()) {
+        Base = Utf8ToPath(DataHome);
+    } else if (const std::string Home = ReadEnvironmentVariable("HOME"); !Home.empty()) {
+        Base = Utf8ToPath(Home) / ".local" / "share";
+    }
+#endif
+    return Base.empty() ? std::string{} : PathToUtf8(Base / Utf8ToPath(AppFolderName));
+}
+
 std::string VirtualFileSystem::GetExecutableDirectory() {
     std::error_code Ec;
 #if defined(_WIN32)
@@ -436,7 +432,8 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDirectory / "content" / "cooked"), 50, true);
     Impl->MountUnlocked("shader", PathToUtf8(Impl->ExecutableDirectory / "shaders"), 50, false);
     std::vector<std::filesystem::path> PakFiles;
-    for (const auto& Entry : std::filesystem::directory_iterator(Impl->ExecutableDirectory, Ec)) {
+    for (const auto& Entry :
+         std::filesystem::directory_iterator(Impl->ExecutableDirectory / PackageDataFolderName, Ec)) {
         if (Entry.path().extension() == ".pak") {
             PakFiles.push_back(Entry.path());
         }
@@ -489,9 +486,12 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     const std::string SaveFolderName = Config.GameProjectName.empty() ? std::string("plana") : Config.GameProjectName;
     std::filesystem::path SaveRoot = Utf8ToPath(Config.SaveDirectory);
     if (SaveRoot.empty()) {
-        SaveRoot = SourceRepoRoot.empty()
-            ? GetUserDataDirectory(Impl->ExecutableDirectory) / Utf8ToPath(SaveFolderName) / "saves"
-            : SourceRepoRoot / "scratch" / "saves" / Utf8ToPath(SaveFolderName);
+        std::filesystem::path UserData = Utf8ToPath(GetUserDataDirectory(SaveFolderName));
+        if (UserData.empty()) {
+            UserData = Impl->ExecutableDirectory / Utf8ToPath(SaveFolderName);
+        }
+        SaveRoot = SourceRepoRoot.empty() ? UserData / "saves"
+                                          : SourceRepoRoot / "scratch" / "saves" / Utf8ToPath(SaveFolderName);
     }
     Impl->MountUnlocked("save", PathToUtf8(SaveRoot), 100, true);
     if (!SourceRepoRoot.empty()) {
