@@ -45,6 +45,7 @@
 #include "plana/render/CameraData.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/InputTickLog.h"
+#include "plana/runtime/JobPools.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
@@ -395,9 +396,11 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Sequences.GetSequences().Clear();
     Self->Sequences.GetSequences().SetFileSystem(&Self->Vfs);
 
-    Self->Jobs.Initialize(Self->Config.WorkerThreads);
+    const JobPoolSizes PoolSizes = ChooseJobPoolSizes(std::thread::hardware_concurrency(), Self->Config.WorkerThreads);
+    Self->Jobs.Initialize(PoolSizes.FrameWorkers);
+    Self->BackgroundJobs.Initialize(PoolSizes.BackgroundWorkers);
     Started.JobsUp = true;
-    if (!Self->Assets.Initialize(Self->Vfs, Self->Jobs, {})) {
+    if (!Self->Assets.Initialize(Self->Vfs, Self->BackgroundJobs, {})) {
         return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the asset manager did not start"});
     }
     Started.AssetsUp = true;
@@ -663,11 +666,12 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->FrameTimer.Reset();
 
     PLANA_LOG_INFO(
-        "Initialized Runtime '{}' (mode={}, graphics={}, workers={}, dt={:.4f}s, seed=0x{:X})",
+        "Initialized Runtime '{}' (mode={}, graphics={}, workers={}+{} background, dt={:.4f}s, seed=0x{:X})",
         Self->Config.InstanceName,
         Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
         IsGraphicsActive(),
         Self->Jobs.GetWorkerCount(),
+        Self->BackgroundJobs.GetWorkerCount(),
         Self->Config.GetFixedTimestepSec(),
         Self->Config.RandomSeed
     );
@@ -705,6 +709,7 @@ void Runtime::TearDown(const StartedServices& Started) {
         Self->Physics.Shutdown();
     }
     if (Started.JobsUp) {
+        Self->BackgroundJobs.Shutdown();
         Self->Jobs.Shutdown();
     }
     Self->ActiveWorld.Clear();
@@ -1115,7 +1120,7 @@ core::Json Runtime::Inspect() const {
              {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
              {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
          }},
-        {"job_system", Self->Jobs.Inspect()},
+        {"job_system", core::Json{{"frame", Self->Jobs.Inspect()}, {"background", Self->BackgroundJobs.Inspect()}}},
         {"platform", Self->PlatformLayer.Inspect()},
         {"vfs", Self->Vfs.Inspect()},
         {"file_watcher", Self->Watcher.Inspect()},
