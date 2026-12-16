@@ -321,7 +321,7 @@ TEST_CASE("A full read refuses a missing required field; a patch does not ask fo
     );
     CHECK(
         FailureMessage(FieldCodec<RequiredProbe>::FromJson(Json{{"path", Json()}})) ==
-        "RequiredProbe: missing required field 'path'"
+        "RequiredProbe.path: expected string"
     );
     const plana::core::Result<RequiredProbe> Read = FieldCodec<RequiredProbe>::FromJson(Json{{"path", "a"}});
     REQUIRE(Read);

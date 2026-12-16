@@ -1001,11 +1001,11 @@ Json FieldCodec<ValueType>::ToJson(const ValueType& Value) {
 template <ReflectedType ValueType>
 Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
     ValueType Parsed{};
-    if (Result<void> Present = ValueType::DescribeType().CheckRequiredFields(Value); !Present) {
-        return Fail(std::move(Present).error());
-    }
     if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value); !Written) {
         return Fail(std::move(Written).error());
+    }
+    if (Result<void> Present = ValueType::DescribeType().CheckRequiredFields(Value); !Present) {
+        return Fail(std::move(Present).error());
     }
     return std::move(Parsed);
 }

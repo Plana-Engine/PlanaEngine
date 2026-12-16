@@ -7,7 +7,6 @@
 
 #include "AgentToolParams.h"
 #include "JsonRpcErrorCodes.h"
-#include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
@@ -138,14 +137,6 @@ core::Result<core::Json> AgentDispatcher::InvokeMethod(
         }
         return Refuse(RpcMethodNotFound, core::ErrorCode::NotFound, std::move(Message));
     }
-    if (core::Result<void> Checked = CheckJsonAgainstSchema(Params, Tool->InputSchema, "params"); !Checked) {
-        return Refuse(
-            RpcInvalidParams,
-            core::ErrorCode::InvalidData,
-            std::format("{}: {}", Method, Checked.error().Message)
-        );
-    }
-
     core::Result<core::Json> Result = Tool->Run(*this, Params);
     if (!Result) {
         const core::ErrorCode Code = Result.error().Code;

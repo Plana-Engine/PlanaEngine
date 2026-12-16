@@ -1,6 +1,6 @@
 #pragma once
 
-// Reading agent RPC params, shared by the Agent*Tools.cpp files.
+// Agent RPC tool params (reflected structs; the tool schema is built from them) and shared helpers.
 
 #include <optional>
 #include <string>
@@ -217,27 +217,107 @@ struct ReplayStopParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-class AgentParamsReader final {
-public:
-    explicit AgentParamsReader(const core::Json& InObject)
-        : Object(InObject) {}
+struct WorldQueryParams {
+    std::string World = "game";
+    std::vector<std::string> WithComponents;
+    std::vector<std::string> WithoutComponents;
+    std::string Name;
+    std::string NameContains;
+    std::string Tag;
+    std::string Uuid;
+    bool IncludeComponents = true;
+    bool IncludeSchemas = false;
+    bool IncludeResources = false;
+    u64 Limit = 10000;
+    u64 Offset = 0;
 
-    [[nodiscard]] std::string ReadString(std::string_view Key, std::string_view Default = {});
-    [[nodiscard]] bool ReadBool(std::string_view Key, bool Default);
-    [[nodiscard]] u64 ReadU64(std::string_view Key, u64 Default);
-    [[nodiscard]] u32 ReadU32(std::string_view Key, u32 Default);
-    [[nodiscard]] f32 ReadF32(std::string_view Key, f32 Default);
-    [[nodiscard]] f64 ReadF64(std::string_view Key, f64 Default);
-
-    void Fail(std::string Message);
-    [[nodiscard]] core::Result<void> Finish() const;
-
-private:
-    const core::Json& Object;
-    std::string FirstError;
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-[[nodiscard]] core::Result<world::EntityId> ResolveTargetEntity(world::World& TargetWorld, const core::Json& Params);
+struct EngineStateParams {
+    std::string Subsystem = "all";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EntityTargetParams {
+    std::string Uuid;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct LocalPointParams {
+    core::WorldPosition64 Position{};
+    std::optional<core::Quat> Rotation;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EntityLocalToWorldParams {
+    std::string Uuid;
+    std::vector<LocalPointParams> Points;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EntitySpawnParams {
+    std::string Name;
+    std::string Uuid;
+    core::Json Components;
+    std::optional<core::WorldPosition64> LookAt;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EntityPatchParams {
+    std::string Uuid;
+    std::optional<std::string> SetName;
+    core::Json Components;
+    std::vector<std::string> RemoveComponents;
+    std::optional<core::WorldPosition64> LookAt;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct PrefabSpawnParams {
+    std::string Prefab;
+    std::string Name;
+    std::string Uuid;
+    std::string Parent;
+    std::optional<core::WorldPosition64> Position;
+    std::optional<core::WorldPosition64> LookAt;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct PrefabCreateParams {
+    std::string Uuid;
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct PrefabThumbnailParams {
+    std::string Prefab;
+    std::string OutputPath;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct TuningPatchParams {
+    std::string Domain;
+    core::Json Patch;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct PlaytestRunParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+[[nodiscard]] core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorld, std::string_view Uuid);
 
 [[nodiscard]] core::Result<std::string> ResolveAgentReadPath(
     const runtime::Runtime& Engine,

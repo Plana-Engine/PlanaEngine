@@ -704,12 +704,16 @@ private:
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandlePlaytestRun(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string Path = Reader.ReadString("path");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
+const core::TypeDescriptor& PlaytestRunParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PlaytestRunParams>("PlaytestRunParams")
+                                                       .Field("Path", &PlaytestRunParams::Path)
+                                                       .Required()
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandlePlaytestRun(const PlaytestRunParams& Params) {
+    const std::string& Path = Params.Path;
     if (!Path.ends_with(PlaytestFileSuffix)) {
         return core::Fail(
             core::ErrorCode::InvalidData,

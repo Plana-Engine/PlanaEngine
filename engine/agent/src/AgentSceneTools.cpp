@@ -138,12 +138,25 @@ core::Result<core::Json> AgentDispatcher::HandleSceneClear(const SceneClearParam
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Params) {
-    const std::string Domain = *Params["domain"].AsString();
+const core::TypeDescriptor& TuningPatchParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<TuningPatchParams>("TuningPatchParams")
+            .Field("Domain", &TuningPatchParams::Domain)
+            .Required()
+            .Describe("Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)")
+            .Field("Patch", &TuningPatchParams::Patch)
+            .Required()
+            .Describe(R"(Fields to change, e.g. {"tone_mapper": "Aces"})")
+            .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const TuningPatchParams& Params) {
+    const std::string& Domain = Params.Domain;
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params["patch"]);
+    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params.Patch);
     if (!Patched) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }

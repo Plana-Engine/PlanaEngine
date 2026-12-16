@@ -348,7 +348,12 @@ Result<void> TypeDescriptor::CheckRequiredFields(const Json& Object) const {
         }
         const Json* Value = Object.IsObject() ? Object.Find(Field.JsonKey) : nullptr;
         if (Value == nullptr || Value->IsNull()) {
-            return Fail(ErrorCode::InvalidData, std::format("{}: missing required field '{}'", Name, Field.JsonKey));
+            return Fail(
+                ErrorCode::InvalidData,
+                Field.Description.empty()
+                    ? std::format("{}: missing required field '{}'", Name, Field.JsonKey)
+                    : std::format("{}: missing required field '{}' ({})", Name, Field.JsonKey, Field.Description)
+            );
         }
     }
     return {};

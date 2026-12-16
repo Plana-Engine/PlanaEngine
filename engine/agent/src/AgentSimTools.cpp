@@ -211,7 +211,7 @@ core::Json AgentDispatcher::BuildObservation(const SimObserveParams& Specificati
     if (!Specification.Entities.empty()) {
         core::Json Entities = core::Json::MakeArray();
         for (const std::string& Uuid : Specification.Entities) {
-            core::Result<core::Json> Inspected = HandleEntityInspect({{"uuid", Uuid}});
+            core::Result<core::Json> Inspected = HandleEntityInspect(EntityTargetParams{.Uuid = Uuid});
             if (Inspected) {
                 Entities.PushBack(std::move(Inspected).value());
             } else {
@@ -223,14 +223,15 @@ core::Json AgentDispatcher::BuildObservation(const SimObserveParams& Specificati
     if (!Specification.EngineState.empty()) {
         core::Json Parts = core::Json::MakeObject();
         for (const std::string& Name : Specification.EngineState) {
-            core::Result<core::Json> Inspected = HandleEngineState({{"subsystem", Name}});
+            core::Result<core::Json> Inspected = HandleEngineState(EngineStateParams{.Subsystem = Name});
             Parts[Name] = Inspected ? std::move(Inspected).value() : core::Json{{"error", Inspected.error().Message}};
         }
         Out["engine_state"] = std::move(Parts);
     }
     if (!Specification.Query.IsNull()) {
         core::Result<core::Json> Queried = InvokeMethod("world_query", Specification.Query, nullptr);
-        Out["query"] = Queried ? std::move(Queried).value() : core::Json{{"error", Queried.error().Message}};
+        Out["query"] = Queried ? std::move(Queried).value()
+                               : core::Json{{"error", std::format("world_query: {}", Queried.error().Message)}};
     }
     if (Specification.Input) {
         Out["input"] = TargetRuntime.GetInputActionMap().InspectLastResolved();

@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "AgentToolParams.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/asset/AssetManager.h"
@@ -37,21 +38,6 @@
 namespace plana::agent {
 
 namespace {
-
-core::Result<std::optional<core::WorldPosition64>> ReadOptionalPosition(
-    const core::Json& Params,
-    std::string_view Key
-) {
-    const core::Json* const Value = Params.Find(Key);
-    if (Value == nullptr || Value->IsNull()) {
-        return std::optional<core::WorldPosition64>{};
-    }
-    core::Result<core::WorldPosition64> Position = core::FieldCodec<core::WorldPosition64>::FromJson(*Value);
-    if (!Position) {
-        return core::Fail(std::move(Position).error().WithContext(Key));
-    }
-    return std::optional<core::WorldPosition64>{*Position};
-}
 
 struct WorldBox {
     core::DVec3 Min{std::numeric_limits<f64>::max()};
@@ -128,30 +114,56 @@ WorldBox ComputeVisibleBounds(
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Params) {
+const core::TypeDescriptor& PrefabSpawnParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PrefabSpawnParams>("PrefabSpawnParams")
+            .Field("Prefab", &PrefabSpawnParams::Prefab)
+            .Required()
+            .Describe("A prefab path such as game://prefabs/projectile_ball.prefab.json")
+            .Field("Name", &PrefabSpawnParams::Name)
+            .Field("Uuid", &PrefabSpawnParams::Uuid)
+            .Describe("The root's uuid; empty picks a new random one")
+            .Field("Parent", &PrefabSpawnParams::Parent)
+            .Describe("The parent entity's uuid")
+            .Field("Position", &PrefabSpawnParams::Position)
+            .Field("LookAt", &PrefabSpawnParams::LookAt)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& PrefabCreateParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabCreateParams>("PrefabCreateParams")
+                                                       .Field("Uuid", &PrefabCreateParams::Uuid)
+                                                       .Required()
+                                                       .Describe("The entity to save as a prefab, with its children")
+                                                       .Field("Path", &PrefabCreateParams::Path)
+                                                       .Required()
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& PrefabThumbnailParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabThumbnailParams>("PrefabThumbnailParams")
+                                                       .Field("Prefab", &PrefabThumbnailParams::Prefab)
+                                                       .Required()
+                                                       .Field("OutputPath", &PrefabThumbnailParams::OutputPath)
+                                                       .Required()
+                                                       .Describe("Such as 'capture/thumbnails/<name>.png'")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const PrefabSpawnParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
-    const core::Json* const PrefabParam = Params.Find("prefab");
-    const std::string* const PrefabText = (PrefabParam != nullptr) ? PrefabParam->AsString() : nullptr;
-    if (PrefabText == nullptr) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "'prefab' must be a prefab path such as game://prefabs/projectile_ball.prefab.json"
-        );
-    }
-
-    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(*PrefabText)};
-    const core::Json* const UuidParam = Params.Find("uuid");
-    if (UuidParam != nullptr && !UuidParam->IsNull()) {
-        const std::string* const UuidText = UuidParam->AsString();
-        if (UuidText == nullptr || !core::Uuid::TryParse(*UuidText, Spawn.RootUuid) || !Spawn.RootUuid.IsValid()) {
-            return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
-        }
-    } else {
+    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(Params.Prefab)};
+    if (Params.Uuid.empty()) {
         Spawn.RootUuid = core::Uuid::NewRandom();
+    } else if (!core::Uuid::TryParse(Params.Uuid, Spawn.RootUuid) || !Spawn.RootUuid.IsValid()) {
+        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
-    Spawn.Options.Name = Params.StringOr("name", "");
-    const std::string ParentText = Params.StringOr("parent", "");
+    Spawn.Options.Name = Params.Name;
+    const std::string& ParentText = Params.Parent;
     if (!ParentText.empty() &&
         (!core::Uuid::TryParse(ParentText, Spawn.Options.Parent.Id) || !Spawn.Options.Parent.Id.IsValid())) {
         return core::Fail(
@@ -160,18 +172,10 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
         );
     }
 
-    const core::Result<std::optional<core::WorldPosition64>> Position = ReadOptionalPosition(Params, "position");
-    if (!Position) {
-        return core::Fail(Position.error());
+    if (Params.Position.has_value()) {
+        Spawn.Options.Position = *Params.Position;
     }
-    if (Position->has_value()) {
-        Spawn.Options.Position = **Position;
-    }
-    const core::Result<std::optional<core::WorldPosition64>> LookAt = ReadOptionalPosition(Params, "look_at");
-    if (!LookAt) {
-        return core::Fail(LookAt.error());
-    }
-    const bool HasLookAt = LookAt->has_value();
+    const bool HasLookAt = Params.LookAt.has_value();
     if (HasLookAt && Spawn.Options.Parent.IsSet()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -184,7 +188,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
     if (HasLookAt) {
-        WorldRef.GetOrAdd<world::TransformComponent>(Root).SetLookAt(**LookAt);
+        WorldRef.GetOrAdd<world::TransformComponent>(Root).SetLookAt(*Params.LookAt);
     }
     WorldRef.SyncTransforms();
 
@@ -210,10 +214,10 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const PrefabThumbnailParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    const std::string PrefabText = Params.StringOr("prefab", "");
-    const std::string OutputPath = Params.StringOr("output_path", "");
+    const std::string& PrefabText = Params.Prefab;
+    const std::string& OutputPath = Params.OutputPath;
     if (PrefabText.empty() || OutputPath.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -286,11 +290,11 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    const std::string PathText = Params.StringOr("path", "");
+    const std::string& PathText = Params.Path;
     core::Uuid RootUuid{};
-    if (!core::Uuid::TryParse(Params.StringOr("uuid", ""), RootUuid) || !RootUuid.IsValid()) {
+    if (!core::Uuid::TryParse(Params.Uuid, RootUuid) || !RootUuid.IsValid()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             "'uuid' must be the uuid of the entity to save as a prefab (with its children)"

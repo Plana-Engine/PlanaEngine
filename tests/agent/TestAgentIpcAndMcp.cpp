@@ -1318,7 +1318,7 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     CHECK_FALSE(Invoke("sim_step", {{"frames", 1}, {"observe", {{"entity", true}}}}, Error));
     CHECK(Error.find("SimStepParams.observe") != std::string::npos);
     CHECK_FALSE(Invoke("sim_step", {{"frames", "1"}}, Error));
-    CHECK(Error.find("params.frames") != std::string::npos);
+    CHECK(Error.find("SimStepParams.frames") != std::string::npos);
     CHECK_FALSE(Invoke("sim_set_speed", {{"speed", 9.0}}, Error));
     CHECK_FALSE(Invoke("perf_inspect", {{"anything", 1}}, Error));
 

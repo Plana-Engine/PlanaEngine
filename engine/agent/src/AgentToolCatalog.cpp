@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "JsonSchemaCheck.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/EnumNames.h"
@@ -16,6 +15,21 @@
 #include "plana/world/World.h"
 
 namespace plana::agent {
+
+namespace {
+
+// A tool's reflected schema with one property whose allowed values are only known at run time (component names).
+[[nodiscard]] core::Json WithPropertySchema(
+    const core::TypeDescriptor& Params,
+    std::string_view Key,
+    const core::Json& PropertySchema
+) {
+    core::Json Schema = Params.BuildJsonSchema();
+    Schema["properties"][Key] = PropertySchema;
+    return Schema;
+}
+
+}  // namespace
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(const world::World& SourceWorld) {
@@ -30,12 +44,6 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         {"properties", ComponentProperties},
         {"additionalProperties", false},
     };
-    const core::Json WorldPositionSchema{
-        {"type", "array"},
-        {"items", {{"type", "number"}}},
-        {"minItems", 3},
-        {"maxItems", 3},
-    };
 
     std::vector<AgentToolSpecification> Tools;
     core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
@@ -46,7 +54,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "world_query",
-            .Run = &CallHandler<&AgentDispatcher::HandleWorldQuery>,
+            .Run = &CallTyped<WorldQueryParams, &AgentDispatcher::HandleWorldQuery>,
             .Description = "The one way to read the World: alive entities and their component values (filters, "
                            "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
                            "by tuning_patch domain, game resources by type name), include_schemas for the component, "
@@ -54,24 +62,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "entity's engine internals entity_inspect, timings perf_inspect. world \"ui\" reads the UI "
                            "world instead: the open screens' entities, NodeRuntime their boxes in display pixels, "
                            "InteractionRuntime their button states (screens and focus: engine_state ui)",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"world", {{"type", "string"}, {"enum", {"game", "ui"}}}},
-                     {"with_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                     {"without_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                     {"name", {{"type", "string"}}},
-                     {"name_contains", {{"type", "string"}}},
-                     {"tag", {{"type", "string"}, {"description", "Only entities whose Tag component is this"}}},
-                     {"uuid", {{"type", "string"}}},
-                     {"include_components", {{"type", "boolean"}}},
-                     {"include_schemas", {{"type", "boolean"}}},
-                     {"include_resources", {{"type", "boolean"}}},
-                     {"limit", {{"type", "integer"}, {"minimum", 0}}},
-                     {"offset", {{"type", "integer"}, {"minimum", 0}}},
-                 }},
-            },
+            .InputSchema = WorldQueryParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -79,7 +70,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "engine_state",
-            .Run = &CallHandler<&AgentDispatcher::HandleEngineState>,
+            .Run = &CallTyped<EngineStateParams, &AgentDispatcher::HandleEngineState>,
             .Description =
                 "Engine internals that are not World data, by part ('all' = every part): GPU, assets, jobs, "
                 "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
@@ -88,13 +79,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "cancel action) and the focused button. Entities, components and resources (tunings, game "
                 "values, SequencePlayer and SequencePlayerRuntime) are world_query; one entity's engine internals "
                 "entity_inspect; timings perf_inspect",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"subsystem", {{"type", "string"}, {"enum", EngineStateTargets}}},
-                 }},
-            },
+            .InputSchema = WithPropertySchema(
+                EngineStateParams::DescribeType(),
+                "subsystem",
+                {{"type", "string"}, {"enum", EngineStateTargets}}
+            ),
         }
     );
 
@@ -102,29 +91,19 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "entity_inspect",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntityInspect>,
+            .Run = &CallTyped<EntityTargetParams, &AgentDispatcher::HandleEntityInspect>,
             .Description = "One entity's engine internals by uuid (world_query finds it by name): physics (Jolt "
                            "body/character/ragdoll) and anim (graph, blend space, IK, retarget, morphs). Its component "
                            "values are world_query {uuid}",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"uuid", {{"type", "string"}}}}},
-                {"required", {"uuid"}},
-            },
+            .InputSchema = EntityTargetParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    const core::Json RotationSchema{
-        {"type", "array"},
-        {"items", {{"type", "number"}}},
-        {"minItems", 3},
-        {"maxItems", 3},
-    };
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "entity_local_to_world",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntityLocalToWorld>,
+            .Run = &CallTyped<EntityLocalToWorldParams, &AgentDispatcher::HandleEntityLocalToWorld>,
             .Description =
                 "Turn points given in an anchor entity's own space into world values to put into entity_spawn, "
                 "prefab_spawn or entity_patch as they are: 'in front of X by 2 m' is position [0, 0, -2] (the "
@@ -132,21 +111,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "camera's front is where it looks) and never its scale: offsets are meters. rotation [pitch, yaw, "
                 "roll] "
                 "in degrees turns a point relative to the anchor (left out: the anchor's own)",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"uuid", {{"type", "string"}}},
-                     {"points",
-                      {{"type", "array"},
-                       {"minItems", 1},
-                       {"items",
-                        {{"type", "object"},
-                         {"properties", {{"position", WorldPositionSchema}, {"rotation", RotationSchema}}},
-                         {"required", {"position"}}}}}},
-                 }},
-                {"required", {"uuid", "points"}},
-            },
+            .InputSchema = EntityLocalToWorldParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -154,21 +119,12 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "entity_spawn",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntitySpawn>,
+            .Run = &CallTyped<EntitySpawnParams, &AgentDispatcher::HandleEntitySpawn>,
             .Description = "Spawn an ECS entity in WorldPosition64 coordinates with declarative components. Axes: "
                            "right-handed, +Y up, meters; every entity (cameras too) faces local -Z, right is local "
                            "+X. look_at turns local -Z toward the point. To place it relative to another entity, get "
                            "the world position and rotation from entity_local_to_world",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"name", {{"type", "string"}}},
-                     {"uuid", {{"type", "string"}}},
-                     {"components", ComponentsMapSchema},
-                     {"look_at", WorldPositionSchema},
-                 }},
-            },
+            .InputSchema = WithPropertySchema(EntitySpawnParams::DescribeType(), "components", ComponentsMapSchema),
         }
     );
 
@@ -176,7 +132,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "prefab_spawn",
-            .Run = &CallHandler<&AgentDispatcher::HandlePrefabSpawn>,
+            .Run = &CallTyped<PrefabSpawnParams, &AgentDispatcher::HandlePrefabSpawn>,
             .Description =
                 "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
                 "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
@@ -184,19 +140,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "look_at turns the root's local -Z toward the point. parent (an entity uuid) attaches the root "
                 "to that entity; position is then relative to it and look_at is refused. To place it relative to "
                 "an entity without attaching it, get the world position from entity_local_to_world",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"prefab", {{"type", "string"}}},
-                     {"name", {{"type", "string"}}},
-                     {"uuid", {{"type", "string"}}},
-                     {"parent", {{"type", "string"}}},
-                     {"position", WorldPositionSchema},
-                     {"look_at", WorldPositionSchema},
-                 }},
-                {"required", {"prefab"}},
-            },
+            .InputSchema = PrefabSpawnParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -204,18 +148,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "prefab_create",
-            .Run = &CallHandler<&AgentDispatcher::HandlePrefabCreate>,
+            .Run = &CallTyped<PrefabCreateParams, &AgentDispatcher::HandlePrefabCreate>,
             .Description = "Save an entity and its children as a new prefab file (engine:// or "
                            "game://prefabs/<name>.prefab.json; an existing file is refused) and turn them into an "
                            "instance of it: the root keeps its uuid, name, placement and parent, the children get "
                            "prefab instance uuids. Entities already in a prefab instance, or links to entities outside "
                            "the selection, are refused. Writes the file right away; the scene records the instance "
                            "root for scene_save",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"uuid", {{"type", "string"}}}, {"path", {{"type", "string"}}}}},
-                {"required", {"uuid", "path"}},
-            },
+            .InputSchema = PrefabCreateParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -223,16 +163,12 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "prefab_thumbnail",
-            .Run = &CallHandler<&AgentDispatcher::HandlePrefabThumbnail>,
+            .Run = &CallTyped<PrefabThumbnailParams, &AgentDispatcher::HandlePrefabThumbnail>,
             .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
                            "active camera from the front, captures, then removes the instance and puts the camera "
                            "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
                            "output_path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"prefab", {{"type", "string"}}}, {"output_path", {{"type", "string"}}}}},
-                {"required", {"prefab", "output_path"}},
-            },
+            .InputSchema = PrefabThumbnailParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -240,23 +176,12 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "entity_patch",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntityPatch>,
+            .Run = &CallTyped<EntityPatchParams, &AgentDispatcher::HandleEntityPatch>,
             .Description = "Modify an existing entity by uuid (partial field patch; world_query finds the uuid by "
                            "name). Removing an entity is entity_despawn. Axes: right-handed, +Y up, meters; "
                            "every entity (cameras too) faces local -Z, "
                            "right is local +X. look_at turns local -Z toward the point",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"uuid"}},
-                {"properties",
-                 {
-                     {"uuid", {{"type", "string"}}},
-                     {"set_name", {{"type", "string"}}},
-                     {"components", ComponentsMapSchema},
-                     {"remove_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                     {"look_at", WorldPositionSchema},
-                 }},
-            },
+            .InputSchema = WithPropertySchema(EntityPatchParams::DescribeType(), "components", ComponentsMapSchema),
         }
     );
 
@@ -264,14 +189,10 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "entity_despawn",
-            .Run = &CallHandler<&AgentDispatcher::HandleEntityDespawn>,
+            .Run = &CallTyped<EntityTargetParams, &AgentDispatcher::HandleEntityDespawn>,
             .Description = "Despawn an entity by uuid, with its children (entities whose ChildOf chain leads to it); "
                            "returns every removed uuid in despawned_uuids",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", {{"uuid", {{"type", "string"}}}}},
-                {"required", {"uuid"}},
-            },
+            .InputSchema = EntityTargetParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -512,23 +433,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "tuning_patch",
-            .Run = &CallHandler<&AgentDispatcher::HandleTuningPatch>,
+            .Run = &CallTyped<TuningPatchParams, &AgentDispatcher::HandleTuningPatch>,
             .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
                            "fields only (world_query include_resources shows them). Live only: "
                            "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties",
-                 {
-                     {"domain",
-                      {{"type", "string"},
-                       {"description", "Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)"}}},
-                     {"patch",
-                      {{"type", "object"}, {"description", R"(Fields to change, e.g. {"tone_mapper": "Aces"})"}}},
-                 }},
-                {"required", {"domain", "patch"}},
-                {"additionalProperties", false},
-            },
+            .InputSchema = TuningPatchParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -673,7 +582,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "playtest_run",
-            .Run = &CallHandler<&AgentDispatcher::HandlePlaytestRun>,
+            .Run = &CallTyped<PlaytestRunParams, &AgentDispatcher::HandlePlaytestRun>,
             .Description =
                 "Play a .playtest.json scenario inside this call and return its report: the steps "
                 "(Step, MoveTo, LookAt, WaitUntil, Check, Call) play through sim_step input and the "
@@ -681,11 +590,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "whether every goal check held at the end. The report also has each step's result, the "
                 "simulated and wall seconds (sim_sec, wall_sec) and perf_inspect. 'path' is a logical path such as "
                 "'game://playtests/<name>.playtest.json'",
-            .InputSchema = {
-                {"type", "object"},
-                {"required", {"path"}},
-                {"properties", {{"path", {{"type", "string"}}}}},
-            },
+            .InputSchema = PlaytestRunParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -701,9 +606,6 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 Tool.Description += ". [control: drives the running engine; scene_save never keeps it]";
                 break;
         }
-    }
-    for (AgentToolSpecification& Tool : Tools) {
-        CloseObjectSchemas(Tool.InputSchema);
     }
     return Tools;
 }
