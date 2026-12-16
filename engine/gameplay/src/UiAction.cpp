@@ -18,6 +18,8 @@ const core::TypeDescriptor& UiActionRequest::DescribeType() {
             .Describe("A name the game registered")
             .Field("Input", &UiActionRequest::Input)
             .Describe("Slider value, Checkbox 1 or 0")
+            .Field("Text", &UiActionRequest::Text)
+            .Describe("A TextInput's text")
             .Build();
     return Descriptor;
 }
@@ -29,6 +31,8 @@ const core::TypeDescriptor& UiActionMessage::DescribeType() {
             .Describe("A name the game registered")
             .Field("Input", &UiActionMessage::Input)
             .Describe("Slider value, Checkbox 1 or 0")
+            .Field("Text", &UiActionMessage::Text)
+            .Describe("A TextInput's text")
             .Build();
     return Descriptor;
 }
@@ -74,7 +78,7 @@ void RelayUiActions(UiActionWorld& World) {
         return;
     }
     for (const UiActionRequest& Request : World.TakeRequests<UiActionRequest>()) {
-        World.WriteMessage(UiActionMessage{.Action = Request.Action, .Input = Request.Input});
+        World.WriteMessage(UiActionMessage{.Action = Request.Action, .Input = Request.Input, .Text = Request.Text});
     }
 }
 

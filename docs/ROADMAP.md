@@ -168,9 +168,9 @@ flowchart TB
   - 이름은 Bevy UI를 따르고, 다른 점은 별도 UI 월드, 스타일 이름으로만 고르는 모양, `UiBind`/`UiList`, 옵저버 대신 요청입니다.
   - 모양은 이름 붙은 스타일로만 고르고(`game://ui/styles.json`이 `engine://ui/default_styles.json`을 이름으로 덮어씀), 노드에 색·글꼴 필드는 없습니다.
   - 화면 문자열은 모두 문자열 표 키이고, 게임은 `plana_project.json`에 지원 언어와 기본 언어를 반드시 적습니다.
-- **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 버튼 클릭 소리(버튼 스타일 `click_sound`, 2D 효과음), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`), 월드 위치를 따라가는 화면 UI(`UiWorldAnchor`, 위치는 `UiBind`로 받음, 공포 샘플 상호작용 안내가 씀), 값을 가진 버튼 `Checkbox`·`Slider`(값은 `UiBind`로 받고 바뀐 값은 `UiActionRequest::Input`로 보냄, 설정 메뉴와 M22 Inspector가 씀), 드롭다운(`Dropdown`, 목록은 `DropdownPopup` 자식으로 `GlobalZIndex`를 달아 화면 위에 열림, 고른 번호를 `UiActionRequest::Input`로 보냄), First Person Sample 조준점.
+- **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 버튼 클릭 소리(버튼 스타일 `click_sound`, 2D 효과음), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`), 월드 위치를 따라가는 화면 UI(`UiWorldAnchor`, 위치는 `UiBind`로 받음, 공포 샘플 상호작용 안내가 씀), 값을 가진 버튼 `Checkbox`·`Slider`(값은 `UiBind`로 받고 바뀐 값은 `UiActionRequest::Input`로 보냄, 설정 메뉴와 M22 Inspector가 씀), 드롭다운(`Dropdown`, 목록은 `DropdownPopup` 자식으로 `GlobalZIndex`를 달아 화면 위에 열림, 고른 번호를 `UiActionRequest::Input`로 보냄), 마우스 휠 스크롤과 포커스를 따라가는 스크롤, 보이는 줄만 만드는 가상 목록(`UiList` `virtual`, 줄 높이는 템플릿 뿌리의 고정 px, M22 Content Browser가 씀), 펼치고 접는 트리(`UiTree`, 깊이 우선 항목의 `depth`, 줄 안 `TreeToggle` 체크박스, M22 Hierarchy가 씀), 한 줄 글자 입력칸(`TextInput`, 한글 IME 조합·커서·선택·복사·붙여넣기, 바뀐 글자는 `UiActionRequest::Text`로 보냄, 이름 입력과 M22 Inspector가 씀), First Person Sample 조준점.
 - **공포 샘플 화면 (들어감)**: 상태마다 화면 하나(타이틀, HUD, 잡힘, 탈출)를 그 상태의 `OnEnter`/`OnExit`에서 열고 닫으며, HUD는 바라보는 물건 위 상호작용 안내(`UiWorldAnchor`), 읽은 메모의 글, 가진 열쇠 목록(`UiList`)을 게임 리소스 `HorrorHud`에서 받습니다.
-  텍스트 입력·IME·긴 목록·도킹은 M22에서 처음 쓰는 위젯과 함께 받습니다.
+  도킹은 M22에서 처음 쓰는 위젯과 함께 받습니다.
 - **완료 조건 밖 후보**: DPI·터치, 게임패드 버튼 아이콘·진동, 키프레임 UI 클립, 3D 공간에 놓인 UI 패널(원근·가림), UI 머티리얼 효과, UI 파티클, UI 안의 오프스크린 3D, 시퀀스가 움직이는 UI.
   전투 HUD는 M24입니다.
 - **완료 조건**
@@ -303,7 +303,7 @@ flowchart TB
 **목표**: 사람(DevTools)과 AI(MCP)가 같은 규칙으로 월드를 고치고 저장하는 편집 워크플로를 완성하고, DevTools를 `plana::ui`로 옮겨 Editor로 바꿉니다.
 범위는 Stage 2·3 편집 불편 목록으로 Stage 3 종료 재계획 때 확정합니다.
 
-- **DevTools를 `plana::ui`로 (확정)**: 모든 패널을 옮기고 Dear ImGui를 뺍니다; 텍스트 입력(한글 IME)·긴 목록·도킹 위젯을 `plana::ui`에 더하고, 패널은 M21 명령 위에서 짭니다.
+- **DevTools를 `plana::ui`로 (확정)**: 모든 패널을 옮기고 Dear ImGui를 뺍니다; 도킹 위젯을 `plana::ui`에 더하고(글자 입력칸·긴 목록·트리는 M16에 있음), 패널은 M21 명령 위에서 짭니다.
 - **통일 편집 모델**: 변경 세트에 출처를 함께 쌓고, 항목별 저장·폐기, 미저장 경고, 엔진 자신의 저장이 씬 `Hot Reload`를 일으키지 않는 것을 더합니다.
 - **에이전트 명령 완비 (기즈모보다 먼저)**: `component_add`·`component_remove`, 카메라 시점을 지정하는 `render_capture`.
 - **플레이 / 편집 두 모드**: 플레이 모드(인게임 오버레이)와 편집 모드(일시정지 + 한 틱 진행, 뷰어 카메라, 피킹 + 기즈모); 어느 모드든 저장 규칙은 같습니다.

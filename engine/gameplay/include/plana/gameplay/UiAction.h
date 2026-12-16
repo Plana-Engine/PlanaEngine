@@ -6,9 +6,10 @@
 //                                              load error
 //   UiActionRequest                            the runtime sends it to the game World when the button is pressed
 //   gameplay.ui_actions                        takes the requests on the next tick and writes a UiActionMessage each
-//   game system                                Reads<UiActionMessage> and acts on Action (and Input)
+//   game system                                Reads<UiActionMessage> and acts on Action (and Input or Text)
 // Agents and tests send UiActionRequest by name too, so a menu works without clicking it.
 
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <vector>
@@ -28,6 +29,7 @@ namespace plana::gameplay {
 struct UiActionRequest {
     core::StringId Action;
     f32 Input = 0.0f;
+    std::string Text;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -37,6 +39,7 @@ struct UiActionMessage {
 
     core::StringId Action;
     f32 Input = 0.0f;
+    std::string Text;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
