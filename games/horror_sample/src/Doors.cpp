@@ -20,35 +20,33 @@ using UseDoorsWorld = gameplay::GameWorld<
     world::Writes<DoorComponent>,
     world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest, ai::NoiseRequest>>;
 
-void UseDoor(UseDoorsWorld& WorldRef, world::EntityRef User, world::EntityRef Target) {
-    auto* Door = WorldRef.TryGet<DoorComponent>(Target);
+void UseDoor(UseDoorsWorld& World, world::EntityRef User, world::EntityRef Target) {
+    auto* Door = World.TryGet<DoorComponent>(Target);
     if (Door == nullptr) {
         return;
     }
     const KeyRingComponent NoKeys{};
-    const auto* Ring = WorldRef.TryGet<KeyRingComponent>(User);
+    const auto* Ring = World.TryGet<KeyRingComponent>(User);
     const bool Operated = OperateDoor(*Door, Ring != nullptr ? *Ring : NoKeys);
     const core::SoundCuePath& Sound = !Operated ? Door->LockedSound : (Door->Open ? Door->OpenSound : Door->CloseSound);
     if (Sound.IsSet()) {
-        WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Emitter = Target});
+        World.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Emitter = Target});
     }
-    if (const auto* Place = WorldRef.TryGet<world::TransformComponent>(Target)) {
-        WorldRef.SendRequest(
-            ai::NoiseRequest{.Source = User, .Position = Place->Position, .RangeM = Door->NoiseRangeM}
-        );
+    if (const auto* Place = World.TryGet<world::TransformComponent>(Target)) {
+        World.SendRequest(ai::NoiseRequest{.Source = User, .Position = Place->Position, .RangeM = Door->NoiseRangeM});
     }
     if (!Operated) {
         return;
     }
-    WorldRef.SendRequest(DoorMove(Target, *Door));
+    World.SendRequest(DoorMove(Target, *Door));
 }
 
-void UseDoors(UseDoorsWorld& WorldRef) {
-    for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
-        UseDoor(WorldRef, Interaction.Interactor, Interaction.Target);
+void UseDoors(UseDoorsWorld& World) {
+    for (const gameplay::InteractionMessage& Interaction : World.ReadMessages<gameplay::InteractionMessage>()) {
+        UseDoor(World, Interaction.Interactor, Interaction.Target);
     }
-    for (const DoorBlocksChaserMessage& Blocked : WorldRef.ReadMessages<DoorBlocksChaserMessage>()) {
-        UseDoor(WorldRef, Blocked.Chaser, Blocked.Door);
+    for (const DoorBlocksChaserMessage& Blocked : World.ReadMessages<DoorBlocksChaserMessage>()) {
+        UseDoor(World, Blocked.Chaser, Blocked.Door);
     }
 }
 

@@ -17,18 +17,18 @@ using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
     world::Writes<gameplay::PlayerComponent>>;
 
-void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
-    Player.Controlled = gameplay::SpawnAtPlayerStart(WorldRef, prefabs::HorrorCharacter());
+void SpawnPlayer(SpawnPlayersWorld& World, gameplay::PlayerComponent& Player) {
+    Player.Controlled = gameplay::SpawnAtPlayerStart(World, prefabs::HorrorCharacter());
 }
 
 }  // namespace
 
 void RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems) {
-    Systems.AddOnPlayerJoined({.Name = "horror_sample.spawn_players"}, SpawnPlayer);
+    Systems.AddOnPlayerJoined({.Name = "horror_sample.spawn_player"}, SpawnPlayer);
 
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.player_character_input", .Stage = world::SystemStage::Input},
+        {.Name = "horror_sample.apply_player_character_input", .Stage = world::SystemStage::Input},
         gameplay::ApplyPlayerCharacterInput
     );
 }

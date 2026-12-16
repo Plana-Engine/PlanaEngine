@@ -33,40 +33,39 @@ using ScreenWorld = gameplay::
     GameWorld<world::Reads<>, world::Writes<>, world::Sends<gameplay::OpenScreenRequest, gameplay::CloseScreenRequest>>;
 
 // Where the prompt of Target shows: the middle of its collider (a door's leaf, not its hinge), else its origin.
-core::WorldPosition64 PromptPositionOf(UpdateHudWorld& WorldRef, world::EntityId Target) {
-    const auto* Place = WorldRef.TryGet<world::GlobalTransformComponent>(Target);
+core::WorldPosition64 PromptPositionOf(UpdateHudWorld& World, world::EntityId Target) {
+    const auto* Place = World.TryGet<world::GlobalTransformComponent>(Target);
     if (Place == nullptr) {
         return {};
     }
-    const auto* Collider = WorldRef.TryGet<physics::ColliderComponent>(Target);
+    const auto* Collider = World.TryGet<physics::ColliderComponent>(Target);
     if (Collider == nullptr) {
         return Place->Position;
     }
     return Place->TransformPoint(Collider->LocalOffset);
 }
 
-void UpdateHud(UpdateHudWorld& WorldRef) {
-    HorrorHudResource& Hud = WorldRef.GetResource<HorrorHudResource>();
+void UpdateHud(UpdateHudWorld& World) {
+    HorrorHudResource& Hud = World.GetResource<HorrorHudResource>();
     Hud = HorrorHudResource{};
     const world::EntityId Character =
-        WorldRef.Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/,
-                                                     const gameplay::PlayerComponent& Player) {
-            return WorldRef.Resolve(Player.Controlled).IsValid();
+        World.Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/, const gameplay::PlayerComponent& Player) {
+            return World.Resolve(Player.Controlled).IsValid();
         });
     if (!Character.IsValid()) {
         return;
     }
-    const world::EntityId Controlled = WorldRef.Resolve(WorldRef.Get<gameplay::PlayerComponent>(Character).Controlled);
-    if (const auto* Ring = WorldRef.TryGet<KeyRingComponent>(Controlled)) {
+    const world::EntityId Controlled = World.Resolve(World.Get<gameplay::PlayerComponent>(Character).Controlled);
+    if (const auto* Ring = World.TryGet<KeyRingComponent>(Controlled)) {
         std::ranges::transform(Ring->Keys, std::back_inserter(Hud.Keys), KeyTextKey);
     }
-    const auto* Focus = WorldRef.TryGet<gameplay::InteractorRuntimeComponent>(Controlled);
-    const world::EntityId Focused = Focus != nullptr ? WorldRef.Resolve(Focus->Focused) : world::EntityId{};
+    const auto* Focus = World.TryGet<gameplay::InteractorRuntimeComponent>(Controlled);
+    const world::EntityId Focused = Focus != nullptr ? World.Resolve(Focus->Focused) : world::EntityId{};
     if (!Focused.IsValid()) {
         return;
     }
-    const auto* Memo = WorldRef.TryGet<MemoComponent>(Focused);
-    const auto* Log = WorldRef.TryGet<MemoLogComponent>(Controlled);
+    const auto* Memo = World.TryGet<MemoComponent>(Focused);
+    const auto* Log = World.TryGet<MemoLogComponent>(Controlled);
     if (Memo != nullptr && Log != nullptr && std::ranges::contains(Log->Read, Memo->Memo)) {
         Hud.MemoShown = true;
         Hud.MemoText = MemoTextKey(Memo->Memo);
@@ -74,17 +73,17 @@ void UpdateHud(UpdateHudWorld& WorldRef) {
     }
     Hud.PromptShown = !Focus->Prompt.empty();
     Hud.Prompt = Focus->Prompt;
-    Hud.PromptPosition = PromptPositionOf(WorldRef, Focused);
+    Hud.PromptPosition = PromptPositionOf(World, Focused);
 }
 
 template <HorrorState State>
-void OpenScreen(ScreenWorld& WorldRef) {
-    WorldRef.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(ScreenOf(State))});
+void OpenScreen(ScreenWorld& World) {
+    World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(ScreenOf(State))});
 }
 
 template <HorrorState State>
-void CloseScreen(ScreenWorld& WorldRef) {
-    WorldRef.SendRequest(gameplay::CloseScreenRequest{.Path = core::UiScreenPath(ScreenOf(State))});
+void CloseScreen(ScreenWorld& World) {
+    World.SendRequest(gameplay::CloseScreenRequest{.Path = core::UiScreenPath(ScreenOf(State))});
 }
 
 template <HorrorState State>

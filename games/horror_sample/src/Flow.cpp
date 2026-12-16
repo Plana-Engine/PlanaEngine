@@ -35,54 +35,54 @@ constexpr core::StringId StartAction = "interact"_id;
 // Sent by the escaped screen (game://ui/escaped.ui.json) when the ending video ends or the player skips it.
 constexpr core::StringId EndingDoneAction = "horror.ending_done"_id;
 
-void ReachExit(ReachExitWorld& WorldRef) {
-    for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
-        if (WorldRef.TryGet<ExitZoneComponent>(Entered.Sensor) == nullptr) {
+void ReachExit(ReachExitWorld& World) {
+    for (const physics::SensorEnteredMessage& Entered : World.ReadMessages<physics::SensorEnteredMessage>()) {
+        if (World.TryGet<ExitZoneComponent>(Entered.Sensor) == nullptr) {
             continue;
         }
-        if (gameplay::FindControllingPlayer(WorldRef, WorldRef.Resolve(Entered.Other)).IsValid()) {
-            WorldRef.WriteMessage(PlayerEscapedMessage{.Character = Entered.Other});
+        if (gameplay::FindControllingPlayer(World, World.Resolve(Entered.Other)).IsValid()) {
+            World.WriteMessage(PlayerEscapedMessage{.Character = Entered.Other});
         }
     }
 }
 
-void EndRound(EndRoundWorld& WorldRef) {
-    if (!WorldRef.ReadMessages<PlayerCaughtMessage>().empty()) {
-        WorldRef.SendRequest(gameplay::ChangeGameState(HorrorState::Caught));
-    } else if (!WorldRef.ReadMessages<PlayerEscapedMessage>().empty()) {
-        WorldRef.SendRequest(gameplay::ChangeGameState(HorrorState::Escaped));
+void EndRound(EndRoundWorld& World) {
+    if (!World.ReadMessages<PlayerCaughtMessage>().empty()) {
+        World.SendRequest(gameplay::ChangeGameState(HorrorState::Caught));
+    } else if (!World.ReadMessages<PlayerEscapedMessage>().empty()) {
+        World.SendRequest(gameplay::ChangeGameState(HorrorState::Escaped));
     }
 }
 
-void StopCharacters(StopWorld& WorldRef) {
-    WorldRef.Each<physics::CharacterMoveInputComponent>([](world::EntityId /*Entity*/,
-                                                           physics::CharacterMoveInputComponent& Move) {
+void StopCharacters(StopWorld& World) {
+    World.Each<physics::CharacterMoveInputComponent>([](world::EntityId /*Entity*/,
+                                                        physics::CharacterMoveInputComponent& Move) {
         Move.MoveInput = core::Vec2{0.0f, 0.0f};
     });
 }
 
-void StartRound(StartRoundWorld& WorldRef) {
-    const gameplay::PlayerInputs& Inputs = WorldRef.GetResource<gameplay::PlayerInputs>();
+void StartRound(StartRoundWorld& World) {
+    const gameplay::PlayerInputs& Inputs = World.GetResource<gameplay::PlayerInputs>();
     const bool Pressed =
-        WorldRef
+        World
             .Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/, const gameplay::PlayerComponent& Player) {
                 return Inputs.ForPlayer(Player).WasActionPressed(StartAction);
             })
             .IsValid();
     if (Pressed) {
-        WorldRef.SendRequest(gameplay::ChangeGameState(HorrorState::Playing));
+        World.SendRequest(gameplay::ChangeGameState(HorrorState::Playing));
     }
 }
 
-void ReturnToTitle(ReturnToTitleWorld& WorldRef) {
+void ReturnToTitle(ReturnToTitleWorld& World) {
     const bool EndingDone = std::ranges::any_of(
-        WorldRef.ReadMessages<gameplay::UiActionMessage>(),
+        World.ReadMessages<gameplay::UiActionMessage>(),
         [](const gameplay::UiActionMessage& Message) {
             return Message.Action == EndingDoneAction;
         }
     );
     if (EndingDone) {
-        WorldRef.SendRequest(gameplay::SceneLoadRequest{.NextState = gameplay::GameStateName(HorrorState::Title)});
+        World.SendRequest(gameplay::SceneLoadRequest{.NextState = gameplay::GameStateName(HorrorState::Title)});
     }
 }
 

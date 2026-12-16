@@ -17,21 +17,21 @@ using UseDrawersWorld = gameplay::GameWorld<
     world::Writes<DrawerComponent>,
     world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest>>;
 
-void UseDrawers(UseDrawersWorld& WorldRef) {
-    for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
-        const world::EntityId Entity = WorldRef.Resolve(Interaction.Target);
-        auto* Drawer = WorldRef.TryGet<DrawerComponent>(Entity);
-        const auto* Rest = WorldRef.TryGet<gameplay::KinematicMoverRuntimeComponent>(Entity);
+void UseDrawers(UseDrawersWorld& World) {
+    for (const gameplay::InteractionMessage& Interaction : World.ReadMessages<gameplay::InteractionMessage>()) {
+        const world::EntityId Entity = World.Resolve(Interaction.Target);
+        auto* Drawer = World.TryGet<DrawerComponent>(Entity);
+        const auto* Rest = World.TryGet<gameplay::KinematicMoverRuntimeComponent>(Entity);
         if (Drawer == nullptr || Rest == nullptr || !Rest->HasRest) {
             continue;
         }
         const bool ShowContents = OperateDrawer(*Drawer);
-        WorldRef.SendRequest(DrawerMove(Interaction.Target, *Drawer, Rest->RestRotation));
+        World.SendRequest(DrawerMove(Interaction.Target, *Drawer, Rest->RestRotation));
         if (Drawer->SlideSound.IsSet()) {
-            WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Drawer->SlideSound, .Emitter = Interaction.Target});
+            World.SendRequest(world::SoundPlayRequest{.Cue = Drawer->SlideSound, .Emitter = Interaction.Target});
         }
         if (ShowContents && Drawer->Contents.IsSet()) {
-            WorldRef.GetCommands().SpawnPrefab(
+            World.GetCommands().SpawnPrefab(
                 Drawer->Contents,
                 world::PrefabSpawnOptions{
                     .Position =

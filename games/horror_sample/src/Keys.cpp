@@ -18,22 +18,20 @@ using PickUpWorld = gameplay::GameWorld<
     world::Writes<KeyRingComponent, KeyPickedUpMessage>,
     world::Sends<world::SoundPlayRequest>>;
 
-void PickUpKeys(PickUpWorld& WorldRef) {
-    for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
-        const world::EntityId Item = WorldRef.Resolve(Interaction.Target);
-        const auto* Pickup = WorldRef.TryGet<KeyPickupComponent>(Item);
-        auto* Ring = WorldRef.TryGet<KeyRingComponent>(Interaction.Interactor);
+void PickUpKeys(PickUpWorld& World) {
+    for (const gameplay::InteractionMessage& Interaction : World.ReadMessages<gameplay::InteractionMessage>()) {
+        const world::EntityId Item = World.Resolve(Interaction.Target);
+        const auto* Pickup = World.TryGet<KeyPickupComponent>(Item);
+        auto* Ring = World.TryGet<KeyRingComponent>(Interaction.Interactor);
         if (Pickup == nullptr || Ring == nullptr) {
             continue;
         }
         AddKey(*Ring, Pickup->Key);
-        WorldRef.WriteMessage(KeyPickedUpMessage{.Character = Interaction.Interactor, .Key = Pickup->Key});
+        World.WriteMessage(KeyPickedUpMessage{.Character = Interaction.Interactor, .Key = Pickup->Key});
         if (Pickup->PickUpSound.IsSet()) {
-            WorldRef.SendRequest(
-                world::SoundPlayRequest{.Cue = Pickup->PickUpSound, .Emitter = Interaction.Interactor}
-            );
+            World.SendRequest(world::SoundPlayRequest{.Cue = Pickup->PickUpSound, .Emitter = Interaction.Interactor});
         }
-        WorldRef.GetCommands().Despawn(Item);
+        World.GetCommands().Despawn(Item);
     }
 }
 
