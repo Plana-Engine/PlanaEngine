@@ -248,6 +248,7 @@ InputNameMap<InputContextBindings> InputBindingsParams::MakeEngineInputContexts(
     DefaultContext.Actions["crouch"_id] = {{KeyCode::LeftControl, KeyCode::KeyC, KeyCode::GamepadLeftStick}};
     DefaultContext.Actions["interact"_id] = {{KeyCode::KeyE, KeyCode::KeyF, KeyCode::GamepadWest}};
     DefaultContext.Actions["primary_action"_id] = {{KeyCode::MouseLeft}};
+    DefaultContext.Actions["menu"_id] = {{KeyCode::Escape, KeyCode::GamepadStart}};
 
     InputContextBindings& FreeCameraContext = Contexts[FreeCameraInputContext];
     FreeCameraContext.Move = WasdMove;

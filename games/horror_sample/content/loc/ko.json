@@ -15,5 +15,11 @@
   "screen.escaped": "탈출했습니다",
   "screen.escaped_hint": "잠시 뒤 타이틀로 돌아갑니다",
   "screen.title": "불 꺼진 호텔",
-  "screen.title_hint": "E 키를 눌러 시작"
+  "screen.title_hint": "E 키를 눌러 시작 · Esc 키로 그래픽 설정",
+  "settings.close": "닫기",
+  "settings.graphics_quality": "그래픽 품질",
+  "settings.quality_high": "높음",
+  "settings.quality_low": "낮음",
+  "settings.quality_medium": "중간",
+  "settings.title": "그래픽 설정"
 }

@@ -2,6 +2,7 @@
   "palette": {
     "horror_blood": [0.62, 0.08, 0.06, 1.0],
     "horror_dim": [0.55, 0.53, 0.5, 1.0],
+    "horror_night": [0.02, 0.02, 0.02, 0.96],
     "horror_shade": [0.0, 0.0, 0.0, 0.72],
     "horror_text": [0.86, 0.84, 0.8, 1.0],
     "memo_ink": [0.14, 0.12, 0.1, 1.0],
@@ -16,9 +17,17 @@
     },
     "horror_prompt": {
       "background_color": "horror_shade"
+    },
+    "horror_settings": {
+      "background_color": "horror_night"
     }
   },
   "text_styles": {
+    "horror_heading": {
+      "color": "horror_text",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 56
+    },
     "horror_hint": {
       "color": "horror_dim",
       "font": "engine://fonts/pretendard/Pretendard-Regular.otf",

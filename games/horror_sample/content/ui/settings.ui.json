@@ -1,0 +1,273 @@
+{
+  "schema_version": 5,
+  "cancel_action": "horror.close_settings",
+  "input_mode": "menu",
+  "screen": "settings",
+  "entities": [
+    {
+      "name": "settings_root",
+      "uuid": "7a500000-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Column",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "row_gap": "32px",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "horror_settings"
+        }
+      }
+    },
+    {
+      "name": "settings_heading",
+      "uuid": "7a500000-0000-4000-8000-000000000002",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "settings.title",
+          "style": "horror_heading"
+        }
+      }
+    },
+    {
+      "name": "quality_row",
+      "uuid": "7a500000-0000-4000-8000-000000000003",
+      "components": {
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "32px",
+          "flex_direction": "Row"
+        }
+      }
+    },
+    {
+      "name": "quality_label",
+      "uuid": "7a500000-0000-4000-8000-000000000004",
+      "components": {
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000003"
+        },
+        "Node": {
+          "width": "280px"
+        },
+        "Text": {
+          "key": "settings.graphics_quality",
+          "style": "horror_prompt"
+        }
+      }
+    },
+    {
+      "name": "quality",
+      "uuid": "7a500000-0000-4000-8000-000000000005",
+      "components": {
+        "Dropdown": {},
+        "Button": {
+          "style": "button"
+        },
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000003"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "Center",
+          "width": "320px"
+        },
+        "Panel": {
+          "style": "button"
+        },
+        "UiAction": {
+          "name": "horror.graphics_quality"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "HorrorSettings.graphics_quality",
+              "to": "Dropdown.selected"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "quality_face",
+      "uuid": "7a500000-0000-4000-8000-000000000006",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000005"
+        },
+        "Text": {
+          "key": "settings.quality_high",
+          "style": "button"
+        }
+      }
+    },
+    {
+      "name": "quality_popup",
+      "uuid": "7a500000-0000-4000-8000-000000000007",
+      "components": {
+        "DropdownPopup": {},
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000005"
+        },
+        "GlobalZIndex": {
+          "value": 1
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "100%",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "panel"
+        }
+      }
+    },
+    {
+      "name": "quality_high",
+      "uuid": "7a500000-0000-4000-8000-000000000008",
+      "components": {
+        "Button": {
+          "style": "row"
+        },
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000007"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "Center"
+        }
+      }
+    },
+    {
+      "name": "quality_high_text",
+      "uuid": "7a500000-0000-4000-8000-000000000009",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000008"
+        },
+        "Text": {
+          "key": "settings.quality_high",
+          "style": "body"
+        }
+      }
+    },
+    {
+      "name": "quality_medium",
+      "uuid": "7a500000-0000-4000-8000-000000000010",
+      "components": {
+        "Button": {
+          "style": "row"
+        },
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000007"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "Center"
+        }
+      }
+    },
+    {
+      "name": "quality_medium_text",
+      "uuid": "7a500000-0000-4000-8000-000000000011",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000010"
+        },
+        "Text": {
+          "key": "settings.quality_medium",
+          "style": "body"
+        }
+      }
+    },
+    {
+      "name": "quality_low",
+      "uuid": "7a500000-0000-4000-8000-000000000012",
+      "components": {
+        "Button": {
+          "style": "row"
+        },
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000007"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "Center"
+        }
+      }
+    },
+    {
+      "name": "quality_low_text",
+      "uuid": "7a500000-0000-4000-8000-000000000013",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000012"
+        },
+        "Text": {
+          "key": "settings.quality_low",
+          "style": "body"
+        }
+      }
+    },
+    {
+      "name": "close",
+      "uuid": "7a500000-0000-4000-8000-000000000014",
+      "components": {
+        "Button": {
+          "style": "button"
+        },
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "Center",
+          "width": "240px"
+        },
+        "Panel": {
+          "style": "button"
+        },
+        "UiAction": {
+          "name": "horror.close_settings"
+        }
+      }
+    },
+    {
+      "name": "close_text",
+      "uuid": "7a500000-0000-4000-8000-000000000015",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "7a500000-0000-4000-8000-000000000014"
+        },
+        "Text": {
+          "key": "settings.close",
+          "style": "button"
+        }
+      }
+    }
+  ]
+}
