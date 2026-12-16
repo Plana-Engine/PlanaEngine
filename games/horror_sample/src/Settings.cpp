@@ -39,10 +39,12 @@ using ShowSettingsWorld =
 
 void OpenSettings(OpenSettingsWorld& WorldRef) {
     const gameplay::PlayerInputs& Inputs = WorldRef.GetResource<gameplay::PlayerInputs>();
-    bool Pressed = false;
-    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/, const gameplay::PlayerComponent& Player) {
-        Pressed = Pressed || Inputs.ForPlayer(Player).WasActionPressed(MenuAction);
-    });
+    const bool Pressed =
+        WorldRef
+            .Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/, const gameplay::PlayerComponent& Player) {
+                return Inputs.ForPlayer(Player).WasActionPressed(MenuAction);
+            })
+            .IsValid();
     if (Pressed) {
         WorldRef.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(SettingsScreen)});
     }
