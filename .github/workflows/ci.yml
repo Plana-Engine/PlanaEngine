@@ -621,8 +621,9 @@ jobs:
           scripts/ci/apt_update.sh
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
-          # dav1d's port needs the system nasm on Linux (vcpkg downloads it only on Windows).
-          packages="ninja-build pkg-config curl zip unzip tar nasm libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
+          # dav1d's port needs the system nasm on Linux (vcpkg downloads it only on Windows); the video cooker tests
+          # need ffmpeg.
+          packages="ninja-build pkg-config curl zip unzip tar nasm ffmpeg libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
             libx11-xcb-dev libxrandr-dev libwayland-dev"
           echo "packages=$(echo $packages)" >> "$GITHUB_OUTPUT"
           # The .deb file names carry the versions, so the hash changes exactly when apt would fetch new files.
