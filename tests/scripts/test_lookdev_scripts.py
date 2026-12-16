@@ -89,7 +89,7 @@ class LookDevCaptureTest(unittest.TestCase):
             ["engine://scenes/lookdev_night.scene.json"],
         )
         self.assertEqual(commands[0]["method"], "tuning_patch")
-        index = next(i for i, c in enumerate(commands) if c["params"].get("output_path") == "captures/day_kit.png")
+        index = next(i for i, c in enumerate(commands) if c["params"].get("output_path") == "capture/day_kit.png")
         patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
         cameras = lookdev_capture.shot_cameras(
             os.path.join(ROOT, "content", "scenes", "lookdev_day.scene.json"), os.path.join(ROOT, "content")

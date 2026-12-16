@@ -13,7 +13,7 @@ const core::TypeDescriptor& GraphicsSettingsResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<GraphicsSettingsResource>(
             "GraphicsSettings",
-            "The player's graphics quality (saves://settings.json); change it with GraphicsSettingsRequest"
+            "The player's graphics quality (save://settings.json); change it with GraphicsSettingsRequest"
         )
             .EnumField("Quality", &GraphicsSettingsResource::Quality)
             .Describe("Low and Medium cap the costly render tuning values; High keeps them")
@@ -26,7 +26,7 @@ const core::TypeDescriptor& GraphicsSettingsRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<GraphicsSettingsRequest>(
             "GraphicsSettingsRequest",
-            "Sets the player's graphics quality; the runtime keeps it in saves://settings.json"
+            "Sets the player's graphics quality; the runtime keeps it in save://settings.json"
         )
             .EnumField("Quality", &GraphicsSettingsRequest::Quality)
             .Describe("Low, Medium or High")

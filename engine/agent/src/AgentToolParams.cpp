@@ -145,7 +145,7 @@ core::Result<std::string> ResolveAgentWritePath(const runtime::Runtime& Engine, 
         return core::Fail(
             core::ErrorCode::Refused,
             std::format(
-                "'{}' is not inside a writable VFS mount; pass a logical path such as 'captures/<name>.png' or "
+                "'{}' is not inside a writable VFS mount; pass a logical path such as 'capture/<name>.png' or "
                 "'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
                 LogicalPath
             )

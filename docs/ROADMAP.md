@@ -183,7 +183,7 @@ flowchart TB
 ## M17: Save System (`plana::gameplay`)
 **목표**: 게임 진행을 세이브 슬롯과 체크포인트에 저장하고, 플레이어 파일이 엔진 버전이 바뀌어도 읽히게 합니다.
 
-- **들어간 것**: 세이브 슬롯 파일 `saves://<slot>.save.json`(`gameplay::SaveGameRequest`/`LoadGameRequest`)에 씬·흐름 상태·게임 리소스·표시한 엔티티, 버전 올리기 단계 `core::UpgradeSchemaVersion`, 읽지 못하는 세이브는 실행 중인 게임을 건드리기 전에 거절.
+- **들어간 것**: 세이브 슬롯 파일 `save://<slot>.save.json`(`gameplay::SaveGameRequest`/`LoadGameRequest`)에 씬·흐름 상태·게임 리소스·표시한 엔티티, 버전 올리기 단계 `core::UpgradeSchemaVersion`, 읽지 못하는 세이브는 실행 중인 게임을 건드리기 전에 거절.
 - **저장 대상은 게임이 고름 (확정)**: 게임이 등록한 게임 리소스는 모두 저장되고, 엔티티는 게임이 `gameplay::SavedComponent`를 단 것과 그 자식만 저장합니다(실행 중 생긴 엔티티 포함).
   불러오면 씬을 다시 읽은 위에 저장된 값을 덮어쓰고, 표시했는데 세이브에 없는 엔티티는 지웁니다.
   저장된 캐릭터를 조종하던 플레이어는 그 캐릭터를 조종한 채 돌아오므로 다시 참가하지 않습니다(`AddOnPlayerJoined`가 다시 돌지 않음).
@@ -241,7 +241,7 @@ flowchart TB
   HDR 텍스처는 쿠킹하는 원본이 생기면 `BC6H`를 더합니다.
 - **프로젝트별 패키지 (들어감)**: `plana_cooker --package <게임>`이 배포 빌드의 실행 파일 + `.pak` + 공유 라이브러리 + 쿠킹된 셰이더 + 라이선스 고지를 한 폴더로 묶고, 로컬 전용 경로(`local/`)를 가리키는 콘텐츠는 거부합니다.
   CI가 샘플 게임마다 패키지를 만들어 실행합니다.
-- **플레이어 그래픽 설정 (들어감)**: 품질 낮음·중간·높음을 게임이 요청(`world::GraphicsSettingsRequest`)으로 바꾸고 `saves://settings.json`에 남으며, 높음은 개발자 `render` 튜닝 그대로, 아래 단계는 그림자·반사·GI·LOD 값에 상한만 씌웁니다.
+- **플레이어 그래픽 설정 (들어감)**: 품질 낮음·중간·높음을 게임이 요청(`world::GraphicsSettingsRequest`)으로 바꾸고 `save://settings.json`에 남으며, 높음은 개발자 `render` 튜닝 그대로, 아래 단계는 그림자·반사·GI·LOD 값에 상한만 씌웁니다.
   Stage 4·5 게임도 같은 설정 화면 길을 씁니다.
 - **FSR 3**: 자체 TAA(M18)를 FSR 3로 바꿉니다.
 - **완료 조건 밖 후보**: 파이프라인 캐시(처음 보는 재질의 파이프라인 생성 끊김 제거).

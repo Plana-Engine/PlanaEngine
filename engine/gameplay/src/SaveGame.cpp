@@ -319,7 +319,7 @@ const core::TypeDescriptor& SaveGameRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SaveGameRequest>("SaveGameRequest", "Writes the game into a save slot once the tick ends")
             .Field("Slot", &SaveGameRequest::Slot)
-            .Describe("Save slot name (a-z, 0-9, '_', '-'): the file saves://<slot>.save.json")
+            .Describe("Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json")
             .Build();
     return Descriptor;
 }
@@ -328,7 +328,7 @@ const core::TypeDescriptor& LoadGameRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<LoadGameRequest>("LoadGameRequest", "Loads a save slot once the tick ends")
             .Field("Slot", &LoadGameRequest::Slot)
-            .Describe("Save slot name (a-z, 0-9, '_', '-'): the file saves://<slot>.save.json")
+            .Describe("Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json")
             .Build();
     return Descriptor;
 }
@@ -345,7 +345,7 @@ core::Result<std::string> GetSaveSlotPath(core::StringId Slot) {
             std::format("save slot '{}': expected 1 to {} of a-z, 0-9, '_' and '-'", Name, MaxSlotNameLength)
         );
     }
-    return std::format("saves://{}.save.json", Name);
+    return std::format("save://{}.save.json", Name);
 }
 
 core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene) {

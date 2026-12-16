@@ -39,8 +39,8 @@ std::string MakeLocalTimeStamp() {
 std::string MakeScreenshotPath(const runtime::Runtime& Engine, std::string& OutLogicalPath) {
     const std::string Stamp = MakeLocalTimeStamp();
     for (i32 Suffix = 1; Suffix < 100; ++Suffix) {
-        OutLogicalPath = (Suffix == 1) ? std::format("captures/screenshot_{}.png", Stamp)
-                                       : std::format("captures/screenshot_{}_{}.png", Stamp, Suffix);
+        OutLogicalPath = (Suffix == 1) ? std::format("capture/screenshot_{}.png", Stamp)
+                                       : std::format("capture/screenshot_{}_{}.png", Stamp, Suffix);
         std::string Physical = Engine.GetVfs().ResolveMountedWritePath(OutLogicalPath);
         std::error_code Ec;
         if (Physical.empty() || !std::filesystem::exists(Physical, Ec)) {

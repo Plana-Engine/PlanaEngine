@@ -158,7 +158,7 @@ def play(binaries: Path, output: Path, game: str, scenario: str, video_sec: floa
         executable = executable.with_suffix(".exe")
     folder = output / game / scenario
     folder.mkdir(parents=True, exist_ok=True)
-    replay = f"captures/{scenario}.replay.json"
+    replay = f"capture/{scenario}.replay.json"
     completed = run_game(
         executable,
         [

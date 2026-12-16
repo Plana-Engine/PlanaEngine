@@ -151,7 +151,7 @@ TEST_CASE(
         plana::test::InvokeTool(
             Dispatcher,
             "render_capture",
-            {{"output_path", "captures/wireframe.png"}, {"visualization_mode", "Wireframe"}},
+            {{"output_path", "capture/wireframe.png"}, {"visualization_mode", "Wireframe"}},
             Result,
             ErrorCode,
             Error

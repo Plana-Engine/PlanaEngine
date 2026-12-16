@@ -43,15 +43,15 @@ std::string MakeLocalTimeStamp() {
 std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
     const std::string Stamp = MakeLocalTimeStamp();
     for (i32 Suffix = 1; Suffix < 100; ++Suffix) {
-        std::string Logical = (Suffix == 1) ? std::format("captures/replays/replay_{}.replay.json", Stamp)
-                                            : std::format("captures/replays/replay_{}_{}.replay.json", Stamp, Suffix);
+        std::string Logical = (Suffix == 1) ? std::format("capture/replays/replay_{}.replay.json", Stamp)
+                                            : std::format("capture/replays/replay_{}_{}.replay.json", Stamp, Suffix);
         const std::string Physical = Engine.GetVfs().ResolveMountedWritePath(Logical);
         std::error_code Ec;
         if (Physical.empty() || !std::filesystem::exists(Physical, Ec)) {
             return Logical;
         }
     }
-    return std::format("captures/replays/replay_{}_last.replay.json", Stamp);
+    return std::format("capture/replays/replay_{}_last.replay.json", Stamp);
 }
 
 [[nodiscard]] bool EndsWith(std::string_view Text, std::string_view Suffix) noexcept {
@@ -85,7 +85,7 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
                 core::ErrorCode::Refused,
                 std::format(
                     "'{}' is not inside a writable VFS mount; pass a logical path such as "
-                    "'captures/replays/<name>.replay.json' (absolute and '..' paths are rejected)",
+                    "'capture/replays/<name>.replay.json' (absolute and '..' paths are rejected)",
                     Path
                 )
             );
@@ -128,7 +128,7 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
             core::ErrorCode::NotFound,
             std::format(
                 "'{}' is not an existing file inside a VFS mount; pass the path replay_save returned, such as "
-                "'captures/replays/<name>.replay.json'",
+                "'capture/replays/<name>.replay.json'",
                 Path
             )
         );

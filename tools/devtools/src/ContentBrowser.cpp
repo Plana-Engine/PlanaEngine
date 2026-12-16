@@ -35,7 +35,7 @@ constexpr f32 TileSize = 96.0f;
 constexpr f64 MissDistanceM = 10.0;
 constexpr f64 DropRayLengthM = 500.0;
 constexpr std::string_view ThumbnailStageScene = "engine://scenes/prefab_thumbnail.scene.json";
-constexpr std::string_view ThumbnailFolder = "captures/thumbnails";
+constexpr std::string_view ThumbnailFolder = "capture/thumbnails";
 constexpr u32 ThumbnailPixels = 128;
 constexpr f32 TileLabelHeight = 18.0f;
 
@@ -171,7 +171,7 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "prefab_thumbnail"},
-        {"params", {{"prefab", Prefab.GetPath()}, {"output_path", "captures/" + ImagePath.filename().string()}}},
+        {"params", {{"prefab", Prefab.GetPath()}, {"output_path", "capture/" + ImagePath.filename().string()}}},
     };
     platform::ProcessLaunchRequest Launch{
         .ExecutablePath = ThumbnailRendererPath,

@@ -230,12 +230,12 @@ void Runtime::ApplyPendingSaveGame() {
 
 namespace {
 
-constexpr std::string_view PlayerSettingsPath = "saves://settings.json";
+constexpr std::string_view PlayerSettingsPath = "save://settings.json";
 constexpr i64 PlayerSettingsSchemaVersion = 1;
 
 }  // namespace
 
-// saves://settings.json holds what the player chose in a settings screen: {"schema_version": 1, "graphics": {...}}.
+// save://settings.json holds what the player chose in a settings screen: {"schema_version": 1, "graphics": {...}}.
 void Runtime::LoadPlayerSettings() {
     if (!Self->Vfs.Exists(PlayerSettingsPath)) {
         return;
@@ -563,8 +563,7 @@ void Runtime::WatchShaderSources() {
     }
     std::ranges::sort(Sources);
     for (const std::filesystem::path& Source : Sources) {
-        const std::string Logical =
-            "shaders/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
+        const std::string Logical = "shader/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         WatchForHotReload(Self->ShaderWatcher, Logical, Source.string());
     }
     PLANA_LOG_INFO(Runtime, "Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
