@@ -99,7 +99,10 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-TEST_CASE("FocusViewerCamera keeps the view direction and backs off until the sphere fits", "[runtime][camera]") {
+TEST_CASE(
+    "FocusViewerCamera keeps the view direction and backs off until the sphere fits the camera's view",
+    "[runtime][camera]"
+) {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_viewer_focus");
     std::filesystem::create_directories(Content.Path / "scenes");
@@ -112,6 +115,9 @@ TEST_CASE("FocusViewerCamera keeps the view direction and backs off until the sp
     REQUIRE(Engine.LoadScene("engine://scenes/camera.scene.json"));
     Engine.SetViewerCameraEnabled(true);
     REQUIRE(Engine.StepFrame());
+    const world::EntityId Camera = world::ActiveCameraOf(std::as_const(Engine.GetWorld()));
+    REQUIRE(Engine.GetWorld().IsAlive(Camera));
+    Engine.GetWorld().AddOrReplace<world::ProjectionComponent>(Camera).FovYDeg = core::Degrees{90.0f};
     const render::RenderScene Before = Engine.BuildWorldRenderScene();
 
     const core::WorldPosition64 Center{10.0, 1.0, -5.0};
@@ -119,7 +125,7 @@ TEST_CASE("FocusViewerCamera keeps the view direction and backs off until the sp
     Engine.FocusViewerCamera(Center, RadiusM);
 
     const runtime::ViewerCameraInfo Focused = Engine.GetViewerCameraInfo();
-    const f64 ExpectedDistanceM = RadiusM / std::sin(0.5 * glm::radians(55.0));
+    const f64 ExpectedDistanceM = RadiusM / std::sin(0.5 * glm::radians(90.0));
     CHECK(Focused.Position.DistanceTo(Center) == Catch::Approx(ExpectedDistanceM).epsilon(1e-4));
     const core::Vec3 Forward = Focused.Rotation * core::Axis::Forward;
     const core::Vec3 ToCenter = glm::normalize(core::Vec3{Center.OffsetFrom(Focused.Position)});
