@@ -19,10 +19,10 @@
           "ao_enabled": true,
           "bloom_enabled": true,
           "bloom_intensity": 0.1,
+          "color_grading_contrast": 1.06,
           "color_grading_enabled": true,
-          "contrast": 1.06,
-          "dof_max_coc_radius_pixels": 10.0,
-          "saturation": 1.1
+          "color_grading_saturation": 1.1,
+          "dof_max_coc_radius_pixels": 10.0
         },
         "Projection": {
           "far_plane_m": 300.0,

@@ -88,7 +88,11 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field("LocalShadowAtlasResolution", &Self::LocalShadowAtlasResolution)
             .Describe("Square local light shadow atlas size in texels (512..8192)")
             .Range(512.0, 8192.0)
-            .EnumField("ScreenReflectionQuality", &Self::ScreenReflectionQuality)
+            .EnumField(
+                "ScreenReflection.Quality",
+                &Self::ScreenReflection,
+                &render::RenderScreenReflectionSettings::Quality
+            )
             .Describe(
                 "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
                 "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
@@ -102,21 +106,33 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Range(0.1, 10.0)
             .Field("ForceMeshLod", &Self::ForceMeshLod)
             .Describe("Force mesh LOD level [0..3], or -1 for automatic distance selection")
-            .Field("ScreenReflectionMaxRoughness", &Self::ScreenReflectionMaxRoughness)
+            .Field(
+                "ScreenReflection.MaxRoughness",
+                &Self::ScreenReflection,
+                &render::RenderScreenReflectionSettings::MaxRoughness
+            )
             .Describe("Surfaces rougher than this keep only probe / IBL reflections (the last quarter fades out)")
             .Range(0.0, 1.0)
-            .Field("ScreenReflectionMaxDistanceM", &Self::ScreenReflectionMaxDistanceM)
+            .Field(
+                "ScreenReflection.MaxDistanceM",
+                &Self::ScreenReflection,
+                &render::RenderScreenReflectionSettings::MaxDistanceM
+            )
             .Describe("Longest screen-space reflection ray in meters")
             .Range(0.5, 500.0)
-            .Field("ScreenReflectionThicknessM", &Self::ScreenReflectionThicknessM)
+            .Field(
+                "ScreenReflection.ThicknessM",
+                &Self::ScreenReflection,
+                &render::RenderScreenReflectionSettings::ThicknessM
+            )
             .Describe("Assumed thickness of surfaces a reflection ray passes behind, in meters at 1 m view depth")
             .Range(0.01, 2.0)
-            .Field("GiEnabled", &Self::GiEnabled)
+            .Field("Gi.Enabled", &Self::Gi, &render::RenderGiSettings::Enabled)
             .Describe(
                 "Realtime probe GI inside GiVolume boxes (needs GPU ray tracing; off = sky IBL and reflection probes "
                 "only)"
             )
-            .Field("GiProbesPerFrame", &Self::GiProbesPerFrame)
+            .Field("Gi.ProbesPerFrame", &Self::Gi, &render::RenderGiSettings::ProbesPerFrame)
             .Describe("GI probes re-traced per frame over every volume; more probes than this update less often")
             .Range(64.0, 16384.0)
             .EnumField("VisualizationMode", &Self::VisualizationMode)
@@ -148,12 +164,8 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AdaptationSpeed = ExposureAdaptationSpeed;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
-    Settings.ScreenReflections.MaxRoughness = ScreenReflectionMaxRoughness;
-    Settings.ScreenReflections.MaxDistanceM = ScreenReflectionMaxDistanceM;
-    Settings.ScreenReflections.ThicknessM = ScreenReflectionThicknessM;
-    Settings.ScreenReflections.Quality = ScreenReflectionQuality;
-    Settings.Gi.Enabled = GiEnabled;
-    Settings.Gi.ProbesPerFrame = static_cast<u32>(std::clamp(GiProbesPerFrame, 64, 16384));
+    Settings.ScreenReflections = ScreenReflection;
+    Settings.Gi = Gi;
     Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
 }
 
@@ -330,59 +342,87 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Range(0.0, 16.0)
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
             .Range(1.0, 32.0)
-            .Field("MotionBlurEnabled", &Self::MotionBlurEnabled)
-            .Field("MotionBlurShutterFraction", &Self::MotionBlurShutterFraction)
+            .Field("MotionBlur.Enabled", &Self::MotionBlur, &render::RenderMotionBlurSettings::Enabled)
+            .Field("MotionBlur.ShutterFraction", &Self::MotionBlur, &render::RenderMotionBlurSettings::ShutterFraction)
             .Range(0.0, 1.0)
-            .Field("MotionBlurMaxRadiusPixels", &Self::MotionBlurMaxRadiusPixels)
+            .Field("MotionBlur.MaxRadiusPixels", &Self::MotionBlur, &render::RenderMotionBlurSettings::MaxRadiusPixels)
             .Range(1.0, 64.0)
-            .Field("MotionBlurSampleCount", &Self::MotionBlurSampleCount)
+            .Field("MotionBlur.SampleCount", &Self::MotionBlur, &render::RenderMotionBlurSettings::SampleCount)
             .Range(2.0, 32.0)
-            .Field("BloomEnabled", &Self::BloomEnabled)
-            .Field("BloomThreshold", &Self::BloomThreshold)
+            .Field("Bloom.Enabled", &Self::Bloom, &render::RenderBloomSettings::Enabled)
+            .Field("Bloom.Threshold", &Self::Bloom, &render::RenderBloomSettings::Threshold)
             .AtLeast(0.0)
-            .Field("BloomSoftKnee", &Self::BloomSoftKnee)
+            .Field("Bloom.SoftKnee", &Self::Bloom, &render::RenderBloomSettings::SoftKnee)
             .Range(0.0, 1.0)
-            .Field("BloomIntensity", &Self::BloomIntensity)
+            .Field("Bloom.Intensity", &Self::Bloom, &render::RenderBloomSettings::Intensity)
             .Range(0.0, 4.0)
-            .Field("BloomScatter", &Self::BloomScatter)
+            .Field("Bloom.Scatter", &Self::Bloom, &render::RenderBloomSettings::Scatter)
             .Range(0.0, 1.0)
-            .Field("BloomMipCount", &Self::BloomMipCount)
+            .Field("Bloom.MipCount", &Self::Bloom, &render::RenderBloomSettings::MipCount)
             .Range(1.0, 6.0)
-            .Field("BloomDiffusionStrength", &Self::BloomDiffusionStrength)
+            .Field("Bloom.DiffusionStrength", &Self::Bloom, &render::RenderBloomSettings::DiffusionStrength)
             .Range(0.0, 1.0)
-            .Field("BloomDiffusionScatterFraction", &Self::BloomDiffusionScatterFraction)
+            .Field(
+                "Bloom.DiffusionScatterFraction",
+                &Self::Bloom,
+                &render::RenderBloomSettings::DiffusionScatterFraction
+            )
             .Range(0.0, 1.0)
-            .Field("ColorGradingEnabled", &Self::ColorGradingEnabled)
-            .Field("ShadowTint", &Self::ShadowTint)
-            .Field("MidtoneTint", &Self::MidtoneTint)
-            .Field("HighlightTint", &Self::HighlightTint)
-            .Field("ShadowMidPivot", &Self::ShadowMidPivot)
+            .Field("ColorGrading.Enabled", &Self::ColorGrading, &render::RenderColorGradingSettings::Enabled)
+            .Field("ColorGrading.ShadowTint", &Self::ColorGrading, &render::RenderColorGradingSettings::ShadowTint)
+            .Field("ColorGrading.MidtoneTint", &Self::ColorGrading, &render::RenderColorGradingSettings::MidtoneTint)
+            .Field(
+                "ColorGrading.HighlightTint",
+                &Self::ColorGrading,
+                &render::RenderColorGradingSettings::HighlightTint
+            )
+            .Field(
+                "ColorGrading.ShadowMidPivot",
+                &Self::ColorGrading,
+                &render::RenderColorGradingSettings::ShadowMidPivot
+            )
             .Range(0.001, 0.499)
-            .Field("MidHighlightPivot", &Self::MidHighlightPivot)
+            .Field(
+                "ColorGrading.MidHighlightPivot",
+                &Self::ColorGrading,
+                &render::RenderColorGradingSettings::MidHighlightPivot
+            )
             .Range(0.5, 0.999)
-            .Field("Saturation", &Self::Saturation)
+            .Field("ColorGrading.Saturation", &Self::ColorGrading, &render::RenderColorGradingSettings::Saturation)
             .Range(0.0, 4.0)
-            .Field("Contrast", &Self::Contrast)
+            .Field("ColorGrading.Contrast", &Self::ColorGrading, &render::RenderColorGradingSettings::Contrast)
             .Range(0.001, 4.0)
             .Field("LutPath", &Self::LutPath)
-            .Field("LutStrength", &Self::LutStrength)
+            .Field("ColorGrading.LutStrength", &Self::ColorGrading, &render::RenderColorGradingSettings::LutStrength)
             .Range(0.0, 1.0)
-            .Field("AoEnabled", &Self::AoEnabled)
-            .Field("AoRadiusM", &Self::AoRadiusM)
+            .Field("Ao.Enabled", &Self::Ao, &render::RenderAmbientOcclusionSettings::Enabled)
+            .Field("Ao.RadiusM", &Self::Ao, &render::RenderAmbientOcclusionSettings::RadiusM)
             .Range(0.001, 8.0)
-            .Field("AoFalloffRange", &Self::AoFalloffRange)
+            .Field("Ao.FalloffRange", &Self::Ao, &render::RenderAmbientOcclusionSettings::FalloffRange)
             .Range(0.001, 1.0)
-            .Field("AoPower", &Self::AoPower)
+            .Field("Ao.Power", &Self::Ao, &render::RenderAmbientOcclusionSettings::Power)
             .Range(0.5, 8.0)
-            .Field("AoSliceCount", &Self::AoSliceCount)
+            .Field("Ao.SliceCount", &Self::Ao, &render::RenderAmbientOcclusionSettings::SliceCount)
             .Range(1.0, 4.0)
-            .Field("AoStepsPerSlice", &Self::AoStepsPerSlice)
+            .Field("Ao.StepsPerSlice", &Self::Ao, &render::RenderAmbientOcclusionSettings::StepsPerSlice)
             .Range(1.0, 8.0)
-            .Field("VignetteStrength", &Self::VignetteStrength)
+            .Field(
+                "ScreenEffects.VignetteStrength",
+                &Self::ScreenEffects,
+                &render::RenderScreenEffectSettings::VignetteStrength
+            )
             .Range(0.0, 1.0)
-            .Field("VignetteStartFraction", &Self::VignetteStartFraction)
+            .Field(
+                "ScreenEffects.VignetteStartFraction",
+                &Self::ScreenEffects,
+                &render::RenderScreenEffectSettings::VignetteStartFraction
+            )
             .Range(0.0, 0.99)
-            .Field("FilmGrainStrength", &Self::FilmGrainStrength)
+            .Field(
+                "ScreenEffects.FilmGrainStrength",
+                &Self::ScreenEffects,
+                &render::RenderScreenEffectSettings::FilmGrainStrength
+            )
             .Range(0.0, 1.0)
             .Build();
     return Descriptor;
@@ -392,43 +432,12 @@ void PostProcessComponent::ApplyTo(render::RenderPostProcessSettings& Settings) 
     Settings.ExposureCompensationEv = ExposureCompensationEv;
     Settings.AutoExposureMinCompensationEv = AutoExposureMinCompensationEv;
     Settings.AutoExposureMaxCompensationEv = AutoExposureMaxCompensationEv;
-
     Settings.DepthOfField.MaxCocRadiusPixels = DofMaxCocRadiusPixels;
-
-    Settings.MotionBlur.Enabled = MotionBlurEnabled;
-    Settings.MotionBlur.ShutterFraction = MotionBlurShutterFraction;
-    Settings.MotionBlur.MaxBlurRadiusPixels = MotionBlurMaxRadiusPixels;
-    Settings.MotionBlur.SampleCount = MotionBlurSampleCount;
-
-    Settings.Bloom.Enabled = BloomEnabled;
-    Settings.Bloom.Threshold = BloomThreshold;
-    Settings.Bloom.SoftKnee = BloomSoftKnee;
-    Settings.Bloom.Intensity = BloomIntensity;
-    Settings.Bloom.Scatter = BloomScatter;
-    Settings.Bloom.MipCount = BloomMipCount;
-    Settings.Bloom.DiffusionStrength = BloomDiffusionStrength;
-    Settings.Bloom.DiffusionScatterFraction = BloomDiffusionScatterFraction;
-
-    Settings.ColorGrading.Enabled = ColorGradingEnabled;
-    Settings.ColorGrading.ShadowTint = ShadowTint;
-    Settings.ColorGrading.MidtoneTint = MidtoneTint;
-    Settings.ColorGrading.HighlightTint = HighlightTint;
-    Settings.ColorGrading.ShadowMidPivot = ShadowMidPivot;
-    Settings.ColorGrading.MidHighlightPivot = MidHighlightPivot;
-    Settings.ColorGrading.Saturation = Saturation;
-    Settings.ColorGrading.Contrast = Contrast;
-    Settings.ColorGrading.LutStrength = LutStrength;
-
-    Settings.AmbientOcclusion.Enabled = AoEnabled;
-    Settings.AmbientOcclusion.RadiusM = AoRadiusM;
-    Settings.AmbientOcclusion.FalloffRange = AoFalloffRange;
-    Settings.AmbientOcclusion.Power = AoPower;
-    Settings.AmbientOcclusion.SliceCount = AoSliceCount;
-    Settings.AmbientOcclusion.StepsPerSlice = AoStepsPerSlice;
-
-    Settings.ScreenEffects.VignetteStrength = VignetteStrength;
-    Settings.ScreenEffects.VignetteStartFraction = VignetteStartFraction;
-    Settings.ScreenEffects.FilmGrainStrength = FilmGrainStrength;
+    Settings.MotionBlur = MotionBlur;
+    Settings.Bloom = Bloom;
+    Settings.ColorGrading = ColorGrading;
+    Settings.AmbientOcclusion = Ao;
+    Settings.ScreenEffects = ScreenEffects;
 }
 
 const core::TypeDescriptor& FogComponent::DescribeType() {
@@ -440,60 +449,45 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
         )
             .Requires<world::EnvironmentComponent>()
             .MarkRootOnly()
-            .Field("FogEnabled", &Self::FogEnabled)
-            .Field("FogDensity", &Self::FogDensity)
+            .Field("Fog.Enabled", &Self::Fog, &render::RenderVolumetricSettings::Enabled)
+            .Field("Fog.Density", &Self::Fog, &render::RenderVolumetricSettings::Density)
             .Range(0.0, 10.0)
-            .Field("HeightFogDensity", &Self::HeightFogDensity)
+            .Field("Fog.HeightDensity", &Self::Fog, &render::RenderVolumetricSettings::HeightDensity)
             .Range(0.0, 10.0)
-            .Field("HeightFogBaseY", &Self::HeightFogBaseY)
-            .Field("HeightFogFalloff", &Self::HeightFogFalloff)
+            .Field("Fog.HeightBaseY", &Self::Fog, &render::RenderVolumetricSettings::HeightBaseY)
+            .Field("Fog.HeightFalloff", &Self::Fog, &render::RenderVolumetricSettings::HeightFalloff)
             .Range(0.0, 100.0)
-            .Field("FogAlbedo", &Self::FogAlbedo)
-            .Field("Anisotropy", &Self::Anisotropy)
+            .Field("Fog.Albedo", &Self::Fog, &render::RenderVolumetricSettings::Albedo)
+            .Field("Fog.Anisotropy", &Self::Fog, &render::RenderVolumetricSettings::Anisotropy)
             .Range(-0.95, 0.95)
-            .Field("SunScatterScale", &Self::SunScatterScale)
+            .Field("Fog.SunScatterScale", &Self::Fog, &render::RenderVolumetricSettings::SunScatterScale)
             .Range(0.0, 100.0)
-            .Field("LocalLightScatterScale", &Self::LocalLightScatterScale)
+            .Field("Fog.LocalLightScatterScale", &Self::Fog, &render::RenderVolumetricSettings::LocalLightScatterScale)
             .Range(0.0, 100.0)
-            .Field("AmbientRadiance", &Self::AmbientRadiance)
-            .Field("MaxDistanceM", &Self::MaxDistanceM)
+            .Field("Fog.AmbientRadiance", &Self::Fog, &render::RenderVolumetricSettings::AmbientRadiance)
+            .Field("Fog.MaxDistanceM", &Self::Fog, &render::RenderVolumetricSettings::MaxDistanceM)
             .Range(1.0, 2000.0)
-            .Field("FroxelTileSizePixels", &Self::FroxelTileSizePixels)
+            .Field("Fog.FroxelTileSizePixels", &Self::Fog, &render::RenderVolumetricSettings::FroxelTileSizePixels)
             .Range(4.0, 32.0)
-            .Field("FroxelSlices", &Self::FroxelSlices)
+            .Field("Fog.FroxelSlices", &Self::Fog, &render::RenderVolumetricSettings::FroxelSlices)
             .Range(8.0, 256.0)
-            .Field("TemporalBlend", &Self::TemporalBlend)
+            .Field("Fog.TemporalBlend", &Self::Fog, &render::RenderVolumetricSettings::TemporalBlend)
             .Range(0.0, 0.98)
-            .Field("SpotBeamsEnabled", &Self::SpotBeamsEnabled)
-            .Field("BeamMaxLights", &Self::BeamMaxLights)
+            .Field("Fog.SpotBeamsEnabled", &Self::Fog, &render::RenderVolumetricSettings::SpotBeamsEnabled)
+            .Field("Fog.BeamMaxLights", &Self::Fog, &render::RenderVolumetricSettings::BeamMaxLights)
             .Range(0.0, 64.0)
-            .Field("BeamSteps", &Self::BeamSteps)
+            .Field("Fog.BeamSteps", &Self::Fog, &render::RenderVolumetricSettings::BeamSteps)
             .Range(4.0, 128.0)
-            .EnumField("BeamMethod", &Self::BeamMethod)
+            .EnumField("Fog.BeamMethod", &Self::Fog, &render::RenderVolumetricSettings::BeamMethod)
             .Describe("How beams are drawn: Analytic (default) or Raymarch (quality reference)")
             .Build();
     return Descriptor;
 }
 
-void FogComponent::ApplyTo(render::RenderVolumetricSettings& Settings) const {
-    Settings.Enabled = FogEnabled && (FogDensity > 0.0f || HeightFogDensity > 0.0f);
-    Settings.Density = FogDensity;
-    Settings.HeightDensity = HeightFogDensity;
-    Settings.HeightBaseY = HeightFogBaseY;
-    Settings.HeightFalloff = HeightFogFalloff;
-    Settings.Albedo = FogAlbedo;
-    Settings.Anisotropy = Anisotropy;
-    Settings.SunScatterScale = SunScatterScale;
-    Settings.LocalLightScatterScale = LocalLightScatterScale;
-    Settings.AmbientRadiance = AmbientRadiance;
-    Settings.MaxDistanceM = MaxDistanceM;
-    Settings.FroxelTileSizePixels = FroxelTileSizePixels;
-    Settings.FroxelSlices = FroxelSlices;
-    Settings.TemporalBlend = TemporalBlend;
-    Settings.SpotBeamsEnabled = SpotBeamsEnabled;
-    Settings.BeamMaxLights = BeamMaxLights;
-    Settings.BeamSteps = BeamSteps;
-    Settings.BeamMethod = BeamMethod;
+render::RenderVolumetricSettings FogComponent::ToRenderSettings() const {
+    render::RenderVolumetricSettings Settings = Fog;
+    Settings.Enabled = Fog.Enabled && (Fog.Density > 0.0f || Fog.HeightDensity > 0.0f);
+    return Settings;
 }
 
 core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
@@ -595,7 +589,7 @@ void RenderLookLutCache::Resolve(
     u64 HotReloadCount,
     render::RenderColorGradingSettings& OutGrading
 ) {
-    if (!Params.ColorGradingEnabled || !Params.LutPath.IsSet()) {
+    if (!Params.ColorGrading.Enabled || !Params.LutPath.IsSet()) {
         OutGrading.LutSize = 0;
         OutGrading.LutStripRgba8.reset();
         return;

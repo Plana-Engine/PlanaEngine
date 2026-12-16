@@ -14,7 +14,7 @@ struct MotionBlurPushConstants {
     float NearPlane;
     float FarPlane;
     float ShutterFraction;
-    float MaxBlurRadiusPixels;
+    float MaxRadiusPixels;
     uint FrameIndex;
     float Reserved0;
     float Reserved1;
@@ -54,8 +54,8 @@ float2 SampleBlurVectorPixels(float2 Uv) {
     }
     float2 Pixels = VelocityUv * Push.Resolution * Push.ShutterFraction;
     float Length = length(Pixels);
-    if (Length > Push.MaxBlurRadiusPixels) {
-        Pixels *= Push.MaxBlurRadiusPixels / Length;
+    if (Length > Push.MaxRadiusPixels) {
+        Pixels *= Push.MaxRadiusPixels / Length;
     }
     return Pixels;
 }
@@ -91,7 +91,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         float2(-1.0, 0.0), float2(-0.7071, -0.7071), float2(0.0, -1.0), float2(0.7071, -0.7071),
     };
     for (int Ring = 1; Ring <= 2; ++Ring) {
-        float RadiusPixels = Push.MaxBlurRadiusPixels * 0.5 * float(Ring);
+        float RadiusPixels = Push.MaxRadiusPixels * 0.5 * float(Ring);
         for (int Direction = 0; Direction < 8; ++Direction) {
             float2 NeighborUv = Uv + RingDirections[Direction] * RadiusPixels * Push.InverseResolution;
             float2 NeighborBlur = SampleBlurVectorPixels(NeighborUv);

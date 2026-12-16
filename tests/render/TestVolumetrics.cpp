@@ -34,136 +34,136 @@ using namespace plana;
 [[nodiscard]] const core::Json& FogPresets() {
     static const core::Json Presets = plana::test::ParseJsonText(R"({
   "light_haze": {
-    "ambient_radiance": [
+    "fog_ambient_radiance": [
       0.01,
       0.012,
       0.018
     ],
-    "anisotropy": 0.35,
+    "fog_anisotropy": 0.35,
     "fog_density": 0.012,
     "fog_enabled": true,
-    "froxel_slices": 96,
-    "froxel_tile_size_pixels": 8,
-    "height_fog_base_y": 0.0,
-    "height_fog_density": 0.025,
-    "height_fog_falloff": 0.5,
-    "local_light_scatter_scale": 3.0,
-    "max_distance_m": 60.0,
-    "spot_beams_enabled": false,
-    "sun_scatter_scale": 1.0,
-    "temporal_blend": 0.85
+    "fog_froxel_slices": 96,
+    "fog_froxel_tile_size_pixels": 8,
+    "fog_height_base_y": 0.0,
+    "fog_height_density": 0.025,
+    "fog_height_falloff": 0.5,
+    "fog_local_light_scatter_scale": 3.0,
+    "fog_max_distance_m": 60.0,
+    "fog_spot_beams_enabled": false,
+    "fog_sun_scatter_scale": 1.0,
+    "fog_temporal_blend": 0.85
   },
   "stage_haze": {
-    "ambient_radiance": [
+    "fog_ambient_radiance": [
       0.01,
       0.012,
       0.018
     ],
-    "anisotropy": 0.35,
+    "fog_anisotropy": 0.35,
     "fog_density": 0.05,
     "fog_enabled": true,
-    "froxel_slices": 96,
-    "froxel_tile_size_pixels": 8,
-    "height_fog_base_y": 0.0,
-    "height_fog_density": 0.05,
-    "height_fog_falloff": 0.4,
-    "local_light_scatter_scale": 3.0,
-    "max_distance_m": 40.0,
-    "spot_beams_enabled": false,
-    "sun_scatter_scale": 1.0,
-    "temporal_blend": 0.85
+    "fog_froxel_slices": 96,
+    "fog_froxel_tile_size_pixels": 8,
+    "fog_height_base_y": 0.0,
+    "fog_height_density": 0.05,
+    "fog_height_falloff": 0.4,
+    "fog_local_light_scatter_scale": 3.0,
+    "fog_max_distance_m": 40.0,
+    "fog_spot_beams_enabled": false,
+    "fog_sun_scatter_scale": 1.0,
+    "fog_temporal_blend": 0.85
   },
   "stage_haze_beams": {
-    "ambient_radiance": [
+    "fog_ambient_radiance": [
       0.01,
       0.012,
       0.018
     ],
-    "anisotropy": 0.35,
-    "beam_max_lights": 16,
-    "beam_method": "Raymarch",
-    "beam_steps": 24,
+    "fog_anisotropy": 0.35,
+    "fog_beam_max_lights": 16,
+    "fog_beam_method": "Raymarch",
+    "fog_beam_steps": 24,
     "fog_density": 0.05,
     "fog_enabled": true,
-    "froxel_slices": 64,
-    "froxel_tile_size_pixels": 16,
-    "height_fog_base_y": 0.0,
-    "height_fog_density": 0.05,
-    "height_fog_falloff": 0.4,
-    "local_light_scatter_scale": 3.0,
-    "max_distance_m": 40.0,
-    "spot_beams_enabled": true,
-    "sun_scatter_scale": 1.0,
-    "temporal_blend": 0.85
+    "fog_froxel_slices": 64,
+    "fog_froxel_tile_size_pixels": 16,
+    "fog_height_base_y": 0.0,
+    "fog_height_density": 0.05,
+    "fog_height_falloff": 0.4,
+    "fog_local_light_scatter_scale": 3.0,
+    "fog_max_distance_m": 40.0,
+    "fog_spot_beams_enabled": true,
+    "fog_sun_scatter_scale": 1.0,
+    "fog_temporal_blend": 0.85
   },
   "stage_haze_beams_analytic": {
-    "ambient_radiance": [
+    "fog_ambient_radiance": [
       0.01,
       0.012,
       0.018
     ],
-    "anisotropy": 0.35,
-    "beam_max_lights": 16,
-    "beam_method": "Analytic",
-    "beam_steps": 24,
+    "fog_anisotropy": 0.35,
+    "fog_beam_max_lights": 16,
+    "fog_beam_method": "Analytic",
+    "fog_beam_steps": 24,
     "fog_density": 0.05,
     "fog_enabled": true,
-    "froxel_slices": 64,
-    "froxel_tile_size_pixels": 16,
-    "height_fog_base_y": 0.0,
-    "height_fog_density": 0.05,
-    "height_fog_falloff": 0.4,
-    "local_light_scatter_scale": 3.0,
-    "max_distance_m": 40.0,
-    "spot_beams_enabled": true,
-    "sun_scatter_scale": 1.0,
-    "temporal_blend": 0.85
+    "fog_froxel_slices": 64,
+    "fog_froxel_tile_size_pixels": 16,
+    "fog_height_base_y": 0.0,
+    "fog_height_density": 0.05,
+    "fog_height_falloff": 0.4,
+    "fog_local_light_scatter_scale": 3.0,
+    "fog_max_distance_m": 40.0,
+    "fog_spot_beams_enabled": true,
+    "fog_sun_scatter_scale": 1.0,
+    "fog_temporal_blend": 0.85
   },
   "stage_show": {
-    "ambient_radiance": [
+    "fog_ambient_radiance": [
       0.008,
       0.01,
       0.016
     ],
-    "anisotropy": 0.4,
-    "beam_max_lights": 8,
-    "beam_method": "Analytic",
-    "beam_steps": 24,
+    "fog_anisotropy": 0.4,
+    "fog_beam_max_lights": 8,
+    "fog_beam_method": "Analytic",
+    "fog_beam_steps": 24,
     "fog_density": 0.035,
     "fog_enabled": true,
-    "froxel_slices": 96,
-    "froxel_tile_size_pixels": 8,
-    "height_fog_base_y": 0.0,
-    "height_fog_density": 0.04,
-    "height_fog_falloff": 0.35,
-    "local_light_scatter_scale": 2.0,
-    "max_distance_m": 40.0,
-    "spot_beams_enabled": true,
-    "sun_scatter_scale": 1.0,
-    "temporal_blend": 0.85
+    "fog_froxel_slices": 96,
+    "fog_froxel_tile_size_pixels": 8,
+    "fog_height_base_y": 0.0,
+    "fog_height_density": 0.04,
+    "fog_height_falloff": 0.35,
+    "fog_local_light_scatter_scale": 2.0,
+    "fog_max_distance_m": 40.0,
+    "fog_spot_beams_enabled": true,
+    "fog_sun_scatter_scale": 1.0,
+    "fog_temporal_blend": 0.85
   },
   "street_night_beams": {
-    "ambient_radiance": [
+    "fog_ambient_radiance": [
       0.0005,
       0.0006,
       0.001
     ],
-    "anisotropy": 0.4,
-    "beam_max_lights": 8,
-    "beam_method": "Analytic",
-    "beam_steps": 24,
+    "fog_anisotropy": 0.4,
+    "fog_beam_max_lights": 8,
+    "fog_beam_method": "Analytic",
+    "fog_beam_steps": 24,
     "fog_density": 0.02,
     "fog_enabled": true,
-    "froxel_slices": 96,
-    "froxel_tile_size_pixels": 8,
-    "height_fog_base_y": 0.0,
-    "height_fog_density": 0.02,
-    "height_fog_falloff": 0.35,
-    "local_light_scatter_scale": 2.0,
-    "max_distance_m": 40.0,
-    "spot_beams_enabled": true,
-    "sun_scatter_scale": 0.05,
-    "temporal_blend": 0.85
+    "fog_froxel_slices": 96,
+    "fog_froxel_tile_size_pixels": 8,
+    "fog_height_base_y": 0.0,
+    "fog_height_density": 0.02,
+    "fog_height_falloff": 0.35,
+    "fog_local_light_scatter_scale": 2.0,
+    "fog_max_distance_m": 40.0,
+    "fog_spot_beams_enabled": true,
+    "fog_sun_scatter_scale": 0.05,
+    "fog_temporal_blend": 0.85
   }
 })");
     return Presets;
@@ -256,24 +256,21 @@ struct LightStepResponse {
 TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime][volumetrics]") {
     render_extract::FogComponent Params{};
 
-    render::RenderVolumetricSettings Settings{};
-    Params.ApplyTo(Settings);
-    CHECK_FALSE(Settings.Enabled);
-    Params.FogEnabled = true;
-    Params.FogDensity = 0.05f;
-    Params.ApplyTo(Settings);
-    CHECK(Settings.Enabled);
-    CHECK(Settings.BeamMethod == render::SpotBeamMethod::Analytic);
-    CHECK(Settings.BeamMaxLights == 8u);
-    Params.BeamMethod = render::SpotBeamMethod::Raymarch;
-    Params.ApplyTo(Settings);
-    CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
+    CHECK_FALSE(Params.ToRenderSettings().Enabled);
+    Params.Fog.Enabled = true;
+    CHECK_FALSE(Params.ToRenderSettings().Enabled);
+    Params.Fog.Density = 0.05f;
+    CHECK(Params.ToRenderSettings().Enabled);
+    CHECK(Params.ToRenderSettings().BeamMethod == render::SpotBeamMethod::Analytic);
+    CHECK(Params.ToRenderSettings().BeamMaxLights == 8u);
+    Params.Fog.BeamMethod = render::SpotBeamMethod::Raymarch;
+    CHECK(Params.ToRenderSettings().BeamMethod == render::SpotBeamMethod::Raymarch);
 
     const core::TypeDescriptor& Descriptor = render_extract::FogComponent::DescribeType();
     for (const core::Json& BadPatch : {
-             core::Json{{"froxel_slices", 4}},
-             core::Json{{"anisotropy", 0.99}},
-             core::Json{{"temporal_blend", 1.0}},
+             core::Json{{"fog_froxel_slices", 4}},
+             core::Json{{"fog_anisotropy", 0.99}},
+             core::Json{{"fog_temporal_blend", 1.0}},
          }) {
         render_extract::FogComponent Bad = Params;
         CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch));

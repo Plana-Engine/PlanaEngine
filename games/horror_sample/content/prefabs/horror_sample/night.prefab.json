@@ -20,14 +20,14 @@
           "sky_zenith_color": [0.02, 0.03, 0.08]
         },
         "Fog": {
-          "ambient_radiance": [0.002, 0.0025, 0.004],
-          "anisotropy": 0.5,
-          "beam_max_lights": 4,
+          "fog_ambient_radiance": [0.002, 0.0025, 0.004],
+          "fog_anisotropy": 0.5,
+          "fog_beam_max_lights": 4,
           "fog_density": 0.015,
           "fog_enabled": true,
-          "local_light_scatter_scale": 1.5,
-          "max_distance_m": 24.0,
-          "spot_beams_enabled": true
+          "fog_local_light_scatter_scale": 1.5,
+          "fog_max_distance_m": 24.0,
+          "fog_spot_beams_enabled": true
         }
       }
     }

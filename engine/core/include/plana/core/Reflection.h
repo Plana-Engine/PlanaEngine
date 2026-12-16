@@ -732,35 +732,21 @@ public:
     template <typename EnumType>
         requires std::is_enum_v<EnumType>
     TypeBuilder& EnumField(std::string_view CppName, EnumType ClassType::* MemberPtr) {
-        FieldDescriptor NewField{};
-        NewField.JsonKey = JsonKeyFromCppName(CppName);
-        NewField.CppName = std::string(CppName);
-        NewField.Kind = FieldKind::Enum;
-        for (const EnumType Value : EnumValues<EnumType>) {
-            NewField.EnumOptions.push_back(
-                EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
-            );
-        }
+        return AddEnumField<EnumType>(CppName, [MemberPtr](auto& Instance) -> auto& {
+            return Instance.*MemberPtr;
+        });
+    }
 
-        NewField.ReadJson = [MemberPtr](const void* RawInstance) -> Json {
-            const auto* Typed = static_cast<const ClassType*>(RawInstance);
-            return std::string(EnumName(Typed->*MemberPtr));
-        };
-        NewField.WriteJson = [MemberPtr](void* RawInstance, const Json& Value) -> Result<void> {
-            const std::string* Wanted = Value.AsString();
-            if (Wanted == nullptr) {
-                return Fail(ErrorCode::InvalidData, "expected an enum name string");
-            }
-            const std::optional<EnumType> Parsed = EnumFromName<EnumType>(*Wanted);
-            if (!Parsed.has_value()) {
-                return Fail(ErrorCode::InvalidData, std::format("unknown enum value '{}'", *Wanted));
-            }
-            static_cast<ClassType*>(RawInstance)->*MemberPtr = *Parsed;
-            return {};
-        };
-
-        Descriptor.Fields.push_back(std::move(NewField));
-        return *this;
+    template <typename NestedType, typename EnumType>
+        requires std::is_enum_v<EnumType>
+    TypeBuilder& EnumField(
+        std::string_view CppName,
+        NestedType ClassType::* NestedPtr,
+        EnumType NestedType::* MemberPtr
+    ) {
+        return AddEnumField<EnumType>(CppName, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
+            return (Instance.*NestedPtr).*MemberPtr;
+        });
     }
 
     TypeBuilder& Describe(std::string_view Text) {
@@ -819,6 +805,39 @@ public:
     }
 
 private:
+    // Access(Instance) returns a reference to the enum member, for a const or a mutable instance.
+    template <typename EnumType, typename AccessFunction>
+    TypeBuilder& AddEnumField(std::string_view CppName, AccessFunction Access) {
+        FieldDescriptor NewField{};
+        NewField.JsonKey = JsonKeyFromCppName(CppName);
+        NewField.CppName = std::string(CppName);
+        NewField.Kind = FieldKind::Enum;
+        for (const EnumType Value : EnumValues<EnumType>) {
+            NewField.EnumOptions.push_back(
+                EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
+            );
+        }
+
+        NewField.ReadJson = [Access](const void* RawInstance) -> Json {
+            return std::string(EnumName(Access(*static_cast<const ClassType*>(RawInstance))));
+        };
+        NewField.WriteJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
+            const std::string* Wanted = Value.AsString();
+            if (Wanted == nullptr) {
+                return Fail(ErrorCode::InvalidData, "expected an enum name string");
+            }
+            const std::optional<EnumType> Parsed = EnumFromName<EnumType>(*Wanted);
+            if (!Parsed.has_value()) {
+                return Fail(ErrorCode::InvalidData, std::format("unknown enum value '{}'", *Wanted));
+            }
+            Access(*static_cast<ClassType*>(RawInstance)) = *Parsed;
+            return {};
+        };
+
+        Descriptor.Fields.push_back(std::move(NewField));
+        return *this;
+    }
+
     FieldDescriptor& LastField() {
         PLANA_ASSERT(!Descriptor.Fields.empty(), "Describe()/Transient()/ReadOnly() need a field before them");
         if (Descriptor.Fields.empty()) {

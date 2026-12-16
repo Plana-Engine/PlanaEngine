@@ -1158,7 +1158,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     CameraPostProcess.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache
         .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
-    Fog.ApplyTo(Scene.Volumetrics);
+    Scene.Volumetrics = Fog.ToRenderSettings();
 
     render::MotionHistoryCache& Motion = Extractor.MotionHistory;
     Motion.BeginExtraction();
