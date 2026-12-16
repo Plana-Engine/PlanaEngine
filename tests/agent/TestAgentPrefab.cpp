@@ -202,6 +202,9 @@ TEST_CASE("prefab_thumbnail needs rendering", "[agent]") {
     );
     REQUIRE(Response.Contains("error"));
     CHECK(Response["error"]["message"].AsString()->find("--render") != std::string::npos);
+    const plana::core::Json NoOutput = CallThumbnail(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}});
+    REQUIRE(NoOutput.Contains("error"));
+    CHECK(NoOutput["error"]["message"].AsString()->find("'capture/thumbnails/") != std::string::npos);
     Engine.Shutdown();
 }
 

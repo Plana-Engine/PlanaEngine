@@ -229,6 +229,12 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
             )
         );
         CHECK(Error.find("plana_capture") != std::string::npos);
+
+        Error.clear();
+        CHECK_FALSE(
+            plana::test::InvokeTool(Dispatcher, "capture_read", core::Json::MakeObject(), Result, ErrorCode, Error)
+        );
+        CHECK(Error.find("'capture/") != std::string::npos);
     }
 }
 
