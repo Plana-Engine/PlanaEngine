@@ -1016,8 +1016,9 @@ TEST_CASE(
                     ValuesFound != nullptr ? *ValuesFound : plana::core::Json::MakeObject();
                 for (const auto& [Key, FileValue] : FileValues.Members()) {
                     INFO(
-                        "Tuning field '" << Key << "' repeats its C++ default; a config file holds only changed values "
-                                                   "(AGENTS.md rule `tuning-single-source`)."
+                        "Tuning field '" << Key
+                                         << "' repeats its C++ default; a config file holds only changed values "
+                                            "(AGENTS.md rule `tuning-single-source`)."
                     );
                     const plana::core::Json* const Default = Slot->Defaults.Find(Key);
                     CHECK((Default == nullptr || *Default != FileValue));
