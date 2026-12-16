@@ -8,6 +8,7 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -1086,6 +1087,55 @@ core::Json Runtime::Inspect() const {
     return Json;
 }
 
+namespace {
+
+struct EditKeyName {
+    platform::KeyCode Key{};
+    bool Control = false;
+    ui::UiEditKey Edit{};
+};
+
+constexpr std::array<EditKeyName, 12> EditKeyNames = {{
+    {.Key = platform::KeyCode::KeyA, .Control = true, .Edit = ui::UiEditKey::SelectAll},
+    {.Key = platform::KeyCode::KeyC, .Control = true, .Edit = ui::UiEditKey::Copy},
+    {.Key = platform::KeyCode::KeyX, .Control = true, .Edit = ui::UiEditKey::Cut},
+    {.Key = platform::KeyCode::KeyV, .Control = true, .Edit = ui::UiEditKey::Paste},
+    {.Key = platform::KeyCode::Backspace, .Edit = ui::UiEditKey::Backspace},
+    {.Key = platform::KeyCode::Delete, .Edit = ui::UiEditKey::Delete},
+    {.Key = platform::KeyCode::Left, .Edit = ui::UiEditKey::Left},
+    {.Key = platform::KeyCode::Right, .Edit = ui::UiEditKey::Right},
+    {.Key = platform::KeyCode::Home, .Edit = ui::UiEditKey::Home},
+    {.Key = platform::KeyCode::End, .Edit = ui::UiEditKey::End},
+    {.Key = platform::KeyCode::Enter, .Edit = ui::UiEditKey::Submit},
+    {.Key = platform::KeyCode::Escape, .Edit = ui::UiEditKey::Cancel},
+}};
+
+// The UI's edit key for a text-editing key press, if it means one (Control+A/C/X/V, or the key alone).
+std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Press) {
+    for (const EditKeyName& Named : EditKeyNames) {
+        if (Named.Key == Press.Key && (!Named.Control || Press.Control)) {
+            return ui::UiEditPress{.Key = Named.Edit, .Extend = Press.Shift};
+        }
+    }
+    return std::nullopt;
+}
+
+void AddTextInput(platform::Platform& Platform, ui::UiInput& Input) {
+    platform::TextInputFrame Typed = Platform.TakeTextInput();
+    Input.TypedText = std::move(Typed.Typed);
+    Input.ComposingText = std::move(Typed.Composition);
+    for (const platform::TextEditKeyPress& Press : Typed.Presses) {
+        if (const std::optional<ui::UiEditPress> Edit = ToEditPress(Press); Edit.has_value()) {
+            Input.EditPresses.push_back(*Edit);
+            if (Edit->Key == ui::UiEditKey::Paste && Input.ClipboardText.empty()) {
+                Input.ClipboardText = Platform.GetClipboardText();
+            }
+        }
+    }
+}
+
+}  // namespace
+
 void Runtime::HandleUiInput(platform::InputFrame& Input) {
     if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
         return;
@@ -1093,6 +1143,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         (void)Self->Ui->HandleInput(ui::UiInput{});
         Self->UiTakesAllInput = false;
+        Self->PlatformLayer.SetTextInput(false, {}, {});
         return;
     }
     using platform::KeyCode;
@@ -1100,7 +1151,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     const auto Pressed = [&](core::StringId Action) {
         return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
     };
-    const ui::UiInput UiFrameInput{
+    ui::UiInput UiFrameInput{
         .PointerPresent = !Self->PlatformLayer.IsMouseLocked() && !Self->RendererLayer->IsViewportCompositionMode(),
         .PointerPixels = Input.PointerPosition,
         .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
@@ -1114,7 +1165,12 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         .ConfirmPressed = Pressed(platform::UiConfirmAction),
         .CancelPressed = Pressed(platform::UiCancelAction),
     };
+    AddTextInput(Self->PlatformLayer, UiFrameInput);
     const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
+    Self->PlatformLayer.SetTextInput(Used.TextEditing, Used.TextAreaMinPixels, Used.TextAreaSizePixels);
+    if (Used.CopiedText.has_value()) {
+        Self->PlatformLayer.SetClipboardText(*Used.CopiedText);
+    }
     Self->UiTakesAllInput = Used.AllInputUsed;
     if (Used.PointerUsed) {
         Input.ConsumeKeyPress(KeyCode::MouseLeft);
@@ -1133,7 +1189,9 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         }
     }
     for (const ui::UiRequestedAction& Action : Used.Actions) {
-        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action.Action, .Input = Action.Input});
+        Self->ActiveWorld.SendRequest(
+            gameplay::UiActionRequest{.Action = Action.Action, .Input = Action.Input, .Text = Action.Text}
+        );
     }
     for (const core::SoundCuePath& Sound : Used.Sounds) {
         Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});

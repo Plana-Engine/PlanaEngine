@@ -88,7 +88,7 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 9> NamedTargets = {{
+constexpr std::array<BindTargetName, 10> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
@@ -98,6 +98,7 @@ constexpr std::array<BindTargetName, 9> NamedTargets = {{
     {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.checked"},
     {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.value"},
     {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.selected"},
+    {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.text"},
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
 
@@ -298,6 +299,38 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
                 "Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and the template's "
                 "root has a fixed px height"
             )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextInputComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextInputComponent>("TextInput", "A Button a person types one line of text into")
+            .Requires<ButtonComponent, ScrollPositionComponent>()
+            .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
+            .Field("Text", &TextInputComponent::Text)
+            .Describe("What was typed; bind it to the game's value (not written while the field is being edited)")
+            .Field("MaxCharacters", &TextInputComponent::MaxCharacters)
+            .Describe("Most characters Text takes")
+            .Field("Style", &TextInputComponent::Style)
+            .Describe("A text input style name (caret and selection)")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextInputRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextInputRuntimeComponent>("TextInputRuntime", "A TextInput's editing state")
+            .MarkRuntimeOnly()
+            .Field("Editing", &TextInputRuntimeComponent::Editing)
+            .Field("CaretByte", &TextInputRuntimeComponent::CaretByte)
+            .Describe("Caret, a byte offset into Text")
+            .Field("AnchorByte", &TextInputRuntimeComponent::AnchorByte)
+            .Describe("Other end of the selection, a byte offset into Text")
+            .Field("Composition", &TextInputRuntimeComponent::Composition)
+            .Describe("The IME's unfinished text at the caret")
+            .Field("CaretMovedSec", &TextInputRuntimeComponent::CaretMovedSec)
+            .Describe("UI clock time of the last edit, which restarts the caret's blink")
             .Build();
     return Description;
 }

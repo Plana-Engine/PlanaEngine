@@ -5,6 +5,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -115,7 +116,13 @@ struct SliderTrack {
 
 [[nodiscard]] SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale);
 
+// The x of a caret before Byte (or after the last stop at or before it), from the text's left edge.
+[[nodiscard]] f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte);
+// The first line's caret stop nearest to XPixels.
+[[nodiscard]] u32 NearestCaretByte(const std::vector<UiCaretStop>& Stops, f32 XPixels);
+
 [[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
+[[nodiscard]] core::Result<void> AddTextInputSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);

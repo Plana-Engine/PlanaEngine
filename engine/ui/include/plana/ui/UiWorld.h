@@ -99,6 +99,30 @@ struct UiSafeArea {
     f32 BottomPixels = 0.0f;
 };
 
+enum class UiEditKey : u8 {
+    Backspace,
+    Delete,
+    Left,
+    Right,
+    Home,
+    End,
+    SelectAll,
+    Copy,
+    Cut,
+    Paste,
+    Submit,
+    Cancel,
+};
+
+// One edit key a person pressed (repeats included) while a TextInput is being edited; Extend moves the caret and keeps
+// the selection's other end (Shift).
+struct UiEditPress {
+    UiEditKey Key = UiEditKey::Left;
+    bool Extend = false;
+
+    bool operator==(const UiEditPress&) const = default;
+};
+
 struct UiInput {
     static constexpr std::string_view ResourceName = "UiInput";
 
@@ -115,6 +139,12 @@ struct UiInput {
     bool RightPressed = false;
     bool ConfirmPressed = false;
     bool CancelPressed = false;
+    // Text the person finished typing this frame (UTF-8), the IME's unfinished text now, and the edit keys in order.
+    std::string TypedText;
+    std::string ComposingText;
+    std::vector<UiEditPress> EditPresses;
+    // The clipboard's text, read only for a frame that holds a Paste press.
+    std::string ClipboardText;
 };
 
 struct InputFocus {
@@ -126,6 +156,7 @@ struct InputFocus {
 struct UiRequestedAction {
     core::StringId Action;
     f32 Input = 0.0f;
+    std::string Text;
 
     bool operator==(const UiRequestedAction&) const = default;
 };
@@ -139,6 +170,11 @@ struct UiInputUse {
     bool AllInputUsed = false;
     std::vector<UiRequestedAction> Actions;
     std::vector<core::SoundCuePath> Sounds;
+    // A TextInput is being edited: the platform takes typed text and its IME draws near TextAreaMinPixels.
+    bool TextEditing = false;
+    core::Vec2 TextAreaMinPixels{0.0f, 0.0f};
+    core::Vec2 TextAreaSizePixels{0.0f, 0.0f};
+    std::optional<std::string> CopiedText;
 };
 
 enum class UiInputMode : u8 {

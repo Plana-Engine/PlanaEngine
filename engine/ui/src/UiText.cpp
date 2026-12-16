@@ -272,6 +272,7 @@ struct UiTextService::Impl {
             const bool ClusterStart = Index == 0 || Infos[Index].cluster != Infos[Index - 1].cluster;
             const u32 CodePoint = DecodeUtf8(String, Cluster).first;
             UiShapedGlyph Glyph{
+                .Byte = static_cast<u32>(Cluster),
                 .FontIndex = FontIndex,
                 .GlyphIndex = Infos[Index].codepoint,
                 .AdvanceEm = static_cast<f32>(Positions[Index].x_advance) * PerUnit,
@@ -281,6 +282,7 @@ struct UiTextService::Impl {
                         static_cast<f32>(-Positions[Index].y_offset) * PerUnit,
                     },
                 .Space = IsSpace(CodePoint),
+                .ClusterStart = ClusterStart,
             };
             if (ClusterStart && Cluster > ParagraphBegin) {
                 usize PreviousOffset = Cluster - 1;
@@ -553,7 +555,13 @@ std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm,
 namespace {
 
 using TextResolveWorld = world::SystemWorld<
-    world::Reads<TextComponent, UiStringTable, UiLocale>,
+    world::Reads<
+        TextComponent,
+        UiStringTable,
+        UiLocale,
+        world::ChildOfComponent,
+        TextInputComponent,
+        TextInputRuntimeComponent>,
     world::Writes<TextRuntimeComponent, UiTextService>>;
 
 const std::string* FindKeyString(
@@ -617,6 +625,27 @@ void PseudoLocalize(std::string& Text) {
     Text = std::format("[{}{}]", Text, std::string(Padding, '~'));
 }
 
+// The text a TextInput's Text child shows: what was typed, with the IME's unfinished text at the caret; false while
+// both are empty, so the Text shows its key (the placeholder).
+bool TypedText(TextResolveWorld& World, world::EntityId Entity, std::string& Out) {
+    const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
+    const world::EntityId Field = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+    const auto* Input = Field.IsValid() ? World.TryGet<TextInputComponent>(Field) : nullptr;
+    if (Input == nullptr) {
+        return false;
+    }
+    const auto* State = World.TryGet<TextInputRuntimeComponent>(Field);
+    const std::string_view Composition = State != nullptr ? std::string_view(State->Composition) : std::string_view();
+    if (Input->Text.empty() && Composition.empty()) {
+        return false;
+    }
+    const usize Caret = State != nullptr ? std::min<usize>(State->CaretByte, Input->Text.size()) : Input->Text.size();
+    Out.assign(Input->Text, 0, Caret);
+    Out.append(Composition);
+    Out.append(Input->Text, Caret);
+    return true;
+}
+
 void TextResolveSystem(TextResolveWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_resolve");
     const UiStringTable& Table = World.GetResource<UiStringTable>();
@@ -629,6 +658,12 @@ void TextResolveSystem(TextResolveWorld& World) {
             return;
         }
         Resolved.clear();
+        if (TypedText(World, Entity, Resolved)) {
+            if (Runtime->String != Resolved) {
+                Runtime->String = Resolved;
+            }
+            return;
+        }
         if (const std::string* Pattern = FindKeyString(Text.Key, Table, Locale, Service); Pattern != nullptr) {
             SubstituteArgs(*Pattern, Text.Args, Resolved);
         } else {
@@ -657,6 +692,7 @@ bool PlaceGlyphs(
 ) {
     bool AllFit = true;
     Out.Glyphs.clear();
+    Out.CaretStops.clear();
     const f32 Em = Item.EmPixels;
     const f32 MaxWidthEm = Em > 0.0f ? (WidthPixels + 1.0f) / Em : 0.0f;
     const std::vector<UiTextLine> Lines = BreakTextLines(Item.Shaped, MaxWidthEm, Item.LineBreak);
@@ -682,6 +718,11 @@ bool PlaceGlyphs(
         const f32 Baseline = FirstBaseline + static_cast<f32>(LineIndex) * LineHeight;
         for (u32 Index = Line.First; Index < Line.End; ++Index) {
             const UiShapedGlyph& Glyph = Item.Shaped.Glyphs[Index];
+            if (Glyph.ClusterStart) {
+                Out.CaretStops.push_back(
+                    UiCaretStop{.Byte = Glyph.Byte, .XPixels = PenX, .Line = static_cast<u32>(LineIndex)}
+                );
+            }
             if (!Glyph.Space) {
                 const UiAtlasGlyph* Atlas = Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex);
                 if (Atlas == nullptr) {
@@ -704,9 +745,19 @@ bool PlaceGlyphs(
             }
             PenX += Glyph.AdvanceEm * Em;
         }
+        if (LineIndex + 1 == Lines.size()) {
+            Out.CaretStops.push_back(
+                UiCaretStop{
+                    .Byte = static_cast<u32>(Item.String.size()),
+                    .XPixels = PenX,
+                    .Line = static_cast<u32>(LineIndex),
+                }
+            );
+        }
     }
     Out.SizePixels = core::Vec2{WidestPixels, static_cast<f32>(Lines.size()) * LineHeight};
     Out.LineCount = static_cast<u32>(Lines.size());
+    Out.LineHeightPixels = LineHeight;
     return AllFit;
 }
 

@@ -36,6 +36,21 @@ struct WindowDescription {
     WindowSafeArea HeadlessSafeArea{};
 };
 
+// A key press (repeats included) that edits text, with the modifiers held.
+struct TextEditKeyPress {
+    KeyCode Key = KeyCode::Count;
+    bool Shift = false;
+    bool Control = false;
+};
+
+// Text typing since the last TakeTextInput (window mode, while text input is on): finished text (UTF-8), the IME's
+// unfinished text now, and the presses of Backspace, Delete, the arrows, Home, End, Enter, Escape, A, C, V and X.
+struct TextInputFrame {
+    std::string Typed;
+    std::string Composition;
+    std::vector<TextEditKeyPress> Presses;
+};
+
 struct PlatformConfig {
     PlatformMode Mode = PlatformMode::Headless;
     WindowDescription Window{};
@@ -98,6 +113,12 @@ public:
         std::span<const u8> Rgba8,
         std::span<const u8> Png = {}
     );
+
+    [[nodiscard]] TextInputFrame TakeTextInput();
+    // Turns the OS text input (and its IME) on over a window area, in pixels, or off.
+    void SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept;
+    [[nodiscard]] std::string GetClipboardText() const;
+    void SetClipboardText(const std::string& Text) noexcept;
 
     // Registers an optional raw platform event observer (used by plana::devtools in .cpp without
     // exposing <SDL3/SDL.h> in public headers).

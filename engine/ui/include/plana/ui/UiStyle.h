@@ -14,7 +14,8 @@
 //                                   "disabled": ..., "click_sound": "engine://audio/blip.soundcue.json"}},
 //     "checkbox_styles": {"check": {"box": "box", "check": "check_mark", "box_size_pixels": 32}},
 //     "slider_styles": {"bar": {"track": "track", "fill": "accent_fill", "thumb": "thumb",
-//                               "track_thickness_pixels": 8, "thumb_size_pixels": [24, 24]}}
+//                               "track_thickness_pixels": 8, "thumb_size_pixels": [24, 24]}},
+//     "text_input_styles": {"field": {"caret": "caret", "selection": "selection", "caret_width_pixels": 2}}
 //   }
 //
 // Colors are sRGB and alpha, 0..1, and a style names them from the palette only. Changing a node's look at runtime
@@ -96,6 +97,12 @@ struct UiSliderStyle {
     f32 BorderPixels = 0.0f;
 };
 
+struct UiTextInputStyle {
+    core::StringId Caret;
+    core::StringId Selection;
+    f32 CaretWidthPixels = 2.0f;
+};
+
 struct UiStyles {
     static constexpr std::string_view ResourceName = "UiStyles";
 
@@ -105,12 +112,14 @@ struct UiStyles {
     std::unordered_map<core::StringId, UiButtonStyle, core::StringIdHasher> ButtonStyles;
     std::unordered_map<core::StringId, UiCheckboxStyle, core::StringIdHasher> CheckboxStyles;
     std::unordered_map<core::StringId, UiSliderStyle, core::StringIdHasher> SliderStyles;
+    std::unordered_map<core::StringId, UiTextInputStyle, core::StringIdHasher> TextInputStyles;
 
     [[nodiscard]] const UiTextStyle* FindText(core::StringId Name) const;
     [[nodiscard]] const UiPanelStyle* FindPanel(core::StringId Name) const;
     [[nodiscard]] const UiButtonStyle* FindButton(core::StringId Name) const;
     [[nodiscard]] const UiCheckboxStyle* FindCheckbox(core::StringId Name) const;
     [[nodiscard]] const UiSliderStyle* FindSlider(core::StringId Name) const;
+    [[nodiscard]] const UiTextInputStyle* FindTextInput(core::StringId Name) const;
 
     [[nodiscard]] static core::Result<UiStyles> FromJson(std::span<const core::Json> Files);
 };

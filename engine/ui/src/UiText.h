@@ -20,6 +20,8 @@
 namespace plana::ui {
 
 struct UiShapedGlyph {
+    // Byte offset of the glyph's character cluster in the shaped string.
+    u32 Byte = 0;
     u32 FontIndex = 0;
     u32 GlyphIndex = 0;
     f32 AdvanceEm = 0.0f;
@@ -27,6 +29,7 @@ struct UiShapedGlyph {
     bool WordBreakBefore = false;
     bool CharacterBreakBefore = false;
     bool Space = false;
+    bool ClusterStart = false;
 };
 
 struct UiShapedText {

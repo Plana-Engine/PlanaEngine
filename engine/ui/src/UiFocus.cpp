@@ -1,5 +1,6 @@
 // ui.focus: Button interactions, the input focus, pressed Buttons' actions, Checkbox, Slider and Dropdown changes and
-// wheel scrolling from the frame's UiInput; moving the focus scrolls the focused Button into view.
+// wheel scrolling from the frame's UiInput; moving the focus scrolls the focused Button into view. Navigation waits
+// while the focused TextInput is being edited (ui.text_input takes the keys).
 // ui.button_look: each Button's panel and text style from its button style and state, and the text of each Dropdown's
 // chosen option on the Dropdown.
 
@@ -29,6 +30,8 @@ using FocusWorld = world::SystemWorld<
         NodeComponent,
         NodeRuntimeComponent,
         DropdownPopupComponent,
+        TextInputComponent,
+        TextInputRuntimeComponent,
         world::ChildOfComponent,
         UiInput,
         UiScreens,
@@ -320,7 +323,7 @@ void Activate(
     InputFocus& Focus,
     UiInputUse& Use
 ) {
-    if (World.Has<SliderComponent>(Button)) {
+    if (World.Has<SliderComponent>(Button) || World.Has<TextInputComponent>(Button)) {
         return;
     }
     if (const auto Option = std::ranges::find(Targets.Options, Button); Option != Targets.Options.end()) {
@@ -408,7 +411,8 @@ void Navigate(
         Focused = {};
         Focus.Focused = {};
     }
-    if (Targets.Menu == nullptr) {
+    const auto* Editing = Focused.IsValid() ? World.TryGet<TextInputRuntimeComponent>(Focused) : nullptr;
+    if (Targets.Menu == nullptr || (Editing != nullptr && Editing->Editing)) {
         return;
     }
     if (Focused.IsValid() && StepSlider(World, Focused, Input, Use)) {

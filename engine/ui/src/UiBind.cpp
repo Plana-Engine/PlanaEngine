@@ -100,6 +100,7 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::TextStyle:
         case UiBindTarget::PanelStyle:
         case UiBindTarget::Image:
+        case UiBindTarget::TextInputText:
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
         case UiBindTarget::CheckboxChecked:
@@ -137,6 +138,8 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return SliderComponent::DescribeType().Name;
         case UiBindTarget::DropdownSelected:
             return DropdownComponent::DescribeType().Name;
+        case UiBindTarget::TextInputText:
+            return TextInputComponent::DescribeType().Name;
     }
     return {};
 }
@@ -147,6 +150,7 @@ using BindWorld = world::SystemWorld<
         world::ChildOfComponent,
         UiListComponent,
         UiListRuntimeComponent,
+        TextInputRuntimeComponent,
         UiGameWorld,
         UiPreviewItem>,
     world::Writes<
@@ -157,7 +161,8 @@ using BindWorld = world::SystemWorld<
         UiWorldAnchorComponent,
         CheckboxComponent,
         SliderComponent,
-        DropdownComponent>>;
+        DropdownComponent,
+        TextInputComponent>>;
 
 std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Game, world::EntityId Entity) {
     world::EntityId Current = Entity;
@@ -266,6 +271,14 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
         case UiBindTarget::DropdownSelected:
             if (auto* Dropdown = World.TryGet<DropdownComponent>(Entity); Dropdown != nullptr && Value.IsNumber()) {
                 Dropdown->Selected = static_cast<u32>(std::max(Value.AsF64().value_or(0.0), 0.0));
+            }
+            return;
+        case UiBindTarget::TextInputText:
+            if (auto* Input = World.TryGet<TextInputComponent>(Entity); Input != nullptr && Value.IsString()) {
+                const auto* State = World.TryGet<TextInputRuntimeComponent>(Entity);
+                if ((State == nullptr || !State->Editing) && Input->Text != *Value.AsString()) {
+                    Input->Text = *Value.AsString();
+                }
             }
             return;
     }

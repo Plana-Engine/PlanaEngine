@@ -15,8 +15,15 @@ namespace plana::ui {
 
 namespace {
 
-constexpr std::array<std::string_view, 6> Sections =
-    {"palette", "text_styles", "panel_styles", "button_styles", "checkbox_styles", "slider_styles"};
+constexpr std::array<std::string_view, 7> Sections = {
+    "palette",
+    "text_styles",
+    "panel_styles",
+    "button_styles",
+    "checkbox_styles",
+    "slider_styles",
+    "text_input_styles"
+};
 
 core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const core::Json> Files) {
     std::array<core::Json, Sections.size()> Merged;
@@ -34,7 +41,7 @@ core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const
                     core::ErrorCode::InvalidData,
                     std::format(
                         "unknown key '{}' (known: palette, text_styles, panel_styles, button_styles, "
-                        "checkbox_styles, slider_styles)",
+                        "checkbox_styles, slider_styles, text_input_styles)",
                         Key
                     )
                 );
@@ -270,6 +277,25 @@ core::Result<void> ReadSliderStyles(const core::Json& Section, UiStyles& Styles)
     return {};
 }
 
+core::Result<void> ReadTextInputStyles(const core::Json& Section, UiStyles& Styles) {
+    for (const auto& [Name, Value] : Section.Members()) {
+        const std::string Where = std::format("text_input_styles.{}", Name);
+        core::JsonObjectReader Reader(Value, Where);
+        UiTextInputStyle Style;
+        ReadPanelName(Reader, "caret", Styles, Style.Caret);
+        ReadPanelName(Reader, "selection", Styles, Style.Selection);
+        Reader.Read("caret_width_pixels", Style.CaretWidthPixels);
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return Read;
+        }
+        if (core::Result<void> Sizes = CheckSizes(Where, {Style.CaretWidthPixels}); !Sizes) {
+            return Sizes;
+        }
+        Styles.TextInputStyles.insert_or_assign(core::StringId::FromText(Name), Style);
+    }
+    return {};
+}
+
 template <typename StyleType>
 const StyleType* FindStyle(
     const std::unordered_map<core::StringId, StyleType, core::StringIdHasher>& Map,
@@ -301,6 +327,10 @@ const UiSliderStyle* UiStyles::FindSlider(core::StringId Name) const {
     return FindStyle(SliderStyles, Name);
 }
 
+const UiTextInputStyle* UiStyles::FindTextInput(core::StringId Name) const {
+    return FindStyle(TextInputStyles, Name);
+}
+
 core::Result<UiStyles> UiStyles::FromJson(std::span<const core::Json> Files) {
     core::Result<std::array<core::Json, Sections.size()>> Merged = MergeFiles(Files);
     if (!Merged) {
@@ -323,6 +353,9 @@ core::Result<UiStyles> UiStyles::FromJson(std::span<const core::Json> Files) {
         return core::Fail(std::move(Read).error());
     }
     if (core::Result<void> Read = ReadSliderStyles((*Merged)[5], Styles); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    if (core::Result<void> Read = ReadTextInputStyles((*Merged)[6], Styles); !Read) {
         return core::Fail(std::move(Read).error());
     }
     return Styles;

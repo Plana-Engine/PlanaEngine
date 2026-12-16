@@ -35,6 +35,24 @@
         "panel": "row_hovered",
         "text": "body"
       }
+    },
+    "text_input": {
+      "disabled": {
+        "panel": "button_disabled",
+        "text": "button_disabled"
+      },
+      "hovered": {
+        "panel": "text_input_hovered",
+        "text": "body"
+      },
+      "normal": {
+        "panel": "text_input",
+        "text": "body"
+      },
+      "pressed": {
+        "panel": "text_input_hovered",
+        "text": "body"
+      }
     }
   },
   "checkbox_styles": {
@@ -52,6 +70,7 @@
     "accent_pressed": [0.25, 0.45, 0.8, 1.0],
     "panel": [0.08, 0.09, 0.11, 0.92],
     "panel_border": [0.3, 0.32, 0.36, 1.0],
+    "selection": [0.35, 0.6, 1.0, 0.4],
     "surface": [0.16, 0.17, 0.2, 1.0],
     "surface_hovered": [0.22, 0.23, 0.27, 1.0],
     "text": [0.95, 0.95, 0.97, 1.0],
@@ -97,6 +116,20 @@
     },
     "slider_track": {
       "background_color": "surface"
+    },
+    "text_caret": {
+      "background_color": "text"
+    },
+    "text_input": {
+      "background_color": "panel",
+      "border_color": "panel_border"
+    },
+    "text_input_hovered": {
+      "background_color": "panel",
+      "border_color": "accent"
+    },
+    "text_selection": {
+      "background_color": "selection"
     }
   },
   "slider_styles": {
@@ -107,6 +140,13 @@
       "thumb_size_pixels": [24, 24],
       "track": "slider_track",
       "track_thickness_pixels": 8
+    }
+  },
+  "text_input_styles": {
+    "text_input": {
+      "caret": "text_caret",
+      "caret_width_pixels": 2,
+      "selection": "text_selection"
     }
   },
   "text_styles": {
