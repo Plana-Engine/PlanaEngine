@@ -191,9 +191,9 @@ TEST_CASE("The decoder shows the frame due at a time and starts over after Resta
     const video::VideoPicture Red = Decoder.GetPicture();
     CHECK(Red.Width == 64u);
     CHECK(Red.Height == 64u);
-    CHECK(Red.Luma.size() == 64u * 64u);
-    CHECK(Red.ChromaBlue.size() == 32u * 32u);
-    CHECK(Red.ChromaRed.size() == 32u * 32u);
+    CHECK(Red.Luma.size() == usize{64} * 64u);
+    CHECK(Red.ChromaBlue.size() == usize{32} * 32u);
+    CHECK(Red.ChromaRed.size() == usize{32} * 32u);
     CheckRed(Red);
 
     const core::Result<bool> Same = Decoder.AdvanceTo(FrameMicroseconds - 1u);

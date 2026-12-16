@@ -92,9 +92,9 @@ TEST_CASE("A shown VideoNode plays its picture and sound until no Node shows it"
     VideoTest Test;
     const ui::UiVideoFrame Frame = Test.Show(1u).value_or(ui::UiVideoFrame{});
     REQUIRE(Frame.LumaTextureIndex != core::UiNoTexture);
-    CHECK(Test.Textures.SizeBytes.at(Frame.LumaTextureIndex) == 64u * 64u);
-    CHECK(Test.Textures.SizeBytes.at(Frame.Chroma.ChromaBlueTextureIndex) == 32u * 32u);
-    CHECK(Test.Textures.SizeBytes.at(Frame.Chroma.ChromaRedTextureIndex) == 32u * 32u);
+    CHECK(Test.Textures.SizeBytes.at(Frame.LumaTextureIndex) == usize{64} * 64u);
+    CHECK(Test.Textures.SizeBytes.at(Frame.Chroma.ChromaBlueTextureIndex) == usize{32} * 32u);
+    CHECK(Test.Textures.SizeBytes.at(Frame.Chroma.ChromaRedTextureIndex) == usize{32} * 32u);
     CHECK(Test.Audio.GetStreamCount() == 1u);
     CHECK(Test.Players->EndFrame().empty());
 
