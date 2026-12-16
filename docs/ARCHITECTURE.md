@@ -181,7 +181,7 @@ flowchart TD
   굽는 단계가 없어야 손전등·움직이는 광원·시간대가 같은 길로 따라오고, 씬을 고치면 바로 보입니다.
 - **Visualization mode**: World 튜닝 `"render"`의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴)과 AI(`render_capture`, `tuning_patch`)가 같은 값을 씁니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.
-  모든 씬이 함께 쓰는 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 예산, 디버그 보기)은 World 튜닝 `"render"`에 있습니다(기본값은 코드, 바꾼 값만 `content/config/render.json`).
+  모든 씬이 함께 쓰는 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 예산, 디버그 보기)은 World 튜닝 `"render"`에 있습니다(기본값은 코드, 바꾼 값만 `engine://config/render.json`).
   씬마다 다른 룩은 엔티티에 있습니다: Toon 룩과 안개는 환경 엔티티의 `Toon`·`Fog`, 후처리와 노출 보정은 카메라 엔티티의 `PostProcess`, 렌즈는 카메라의 `Projection`·`Exposure`·`DepthOfField`입니다.
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
 - **파티클**: 이펙트는 `.particle.json`이고 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
@@ -219,7 +219,7 @@ flowchart TD
 - **이름**: `System`은 스케줄러에 이름으로 등록된 ECS 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Engine`이나 `*World`(`PhysicsWorld`)입니다.
   JSON 동사는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.
 - **World 튜닝 리소스 (`world::TuningResource`)**: 게임 전체가 한 벌만 쓰는 값은 `TuningName`을 가진 `*TuningParams` 구조체 자체가 World 리소스이고, 기본값은 코드에만 있습니다.
-  설정 파일 `content/config/<이름>.json`은 있을 때만 읽고, 기본값과 다른 필드만 담습니다.
+  설정 파일 `engine://config/<이름>.json`(게임 튜닝은 `game://config/`)은 있을 때만 읽고, 기본값과 다른 필드만 담습니다.
   시스템은 `Reads<T>`로만 읽고, 값은 `Runtime::PatchTuning`·`Runtime::ReplaceTuning`(에이전트 `tuning_patch`, DevTools, 핫 리로드, 리플레이가 모두 이 둘을 부름)으로만 프레임 경계에서 바뀌며 입력 기록에 남습니다.
   바꾸는 길이 하나라 리플레이가 같은 변경을 같은 틱에 다시 합니다.
   엔티티마다 다를 수 있는 값은 컴포넌트 필드이고 종류별 값은 프리팹이 나눠 줍니다(캐릭터 속도는 `CharacterControllerComponent`); 구조가 있는 데이터는 경로로 가리키는 에셋입니다(`*.animgraph.json`).
