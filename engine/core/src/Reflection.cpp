@@ -334,10 +334,27 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
     return Written;
 }
 
+Result<void> TypeDescriptor::CheckRequiredFields(const Json& Object) const {
+    for (const FieldDescriptor& Field : Fields) {
+        if (!HasFieldFlag(Field.Flags, FieldFlags::Required)) {
+            continue;
+        }
+        const Json* Value = Object.IsObject() ? Object.Find(Field.JsonKey) : nullptr;
+        if (Value == nullptr || Value->IsNull()) {
+            return Fail(ErrorCode::InvalidData, std::format("{}: missing required field '{}'", Name, Field.JsonKey));
+        }
+    }
+    return {};
+}
+
 Json TypeDescriptor::BuildJsonSchema() const {
     Json Properties = Json::MakeObject();
+    Json RequiredKeys = Json::MakeArray();
     for (const FieldDescriptor& Field : Fields) {
         Properties[Field.JsonKey] = Field.BuildJsonSchema();
+        if (HasFieldFlag(Field.Flags, FieldFlags::Required)) {
+            RequiredKeys.PushBack(Field.JsonKey);
+        }
     }
 
     Json Schema{
@@ -346,6 +363,9 @@ Json TypeDescriptor::BuildJsonSchema() const {
         {"additionalProperties", false},
         {"properties", std::move(Properties)},
     };
+    if (!RequiredKeys.IsEmpty()) {
+        Schema["required"] = std::move(RequiredKeys);
+    }
     if (!Description.empty()) {
         Schema["description"] = Description;
     }

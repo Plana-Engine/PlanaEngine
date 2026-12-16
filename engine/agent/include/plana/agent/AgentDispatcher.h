@@ -120,11 +120,11 @@ private:
     // reads the params (an unknown key or a value out of range is an error).
     template <typename ParamsType, core::Result<core::Json> (AgentDispatcher::*Handler)(const ParamsType&)>
     [[nodiscard]] static core::Result<core::Json> CallTyped(AgentDispatcher& Dispatcher, const core::Json& Params) {
-        ParamsType Typed{};
-        if (core::Result<void> Read = ParamsType::DescribeType().PatchFromJson(&Typed, Params); !Read) {
-            return core::Fail(std::move(Read).error());
+        core::Result<ParamsType> Typed = core::FieldCodec<ParamsType>::FromJson(Params);
+        if (!Typed) {
+            return core::Fail(std::move(Typed).error());
         }
-        return (Dispatcher.*Handler)(Typed);
+        return (Dispatcher.*Handler)(*Typed);
     }
     [[nodiscard]] core::Result<core::Json> NoteSceneReplacedOnSuccess(core::Result<core::Json> Result);
     [[nodiscard]] core::Result<core::Json> HandleEngineQuit(const core::Json& Params);

@@ -18,21 +18,11 @@
 
 namespace plana::agent {
 
-namespace {
-
-[[nodiscard]] core::Result<void> RequirePath(const std::string& Path) {
-    if (Path.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "missing string parameter 'path'");
-    }
-    return {};
-}
-
-}  // namespace
-
 const core::TypeDescriptor& SceneLoadParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneLoadParams>("SceneLoadParams")
                                                        .Field("Path", &SceneLoadParams::Path)
-                                                       .Describe("Required. Logical VFS path of the .scene.json file")
+                                                       .Required()
+                                                       .Describe("Logical VFS path of the .scene.json file")
                                                        .Build();
     return Descriptor;
 }
@@ -40,7 +30,8 @@ const core::TypeDescriptor& SceneLoadParams::DescribeType() {
 const core::TypeDescriptor& SceneSaveParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneSaveParams>("SceneSaveParams")
                                                        .Field("Path", &SceneSaveParams::Path)
-                                                       .Describe("Required. Logical VFS path inside a writable mount")
+                                                       .Required()
+                                                       .Describe("Logical VFS path inside a writable mount")
                                                        .Build();
     return Descriptor;
 }
@@ -59,9 +50,6 @@ const core::TypeDescriptor& SceneClearParams::DescribeType() {
 }
 
 core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams& Params) {
-    if (core::Result<void> Required = RequirePath(Params.Path); !Required) {
-        return core::Fail(std::move(Required).error());
-    }
     const std::string& Path = Params.Path;
     if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
         return core::Fail(std::move(Physical).error());
@@ -79,9 +67,6 @@ core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams&
 }
 
 core::Result<core::Json> AgentDispatcher::HandleSceneSave(const SceneSaveParams& Params) {
-    if (core::Result<void> Required = RequirePath(Params.Path); !Required) {
-        return core::Fail(std::move(Required).error());
-    }
     const std::string& Path = Params.Path;
     core::Result<std::string> PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path);
     if (!PhysicalPath) {

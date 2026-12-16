@@ -30,6 +30,7 @@ enum class FieldFlags : u32 {
     None = 0,
     Transient = 1u << 0,
     ReadOnly = 1u << 1,
+    Required = 1u << 2,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {
@@ -641,6 +642,9 @@ public:
         FieldFilter Filter = FieldFilter::All
     ) const;
 
+    // Fails naming the first Required() field the object lacks or sets to null.
+    [[nodiscard]] Result<void> CheckRequiredFields(const Json& Object) const;
+
     [[nodiscard]] Json BuildJsonSchema() const;
 };
 
@@ -765,6 +769,13 @@ public:
     TypeBuilder& ReadOnly() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient | FieldFlags::ReadOnly;
+        return *this;
+    }
+
+    // A full read (FieldCodec FromJson, agent tool params) fails when the key is missing; patches stay partial.
+    TypeBuilder& Required() {
+        FieldDescriptor& Last = LastField();
+        Last.Flags = Last.Flags | FieldFlags::Required;
         return *this;
     }
 
@@ -897,6 +908,9 @@ Json FieldCodec<ValueType>::ToJson(const ValueType& Value) {
 template <ReflectedType ValueType>
 Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
     ValueType Parsed{};
+    if (Result<void> Present = ValueType::DescribeType().CheckRequiredFields(Value); !Present) {
+        return Fail(std::move(Present).error());
+    }
     if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value); !Written) {
         return Fail(std::move(Written).error());
     }
