@@ -61,7 +61,8 @@ namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     render_extract::RenderExtractor::RegisterComponents(TargetWorld);
-    TargetWorld.RegisterTuning<platform::InputBindingsParams>();
+    // Key bindings belong to the game: game://config/input_bindings.json adds or replaces named contexts.
+    TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
