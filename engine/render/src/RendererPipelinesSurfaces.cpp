@@ -1,0 +1,283 @@
+#include <array>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "RendererGpuTypes.h"
+#include "RendererPipelineRecipes.h"
+#include "plana/asset/AssetFormat.h"
+
+namespace plana::render::pipeline_recipes {
+
+namespace {
+
+[[nodiscard]] std::vector<rhi::VertexAttribute> PbrVertexAttributes() {
+    return {
+        {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+        {.Location = 1, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 12},
+        {.Location = 2, .AttributeFormat = rhi::Format::RGBA32Float, .OffsetBytes = 24},
+        {.Location = 3, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 40},
+    };
+}
+
+[[nodiscard]] rhi::GraphicsPipelineDescription PbrOpaqueDescription(
+    const Shaders& S,
+    rhi::CullMode Cull,
+    std::string_view Name
+) {
+    return rhi::GraphicsPipelineDescription{
+        .VertexShader = S.PbrVs,
+        .FragmentShader = S.PbrFs,
+        .VertexAttributes = PbrVertexAttributes(),
+        .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+        .ColorAttachmentFormats = {rhi::Format::RGBA16Float, rhi::Format::RG16Float},
+        .DepthAttachmentFormat = rhi::Format::D32Float,
+        .DepthTestEnable = true,
+        .DepthWriteEnable = true,
+        .DepthCompare = rhi::CompareOp::LessOrEqual,
+        .Cull = Cull,
+        .PushConstantBytes = sizeof(PbrPushConstants),
+        .DebugName = std::string(Name),
+    };
+}
+
+[[nodiscard]] rhi::GraphicsPipelineDescription PbrTransparentDescription(
+    const Shaders& S,
+    rhi::CullMode Cull,
+    std::string_view Name
+) {
+    return rhi::GraphicsPipelineDescription{
+        .VertexShader = S.PbrVs,
+        .FragmentShader = S.PbrTransparentFs,
+        .VertexAttributes = PbrVertexAttributes(),
+        .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+        .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
+        .DepthAttachmentFormat = rhi::Format::D32Float,
+        .DepthTestEnable = true,
+        .DepthWriteEnable = false,
+        .DepthCompare = rhi::CompareOp::LessOrEqual,
+        .Cull = Cull,
+        .AlphaBlendEnable = true,
+        .PushConstantBytes = sizeof(PbrPushConstants),
+        .DebugName = std::string(Name),
+    };
+}
+
+[[nodiscard]] rhi::GraphicsPipelineDescription PrepassDescription(
+    const Shaders& S,
+    rhi::CullMode Cull,
+    bool WriteHairStencil,
+    bool WriteNormalRoughness,
+    std::string_view Name
+) {
+    rhi::GraphicsPipelineDescription Description{
+        .VertexShader = S.PbrVs,
+        .FragmentShader = WriteNormalRoughness ? S.PbrNormalRoughnessFs : S.PbrDepthOnlyFs,
+        .VertexAttributes = PbrVertexAttributes(),
+        .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+        .ColorAttachmentFormats = {},
+        .DepthAttachmentFormat = rhi::Format::D32FloatS8Uint,
+        .DepthTestEnable = true,
+        .DepthWriteEnable = true,
+        .DepthCompare = rhi::CompareOp::LessOrEqual,
+        .Cull = Cull,
+        .PushConstantBytes = sizeof(PbrPushConstants),
+        .DebugName = std::string(Name),
+    };
+    if (WriteNormalRoughness) {
+        Description.ColorAttachmentFormats = {PrepassNormalRoughnessFormat};
+    }
+    if (WriteHairStencil) {
+        Description.Stencil = rhi::StencilState{
+            .Enable = true,
+            .Compare = rhi::CompareOp::Always,
+            .PassOp = rhi::StencilOp::Replace,
+            .Reference = StencilRefHair,
+        };
+    }
+    return Description;
+}
+
+[[nodiscard]] rhi::GraphicsPipelineDescription SeeThroughDescription(
+    const Shaders& S,
+    rhi::CullMode Cull,
+    std::string_view Name
+) {
+    rhi::GraphicsPipelineDescription Description = PbrTransparentDescription(S, Cull, Name);
+    Description.DepthAttachmentFormat = rhi::Format::D32FloatS8Uint;
+    Description.DepthTestEnable = false;
+    Description.DepthWriteEnable = false;
+    Description.Stencil = rhi::StencilState{
+        .Enable = true,
+        .Compare = rhi::CompareOp::Equal,
+        .WriteMask = 0u,
+        .Reference = StencilRefHair,
+    };
+    return Description;
+}
+
+}  // namespace
+
+std::vector<ShaderRecipe> SurfacesShaderRecipes() {
+    return {
+        Stage("PbrLit", "PbrLit.slang", "VertexMain", ShaderStage::Vertex, "PbrLitVS", &Shaders::PbrVs),
+        Stage("PbrLit", "PbrLit.slang", "FragmentMain", ShaderStage::Fragment, "PbrLitFS", &Shaders::PbrFs),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "FragmentMainTransparent",
+            ShaderStage::Fragment,
+            "PbrTransparentFS",
+            &Shaders::PbrTransparentFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "FragmentMainDepthOnly",
+            ShaderStage::Fragment,
+            "PbrDepthOnlyFS",
+            &Shaders::PbrDepthOnlyFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "FragmentMainNormalRoughness",
+            ShaderStage::Fragment,
+            "PbrNormalRoughnessFS",
+            &Shaders::PbrNormalRoughnessFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "OutlineVertexMain",
+            ShaderStage::Vertex,
+            "CharacterOutlineVS",
+            &Shaders::OutlineVs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
+            "OutlineFragmentMain",
+            ShaderStage::Fragment,
+            "CharacterOutlineFS",
+            &Shaders::OutlineFs
+        ),
+    };
+}
+
+std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
+    using rhi::CullMode;
+    std::vector<PipelineRecipe> Out;
+
+    Out.push_back(Graphics("PbrSingleSidedPipeline", &Pipes::PbrSingleSidedPipeline, [](const Shaders& S) {
+        return PbrOpaqueDescription(S, CullMode::Back, "PbrSingleSidedPipeline");
+    }));
+    Out.push_back(Graphics("PbrDoubleSidedPipeline", &Pipes::PbrDoubleSidedPipeline, [](const Shaders& S) {
+        return PbrOpaqueDescription(S, CullMode::None, "PbrDoubleSidedPipeline");
+    }));
+    Out.push_back(Graphics(
+        "PbrWireframePipeline",
+        &Pipes::PbrWireframePipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description =
+                PbrOpaqueDescription(S, CullMode::None, "PbrWireframePipeline");
+            Description.Wireframe = true;
+            Description.DepthWriteEnable = false;
+            Description.DepthBiasEnable = true;
+            Description.DepthBiasConstantFactor = -4.0f;
+            Description.DepthBiasSlopeFactor = -1.5f;
+            return Description;
+        },
+        false
+    ));
+    Out.push_back(
+        Graphics("PbrTransparentSingleSidedPipeline", &Pipes::PbrTransparentSingleSidedPipeline, [](const Shaders& S) {
+            return PbrTransparentDescription(S, CullMode::Back, "PbrTransparentSingleSidedPipeline");
+        })
+    );
+    Out.push_back(
+        Graphics("PbrTransparentDoubleSidedPipeline", &Pipes::PbrTransparentDoubleSidedPipeline, [](const Shaders& S) {
+            return PbrTransparentDescription(S, CullMode::None, "PbrTransparentDoubleSidedPipeline");
+        })
+    );
+    Out.push_back(Graphics(
+        "PrepassSingleSidedPipeline",
+        &Pipes::PrepassSingleSidedPipeline,
+        [](const Shaders& S) {
+            return PrepassDescription(S, CullMode::Back, false, false, "PrepassSingleSidedPipeline");
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "PrepassDoubleSidedPipeline",
+        &Pipes::PrepassDoubleSidedPipeline,
+        [](const Shaders& S) {
+            return PrepassDescription(S, CullMode::None, false, false, "PrepassDoubleSidedPipeline");
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "PrepassHairStencilPipeline",
+        &Pipes::PrepassHairStencilPipeline,
+        [](const Shaders& S) {
+            return PrepassDescription(S, CullMode::None, true, false, "PrepassHairStencilPipeline");
+        },
+        false
+    ));
+    struct NormalRoughnessPrepass {
+        std::string_view Name;
+        rhi::GraphicsPipelineHandle Pipes::* Slot;
+        CullMode Cull;
+        bool WriteHairStencil;
+    };
+    constexpr std::array<NormalRoughnessPrepass, 3> NormalRoughnessPrepasses{{
+        {.Name = "PrepassNormalRoughnessSingleSidedPipeline",
+         .Slot = &Pipes::PrepassNormalRoughnessSingleSidedPipeline,
+         .Cull = CullMode::Back,
+         .WriteHairStencil = false},
+        {.Name = "PrepassNormalRoughnessDoubleSidedPipeline",
+         .Slot = &Pipes::PrepassNormalRoughnessDoubleSidedPipeline,
+         .Cull = CullMode::None,
+         .WriteHairStencil = false},
+        {.Name = "PrepassNormalRoughnessHairStencilPipeline",
+         .Slot = &Pipes::PrepassNormalRoughnessHairStencilPipeline,
+         .Cull = CullMode::None,
+         .WriteHairStencil = true},
+    }};
+    for (const NormalRoughnessPrepass& Prepass : NormalRoughnessPrepasses) {
+        Out.push_back(Graphics(
+            Prepass.Name,
+            Prepass.Slot,
+            [Prepass](const Shaders& S) {
+                return PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
+            },
+            false
+        ));
+    }
+    Out.push_back(Graphics("CharacterOutlinePipeline", &Pipes::CharacterOutlinePipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description =
+            PbrOpaqueDescription(S, CullMode::Front, "CharacterOutlinePipeline");
+        Description.VertexShader = S.OutlineVs;
+        Description.FragmentShader = S.OutlineFs;
+        return Description;
+    }));
+    Out.push_back(Graphics(
+        "ToonSeeThroughSingleSidedPipeline",
+        &Pipes::SeeThroughSingleSidedPipeline,
+        [](const Shaders& S) {
+            return SeeThroughDescription(S, CullMode::Back, "ToonSeeThroughSingleSidedPipeline");
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "ToonSeeThroughDoubleSidedPipeline",
+        &Pipes::SeeThroughDoubleSidedPipeline,
+        [](const Shaders& S) {
+            return SeeThroughDescription(S, CullMode::None, "ToonSeeThroughDoubleSidedPipeline");
+        },
+        false
+    ));
+    return Out;
+}
+
+}  // namespace plana::render::pipeline_recipes
