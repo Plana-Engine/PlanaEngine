@@ -90,7 +90,7 @@ struct VideoDecoder::Impl {
         }
         bool Shown = false;
         while (Data.sz > 0u) {
-            const auto Sent = dav1d_send_data(Context, &Data);
+            const i32 Sent = dav1d_send_data(Context, &Data);
             if (Sent < 0 && Sent != DAV1D_ERR(EAGAIN)) {
                 dav1d_data_unref(&Data);
                 return core::Fail(
@@ -114,7 +114,7 @@ struct VideoDecoder::Impl {
 
     [[nodiscard]] core::Result<bool> TakePicture(usize FrameIndex, bool Keep) {
         Dav1dPicture Picture{};
-        const auto Got = dav1d_get_picture(Context, &Picture);
+        const i32 Got = dav1d_get_picture(Context, &Picture);
         if (Got == DAV1D_ERR(EAGAIN)) {
             return false;
         }
