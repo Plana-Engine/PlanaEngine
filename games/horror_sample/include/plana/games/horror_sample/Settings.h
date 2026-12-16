@@ -1,7 +1,7 @@
 #pragma once
 
 // Settings: the graphics settings screen (game://ui/settings.ui.json), opened from the title with the "menu" action
-// (Escape). Its dropdown picks the player's graphics quality, which the engine keeps in saves://settings.json
+// (Escape). Its dropdown picks the player's graphics quality, which the engine keeps in the player settings file (settings.json)
 // (world::GraphicsSettingsRequest); "Close" or the cancel key closes it. HorrorSettingsResource mirrors the engine's
 // quality for the dropdown to show.
 
