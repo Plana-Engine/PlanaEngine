@@ -112,7 +112,7 @@ struct NameWorld {
         return Input(ui::UiInput{.EditPresses = {ui::UiEditPress{.Key = Key, .Extend = Extend}}});
     }
 
-    world::EntityId Field() {
+    world::EntityId NameField() {
         return Ui.GetWorld().FindEntityByName("name");
     }
 
@@ -129,11 +129,11 @@ struct NameWorld {
     }
 
     const std::string& Text() {
-        return Ui.GetWorld().Get<ui::TextInputComponent>(Field()).Text;
+        return Ui.GetWorld().Get<ui::TextInputComponent>(NameField()).Text;
     }
 
     const ui::TextInputRuntimeComponent& State() {
-        return Ui.GetWorld().Get<ui::TextInputRuntimeComponent>(Field());
+        return Ui.GetWorld().Get<ui::TextInputRuntimeComponent>(NameField());
     }
 
     const std::string& Shown() {
@@ -268,13 +268,13 @@ TEST_CASE("Confirm starts editing a focused text input and navigation waits whil
     (void)Test.Input(ui::UiInput{.UpPressed = true});
     const world::EntityId Focused =
         Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused);
-    REQUIRE(Focused == Test.Field());
+    REQUIRE(Focused == Test.NameField());
     (void)Test.Input(ui::UiInput{.ConfirmPressed = true});
     CHECK(Test.State().Editing);
     CHECK(Test.Actions.empty());
 
     (void)Test.Input(ui::UiInput{.DownPressed = true});
-    CHECK(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused) == Test.Field());
+    CHECK(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused) == Test.NameField());
 
     // Enter ends editing; the same frame's Confirm does not start it again.
     (void)Test.Input(
@@ -288,15 +288,15 @@ TEST_CASE("A long text scrolls the field to keep the caret in view", "[ui][text_
     Test.Click(Test.Center("name"));
     (void)Test.Type("WWWWWWWWWWWWWWWWWWWW");
     Test.Update();
-    const f32 Scrolled = Test.Ui.GetWorld().Get<ui::ScrollPositionComponent>(Test.Field()).OffsetPixels.x;
+    const f32 Scrolled = Test.Ui.GetWorld().Get<ui::ScrollPositionComponent>(Test.NameField()).OffsetPixels.x;
     CHECK(Scrolled > 0.0f);
     Test.Update();
     const auto& Value = Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.Ui.GetWorld().FindEntityByName("value"));
-    const auto& Box = Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.Field());
+    const auto& Box = Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.NameField());
     CHECK(Value.PositionPixels.x < Box.PositionPixels.x);
     (void)Test.Press(ui::UiEditKey::Home);
     Test.Update();
-    CHECK(Test.Ui.GetWorld().Get<ui::ScrollPositionComponent>(Test.Field()).OffsetPixels.x < 0.01f);
+    CHECK(Test.Ui.GetWorld().Get<ui::ScrollPositionComponent>(Test.NameField()).OffsetPixels.x < 0.01f);
 }
 
 TEST_CASE("A broken text input is refused when its screen loads", "[ui][text_input]") {
