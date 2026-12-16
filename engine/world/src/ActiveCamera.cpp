@@ -38,7 +38,6 @@ template <typename SourceType>
     if (Choice.Ambiguous && Choice.Entity != Previous) {
         const auto* Name = Source.template TryGet<NameComponent>(Choice.Entity);
         PLANA_LOG_WARN(
-            World,
             "Several active cameras share the highest Order; using '{}' (the lowest entity id). Give the others "
             "IsActive false or a lower Order",
             Name != nullptr ? Name->Name : std::string("<unnamed>")

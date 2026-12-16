@@ -161,7 +161,6 @@ void Renderer::ImplState::EnsureTonyLut() {
         Error = "GPU upload failed";
     }
     PLANA_LOG_WARN(
-        Render,
         "Tony McMapface LUT '{}' unavailable ({}); TonyMcMapface falls back to Neutral",
         TonyMcMapfaceLutFileName,
         Error

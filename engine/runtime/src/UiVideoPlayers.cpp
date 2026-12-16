@@ -66,7 +66,7 @@ std::optional<ui::UiVideoFrame> UiVideoPlayers::Show(const ui::UiVideoShow& Show
         Started = true;
     }
     const auto Fail = [&](const core::Error& Error) -> std::optional<ui::UiVideoFrame> {
-        PLANA_LOG_WARN(Runtime, "Video '{}' does not play: {}", Playing.Video, Error.Message);
+        PLANA_LOG_WARN("Video '{}' does not play: {}", Playing.Video, Error.Message);
         Stop(Playing);
         Playing.Failed = true;
         return std::nullopt;
@@ -137,7 +137,7 @@ std::optional<ui::UiVideoFrame> UiVideoPlayers::Show(const ui::UiVideoShow& Show
             Textures.Upload(Playing.Planes[1], Picture.ChromaBlue) &&
             Textures.Upload(Playing.Planes[2], Picture.ChromaRed);
         if (!Uploaded) {
-            PLANA_LOG_WARN(Runtime, "Video '{}': a picture upload failed; the last one stays", Playing.Video);
+            PLANA_LOG_WARN("Video '{}': a picture upload failed; the last one stays", Playing.Video);
         }
         Playing.HasUploaded = Playing.HasUploaded || Uploaded;
     }

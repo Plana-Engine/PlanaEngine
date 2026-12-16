@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Ai)
 add_library(plana_ai STATIC
     src/Behavior.cpp
     src/NavigationMesh.cpp

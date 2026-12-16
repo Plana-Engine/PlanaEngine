@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Gameplay)
 add_library(plana_gameplay STATIC
     src/CameraRigEngine.cpp
     src/CameraRigSystems.cpp

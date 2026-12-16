@@ -26,7 +26,7 @@ i32 RunShippingGame(
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
     const core::Result<LaunchOptions> Parsed = ParseArgs(ArgViews, LaunchBuild::Shipping);
     if (!Parsed) {
-        PLANA_LOG_ERROR(Launch, "{}", Parsed.error().Message);
+        PLANA_LOG_ERROR("{}", Parsed.error().Message);
         std::cerr << GetUsageText(LaunchBuild::Shipping);
         return 2;
     }

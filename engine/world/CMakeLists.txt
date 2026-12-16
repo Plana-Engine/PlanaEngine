@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=World)
 add_library(plana_world STATIC
     src/ActiveCamera.cpp
     src/Components.cpp

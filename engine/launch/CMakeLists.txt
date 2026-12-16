@@ -1,3 +1,4 @@
+add_compile_definitions(PLANA_LOG_CATEGORY=Launch)
 add_library(plana_launch STATIC
     src/Launch.cpp
     src/LaunchOptions.cpp

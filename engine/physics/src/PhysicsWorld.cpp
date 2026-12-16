@@ -193,7 +193,7 @@ struct ColliderMeshGeometry {
 
 void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::string_view Problem) {
     if (Sim.WarnedColliderMeshes.emplace(MeshPath).second) {
-        PLANA_LOG_WARN(Physics, "Collider mesh '{}' {}", MeshPath, Problem);
+        PLANA_LOG_WARN("Collider mesh '{}' {}", MeshPath, Problem);
     }
 }
 
@@ -627,7 +627,6 @@ bool PhysicsWorld::Initialize(
     Impl->Config = InConfig;
     CreateSimulationState(InJobSystem, InAssetManager);
     PLANA_LOG_INFO(
-        Physics,
         "Initialized Jolt PhysicsWorld (double_precision=true, deterministic={}, "
         "max_bodies={})",
         Impl->Config.Deterministic,
@@ -728,7 +727,6 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWor
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         if (!IsMovedByPhysics(TargetWorld, Entity) || (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
             PLANA_LOG_WARN(
-                Physics,
                 "TeleportRequest: entity {} is not a dynamic body or a character physics moves (an active ragdoll "
                 "cannot be teleported); whoever moves it writes its Transform",
                 Entity.Pack64()
@@ -764,7 +762,6 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWor
         if (RigidBody == nullptr || RigidBody->MotionKind != BodyMotionKind::Dynamic ||
             Body == Sim.BodiesByEntity.end() || Body->second.Owner != BodyOwnerKind::StandaloneCollider) {
             PLANA_LOG_WARN(
-                Physics,
                 "SetVelocityRequest: entity {} has no dynamic rigid body (a kinematic body's velocity comes from how "
                 "it "
                 "moves; a character's from its CharacterController)",
@@ -1141,7 +1138,6 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     if (!Sim.WarnedBodyCapacity && Sim.JoltSystem.GetNumBodies() * 100u >= Config.MaxBodies * WarnPercent) {
         Sim.WarnedBodyCapacity = true;
         PLANA_LOG_WARN(
-            Physics,
             "{} of {} physics bodies in use; raise max_physics_bodies in plana_project.json before it runs out",
             Sim.JoltSystem.GetNumBodies(),
             Config.MaxBodies
@@ -1153,7 +1149,6 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     }
     Sim.WarnedUpdateErrors |= NewErrors;
     PLANA_LOG_WARN(
-        Physics,
         "Jolt dropped contacts this step (update warning mask 0x{:X}); raise max_contacts or max_physics_bodies in "
         "plana_project.json",
         NewErrors

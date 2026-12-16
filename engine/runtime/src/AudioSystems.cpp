@@ -88,7 +88,7 @@ const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& A
         Bytes = Sounds.GetVfs().ReadBytes(Path);
     }
     if (!Bytes) {
-        PLANA_LOG_WARN(Runtime, "Sound did not load: {}", Bytes.error().Message);
+        PLANA_LOG_WARN("Sound did not load: {}", Bytes.error().Message);
         return Sounds.GetFiles().emplace(Path, std::vector<u8>{}).first->second;
     }
     return Sounds.GetFiles().emplace(Path, std::move(*Bytes)).first->second;
@@ -103,7 +103,7 @@ std::optional<audio::AudioStreamHandle> StartSound(
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     const auto* Emitter = Request.Spatial ? World.TryGet<world::GlobalTransformComponent>(Request.Emitter) : nullptr;
     if (Request.Spatial && Emitter == nullptr) {
-        PLANA_LOG_WARN(Runtime, "Sound cue '{}' dropped: its emitter is gone", Request.Cue.GetPath());
+        PLANA_LOG_WARN("Sound cue '{}' dropped: its emitter is gone", Request.Cue.GetPath());
         return std::nullopt;
     }
     const std::shared_ptr<const audio::SoundCueDescription> Cue = Sounds.GetCues().Get(Request.Cue.GetPath());
@@ -118,7 +118,7 @@ std::optional<audio::AudioStreamHandle> StartSound(
     }
     core::Result<audio::AudioStreamHandle> Opened = Audio.OpenStreamFromMemory(Bytes, Sound.GetPath());
     if (!Opened) {
-        PLANA_LOG_WARN(Runtime, "Sound '{}' failed to open: {}", Sound.GetPath(), Opened.error().Message);
+        PLANA_LOG_WARN("Sound '{}' failed to open: {}", Sound.GetPath(), Opened.error().Message);
         return std::nullopt;
     }
     if (Request.Spatial) {

@@ -342,7 +342,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             MinFixedTickHz,
             MaxFixedTickHz
         );
-        PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Reason);
+        PLANA_LOG_ERROR("Runtime did not start: {}", Reason);
         return core::Fail(core::ErrorCode::InvalidData, Reason);
     }
 
@@ -373,7 +373,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     InitializationRollback Rollback{};
     const auto AbortInitialize = [this, &Rollback](core::Error Failure) -> core::Result<void> {
         RollBackInitialize(Rollback);
-        PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
+        PLANA_LOG_ERROR("Runtime did not start: {}", Failure.Message);
         return core::Fail(std::move(Failure));
     };
 
@@ -406,7 +406,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             continue;
         }
         if (const core::Result<void> Loaded = Self->Assets.ReloadManifest(Manifest); !Loaded) {
-            PLANA_LOG_ERROR(Runtime, "{}; its cooked assets do not load", Loaded.error().Message);
+            PLANA_LOG_ERROR("{}; its cooked assets do not load", Loaded.error().Message);
         }
         Self->WatchedManifestLogicalPaths.push_back(Manifest);
         if (Self->Config.EnableHotReload) {
@@ -455,7 +455,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             const u32 Prefill = audio::ComputeTargetBufferedFrames(Self->Config.GetFixedTimestepSec());
             if (const core::Result<void> Device = Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill);
                 !Device) {
-                PLANA_LOG_WARN(Runtime, "No audio output, ticks follow the OS clock: {}", Device.error().Message);
+                PLANA_LOG_WARN("No audio output, ticks follow the OS clock: {}", Device.error().Message);
             }
         }
     }
@@ -476,7 +476,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (const core::Result<void> Loaded =
                 world::LoadTuningFile(Self->ActiveWorld, Slot.Name, Self->Vfs, ConfigPath);
             !Loaded) {
-            PLANA_LOG_WARN(Runtime, "Optional config '{}' failed validation: {}", ConfigPath, Loaded.error().Message);
+            PLANA_LOG_WARN("Optional config '{}' failed validation: {}", ConfigPath, Loaded.error().Message);
             continue;
         }
         if (Self->Config.EnableHotReload) {
@@ -591,7 +591,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
                 CandidateUi->SetActionNames(Actions->Names);
             }
             if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
-                PLANA_LOG_ERROR(Runtime, "UI styles: {}; styled nodes do not draw", Styles.error().Message);
+                PLANA_LOG_ERROR("UI styles: {}; styled nodes do not draw", Styles.error().Message);
             }
             const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
             const ui::UiStartLanguage Start = ui::PickStartLanguage(
@@ -602,14 +602,9 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
                     .DefaultLanguage = Self->Config.Project.DefaultLanguage,
                 }
             );
-            PLANA_LOG_INFO(Runtime, "UI language '{}' ({})", Start.Language, core::EnumName(Start.Source));
+            PLANA_LOG_INFO("UI language '{}' ({})", Start.Language, core::EnumName(Start.Source));
             if (const core::Result<void> Shown = CandidateUi->SetLanguage(Start.Language); !Shown) {
-                PLANA_LOG_ERROR(
-                    Runtime,
-                    "UI language '{}': {}; texts show their keys",
-                    Start.Language,
-                    Shown.error().Message
-                );
+                PLANA_LOG_ERROR("UI language '{}': {}; texts show their keys", Start.Language, Shown.error().Message);
             }
             CandidateUi->SetPseudoLocalized(Self->Config.UiPseudoLocalized);
             if (Self->Config.EnableHotReload) {
@@ -628,7 +623,6 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             return AbortInitialize(RendererUp.error().WithContext("the required Vulkan 1.3 renderer did not start"));
         } else {
             PLANA_LOG_WARN(
-                Runtime,
                 "Vulkan 1.3 Renderer unavailable ({}); continuing without GPU rendering",
                 RendererUp.error().Message
             );
@@ -651,7 +645,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (core::Result<void> Loaded = LoadScene(Self->Config.InitialScenePath); !Loaded) {
             core::Error Failure =
                 std::move(Loaded).error().WithContext(std::format("initial scene '{}'", Self->Config.InitialScenePath));
-            PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
+            PLANA_LOG_ERROR("Runtime did not start: {}", Failure.Message);
             Shutdown();
             return core::Fail(std::move(Failure));
         }
@@ -660,7 +654,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (core::Result<void> Shown = LoadUiScreen(Self->Config.InitialUiScreenPath); !Shown) {
             core::Error Failure =
                 std::move(Shown).error().WithContext(std::format("UI screen '{}'", Self->Config.InitialUiScreenPath));
-            PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
+            PLANA_LOG_ERROR("Runtime did not start: {}", Failure.Message);
             Shutdown();
             return core::Fail(std::move(Failure));
         }
@@ -669,7 +663,6 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->FrameTimer.Reset();
 
     PLANA_LOG_INFO(
-        Runtime,
         "Initialized Runtime '{}' (mode={}, graphics={}, workers={}, dt={:.4f}s, seed=0x{:X})",
         Self->Config.InstanceName,
         Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
@@ -766,7 +759,6 @@ void Runtime::Shutdown() {
 
     Self->Initialized = false;
     PLANA_LOG_INFO(
-        Runtime,
         "Shutdown complete ({} frames, {} sim ticks)",
         Self->Stats.FramesExecuted,
         Self->Stats.SimTicksExecuted
@@ -1315,7 +1307,7 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
     if (const ui::UiGlyphAtlasInfo Atlas = Self->Ui->GetGlyphAtlas();
         Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
         if (!Target.UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
-            PLANA_LOG_WARN(Runtime, "UI glyph atlas upload failed: new glyphs draw blank this frame");
+            PLANA_LOG_WARN("UI glyph atlas upload failed: new glyphs draw blank this frame");
         }
         Self->UploadedGlyphAtlasRevision = Atlas.Revision;
     }

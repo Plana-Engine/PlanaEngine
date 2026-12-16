@@ -169,7 +169,7 @@ const core::TypeDescriptor& EngineRebuildRestartParams::DescribeType() {
 core::Result<core::Json> AgentDispatcher::HandleEngineQuit(const EngineQuitParams& /*Params*/) {
     QuitRequested = true;
     TargetRuntime.GetPlatform().RequestQuit();
-    PLANA_LOG_INFO(Agent, "Received engine_quit request");
+    PLANA_LOG_INFO("Received engine_quit request");
     return core::Json{{"quitting", true}};
 }
 
@@ -183,7 +183,7 @@ core::Result<core::Json> AgentDispatcher::HandleEngineRebuildRestart(const Engin
         );
     }
     RebuildRestart->Request(Options);
-    PLANA_LOG_INFO(Agent, "Received engine_rebuild_restart request (fresh: {})", Options.Fresh);
+    PLANA_LOG_INFO("Received engine_rebuild_restart request (fresh: {})", Options.Fresh);
     return core::Json{
         {"restart_scheduled", true},
         {"next",

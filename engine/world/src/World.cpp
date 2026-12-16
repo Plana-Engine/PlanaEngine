@@ -441,7 +441,7 @@ void World::ApplyCommands() {
         Spawns.swap(PendingCommands.PendingPrefabSpawns);
         for (const PendingPrefabSpawn& Spawn : Spawns) {
             if (const core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
-                PLANA_LOG_ERROR(World, "Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
+                PLANA_LOG_ERROR("Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
                 continue;
             }
             const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
@@ -513,7 +513,6 @@ void World::ApplyComponentEdits() {
         const std::string Errors = FindComponentRuleErrors(Entity, Added, Removed);
         if (!Errors.empty()) {
             PLANA_LOG_ERROR(
-                World,
                 "Component edits on entity {} refused, nothing changed: {}",
                 GetUuid(Entity).ToString(),
                 Errors
