@@ -89,7 +89,8 @@ struct UiWorld::Impl {
         : ReadFile(Config.ReadFile)
         , DefaultLanguage(std::move(Config.DefaultLanguage))
         , Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels)
-        , Images(std::move(Config.ResolveImage)) {}
+        , Images(std::move(Config.ResolveImage))
+        , Videos(std::move(Config.PlayVideo)) {}
 
     UiFileReader ReadFile;
     std::string DefaultLanguage;
@@ -99,6 +100,7 @@ struct UiWorld::Impl {
     UiLayoutService Layout;
     UiTextService Text;
     UiImageService Images;
+    UiVideoService Videos;
     core::UiDrawList NoDrawList;
     std::set<std::string, std::less<>> ScreenComponents;
     std::vector<ScreenFile> Screens;
@@ -251,24 +253,37 @@ core::Result<void> CheckScreenFile(
     return CheckScreenStyles(Screen, Styles);
 }
 
+core::Result<void> CheckActionName(std::string_view Name, std::span<const core::StringId> ActionNames) {
+    if (!std::ranges::binary_search(ActionNames, core::StringId::FromText(Name))) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "UI action '{}' is not an action the game handles (GameComponentRegistrar::RegisterUiAction)",
+                Name
+            )
+        );
+    }
+    return {};
+}
+
 core::Result<void> CheckScreenActions(const core::Json& Screen, std::span<const core::StringId> ActionNames) {
     for (const core::Json& Entity : Screen["entities"].Elements()) {
-        const core::Json& Action = Entity["components"][UiActionComponent::DescribeType().Name];
-        if (!Action.IsObject()) {
-            continue;
+        const core::Json& Components = Entity["components"];
+        if (const core::Json& Action = Components[UiActionComponent::DescribeType().Name]; Action.IsObject()) {
+            const std::string* Name = Action["name"].AsString();
+            if (Name == nullptr || Name->empty()) {
+                return core::Fail(core::ErrorCode::InvalidData, R"('UiAction' names its action: "name": "memo.close")");
+            }
+            if (core::Result<void> Checked = CheckActionName(*Name, ActionNames); !Checked) {
+                return Checked;
+            }
         }
-        const std::string* Name = Action["name"].AsString();
-        if (Name == nullptr || Name->empty()) {
-            return core::Fail(core::ErrorCode::InvalidData, R"('UiAction' names its action: "name": "memo.close")");
-        }
-        if (!std::ranges::binary_search(ActionNames, core::StringId::FromText(*Name))) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format(
-                    "UiAction '{}' is not an action the game handles (GameComponentRegistrar::RegisterUiAction)",
-                    *Name
-                )
-            );
+        const core::Json& Video = Components[VideoNodeComponent::DescribeType().Name];
+        if (const std::string* Finished = Video["finished_action"].AsString();
+            Finished != nullptr && !Finished->empty()) {
+            if (core::Result<void> Checked = CheckActionName(*Finished, ActionNames); !Checked) {
+                return Checked;
+            }
         }
     }
     return {};
@@ -880,6 +895,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<ZIndexComponent>();
     RegisterScreenComponent.operator()<ScrollPositionComponent>();
     RegisterScreenComponent.operator()<ImageNodeComponent>();
+    RegisterScreenComponent.operator()<VideoNodeComponent>();
     RegisterScreenComponent.operator()<UiTransformComponent>();
     RegisterScreenComponent.operator()<UiOpacityComponent>();
     RegisterScreenComponent.operator()<UiWorldAnchorComponent>();
@@ -922,6 +938,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetService(Ui.Self->Layout);
     Entities.SetService(Ui.Self->Text);
     Entities.SetService(Ui.Self->Images);
+    Entities.SetService(Ui.Self->Videos);
 
     UiScheduler& Systems = Ui.GetSystems();
     if (core::Result<void> Added = AddFocusSystems(Systems); !Added) {

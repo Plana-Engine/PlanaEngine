@@ -72,6 +72,21 @@ private:
     std::unordered_map<std::string, UiImageInfo> Images;
 };
 
+class UiVideoService {
+public:
+    static constexpr std::string_view ServiceName = "UiVideos";
+
+    explicit UiVideoService(UiVideoPlayer InPlay)
+        : Play(std::move(InPlay)) {}
+
+    [[nodiscard]] std::optional<UiVideoFrame> Show(const UiVideoShow& Shown) const {
+        return Play ? Play(Shown) : std::nullopt;
+    }
+
+private:
+    UiVideoPlayer Play;
+};
+
 struct UiGameWorld {
     static constexpr std::string_view ResourceName = "UiGameWorld";
 

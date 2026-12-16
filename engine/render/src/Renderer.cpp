@@ -1,5 +1,7 @@
 #include "plana/render/Renderer.h"
 
+#include <algorithm>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -276,6 +278,18 @@ bool Renderer::UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pix
         }
     }
     return false;
+}
+
+void Renderer::DestroyUiTexture(u32 BindlessTextureIndex) {
+    auto& Textures = Impl->Overlay.UiTextures;
+    const auto Found =
+        std::ranges::find(Textures, BindlessTextureIndex, &ImplState::OverlayState::UiTexture::BindlessIndex);
+    if (Found == Textures.end()) {
+        return;
+    }
+    Impl->RhiDevice.UnregisterBindlessTexture(Found->BindlessIndex);
+    Impl->RhiDevice.DestroyTexture(Found->Texture);
+    Textures.erase(Found);
 }
 
 std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view CookedTextureKey) {

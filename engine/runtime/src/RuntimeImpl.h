@@ -14,6 +14,7 @@
 #include "SceneLoadSystems.h"
 #include "SequenceSystems.h"
 #include "UiScreenSystems.h"
+#include "UiVideoPlayers.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
 #include "plana/anim/AnimationEngine.h"
@@ -81,6 +82,7 @@ struct Runtime::Impl {
 
     std::unique_ptr<render::Renderer> RendererLayer;
     std::unique_ptr<ui::UiWorld> Ui;
+    std::unique_ptr<UiVideoPlayers> UiVideos;
     u32 GlyphAtlasTexture = core::UiNoTexture;
     u64 UploadedGlyphAtlasRevision = 0;
     core::FixedTimestepStepper Stepper;

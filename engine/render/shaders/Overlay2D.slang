@@ -13,10 +13,13 @@ struct OverlayPushConstants {
     uint BorderColorRgba8;
     uint GradientEndColorRgba8;
     float RectRotationRadians;
+    uint ChromaBlueTextureIndex;
+    uint ChromaRedTextureIndex;
 };
 
 static const uint ShapeKindRect = 1u;
 static const uint ShapeKindSdfText = 2u;
+static const uint ShapeKindVideoRect = 3u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -85,6 +88,16 @@ float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
     return Color;
 }
 
+// Video pictures are 8-bit BT.709 limited range (tools/cooker VideoCooker); the result is display-encoded like UI
+// images, which are sampled as UNORM too.
+float4 VideoColor(float Luma, float ChromaBlue, float ChromaRed) {
+    const float Y = (Luma * 255.0 - 16.0) / 219.0;
+    const float Cb = (ChromaBlue * 255.0 - 128.0) / 224.0;
+    const float Cr = (ChromaRed * 255.0 - 128.0) / 224.0;
+    const float3 Rgb = float3(Y + 1.5748 * Cr, Y - 0.1873 * Cb - 0.4681 * Cr, Y + 1.8556 * Cb);
+    return float4(saturate(Rgb), 1.0);
+}
+
 [shader("fragment")]
 float4 FragmentMain(OverlayVertexOutput Input) : SV_Target0 {
     float4 TextureColor = float4(1.0, 1.0, 1.0, 1.0);
@@ -94,6 +107,13 @@ float4 FragmentMain(OverlayVertexOutput Input) : SV_Target0 {
     }
     if (Push.ShapeKind == ShapeKindRect) {
         return ShadeRect(Input, TextureColor);
+    }
+    if (Push.ShapeKind == ShapeKindVideoRect) {
+        const float ChromaBlue = BindlessTextures[NonUniformResourceIndex(Push.ChromaBlueTextureIndex)]
+                                 .SampleLevel(Input.Uv, 0.0).r;
+        const float ChromaRed = BindlessTextures[NonUniformResourceIndex(Push.ChromaRedTextureIndex)]
+                                .SampleLevel(Input.Uv, 0.0).r;
+        return ShadeRect(Input, VideoColor(TextureColor.r, ChromaBlue, ChromaRed));
     }
     if (Push.ShapeKind == ShapeKindSdfText) {
         return ShadeSdfText(Input, TextureColor.r);

@@ -68,6 +68,10 @@ inline constexpr u32 ChunkAudioHeader = MakeFourCC('A', 'U', 'H', 'D');
 inline constexpr u32 ChunkAudioSeekTable = MakeFourCC('A', 'S', 'E', 'K');
 inline constexpr u32 ChunkAudioPreloadHead = MakeFourCC('A', 'H', 'E', 'D');
 inline constexpr u32 ChunkAudioPackets = MakeFourCC('A', 'P', 'K', 'T');
+inline constexpr u32 ChunkVideoHeader = MakeFourCC('V', 'D', 'H', 'D');
+inline constexpr u32 ChunkVideoFrames = MakeFourCC('V', 'F', 'R', 'M');
+inline constexpr u32 ChunkVideoData = MakeFourCC('V', 'D', 'A', 'T');
+inline constexpr u32 ChunkVideoSound = MakeFourCC('V', 'S', 'N', 'D');
 
 enum class AssetKind : u8 {
     Unknown = 0,
@@ -78,6 +82,7 @@ enum class AssetKind : u8 {
     Skeleton = 5,
     Animation = 6,
     Audio = 7,  // .paudio
+    Video = 8,
 };
 
 enum class CookedPixelFormat : u8 {
@@ -430,6 +435,29 @@ struct AudioSeekEntryBinaryDescription {
     u32 ByteOffset = 0;
 };
 static_assert(sizeof(AudioSeekEntryBinaryDescription) == 16, "AudioSeekEntryBinaryDescription must be 16 bytes");
+
+// Video (AssetKind::Video), cooked by tools/cooker from .mp4/.mov/.webm/.mkv through ffmpeg:
+// - ChunkVideoHeader: one VideoHeaderBinaryDescription. Pictures are 8-bit 4:2:0 AV1 in BT.709 limited range, with
+//   even width and height.
+// - ChunkVideoFrames: Param0 = frame count; one VideoFrameBinaryDescription per AV1 temporal unit, in decode order.
+//   Every frame shows one picture at TimeMicroseconds; frame 0 is a key frame.
+// - ChunkVideoData: the temporal units back to back.
+// - ChunkVideoSound: a whole .paudio container (Opus, 48 kHz) as long as the video. Videos without sound get silence,
+//   so playback always follows the sound's clock.
+struct VideoHeaderBinaryDescription {
+    u32 Width = 0;
+    u32 Height = 0;
+    u64 DurationMicroseconds = 0;
+};
+static_assert(sizeof(VideoHeaderBinaryDescription) == 16, "VideoHeaderBinaryDescription must be 16 bytes");
+
+struct VideoFrameBinaryDescription {
+    u64 OffsetBytes = 0;
+    u64 TimeMicroseconds = 0;
+    u32 SizeBytes = 0;
+    u32 Reserved = 0;
+};
+static_assert(sizeof(VideoFrameBinaryDescription) == 24, "VideoFrameBinaryDescription must be 24 bytes");
 
 struct AssetChunkWriteInput {
     u32 ChunkId = 0;

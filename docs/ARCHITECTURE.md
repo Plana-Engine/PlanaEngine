@@ -59,6 +59,7 @@ flowchart TD
         AI["ai"]
         UI["ui"]
         Audio["audio"]
+        Video["video"]
         Render["render"]
     end
 
@@ -83,6 +84,7 @@ flowchart TD
     Runtime --> Character
     Runtime --> UI
     Runtime --> Audio
+    Runtime --> Video
 
     Gameplay --> Physics
     Gameplay --> Anim
@@ -103,6 +105,7 @@ flowchart TD
     AI --> Physics
     UI --> World
     Audio --> Asset
+    Video --> Asset
     Render --> Asset
     Render --> RHI
 
@@ -133,15 +136,16 @@ flowchart TD
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision, character controller, ragdoll |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid animation, IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
+| `plana::video` | `engine/video` | `core`, `asset` | Cooked AV1 video reading, dav1d decoding to Y/U/V planes |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text |
 | `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Humanoid glue between animation and physics (root motion, ragdoll, foot placement) |
 | `plana::ai` | `engine/ai` | `core`, `platform`, `world`, `physics` | NavMesh (Recast/Detour), path following, sight and hearing, behavior state machines |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
 | `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract`: world -> the frame's `RenderScene` |
-| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table, shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge, AI chat |
-| `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio` |
+| `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio`, video -> AV1 + Opus (ffmpeg at cook time) |
 | `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `render_extract`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
 | `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `devtools` (window builds) | Development entry point of `plana` and game executables |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person sample |
@@ -249,7 +253,7 @@ flowchart TD
   GPU 업로드는 `plana::render`의 GPU 리소스 캐시가 로드 결과를 받아 합니다.
   그래서 GPU 없는 서버와 Headless에서도 같은 경로로 충돌 메시·메타데이터·오디오를 읽습니다.
 
-### 3.4 `plana::physics`, `plana::anim`, `plana::character`, `plana::audio`, `plana::ui`, `plana::ai`
+### 3.4 `plana::physics`, `plana::anim`, `plana::character`, `plana::audio`, `plana::ui`, `plana::video`, `plana::ai`
 - **물리 (`plana::physics`)**: Jolt를 PIMPL로 감추고 `JPH_DOUBLE_PRECISION`과 엔진 잡 시스템 위에서 돌립니다.
   장르 규칙(충돌 시 래그돌 전환 판정)은 게임에 두고, 엔진은 컴포넌트 입력과 요청만 받아 결과를 `*RuntimeComponent`에 씁니다.
   캐릭터는 Unreal `AddMovementInput`처럼 입력 시스템이나 AI가 `CharacterMoveInputComponent`(방향·속도·웅크리기)를 쓰고 물리는 읽기만 하므로, 플레이어·AI·네트워크가 같은 입구로 캐릭터를 움직입니다.
@@ -275,6 +279,10 @@ flowchart TD
   입력은 UI가 틱보다 먼저 보고, UI가 쓴 입력은 게임으로 가지 않습니다.
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고릅니다.
   UI는 DevTools와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
+- **게임 안 영상 (`plana::video`, `VideoNode`)**: 영상은 UI 노드(`VideoNode`)가 그려지는 동안 재생되고, 노드가 사라지면(화면 닫힘, 숨김) 멈춥니다.
+  쿠커가 ffmpeg으로 AV1(8비트 4:2:0, BT.709)과 Opus 소리로 바꾸므로 게임에는 dav1d 디코더만 들어갑니다.
+  그림은 소리 스트림의 커서를 따라가고 소리는 고정 틱 믹스로 진행하므로, 영상과 소리가 어긋나지 않고 게임이 멈추면 함께 멈춥니다(소리 없는 영상은 쿠커가 무음을 넣어 길이 하나로 갑니다).
+  끝난 뒤 할 일(팝업 닫기, 다음 장면)은 `FinishedAction`이 `UiActionRequest`로 게임에 묻고, 건너뛰기는 평범한 UI 버튼입니다.
 - **AI (`plana::ai`)**: NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`) 상태 머신입니다.
   레벨 삼각형은 `physics`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, Recast/Detour는 PIMPL 뒤에 있습니다.
   메시는 버려도 다시 만들 수 있는 엔진 서비스이고, 에이전트의 길·감지 결과는 `ai`만 쓰는 `*RuntimeComponent`에 있습니다.
@@ -399,6 +407,7 @@ flowchart TD
 | **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json (`core::Json` 뒤) | 검증된 라이브러리로 차별화 영역에 집중 |
 | **쿠킹** | fastgltf + stb + meshoptimizer + DirectXTex(BC 인코딩) (`cooker` feature) | 런타임과 분리된 결정적 쿠킹 |
 | **오디오** | miniaudio + libopus | 장치 없는 결정적 믹싱, 정적 링크 |
+| **게임 안 영상** | AV1 + dav1d, 쿠킹 때만 ffmpeg | 로열티 없는 공개 표준 코덱(BSD 디코더), 게임에는 디코더만 들어가고 나중에 같은 파일로 하드웨어 디코딩(Vulkan Video)으로 옮길 수 있음 |
 | **게임플레이 로직** | C++ 단일 언어(`STATIC` `IGameModule`) + `Tuning` JSON + Fast Restart | 스크립트 VM·바인딩·DLL ABI가 없고 AI가 한 언어로 디버깅 |
 | **게임 UI** | 자체 ECS UI + Yoga + FreeType·HarfBuzz | 씬과 같은 형식이라 AI가 같은 도구로 다룸, 게임 월드와 분리 |
 | **DevTools UI** | Dear ImGui (`window` feature) | M22에서 `plana::ui`로 옮기기 전까지의 도구 UI |

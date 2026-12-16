@@ -28,6 +28,13 @@ enum class UiShapeKind : u32 {
     Triangles,
     Rect,
     SdfText,
+    // A Rect filled with a video picture: BindlessTextureIndex is the luma (Y) plane, UiVideoPlanes the chroma.
+    VideoRect,
+};
+
+struct UiVideoPlanes {
+    u32 ChromaBlueTextureIndex = UiNoTexture;
+    u32 ChromaRedTextureIndex = UiNoTexture;
 };
 
 struct UiRect {
@@ -65,6 +72,7 @@ struct UiDrawCommand {
     u32 BindlessTextureIndex = UiNoTexture;
     UiShapeKind Kind = UiShapeKind::Triangles;
     UiRect Rect{};
+    UiVideoPlanes Video{};
 };
 
 struct UiQuad {
@@ -122,6 +130,8 @@ struct UiDrawList {
     }
 
     void AddRect(const UiRectDrawOptions& Options);
+    // Options.BindlessTextureIndex is the picture's luma plane.
+    void AddVideoRect(const UiRectDrawOptions& Options, UiVideoPlanes Chroma);
     void AddNineSlice(const UiNineSliceDrawOptions& Options);
     void AddSdfText(const UiSdfTextDrawOptions& Options);
 };

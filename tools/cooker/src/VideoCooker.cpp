@@ -1,0 +1,408 @@
+#include "plana/cooker/VideoCooker.h"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <thread>
+
+#include "CookerFiles.h"
+#include "plana/asset/AssetFormat.h"
+#include "plana/core/ByteIo.h"
+#include "plana/core/EngineRates.h"
+#include "plana/core/Json.h"
+#include "plana/platform/ChildProcess.h"
+
+namespace plana::cooker {
+
+namespace {
+
+constexpr u32 IvfHeaderBytes = 32;
+constexpr u32 IvfFrameHeaderBytes = 12;
+constexpr u32 IvfAv1FourCC = asset::MakeFourCC('A', 'V', '0', '1');
+constexpr u32 IvfSignature = asset::MakeFourCC('D', 'K', 'I', 'F');
+constexpr u64 MicrosecondsPerSecond = 1'000'000;
+constexpr u64 SingleFrameMicroseconds = MicrosecondsPerSecond / 30u;
+
+struct IvfFrame {
+    u64 Offset = 0;
+    u32 Size = 0;
+    u64 Pts = 0;
+};
+
+struct IvfVideo {
+    u32 Width = 0;
+    u32 Height = 0;
+    u32 TimebaseNumerator = 0;
+    u32 TimebaseDenominator = 0;
+    std::vector<IvfFrame> Frames;
+};
+
+[[nodiscard]] core::Result<IvfVideo> ReadIvf(std::span<const u8> Bytes) {
+    const std::optional<u32> Signature = core::ReadPod<u32>(Bytes, 0);
+    const std::optional<u16> HeaderSize = core::ReadPod<u16>(Bytes, 6);
+    const std::optional<u32> FourCC = core::ReadPod<u32>(Bytes, 8);
+    const std::optional<u16> Width = core::ReadPod<u16>(Bytes, 12);
+    const std::optional<u16> Height = core::ReadPod<u16>(Bytes, 14);
+    const std::optional<u32> Denominator = core::ReadPod<u32>(Bytes, 16);
+    const std::optional<u32> Numerator = core::ReadPod<u32>(Bytes, 20);
+    if (!Signature || *Signature != IvfSignature || !HeaderSize || *HeaderSize < IvfHeaderBytes || !FourCC || !Width ||
+        !Height || !Denominator || !Numerator || *Denominator == 0u || *Numerator == 0u) {
+        return core::Fail(core::ErrorCode::InvalidData, "not an IVF file");
+    }
+    if (*FourCC != IvfAv1FourCC) {
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            std::format("IVF holds {}, not AV1", asset::FourCCText(*FourCC))
+        );
+    }
+    IvfVideo Video{
+        .Width = *Width,
+        .Height = *Height,
+        .TimebaseNumerator = *Numerator,
+        .TimebaseDenominator = *Denominator,
+        .Frames = {},
+    };
+    usize Offset = *HeaderSize;
+    while (Offset < Bytes.size()) {
+        const std::optional<u32> Size = core::ReadPod<u32>(Bytes, Offset);
+        const std::optional<u64> Pts = core::ReadPod<u64>(Bytes, Offset + 4u);
+        if (!Size || !Pts || *Size == 0u || *Size > Bytes.size() - Offset - IvfFrameHeaderBytes) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("IVF frame {} is cut short", Video.Frames.size())
+            );
+        }
+        Video.Frames.push_back(IvfFrame{.Offset = Offset + IvfFrameHeaderBytes, .Size = *Size, .Pts = *Pts});
+        Offset += IvfFrameHeaderBytes + *Size;
+    }
+    if (Video.Frames.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "IVF file has no frames");
+    }
+    return Video;
+}
+
+[[nodiscard]] core::Result<std::vector<u8>> ReadWholeFile(const std::filesystem::path& Path) {
+    std::ifstream In(Path, std::ios::binary);
+    if (!In.is_open()) {
+        return core::Fail(core::ErrorCode::IoFailed, "cannot open " + PathToUtf8(Path));
+    }
+    return std::vector<u8>(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
+}
+
+struct FfmpegRun {
+    std::optional<i32> ExitCode;
+    std::vector<std::string> ErrorLines;
+};
+
+[[nodiscard]] core::Result<FfmpegRun> RunFfmpeg(const std::string& Ffmpeg, std::vector<std::string> Arguments) {
+    platform::ChildProcess Process;
+    const core::Result<void> Started =
+        Process.Start(platform::ProcessLaunchRequest{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)}, "");
+    if (!Started) {
+        return core::Fail(Started.error().WithContext("ffmpeg did not start"));
+    }
+    Process.CloseInput();
+    FfmpegRun Run;
+    while (Process.IsRunning()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
+        (void)Process.TakeOutputLines();
+    }
+    std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
+    Run.ExitCode = Process.GetExitCode();
+    return Run;
+}
+
+[[nodiscard]] std::string LastLines(const std::vector<std::string>& Lines) {
+    std::string Text;
+    for (usize Index = Lines.size() > 4u ? Lines.size() - 4u : 0u; Index < Lines.size(); ++Index) {
+        Text += (Text.empty() ? "" : " / ") + Lines[Index];
+    }
+    return Text.empty() ? "no message" : Text;
+}
+
+// AV1 encoders in the order tried: SVT-AV1 is fast, libaom is in every ffmpeg build that has AV1 at all.
+const std::array<std::vector<std::string>, 2> EncoderArguments = {{
+    {"-c:v", "libsvtav1", "-preset", "8", "-crf", "30"},
+    {"-c:v", "libaom-av1", "-cpu-used", "6", "-row-mt", "1", "-crf", "30", "-b:v", "0"},
+}};
+
+[[nodiscard]] core::Result<void> EncodeAv1(
+    const std::string& Ffmpeg,
+    const std::string& Input,
+    const std::string& Ivf
+) {
+    std::string Failures;
+    for (const std::vector<std::string>& Encoder : EncoderArguments) {
+        std::vector<std::string> Arguments = {"-nostdin", "-v", "error", "-y", "-i", Input, "-map", "0:v:0", "-an"};
+        Arguments.insert(Arguments.end(), Encoder.begin(), Encoder.end());
+        Arguments.insert(
+            Arguments.end(),
+            {"-g",
+             "240",
+             "-vf",
+             "scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709:out_range=tv,format=yuv420p",
+             "-colorspace",
+             "bt709",
+             "-color_primaries",
+             "bt709",
+             "-color_trc",
+             "bt709",
+             "-color_range",
+             "tv",
+             "-f",
+             "ivf",
+             Ivf}
+        );
+        const core::Result<FfmpegRun> Run = RunFfmpeg(Ffmpeg, std::move(Arguments));
+        if (!Run) {
+            return core::Fail(Run.error());
+        }
+        if (Run->ExitCode == 0) {
+            return {};
+        }
+        Failures += std::format("{} ({}); ", Encoder[1], LastLines(Run->ErrorLines));
+    }
+    return core::Fail(core::ErrorCode::Unsupported, "ffmpeg could not encode AV1: " + Failures);
+}
+
+// The first sound track as 48 kHz stereo WAV; no sound track gives no channels (silence).
+[[nodiscard]] core::Result<DecodedAudio> ExtractSound(
+    const std::string& Ffmpeg,
+    const std::string& Input,
+    const std::filesystem::path& Wav
+) {
+    const core::Result<FfmpegRun> Run = RunFfmpeg(
+        Ffmpeg,
+        {"-nostdin",
+         "-v",
+         "error",
+         "-y",
+         "-i",
+         Input,
+         "-map",
+         "0:a:0?",
+         "-vn",
+         "-ac",
+         "2",
+         "-ar",
+         std::to_string(core::AudioSampleRateHz),
+         "-c:a",
+         "pcm_s16le",
+         "-f",
+         "wav",
+         PathToUtf8(Wav)}
+    );
+    if (!Run) {
+        return core::Fail(Run.error());
+    }
+    if (Run->ExitCode != 0) {
+        const bool NoSoundTrack = std::ranges::any_of(Run->ErrorLines, [](const std::string& Line) {
+            return Line.contains("does not contain any stream");
+        });
+        if (NoSoundTrack) {
+            return DecodedAudio{};
+        }
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "ffmpeg could not read the sound: " + LastLines(Run->ErrorLines)
+        );
+    }
+    const core::Result<std::vector<u8>> Bytes = ReadWholeFile(Wav);
+    if (!Bytes) {
+        return core::Fail(Bytes.error());
+    }
+    return DecodeAudioSource(*Bytes, ".wav");
+}
+
+// A cooked file listed under Key that was made from the same source bytes, so the slow encode can be skipped.
+[[nodiscard]] bool IsCookedFromSource(
+    const std::filesystem::path& OutputDirectory,
+    std::string_view Key,
+    const core::Uuid& SourceHash
+) {
+    const core::Json Manifest = LoadManifest(ManifestPathIn(OutputDirectory));
+    const std::string* CookedPath = Manifest["assets"][std::string(Key)]["cooked_path"].AsString();
+    if (CookedPath == nullptr) {
+        return false;
+    }
+    std::ifstream In(OutputDirectory / Utf8ToPath(*CookedPath).filename(), std::ios::binary);
+    std::array<char, sizeof(asset::AssetContainerHeader)> HeaderText{};
+    if (!In.read(HeaderText.data(), HeaderText.size())) {
+        return false;
+    }
+    const auto HeaderBytes = std::bit_cast<std::array<u8, sizeof(asset::AssetContainerHeader)>>(HeaderText);
+    const std::optional<asset::AssetContainerHeader> Header = core::ReadPod<asset::AssetContainerHeader>(HeaderBytes);
+    return Header && Header->Kind == asset::AssetKind::Video && Header->SourceHashHigh == SourceHash.High &&
+        Header->SourceHashLow == SourceHash.Low;
+}
+
+}  // namespace
+
+bool IsVideoSourceExtension(std::string_view Extension) {
+    const std::string Lower = ToLowerAscii(Extension);
+    return Lower == ".mp4" || Lower == ".mov" || Lower == ".webm" || Lower == ".mkv";
+}
+
+core::Result<CookedVideo> CookVideoData(
+    std::span<const u8> IvfBytes,
+    const DecodedAudio& Sound,
+    const core::Uuid& SourceHash
+) {
+    const core::Result<IvfVideo> Ivf = ReadIvf(IvfBytes);
+    if (!Ivf) {
+        return core::Fail(Ivf.error());
+    }
+    if (Ivf->Width == 0u || Ivf->Height == 0u || Ivf->Width % 2u != 0u || Ivf->Height % 2u != 0u) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("video is {}x{}; width and height must be even", Ivf->Width, Ivf->Height)
+        );
+    }
+    const auto ToMicroseconds = [&](u64 Pts) {
+        return Pts * Ivf->TimebaseNumerator * MicrosecondsPerSecond / Ivf->TimebaseDenominator;
+    };
+    const u64 FirstPts = Ivf->Frames.front().Pts;
+    std::vector<asset::VideoFrameBinaryDescription> Frames;
+    std::vector<u8> Data;
+    Frames.reserve(Ivf->Frames.size());
+    for (const IvfFrame& Frame : Ivf->Frames) {
+        if (Frame.Pts < FirstPts) {
+            return core::Fail(core::ErrorCode::InvalidData, "IVF frames are not in presentation order");
+        }
+        Frames.push_back(
+            asset::VideoFrameBinaryDescription{
+                .OffsetBytes = Data.size(),
+                .TimeMicroseconds = ToMicroseconds(Frame.Pts - FirstPts),
+                .SizeBytes = Frame.Size,
+            }
+        );
+        const std::span<const u8> Bytes = IvfBytes.subspan(Frame.Offset, Frame.Size);
+        Data.insert(Data.end(), Bytes.begin(), Bytes.end());
+    }
+    const u64 LastFrameMicroseconds = Frames.size() > 1u
+        ? Frames.back().TimeMicroseconds - Frames[Frames.size() - 2u].TimeMicroseconds
+        : SingleFrameMicroseconds;
+    const asset::VideoHeaderBinaryDescription Header{
+        .Width = Ivf->Width,
+        .Height = Ivf->Height,
+        .DurationMicroseconds = Frames.back().TimeMicroseconds + std::max<u64>(LastFrameMicroseconds, 1u),
+    };
+
+    DecodedAudio Fitted{.Channels = Sound.Channels == 0u ? 2u : Sound.Channels, .Samples = Sound.Samples};
+    const u64 SoundFrames = Header.DurationMicroseconds * core::AudioSampleRateHz / MicrosecondsPerSecond;
+    Fitted.Samples.resize(static_cast<usize>(SoundFrames * Fitted.Channels), 0.0f);
+    const core::Result<CookedAudio> CookedSound = CookAudioData(Fitted, SourceHash);
+    if (!CookedSound) {
+        return core::Fail(CookedSound.error().WithContext("video sound"));
+    }
+
+    const std::array<asset::AssetChunkWriteInput, 4> Chunks = {{
+        {.ChunkId = asset::ChunkVideoHeader, .Payload = core::BytesOf(Header)},
+        {.ChunkId = asset::ChunkVideoFrames,
+         .Param0 = static_cast<u32>(Frames.size()),
+         .Payload = core::BytesOfArray(Frames)},
+        {.ChunkId = asset::ChunkVideoData, .Payload = Data},
+        {.ChunkId = asset::ChunkVideoSound, .Payload = CookedSound->ContainerBytes},
+    }};
+    core::Result<asset::SerializedAssetContainer> Container =
+        asset::SerializeAssetContainer(asset::AssetKind::Video, SourceHash, Chunks);
+    if (!Container) {
+        return core::Fail(Container.error().WithContext("video container"));
+    }
+    return CookedVideo{
+        .ContentHash = Container->ContentHash,
+        .ContainerBytes = std::move(Container->Bytes),
+        .Width = Header.Width,
+        .Height = Header.Height,
+        .FrameCount = static_cast<u32>(Frames.size()),
+        .DurationMicroseconds = Header.DurationMicroseconds,
+    };
+}
+
+core::Result<VideoCookSummary> CookVideoFile(
+    std::string_view InputPhysicalPath,
+    std::string_view OutputCookedPhysicalDirectory,
+    const VideoCookOptions& Options
+) {
+    const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
+    VideoCookSummary Summary{
+        .LogicalKey =
+            Options.LogicalKey.empty() ? ("engine://videos/" + PathToUtf8(InPath.stem())) : Options.LogicalKey,
+    };
+    if (!HasContentRoot(Summary.LogicalKey)) {
+        return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Summary.LogicalKey));
+    }
+    const std::filesystem::path OutputDirectory = Utf8ToPath(OutputCookedPhysicalDirectory);
+    const core::Result<std::vector<u8>> Source = ReadWholeFile(InPath);
+    if (!Source) {
+        return core::Fail(Source.error());
+    }
+    const core::Uuid SourceHash = asset::ComputeContentHash128(*Source);
+    if (!Options.ForceRecook && IsCookedFromSource(OutputDirectory, Summary.LogicalKey, SourceHash)) {
+        Summary.SkippedUpToDate = true;
+        Summary.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
+        return Summary;
+    }
+
+    const std::string Ffmpeg = platform::FindExecutableOnPath("ffmpeg");
+    if (Ffmpeg.empty()) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            "cooking a video needs ffmpeg on PATH (https://ffmpeg.org/download.html); the game itself does not"
+        );
+    }
+    std::error_code Ec;
+    const std::filesystem::path Scratch =
+        std::filesystem::temp_directory_path(Ec) / ("plana_video_" + SourceHash.ToString());
+    std::filesystem::create_directories(Scratch, Ec);
+    if (Ec) {
+        return core::Fail(core::ErrorCode::IoFailed, "cannot make the scratch folder " + PathToUtf8(Scratch));
+    }
+    const auto Cooked = [&]() -> core::Result<CookedVideo> {
+        const std::filesystem::path Ivf = Scratch / "video.ivf";
+        if (core::Result<void> Encoded = EncodeAv1(Ffmpeg, PathToUtf8(InPath), PathToUtf8(Ivf)); !Encoded) {
+            return core::Fail(Encoded.error());
+        }
+        const core::Result<DecodedAudio> Sound = ExtractSound(Ffmpeg, PathToUtf8(InPath), Scratch / "sound.wav");
+        if (!Sound) {
+            return core::Fail(Sound.error());
+        }
+        const core::Result<std::vector<u8>> IvfBytes = ReadWholeFile(Ivf);
+        if (!IvfBytes) {
+            return core::Fail(IvfBytes.error());
+        }
+        return CookVideoData(*IvfBytes, *Sound, SourceHash);
+    }();
+    std::filesystem::remove_all(Scratch, Ec);
+    if (!Cooked) {
+        return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
+    }
+
+    const core::Result<CookedFile> Written = WriteCookedAsset(
+        OutputDirectory,
+        Summary.LogicalKey,
+        asset::AssetKind::Video,
+        Cooked->ContentHash,
+        Cooked->ContainerBytes,
+        Options.ForceRecook
+    );
+    if (!Written) {
+        return core::Fail(Written.error());
+    }
+    Summary.CookedRelativePath = Written->CookedRelativePath;
+    Summary.ManifestPath = Written->ManifestPath;
+    Summary.Width = Cooked->Width;
+    Summary.Height = Cooked->Height;
+    Summary.FrameCount = Cooked->FrameCount;
+    Summary.DurationMicroseconds = Cooked->DurationMicroseconds;
+    return Summary;
+}
+
+}  // namespace plana::cooker

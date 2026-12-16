@@ -368,6 +368,20 @@ const core::TypeDescriptor& ImageNodeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& VideoNodeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<VideoNodeComponent>("VideoNode", "A video played over the Node's box while it is drawn")
+            .Requires<NodeComponent>()
+            .Field("Video", &VideoNodeComponent::Video)
+            .Describe("Cooked video key")
+            .Field("Loop", &VideoNodeComponent::Loop)
+            .Describe("Start over at the end")
+            .Field("FinishedAction", &VideoNodeComponent::FinishedAction)
+            .Describe("A UI action the game registered, asked for once when a video that does not loop ends")
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& UiTransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiTransformComponent>("UiTransform", "Moves, scales and turns a Node after layout")

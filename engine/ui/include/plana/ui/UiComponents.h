@@ -201,6 +201,17 @@ struct ImageNodeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// A video shown over the Node's box while the Node is drawn: it starts when the Node first draws, stops when it no
+// longer does (its screen closed, the Node hidden), and its sound plays with it. A video that does not loop holds its
+// last picture at the end and asks the game for FinishedAction, if one is named.
+struct VideoNodeComponent {
+    std::string Video;
+    bool Loop = false;
+    core::StringId FinishedAction;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct UiTransformComponent {
     core::Vec2 TranslationPixels{0.0f, 0.0f};
     core::Vec2 Scale{1.0f, 1.0f};

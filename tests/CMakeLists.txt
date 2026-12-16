@@ -60,6 +60,7 @@ target_link_libraries(plana_tests_objects
         plana::physics
         plana::anim
         plana::audio
+        plana::video
         plana::ui
         plana::gameplay
         plana::render_extract

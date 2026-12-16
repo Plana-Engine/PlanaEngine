@@ -30,6 +30,7 @@ using StackWorld = world::SystemWorld<
         TextComponent,
         TextRuntimeComponent,
         ImageNodeComponent,
+        VideoNodeComponent,
         UiTransformComponent,
         UiOpacityComponent,
         UiTransitionRuntimeComponent,
@@ -40,7 +41,7 @@ using StackWorld = world::SystemWorld<
         UiViewport,
         UiScale,
         UiTextService>,
-    world::Writes<NodeRuntimeComponent, UiDrawOutput, UiImageService>>;
+    world::Writes<NodeRuntimeComponent, UiDrawOutput, UiImageService, UiVideoService>>;
 
 struct DrawPlace {
     core::Vec2 LayoutCenter{0.0f, 0.0f};
@@ -386,6 +387,27 @@ void DrawNode(
                     .BindlessTextureIndex = Found->BindlessTextureIndex,
                     .Scissor = Scissor,
                 }
+            );
+        }
+    }
+    if (const auto* Video = World.TryGet<VideoNodeComponent>(Entity); Video != nullptr && !Video->Video.empty()) {
+        const std::optional<UiVideoFrame> Frame = World.GetResource<UiVideoService>().Show(
+            UiVideoShow{
+                .NodeKey = Entity.Pack64(),
+                .Video = Video->Video,
+                .Loop = Video->Loop,
+                .FinishedAction = Video->FinishedAction,
+            }
+        );
+        if (Frame.has_value()) {
+            Out.AddVideoRect(
+                core::UiRectDrawOptions{
+                    .Rect = PlacedRect(Placed, Place),
+                    .FillColorRgba8 = PackColor(Fade),
+                    .BindlessTextureIndex = Frame->LumaTextureIndex,
+                    .Scissor = Scissor,
+                },
+                Frame->Chroma
             );
         }
     }
