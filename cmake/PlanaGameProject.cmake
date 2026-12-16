@@ -93,9 +93,12 @@ function(_plana_mirror_game_content SRC_DIR DST_DIR)
             endif()
         endforeach()
     endif()
-    # Source videos are only read cooked; a copy would put them in the package twice.
+    # Source models and videos are only read cooked; a copy would put them in the package twice.
     file(COPY "${SRC_DIR}/" DESTINATION "${DST_DIR}"
         PATTERN "cooked" EXCLUDE
+        PATTERN "*.gltf" EXCLUDE
+        PATTERN "*.glb" EXCLUDE
+        PATTERN "*.bin" EXCLUDE
         PATTERN "*.mp4" EXCLUDE
         PATTERN "*.mov" EXCLUDE
         PATTERN "*.webm" EXCLUDE
@@ -194,11 +197,13 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-# Cooks a game's images (.png) and videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/
-# (minus local/ and cooked/) to the keys game://<path without extension>.
+# Cooks a game's images (.png), models (.gltf/.glb) and videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on
+# PATH) under content/ (minus local/ and cooked/) to the keys game://<path without extension>.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
+        "${CONTENT_DIR}/*.gltf"
+        "${CONTENT_DIR}/*.glb"
         "${CONTENT_DIR}/*.mp4"
         "${CONTENT_DIR}/*.mov"
         "${CONTENT_DIR}/*.webm"
@@ -208,6 +213,17 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         return()
     endif()
     list(SORT _sources_rel)
+    # Without ffmpeg the video cook fails deep in the build; say so here, before anything builds.
+    set(_videos_rel "${_sources_rel}")
+    list(FILTER _videos_rel INCLUDE REGEX "\\.(mp4|mov|webm|mkv)$")
+    if(_videos_rel)
+        find_program(PLANA_FFMPEG ffmpeg)
+        if(NOT PLANA_FFMPEG)
+            message(FATAL_ERROR
+                "Game project '${NAME}' has videos to cook and ffmpeg is not on PATH. "
+                "Install it (Windows: winget install ffmpeg; Ubuntu: apt install ffmpeg), then configure again.")
+        endif()
+    endif()
     if(PLANA_SHIPPING)
         set(_cooked_dir "${CMAKE_CURRENT_BINARY_DIR}/cooked")
         set(_compression --compress-textures)
@@ -237,7 +253,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
             "${_cooked_dir}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content/cooked"
         DEPENDS plana_cooker ${_sources}
-        COMMENT "Cooking the images and videos of game project '${NAME}' into ${_cooked_dir}"
+        COMMENT "Cooking the images, models and videos of game project '${NAME}' into ${_cooked_dir}"
         VERBATIM
     )
     add_custom_target(plana_cook_${NAME}_content DEPENDS "${_manifest}")

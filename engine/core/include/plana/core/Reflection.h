@@ -627,6 +627,19 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
         return std::move(Parsed);
     }
 
+    // Writing a map field adds or replaces the named entries and keeps the rest (Bevy's Map apply), so a game file can
+    // add its own input context without restating the engine's.
+    [[nodiscard]] static Result<void> MergeInto(MapType& Target, const Json& Value) {
+        Result<MapType> Parsed = FromJson(Value);
+        if (!Parsed) {
+            return Fail(std::move(Parsed).error());
+        }
+        for (auto& [Name, Entry] : *Parsed) {
+            Target.insert_or_assign(Name, std::move(Entry));
+        }
+        return {};
+    }
+
     [[nodiscard]] static Json Schema() {
         return Json{{"type", "object"}, {"additionalProperties", FieldValueSchema<ValueType>()}};
     }
@@ -716,6 +729,20 @@ public:
     [[nodiscard]] Json BuildJsonSchema() const;
 };
 
+template <typename MemberType>
+[[nodiscard]] Result<void> WriteFieldJson(MemberType& Target, const Json& Value) {
+    if constexpr (requires { FieldCodec<MemberType>::MergeInto(Target, Value); }) {
+        return FieldCodec<MemberType>::MergeInto(Target, Value);
+    } else {
+        Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
+        if (!Parsed) {
+            return Fail(std::move(Parsed).error());
+        }
+        Target = *std::move(Parsed);
+        return {};
+    }
+}
+
 template <typename ClassType>
 class TypeBuilder {
 public:
@@ -767,12 +794,7 @@ public:
             return FieldCodec<MemberType>::ToJson(Typed->*MemberPtr);
         };
         NewField.WriteJson = [MemberPtr](void* RawInstance, const Json& Value) -> Result<void> {
-            Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
-            if (!Parsed) {
-                return Fail(std::move(Parsed).error());
-            }
-            static_cast<ClassType*>(RawInstance)->*MemberPtr = *std::move(Parsed);
-            return {};
+            return WriteFieldJson(static_cast<ClassType*>(RawInstance)->*MemberPtr, Value);
         };
         Descriptor.Fields.push_back(std::move(NewField));
         return *this;
@@ -790,12 +812,7 @@ public:
             return FieldCodec<MemberType>::ToJson((Typed->*NestedPtr).*MemberPtr);
         };
         NewField.WriteJson = [NestedPtr, MemberPtr](void* RawInstance, const Json& Value) -> Result<void> {
-            Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
-            if (!Parsed) {
-                return Fail(std::move(Parsed).error());
-            }
-            (static_cast<ClassType*>(RawInstance)->*NestedPtr).*MemberPtr = *std::move(Parsed);
-            return {};
+            return WriteFieldJson((static_cast<ClassType*>(RawInstance)->*NestedPtr).*MemberPtr, Value);
         };
         Descriptor.Fields.push_back(std::move(NewField));
         return *this;

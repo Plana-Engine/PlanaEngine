@@ -314,6 +314,8 @@ flowchart TD
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 상태는 게임 리소스(`world::GameResource`)이고 `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
   반사 타입이라 `world_query`·세이브·되감기가 이름으로 봅니다.
   게임 밸런스 값은 `RegisterTuning`으로 등록한 튜닝 리소스(`game://config/<이름>.json`)입니다.
+- **키 바인딩**: 입력 컨텍스트(`platform::InputBindingsParams`)는 게임 튜닝이라 게임이 `game://config/input_bindings.json`에 자기 액션과 키를 적습니다.
+  이름으로 된 맵 필드는 파일이 적은 항목만 더하거나 바꾸므로(Bevy `Map` apply), 게임이 `Default` 컨텍스트만 적어도 엔진의 `FreeCamera`·`Ui` 컨텍스트는 그대로 남습니다.
 - **플레이어 설정**: 플레이어가 설정 화면에서 고르는 값(지금은 그래픽 품질 `world::GraphicsSettingsResource`)은 세이브·튜닝과 따로 `save://settings.json`에 있고, 게임은 요청(`world::GraphicsSettingsRequest`)으로만 바꾸며 런타임이 시작할 때 읽고 바뀌면 씁니다.
   개발자의 `render` 튜닝을 고치는 둘째 길이 아니라 그 위의 층이라, `render_extract`가 그릴 때 높음은 개발자 값 그대로, 중간·낮음은 비싼 값에 상한만 씌웁니다(`render_extract::WithGraphicsQuality`).
 - **게임 → 엔진 명령**: 계속 유지되는 상태는 컴포넌트 필드에, 한 번 일어나는 일은 요청(`World::SendRequest`)으로 보냅니다.
