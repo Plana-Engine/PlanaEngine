@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import json
 import os
 import re
 import subprocess
@@ -35,7 +36,8 @@ CPP_SUFFIXES = (".cpp", ".h", ".hpp", ".inl", ".cc")
 TIDY_ROOTS = ("engine/", "tools/", "tests/", "games/")
 # Same flags CMakeLists.txt gives clang-tidy: for an MSVC compile command the cl-only flags, for a
 # GCC one the GCC-only warning flags (-Wno-maybe-uninitialized), which clang-tidy would report as errors.
-MSVC_TIDY_ARGS = ["--extra-arg=-Wno-unused-command-line-argument"]
+# /Y-: clang cannot read cl's precompiled header (PLANA_PRECOMPILED_HEADERS), so it parses the forced-include header.
+MSVC_TIDY_ARGS = ["--extra-arg=-Wno-unused-command-line-argument", "--extra-arg=/Y-"]
 GCC_TIDY_ARGS = ["--extra-arg=-Wno-unknown-warning-option"]
 DIAGNOSTIC_LINE = re.compile(r"(error|warning):")
 MISSING_HEADER = re.compile(r"'([^']+)' file not found")
@@ -152,12 +154,68 @@ def run_tidy(file: str, command: list[str]) -> tuple[str, str, list[str]]:
     return "ok", file, []
 
 
+def path_key(path: str, base: Path) -> str:
+    return os.path.normcase(os.path.abspath(base / path))
+
+
+def ninja_program(build_directory: Path) -> str:
+    cache = (build_directory / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
+    match = re.search(r"^CMAKE_MAKE_PROGRAM:\w+=(.+)$", cache, re.MULTILINE)
+    return match.group(1).strip() if match else "ninja"
+
+
+def sources_including(headers: list[str], build_directory: Path) -> list[str]:
+    """Source files whose last build read one of the headers (Ninja's recorded header dependencies)."""
+    if not headers:
+        return []
+    deps = subprocess.run(
+        [ninja_program(build_directory), "-C", str(build_directory), "-t", "deps"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=True,
+    ).stdout
+    entries = json.loads((build_directory / "compile_commands.json").read_text(encoding="utf-8"))
+    return sources_reached(headers, deps, entries, build_directory)
+
+
+def sources_reached(headers: list[str], deps: str, entries: list[dict], build_directory: Path) -> list[str]:
+    """Source files under TIDY_ROOTS whose object lists one of the headers in `deps` (`ninja -t deps` output)."""
+    wanted = {path_key(header, REPO_ROOT) for header in headers}
+    objects: set[str] = set()
+    current = ""
+    for line in deps.splitlines():
+        if line and not line[0].isspace():
+            current = line.split(": #deps", 1)[0]
+        elif current and path_key(line.strip(), build_directory) in wanted:
+            objects.add(path_key(current, build_directory))
+    # A precompiled header's own object (cmake_pch.cxx.obj) records its headers; the target's other objects do not list
+    # them again, so a header it reaches reaches every object of that target (same <target>.dir folder).
+    pch_targets = {
+        os.path.dirname(name) + os.sep for name in objects if os.path.basename(name).startswith("cmake_pch.")
+    }
+    sources = set()
+    for entry in entries:
+        directory = Path(entry["directory"])
+        output = path_key(entry["output"], directory) if "output" in entry else ""
+        if output in objects or output.startswith(tuple(pch_targets)):
+            relative = Path(os.path.relpath(os.path.abspath(directory / entry["file"]), REPO_ROOT)).as_posix()
+            if relative.startswith(TIDY_ROOTS):
+                sources.add(relative)
+    return sorted(sources)
+
+
 def check_tidy(files: list[str], build_directory: Path) -> bool:
     tidy_files = [file for file in files if file.endswith(CPP_SUFFIXES) and file.startswith(TIDY_ROOTS)]
     if not (build_directory / "compile_commands.json").is_file():
         missing = build_directory / "compile_commands.json"
         print(f"check_changed_files: FAIL clang-tidy: {missing} not found (configure first)")
         return False
+    # The build compiles without clang-tidy (scripts/build.ps1), so the sources a changed header reaches are checked
+    # here too: a header change can make an unchanged file fail a check.
+    changed_headers = [file for file in tidy_files if not file.endswith((".cpp", ".cc"))]
+    dependents = sources_including(changed_headers, build_directory)
+    tidy_files = sorted(set(tidy_files) | set(dependents))
     msvc = "cl.exe" in (build_directory / "compile_commands.json").read_text(encoding="utf-8")
     config = write_tidy_config()
     counts = {"ok": 0, "skip": 0, "fail": 0}
@@ -170,7 +228,10 @@ def check_tidy(files: list[str], build_directory: Path) -> bool:
             if status == "fail":
                 for line in details:
                     print(f"    {line}")
-    summary = f"{len(tidy_files)} C++ files, {counts['skip']} skipped: headers not in this build"
+    summary = (
+        f"{len(tidy_files)} C++ files ({len(dependents)} reached by a changed header), {counts['skip']} skipped: "
+        "headers not in this build"
+    )
     if counts["fail"]:
         print(f"check_changed_files: FAIL clang-tidy ({counts['fail']} of {summary})")
         return False

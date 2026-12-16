@@ -18,9 +18,10 @@
       3. open-prs  merge HEAD with every other open pull request in memory (git merge-tree) and fail on a conflict in
                  a file this branch changes (scripts/check_open_pr_conflicts.py; SKIP without gh)
       4. format  clang-format / canonical JSON / one-sentence-per-line Markdown / ruff on the files changed vs origin/main
-      5. build   windows-debug (scripts/build.ps1 -SkipTests; clang-tidy runs on every compiled file)
-      6. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files, read
-                 from the windows-debug compile_commands.json; headers included
+      5. build   windows-debug (scripts/build.ps1 -SkipTests, without clang-tidy)
+      6. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files and the
+                 source files a changed header reaches (Ninja's header dependencies), read from the windows-debug
+                 compile_commands.json; headers included
       7. tests   the windows-debug CTest tests tagged with the changed modules ([runtime] for engine/runtime,
                  tests/runtime ...) and the repository-wide checks (label repo_checks); the whole suite when a
                  changed file is outside engine/, tools/ and tests/<module>/ or with -FullTests; skipped tests are
@@ -147,10 +148,10 @@ try {
         exit (Write-Summary)
     }
 
-    # 5. Build (configure included); clang-tidy runs as each file compiles.
+    # 5. Build (configure included), without clang-tidy.
     $Built = Invoke-Step "build" { & (Join-Path $PSScriptRoot "build.ps1") -Preset $Preset -SkipTests }
 
-    # 6. clang-tidy on the changed files with CI's pinned version (headers and files the build did not recompile).
+    # 6. clang-tidy with CI's pinned version on the changed files and the source files a changed header reaches.
     $null = Invoke-Step "tidy" { python -B scripts/check_changed_files.py --step tidy --build-directory $BuildDirectory }
 
     $Modules = if ($FullTests) { @() } else { @(Get-ChangedModules) }

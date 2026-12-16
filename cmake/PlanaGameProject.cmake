@@ -308,6 +308,7 @@ function(plana_add_game_project)
             "${_descriptor_rel}: module_target '${_module_target}' is not defined; define the IGameModule "
             "library before calling plana_add_game_project()")
     endif()
+    plana_precompile_world_header(${_module_target})
     if(_default_scene MATCHES "^engine://(.+)$")
         set(_default_scene_file "${CMAKE_SOURCE_DIR}/content/${CMAKE_MATCH_1}")
     elseif(_default_scene MATCHES "^game://(.+)$")
