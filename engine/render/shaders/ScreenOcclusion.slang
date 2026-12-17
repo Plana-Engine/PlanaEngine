@@ -32,7 +32,8 @@ struct ScreenOcclusionPushConstants {
     float ContactLengthM;
     float4 SunDirectionView;    // xyz = unit direction toward the sun in this file's view space
     float2 JitterNdc;     // TAA projection jitter in NDC (subtracted before reconstruction)
-    float2 Reserved;
+    uint CharacterBindless; // EXPERIMENT: character occlusion data (float4 array, see CharacterOcclusionData)
+    uint CharacterMode;     // EXPERIMENT: 0 none, 1 capsules, 2 ray traced (OcclusionRtaoMain)
 };
 
 static const uint ScreenOcclusionFlagAo = 1u;
@@ -43,6 +44,10 @@ static const float ContactShadowThicknessM = 0.02;
 static const float ContactShadowThicknessPerM = 0.008;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+// EXPERIMENT (character indirect occlusion comparison, not for merge). Layout, all float4:
+//   [0..2] view (this file's) -> camera-relative world rotation rows; [0].w ray length m, [1].w asuint ray count,
+//   [2].w asuint capsule count; then two per capsule: (start view xyz, radius m), (end view xyz, 0).
+[[vk::binding(1, 0)]] StructuredBuffer<float4> CharacterOcclusionData[];
 
 [[vk::push_constant]] ConstantBuffer<ScreenOcclusionPushConstants> Push;
 
@@ -218,21 +223,82 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     return 1.0 - Occlusion * smoothstep(0.0, 0.15, NdotL);
 }
 
+float4 LoadCharacterData(uint Index) {
+    return CharacterOcclusionData[NonUniformResourceIndex(Push.CharacterBindless)][Index];
+}
+
+// Cosine-weighted occlusion of a sphere seen from a surface point: the sphere covers sin^2(a) of the projected
+// hemisphere when fully above the horizon (sin a = r / d), scaled by the cosine to its center (Oat and Sander 2007,
+// "Ambient Aperture Lighting"); spheres straddling the horizon fade out linearly. Each capsule is treated as the
+// sphere at the segment point closest to the surface point.
+float ComputeCapsuleVisibility(float3 P, float3 N) {
+    uint Count = asuint(LoadCharacterData(2u).w);
+    float Visibility = 1.0;
+    for (uint Index = 0u; Index < Count; ++Index) {
+        float4 Start = LoadCharacterData(3u + Index * 2u);
+        float3 End = LoadCharacterData(4u + Index * 2u).xyz;
+        float Radius = Start.w;
+        float3 Segment = End - Start.xyz;
+        float LengthSquared = dot(Segment, Segment);
+        float T = (LengthSquared > 1e-8) ? saturate(dot(P - Start.xyz, Segment) / LengthSquared) : 0.0;
+        float3 ToCenter = Start.xyz + Segment * T - P;
+        float Distance = length(ToCenter);
+        if (Distance < Radius || Distance > Radius * 8.0) {
+            continue; // inside this capsule (its own surface), or too far to matter
+        }
+        float SinAngle = Radius / Distance;
+        float CosToCenter = dot(N, ToCenter / Distance);
+        float Occlusion = SinAngle * SinAngle * saturate((CosToCenter + SinAngle) / (1.0 + SinAngle));
+        Occlusion *= 1.0 - smoothstep(Radius * 4.0, Radius * 8.0, Distance);
+        Occlusion *= smoothstep(Radius, Radius * 1.6, Distance); // fade out on the capsule's own body
+        Visibility *= 1.0 - saturate(Occlusion);
+    }
+    return Visibility;
+}
+
+struct OcclusionSample {
+    bool Sky;
+    uint2 Pixel;
+    float3 P;
+    float3 N;
+    float2 Noise;
+    float Ao;
+    float Contact;
+};
+
+OcclusionSample EvaluateOcclusion(FullscreenOutput Input) {
+    OcclusionSample S;
+    S.Pixel = uint2(Input.Position.xy);
+    float2 Uv = (float2(S.Pixel) + 0.5) * Push.InverseResolution;
+    float DeviceDepth = SampleDeviceDepth(Uv);
+    S.Sky = DeviceDepth >= 1.0;
+    S.P = float3(0.0, 0.0, 1.0);
+    S.N = float3(0.0, 0.0, -1.0);
+    S.Noise = float2(0.0, 0.0);
+    S.Ao = 1.0;
+    S.Contact = 1.0;
+    if (S.Sky) {
+        return S;
+    }
+    S.P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    S.N = ReconstructViewNormal(Uv, S.P);
+    S.Noise = SpatialNoise(S.Pixel);
+    S.Ao = ((Push.Flags & ScreenOcclusionFlagAo) != 0u) ? ComputeGtao(Uv, S.P, S.N, S.Noise) : 1.0;
+    S.Contact = ((Push.Flags & ScreenOcclusionFlagContact) != 0u) ? ComputeContactShadow(S.P, S.N, S.Noise.x) : 1.0;
+    return S;
+}
+
 [shader("fragment")]
 float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
-    uint2 Pixel = uint2(Input.Position.xy);
-    float2 Uv = (float2(Pixel) + 0.5) * Push.InverseResolution;
-    float DeviceDepth = SampleDeviceDepth(Uv);
-    if (DeviceDepth >= 1.0) {
-        return float4(1.0, 1.0, 0.0, 0.0); // sky
+    OcclusionSample S = EvaluateOcclusion(Input);
+    if (S.Sky) {
+        return float4(1.0, 1.0, 0.0, 0.0);
     }
-    float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
-    float3 N = ReconstructViewNormal(Uv, P);
-    float2 Noise = SpatialNoise(Pixel);
-
-    float Ao = ((Push.Flags & ScreenOcclusionFlagAo) != 0u) ? ComputeGtao(Uv, P, N, Noise) : 1.0;
-    float Contact = ((Push.Flags & ScreenOcclusionFlagContact) != 0u) ? ComputeContactShadow(P, N, Noise.x) : 1.0;
-    return float4(Ao, Contact, 0.0, 0.0);
+    float Ao = S.Ao;
+    if (Push.CharacterMode == 1u) {
+        Ao *= ComputeCapsuleVisibility(S.P, S.N);
+    }
+    return float4(Ao, S.Contact, 0.0, 0.0);
 }
 
 [shader("fragment")]

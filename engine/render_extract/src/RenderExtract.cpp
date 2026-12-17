@@ -1,6 +1,7 @@
 // render_extract.extract: extracts the world into a render::RenderScene (RenderExtract.h).
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -704,6 +705,84 @@ void ComputeFaceFrame(
     }
 }
 
+// EXPERIMENT (character indirect occlusion comparison, not for merge): body capsules from the humanoid joints.
+void AppendOcclusionCapsules(
+    RenderExtractContext& Context,
+    world::EntityId PoseOwner,
+    const world::GlobalTransformComponent& EffectiveTransform
+) {
+    const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(Context.ActiveWorld, PoseOwner);
+    if (Avatar == nullptr) {
+        return;
+    }
+    const auto ModelMatrices = anim::FindModelSpaceMatrices(Context.ActiveWorld, PoseOwner);
+    const core::Mat4 EntityMatrix =
+        glm::mat4_cast(EffectiveTransform.Rotation) * glm::scale(core::Mat4{1.0f}, EffectiveTransform.Scale);
+    const f32 Scale = std::max(std::abs(EffectiveTransform.Scale.y), 1e-4f);
+    const auto JointPosition = [&](asset::HumanoidBoneId Bone, core::Vec3& Out) {
+        const i32 Joint = Avatar->Bones[static_cast<usize>(Bone)].JointIndex;
+        if (Joint < 0 || std::cmp_greater_equal(Joint, ModelMatrices.size())) {
+            return false;
+        }
+        Out = core::Vec3{EntityMatrix * ModelMatrices[static_cast<usize>(Joint)][3]};
+        return true;
+    };
+    const auto Emit = [&](const core::Vec3& A, const core::Vec3& B, f32 RadiusM) {
+        render::RenderOcclusionCapsule Capsule{};
+        Capsule.Start = EffectiveTransform.Position;
+        Capsule.Start.X += static_cast<f64>(A.x);
+        Capsule.Start.Y += static_cast<f64>(A.y);
+        Capsule.Start.Z += static_cast<f64>(A.z);
+        Capsule.EndOffset = B - A;
+        Capsule.RadiusM = RadiusM * Scale;
+        Context.Scene.OcclusionCapsules.push_back(Capsule);
+    };
+    using Bone = asset::HumanoidBoneId;
+    struct Segment {
+        Bone From;
+        Bone To;
+        f32 RadiusM;
+    };
+    constexpr std::array<Segment, 14> Segments{{
+        {Bone::Hips, Bone::Spine, 0.14f},
+        {Bone::Spine, Bone::Chest, 0.14f},
+        {Bone::Chest, Bone::Neck, 0.15f},
+        {Bone::Neck, Bone::Head, 0.06f},
+        {Bone::LeftUpperArm, Bone::LeftLowerArm, 0.055f},
+        {Bone::LeftLowerArm, Bone::LeftHand, 0.045f},
+        {Bone::RightUpperArm, Bone::RightLowerArm, 0.055f},
+        {Bone::RightLowerArm, Bone::RightHand, 0.045f},
+        {Bone::LeftUpperLeg, Bone::LeftLowerLeg, 0.08f},
+        {Bone::LeftLowerLeg, Bone::LeftFoot, 0.06f},
+        {Bone::LeftFoot, Bone::LeftToes, 0.05f},
+        {Bone::RightUpperLeg, Bone::RightLowerLeg, 0.08f},
+        {Bone::RightLowerLeg, Bone::RightFoot, 0.06f},
+        {Bone::RightFoot, Bone::RightToes, 0.05f},
+    }};
+    for (const Segment& Part : Segments) {
+        core::Vec3 A{};
+        core::Vec3 B{};
+        if (JointPosition(Part.From, A) && JointPosition(Part.To, B)) {
+            Emit(A, B, Part.RadiusM);
+        }
+    }
+    core::Vec3 Head{};
+    core::Vec3 Neck{};
+    if (JointPosition(Bone::Head, Head) && JointPosition(Bone::Neck, Neck)) {
+        const core::Vec3 Up = Head - Neck;
+        const f32 UpLength = glm::length(Up);
+        const core::Vec3 Center = Head + (UpLength > 1e-4f ? Up / UpLength : core::Axis::Up) * (0.09f * Scale);
+        Emit(Center, Center, 0.11f);
+    }
+    core::Vec3 Hand{};
+    if (JointPosition(Bone::LeftHand, Hand)) {
+        Emit(Hand, Hand, 0.05f);
+    }
+    if (JointPosition(Bone::RightHand, Hand)) {
+        Emit(Hand, Hand, 0.05f);
+    }
+}
+
 void AppendSkinnedPartMorphs(
     render::RenderScene& Scene,
     std::string_view MeshPath,
@@ -804,8 +883,12 @@ void AppendSkinnedMeshObjects(
         DrawTransformOf(Context, EffectiveTransform == &Transform ? Entity : PoseOwner, *EffectiveTransform);
     EffectiveTransform = &DrawnTransform;
 
+    const bool FirstPartOfPose = !SharedPalettesByOwner.contains(PoseOwner.Pack64());
     const SharedBonePaletteSlice SharedPalette =
         AcquireSharedPalette(Context, Motion, SharedPalettesByOwner, PoseOwner);
+    if (FirstPartOfPose) {
+        AppendOcclusionCapsules(Context, PoseOwner, *EffectiveTransform);
+    }
     const auto CurrentMorphs = anim::FindActiveMorphWeights(Context.ActiveWorld, PoseOwner);
     const u64 PoseKey = PoseOwner.Pack64();
     const std::vector<render::MotionMorphWeight>* PreviousMorphHistory = Motion.FindPreviousMorphWeights(PoseKey);

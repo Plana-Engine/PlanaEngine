@@ -203,6 +203,7 @@ void Renderer::Shutdown() {
     Impl->Occlusion = ImplState::OcclusionCullState{};
     Impl->Particles = ImplState::ParticleGpuState{};
     Impl->ProbeGi = ImplState::ProbeGiState{};
+    Impl->CharacterOcclusionRing.Reset();
     Impl->Overlay.OverlayVertexCapacity = 0;
     Impl->Overlay.OverlayIndexCapacity = 0;
     Impl->Initialized = false;

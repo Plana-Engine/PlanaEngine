@@ -223,6 +223,13 @@ struct RenderGiVolume {
     f32 ProbeSpacingM = 1.0f;
 };
 
+// EXPERIMENT (character indirect occlusion comparison, not for merge): one capsule of a humanoid's body.
+struct RenderOcclusionCapsule {
+    core::WorldPosition64 Start{0.0, 0.0, 0.0};
+    core::Vec3 EndOffset{0.0f, 0.0f, 0.0f};
+    f32 RadiusM = 0.1f;
+};
+
 using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDescription, std::less<>>;
 
 struct RenderScene {
@@ -243,6 +250,7 @@ struct RenderScene {
     RenderDecalSettings DecalSettings{};
     std::vector<RenderReflectionProbe> ReflectionProbes;
     std::vector<RenderGiVolume> GiVolumes;
+    std::vector<RenderOcclusionCapsule> OcclusionCapsules;
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PreviousBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;

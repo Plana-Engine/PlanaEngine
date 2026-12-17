@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdlib>
+#include <string_view>
+
 // GPU-side structs shared by the Renderer and its pipeline recipes (RendererPipelines.cpp). Each mirrors a
 // Slang struct byte for byte; the static_asserts pin the sizes the shaders expect.
 
@@ -588,11 +591,46 @@ struct ScreenOcclusionPushConstants {
     f32 ContactLengthM = 0.0f;
     core::Vec4 SunDirectionView{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec2 JitterNdc{0.0f, 0.0f};
-    core::Vec2 Reserved{0.0f, 0.0f};
+    u32 CharacterBindless = 0;  // EXPERIMENT (character occlusion comparison)
+    u32 CharacterMode = 0;      // EXPERIMENT: 0 none, 1 capsules, 2 ray traced
 };
 static_assert(sizeof(ScreenOcclusionPushConstants) == 96, "ScreenOcclusionPushConstants must be 96 bytes");
 inline constexpr u32 ScreenOcclusionFlagAo = 1u;
 inline constexpr u32 ScreenOcclusionFlagContact = 2u;
+
+// EXPERIMENT (character occlusion comparison, not for merge).
+struct CharacterSkinPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 InstanceBindless = 0;
+    u32 IndexBindless = 0;
+    u32 OutputBindless = 0;
+    u32 InstanceIndex = 0;
+    u32 IndexCount = 0;
+    u32 VertexBindless = 0;
+    u32 Reserved = 0;
+};
+static_assert(sizeof(CharacterSkinPushConstants) == 32);
+inline constexpr u32 CharacterOcclusionModeNone = 0u;
+inline constexpr u32 CharacterOcclusionModeCapsules = 1u;
+inline constexpr u32 CharacterOcclusionModeRayTraced = 2u;
+inline constexpr u32 CharacterOcclusionRayCount = 4u;
+inline constexpr f32 CharacterOcclusionRayLengthM = 1.0f;
+
+// Read every frame so the same build compares all three: PLANA_CHARACTER_AO = none | capsule | rtao.
+[[nodiscard]] inline u32 ReadCharacterOcclusionMode() {
+#ifdef _MSC_VER
+#pragma warning(suppress : 4996)
+#endif
+    const char* Value = std::getenv("PLANA_CHARACTER_AO");
+    const std::string_view Mode = Value != nullptr ? std::string_view{Value} : std::string_view{};
+    if (Mode == "capsule") {
+        return CharacterOcclusionModeCapsules;
+    }
+    if (Mode == "rtao") {
+        return CharacterOcclusionModeRayTraced;
+    }
+    return CharacterOcclusionModeNone;
+}
 
 struct ScreenReflectionPushConstants {
     u32 GlobalsBindless = 0;

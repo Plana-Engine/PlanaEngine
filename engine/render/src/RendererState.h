@@ -768,8 +768,29 @@ struct Renderer::ImplState {
         rhi::AccelerationStructureHandle TopLevel{};
         u32 TopLevelCapacity = 0;
         std::vector<rhi::AccelerationStructureInstance> Instances;
+        // EXPERIMENT (character occlusion comparison, not for merge): skinned characters in the top-level
+        // structure, re-skinned into their own position buffers and rebuilt every frame.
+        struct CharacterBottomLevel {
+            rhi::BufferHandle Positions{};
+            u32 PositionsBindless = rhi::Device::InvalidBindlessIndex;
+            u32 IndexCount = 0;
+            rhi::AccelerationStructureHandle BottomLevel{};
+        };
+        struct CharacterSkinJob {
+            u32 InstanceIndex = 0;
+            u32 Slot = 0;
+        };
+        std::vector<CharacterBottomLevel> CharacterBottomLevels;
+        std::vector<CharacterSkinJob> CharacterSkinJobs;
+        rhi::BufferHandle CharacterIdentityIndices{};
+        u32 CharacterIdentityIndexCapacity = 0;
     };
     ProbeGiState ProbeGi{};
+
+    // EXPERIMENT (character occlusion comparison, not for merge).
+    RingStorageBuffer<FrameRingSlots> CharacterOcclusionRing;
+    std::vector<core::Vec4> CharacterOcclusionCpu;
+    bool EnsureCharacterBottomLevel(u32 Slot, u32 IndexCount);
 
     struct AutoExposureState {
         rhi::BufferHandle LuminanceHistogramBuffer{};

@@ -81,6 +81,8 @@ struct RendererShaders {
     rhi::ShaderHandle ParticleRefractionVs{};
     rhi::ShaderHandle ParticleRefractionFs{};
     rhi::ShaderHandle GiTraceCs{};
+    rhi::ShaderHandle ScreenOcclusionRtaoFs{};  // EXPERIMENT
+    rhi::ShaderHandle CharacterSkinCs{};        // EXPERIMENT
     rhi::ShaderHandle GiIrradianceBlendCs{};
     rhi::ShaderHandle GiDistanceBlendCs{};
     rhi::ShaderHandle GiRelocateCs{};
@@ -142,6 +144,8 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle ParticleSortMergePipeline{};
     rhi::ComputePipelineHandle ParticleRunRangesPipeline{};
     rhi::ComputePipelineHandle GiTracePipeline{};
+    rhi::GraphicsPipelineHandle ScreenOcclusionRtaoPipeline{};  // EXPERIMENT
+    rhi::ComputePipelineHandle CharacterSkinPipeline{};         // EXPERIMENT
     rhi::ComputePipelineHandle GiIrradianceBlendPipeline{};
     rhi::ComputePipelineHandle GiDistanceBlendPipeline{};
     rhi::ComputePipelineHandle GiRelocatePipeline{};

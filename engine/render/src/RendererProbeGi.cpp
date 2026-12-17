@@ -90,6 +90,91 @@ rhi::AccelerationStructureHandle Renderer::ImplState::FindOrCreateGiBottomLevel(
     return BottomLevel;
 }
 
+bool Renderer::ImplState::EnsureCharacterBottomLevel(u32 Slot, u32 IndexCount) {
+    if (ProbeGi.CharacterIdentityIndexCapacity < IndexCount) {
+        if (ProbeGi.CharacterIdentityIndices.IsValid()) {
+            RhiDevice.WaitIdle();
+            RhiDevice.DestroyBuffer(ProbeGi.CharacterIdentityIndices);
+            for (ProbeGiState::CharacterBottomLevel& Entry : ProbeGi.CharacterBottomLevels) {
+                if (Entry.BottomLevel.IsValid()) {
+                    RhiDevice.DestroyAccelerationStructure(Entry.BottomLevel);
+                }
+                Entry.BottomLevel = {};
+                Entry.IndexCount = 0;
+            }
+        }
+        const u32 Capacity = std::max(IndexCount * 2u, 65536u);
+        ProbeGi.CharacterIdentityIndices = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = static_cast<usize>(Capacity) * sizeof(u32),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress |
+                    rhi::BufferUsage::AccelerationStructureInput,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "CharacterIdentityIndices",
+            }
+        );
+        if (!ProbeGi.CharacterIdentityIndices.IsValid()) {
+            ProbeGi.CharacterIdentityIndexCapacity = 0;
+            return false;
+        }
+        if (void* Mapped = RhiDevice.MapBuffer(ProbeGi.CharacterIdentityIndices); Mapped != nullptr) {
+            auto* Indices = static_cast<u32*>(Mapped);
+            for (u32 Index = 0; Index < Capacity; ++Index) {
+                Indices[Index] = Index;
+            }
+            RhiDevice.UnmapBuffer(ProbeGi.CharacterIdentityIndices);
+        }
+        ProbeGi.CharacterIdentityIndexCapacity = Capacity;
+    }
+    if (ProbeGi.CharacterBottomLevels.size() <= Slot) {
+        ProbeGi.CharacterBottomLevels.resize(Slot + 1u);
+    }
+    ProbeGiState::CharacterBottomLevel& Entry = ProbeGi.CharacterBottomLevels[Slot];
+    if (Entry.BottomLevel.IsValid() && Entry.IndexCount == IndexCount) {
+        return true;
+    }
+    if (Entry.BottomLevel.IsValid() || Entry.Positions.IsValid()) {
+        RhiDevice.WaitIdle();
+    }
+    if (Entry.BottomLevel.IsValid()) {
+        RhiDevice.DestroyAccelerationStructure(Entry.BottomLevel);
+        Entry.BottomLevel = {};
+    }
+    if (Entry.Positions.IsValid()) {
+        RhiDevice.UnregisterBindlessStorageBuffer(Entry.PositionsBindless);
+        RhiDevice.DestroyBuffer(Entry.Positions);
+        Entry.Positions = {};
+        Entry.PositionsBindless = rhi::Device::InvalidBindlessIndex;
+    }
+    Entry.Positions = RhiDevice.CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = static_cast<usize>(IndexCount) * sizeof(f32) * 3u,
+            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress |
+                rhi::BufferUsage::AccelerationStructureInput,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = "CharacterSkinnedPositions",
+        }
+    );
+    if (!Entry.Positions.IsValid()) {
+        return false;
+    }
+    Entry.PositionsBindless = RhiDevice.RegisterBindlessStorageBuffer(Entry.Positions);
+    Entry.BottomLevel = RhiDevice.CreateBottomLevelAccelerationStructure(
+        rhi::BottomLevelGeometryDescription{
+            .VertexBuffer = Entry.Positions,
+            .VertexOffsetBytes = 0,
+            .VertexStrideBytes = sizeof(f32) * 3u,
+            .VertexCount = IndexCount,
+            .IndexBuffer = ProbeGi.CharacterIdentityIndices,
+            .IndexOffsetBytes = 0,
+            .IndexCount = IndexCount,
+            .DebugName = "CharacterBottomLevel",
+        }
+    );
+    Entry.IndexCount = Entry.BottomLevel.IsValid() ? IndexCount : 0u;
+    return Entry.BottomLevel.IsValid();
+}
+
 void Renderer::ImplState::ReleaseProbeGiBottomLevels() {
     for (const auto& [Slice, BottomLevel] : ProbeGi.BottomLevels) {
         if (BottomLevel.IsValid()) {
@@ -165,8 +250,28 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
         ProbeGi.GeometryRevision = AssetCache.GetGeometryRevision();
     }
     ProbeGi.Instances.clear();
+    ProbeGi.CharacterSkinJobs.clear();
+    const bool TraceCharacters = ReadCharacterOcclusionMode() == CharacterOcclusionModeRayTraced &&
+        Pipelines.CharacterSkinPipeline.IsValid() && Pipelines.ScreenOcclusionRtaoPipeline.IsValid();
     for (u32 InstanceIndex = 0; InstanceIndex < static_cast<u32>(F.CpuInstances.size()); ++InstanceIndex) {
         const GpuInstanceData& Instance = F.CpuInstances[InstanceIndex];
+        constexpr u32 CharacterSkippedFlags = interop::InstanceFlagAlphaBlend | interop::InstanceFlagParticle;
+        if (TraceCharacters && (Instance.Flags & interop::InstanceFlagHasSkinning) != 0u &&
+            (Instance.Flags & CharacterSkippedFlags) == 0u && Instance.IndexCount > 0u) {
+            const auto Slot = static_cast<u32>(ProbeGi.CharacterSkinJobs.size());
+            if (EnsureCharacterBottomLevel(Slot, Instance.IndexCount)) {
+                ProbeGi.CharacterSkinJobs.push_back({.InstanceIndex = InstanceIndex, .Slot = Slot});
+                ProbeGi.Instances.push_back(
+                    rhi::AccelerationStructureInstance{
+                        .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
+                        .CustomIndex = InstanceIndex,
+                        .Mask = 0x02u,
+                        .BottomLevel = ProbeGi.CharacterBottomLevels[Slot].BottomLevel,
+                    }
+                );
+            }
+            continue;
+        }
         if ((Instance.Flags & GiSkippedInstanceFlags) != 0u || Instance.IndexCount == 0u) {
             continue;
         }
@@ -184,6 +289,7 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
             rhi::AccelerationStructureInstance{
                 .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
                 .CustomIndex = InstanceIndex,
+                .Mask = 0x01u,
                 .BottomLevel = BottomLevel,
             }
         );
@@ -238,6 +344,36 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
                 PassCommand.FillBufferU32(ProbeGi.Irradiance.Buffer, 0u, ProbeGi.Irradiance.SizeBytes, 0u);
                 PassCommand.FillBufferU32(ProbeGi.Distance.Buffer, 0u, ProbeGi.Distance.SizeBytes, 0u);
                 PassCommand.FillBufferU32(ProbeGi.ProbeStates.Buffer, 0u, ProbeGi.ProbeStates.SizeBytes, 0u);
+            }
+        );
+    }
+    if (!ProbeGi.CharacterSkinJobs.empty()) {
+        CharacterSkinPushConstants SkinPush{};
+        SkinPush.GlobalsBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
+        SkinPush.InstanceBindless = FrameBuffers.InstanceBindless[F.RingSlot];
+        SkinPush.IndexBindless = AssetCache.GetIndexBindlessIndex();
+        SkinPush.VertexBindless = AssetCache.GetVertexBindlessIndex();
+        Graph.AddPass(
+            "CharacterSkinBottomLevelPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
+                Builder.MarkSideEffect();
+            },
+            [this, SkinPush](rhi::CommandList& PassCommand) {
+                PassCommand.BindComputePipeline(Pipelines.CharacterSkinPipeline);
+                for (const ProbeGiState::CharacterSkinJob& Job : ProbeGi.CharacterSkinJobs) {
+                    const ProbeGiState::CharacterBottomLevel& Entry = ProbeGi.CharacterBottomLevels[Job.Slot];
+                    CharacterSkinPushConstants JobPush = SkinPush;
+                    JobPush.OutputBindless = Entry.PositionsBindless;
+                    JobPush.InstanceIndex = Job.InstanceIndex;
+                    JobPush.IndexCount = Entry.IndexCount;
+                    PassCommand.PushComputeConstants(Pipelines.CharacterSkinPipeline, &JobPush, sizeof(JobPush), 0);
+                    PassCommand.Dispatch((Entry.IndexCount + 63u) / 64u);
+                }
+                for (const ProbeGiState::CharacterSkinJob& Job : ProbeGi.CharacterSkinJobs) {
+                    PassCommand.BuildBottomLevelAccelerationStructure(ProbeGi.CharacterBottomLevels[Job.Slot].BottomLevel);
+                }
             }
         );
     }

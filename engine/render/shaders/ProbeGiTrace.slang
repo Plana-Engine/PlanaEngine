@@ -55,7 +55,7 @@ bool IsOccluded(float3 Origin, float3 Direction, float Distance) {
     Ray.Direction = Direction;
     Ray.TMin = 0.0;
     Ray.TMax = Distance;
-    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xFFu, Ray);
+    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0x01u, Ray); // EXPERIMENT: mask 1 = static world, 2 = characters
     while (Query.Proceed()) {
     }
     return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
@@ -192,7 +192,7 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
         Ray.Direction = Direction;
         Ray.TMin = 0.0;
         Ray.TMax = GiMissDistance;
-        Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, 0xFFu, Ray);
+        Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, 0x01u, Ray); // EXPERIMENT: mask 1 = static world, 2 = characters
         while (Query.Proceed()) {
         }
         if (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {

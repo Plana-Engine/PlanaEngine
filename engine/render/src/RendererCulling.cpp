@@ -1,3 +1,5 @@
+#include <bit>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -539,6 +541,48 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         OcclusionPush.SunDirectionView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
         OcclusionPush.JitterNdc = ScreenJitterNdc;
 
+        // EXPERIMENT (character occlusion comparison, not for merge).
+        u32 CharacterMode = ReadCharacterOcclusionMode();
+        if (CharacterMode == CharacterOcclusionModeRayTraced &&
+            (!ProbeGi.Active || ProbeGi.CharacterSkinJobs.empty() || !Pipelines.ScreenOcclusionRtaoPipeline.IsValid())) {
+            CharacterMode = CharacterOcclusionModeNone;
+        }
+        if (CharacterMode != CharacterOcclusionModeNone) {
+            const core::Mat3 EngineView{Camera.ComputeCameraRelativeView()};
+            const core::Mat3 FlipZ{core::Vec3{1.0f, 0.0f, 0.0f}, core::Vec3{0.0f, 1.0f, 0.0f}, core::Vec3{0.0f, 0.0f, -1.0f}};
+            const core::Mat3 WorldToOcclusionView = FlipZ * EngineView;
+            const core::Mat3 OcclusionViewToWorld = glm::transpose(WorldToOcclusionView);
+            const u32 CapsuleCount =
+                CharacterMode == CharacterOcclusionModeCapsules ? static_cast<u32>(ActiveScene.OcclusionCapsules.size()) : 0u;
+            CharacterOcclusionCpu.clear();
+            for (i32 Row = 0; Row < 3; ++Row) {
+                // glm is column-major: element (Row, Column) is Matrix[Column][Row].
+                core::Vec4 Values{OcclusionViewToWorld[0][Row], OcclusionViewToWorld[1][Row], OcclusionViewToWorld[2][Row], 0.0f};
+                CharacterOcclusionCpu.push_back(Values);
+            }
+            CharacterOcclusionCpu[0].w = CharacterOcclusionRayLengthM;
+            CharacterOcclusionCpu[1].w = std::bit_cast<f32>(CharacterOcclusionRayCount);
+            CharacterOcclusionCpu[2].w = std::bit_cast<f32>(CapsuleCount);
+            for (u32 Index = 0; Index < CapsuleCount; ++Index) {
+                const RenderOcclusionCapsule& Capsule = ActiveScene.OcclusionCapsules[Index];
+                const core::Vec3 Start = WorldToOcclusionView * Capsule.Start.ToCameraRelative(Camera.WorldOrigin);
+                const core::Vec3 End = Start + WorldToOcclusionView * Capsule.EndOffset;
+                CharacterOcclusionCpu.emplace_back(Start, Capsule.RadiusM);
+                CharacterOcclusionCpu.emplace_back(End, 0.0f);
+            }
+            const usize Bytes = CharacterOcclusionCpu.size() * sizeof(core::Vec4);
+            if (CharacterOcclusionRing.Ensure(RhiDevice, Bytes, "CharacterOcclusion")) {
+                CharacterOcclusionRing.Upload(RhiDevice, RingSlot, CharacterOcclusionCpu.data(), Bytes);
+                OcclusionPush.CharacterBindless = CharacterOcclusionRing.Bindless[RingSlot];
+            } else {
+                CharacterMode = CharacterOcclusionModeNone;
+            }
+        }
+        OcclusionPush.CharacterMode = CharacterMode;
+        const rhi::GraphicsPipelineHandle OcclusionPipeline = CharacterMode == CharacterOcclusionModeRayTraced
+            ? Pipelines.ScreenOcclusionRtaoPipeline
+            : Pipelines.ScreenOcclusionPipeline;
+
         const RenderGraphTextureHandle RenderGraphOcclusionRaw = RenderGraphScreenOcclusion[0];
         const RenderGraphTextureHandle RenderGraphOcclusion = RenderGraphScreenOcclusion[1];
         Graph.AddPass(
@@ -547,10 +591,10 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
                 Builder.ReadTexture(RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
                 Builder.WriteColor(RenderGraphOcclusionRaw, false);
             },
-            [this, ViewW, ViewH, OcclusionPush](rhi::CommandList& PassCommand) {
+            [this, ViewW, ViewH, OcclusionPush, OcclusionPipeline](rhi::CommandList& PassCommand) {
                 PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
-                PassCommand.BindGraphicsPipeline(Pipelines.ScreenOcclusionPipeline);
-                PassCommand.PushConstants(Pipelines.ScreenOcclusionPipeline, &OcclusionPush, sizeof(OcclusionPush), 0);
+                PassCommand.BindGraphicsPipeline(OcclusionPipeline);
+                PassCommand.PushConstants(OcclusionPipeline, &OcclusionPush, sizeof(OcclusionPush), 0);
                 PassCommand.Draw(3, 1, 0, 0);
                 ++LastStats.DrawCalls;
             }

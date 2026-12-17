@@ -1,5 +1,6 @@
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "RendererGpuTypes.h"
@@ -49,6 +50,26 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             ShaderStage::Fragment,
             "ScreenOcclusionFS",
             &Shaders::ScreenOcclusionFs
+        ),
+        [] {
+            ShaderRecipe Recipe = Stage(
+                "ScreenOcclusionRtao",
+                "ScreenOcclusionRtao.slang",
+                "OcclusionRtaoMain",
+                ShaderStage::Fragment,
+                "ScreenOcclusionRtaoFS",
+                &Shaders::ScreenOcclusionRtaoFs
+            );
+            Recipe.NeedsRayQuery = true;
+            return Recipe;
+        }(),
+        Stage(
+            "CharacterSkin",
+            "CharacterSkin.slang",
+            "SkinMain",
+            ShaderStage::Compute,
+            "CharacterSkinCS",
+            &Shaders::CharacterSkinCs
         ),
         Stage(
             "ScreenOcclusion",
@@ -158,6 +179,35 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         },
         false
     ));
+    {
+        PipelineRecipe Recipe = Graphics(
+            "ScreenOcclusionRtaoPipeline",
+            &Pipes::ScreenOcclusionRtaoPipeline,
+            [](const Shaders& S) {
+                return FullscreenDescription(
+                    S.ScreenOcclusionVs,
+                    S.ScreenOcclusionRtaoFs,
+                    rhi::Format::RG16Float,
+                    sizeof(ScreenOcclusionPushConstants),
+                    "ScreenOcclusionRtaoPipeline"
+                );
+            },
+            false
+        );
+        Recipe.NeedsRayQuery = true;
+        Out.push_back(std::move(Recipe));
+    }
+    {
+        PipelineRecipe Recipe = Compute("CharacterSkinPipeline", &Pipes::CharacterSkinPipeline, [](const Shaders& S) {
+            return rhi::ComputePipelineDescription{
+                .ComputeShader = S.CharacterSkinCs,
+                .PushConstantBytes = sizeof(CharacterSkinPushConstants),
+                .DebugName = "CharacterSkinPipeline",
+            };
+        });
+        Recipe.RequiredForInitialize = false;
+        Out.push_back(std::move(Recipe));
+    }
     Out.push_back(Graphics(
         "ScreenOcclusionDenoisePipeline",
         &Pipes::ScreenOcclusionDenoisePipeline,

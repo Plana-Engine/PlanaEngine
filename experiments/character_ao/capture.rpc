@@ -1,0 +1,7 @@
+{"jsonrpc":"2.0","id":1,"method":"sim_step","params":{"frames":6}}
+{"jsonrpc":"2.0","id":2,"method":"sim_step","params":{"frames":1,"inputs":[{"keys":["KeyE"]}]}}
+{"jsonrpc":"2.0","id":3,"method":"sim_step","params":{"frames":10,"inputs":[{"look_delta":[-6.0,4.0],"repeat":10}]}}
+{"jsonrpc":"2.0","id":4,"method":"prefab_spawn","params":{"prefab":"game://prefabs/chaser.prefab.json","name":"CaptureChaser","position":[-1.6,0.0,6.4],"look_at":[0.0,0.0,9.0]}}
+{"jsonrpc":"2.0","id":5,"method":"sim_step","params":{"frames":60}}
+{"jsonrpc":"2.0","id":6,"method":"render_capture","params":{"output_path":"capture/charao.png"}}
+{"jsonrpc":"2.0","id":7,"method":"render_capture","params":{"output_path":"capture/charao_occlusion.png","visualization_mode":"ScreenOcclusion"}}
