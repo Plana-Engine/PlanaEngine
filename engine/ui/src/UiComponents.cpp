@@ -610,10 +610,122 @@ const core::TypeDescriptor& DropdownRuntimeComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& DropdownPopupComponent::DescribeType() {
+const core::TypeDescriptor& PopupComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<DropdownPopupComponent>("DropdownPopup", "A Dropdown's list of options, its parent")
+        core::TypeBuilder<PopupComponent>("Popup", "The list its parent Dropdown or Menu opens")
             .Requires<NodeComponent, GlobalZIndexComponent>()
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& MenuComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<MenuComponent>("Menu", "A Button that opens a list of Buttons, each with its own action")
+            .Requires<ButtonComponent>()
+            .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& MenuRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<MenuRuntimeComponent>("MenuRuntime", "Whether a Menu's list is open")
+            .MarkRuntimeOnly()
+            .Field("Open", &MenuRuntimeComponent::Open)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TooltipComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TooltipComponent>("Tooltip", "Shown while the pointer is on its parent Button")
+            .Requires<NodeComponent, GlobalZIndexComponent>()
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TabsComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TabsComponent>("Tabs", "Shows one of its TabPage children")
+            .Requires<NodeComponent>()
+            .Field("Selected", &TabsComponent::Selected)
+            .Describe("The shown TabPage's name")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TabPageComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TabPageComponent>("TabPage", "A page of its parent Tabs, shown while selected")
+            .Requires<NodeComponent>()
+            .Field("Name", &TabPageComponent::Name)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TabButtonComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TabButtonComponent>("TabButton", "A Button that selects a page of the Tabs it is in")
+            .Requires<ButtonComponent>()
+            .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent, MenuComponent>()
+            .Field("Page", &TabButtonComponent::Page)
+            .Describe("A TabPage name of those Tabs")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& SplitterComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<SplitterComponent>("Splitter", "A Button dragged to resize a sibling Node")
+            .Requires<ButtonComponent>()
+            .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent, MenuComponent>()
+            .Field("Target", &SplitterComponent::Target)
+            .Describe("UUID of the sibling Node it resizes")
+            .Field("MinPixels", &SplitterComponent::MinPixels)
+            .Describe("Smallest size of Target, reference pixels")
+            .AtLeast(0.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& SplitterRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<SplitterRuntimeComponent>("SplitterRuntime", "A Splitter's drag in progress")
+            .MarkRuntimeOnly()
+            .Field("Dragging", &SplitterRuntimeComponent::Dragging)
+            .Field("StartPointerPixels", &SplitterRuntimeComponent::StartPointerPixels)
+            .Field("StartSizePixels", &SplitterRuntimeComponent::StartSizePixels)
+            .Field("Direction", &SplitterRuntimeComponent::Direction)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextureNodeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextureNodeComponent>("TextureNode", "A Node filled with a texture its program names")
+            .Requires<NodeComponent>()
+            .Field("Texture", &TextureNodeComponent::Texture)
+            .Describe("Name the program sets with UiWorld::SetTexture")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DragSourceComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DragSourceComponent>("DragSource", "A Button dragged onto a DropTarget")
+            .Requires<ButtonComponent>()
+            .Field("Payload", &DragSourceComponent::Payload)
+            .Describe("Text the drop target's action gets")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DropTargetComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DropTargetComponent>("DropTarget", "A Node that takes a DragSource's drop")
+            .Requires<NodeComponent>()
+            .Field("Action", &DropTargetComponent::Action)
+            .Describe("A name the game registered; gets the Payload as text")
             .Build();
     return Description;
 }

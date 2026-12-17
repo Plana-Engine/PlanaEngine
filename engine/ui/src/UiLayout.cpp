@@ -87,8 +87,13 @@ using LayoutWorld = world::SystemWorld<
         UiWorldAnchorComponent,
         UiWorldView,
         GlobalZIndexComponent,
-        DropdownPopupComponent,
+        PopupComponent,
         DropdownRuntimeComponent,
+        MenuRuntimeComponent,
+        TooltipComponent,
+        InteractionRuntimeComponent,
+        TabsComponent,
+        TabPageComponent,
         UiListRuntimeComponent>,
     world::Writes<NodeRuntimeComponent, UiLayoutService, UiTextService>>;
 
@@ -425,13 +430,25 @@ struct LayoutTree {
     std::unordered_map<u64, std::vector<world::EntityId>> Children;
 };
 
+// A TabPage its Tabs does not show: it takes no room.
+bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
+    const auto* Page = World.TryGet<TabPageComponent>(Entity);
+    const auto* Parent = Page != nullptr ? World.TryGet<world::ChildOfComponent>(Entity) : nullptr;
+    const auto* Tabs = Parent != nullptr ? World.TryGet<TabsComponent>(Parent->Parent) : nullptr;
+    return Tabs != nullptr && Tabs->Selected != Page->Name;
+}
+
 // Gives every Node its Yoga node and current style, and collects the tree (a Node whose parent holds no Node is a
 // root).
 LayoutTree CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Factor) {
     LayoutTree Tree;
-    World.Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent& Style) {
+    World.Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent& Authored) {
         UiLayoutService::Entry& Item = Layout.Acquire(Entity);
         Item.SeenFrame = Frame;
+        NodeComponent Style = Authored;
+        if (IsUnselectedPage(World, Entity)) {
+            Style.Display = UiDisplay::None;
+        }
         if (Item.StyleFactor != Factor || !(Item.Style == Style)) {
             ApplyStyle(Item.Node, Style, Factor);
             Item.Style = Style;
@@ -655,13 +672,24 @@ std::optional<core::Vec2> ProjectAnchor(
     return core::Vec2{(Ndc.x + 1.0f) * 0.5f * DisplayPixels.x, (1.0f - Ndc.y) * 0.5f * DisplayPixels.y};
 }
 
-bool IsPopupOpen(LayoutWorld& World, world::EntityId Entity) {
-    if (!World.Has<DropdownPopupComponent>(Entity)) {
+// Whether a Popup's Dropdown or Menu is open and a Tooltip's Button is pointed at; true for every other Node.
+bool IsOpened(LayoutWorld& World, world::EntityId Entity) {
+    const bool Popup = World.Has<PopupComponent>(Entity);
+    const bool Tooltip = World.Has<TooltipComponent>(Entity);
+    if (!Popup && !Tooltip) {
         return true;
     }
     const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
-    const auto* Dropdown = Parent != nullptr ? World.TryGet<DropdownRuntimeComponent>(Parent->Parent) : nullptr;
-    return Dropdown != nullptr && Dropdown->Open;
+    if (Parent == nullptr) {
+        return false;
+    }
+    if (Tooltip) {
+        const auto* Pointed = World.TryGet<InteractionRuntimeComponent>(Parent->Parent);
+        return Pointed != nullptr && Pointed->Value == UiInteraction::Hovered;
+    }
+    const auto* Dropdown = World.TryGet<DropdownRuntimeComponent>(Parent->Parent);
+    const auto* Menu = World.TryGet<MenuRuntimeComponent>(Parent->Parent);
+    return (Dropdown != nullptr && Dropdown->Open) || (Menu != nullptr && Menu->Open);
 }
 
 void PlaceTree(
@@ -689,7 +717,8 @@ void PlaceTree(
         if (Style == nullptr || Placed == nullptr) {
             continue;
         }
-        const bool Displayed = Frame.ParentDisplayed && Style->Display == UiDisplay::Flex;
+        const bool Displayed =
+            Frame.ParentDisplayed && Style->Display == UiDisplay::Flex && !IsUnselectedPage(World, Frame.Entity);
         Placed->SizePixels = core::Vec2{YGNodeLayoutGetWidth(Node), YGNodeLayoutGetHeight(Node)};
         core::Vec2 Position =
             Frame.ParentPositionPixels + core::Vec2{YGNodeLayoutGetLeft(Node), YGNodeLayoutGetTop(Node)};
@@ -716,7 +745,7 @@ void PlaceTree(
             YGNodeLayoutGetPadding(Node, YGEdgeBottom),
         };
         Placed->BorderRadiusPixels = Style->BorderRadiusPixels * Factor;
-        const bool Shown = Displayed && InView && IsPopupOpen(World, Frame.Entity) &&
+        const bool Shown = Displayed && InView && IsOpened(World, Frame.Entity) &&
             IsShownBy(World.TryGet<world::VisibilityComponent>(Frame.Entity), Frame.ParentShown);
         Placed->Shown = Shown;
         Placed->ClipMinPixels = Frame.ClipMinPixels;

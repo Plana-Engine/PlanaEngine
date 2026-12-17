@@ -1,0 +1,405 @@
+// Widgets an editor screen is built from: Menu (menu bar, submenus), Tooltip, Tabs, Splitter, TextureNode and drag and
+// drop (DragSource onto DropTarget).
+
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "TestUiFiles.h"
+#include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/StringId.h"
+#include "plana/core/UiDrawList.h"
+#include "plana/ui/UiComponents.h"
+#include "plana/ui/UiWorld.h"
+#include "plana/world/World.h"
+
+using namespace plana;
+
+namespace {
+
+constexpr const char* EditorScreen = R"({
+  "schema_version": 5,
+  "screen": "editor",
+  "entities": [
+    {"uuid": "e0000000-0000-4000-8000-000000000001", "name": "bar", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "600px", "height": "40px"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000002", "name": "scene_menu", "components": {
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Menu": {}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000001"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000003", "name": "scene_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000002"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000004", "name": "save", "components": {
+      "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.save"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000003"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000005", "name": "recent", "components": {
+      "Node": {"height": "40px"}, "Button": {"style": "row"}, "Menu": {},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000003"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000006", "name": "recent_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "100%", "top": "0px", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 2},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000005"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000007", "name": "open_a", "components": {
+      "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.open_a"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000006"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000008", "name": "view_menu", "components": {
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Menu": {}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000001"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000009", "name": "view_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000008"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000010", "name": "grid", "components": {
+      "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.grid"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000009"}}},
+
+    {"uuid": "e0000000-0000-4000-8000-000000000020", "name": "play", "components": {
+      "Node": {"position_type": "Absolute", "left": "1500px", "top": "0px", "width": "100px", "height": "40px"},
+      "Panel": {"style": "button"}, "Button": {"style": "button"}, "UiAction": {"name": "editor.play"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000021", "name": "play_tip", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px", "height": "40px"},
+      "Panel": {"style": "panel"}, "Tooltip": {}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000020"}}},
+
+    {"uuid": "e0000000-0000-4000-8000-000000000030", "name": "tabs", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "200px", "width": "400px", "height": "300px",
+               "flex_direction": "Column"},
+      "Tabs": {"selected": "hierarchy"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000031", "name": "tab_row", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000030"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000032", "name": "tab_hierarchy", "components": {
+      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000031"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000033", "name": "tab_inspector", "components": {
+      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "TabButton": {"page": "inspector"}, "UiAction": {"name": "editor.tab"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000031"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000034", "name": "page_hierarchy", "components": {
+      "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "hierarchy"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000030"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000035", "name": "page_inspector", "components": {
+      "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000030"}}},
+
+    {"uuid": "e0000000-0000-4000-8000-000000000040", "name": "panes", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "600px", "width": "1000px", "height": "200px"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000041", "name": "left_pane", "components": {
+      "Node": {"width": "300px"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000042", "name": "left_splitter", "components": {
+      "Node": {"width": "8px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Splitter": {"target": "e0000000-0000-4000-8000-000000000041", "min_pixels": 64},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000043", "name": "middle_pane", "components": {
+      "Node": {"flex_grow_factor": 1}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000044", "name": "right_splitter", "components": {
+      "Node": {"width": "8px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Splitter": {"target": "e0000000-0000-4000-8000-000000000045"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000045", "name": "right_pane", "components": {
+      "Node": {"width": "200px"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
+
+    {"uuid": "e0000000-0000-4000-8000-000000000050", "name": "view", "components": {
+      "Node": {"position_type": "Absolute", "left": "1200px", "top": "600px", "width": "320px", "height": "180px"},
+      "TextureNode": {"texture": "viewport"}, "DropTarget": {"action": "editor.drop"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000051", "name": "asset", "components": {
+      "Node": {"position_type": "Absolute", "left": "1200px", "top": "100px", "width": "200px", "height": "40px"},
+      "Panel": {"style": "button"}, "Button": {"style": "button"}, "UiAction": {"name": "editor.pick"},
+      "DragSource": {"payload": "engine://prefabs/crate.prefab.json"}}}
+  ]
+})";
+
+core::Json Parse(std::string_view Text) {
+    std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    REQUIRE(Parsed.has_value());
+    return std::move(Parsed).value_or(core::Json());
+}
+
+core::Json Edited(std::string_view Old, std::string_view New) {
+    std::string Text(EditorScreen);
+    const usize At = Text.find(Old);
+    REQUIRE(At != std::string::npos);
+    Text.replace(At, Old.size(), New);
+    return Parse(Text);
+}
+
+constexpr std::string_view ScreenPath = "engine://ui/editor_test.ui.json";
+
+struct EditorScreenWorld {
+    ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
+
+    EditorScreenWorld() {
+        REQUIRE(ui::RegisterUi(Ui));
+        REQUIRE(Ui.LoadStyles());
+        Ui.SetActionNames(
+            {"editor.save"_id,
+             "editor.open_a"_id,
+             "editor.grid"_id,
+             "editor.play"_id,
+             "editor.tab"_id,
+             "editor.drop"_id,
+             "editor.pick"_id}
+        );
+        REQUIRE(Ui.LoadScreen(ScreenPath, Parse(EditorScreen)));
+        Update();
+    }
+
+    world::EntityId Find(std::string_view Name) {
+        return Ui.GetWorld().FindEntityByName(Name);
+    }
+
+    void Update() {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+        ));
+    }
+
+    ui::UiInputUse Click(core::Vec2 At) {
+        ui::UiInputUse Use = Ui.HandleInput(
+            ui::UiInput{
+                .PointerPresent = true,
+                .PointerPixels = At,
+                .PointerPressed = true,
+                .PointerDown = false,
+                .PointerReleased = true,
+            }
+        );
+        Update();
+        return Use;
+    }
+
+    ui::UiInputUse Point(core::Vec2 At, bool Down = false) {
+        ui::UiInputUse Use =
+            Ui.HandleInput(ui::UiInput{.PointerPresent = true, .PointerPixels = At, .PointerDown = Down});
+        Update();
+        return Use;
+    }
+
+    ui::UiInputUse Press(core::Vec2 At) {
+        ui::UiInputUse Use = Ui.HandleInput(
+            ui::UiInput{.PointerPresent = true, .PointerPixels = At, .PointerPressed = true, .PointerDown = true}
+        );
+        Update();
+        return Use;
+    }
+
+    ui::UiInputUse Release(core::Vec2 At) {
+        ui::UiInputUse Use =
+            Ui.HandleInput(ui::UiInput{.PointerPresent = true, .PointerPixels = At, .PointerReleased = true});
+        Update();
+        return Use;
+    }
+
+    bool Open(std::string_view Menu) {
+        return Ui.GetWorld().Get<ui::MenuRuntimeComponent>(Find(Menu)).Open;
+    }
+
+    const ui::NodeRuntimeComponent& Placed(std::string_view Name) {
+        return Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Find(Name));
+    }
+
+    ui::UiInteraction Interaction(std::string_view Name) {
+        return Ui.GetWorld().Get<ui::InteractionRuntimeComponent>(Find(Name)).Value;
+    }
+
+    core::StringId PanelStyle(std::string_view Name) {
+        return Ui.GetWorld().Get<ui::PanelComponent>(Find(Name)).Style;
+    }
+};
+
+using Actions = std::vector<ui::UiRequestedAction>;
+
+constexpr core::Vec2 OnSceneMenu{50.0f, 20.0f};
+constexpr core::Vec2 OnViewMenu{150.0f, 20.0f};
+constexpr core::Vec2 OnSave{100.0f, 60.0f};
+constexpr core::Vec2 OnRecent{100.0f, 100.0f};
+constexpr core::Vec2 OnOpenA{300.0f, 100.0f};
+constexpr core::Vec2 OnNothing{1000.0f, 500.0f};
+
+}  // namespace
+
+TEST_CASE("A menu bar opens a menu on click and another on pointing at it", "[ui][menu]") {
+    EditorScreenWorld Test;
+    CHECK_FALSE(Test.Placed("scene_popup").Shown);
+
+    CHECK(Test.Click(OnSceneMenu).Actions.empty());
+    CHECK(Test.Open("scene_menu"));
+    CHECK(Test.Placed("scene_popup").Shown);
+    CHECK(Test.Placed("save").PositionPixels == core::Vec2{0.0f, 40.0f});
+    CHECK(Test.PanelStyle("scene_menu") == "button_pressed"_id);
+
+    (void)Test.Point(OnViewMenu);
+    CHECK_FALSE(Test.Open("scene_menu"));
+    CHECK(Test.Open("view_menu"));
+    CHECK(Test.Placed("view_popup").Shown);
+    CHECK_FALSE(Test.Placed("scene_popup").Shown);
+
+    (void)Test.Point(OnSceneMenu);
+    CHECK(Test.Open("scene_menu"));
+    CHECK_FALSE(Test.Open("view_menu"));
+
+    CHECK(Test.Click(OnSceneMenu).Actions.empty());
+    CHECK_FALSE(Test.Open("scene_menu"));
+    (void)Test.Point(OnViewMenu);
+    CHECK_FALSE(Test.Open("view_menu"));
+}
+
+TEST_CASE("A menu item asks for its action and closes every open menu", "[ui][menu]") {
+    EditorScreenWorld Test;
+    (void)Test.Click(OnSceneMenu);
+    CHECK(Test.Click(OnSave).Actions == Actions{{.Action = "editor.save"_id}});
+    CHECK_FALSE(Test.Open("scene_menu"));
+    CHECK_FALSE(Test.Placed("scene_popup").Shown);
+
+    (void)Test.Click(OnSceneMenu);
+    const ui::UiInputUse Outside = Test.Click(OnNothing);
+    CHECK(Outside.PointerUsed);
+    CHECK(Outside.Actions.empty());
+    CHECK_FALSE(Test.Open("scene_menu"));
+}
+
+TEST_CASE("A submenu opens when pointed at and closes when another item is", "[ui][menu]") {
+    EditorScreenWorld Test;
+    (void)Test.Click(OnSceneMenu);
+    (void)Test.Point(OnRecent);
+    CHECK(Test.Open("scene_menu"));
+    CHECK(Test.Open("recent"));
+    CHECK(Test.Placed("open_a").PositionPixels == core::Vec2{200.0f, 80.0f});
+    CHECK(Test.Placed("open_a").StackIndex > Test.Placed("save").StackIndex);
+
+    (void)Test.Point(OnSave);
+    CHECK(Test.Open("scene_menu"));
+    CHECK_FALSE(Test.Open("recent"));
+
+    (void)Test.Point(OnRecent);
+    (void)Test.Point(OnOpenA);
+    CHECK(Test.Open("recent"));
+    CHECK(Test.Click(OnOpenA).Actions == Actions{{.Action = "editor.open_a"_id}});
+    CHECK_FALSE(Test.Open("scene_menu"));
+    CHECK_FALSE(Test.Open("recent"));
+}
+
+TEST_CASE("A tooltip shows only while the pointer is on its button", "[ui][tooltip]") {
+    EditorScreenWorld Test;
+    CHECK_FALSE(Test.Placed("play_tip").Shown);
+    (void)Test.Point({1550.0f, 20.0f});
+    CHECK(Test.Interaction("play") == ui::UiInteraction::Hovered);
+    CHECK(Test.Placed("play_tip").Shown);
+    CHECK(Test.Placed("play_tip").PositionPixels == core::Vec2{1500.0f, 40.0f});
+    (void)Test.Point(OnNothing);
+    CHECK_FALSE(Test.Placed("play_tip").Shown);
+}
+
+TEST_CASE("Tabs show the selected page, which takes the room of the others", "[ui][tabs]") {
+    EditorScreenWorld Test;
+    CHECK(Test.Placed("page_hierarchy").Shown);
+    CHECK(Test.Placed("page_hierarchy").SizePixels == core::Vec2{400.0f, 260.0f});
+    CHECK_FALSE(Test.Placed("page_inspector").Shown);
+    CHECK(Test.PanelStyle("tab_hierarchy") == "button_pressed"_id);
+    CHECK(Test.PanelStyle("tab_inspector") == "button"_id);
+
+    const ui::UiInputUse Chosen = Test.Click({150.0f, 220.0f});
+    CHECK(Chosen.Actions == Actions{{.Action = "editor.tab"_id, .Input = 0.0f, .Text = "inspector"}});
+    CHECK(Test.Ui.GetWorld().Get<ui::TabsComponent>(Test.Find("tabs")).Selected == "inspector"_id);
+    CHECK_FALSE(Test.Placed("page_hierarchy").Shown);
+    CHECK(Test.Placed("page_inspector").Shown);
+    CHECK(Test.Placed("page_inspector").PositionPixels == core::Vec2{0.0f, 240.0f});
+    CHECK(Test.PanelStyle("tab_inspector") == "button_pressed"_id);
+}
+
+TEST_CASE("Dragging a splitter resizes its target, kept at least its smallest size", "[ui][splitter]") {
+    EditorScreenWorld Test;
+    REQUIRE(Test.Placed("left_pane").SizePixels.x == 300.0f);
+
+    (void)Test.Press({304.0f, 700.0f});
+    (void)Test.Point({404.0f, 700.0f}, true);
+    CHECK(Test.Placed("left_pane").SizePixels.x == 400.0f);
+    CHECK(Test.Placed("left_splitter").PositionPixels.x == 400.0f);
+    (void)Test.Point({0.0f, 700.0f}, true);
+    CHECK(Test.Placed("left_pane").SizePixels.x == 64.0f);
+    CHECK(Test.Release({0.0f, 700.0f}).Actions.empty());
+    (void)Test.Point({300.0f, 700.0f}, true);
+    CHECK(Test.Placed("left_pane").SizePixels.x == 64.0f);
+
+    REQUIRE(Test.Placed("right_pane").SizePixels.x == 200.0f);
+    const f32 Grip = Test.Placed("right_splitter").PositionPixels.x + 4.0f;
+    (void)Test.Press({Grip, 700.0f});
+    (void)Test.Point({Grip - 50.0f, 700.0f}, true);
+    (void)Test.Release({Grip - 50.0f, 700.0f});
+    CHECK(Test.Placed("right_pane").SizePixels.x == 250.0f);
+}
+
+TEST_CASE("A texture node draws the texture its program names", "[ui][texture]") {
+    EditorScreenWorld Test;
+    const auto Draws = [&](u32 Texture) {
+        return std::ranges::any_of(Test.Ui.GetDrawList().Commands, [&](const core::UiDrawCommand& Command) {
+            return Command.BindlessTextureIndex == Texture;
+        });
+    };
+    CHECK_FALSE(Draws(7u));
+
+    Test.Ui.SetTexture("viewport"_id, ui::UiImageInfo{.BindlessTextureIndex = 7u, .SizePixels = {320.0f, 180.0f}});
+    Test.Update();
+    CHECK(Draws(7u));
+
+    const ui::UiNodeRect View = Test.Ui.FindNodeRect("view").value_or(ui::UiNodeRect{});
+    CHECK(View.MinPixels == core::Vec2{1200.0f, 600.0f});
+    CHECK(View.SizePixels == core::Vec2{320.0f, 180.0f});
+    CHECK_FALSE(Test.Ui.FindNodeRect("page_inspector").has_value());
+    CHECK_FALSE(Test.Ui.FindNodeRect("no_such_node").has_value());
+}
+
+TEST_CASE("Dragging a drag source onto a drop target asks for the target's action with the payload", "[ui][drag]") {
+    EditorScreenWorld Test;
+    (void)Test.Press({1250.0f, 120.0f});
+    (void)Test.Point({1300.0f, 700.0f}, true);
+    CHECK(
+        Test.Release({1300.0f, 700.0f}).Actions ==
+        Actions{{.Action = "editor.drop"_id, .Input = 0.0f, .Text = "engine://prefabs/crate.prefab.json"}}
+    );
+
+    (void)Test.Press({1250.0f, 120.0f});
+    (void)Test.Point({1300.0f, 300.0f}, true);
+    CHECK(Test.Release({1300.0f, 300.0f}).Actions.empty());
+
+    (void)Test.Press({1250.0f, 120.0f});
+    (void)Test.Point({1251.0f, 121.0f}, true);
+    CHECK(Test.Release({1251.0f, 121.0f}).Actions == Actions{{.Action = "editor.pick"_id}});
+}
+
+TEST_CASE("Editor widgets load only where they belong", "[ui][menu][tabs][splitter][drag]") {
+    EditorScreenWorld Test;
+    const auto Loads = [&](std::string_view Old, std::string_view New) {
+        return Test.Ui.LoadScreen(ScreenPath, Edited(Old, New)).has_value();
+    };
+    CHECK(Loads(R"("Tooltip": {},)", R"("Tooltip": {},)"));
+    CHECK_FALSE(Loads(
+        R"("Menu": {}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000001"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000003")",
+        R"("ChildOf": {"parent": "e0000000-0000-4000-8000-000000000001"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000003")"
+    ));
+    CHECK_FALSE(Loads(
+        R"("ChildOf": {"parent": "e0000000-0000-4000-8000-000000000020"})",
+        R"("ChildOf": {"parent": "e0000000-0000-4000-8000-000000000031"})"
+    ));
+    CHECK_FALSE(Loads(
+        R"("TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000030"})",
+        R"("TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"})"
+    ));
+    CHECK_FALSE(Loads(
+        R"("target": "e0000000-0000-4000-8000-000000000041")",
+        R"("target": "e0000000-0000-4000-8000-000000000050")"
+    ));
+    CHECK_FALSE(Loads(R"("action": "editor.drop")", R"("action": "editor.unknown")"));
+}

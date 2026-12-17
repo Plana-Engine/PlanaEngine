@@ -349,7 +349,95 @@ struct DropdownRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct DropdownPopupComponent {
+// The list a Dropdown or Menu opens: its one child, drawn over the screen (GlobalZIndex) only while its parent is open.
+struct PopupComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Button that opens its Popup child, a list of Buttons that each ask for their own UiAction (a menu bar's Scene menu,
+// a right-click menu). Choosing an item closes every open menu. While a menu is open, pointing at a Menu beside it
+// opens that one instead (a menu bar), and a Menu inside an open Popup is a submenu that opens when pointed at.
+struct MenuComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct MenuRuntimeComponent {
+    using RuntimeOf = MenuComponent;
+    using WriteKey = UiWriteKey;
+
+    bool Open = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Shown, over the screen (GlobalZIndex), only while the pointer is on its parent Button.
+struct TooltipComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Node that shows one of its TabPage children, the one named Selected; the others take no room. A TabButton inside
+// it, outside its pages, selects its Page and asks for the Tabs' UiAction with the page name as text.
+struct TabsComponent {
+    core::StringId Selected;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct TabPageComponent {
+    core::StringId Name;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Button that selects a page of the Tabs it is in; the selected page's button shows its pressed look.
+struct TabButtonComponent {
+    core::StringId Page;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Button a person drags to resize Target, a sibling Node: along its parent's flex direction, Target's width (row) or
+// height (column) follows the pointer, in reference pixels, and stays at least MinPixels.
+struct SplitterComponent {
+    world::EntityRef Target{};
+    f32 MinPixels = 64.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SplitterRuntimeComponent {
+    using RuntimeOf = SplitterComponent;
+    using WriteKey = UiWriteKey;
+
+    bool Dragging = false;
+    f32 StartPointerPixels = 0.0f;
+    f32 StartSizePixels = 0.0f;
+    // +1 when Target sits before the splitter (dragging toward the end grows it), -1 when after.
+    f32 Direction = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Node filled with a texture the program that owns the UiWorld sets by name each frame (UiWorld::SetTexture), such
+// as a 3D view rendered to a texture; it draws nothing while no texture has that name.
+struct TextureNodeComponent {
+    core::StringId Texture;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Button a person can drag onto a DropTarget, carrying Payload (a content path, an entity UUID). A press that moves a
+// few pixels starts the drag instead of a click.
+struct DragSourceComponent {
+    std::string Payload;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Node that takes drops: releasing a DragSource over it asks for Action with the source's Payload as text.
+struct DropTargetComponent {
+    core::StringId Action;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
