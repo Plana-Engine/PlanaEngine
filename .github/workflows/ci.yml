@@ -318,6 +318,16 @@ jobs:
           ctest --preset $env:PRESET
           exit $LASTEXITCODE
 
+      - name: DIAG upload crash dump
+        if: failure() && matrix.preset == 'windows-release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: diag-crash-${{ matrix.part.name }}
+          path: |
+            scratch/crashes/
+            build/windows-release/**/plana_tests.exe
+            build/windows-release/**/plana_tests.pdb
+
       # The sample games as Windows shipping games, packaged (plana_cooker --package) outside the checkout, like the
       # Linux shipping step. Shipping builds link every library and the Visual C++ runtime statically (/MT), so their
       # objects do not come from the windows-release build's sccache; that build's plana cooks the shaders. The runner
