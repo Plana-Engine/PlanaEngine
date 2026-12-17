@@ -368,7 +368,7 @@ if(ABBREVIATION_ERRORS)
         "Where the hint lists several words, pick the one the name means; do not respell the short form (`Indx`). "
         "A name that belongs to a third-party API (Jolt, ImGui, SDL, Slang, Vulkan, Win32, ...) must keep its "
         "spelling: add it to EXTERNAL_NAMES in cmake/CheckStyle.cmake instead of renaming it, because some of that "
-        "code (DevTools, Win32) only compiles on Windows.")
+        "code (Editor, Win32) only compiles on Windows.")
 endif()
 
 if(DEFINED CLANG_FORMAT_EXE AND EXISTS "${CLANG_FORMAT_EXE}" AND ALL_CODE_FILES AND CLANG_FORMAT_REQUIRED_MAJOR)

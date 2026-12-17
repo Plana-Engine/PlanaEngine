@@ -8,7 +8,7 @@
 
 ## 0. 범위와 출처 표기
 
-**비교 대상**: Unity UI Toolkit·uGUI, Unreal UMG/Slate + Common UI + UMG Viewmodel, Godot Control 노드, Bevy UI 0.20(ECS 기반), RmlUi 6.3, NoesisGUI 4.0.1, Coherent Gameface, Dear ImGui(DevTools 전용), 그리고 서브컬처(가챠·리듬) 게임의 애니메이션 UI 제작 사례.
+**비교 대상**: Unity UI Toolkit·uGUI, Unreal UMG/Slate + Common UI + UMG Viewmodel, Godot Control 노드, Bevy UI 0.20(ECS 기반), RmlUi 6.3, NoesisGUI 4.0.1, Coherent Gameface, Dear ImGui(Editor 전용), 그리고 서브컬처(가챠·리듬) 게임의 애니메이션 UI 제작 사례.
 
 **비교 축**: 유지(retained)/즉시(immediate) 모드, 레이아웃 모델, 데이터 바인딩, 애니메이션·트윈, 텍스트·CJK 폰트, 2D-in-3D(월드 공간 UI), 입력·게임패드, ECS 적합성, AI 에이전트 친화성(AI가 고칠 수 있는 선언적 파일, 자동 테스트), 라이선스.
 
@@ -26,7 +26,7 @@
 ## 1. 결론 요약
 
 > **현재 결정**: `plana::ui`는 RmlUi를 쓰지 않고 자체 ECS UI로 만듭니다.
-> 게임 UI와 DevTools가 같은 UI 기반을 쓰게 하려면 도킹·텍스트 입력·긴 목록이 필요한데 RmlUi에는 없고, AI가 다루는 방식을 씬과 같은 엔티티·컴포넌트·JSON 하나로 맞추기 위해서입니다.
+> 게임 UI와 Editor가 같은 UI 기반을 쓰게 하려면 도킹·텍스트 입력·긴 목록이 필요한데 RmlUi에는 없고, AI가 다루는 방식을 씬과 같은 엔티티·컴포넌트·JSON 하나로 맞추기 위해서입니다.
 > UI 엔티티는 게임 `World`와 분리된 UI 전용 월드에 두어 아래 3.4절의 리와인드 문제를 피합니다.
 > 아래 RmlUi 관련 결론은 비교 기록이고, 화면 스택·입력 라우팅·UI 액션 경로·AI 검증 도구(1, 2, 7번)는 자체 UI에도 그대로 적용합니다.
 > 결정 원본은 [ROADMAP.md](../ROADMAP.md)의 Runtime UI 마일스톤입니다.
@@ -208,12 +208,12 @@
 - [미확인] 지원 CSS 속성 표는 이번에 열리지 않았습니다.
   앞선 조사에서 "CSS 일부만 지원"이라고 정리한 부분은 그대로 유효합니다.
 
-### 3.8 Dear ImGui (DevTools 전용 유지)
+### 3.8 Dear ImGui (Editor 전용 유지)
 
 - [문서] README는 즉시 모드가 사용자 쪽 상태 중복·동기화를 줄이는 방식이라고 설명하고, **"일반 사용자용 UI가 아니라"** 콘텐츠 제작 도구와 시각화·디버그 도구용이라고 명시합니다.
   완전한 국제화(RTL, 양방향, 셰이핑)와 접근성은 지원하지 않는다고 적혀 있습니다.
   MIT, Vulkan 백엔드 공식 포함.
-- **Plana 시사점**: ARCHITECTURE가 이미 정한 "ImGui = `plana::devtools` 전용" 분리를 그대로 유지합니다.
+- **Plana 시사점**: ARCHITECTURE가 이미 정한 "ImGui = `plana::editor` 전용" 분리를 그대로 유지합니다.
   다만 둘이 같은 `OverlayDrawList` 경로를 공유하므로, 5.4절에서 `UiDrawList`를 확장할 때 ImGui 쪽을 깨지 않게 별도 타입으로 나누는 것이 안전합니다[추론].
 
 ### 3.9 서브컬처(가챠·리듬) 게임은 UI를 어떻게 만드나
@@ -258,7 +258,7 @@
 
 | 축 | 다른 엔진들의 답 | Plana에 맞는 답 [추론] |
 |---|---|---|
-| 유지 vs 즉시 | 출시용 UI는 모두 유지 모드. 즉시 모드는 ImGui처럼 도구용 | RmlUi(유지) 게임 UI + ImGui(즉시) DevTools 분리 유지 |
+| 유지 vs 즉시 | 출시용 UI는 모두 유지 모드. 즉시 모드는 ImGui처럼 도구용 | RmlUi(유지) 게임 UI + ImGui(즉시) Editor 분리 유지 |
 | 레이아웃 | Flexbox가 사실상 표준(Unity UI Toolkit, Bevy/Taffy, RmlUi). Godot·uGUI는 앵커 + 컨테이너 | RmlUi Flexbox + 절대 배치. 해상도 대응은 미디어 쿼리 + `dp` 단위 [미확인: `dp` 단위 상세] |
 | 데이터 바인딩 | 바뀐 것만 알리는 방식으로 수렴(Unity 버전 해시, Unreal FieldNotify, Gameface 정밀 갱신) | `UiSync`가 뷰모델 구조체를 채우고 이전 프레임과 비교해 바뀐 최상위 변수만 `DirtyVariable` (5.2) |
 | 애니메이션 | 상태 전환은 CSS류 전환, 연출은 키프레임 툴(uGUI Animator, Animate, After Effects) | RCSS 전환·키프레임 + Lottie 연출 + C++ `Animate`는 숫자 카운트업 등 동적 값만 (5.3) |
@@ -364,7 +364,7 @@ RmlUi data-event / 버튼 --> UiAction{name, args} 큐 --> 다음 틱 시작에 
 당시 ROADMAP은 이미 DOM `Inspect()` 어설션과 HUD Golden Diff, 포커스 이동 테스트를 완료 조건으로 두고 있습니다.
 다른 엔진 사례를 보면 다음을 더하면 좋습니다.
 
-- **에이전트 명령** (DevTools 동작마다 에이전트 명령이 있어야 한다는 기존 규칙과 같은 맥락):
+- **에이전트 명령** (Editor 동작마다 에이전트 명령이 있어야 한다는 기존 규칙과 같은 맥락):
   - `ui.query {selector}` → 요소 id·클래스·계산된 박스·텍스트·표시 여부(JSON)
   - `ui.focus {selector}` / `ui.nav {direction}` → 포커스 이동 결과
   - `ui.activate {selector}` → 클릭/Accept와 같은 경로로 `UiAction` 발생

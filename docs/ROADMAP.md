@@ -45,13 +45,13 @@ flowchart TB
 
 - **마일스톤은 엔진 기능 하나 (확정)**: 범위·완료 조건·후보는 그 마일스톤 절에만 적습니다.
   번호는 만드는 순서이고, 서로 기다리지 않는 마일스톤은 동시에 진행합니다(M15와 M16).
-  같은 기능을 나중에 크게 넓히는 일은 새 마일스톤입니다(Runtime UI는 M16, DevTools를 그 UI로 옮기는 일은 M22).
+  같은 기능을 나중에 크게 넓히는 일은 새 마일스톤입니다(Runtime UI는 M16, Editor를 그 UI로 옮기는 일은 M22).
 - **Stage 게임은 엔진 검증 샘플 (확정)**: 게임의 분량과 완성도는 목표가 아니고, Stage 절에는 구성, 마일스톤을 쓰는 순서, 검증 항목만 적습니다.
   마일스톤 완료 조건은 그 묶음의 Stage 샘플에서 기능이 동작하고 자동 테스트가 CI에서 통과하는 것입니다.
   엔진 기능은 다음 Stage에서의 두 번째 쓰임새가 있어야 합니다(AGENTS.md 규칙 `tuning-not-constants`).
-- **주 작업 방식은 플레이하며 개발하기**: 게임을 플레이하다가 DevTools의 AI 채팅에서 AI와 대화하며 그 자리에서 고칩니다.
+- **주 작업 방식은 플레이하며 개발하기**: 게임을 플레이하다가 Editor의 AI 채팅에서 AI와 대화하며 그 자리에서 고칩니다.
   편집·재시작 기능(M21, M22)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
-- **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령은 등록된 명령 하나이고 DevTools UI와 AI(MCP)는 두 입구입니다(ARCHITECTURE 3.6).
+- **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 AI(MCP)는 두 입구입니다(ARCHITECTURE 3.6).
   에디터 명령 층(M21)과 사람 편집 UI(M22)는 Stage 3 뒤에 넣고, Stage 3 레벨은 AI 채팅으로 배치합니다.
 - **Stage 종료 시 재계획**: Stage가 끝나면 그 결과(엔진 결함·누락, 제작 속도, 성능 실측)로 다음 묶음의 범위와 순서를 다시 정합니다.
 - **표시**: 파일 형식·ID 규칙·컴포넌트 구조와 사용자가 정한 방향만 **(확정)**이고, 나머지와 M21 이후 전체는 착수 때 다시 보는 초안입니다.
@@ -79,7 +79,7 @@ flowchart TB
   무대 빔 기본값은 해석적 빔이고 `Raymarch`는 화질 기준선입니다.
 - **Stage 1 MMD 공연 (로컬 전용)**: 모델·모션·음원은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
   후보: 캐릭터 키에 맞춘 VMD 카메라 보정(M22).
-- **M9 Play-time Development**: DevTools AI 채팅, 입력 기록·재생, AI 직접 플레이(`sim_step`), Fast Restart(재빌드 후 실행 중 월드에서 이어 가기).
+- **M9 Play-time Development**: Editor AI 채팅, 입력 기록·재생, AI 직접 플레이(`sim_step`), Fast Restart(재빌드 후 실행 중 월드에서 이어 가기).
 - **M10 Locomotion Animation**: **(확정)** 플레이어 기본은 블렌드 공간 그래프이고 모션 매칭은 실험용이며, 저장소에는 재배포 가능한 모캡만 넣습니다.
 - **M11 Particle System**: `.particle.json` 이펙트와 GPU 시뮬레이션이고, 노드 그래프·식 언어는 두지 않습니다([PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)).
   후보: 화면 밖 충돌, 이벤트·서브 이미터, 발광, 왜곡.
@@ -157,7 +157,7 @@ flowchart TB
 
 ## M16: Runtime UI (`plana::ui`)
 **목표**: 게임의 메뉴·HUD·안내 화면을 자체 ECS UI로 만듭니다.
-같은 UI가 M22에서 DevTools도 그리므로, 게임과 편집 도구가 UI 코드 하나를 씁니다.
+같은 UI가 M22에서 Editor도 그리므로, 게임과 편집 도구가 UI 코드 하나를 씁니다.
 설계는 ARCHITECTURE 3.4, 근거는 [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)입니다.
 
 - **(확정) 결정**
@@ -233,7 +233,7 @@ flowchart TB
 ## M20: Packaging (`plana::platform`, `plana::launch`, `tools/cooker`, `scripts`)
 **목표**: 개발 도구 없이 단독 실행되는 배포 패키지를 만듭니다.
 
-- **들어간 것**: 옵션 표 하나(`plana::launch`)와 게임 진입점 분리; `PLANA_SHIPPING` 구성은 `agent`·`devtools`·`cli_lib`·테스트를 만들지 않고, CI가 샘플 게임을 이 구성으로 빌드합니다.
+- **들어간 것**: 옵션 표 하나(`plana::launch`)와 게임 진입점 분리; `PLANA_SHIPPING` 구성은 `agent`·`editor`·`cli_lib`·테스트를 만들지 않고, CI가 샘플 게임을 이 구성으로 빌드합니다.
   공포 샘플은 첫 뼈대부터 이 CI 빌드에 넣습니다.
 - **VFS `.pak` (들어감)**: 개발 폴더와 같은 논리 경로로 읽는 묶음 파일(`platform::WritePakFile`, `VirtualFileSystem::MountPak`)이고, 압축 없이 저장해 범위 읽기가 `.pak` 안의 한 번의 탐색입니다(M26 청크 스트리밍 대비).
 - **오프라인 셰이더 쿠킹 (들어감)**: Shipping 빌드는 Slang을 링크하지 않고 `plana --cook-shaders`가 만든 `.spv`만 읽으며, Validation Layers도 켜지 않습니다.
@@ -280,11 +280,11 @@ flowchart TB
 
 ---
 
-## M21: Editor Commands & Undo (`plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
+## M21: Editor Commands & Undo (`plana::runtime`, `plana::agent`, `plana::editor`, `plana::gameplay`)
 **목표**: 사람과 AI의 모든 월드 편집을 등록된 명령 하나로 모으고, 시뮬레이션을 과거 틱으로 되감습니다.
 
 - **에디터 명령 층 (확정)**: M22에서 패널을 새 UI로 옮기기 전에, 패널이 처음부터 이 위에서 짜이도록 만듭니다.
-  - 모든 월드 편집을 등록된 `EditorCommand` 하나로 만들고, MCP 도구와 DevTools가 같은 명령을 부릅니다; 이어서 데이터 파일 값·실행 제어·확인 도구도 같은 등록부로 옮깁니다.
+  - 모든 월드 편집을 등록된 `EditorCommand` 하나로 만들고, MCP 도구와 Editor가 같은 명령을 부릅니다; 이어서 데이터 파일 값·실행 제어·확인 도구도 같은 등록부로 옮깁니다.
   - 되돌리기 기록은 하나(`UndoStack`, 지금의 `agent::AgentUndoJournal`을 대신함)이고 사람과 AI의 변경이 시간 순서로 쌓이며, AI 답변 하나가 한 칸입니다.
   - 출처 `EditSource`는 명령이 들어오는 입구가 채우고 입구 코드에 기본값이 없어, 빠뜨리면 컴파일 오류입니다.
   - 사람이 잡고 있는 엔티티를 바꾸려는 AI 명령은 실패해 서로의 작업을 덮지 않습니다.
@@ -293,23 +293,22 @@ flowchart TB
 - **편집/플레이 분리 (확정)**: Play가 편집 월드를 스냅샷으로 남기고 Stop이 되돌려(Unity Play Mode·Unreal PIE), 편집 상태에서 한 변경만 저장 대상입니다.
 - **게임을 끄지 않고 고치기**: 켠 채로 빌드해 성공했을 때만 재시작, 에셋만 바뀌면 다시 쿠킹해 바꿔 끼우기; 실행 중 코드 교체(Live Coding)는 Fast Restart로 모자랄 때 판단합니다.
 - **완료 조건**
-  - 같은 편집을 MCP와 DevTools로 했을 때 월드·변경 세트·되돌리기 기록이 같고, 섞인 변경이 시간 역순으로 한 칸씩 되돌려짐
+  - 같은 편집을 MCP와 Editor로 했을 때 월드·변경 세트·되돌리기 기록이 같고, 섞인 변경이 시간 역순으로 한 칸씩 되돌려짐
   - 임의 틱으로 되감아 같은 입력으로 다시 진행한 월드 해시가 처음과 같음
   - Play → 이동·스폰 → Stop 뒤 월드 해시가 Play 직전과 같고 저장 대상 변경이 생기지 않음
 
 ---
 
-## M22: Editor (`plana::ui`, `plana::devtools`, `plana::agent`, `plana::world`, `plana::runtime`, `tools/cooker`)
-**목표**: 사람(DevTools)과 AI(MCP)가 같은 규칙으로 월드를 고치고 저장하는 편집 워크플로를 완성하고, DevTools를 `plana::ui`로 옮겨 Editor로 바꿉니다.
+## M22: Editor (`plana::ui`, `plana::editor`, `plana::agent`, `plana::world`, `plana::runtime`, `tools/cooker`)
+**목표**: 사람(Editor)과 AI(MCP)가 같은 규칙으로 월드를 고치고 저장하는 편집 워크플로를 완성하고, Editor를 `plana::ui`로 옮깁니다.
 범위는 Stage 2·3 편집 불편 목록으로 Stage 3 종료 재계획 때 확정합니다.
 
-- **DevTools를 `plana::ui`로 (확정)**: 모든 패널을 옮기고 Dear ImGui를 뺍니다; 도킹 위젯을 `plana::ui`에 더하고(글자 입력칸·긴 목록·트리는 M16에 있음), 패널은 M21 명령 위에서 짭니다.
+- **Editor를 `plana::ui`로 (확정)**: 모든 패널을 옮기고 Dear ImGui를 뺍니다; 도킹 위젯을 `plana::ui`에 더하고(글자 입력칸·긴 목록·트리는 M16에 있음), 패널은 M21 명령 위에서 짭니다.
 - **통일 편집 모델**: 변경 세트에 출처를 함께 쌓고, 항목별 저장·폐기, 미저장 경고, 엔진 자신의 저장이 씬 `Hot Reload`를 일으키지 않는 것을 더합니다.
 - **에이전트 명령 완비 (기즈모보다 먼저)**: `component_add`·`component_remove`, 카메라 시점을 지정하는 `render_capture`.
 - **플레이 / 편집 두 모드**: 플레이 모드(인게임 오버레이)와 편집 모드(일시정지 + 한 틱 진행, 뷰어 카메라, 피킹 + 기즈모); 어느 모드든 저장 규칙은 같습니다.
 - **기본 사람 편집 UI (확정)**: 프리팹 끌어다 놓기, 다중 선택, 복제·삭제, 스냅, 컴포넌트 추가·제거, 프리팹 만들기·적용, 되돌리기·다시 하기, 명령 검색창.
   모두 M21 명령의 입구이고 같은 MCP 도구가 있으며, Inspector와 검색창은 리플렉션과 명령 등록부에서 자동으로 나옵니다.
-- **이름을 Editor로 (확정)**: 사람이 씬을 직접 편집할 수 있게 되면 PR 하나로 `plana::devtools` → `plana::editor`.
 - **변경 표시**: 변경 세트에 든 필드 강조, 미저장 배지, 출처 표시로 "강조된 것만 저장된다"가 보이게 합니다.
 - **Blender 에셋 경로**: Blender는 에셋만 glTF로 내보내고 씬·프리팹을 쓰지 않아, 다시 내보내도 배치·튜닝이 덮이지 않습니다.
 - **화면 구성 (확정)**: 메뉴 바, Hierarchy, Viewport, Inspector, Chat, 아래쪽 Content Browser만 두고, 진단·성능·로그는 Debug 메뉴 아래입니다.
@@ -478,5 +477,5 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나눕니다(`DevToolsApp.cpp`).
+- **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나눕니다(`EditorApp.cpp`).
 - 이어서 Stage 3 진행 순서 4(M15 NPC AI와 M16 Runtime UI)를 이어 갑니다.

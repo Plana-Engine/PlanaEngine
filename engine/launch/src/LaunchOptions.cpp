@@ -125,13 +125,13 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
-        .Name = "--devtools",
+        .Name = "--editor",
         .ValueName = "",
-        .Help = "Open DevTools (viewport, Hierarchy, Inspector, AI chat) in a window; implies --window",
+        .Help = "Open Editor (viewport, Hierarchy, Inspector, AI chat) in a window; implies --window",
         .Group = WindowAndRendering,
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.LaunchDevTools = true;
+            Options.LaunchEditor = true;
             Options.Mode = runtime::RuntimeMode::Window;
             return {};
         },
@@ -557,7 +557,7 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
         if (Options.Mode != runtime::RuntimeMode::Headless || Options.RunMcpStdio) {
             return core::Fail(
                 core::ErrorCode::Refused,
-                "--write-movie runs headless; drop --window, --devtools and --mcp"
+                "--write-movie runs headless; drop --window, --editor and --mcp"
             );
         }
         if (Options.Frames == 0u) {

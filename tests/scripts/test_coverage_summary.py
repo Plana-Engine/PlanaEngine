@@ -19,7 +19,7 @@ GCOVR = {
     "files": [
         {"filename": "engine/world/src/World.cpp", "line_covered": 80, "line_total": 100},
         {"filename": "engine/world/include/plana/world/World.h", "line_covered": 10, "line_total": 20},
-        {"filename": "tools/devtools/src/Panel.cpp", "line_covered": 0, "line_total": 30},
+        {"filename": "tools/editor/src/Panel.cpp", "line_covered": 0, "line_total": 30},
         {"filename": "games/third_person_sample/src/Game.cpp", "line_covered": 5, "line_total": 10},
     ]
 }
@@ -36,7 +36,7 @@ class Summarize(unittest.TestCase):
         self.assertEqual(result["line_percent"], 59.4)
         by_module = {m["module"]: m for m in result["modules"]}
         self.assertEqual(by_module["engine/world"]["line_percent"], 75.0)
-        self.assertEqual(by_module["tools/devtools"]["line_percent"], 0.0)
+        self.assertEqual(by_module["tools/editor"]["line_percent"], 0.0)
         self.assertEqual([m["module"] for m in result["modules"]], sorted(by_module))
 
     def test_no_lines_is_zero_percent(self) -> None:

@@ -37,7 +37,7 @@
     },
     {
       "name": "headless-shipping",
-      "displayName": "Headless Shipping games (plana::launch only: no agent, DevTools, CLI or tests)",
+      "displayName": "Headless Shipping games (plana::launch only: no agent, Editor, CLI or tests)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -122,7 +122,7 @@
     },
     {
       "name": "windows-shipping",
-      "displayName": "Windows Shipping games (SDL3, plana::launch only: no agent, DevTools, CLI or tests)",
+      "displayName": "Windows Shipping games (SDL3, plana::launch only: no agent, Editor, CLI or tests)",
       "inherits": "base",
       "condition": {
         "type": "equals",

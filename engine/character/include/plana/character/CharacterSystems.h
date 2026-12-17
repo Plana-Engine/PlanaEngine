@@ -8,7 +8,7 @@ namespace plana::character {
 // The humanoid bridge between animation and physics (AGENTS.md rule `scheduled-systems`):
 // - character.root_motion_handoff (PrePhysics): sends the animation's root motion and turn of the last tick to the
 //   character (CharacterRootMotionRequest / CharacterAnimationTurnRequest), or moves an entity without a character.
-// - character.ragdoll_activation (PrePhysics): takes RagdollActivateRequest (from game systems, DevTools or agent RPC)
+// - character.ragdoll_activation (PrePhysics): takes RagdollActivateRequest (from game systems, Editor or agent RPC)
 //   and activates the 11-limb Jolt Ragdoll from the animated pose with the impulse, or pushes one already active.
 //   Deciding when a hit should knock a character down is game logic (e.g. a car hitting a pedestrian), not the
 //   engine's.

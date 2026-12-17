@@ -26,7 +26,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 namespace {
 
@@ -397,4 +397,4 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f
     StatusLine = std::format("Spawned {} at ({:.2f}, {:.2f}, {:.2f})", TileLabel(Prefab), Point.X, Point.Y, Point.Z);
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

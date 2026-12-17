@@ -25,7 +25,7 @@ constexpr std::size_t MaxStderrLines = 12;
 constexpr i32 AcpProtocolVersion = 1;
 constexpr i32 AuthRequiredErrorCode = -32000;
 constexpr i32 MethodNotFoundErrorCode = -32601;
-constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
+constexpr std::string_view ContextLinePrefix = "[Plana Editor";
 
 [[nodiscard]] std::string Shorten(std::string Text, std::size_t MaxCharacters = MaxDetailCharacters) {
     if (Text.size() <= MaxCharacters) {
@@ -755,7 +755,7 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
         "initialize",
         {{"protocolVersion", AcpProtocolVersion},
          {"clientCapabilities", {{"fs", {{"readTextFile", false}, {"writeTextFile", false}}}, {"terminal", false}}},
-         {"clientInfo", {{"name", "plana-devtools"}, {"title", "Plana Engine DevTools"}, {"version", "1"}}}},
+         {"clientInfo", {{"name", "plana-editor"}, {"title", "Plana Engine Editor"}, {"version", "1"}}}},
         {.Kind = ImplState::PendingKind::Initialize, .ModeId = {}}
     );
     return {};

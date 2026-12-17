@@ -14,7 +14,7 @@
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/Runtime.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 namespace {
 
 constexpr u32 ListedSystemCount = 10;
@@ -158,4 +158,4 @@ void PerformancePanel::Draw(const runtime::Runtime& Engine, bool* Open) {
     ImGui::End();
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

@@ -5,7 +5,7 @@
     python3 scripts/format_json.py --check    # exit 1 if any file is not canonical (used by CI)
     python3 scripts/format_json.py [--check] -- <files...>   # only the given files
 
-The engine writes the same layout (engine/core/src/CanonicalJson.cpp), so a DevTools save, a Blender
+The engine writes the same layout (engine/core/src/CanonicalJson.cpp), so an Editor save, a Blender
 export, and an AI edit of the same data produce byte-identical text and git diffs/merges stay line-local.
 Keep the two implementations in sync. Rules:
 - 2-space indent, LF, one trailing newline, UTF-8 kept as is.

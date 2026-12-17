@@ -13,7 +13,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/platform/InputActionMap.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 namespace {
 
@@ -103,25 +103,25 @@ bool WasChordPressed(KeyChord Chord, bool Repeat) {
     return ImGui::IsKeyPressed(Chord.Key, Repeat);
 }
 
-const DevToolsShortcut& FindShortcut(DevToolsCommand Command) {
-    for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
+const EditorShortcut& FindShortcut(ShortcutCommand Command) {
+    for (const EditorShortcut& Shortcut : EditorShortcuts) {
         if (Shortcut.Command == Command) {
             return Shortcut;
         }
     }
-    return DevToolsShortcuts.front();
+    return EditorShortcuts.front();
 }
 
-std::string ShortcutLabel(DevToolsCommand Command) {
+std::string ShortcutLabel(ShortcutCommand Command) {
     return KeyChordLabel(FindShortcut(Command).Chord);
 }
 
 std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& Inputs) {
     std::vector<ShortcutInfo> Rows;
-    Rows.reserve(DevToolsShortcuts.size());
-    for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
+    Rows.reserve(EditorShortcuts.size());
+    for (const EditorShortcut& Shortcut : EditorShortcuts) {
         Rows.push_back(
-            {.Group = "DevTools",
+            {.Group = "Editor",
              .Keys = KeyChordLabel(Shortcut.Chord),
              .Action = Shortcut.Planned ? std::string(Shortcut.Action) + " (planned)" : std::string(Shortcut.Action)}
         );
@@ -172,4 +172,4 @@ void DrawShortcutsWindow(bool& Open, const platform::InputBindingsParams& Inputs
     ImGui::End();
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

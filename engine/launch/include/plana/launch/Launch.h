@@ -31,8 +31,8 @@ struct LogLevelOverride {
 inline constexpr f64 DefaultMovieDurationSec = 15.0;
 
 struct LaunchOptions {
-    runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;  // --window (and --devtools)
-    bool LaunchDevTools = false;  // --devtools
+    runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;  // --window (and --editor)
+    bool LaunchEditor = false;  // --editor
     bool Render = false;  // --render (always on in a window)
     bool EnableValidation = true;  // --no-validation
     bool Maximized = false;  // --maximized

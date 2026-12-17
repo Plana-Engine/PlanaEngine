@@ -1592,7 +1592,7 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
     }
 }
 
-TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry it out", "[agent][ai_chat]") {
+TEST_CASE("engine_rebuild_restart only works when the Editor AI chat can carry it out", "[agent][ai_chat]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_rebuild_restart");
@@ -1615,7 +1615,7 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
                 Error
             )
         );
-        CHECK(Error.find("DevTools AI chat") != std::string::npos);
+        CHECK(Error.find("Editor AI chat") != std::string::npos);
         Dispatcher.SetRebuildRestartSwitch(Switch);
         CHECK_FALSE(
             plana::test::InvokeTool(

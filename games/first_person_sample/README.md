@@ -31,7 +31,7 @@
 - 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체)만 담당하고, 에이전트는 두 컴포넌트를 `world_query`로 읽습니다.
   발사기는 부모 카메라(`FirstPersonCamera`)가 보는 방향으로 쏩니다.
   공은 프리팹 `games/first_person_sample/content/prefabs/projectile_ball.prefab.json`이고, 빠르게 날아도 얇은 블럭을 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
-- 씬은 `games/first_person_sample/content/scenes/first_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.
+- 씬은 `games/first_person_sample/content/scenes/first_person_sample.scene.json`이며, Editor나 에이전트 편집 명령으로 고칩니다.
 - 씬에는 플레이어 캐릭터가 없고 `PlayerStart`만 있습니다.
   `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.
   플레이어가 참가하면 `first_person_sample.spawn_player`가 `games/first_person_sample/content/prefabs/first_person_character.prefab.json`을 그 자리에 만들고, 플레이어의 `Controlled`를 그 캐릭터로 정합니다.

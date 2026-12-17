@@ -19,7 +19,7 @@
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/Types.h"
-#include "plana/devtools/DevToolsApp.h"
+#include "plana/editor/EditorApp.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -37,9 +37,9 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[devtools]") {
+TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[editor]") {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-test";
+    Config.InstanceName = "plana-editor-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
@@ -50,10 +50,10 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools composition test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor composition test");
     }
 
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine));
     REQUIRE(Engine.GetRenderer()->IsViewportCompositionMode());
 
@@ -65,10 +65,10 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(MeshEntity.IsValid());
     Session.SelectEntity(MeshEntity);
 
-    plana::render::ImageRgba8 DevToolsCapture{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(DevToolsCapture, true));
-    REQUIRE(DevToolsCapture.Width == 960);
-    REQUIRE(DevToolsCapture.Height == 540);
+    plana::render::ImageRgba8 EditorCapture{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(EditorCapture, true));
+    REQUIRE(EditorCapture.Width == 960);
+    REQUIRE(EditorCapture.Height == 540);
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
     const auto GraphJson = Engine.GetRenderer()->GetLastRenderGraph().Inspect();
@@ -122,13 +122,13 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
     {
         const std::filesystem::path TemporaryDirectory =
-            plana::test::MakeUniqueTemporaryPath("plana_devtools_ctrl_s_test");
+            plana::test::MakeUniqueTemporaryPath("plana_editor_ctrl_s_test");
         std::error_code FsError;
         std::filesystem::remove_all(TemporaryDirectory, FsError);
         std::filesystem::create_directories(TemporaryDirectory / "scenes", FsError);
 
         plana::runtime::RuntimeConfig SaveConfig{};
-        SaveConfig.InstanceName = "plana-devtools-save-test";
+        SaveConfig.InstanceName = "plana-editor-save-test";
         SaveConfig.Mode = plana::runtime::RuntimeMode::Headless;
         SaveConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
         SaveConfig.EnableGpuValidation = true;
@@ -140,7 +140,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
         plana::runtime::Runtime SaveEngine;
         REQUIRE(SaveEngine.Initialize(SaveConfig));
 
-        plana::devtools::DevToolsSession SaveSession;
+        plana::editor::EditorSession SaveSession;
         REQUIRE(SaveSession.Initialize(SaveEngine));
         SaveSession.SetScenePath("engine://scenes/saved_via_ctrl_s.scene.json");
         REQUIRE(SaveEngine.StepFrames(1) == 1);
@@ -159,9 +159,9 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     Engine.Shutdown();
 }
 
-TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that run them", "[devtools]") {
+TEST_CASE("plana::editor Shortcuts window lists every key from the tables that run them", "[editor]") {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-shortcuts-test";
+    Config.InstanceName = "plana-editor-shortcuts-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
@@ -172,15 +172,15 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools shortcuts test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shortcuts test");
     }
 
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine));
 
-    const std::vector<plana::devtools::ShortcutInfo> Rows = Session.ListShortcuts();
+    const std::vector<plana::editor::ShortcutInfo> Rows = Session.ListShortcuts();
     const auto HasRow = [&](std::string_view Group, std::string_view Keys) {
-        return std::ranges::any_of(Rows, [&](const plana::devtools::ShortcutInfo& Row) {
+        return std::ranges::any_of(Rows, [&](const plana::editor::ShortcutInfo& Row) {
             return Row.Group == Group && Row.Keys == Keys && !Row.Action.empty();
         });
     };
@@ -188,11 +188,11 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
          {"F1",    "F2",    "F3",     "F7", "F",  "Ctrl+Z", "Ctrl+Y", "Ctrl+D", "Delete", "Ctrl+S",   "F9", "F5",
           "Alt+P", "Pause", "Escape", "F6", "F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1", "F11"}) {
         INFO(Keys);
-        REQUIRE(HasRow("DevTools", Keys));
+        REQUIRE(HasRow("Editor", Keys));
     }
     const auto RowStartsWith = [&](std::string_view Keys, std::string_view ActionStart) {
-        return std::ranges::any_of(Rows, [&](const plana::devtools::ShortcutInfo& Row) {
-            return Row.Group == "DevTools" && Row.Keys == Keys && Row.Action.starts_with(ActionStart);
+        return std::ranges::any_of(Rows, [&](const plana::editor::ShortcutInfo& Row) {
+            return Row.Group == "Editor" && Row.Keys == Keys && Row.Action.starts_with(ActionStart);
         });
     };
     REQUIRE(RowStartsWith("F5", "Reload all"));
@@ -211,8 +211,8 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
     REQUIRE(HasRow("Input: FreeCamera", "KeyQ"));
 
     std::vector<std::string> EngineKeys;
-    for (const plana::devtools::ShortcutInfo& Row : Rows) {
-        if (Row.Group == "DevTools" || Row.Group == "View" || Row.Group == "Window") {
+    for (const plana::editor::ShortcutInfo& Row : Rows) {
+        if (Row.Group == "Editor" || Row.Group == "View" || Row.Group == "Window") {
             EngineKeys.push_back(Row.Keys);
         }
     }
@@ -226,7 +226,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
     plana::render::ImageRgba8 Capture{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
-    (void)plana::test::SaveTestImage("devtools_shortcuts_window", Capture);
+    (void)plana::test::SaveTestImage("editor_shortcuts_window", Capture);
 
     Session.InjectShortcutsWindowKey();
     REQUIRE(Engine.StepFrames(2) == 2);
@@ -240,9 +240,9 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
     Engine.Shutdown();
 }
 
-TEST_CASE("plana::devtools viewport focus: game input only after a viewport click, Esc takes it back", "[devtools]") {
+TEST_CASE("plana::editor viewport focus: game input only after a viewport click, Esc takes it back", "[editor]") {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-viewport-focus-test";
+    Config.InstanceName = "plana-editor-viewport-focus-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
@@ -253,10 +253,10 @@ TEST_CASE("plana::devtools viewport focus: game input only after a viewport clic
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools viewport focus test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport focus test");
     }
 
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine));
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsViewportFocused());
@@ -278,11 +278,11 @@ TEST_CASE("plana::devtools viewport focus: game input only after a viewport clic
 }
 
 TEST_CASE(
-    "plana::devtools F11 Immersive mode: the game view fills the window, F11 again brings DevTools back",
-    "[devtools]"
+    "plana::editor F11 Immersive mode: the game view fills the window, F11 again brings Editor back",
+    "[editor]"
 ) {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-immersive-test";
+    Config.InstanceName = "plana-editor-immersive-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
@@ -293,10 +293,10 @@ TEST_CASE(
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools Immersive mode test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor Immersive mode test");
     }
 
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine));
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsImmersive());
@@ -311,7 +311,7 @@ TEST_CASE(
     REQUIRE(TargetRenderer.GetViewportHeight() == Config.Window.Height);
     plana::render::ImageRgba8 Capture{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-    (void)plana::test::SaveTestImage("devtools_immersive", Capture);
+    (void)plana::test::SaveTestImage("editor_immersive", Capture);
 
     Session.InjectImmersiveKey();
     REQUIRE(Engine.StepFrames(2) == 2);
@@ -327,13 +327,13 @@ TEST_CASE(
 }
 
 // CI machines may lack the Korean system font, so this names a font that every Windows install has.
-TEST_CASE("plana::devtools starts with a glyph font merged into the default UI font", "[devtools][font]") {
+TEST_CASE("plana::editor starts with a glyph font merged into the default UI font", "[editor][font]") {
     const std::filesystem::path FontPath = "C:/Windows/Fonts/arial.ttf";
     if (!std::filesystem::is_regular_file(FontPath)) {
         SKIP("arial.ttf not found");
     }
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-font-test";
+    Config.InstanceName = "plana-editor-font-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
@@ -343,20 +343,20 @@ TEST_CASE("plana::devtools starts with a glyph font merged into the default UI f
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools font test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor font test");
     }
 
-    plana::devtools::DevToolsConfig SessionConfig{};
+    plana::editor::EditorConfig SessionConfig{};
     SessionConfig.GlyphFontPath = FontPath.string();
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine, SessionConfig));
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 }
 
-TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one", "[devtools]") {
+TEST_CASE("plana::editor Load Scene menu lists scenes and loads the chosen one", "[editor]") {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-load-scene-test";
+    Config.InstanceName = "plana-editor-load-scene-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
@@ -367,11 +367,11 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools Load Scene test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor Load Scene test");
     }
     Engine.ClearWorldScene("empty");
 
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine));
     REQUIRE(Session.GetScenePath() == "engine://scenes/untitled.scene.json");
     REQUIRE(Engine.StepFrames(1) == 1);
@@ -415,9 +415,9 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     Engine.Shutdown();
 }
 
-TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[devtools]") {
+TEST_CASE("plana::editor StartPaused opens every scene paused until Play", "[editor]") {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-start-paused-test";
+    Config.InstanceName = "plana-editor-start-paused-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
@@ -427,25 +427,25 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools StartPaused test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor StartPaused test");
     }
 
     {
-        plana::devtools::DevToolsSession Session;
+        plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Engine));
         CHECK_FALSE(Engine.IsSimulationPaused());
         Session.Shutdown();
     }
 
-    plana::devtools::DevToolsConfig ToolsConfig{};
+    plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.StartPaused = true;
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine, ToolsConfig));
     CHECK(Engine.IsSimulationPaused());
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.IsSimulationPaused());
 
-    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+    CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
 
     const plana::world::EntityId Selected = Engine.GetWorld().GetAliveEntitiesSorted().front();
     Session.SelectEntity(Selected);
@@ -453,19 +453,19 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     CHECK(Session.GetSelectedEntity() == Selected);
 
     Engine.SetSimulationPaused(false);
-    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Playing);
+    CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Playing);
     REQUIRE(Engine.StepFrames(1) == 1);
     CHECK_FALSE(Engine.GetWorld().IsAlive(Session.GetSelectedEntity()));
     REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json"));
     CHECK(Engine.IsSimulationPaused());
-    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+    CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
 
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
     Session.InjectStopKey();
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.IsSimulationPaused());
-    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+    CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
     CHECK(Engine.GetLoadedScenePath() == "engine://scenes/default_sandbox.scene.json");
 
     Session.Shutdown();
@@ -473,9 +473,9 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     Engine.Shutdown();
 }
 
-TEST_CASE("plana::devtools draws from the viewer camera until Play and again after Stop", "[devtools][camera]") {
+TEST_CASE("plana::editor draws from the viewer camera until Play and again after Stop", "[editor][camera]") {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-viewer-camera-test";
+    Config.InstanceName = "plana-editor-viewer-camera-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
@@ -485,11 +485,11 @@ TEST_CASE("plana::devtools draws from the viewer camera until Play and again aft
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools viewer camera test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewer camera test");
     }
-    plana::devtools::DevToolsConfig ToolsConfig{};
+    plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.StartPaused = true;
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
     REQUIRE(Engine.StepFrames(2) == 2);
@@ -502,16 +502,16 @@ TEST_CASE("plana::devtools draws from the viewer camera until Play and again aft
 
     Session.InjectStopKey();
     REQUIRE(Engine.StepFrames(2) == 2);
-    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+    CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
     CHECK(Engine.GetViewerCameraInfo().Enabled);
     Session.Shutdown();
     CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
     Engine.Shutdown();
 }
 
-TEST_CASE("plana::devtools F moves the viewer camera to the selected entity", "[devtools][camera]") {
+TEST_CASE("plana::editor F moves the viewer camera to the selected entity", "[editor][camera]") {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-focus-selection-test";
+    Config.InstanceName = "plana-editor-focus-selection-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
@@ -521,11 +521,11 @@ TEST_CASE("plana::devtools F moves the viewer camera to the selected entity", "[
 
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools focus selection test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor focus selection test");
     }
-    plana::devtools::DevToolsConfig ToolsConfig{};
+    plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.StartPaused = true;
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine, ToolsConfig));
     REQUIRE(Engine.StepFrames(2) == 2);
 
@@ -592,19 +592,19 @@ plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceN
 
 }  // namespace
 
-TEST_CASE("plana::devtools AI chat connects as soon as DevTools opens", "[devtools][ai_chat]") {
+TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-devtools-ai-chat-connect-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools AI chat test");
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-connect-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
-        MakeAiChatStateDirectory("plana_devtools_ai_chat_connect", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+        MakeAiChatStateDirectory("plana_editor_ai_chat_connect", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
 
     {
-        plana::devtools::DevToolsConfig ToolsConfig{};
+        plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.AiChatStateDirectory = StateDirectory.string();
-        plana::devtools::DevToolsSession Session;
+        plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
         bool Connected = false;
@@ -621,7 +621,7 @@ TEST_CASE("plana::devtools AI chat connects as soon as DevTools opens", "[devtoo
 
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-        (void)plana::test::SaveTestImage("devtools_ai_chat_connected", Capture);
+        (void)plana::test::SaveTestImage("editor_ai_chat_connected", Capture);
         Session.Shutdown();
     }
     Engine.Shutdown();
@@ -645,10 +645,10 @@ void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_v
     plana::runtime::Runtime& Engine,
     const std::filesystem::path& StateDirectory
 ) {
-    plana::devtools::DevToolsConfig ToolsConfig{};
+    plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.ConnectAiChatAtStart = true;
     ToolsConfig.AiChatStateDirectory = StateDirectory.string();
-    plana::devtools::DevToolsSession Session;
+    plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine, ToolsConfig));
     bool Connected = false;
     for (plana::i32 Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
@@ -666,13 +666,13 @@ void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_v
 
 }  // namespace
 
-TEST_CASE("plana::devtools AI chat starts a new conversation on a normal launch", "[devtools][ai_chat]") {
+TEST_CASE("plana::editor AI chat starts a new conversation on a normal launch", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-devtools-ai-chat-fresh-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools AI chat test");
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-fresh-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
-        MakeAiChatStateDirectory("plana_devtools_ai_chat_fresh", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+        MakeAiChatStateDirectory("plana_editor_ai_chat_fresh", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
     std::filesystem::create_directories(StateDirectory / "undo");
     std::ofstream(StateDirectory / "undo" / "checkpoints.json") << "{}";
@@ -683,13 +683,13 @@ TEST_CASE("plana::devtools AI chat starts a new conversation on a normal launch"
     std::filesystem::remove_all(StateDirectory);
 }
 
-TEST_CASE("plana::devtools AI chat continues the conversation after a rebuild and restart", "[devtools][ai_chat]") {
+TEST_CASE("plana::editor AI chat continues the conversation after a rebuild and restart", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-devtools-ai-chat-restart-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools AI chat test");
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-restart-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
-        MakeAiChatStateDirectory("plana_devtools_ai_chat_restart", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+        MakeAiChatStateDirectory("plana_editor_ai_chat_restart", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
     std::ofstream(StateDirectory / "restart_plan.json") << plana::core::ToCompactJsonText(
         plana::core::Json{
@@ -707,21 +707,21 @@ TEST_CASE("plana::devtools AI chat continues the conversation after a rebuild an
 }
 
 TEST_CASE(
-    "plana::devtools AI chat with a missing agent shows the setup hint and the game keeps running",
-    "[devtools][ai_chat]"
+    "plana::editor AI chat with a missing agent shows the setup hint and the game keeps running",
+    "[editor][ai_chat]"
 ) {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-devtools-ai-chat-missing-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools AI chat test");
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-missing-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
-        MakeAiChatStateDirectory("plana_devtools_ai_chat_missing", {"plana_no_such_agent_command"});
+        MakeAiChatStateDirectory("plana_editor_ai_chat_missing", {"plana_no_such_agent_command"});
 
     {
-        plana::devtools::DevToolsConfig ToolsConfig{};
+        plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.AiChatStateDirectory = StateDirectory.string();
-        plana::devtools::DevToolsSession Session;
+        plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
         const plana::u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
@@ -731,15 +731,15 @@ TEST_CASE(
 
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-        (void)plana::test::SaveTestImage("devtools_ai_chat_missing_agent", Capture);
+        (void)plana::test::SaveTestImage("editor_ai_chat_missing_agent", Capture);
         Session.Shutdown();
     }
     Engine.Shutdown();
     std::filesystem::remove_all(StateDirectory);
 }
 
-TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows it on the tile", "[devtools][prefab]") {
-    const plana::test::ScopedTemporaryDirectory GameRoot("plana_devtools_thumbnail");
+TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it on the tile", "[editor][prefab]") {
+    const plana::test::ScopedTemporaryDirectory GameRoot("plana_editor_thumbnail");
     std::filesystem::create_directories(GameRoot.Path / "prefabs");
     const plana::core::Json Prefab = {
         {"schema_version", 5},
@@ -756,7 +756,7 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
     std::ofstream(GameRoot.Path / "prefabs" / "crate.prefab.json") << plana::core::ToCanonicalJsonText(Prefab);
 
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools-thumbnail-test";
+    Config.InstanceName = "plana-editor-thumbnail-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
@@ -771,9 +771,9 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
     }
     Engine.ClearWorldScene("empty");
     {
-        plana::devtools::DevToolsConfig ToolsConfig{};
+        plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.ThumbnailRendererPath = PLANA_TEST_CLI_PATH;
-        plana::devtools::DevToolsSession Session;
+        plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
         const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
@@ -793,14 +793,14 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
         const plana::render::ImageRgba8& Image = *ImageLoaded;
         CHECK(Image.Width == 128u);
         CHECK(plana::test::MeanLuma(Image, 48u, 48u, 80u, 80u) != plana::test::MeanLuma(Image, 0u, 0u, 8u, 8u));
-        (void)plana::test::SaveTestImage("devtools_prefab_thumbnail", Image);
+        (void)plana::test::SaveTestImage("editor_prefab_thumbnail", Image);
 
         Session.BringContentBrowserToFront();
         REQUIRE(Engine.StepFrames(2) == 2);
         REQUIRE(Session.IsContentBrowserShown());
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-        (void)plana::test::SaveTestImage("devtools_content_browser", Capture);
+        (void)plana::test::SaveTestImage("editor_content_browser", Capture);
         Session.Shutdown();
     }
     Engine.Shutdown();
@@ -808,8 +808,8 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
 
 #else
 
-TEST_CASE("plana::devtools excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[devtools]") {
-    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes Dear ImGui and plana::devtools as required");
+TEST_CASE("plana::editor excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[editor]") {
+    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes Dear ImGui and plana::editor as required");
 }
 
 #endif

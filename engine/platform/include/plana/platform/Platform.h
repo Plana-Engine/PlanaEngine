@@ -120,7 +120,7 @@ public:
     [[nodiscard]] std::string GetClipboardText() const;
     void SetClipboardText(const std::string& Text) noexcept;
 
-    // Registers an optional raw platform event observer (used by plana::devtools in .cpp without
+    // Registers an optional raw platform event observer (used by plana::editor in .cpp without
     // exposing <SDL3/SDL.h> in public headers).
     void SetNativeEventCallback(NativeEventCallback Callback, void* UserData) noexcept;
 

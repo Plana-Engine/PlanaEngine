@@ -202,7 +202,7 @@ TEST_CASE("Log levels are set per category and game code logs as Game", "[core][
     };
     CHECK(Lines == Expected);
     CHECK(Logger::CategoryToString(LogCategory::Game) == "Game");
-    CHECK(Logger::CategoryToString(LogCategory::DevTools) == "DevTools");
+    CHECK(Logger::CategoryToString(LogCategory::Editor) == "Editor");
 }
 
 namespace {

@@ -19,7 +19,7 @@ namespace plana::runtime {
 class Runtime;
 }
 
-namespace plana::devtools {
+namespace plana::editor {
 
 struct AiChatContextInfo {
     std::string GameProject;
@@ -112,4 +112,4 @@ private:
     std::size_t DrawnLastEntrySize = 0;
 };
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

@@ -226,7 +226,7 @@ public:
 
     void SetViewerCameraEnabled(bool Enabled) noexcept;
     [[nodiscard]] ViewerCameraInfo GetViewerCameraInfo() const noexcept;
-    // Keeps the viewer camera's direction and moves it back until a sphere around Center fills the view (DevTools F).
+    // Keeps the viewer camera's direction and moves it back until a sphere around Center fills the view (Editor F).
     void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
@@ -337,7 +337,7 @@ public:
     [[nodiscard]] static std::span<const std::string_view> GetEngineStateNames() noexcept;
     [[nodiscard]] bool InspectEngineState(std::string_view Name, core::Json& OutResult) const;
     [[nodiscard]] core::Json InspectEntityEngineState(world::EntityId Entity) const;
-    // Changes a live entity's components between ticks as an edit (agent tools, DevTools, agent undo): patches
+    // Changes a live entity's components between ticks as an edit (agent tools, Editor, agent undo): patches
     // Components (FieldFilter as World::ApplyEntityComponentsJson), refreshes the world transforms, and turns a new
     // Transform of a body physics moves into a teleport. The caller records the edit (scene edits, undo).
     [[nodiscard]] core::Result<void> EditEntityComponents(

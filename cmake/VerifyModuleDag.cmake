@@ -31,8 +31,8 @@ set(_plana_module_dependencies
     "plana::launch|core runtime"
     "plana::agent|core platform render world render_extract runtime"
     "plana::cooker_lib|core platform asset"
-    "plana::devtools|core platform asset rhi render world physics anim gameplay render_extract runtime agent"
-    "plana::cli_lib|core platform rhi render audio runtime launch agent devtools"
+    "plana::editor|core platform asset rhi render world physics anim gameplay render_extract runtime agent"
+    "plana::cli_lib|core platform rhi render audio runtime launch agent editor"
 )
 
 function(_plana_linked_modules TARGET_NAME OUT_VAR)
@@ -49,8 +49,8 @@ function(_plana_linked_modules TARGET_NAME OUT_VAR)
 
     set(_linked "")
     foreach(_tok IN LISTS _plana_tokens)
-        if(_tok STREQUAL "plana_devtools_lib")
-            set(_canonical "plana::devtools")
+        if(_tok STREQUAL "plana_editor_lib")
+            set(_canonical "plana::editor")
         else()
             string(REGEX REPLACE "^plana_" "plana::" _canonical "${_tok}")
         endif()

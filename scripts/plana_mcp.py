@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The engine's MCP server for agent sessions: a relay between MCP on stdin/stdout and a running engine's agent server
 (127.0.0.1, newline-delimited JSON-RPC), which answers MCP itself. Agent sessions opened in this repository start it
-(.mcp.json for Claude Code, .gemini/settings.json, .codex/config.toml), and the DevTools AI chat starts it with
+(.mcp.json for Claude Code, .gemini/settings.json, .codex/config.toml), and the Editor AI chat starts it with
 --port. It holds no engine file open, so builds can relink plana while a session is open.
 
 Without --port, tool calls go to the newest engine or game running in a window on this machine, found again after it
@@ -11,7 +11,7 @@ While no engine runs, initialize and tools/list are answered from the catalog th
 (mcp_catalog.json), and a tool call says how to start one.
 
     python -B scripts/plana_mcp.py               # agents start it, people do not
-    python -B scripts/plana_mcp.py --port 51234  # only the engine on that port (DevTools AI chat)
+    python -B scripts/plana_mcp.py --port 51234  # only the engine on that port (Editor AI chat)
 """
 
 import argparse
@@ -25,7 +25,7 @@ DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 CATALOG_FILE_NAME = "mcp_catalog.json"
 CONNECT_TIMEOUT_SEC = 2.0
 NO_ENGINE_TEXT = (
-    "no running PlanaEngine: open the engine or a game in a window (plana --window, --devtools or the launcher), "
+    "no running PlanaEngine: open the engine or a game in a window (plana --window, --editor or the launcher), "
     "then call again (running engines announce themselves in {directory})"
 )
 

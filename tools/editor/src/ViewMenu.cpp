@@ -18,7 +18,7 @@
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/World.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 namespace {
 
@@ -241,4 +241,4 @@ const char* GetVisualizationModeBadge(const runtime::Runtime& Engine) {
     return Current == VisualizationMode::Lit ? "" : ModeName(Current);
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

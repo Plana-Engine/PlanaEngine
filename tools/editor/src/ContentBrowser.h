@@ -22,7 +22,7 @@ namespace plana::runtime {
 class Runtime;
 }
 
-namespace plana::devtools {
+namespace plana::editor {
 
 class ContentBrowserPanel {
 public:
@@ -74,4 +74,4 @@ private:
     std::string StatusLine;
 };
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

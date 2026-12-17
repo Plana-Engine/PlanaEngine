@@ -18,7 +18,7 @@
 | 공유 데이터 | 데이터 에셋/CDO 참조 | Shared / Const Shared Fragment(여러 엔티티가 한 값 공유), Chunk Fragment | 이름 있는 프로필(`ProfileTuningStore`)을 컴포넌트가 이름으로 참조 |
 | 구조 변경 | 즉시 | `FMassCommandBuffer`로 지연 후 일괄 반영 | 지연 명령 버퍼(`FlushCommands`, EntityId 순서로 결정적 반영) |
 | 반응 훅 | `BeginPlay`/`EndPlay`, 델리게이트 | Observer Processor(Fragment/Tag 추가·제거 시 일괄 실행) | 풀별 `OnConstruct`/`OnRemove`, 엔티티 생성/파괴 구독(즉시 콜백) |
-| 저작 | 에디터 배치, Blueprint, Details 패널 | Entity Config 에셋의 Trait 묶음, Spawner | 에이전트(MCP)가 `.scene.json` 편집, DevTools 미세 조정 |
+| 저작 | 에디터 배치, Blueprint, Details 패널 | Entity Config 에셋의 Trait 묶음, Spawner | 에이전트(MCP)가 `.scene.json` 편집, Editor 미세 조정 |
 | 저장 | UPROPERTY 태그 직렬화, CDO/아키타입 대비 차이만 저장, OFPA | 기본 씬 저장 경로 없음(런타임 스폰 중심) | 필드 플래그(`Transient` 등) 기반 JSON, 트랜잭션 패치, 필드 단위 Patch-Back |
 
 ## 2. 영역별 비교
@@ -63,7 +63,7 @@
 ### 2.5 도구
 - **Actor**: Details 패널, 아웃라이너, Blueprint 디버거, Live Coding까지 사람이 쓰는 도구가 가장 풍부합니다.
 - **Mass**: Mass Debugger 창, Gameplay Debugger 카테고리, 콘솔 명령 정도로, Actor보다 들여다보기가 어렵습니다.
-- **Plana**: 사람용 저작 UI는 만들지 않기로 했고(DevTools는 디버그 도구), 대신 `Inspect()` JSON, MCP 명령, `sim_step observe`처럼 에이전트가 읽고 조작하는 도구가 1급입니다.
+- **Plana**: 사람용 저작 UI는 만들지 않기로 했고(Editor는 디버그 도구), 대신 `Inspect()` JSON, MCP 명령, `sim_step observe`처럼 에이전트가 읽고 조작하는 도구가 1급입니다.
   목표가 다르므로 UE 수준의 에디터를 따라갈 필요는 없습니다.
 
 ## 3. Plana에 가져올 점
@@ -140,7 +140,7 @@
 | 상태 안전성 | Verse 트랜잭션: 실패 시 자동 롤백 | 에이전트·편집 패치의 선검증 + 원자적 적용, 시뮬레이션 자체는 롤백 없음 |
 | 동시성 | 현재 단일 스레드, 자동 병렬화는 계획 | 현재 순차, 병렬화 전제인 접근 선언 검사 완료(PR #64) |
 | 프리팹 | 계층 에셋 + 컴포넌트 단위 오버라이드 | 컴포넌트 JSON 묶음 + 필드 단위 저장 |
-| 편집 중 실행 | 컴포넌트 로직이 편집 모드에서도 실행 | DevTools 편집 모드 예정 |
+| 편집 중 실행 | 컴포넌트 로직이 편집 모드에서도 실행 | Editor 편집 모드 예정 |
 
 **핵심 차이**: 확인된 범위에서 UE6 Scene Graph는 Actor를 대체하는 "계층형 엔티티 + 로직을 가진 컴포넌트" 모델입니다.
 데이터와 로직을 분리하는 ECS라기보다, Unity의 GameObject/MonoBehaviour나 UE5의 Actor Component에 가깝고, 그 위에 Verse 트랜잭션을 더한 형태입니다.

@@ -23,7 +23,7 @@ target_link_libraries(plana_cli_lib
         plana::rhi
         plana::audio
         plana::agent
-        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
+        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::editor>
 )
 
 add_executable(plana_cli

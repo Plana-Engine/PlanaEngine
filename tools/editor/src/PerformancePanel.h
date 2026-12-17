@@ -6,7 +6,7 @@ namespace plana::runtime {
 class Runtime;
 }
 
-namespace plana::devtools {
+namespace plana::editor {
 
 // The Performance window: recent frame times as a graph, the clicked (or slowest) frame broken down into stages and
 // systems, the systems with the most total time and the GPU time per render pass. It reads the same records as the
@@ -20,4 +20,4 @@ private:
     u64 PickedFrame = 0;
 };
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

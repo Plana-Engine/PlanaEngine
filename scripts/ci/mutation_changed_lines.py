@@ -5,7 +5,7 @@ lines the pull request changes, then runs the tests that cover those files once 
 not notice ("survived") marks a changed line whose behavior no test checks. The job fails when fewer than
 MIN_SCORE_PERCENT of the reached mutants are noticed; survivors show as annotations on the pull request.
 
-The rendering modules (engine/rhi, engine/render) and DevTools are left out: their tests need the software GPU and
+The rendering modules (engine/rhi, engine/render) and Editor are left out: their tests need the software GPU and
 take minutes per run, once per mutant. GPU tests skip here (no Vulkan driver is visible to the test run).
 
 Every test run here (the coverage run and Mull's runs) starts each selected test case in its own process through
@@ -37,7 +37,7 @@ MIN_SCORE_PERCENT = 60
 MIN_TIMEOUT_SEC = 30.0
 TIMEOUT_FACTOR = 3.0
 MUTATED_ROOTS = ("engine/", "tools/", "games/")
-NOT_MUTATED_ROOTS = ("engine/rhi/", "engine/render/", "tools/devtools/")
+NOT_MUTATED_ROOTS = ("engine/rhi/", "engine/render/", "tools/editor/")
 CPP_SUFFIXES = (".cpp", ".h")
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SEPARATE_RUNNER = REPOSITORY_ROOT / "scripts" / "ci" / "run_test_cases_separately.py"
@@ -100,7 +100,7 @@ def plan(base: str) -> int:
     files = changed_files(base)
     write_output("mutate", "true" if files else "false")
     if not files:
-        write_summary("## Mutation testing\nNo changed C++ lines outside the rendering modules and DevTools.")
+        write_summary("## Mutation testing\nNo changed C++ lines outside the rendering modules and Editor.")
     return 0
 
 

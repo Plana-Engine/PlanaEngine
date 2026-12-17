@@ -25,7 +25,7 @@
 #include "plana/render/ShaderCooking.h"
 #include "plana/rhi/Device.h"
 #if !defined(PLANA_HEADLESS_ONLY)
-#include "plana/devtools/DevToolsApp.h"
+#include "plana/editor/EditorApp.h"
 #endif
 #if defined(_WIN32)
 #include <fcntl.h>
@@ -145,7 +145,7 @@ i32 RunCli(
 
 #if defined(PLANA_HEADLESS_ONLY)
     if (Parsed->Mode == runtime::RuntimeMode::Window) {
-        PLANA_LOG_ERROR("--window and --devtools are unavailable when built with PLANA_HEADLESS_ONLY=ON");
+        PLANA_LOG_ERROR("--window and --editor are unavailable when built with PLANA_HEADLESS_ONLY=ON");
         return 2;
     }
 #endif
@@ -172,18 +172,18 @@ i32 RunCli(
 
     std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart;
 #if !defined(PLANA_HEADLESS_ONLY)
-    std::unique_ptr<devtools::DevToolsSession> ActiveDevTools;
-    if (Parsed->LaunchDevTools) {
-        ActiveDevTools = std::make_unique<devtools::DevToolsSession>();
-        devtools::DevToolsConfig ToolsConfig{};
+    std::unique_ptr<editor::EditorSession> ActiveEditor;
+    if (Parsed->LaunchEditor) {
+        ActiveEditor = std::make_unique<editor::EditorSession>();
+        editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.StartPaused = true;
-        if (!ActiveDevTools->Initialize(EngineRuntime, ToolsConfig)) {
+        if (!ActiveEditor->Initialize(EngineRuntime, ToolsConfig)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
-        RebuildRestart = ActiveDevTools->GetRebuildRestartSwitch();
+        RebuildRestart = ActiveEditor->GetRebuildRestartSwitch();
     }
 #endif
 
@@ -204,9 +204,9 @@ i32 RunCli(
             !Started) {
             PLANA_LOG_ERROR("The agent server did not start: {}", Started.error().Message);
 #if !defined(PLANA_HEADLESS_ONLY)
-            if (ActiveDevTools != nullptr) {
-                ActiveDevTools->Shutdown();
-                ActiveDevTools.reset();
+            if (ActiveEditor != nullptr) {
+                ActiveEditor->Shutdown();
+                ActiveEditor.reset();
             }
 #endif
             EngineRuntime.Shutdown();
@@ -337,10 +337,10 @@ i32 RunCli(
     EngineRuntime.UnregisterFrameBoundaryHook(ScreenshotHookId);
     std::optional<platform::ProcessLaunchRequest> Handoff;
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (ActiveDevTools != nullptr) {
-        Handoff = ActiveDevTools->TakePendingHandoff();
-        ActiveDevTools->Shutdown();
-        ActiveDevTools.reset();
+    if (ActiveEditor != nullptr) {
+        Handoff = ActiveEditor->TakePendingHandoff();
+        ActiveEditor->Shutdown();
+        ActiveEditor.reset();
     }
 #endif
     EngineRuntime.Shutdown();

@@ -4,7 +4,7 @@
     python3 scripts/ci/coverage_summary.py GCOVR_SUMMARY_JSON [--summary FILE] [--json FILE]
 
 scripts/ci/coverage.sh calls it after gcovr. A module is the first two parts of a file's path: engine/world,
-tools/devtools, games/third_person_sample. Prints one line with the total; --summary appends that line and the
+tools/editor, games/third_person_sample. Prints one line with the total; --summary appends that line and the
 per-module table as Markdown (CI: $GITHUB_STEP_SUMMARY); --json writes the numbers for other tools (the daily quality
 report reads the `engine-coverage` artifact of the nightly run). No threshold: these are numbers to watch, the
 changed-line check is the gate.

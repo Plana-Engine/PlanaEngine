@@ -41,7 +41,7 @@ struct AgentUndoResult {
     std::vector<std::string> Problems;
 };
 
-// Records the world changes agent commands make, grouped into turns, so the DevTools AI chat can undo one AI reply
+// Records the world changes agent commands make, grouped into turns, so the Editor AI chat can undo one AI reply
 // (AgentDispatcher::SetUndoJournal). Only changes the person would call edits are recorded: entity spawn / patch /
 // destroy (the fields the command named), live tuning patches, material overrides and prefab files written. Simulation
 // progress (sim_step, timelines, physics moving things) is not an edit and stays. Undoing a turn also puts back the
