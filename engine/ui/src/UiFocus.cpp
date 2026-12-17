@@ -89,22 +89,10 @@ world::EntityId FindTabs(auto& World, world::EntityId Entity) {
 
 template <typename WorldType>
 std::vector<world::EntityId> FindPopupOptions(WorldType& World, world::EntityId Owner) {
-    world::EntityId Popup{};
-    World.template Each<PopupComponent, world::ChildOfComponent>(
-        [&](world::EntityId Entity, const PopupComponent&, const world::ChildOfComponent& Parent) {
-            if (World.Resolve(Parent.Parent) == Owner) {
-                Popup = Entity;
-            }
-        }
-    );
+    // Any Button in Owner's Popup, also one wrapped in a row Node (a UiList item), but not one in a submenu's Popup.
     std::vector<world::EntityId> Options;
-    if (!Popup.IsValid()) {
-        return Options;
-    }
-    World.template Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent&) {
-        const auto* Parent = World.template TryGet<world::ChildOfComponent>(Entity);
-        if (Parent != nullptr && World.Resolve(Parent->Parent) == Popup &&
-            World.template Has<ButtonComponent>(Entity)) {
+    World.template Each<ButtonComponent>([&](world::EntityId Entity, const ButtonComponent&) {
+        if (FindPopupOwner(World, Entity) == Owner) {
             Options.push_back(Entity);
         }
     });
