@@ -2,8 +2,8 @@
 
 // The Editor's frame drawn with plana::ui: the menu bar with the play controls, and the fixed panel regions (tab rows
 // and splitters) from engine://ui/editor/shell.ui.json. It has its own UiWorld, which reads EditorShellResource from a
-// small world of its own (UiBind), and draws on the Tools layer. Scene Hierarchy, Inspector and Tuning are its own
-// pages; panels still drawn with Dear ImGui fill the rect of their empty page (FindNode) until they move to plana::ui.
+// small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a
+// TextureNode, and the dialogs and the Shortcuts window lie over the regions.
 
 #include <functional>
 #include <memory>
