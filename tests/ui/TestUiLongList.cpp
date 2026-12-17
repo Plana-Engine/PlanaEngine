@@ -12,6 +12,7 @@
 #include "TestConsoleSilence.h"
 #include "TestUiFiles.h"
 #include "plana/core/Json.h"
+#include "plana/platform/CrashHandler.h"
 #include "plana/core/Reflection.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
@@ -93,6 +94,7 @@ struct BrowserWorld {
     }};
 
     BrowserWorld() {
+        platform::InstallCrashHandler();
         Game.RegisterGameResource<ContentResource>();
         for (u32 Index = 0; Index < 1000; ++Index) {
             Files().push_back(std::format("file_{}", Index));
