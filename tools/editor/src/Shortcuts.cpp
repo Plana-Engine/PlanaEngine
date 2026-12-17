@@ -1,11 +1,13 @@
 #include "Shortcuts.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ViewMenu.h"
@@ -87,15 +89,13 @@ std::string KeyChordLabel(KeyChord Chord) {
     }
     // The character people look for on the keyboard: "S", "4", "-", not the key code names "KeyS", "Digit4", "Minus".
     using platform::KeyCode;
-    switch (Chord.Key) {
-        case KeyCode::Slash:
-            return Label + "/";
-        case KeyCode::Minus:
-            return Label + "-";
-        case KeyCode::Equals:
-            return Label + "=";
-        default:
-            break;
+    constexpr std::array<std::pair<KeyCode, std::string_view>, 3> Characters{
+        {{KeyCode::Slash, "/"}, {KeyCode::Minus, "-"}, {KeyCode::Equals, "="}}
+    };
+    for (const auto& [Key, Character] : Characters) {
+        if (Chord.Key == Key) {
+            return Label.append(Character);
+        }
     }
     std::string_view Name = core::EnumName(Chord.Key);
     for (const std::string_view Prefix : {std::string_view("Key"), std::string_view("Digit")}) {
