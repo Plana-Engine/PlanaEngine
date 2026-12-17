@@ -13,7 +13,7 @@ namespace plana::editor {
 // agent tool perf_inspect (runtime::FrameHistory, the system timings), so a person and an agent see the same numbers.
 class PerformancePanel {
 public:
-    void Draw(const runtime::Runtime& Engine, bool* Open);
+    void Draw(const runtime::Runtime& Engine);
 
 private:
     // FrameSample::FrameIndex of the frame picked in the graph; 0 shows the slowest recent frame.

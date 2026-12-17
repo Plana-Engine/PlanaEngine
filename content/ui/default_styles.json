@@ -18,6 +18,96 @@
         "text": "button"
       }
     },
+    "editor_item": {
+      "disabled": {
+        "panel": "row",
+        "text": "editor_muted"
+      },
+      "hovered": {
+        "panel": "editor_hover",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "row",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_hover",
+        "text": "editor_body"
+      }
+    },
+    "editor_menu": {
+      "disabled": {
+        "panel": "row",
+        "text": "editor_muted"
+      },
+      "hovered": {
+        "panel": "editor_hover",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "row",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_selected",
+        "text": "editor_body"
+      }
+    },
+    "editor_splitter": {
+      "disabled": {
+        "panel": "editor_splitter",
+        "text": "editor_muted"
+      },
+      "hovered": {
+        "panel": "editor_hover",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_splitter",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_selected",
+        "text": "editor_body"
+      }
+    },
+    "editor_tab": {
+      "disabled": {
+        "panel": "editor_tab_row",
+        "text": "editor_muted"
+      },
+      "hovered": {
+        "panel": "editor_hover",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_tab_row",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_selected",
+        "text": "editor_body"
+      }
+    },
+    "editor_tool": {
+      "disabled": {
+        "panel": "editor_tool",
+        "text": "editor_muted"
+      },
+      "hovered": {
+        "panel": "editor_hover",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_tool",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_selected",
+        "text": "editor_body"
+      }
+    },
     "row": {
       "disabled": {
         "panel": "row",
@@ -68,6 +158,16 @@
   "palette": {
     "accent": [0.35, 0.6, 1.0, 1.0],
     "accent_pressed": [0.25, 0.45, 0.8, 1.0],
+    "editor_bar": [0.09, 0.1, 0.12, 1.0],
+    "editor_border": [0.26, 0.28, 0.33, 1.0],
+    "editor_hover": [0.25, 0.38, 0.58, 0.85],
+    "editor_paused": [0.9, 0.62, 0.15, 1.0],
+    "editor_playing": [0.25, 0.7, 0.3, 1.0],
+    "editor_popup": [0.13, 0.14, 0.17, 1.0],
+    "editor_selected": [0.22, 0.35, 0.54, 1.0],
+    "editor_text": [0.92, 0.93, 0.95, 1.0],
+    "editor_text_muted": [0.58, 0.61, 0.67, 1.0],
+    "editor_tool": [0.2, 0.32, 0.5, 0.85],
     "panel": [0.08, 0.09, 0.11, 0.92],
     "panel_border": [0.3, 0.32, 0.36, 1.0],
     "selection": [0.35, 0.6, 1.0, 0.4],
@@ -100,6 +200,31 @@
     },
     "checkbox_check": {
       "background_color": "accent"
+    },
+    "editor_bar": {
+      "background_color": "editor_bar"
+    },
+    "editor_hover": {
+      "background_color": "editor_hover"
+    },
+    "editor_popup": {
+      "background_color": "editor_popup",
+      "border_color": "editor_border"
+    },
+    "editor_selected": {
+      "background_color": "editor_selected"
+    },
+    "editor_separator": {
+      "background_color": "editor_border"
+    },
+    "editor_splitter": {
+      "background_color": "editor_bar"
+    },
+    "editor_tab_row": {
+      "background_color": "editor_bar"
+    },
+    "editor_tool": {
+      "background_color": "editor_tool"
     },
     "panel": {
       "background_color": "panel",
@@ -170,6 +295,26 @@
       "color": "text_muted",
       "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 24
+    },
+    "editor_body": {
+      "color": "editor_text",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
+    },
+    "editor_muted": {
+      "color": "editor_text_muted",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
+    },
+    "editor_paused": {
+      "color": "editor_paused",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
+    },
+    "editor_playing": {
+      "color": "editor_playing",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
     },
     "placeholder": {
       "color": "text_muted",

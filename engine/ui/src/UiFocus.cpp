@@ -38,6 +38,7 @@ using FocusWorld = world::SystemWorld<
         DropTargetComponent,
         TextInputComponent,
         TextInputRuntimeComponent,
+        UiListRuntimeComponent,
         world::ChildOfComponent,
         UiInput,
         UiScreens,
@@ -398,6 +399,22 @@ void AskAction(FocusWorld& World, world::EntityId Button, f32 Value, UiInputUse&
     }
 }
 
+// The index of the UiList item whose template copy holds Entity (the nearest list), or 0.
+f32 ListItemIndex(FocusWorld& World, world::EntityId Entity) {
+    for (world::EntityId Child = Entity, At = ParentOf(World, Entity); At.IsValid();
+         Child = At, At = ParentOf(World, At)) {
+        if (const auto* List = World.TryGet<UiListRuntimeComponent>(At); List != nullptr) {
+            for (usize Slot = 0; Slot < List->Items.size() && Slot < List->ItemIndexes.size(); ++Slot) {
+                if (World.Resolve(List->Items[Slot]) == Child) {
+                    return static_cast<f32>(List->ItemIndexes[Slot]);
+                }
+            }
+            return 0.0f;
+        }
+    }
+    return 0.0f;
+}
+
 void PlayClick(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
     const auto* Look = World.TryGet<ButtonComponent>(Button);
     const UiButtonStyle* Style = Look != nullptr ? World.GetResource<UiStyles>().FindButton(Look->Style) : nullptr;
@@ -487,7 +504,7 @@ void Activate(FocusWorld& World, InputTargets& Targets, world::EntityId Button, 
         Checkbox->Checked = !Checkbox->Checked;
         AskAction(World, Button, Checkbox->Checked ? 1.0f : 0.0f, Use);
     } else {
-        AskAction(World, Button, 0.0f, Use);
+        AskAction(World, Button, ListItemIndex(World, Button), Use);
     }
     if (InMenu) {
         CloseFrom(World, Targets, 0u);

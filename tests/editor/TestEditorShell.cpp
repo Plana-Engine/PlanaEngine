@@ -1,0 +1,166 @@
+// The Editor shell (engine://ui/editor/shell.ui.json, plana::ui): the menu bar with the play controls and the fixed
+// panel regions with their tabs and splitters, driven by clicks the way a person uses them.
+
+#include <catch2/catch_test_macros.hpp>
+
+#if !defined(PLANA_HEADLESS_ONLY)
+#include <optional>
+#include <string_view>
+
+#include "TestGpu.h"
+#include "TestPaths.h"
+#include "plana/core/Math.h"
+#include "plana/editor/EditorApp.h"
+#include "plana/platform/InputFrame.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/ui/UiWorld.h"
+
+using namespace plana;
+
+namespace {
+
+struct ShellTestEditor {
+    runtime::Runtime Engine;
+    editor::EditorSession Session;
+    bool Started = false;
+
+    ShellTestEditor() {
+        runtime::RuntimeConfig Config{};
+        Config.InstanceName = "plana-editor-shell-test";
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.ContentRootDirectory = test::GetContentDirectory().string();
+        Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+        Config.Window.Width = 1280;
+        Config.Window.Height = 720;
+        Started = Engine.Initialize(Config).has_value();
+    }
+
+    ~ShellTestEditor() {
+        Session.Shutdown();
+        Engine.Shutdown();
+    }
+
+    ShellTestEditor(const ShellTestEditor&) = delete;
+    ShellTestEditor& operator=(const ShellTestEditor&) = delete;
+
+    [[nodiscard]] ui::UiNodeRect Node(std::string_view Name) const {
+        const std::optional<ui::UiNodeRect> Found = Session.FindShellNode(Name);
+        INFO(Name);
+        REQUIRE(Found.has_value());
+        return Found.value_or(ui::UiNodeRect{});
+    }
+
+    static core::Vec2 Center(const ui::UiNodeRect& Rect) {
+        return Rect.MinPixels + (Rect.SizePixels * 0.5f);
+    }
+
+    void Pointer(core::Vec2 At, bool Down, bool Changed) {
+        platform::InputFrame Frame{};
+        Frame.PointerPosition = At;
+        Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
+        if (Changed) {
+            Frame.RecordKeyEvent(platform::KeyCode::MouseLeft, Down);
+        }
+        Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Engine.StepFrames(1) == 1);
+    }
+
+    void Click(core::Vec2 At) {
+        Pointer(At, true, true);
+        Pointer(At, false, true);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const ui::UiNodeRect Bar = Test.Node("menu_bar");
+    CHECK(Bar.MinPixels == core::Vec2{0.0f, 0.0f});
+    CHECK(Bar.SizePixels.x == 1280.0f);
+    for (const std::string_view Page :
+         {"page_hierarchy", "page_viewport", "page_inspector", "page_tuning", "page_diagnostics", "page_ai_chat"}) {
+        const ui::UiNodeRect Rect = Test.Node(Page);
+        CHECK(Rect.MinPixels.y > Bar.SizePixels.y);
+        CHECK(Rect.SizePixels.x > 100.0f);
+        CHECK(Rect.SizePixels.y > 100.0f);
+    }
+    CHECK_FALSE(Test.Session.FindShellNode("page_performance").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("menu_scene_popup").has_value());
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
+}
+
+TEST_CASE("plana::editor shell play button plays and pauses, the stop button stops", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("play_pause")));
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Playing);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("play_pause")));
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Paused);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("stop")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
+}
+
+TEST_CASE("plana::editor shell menus open on click and their pointer is not the panels'", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const core::Vec2 OnInspector = ShellTestEditor::Center(Test.Node("page_inspector"));
+    Test.Pointer(OnInspector, false, false);
+    CHECK(Test.Session.IsUiMouseEnabled());
+
+    const ui::UiNodeRect Scene = Test.Node("menu_scene");
+    Test.Click(ShellTestEditor::Center(Scene));
+    const ui::UiNodeRect Popup = Test.Node("menu_scene_popup");
+    CHECK(Popup.MinPixels == Scene.MinPixels + core::Vec2{0.0f, Scene.SizePixels.y});
+    CHECK(Popup.SizePixels.y > 24.0f * 4.0f);
+
+    Test.Click(OnInspector);
+    CHECK_FALSE(Test.Session.FindShellNode("menu_scene_popup").has_value());
+}
+
+TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
+    CHECK(Test.Session.FindShellNode("page_performance").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_diagnostics").has_value());
+
+    Test.Session.BringContentBrowserToFront();
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("page_content_browser").has_value());
+    CHECK(Test.Session.IsContentBrowserShown());
+
+    const f32 Width = Test.Node("page_hierarchy").SizePixels.x;
+    const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_left"));
+    Test.Pointer(Grip, true, true);
+    Test.Pointer(Grip + core::Vec2{80.0f, 0.0f}, true, false);
+    Test.Pointer(Grip + core::Vec2{80.0f, 0.0f}, false, true);
+    CHECK(Test.Node("page_hierarchy").SizePixels.x == Width + 80.0f);
+}
+
+#endif

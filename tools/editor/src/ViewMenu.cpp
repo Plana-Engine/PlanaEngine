@@ -7,8 +7,10 @@
 #include <functional>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "EditorShell.h"
 #include "Shortcuts.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Reflection.h"
@@ -105,39 +107,20 @@ bool IsListed(i64 Value) {
     return false;
 }
 
-void DrawVisualizationModeItems(runtime::Runtime& Engine) {
-    const VisualizationMode Current = RenderParams(Engine).VisualizationMode;
-    for (const VisualizationMenuEntry& Entry : MenuEntries) {
-        if (Entry.StartsGroup) {
-            ImGui::Separator();
-        }
-        const std::string Shortcut = Entry.Key == ImGuiKey_None ? std::string{} : KeyChordLabel(ModeChord(Entry));
-        if (ImGui::MenuItem(
-                ModeName(Entry.Mode),
-                Shortcut.empty() ? nullptr : Shortcut.c_str(),
-                Current == Entry.Mode
-            )) {
-            SetMode(Engine, Entry.Mode);
-        }
-    }
-    const core::FieldDescriptor* Field = FindVisualizationField();
-    if (Field == nullptr) {
-        return;
-    }
-    bool SeparatorDrawn = false;
-    for (const core::EnumEntry& Option : Field->EnumOptions) {
-        if (IsListed(Option.Value)) {
-            continue;
-        }
-        if (!SeparatorDrawn) {
-            ImGui::Separator();
-            SeparatorDrawn = true;
-        }
-        const auto Mode = static_cast<VisualizationMode>(Option.Value);
-        if (ImGui::MenuItem(Option.Name.c_str(), nullptr, Current == Mode)) {
+ShellMenuRow ModeRow(runtime::Runtime& Engine, VisualizationMode Mode, std::string Keys, bool GroupStart) {
+    return ShellMenuRow{
+        .Item =
+            EditorMenuItem{
+                .Label = "editor.text",
+                .Text = ModeName(Mode),
+                .Keys = std::move(Keys),
+                .Checked = RenderParams(Engine).VisualizationMode == Mode,
+                .GroupStart = GroupStart,
+            },
+        .Run = [&Engine, Mode] {
             SetMode(Engine, Mode);
-        }
-    }
+        },
+    };
 }
 
 const world::DebugDrawParams& ShownDebugDraw(const runtime::Runtime& Engine) {
@@ -151,36 +134,57 @@ void SetDebugDraw(runtime::Runtime& Engine, const world::DebugDrawParams& Shown)
     );
 }
 
-void ShowFlagItem(runtime::Runtime& Engine, const char* Label, bool world::DebugDrawParams::* Flag) {
-    world::DebugDrawParams Shown = ShownDebugDraw(Engine);
-    if (ImGui::MenuItem(Label, nullptr, &(Shown.*Flag))) {
-        SetDebugDraw(Engine, Shown);
-    }
+ShellMenuRow ShowFlagRow(runtime::Runtime& Engine, const char* Label, bool world::DebugDrawParams::* Flag) {
+    return ShellMenuRow{
+        .Item = EditorMenuItem{.Label = "editor.text", .Text = Label, .Checked = ShownDebugDraw(Engine).*Flag},
+        .Run = [&Engine, Flag] {
+            world::DebugDrawParams Shown = ShownDebugDraw(Engine);
+            Shown.*Flag = !(Shown.*Flag);
+            SetDebugDraw(Engine, Shown);
+        },
+    };
 }
 
 }  // namespace
 
-void DrawViewMenu(runtime::Runtime& Engine) {
-    if (!ImGui::BeginMenu("View")) {
-        return;
+std::vector<ShellMenuRow> ListVisualizationRows(runtime::Runtime& Engine) {
+    std::vector<ShellMenuRow> Rows;
+    Rows.reserve(MenuEntries.size());
+    for (const VisualizationMenuEntry& Entry : MenuEntries) {
+        Rows.push_back(ModeRow(
+            Engine,
+            Entry.Mode,
+            Entry.Key == ImGuiKey_None ? std::string{} : KeyChordLabel(ModeChord(Entry)),
+            Entry.StartsGroup
+        ));
     }
-    if (ImGui::BeginMenu("Visualization Mode")) {
-        DrawVisualizationModeItems(Engine);
-        ImGui::EndMenu();
+    const core::FieldDescriptor* Field = FindVisualizationField();
+    if (Field == nullptr) {
+        return Rows;
     }
-    if (ImGui::BeginMenu("Show")) {
-        using Params = world::DebugDrawParams;
-        ShowFlagItem(Engine, "Physics Colliders", &Params::PhysicsColliders);
-        ShowFlagItem(Engine, "Physics Contacts", &Params::PhysicsContacts);
-        ShowFlagItem(Engine, "Physics Velocities", &Params::PhysicsVelocities);
-        ShowFlagItem(Engine, "Physics Constraints", &Params::PhysicsConstraints);
-        ShowFlagItem(Engine, "Humanoid Skeleton", &Params::HumanoidSkeleton);
-        ShowFlagItem(Engine, "Locomotion Debug", &Params::Locomotion);
-        ShowFlagItem(Engine, "Player Starts", &Params::PlayerStarts);
-        ShowFlagItem(Engine, "World Origin Axes", &Params::WorldOriginAxes);
-        ImGui::EndMenu();
+    bool GroupStarted = false;
+    for (const core::EnumEntry& Option : Field->EnumOptions) {
+        if (IsListed(Option.Value)) {
+            continue;
+        }
+        Rows.push_back(ModeRow(Engine, static_cast<VisualizationMode>(Option.Value), {}, !GroupStarted));
+        GroupStarted = true;
     }
-    ImGui::EndMenu();
+    return Rows;
+}
+
+std::vector<ShellMenuRow> ListShowRows(runtime::Runtime& Engine) {
+    using Params = world::DebugDrawParams;
+    return {
+        ShowFlagRow(Engine, "Physics Colliders", &Params::PhysicsColliders),
+        ShowFlagRow(Engine, "Physics Contacts", &Params::PhysicsContacts),
+        ShowFlagRow(Engine, "Physics Velocities", &Params::PhysicsVelocities),
+        ShowFlagRow(Engine, "Physics Constraints", &Params::PhysicsConstraints),
+        ShowFlagRow(Engine, "Humanoid Skeleton", &Params::HumanoidSkeleton),
+        ShowFlagRow(Engine, "Locomotion Debug", &Params::Locomotion),
+        ShowFlagRow(Engine, "Player Starts", &Params::PlayerStarts),
+        ShowFlagRow(Engine, "World Origin Axes", &Params::WorldOriginAxes),
+    };
 }
 
 void ShowPlayerStarts(runtime::Runtime& Engine) {

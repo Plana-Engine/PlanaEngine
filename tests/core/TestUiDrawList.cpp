@@ -151,3 +151,26 @@ TEST_CASE("UiDrawList::AddRect turns its corners by the rectangle's rotation", "
     CHECK(List.Commands[0].Rect.Min == core::Vec2{10.0f, 20.0f});
     CHECK(List.Commands[0].Rect.Rotation.Value == core::ToRadians(core::Degrees{90.0f}).Value);
 }
+
+TEST_CASE(
+    "UiDrawList::Append puts the other list's commands after its own, pointing at their copied vertices",
+    "[core][ui]"
+) {
+    core::UiDrawList Below{};
+    Below.AddRect(core::UiRectDrawOptions{.Rect = {.Size = core::Vec2{4.0f, 4.0f}}, .FillColorRgba8 = 0xFF0000FFu});
+    core::UiDrawList Above{};
+    Above.AddRect(core::UiRectDrawOptions{.Rect = {.Size = core::Vec2{2.0f, 2.0f}}, .FillColorRgba8 = 0xFF00FF00u});
+    const core::UiDrawCommand Own = Below.Commands.front();
+    const core::UiDrawCommand Other = Above.Commands.front();
+
+    Below.Append(Above);
+
+    REQUIRE(Below.Commands.size() == 2u);
+    REQUIRE(Below.Vertices.size() == 8u);
+    REQUIRE(Below.Indices.size() == 12u);
+    CHECK(Below.Commands[0].FirstIndex == Own.FirstIndex);
+    CHECK(Below.Commands[1].FirstIndex == Other.FirstIndex + 6u);
+    CHECK(Below.Commands[1].VertexOffset == Other.VertexOffset + 4);
+    CHECK(Below.Commands[1].IndexCount == Other.IndexCount);
+    CHECK(Below.Vertices[4].ColorRgba8 == 0xFF00FF00u);
+}
