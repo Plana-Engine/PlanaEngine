@@ -24,9 +24,6 @@ using YGConfigRef = struct YGConfig*;
 
 namespace plana::ui {
 
-// The Yoga node of every UI Node entity, kept between frames so Yoga's layout cache skips unchanged subtrees. A cache
-// only: losing it costs one full layout, never a different result (AGENTS.md rule `ecs-state-placement`). ui.layout
-// prunes the entries of entities that no longer hold a Node every frame.
 // The UiList row that holds Entity (the nearest list): the list entity's name and the row's item index.
 struct UiListRow {
     core::StringId List;
@@ -74,6 +71,9 @@ template <typename WorldType>
     return Asked;
 }
 
+// The Yoga node of every UI Node entity, kept between frames so Yoga's layout cache skips unchanged subtrees. A cache
+// only: losing it costs one full layout, never a different result (AGENTS.md rule `ecs-state-placement`). ui.layout
+// prunes the entries of entities that no longer hold a Node every frame.
 class UiLayoutService {
 public:
     static constexpr std::string_view ServiceName = "UiLayout";

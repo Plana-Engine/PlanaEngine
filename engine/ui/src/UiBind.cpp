@@ -582,18 +582,23 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
     });
     for (const world::EntityId List : Lists) {
         const auto Source = Ui.Get<UiListComponent>(List);
+        // The files a row copies: Template first, then ItemTemplates.
         std::vector<const core::Json*> ListTemplates;
-        const auto AddTemplate = [&](const std::string& Path) {
-            const auto Found = Templates.find(Path);
+        bool AllRead = true;
+        for (usize Index = 0; Index <= Source.ItemTemplates.size(); ++Index) {
+            const auto Found = Templates.find(Index == 0 ? Source.Template : Source.ItemTemplates[Index - 1]);
+            AllRead = AllRead && Found != Templates.end();
             ListTemplates.push_back(Found != Templates.end() ? &Found->second : nullptr);
-        };
-        AddTemplate(Source.Template);
-        std::ranges::for_each(Source.ItemTemplates, AddTemplate);
+        }
         const std::optional<core::Json> Array = ReadGameValue(*Game, Source.From);
-        if (std::ranges::contains(ListTemplates, nullptr) || !Array || !Array->IsArray()) {
+        if (!AllRead || !Array || !Array->IsArray()) {
             continue;
         }
         const auto Count = static_cast<u32>(Array->Size());
+        std::vector<u32> ItemTemplates(Count);
+        for (u32 Item = 0; Item < Count; ++Item) {
+            ItemTemplates[Item] = PickTemplate(Source, (*Array)[Item]);
+        }
         UiListRuntimeComponent Old = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
             ? *Ui.TryGet<UiListRuntimeComponent>(List)
             : UiListRuntimeComponent{};
@@ -632,7 +637,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             }
             const u32 Item = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
             const u32 OldTemplate = Row < Old.TemplateIndexes.size() ? Old.TemplateIndexes[Row] : 0u;
-            const bool SameTemplate = Item < Count && PickTemplate(Source, (*Array)[Item]) == OldTemplate;
+            const bool SameTemplate = Item < Count && ItemTemplates[Item] == OldTemplate;
             if (std::ranges::binary_search(WantedItems, Item) && SameTemplate && !Kept.contains(Item)) {
                 Kept.emplace(Item, Entity);
             } else {
@@ -648,7 +653,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         };
         for (u32 Position = Wanted.First; Position < Wanted.End; ++Position) {
             const u32 Item = Shape.ShownItems[Position];
-            const u32 TemplateIndex = PickTemplate(Source, (*Array)[Item]);
+            const u32 TemplateIndex = ItemTemplates[Item];
             world::EntityId Row{};
             if (const auto Found = Kept.find(Item); Found != Kept.end()) {
                 Row = Found->second;
