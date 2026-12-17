@@ -553,6 +553,8 @@ enum class UiBindTarget : u8 {
     WorldAnchor,
     NodeWidth,
     NodeHeight,
+    DragPayload,
+    Texture,
 };
 
 struct UiBinding {

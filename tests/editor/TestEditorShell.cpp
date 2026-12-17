@@ -254,4 +254,27 @@ TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[e
     CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
 }
 
+TEST_CASE("plana::editor Content Browser tile dragged onto the 3D Viewport spawns its prefab", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    Test.Session.BringContentBrowserToFront();
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    // Engine prefabs are listed once the page's checkbox is ticked.
+    Test.Click(ShellTestEditor::Center(Test.Node("content_engine")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const usize Before = Test.Engine.GetWorld().GetAliveEntitiesSorted().size();
+    const core::Vec2 Tile = ShellTestEditor::Center(Test.Node("tile"));
+    const core::Vec2 View = ShellTestEditor::Center(Test.Node("viewport_image"));
+    Test.Pointer(Tile, true, true);
+    Test.Pointer(Tile + core::Vec2{20.0f, 0.0f}, true, false);
+    Test.Pointer(View, true, false);
+    Test.Pointer(View, false, true);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Test.Engine.GetWorld().GetAliveEntitiesSorted().size() > Before);
+}
+
 #endif

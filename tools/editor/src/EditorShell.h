@@ -69,6 +69,17 @@ struct EditorBarItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// One Content Browser tile: the prefab's path (dragged, shown as tooltip), its name, the texture name of its
+// thumbnail once rendered (UiWorld::SetTexture) and the mark shown until then ("?", "...").
+struct EditorContentTile {
+    std::string Path;
+    std::string Label;
+    std::string Texture;
+    std::string Mark;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // A menu row and what choosing it does.
 struct ShellMenuRow {
     EditorMenuItem Item;
@@ -103,6 +114,20 @@ struct EditorShellResource {
     std::vector<EditorReportItem> DiagnosticsRows;
     std::vector<EditorBarItem> FrameBars;
     std::vector<EditorReportItem> PerformanceRows;
+    // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and
+    // the shortcut labels the hint names. Immersive shows the view over the whole window instead of the panels.
+    std::string ViewportHint = "editor.viewport.viewer";
+    std::string ViewportHintStyle = "editor_muted";
+    std::string ViewportFrame = "editor_view_editing";
+    std::string HelpKeys;
+    std::string ReleaseKeys;
+    std::string ImmersiveKeys;
+    bool Immersive = false;
+    std::vector<EditorContentTile> ContentTiles;
+    // String key of the line shown when no prefab is listed.
+    std::string ContentNote = "editor.field.empty";
+    std::string ContentStatus;
+    bool ContentShowEngine = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -129,6 +154,10 @@ public:
     // Lays out and draws the shell over a display of Width x Height pixels.
     void Update(f64 DeltaSec, u32 Width, u32 Height);
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
+    // The texture the shell's TextureNodes named Name show, such as "viewport".
+    void SetTexture(core::StringId Name, ui::UiImageInfo Texture);
+    // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.
+    [[nodiscard]] std::optional<core::Vec2> GetPointer() const noexcept;
 
     // The rect of a shell node by name, such as a region page ("page_inspector"); nothing while it is hidden (its tab
     // is not selected).

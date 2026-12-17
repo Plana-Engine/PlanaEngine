@@ -62,6 +62,17 @@ const core::TypeDescriptor& EditorBarItem::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& EditorContentTile::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorContentTile>("EditorContentTile", "One prefab tile of the Content Browser")
+            .Field("Path", &EditorContentTile::Path)
+            .Field("Label", &EditorContentTile::Label)
+            .Field("Texture", &EditorContentTile::Texture)
+            .Field("Mark", &EditorContentTile::Mark)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorShellResource>("EditorShell", "What the Editor shell screen shows")
@@ -88,6 +99,17 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("DiagnosticsRows", &EditorShellResource::DiagnosticsRows)
             .Field("FrameBars", &EditorShellResource::FrameBars)
             .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
+            .Field("ViewportHint", &EditorShellResource::ViewportHint)
+            .Field("ViewportHintStyle", &EditorShellResource::ViewportHintStyle)
+            .Field("ViewportFrame", &EditorShellResource::ViewportFrame)
+            .Field("HelpKeys", &EditorShellResource::HelpKeys)
+            .Field("ReleaseKeys", &EditorShellResource::ReleaseKeys)
+            .Field("ImmersiveKeys", &EditorShellResource::ImmersiveKeys)
+            .Field("Immersive", &EditorShellResource::Immersive)
+            .Field("ContentTiles", &EditorShellResource::ContentTiles)
+            .Field("ContentNote", &EditorShellResource::ContentNote)
+            .Field("ContentStatus", &EditorShellResource::ContentStatus)
+            .Field("ContentShowEngine", &EditorShellResource::ContentShowEngine)
             .Build();
     return Descriptor;
 }
@@ -122,6 +144,9 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.field_button"_id,
         "editor.frame_bar"_id,
         "editor.report_button"_id,
+        "editor.drop_prefab"_id,
+        "editor.content_refresh"_id,
+        "editor.content_engine"_id,
     };
     return Names;
 }
@@ -288,6 +313,16 @@ void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
 
 const core::UiDrawList& EditorShell::GetDrawList() const noexcept {
     return Self->Ui != nullptr ? Self->Ui->GetDrawList() : Self->Empty;
+}
+
+void EditorShell::SetTexture(core::StringId Name, ui::UiImageInfo Texture) {
+    if (Self->Ui != nullptr) {
+        Self->Ui->SetTexture(Name, Texture);
+    }
+}
+
+std::optional<core::Vec2> EditorShell::GetPointer() const noexcept {
+    return Self->PointerPresent ? std::optional<core::Vec2>(Self->PointerPixels) : std::nullopt;
 }
 
 std::optional<ui::UiNodeRect> EditorShell::FindNode(std::string_view Name) const {

@@ -1,5 +1,10 @@
 {
   "editor.check": "✓",
+  "editor.content.drag_hint": "Drag a prefab onto the 3D Viewport to spawn it there.",
+  "editor.content.no_game_prefabs": "No prefabs in game://prefabs; tick \"Show engine content\" for the engine's.",
+  "editor.content.no_prefabs": "No prefabs in engine://prefabs or game://prefabs.",
+  "editor.content.refresh": "Refresh",
+  "editor.content.show_engine": "Show engine content",
   "editor.deselect": "Deselect",
   "editor.field.empty": " ",
   "editor.icon.next": "▶",
@@ -48,5 +53,10 @@
   "editor.tip.pause": "Pause: freeze the game where it is ({keys})",
   "editor.tip.play": "Play: run the game from here ({keys})",
   "editor.tip.step": "Step 1 tick, then stay paused ({keys})",
-  "editor.tip.stop": "Stop: end play and reopen the scene as its file has it, paused ({keys})"
+  "editor.tip.stop": "Stop: end play and reopen the scene as its file has it, paused ({keys})",
+  "editor.viewport.game": "Click to give the game input",
+  "editor.viewport.game_focused": "Game has input  |  {release}: back to Editor  |  {stop}: stop",
+  "editor.viewport.show_editor": "  |  {keys}: show Editor",
+  "editor.viewport.viewer": "Viewer camera  |  hold right mouse here to fly",
+  "editor.viewport.viewer_focused": "Viewer camera  |  hold right mouse to fly (keys: {help})  |  {release}: back to Editor"
 }

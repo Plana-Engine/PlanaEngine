@@ -167,7 +167,8 @@ struct EditorSession::ImplState {
     bool ViewportFocused = false;
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
-    bool ViewportImageHovered = false;
+    // Where the 3D view was laid out in the shell; nothing while it is not shown.
+    std::optional<ui::UiNodeRect> ViewportRect;
 
     std::unordered_set<std::string> DirtyTuningDomains;
     std::vector<std::string> LoadableScenes;
@@ -1037,6 +1038,10 @@ struct EditorSession::ImplState {
         UpdateTuningRows();
         UpdateDiagnosticsRows();
         Performance.Update(*RuntimePtr, State);
+        UpdateViewportHint();
+        if (ContentBrowser != nullptr) {
+            ContentBrowser->Update(Shell.FindNode("page_content_browser").has_value(), Shell);
+        }
 
         const EditorPlayState Play = CurrentPlayState();
         const bool Running = Play == EditorPlayState::Playing;
@@ -1103,6 +1108,12 @@ struct EditorSession::ImplState {
             RunFieldRowAction(Action);
             Performance.RunAction(Action);
         }
+        if (ContentBrowser != nullptr) {
+            ContentBrowser->RunAction(Action);
+            if (Action.Action == "editor.drop_prefab"_id) {
+                DropPrefabOnViewport(core::PrefabPath(Action.Text));
+            }
+        }
         if (Action.Action == "editor.play_pause"_id) {
             RunCommand(ShortcutCommand::TogglePause);
         } else if (Action.Action == "editor.stop"_id) {
@@ -1116,6 +1127,17 @@ struct EditorSession::ImplState {
                 Rows[*Action.Item].Run();
             }
         }
+    }
+
+    // Spawns the prefab dropped on the 3D view where the pointer let go of it.
+    void DropPrefabOnViewport(const core::PrefabPath& Prefab) {
+        const std::optional<core::Vec2> Pointer = Shell.GetPointer();
+        if (!Pointer.has_value() || !ViewportRect.has_value() || ViewportRect->SizePixels.x <= 0.0f ||
+            ViewportRect->SizePixels.y <= 0.0f) {
+            return;
+        }
+        const core::Vec2 Uv = (*Pointer - ViewportRect->MinPixels) / ViewportRect->SizePixels;
+        ContentBrowser->SpawnAtViewportPoint(Prefab, (Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
     }
 
     // Places the next ImGui window on a shell page; false while the page's tab is not selected.
@@ -1176,123 +1198,67 @@ struct EditorSession::ImplState {
         ImGui::EndPopup();
     }
 
-    static constexpr ImVec4 PlayingColor{0.25f, 0.70f, 0.30f, 1.0f};
-    static constexpr ImVec4 PausedColor{0.90f, 0.62f, 0.15f, 1.0f};
-
-    void DrawViewportStateBorder(ImVec2 ImageMin, ImVec2 ImageMax) const {
-        const EditorPlayState State = CurrentPlayState();
-        if (State == EditorPlayState::Editing) {
-            return;
-        }
-        const ImVec4 Color = State == EditorPlayState::Playing ? PlayingColor : PausedColor;
-        ImGui::GetWindowDrawList()->AddRect(
-            ImVec2{ImageMin.x + 1.0f, ImageMin.y + 1.0f},
-            ImVec2{ImageMax.x - 1.0f, ImageMax.y - 1.0f},
-            ImGui::ColorConvertFloat4ToU32(Color),
-            0.0f,
-            0,
-            3.0f
-        );
-    }
-
-    void DrawViewportWindow() {
-        if (!PlaceInPage("page_viewport")) {
-            DrawViewportImage(false);
-            return;
-        }
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-        const bool Open = ImGui::Begin("3D Viewport", nullptr, PageWindowFlags);
-        ImGui::PopStyleVar();
-        DrawViewportImage(Open);
-        ImGui::End();
-    }
-
-    void DrawImmersiveViewWindow() {
-        const ImGuiViewport* MainVp = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(MainVp->WorkPos);
-        ImGui::SetNextWindowSize(MainVp->WorkSize);
-        ImGui::SetNextWindowViewport(MainVp->ID);
-        constexpr ImGuiWindowFlags Flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-        const bool Open = ImGui::Begin("Immersive View", nullptr, Flags);
-        ImGui::PopStyleVar(3);
-        DrawViewportImage(Open);
-        ImGui::End();
-    }
-
-    void DrawViewportImage(bool Open) {
-        if (Open && RuntimePtr->GetRenderer() != nullptr) {
-            render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
-            const ImVec2 Available = ImGui::GetContentRegionAvail();
-            const u32 PanelW = static_cast<u32>(std::max(64.0f, Available.x));
-            const u32 PanelH = static_cast<u32>(std::max(64.0f, Available.y));
-            TargetRenderer.SetViewportSize(PanelW, PanelH);
-
-            const u32 ViewBindless = TargetRenderer.GetViewportBindlessTextureIndex();
-            if (ViewBindless != rhi::Device::InvalidBindlessIndex) {
-                ImGui::Image(
-                    EncodeBindlessTextureId(ViewBindless),
-                    ImVec2{static_cast<f32>(PanelW), static_cast<f32>(PanelH)}
-                );
-                ViewportImageHovered = ImGui::IsItemHovered();
-                DrawViewportFocusHint(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-                DrawViewportStateBorder(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-                if (ContentBrowser != nullptr) {
-                    const ImVec2 ImageMin = ImGui::GetItemRectMin();
-                    const ImVec2 ImageSize = ImGui::GetItemRectSize();
-                    ContentBrowser->AcceptViewportDrop(ImageMin.x, ImageMin.y, ImageSize.x, ImageSize.y);
-                }
-            } else {
-                ViewportImageHovered = false;
-            }
-        } else {
-            ViewportImageHovered = false;
+    // Sizes the 3D view to the shell's viewport node as just laid out (the whole window while immersive) and hands the
+    // shell its texture.
+    void PlaceViewport() {
+        const std::optional<ui::UiNodeRect> Image = Shell.FindNode(Immersive ? "immersive_image" : "viewport_image");
+        render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
+        if (!Image.has_value() || TargetRenderer == nullptr) {
+            ViewportRect.reset();
             ViewportFocused = false;
+        } else {
+            ViewportRect = Image;
+            const u32 Width = static_cast<u32>(std::max(64.0f, Image->SizePixels.x));
+            const u32 Height = static_cast<u32>(std::max(64.0f, Image->SizePixels.y));
+            TargetRenderer->SetViewportSize(Width, Height);
+            Shell.SetTexture(
+                "viewport"_id,
+                ui::UiImageInfo{
+                    .BindlessTextureIndex = TargetRenderer->GetViewportBindlessTextureIndex(),
+                    .SizePixels = Image->SizePixels,
+                }
+            );
         }
     }
 
-    [[nodiscard]] std::string ViewportHintText() const {
-        if (CurrentPlayState() != EditorPlayState::Playing) {
-            return ViewportFocused ? std::format(
-                                         "Viewer camera  |  hold right mouse to fly (keys: {})  |  {}: back to Editor",
-                                         ShortcutLabel(ShortcutCommand::ShowShortcuts),
-                                         ShortcutLabel(ShortcutCommand::ReleaseViewportFocus)
-                                     )
-                                   : std::string{"Viewer camera  |  hold right mouse here to fly"};
+    // The hint and frame over the 3D view: who has the input, and the play state.
+    void UpdateViewportHint() {
+        EditorShellResource& State = Shell.GetResource();
+        const EditorPlayState Play = CurrentPlayState();
+        if (Play == EditorPlayState::Playing) {
+            State.ViewportHint = ViewportFocused ? "editor.viewport.game_focused" : "editor.viewport.game";
+        } else {
+            State.ViewportHint = ViewportFocused ? "editor.viewport.viewer_focused" : "editor.viewport.viewer";
         }
-        return ViewportFocused ? std::format(
-                                     "Game has input  |  {}: back to Editor  |  {}: stop",
-                                     ShortcutLabel(ShortcutCommand::ReleaseViewportFocus),
-                                     ShortcutLabel(ShortcutCommand::StopPlay)
-                                 )
-                               : std::string{"Click to give the game input"};
+        State.ViewportHintStyle = ViewportFocused ? "editor_body" : "editor_muted";
+        switch (Play) {
+            case EditorPlayState::Playing:
+                State.ViewportFrame = "editor_view_playing";
+                break;
+            case EditorPlayState::Paused:
+                State.ViewportFrame = "editor_view_paused";
+                break;
+            case EditorPlayState::Editing:
+                State.ViewportFrame = ViewportFocused ? "editor_view_focused" : "editor_view_editing";
+                break;
+        }
+        State.HelpKeys = ShortcutLabel(ShortcutCommand::ShowShortcuts);
+        State.ReleaseKeys = ShortcutLabel(ShortcutCommand::ReleaseViewportFocus);
+        State.ImmersiveKeys = ShortcutLabel(ShortcutCommand::ToggleImmersive);
     }
 
-    void DrawViewportFocusHint(ImVec2 ImageMin, ImVec2 ImageMax) const {
-        ImDrawList* DrawList = ImGui::GetWindowDrawList();
-        std::string Hint = ViewportHintText();
+    // True when the pointer is on the 3D view and no shell menu covers it.
+    [[nodiscard]] bool IsPointerOnViewport(bool MenuOpen) const {
         if (Immersive) {
-            Hint += std::format("  |  {}: show Editor", ShortcutLabel(ShortcutCommand::ToggleImmersive));
+            return true;
         }
-        const ImVec2 TextPosition{ImageMin.x + 8.0f, ImageMin.y + 6.0f};
-        const ImVec2 TextSize = ImGui::CalcTextSize(Hint.c_str());
-        DrawList->AddRectFilled(
-            ImVec2{TextPosition.x - 4.0f, TextPosition.y - 2.0f},
-            ImVec2{TextPosition.x + TextSize.x + 4.0f, TextPosition.y + TextSize.y + 2.0f},
-            IM_COL32(0, 0, 0, 140),
-            3.0f
-        );
-        DrawList->AddText(
-            TextPosition,
-            ViewportFocused ? IM_COL32(255, 255, 255, 230) : IM_COL32(255, 255, 255, 150),
-            Hint.c_str()
-        );
-        if (ViewportFocused) {
-            DrawList->AddRect(ImageMin, ImageMax, ImGui::GetColorU32(ImGuiCol_CheckMark), 0.0f, 0, 2.0f);
+        const std::optional<core::Vec2> Pointer = Shell.GetPointer();
+        if (MenuOpen || !Pointer.has_value() || !ViewportRect.has_value()) {
+            return false;
         }
+        const core::Vec2 Local = *Pointer - ViewportRect->MinPixels;
+        return Local.x >= 0.0f && Local.y >= 0.0f && Local.x < ViewportRect->SizePixels.x &&
+            Local.y < ViewportRect->SizePixels.y;
     }
 
     void UpdateHierarchyRows() {
@@ -1608,7 +1574,6 @@ struct EditorSession::ImplState {
         DrawPathPopup();
 
         if (Immersive) {
-            DrawImmersiveViewWindow();
             DrawAiChatWindow(false);
         } else {
             DrawEditorWindows();
@@ -1623,22 +1588,18 @@ struct EditorSession::ImplState {
         const ImDrawData* DrawData = ImGui::GetDrawData();
         SyncImGuiTextures(DrawData);
         core::UiDrawList Tools = BuildUiDrawList(DrawData);
-        if (!Immersive) {
-            // The shell draws over the panels so its menus and tooltips cover them; panels never reach under its
-            // menu bar, tab rows or splitters.
-            const render::Renderer& Renderer = *RuntimePtr->GetRenderer();
-            Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
-            Tools.Append(Shell.GetDrawList());
-        }
+        // The shell draws over the panels so its menus and tooltips cover them; panels never reach under its menu
+        // bar, tab rows or splitters. Immersive, it shows only the 3D view.
+        const render::Renderer& Renderer = *RuntimePtr->GetRenderer();
+        Shell.GetResource().Immersive = Immersive;
+        Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
+        PlaceViewport();
+        Tools.Append(Shell.GetDrawList());
         RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(Tools));
         ++BuiltFrames;
     }
 
     void DrawEditorWindows() {
-        DrawViewportWindow();
-        if (ContentBrowser != nullptr) {
-            ContentBrowser->Draw(PlaceInPage("page_content_browser"));
-        }
         DrawAiChatWindow(PlaceInPage("page_ai_chat"));
     }
 
@@ -1662,13 +1623,13 @@ struct EditorSession::ImplState {
         ChatPanel->Draw(Shown, Info);
     }
 
-    void UpdateViewportFocus(const platform::InputFrame& Input, const ImGuiIO& Io) {
+    void UpdateViewportFocus(const platform::InputFrame& Input, const ImGuiIO& Io, bool MenuWasOpen) {
         if (Input.Injected) {
             return;
         }
         const bool Clicked = Input.WasKeyPressed(platform::KeyCode::MouseLeft) ||
             Input.WasKeyPressed(platform::KeyCode::MouseRight) || Input.WasKeyPressed(platform::KeyCode::MouseMiddle);
-        if (Clicked && ViewportImageHovered) {
+        if (Clicked && IsPointerOnViewport(MenuWasOpen)) {
             ViewportFocused = true;
             return;
         }
@@ -1694,6 +1655,7 @@ struct EditorSession::ImplState {
         }
         // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
         // run with the ImGui frame (OnBeforeRender).
+        const bool MenuWasOpen = Shell.IsMenuOpen();
         if (!Immersive) {
             std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
             PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
@@ -1701,7 +1663,7 @@ struct EditorSession::ImplState {
         if (Context != nullptr) {
             ImGui::SetCurrentContext(Context);
             const ImGuiIO& Io = ImGui::GetIO();
-            UpdateViewportFocus(Frame.Input, Io);
+            UpdateViewportFocus(Frame.Input, Io, MenuWasOpen);
             const bool ControlSaveChord = Io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_S);
             const bool SuppressSimInput = !ViewportFocused || IsTyping(Io) || ControlSaveChord;
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);

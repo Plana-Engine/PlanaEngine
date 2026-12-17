@@ -103,6 +103,8 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::TextInputText:
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
+        case UiBindTarget::DragPayload:
+        case UiBindTarget::Texture:
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
         case UiBindTarget::CheckboxChecked:
@@ -145,6 +147,10 @@ std::string_view TargetComponent(UiBindTarget Target) {
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
             return NodeComponent::DescribeType().Name;
+        case UiBindTarget::DragPayload:
+            return DragSourceComponent::DescribeType().Name;
+        case UiBindTarget::Texture:
+            return TextureNodeComponent::DescribeType().Name;
     }
     return {};
 }
@@ -168,7 +174,9 @@ using BindWorld = world::SystemWorld<
         SliderComponent,
         DropdownComponent,
         TextInputComponent,
-        NodeComponent>>;
+        NodeComponent,
+        DragSourceComponent,
+        TextureNodeComponent>>;
 
 std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Game, world::EntityId Entity) {
     world::EntityId Current = Entity;
@@ -296,6 +304,17 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                         Field = *Length;
                     }
                 }
+            }
+            return;
+        case UiBindTarget::DragPayload:
+            if (auto* Source = World.TryGet<DragSourceComponent>(Entity);
+                Source != nullptr && Value.IsString() && Source->Payload != *Value.AsString()) {
+                Source->Payload = *Value.AsString();
+            }
+            return;
+        case UiBindTarget::Texture:
+            if (auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr && Value.IsString()) {
+                Texture->Texture = core::StringId::FromText(*Value.AsString());
             }
             return;
     }
