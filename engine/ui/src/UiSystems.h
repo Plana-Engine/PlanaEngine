@@ -27,6 +27,53 @@ namespace plana::ui {
 // The Yoga node of every UI Node entity, kept between frames so Yoga's layout cache skips unchanged subtrees. A cache
 // only: losing it costs one full layout, never a different result (AGENTS.md rule `ecs-state-placement`). ui.layout
 // prunes the entries of entities that no longer hold a Node every frame.
+// The UiList row that holds Entity (the nearest list): the list entity's name and the row's item index.
+struct UiListRow {
+    core::StringId List;
+    u32 Item = 0;
+};
+
+template <typename WorldType>
+[[nodiscard]] std::optional<UiListRow> FindListRow(WorldType& World, world::EntityId Entity) {
+    world::EntityId Child = Entity;
+    for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Child.IsValid(); ++Depth) {
+        const auto* Parent = World.template TryGet<world::ChildOfComponent>(Child);
+        const world::EntityId At = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+        if (const auto* List = At.IsValid() ? World.template TryGet<UiListRuntimeComponent>(At) : nullptr;
+            List != nullptr) {
+            for (usize Slot = 0; Slot < List->Items.size() && Slot < List->ItemIndexes.size(); ++Slot) {
+                if (World.Resolve(List->Items[Slot]) == Child) {
+                    const auto* Name = World.template TryGet<world::NameComponent>(At);
+                    return UiListRow{
+                        .List = Name != nullptr ? core::StringId::FromText(Name->Name) : core::StringId{},
+                        .Item = List->ItemIndexes[Slot],
+                    };
+                }
+            }
+            return std::nullopt;
+        }
+        Child = At;
+    }
+    return std::nullopt;
+}
+
+// A control's action, with the list row it is in.
+template <typename WorldType>
+[[nodiscard]] UiRequestedAction MakeAction(
+    WorldType& World,
+    world::EntityId Control,
+    core::StringId Action,
+    f32 Input,
+    std::string Text
+) {
+    UiRequestedAction Asked{.Action = Action, .Input = Input, .Text = std::move(Text)};
+    if (const std::optional<UiListRow> Row = FindListRow(World, Control); Row.has_value()) {
+        Asked.Item = Row->Item;
+        Asked.List = Row->List;
+    }
+    return Asked;
+}
+
 class UiLayoutService {
 public:
     static constexpr std::string_view ServiceName = "UiLayout";

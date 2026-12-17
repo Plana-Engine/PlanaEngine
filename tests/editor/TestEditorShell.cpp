@@ -6,6 +6,8 @@
 #if !defined(PLANA_HEADLESS_ONLY)
 #include <optional>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "TestGpu.h"
 #include "TestPaths.h"
@@ -14,6 +16,8 @@
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
 
 using namespace plana;
 
@@ -161,6 +165,74 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     Test.Pointer(Grip + core::Vec2{80.0f, 0.0f}, true, false);
     Test.Pointer(Grip + core::Vec2{80.0f, 0.0f}, false, true);
     CHECK(Test.Node("page_hierarchy").SizePixels.x == Width + 80.0f);
+}
+
+TEST_CASE("plana::editor Scene Hierarchy rows select and deselect entities", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const std::vector<world::EntityId> Entities = Test.Engine.GetWorld().GetAliveEntitiesSorted();
+    REQUIRE(Entities.size() > 2u);
+    CHECK(Test.Session.GetSelectedEntity() == Entities.front());
+
+    // Rows are 22 px tall from the list's top.
+    const ui::UiNodeRect Rows = Test.Node("hierarchy_rows");
+    const core::Vec2 SecondRow = Rows.MinPixels + core::Vec2{40.0f, 22.0f + 11.0f};
+    Test.Click(SecondRow);
+    CHECK(Test.Session.GetSelectedEntity() == Entities[1]);
+
+    Test.Click(SecondRow);
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+
+    Test.Click(SecondRow);
+    Test.Click(ShellTestEditor::Center(Test.Node("deselect")));
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+}
+
+TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = World.Spawn("inspector_probe");
+    World.AddOrReplace<world::VisibilityComponent>(Probe, world::VisibilityComponent{});
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // The rows as the Inspector lists them: per component a header, then one row per field.
+    u32 HeaderRow = 0;
+    u32 Row = 0;
+    for (const core::TypeDescriptor* Component : World.GetRegisteredComponents()) {
+        const world::IComponentPool* Pool = std::as_const(World).FindPoolByName(Component->Name);
+        if (Pool == nullptr || !Pool->Contains(Probe)) {
+            continue;
+        }
+        if (Component->Name == world::VisibilityComponent::DescribeType().Name) {
+            HeaderRow = Row;
+            break;
+        }
+        Row += 1u + static_cast<u32>(Component->Fields.size());
+    }
+    // Rows are 24 px tall; the enum row's next button sits at its right end.
+    const ui::UiNodeRect List = Test.Node("inspector_rows");
+    const auto RowY = [&List](u32 Index) {
+        return List.MinPixels.y + (24.0f * static_cast<f32>(Index)) + 12.0f;
+    };
+    const core::Vec2 Next{List.MinPixels.x + List.SizePixels.x - 16.0f, RowY(HeaderRow + 1u)};
+
+    Test.Click(Next);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
+
+    Test.Click(core::Vec2{List.MinPixels.x + 40.0f, RowY(HeaderRow)});
+    Test.Click(Next);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
 }
 
 #endif

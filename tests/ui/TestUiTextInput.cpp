@@ -2,6 +2,7 @@
 // unfinished Hangul go in at the caret, edit keys move, select, delete, copy and paste, every change asks for the
 // field's UiAction with the text, and the field scrolls sideways to its caret.
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string>
@@ -170,10 +171,15 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
     REQUIRE(Test.Actions.size() == 1u);
     CHECK(Test.Actions.back().Action == "profile.name"_id);
     CHECK(Test.Actions.back().Text == "Mina");
+    CHECK(Test.Actions.back().Input == 0.0f);
+    CHECK_FALSE(Test.Actions.back().Item.has_value());
 
-    SECTION("Enter ends editing and the game's value shows again") {
+    SECTION("Enter ends editing, asks once more as done, and the game's value shows again") {
         (void)Test.Press(ui::UiEditKey::Submit);
         CHECK_FALSE(Test.State().Editing);
+        REQUIRE(Test.Actions.size() == 2u);
+        CHECK(Test.Actions.back().Input == 1.0f);
+        CHECK(Test.Actions.back().Text == "Mina");
         Test.Game.TryGetResource<ProfileResource>()->Name = "Mina";
         Test.Update();
         CHECK(Test.Text() == "Mina");
@@ -185,10 +191,22 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
         CHECK(Test.Text() == "Mina");
     }
 
-    SECTION("clicking another button ends editing") {
+    SECTION("Escape ends editing without asking as done, and the game's value shows again") {
+        (void)Test.Press(ui::UiEditKey::Cancel);
+        CHECK_FALSE(Test.State().Editing);
+        CHECK(Test.Actions.size() == 1u);
+        Test.Game.TryGetResource<ProfileResource>()->Name = "Old name";
+        Test.Update();
+        CHECK(Test.Text() == "Old name");
+    }
+
+    SECTION("clicking another button ends editing as done") {
         Test.Game.TryGetResource<ProfileResource>()->Name = "Mina";
         Test.Click(Test.Center("ok"));
         CHECK_FALSE(Test.State().Editing);
+        CHECK(std::ranges::any_of(Test.Actions, [](const ui::UiRequestedAction& Action) {
+            return Action.Action == "profile.name"_id && Action.Input == 1.0f;
+        }));
         CHECK_FALSE(Test.Type("x").TextEditing);
         CHECK(Test.Text() == "Mina");
     }

@@ -96,6 +96,8 @@ struct Runtime::Impl {
     std::string WatchedSceneLogicalPath;
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
+    // The game UI turned the platform's text input on (a TextInput is edited); only then does it turn it off.
+    bool UiTextEditing = false;
     std::vector<std::string> WatchedManifestLogicalPaths;
     std::string LastLoadedSceneText;
     world::SceneEditSet SceneEdits;

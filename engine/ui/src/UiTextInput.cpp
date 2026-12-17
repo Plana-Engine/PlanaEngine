@@ -140,6 +140,8 @@ using TextInputWorld = world::SystemWorld<
         world::ChildOfComponent,
         TextComponent,
         TextRuntimeComponent,
+        UiListRuntimeComponent,
+        world::NameComponent,
         UiInput,
         InputFocus,
         UiTime>,
@@ -190,8 +192,14 @@ void StopEditing(TextInputRuntimeComponent& State) {
     State.Composition.clear();
 }
 
-// Applies one frame of typing; false when an edit key ended the editing.
-bool ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
+enum class EditEnd : u8 {
+    StillEditing,
+    Done,
+    Cancelled,
+};
+
+// Applies one frame of typing, up to an edit key that ends the editing.
+EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
     if (!Input.ComposingText.empty() && Edit.HasSelection()) {
         Edit.EraseSelection();
     }
@@ -252,11 +260,18 @@ bool ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
                 Edit.Insert(Input.ClipboardText);
                 break;
             case UiEditKey::Submit:
+                return EditEnd::Done;
             case UiEditKey::Cancel:
-                return false;
+                return EditEnd::Cancelled;
         }
     }
-    return true;
+    return EditEnd::StillEditing;
+}
+
+void AskAction(TextInputWorld& World, world::EntityId Field, f32 Value, UiInputUse& Use) {
+    if (const auto* Action = World.TryGet<UiActionComponent>(Field); Action != nullptr) {
+        Use.Actions.push_back(MakeAction(World, Field, Action->Name, Value, World.Get<TextInputComponent>(Field).Text));
+    }
 }
 
 void TextInputSystem(TextInputWorld& World) {
@@ -269,6 +284,9 @@ void TextInputSystem(TextInputWorld& World) {
         [&](world::EntityId Entity, TextInputComponent& Field, TextInputRuntimeComponent& State) {
             const auto* Button = World.TryGet<ButtonComponent>(Entity);
             if (Entity != Focused || Button == nullptr || Button->Disabled) {
+                if (State.Editing && Entity != Focused) {
+                    AskAction(World, Entity, 1.0f, Use);
+                }
                 StopEditing(State);
                 return;
             }
@@ -287,14 +305,18 @@ void TextInputSystem(TextInputWorld& World) {
                 Editor Edit{.Field = Field, .State = State};
                 const u32 Caret = State.CaretByte;
                 const u32 Anchor = State.AnchorByte;
-                if (!ApplyEdits(Edit, Input, Use)) {
+                const EditEnd End = ApplyEdits(Edit, Input, Use);
+                if (End != EditEnd::StillEditing) {
                     StopEditing(State);
                 }
                 if (Edit.Changed || Caret != State.CaretByte || Anchor != State.AnchorByte) {
                     State.CaretMovedSec = Now;
                 }
-                if (const auto* Action = World.TryGet<UiActionComponent>(Entity); Edit.Changed && Action != nullptr) {
-                    Use.Actions.push_back(UiRequestedAction{.Action = Action->Name, .Input = 0.0f, .Text = Field.Text});
+                if (Edit.Changed) {
+                    AskAction(World, Entity, 0.0f, Use);
+                }
+                if (End == EditEnd::Done) {
+                    AskAction(World, Entity, 1.0f, Use);
                 }
             }
             if (!State.Editing) {

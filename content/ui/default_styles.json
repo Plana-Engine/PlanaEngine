@@ -18,6 +18,24 @@
         "text": "button"
       }
     },
+    "editor_field": {
+      "disabled": {
+        "panel": "editor_field",
+        "text": "editor_muted"
+      },
+      "hovered": {
+        "panel": "editor_field_hovered",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_field",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_field_hovered",
+        "text": "editor_body"
+      }
+    },
     "editor_item": {
       "disabled": {
         "panel": "row",
@@ -153,6 +171,14 @@
       "check": "checkbox_check",
       "check_inset_pixels": 7,
       "corner_radius_pixels": 6
+    },
+    "editor_checkbox": {
+      "border_pixels": 1,
+      "box": "checkbox_box",
+      "box_size_pixels": 14,
+      "check": "checkbox_check",
+      "check_inset_pixels": 3,
+      "corner_radius_pixels": 2
     }
   },
   "palette": {
@@ -160,6 +186,7 @@
     "accent_pressed": [0.25, 0.45, 0.8, 1.0],
     "editor_bar": [0.09, 0.1, 0.12, 1.0],
     "editor_border": [0.26, 0.28, 0.33, 1.0],
+    "editor_field": [0.1, 0.11, 0.13, 1.0],
     "editor_hover": [0.25, 0.38, 0.58, 0.85],
     "editor_paused": [0.9, 0.62, 0.15, 1.0],
     "editor_playing": [0.25, 0.7, 0.3, 1.0],
@@ -203,6 +230,14 @@
     },
     "editor_bar": {
       "background_color": "editor_bar"
+    },
+    "editor_field": {
+      "background_color": "editor_field",
+      "border_color": "editor_border"
+    },
+    "editor_field_hovered": {
+      "background_color": "editor_field",
+      "border_color": "accent"
     },
     "editor_hover": {
       "background_color": "editor_hover"
@@ -258,6 +293,14 @@
     }
   },
   "slider_styles": {
+    "editor_slider": {
+      "corner_radius_pixels": 2,
+      "fill": "slider_fill",
+      "thumb": "slider_thumb",
+      "thumb_size_pixels": [8, 16],
+      "track": "slider_track",
+      "track_thickness_pixels": 4
+    },
     "slider": {
       "corner_radius_pixels": 12,
       "fill": "slider_fill",
@@ -268,6 +311,12 @@
     }
   },
   "text_input_styles": {
+    "editor_field": {
+      "caret": "text_caret",
+      "caret_width_pixels": 1,
+      "placeholder": "editor_muted",
+      "selection": "text_selection"
+    },
     "text_input": {
       "caret": "text_caret",
       "caret_width_pixels": 2,

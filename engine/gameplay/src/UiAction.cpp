@@ -17,11 +17,13 @@ const core::TypeDescriptor& UiActionRequest::DescribeType() {
             .Field("Action", &UiActionRequest::Action)
             .Describe("A name the game registered")
             .Field("Input", &UiActionRequest::Input)
-            .Describe(
-                "Slider value, Checkbox 1 or 0, Dropdown option index, or the UiList item index of a list row button"
-            )
+            .Describe("Slider value, Checkbox 1 or 0, Dropdown option index, or TextInput 1 when its editing ends")
             .Field("Text", &UiActionRequest::Text)
             .Describe("A TextInput's text")
+            .Field("Item", &UiActionRequest::Item)
+            .Describe("The UiList item index of the row the control is in, if it is in a list row")
+            .Field("List", &UiActionRequest::List)
+            .Describe("The name of that UiList's entity")
             .Build();
     return Descriptor;
 }
@@ -32,11 +34,13 @@ const core::TypeDescriptor& UiActionMessage::DescribeType() {
             .Field("Action", &UiActionMessage::Action)
             .Describe("A name the game registered")
             .Field("Input", &UiActionMessage::Input)
-            .Describe(
-                "Slider value, Checkbox 1 or 0, Dropdown option index, or the UiList item index of a list row button"
-            )
+            .Describe("Slider value, Checkbox 1 or 0, Dropdown option index, or TextInput 1 when its editing ends")
             .Field("Text", &UiActionMessage::Text)
             .Describe("A TextInput's text")
+            .Field("Item", &UiActionMessage::Item)
+            .Describe("The UiList item index of the row the control is in, if it is in a list row")
+            .Field("List", &UiActionMessage::List)
+            .Describe("The name of that UiList's entity")
             .Build();
     return Descriptor;
 }
@@ -82,7 +86,15 @@ void RelayUiActions(UiActionWorld& World) {
         return;
     }
     for (const UiActionRequest& Request : World.TakeRequests<UiActionRequest>()) {
-        World.WriteMessage(UiActionMessage{.Action = Request.Action, .Input = Request.Input, .Text = Request.Text});
+        World.WriteMessage(
+            UiActionMessage{
+                .Action = Request.Action,
+                .Input = Request.Input,
+                .Text = Request.Text,
+                .Item = Request.Item,
+                .List = Request.List,
+            }
+        );
     }
 }
 

@@ -294,10 +294,16 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
             .Describe("Array field, such as Inventory.items")
             .Field("Template", &UiListComponent::Template)
             .Describe("Item .ui.json file")
+            .Field("ItemTemplates", &UiListComponent::ItemTemplates)
+            .Describe(
+                "Other item files an item object picks by naming one in its \"template\" field (an editor's bool and "
+                "number rows); other items use Template"
+            )
             .Field("Virtual", &UiListComponent::Virtual)
             .Describe(
-                "Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and the template's "
-                "root has a fixed px height"
+                "Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and every "
+                "template's "
+                "root has the same fixed px height"
             )
             .Build();
     return Description;
@@ -369,6 +375,8 @@ const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
             .MarkRuntimeOnly()
             .Field("ItemIndexes", &UiListRuntimeComponent::ItemIndexes)
             .Describe("The array item each row shows")
+            .Field("TemplateIndexes", &UiListRuntimeComponent::TemplateIndexes)
+            .Describe("The file each row copies: 0 for Template, n for ItemTemplates[n - 1]")
             .Field("ItemCount", &UiListRuntimeComponent::ItemCount)
             .Describe("Rows the list has: every array item, for a UiTree those whose ancestors are expanded")
             .Field("RowHeightPixels", &UiListRuntimeComponent::RowHeightPixels)

@@ -961,7 +961,8 @@ void Platform::SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSi
             };
             (void)SDL_SetTextInputArea(Impl->SdlWindow, &Area, 0);
         }
-        if (On && !Impl->TextInputOn) {
+        // Another library on the window (the editor's Dear ImGui) may have stopped it since.
+        if (On && (!Impl->TextInputOn || !SDL_TextInputActive(Impl->SdlWindow))) {
             (void)SDL_StartTextInput(Impl->SdlWindow);
         } else if (!On && Impl->TextInputOn) {
             (void)SDL_StopTextInput(Impl->SdlWindow);

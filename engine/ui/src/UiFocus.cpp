@@ -39,6 +39,7 @@ using FocusWorld = world::SystemWorld<
         TextInputComponent,
         TextInputRuntimeComponent,
         UiListRuntimeComponent,
+        world::NameComponent,
         world::ChildOfComponent,
         UiInput,
         UiScreens,
@@ -383,24 +384,8 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
 
 void AskAction(FocusWorld& World, world::EntityId Button, f32 Value, UiInputUse& Use, std::string Text = {}) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Button); Action != nullptr) {
-        Use.Actions.push_back(UiRequestedAction{.Action = Action->Name, .Input = Value, .Text = std::move(Text)});
+        Use.Actions.push_back(MakeAction(World, Button, Action->Name, Value, std::move(Text)));
     }
-}
-
-// The index of the UiList item whose template copy holds Entity (the nearest list), or 0.
-f32 ListItemIndex(FocusWorld& World, world::EntityId Entity) {
-    for (world::EntityId Child = Entity, At = ParentOf(World, Entity); At.IsValid();
-         Child = At, At = ParentOf(World, At)) {
-        if (const auto* List = World.TryGet<UiListRuntimeComponent>(At); List != nullptr) {
-            for (usize Slot = 0; Slot < List->Items.size() && Slot < List->ItemIndexes.size(); ++Slot) {
-                if (World.Resolve(List->Items[Slot]) == Child) {
-                    return static_cast<f32>(List->ItemIndexes[Slot]);
-                }
-            }
-            return 0.0f;
-        }
-    }
-    return 0.0f;
 }
 
 void PlayClick(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
@@ -492,7 +477,7 @@ void Activate(FocusWorld& World, InputTargets& Targets, world::EntityId Button, 
         Checkbox->Checked = !Checkbox->Checked;
         AskAction(World, Button, Checkbox->Checked ? 1.0f : 0.0f, Use);
     } else {
-        AskAction(World, Button, ListItemIndex(World, Button), Use);
+        AskAction(World, Button, 0.0f, Use);
     }
     if (InMenu) {
         CloseFrom(World, Targets, 0u);
@@ -693,13 +678,13 @@ bool EndHold(
     }
     const world::EntityId Target = FindDropTarget(World, Targets, Input.PointerPixels);
     if (Target.IsValid()) {
-        Use.Actions.push_back(
-            UiRequestedAction{
-                .Action = World.Get<DropTargetComponent>(Target).Action,
-                .Input = 0.0f,
-                .Text = World.Get<DragSourceComponent>(Held).Payload,
-            }
-        );
+        Use.Actions.push_back(MakeAction(
+            World,
+            Target,
+            World.Get<DropTargetComponent>(Target).Action,
+            0.0f,
+            World.Get<DragSourceComponent>(Held).Payload
+        ));
     }
     return true;
 }

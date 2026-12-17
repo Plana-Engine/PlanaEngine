@@ -157,6 +157,9 @@ struct UiRequestedAction {
     core::StringId Action;
     f32 Input = 0.0f;
     std::string Text;
+    // The UiList row the control is in, if any: its item index, and the name of the list's entity.
+    std::optional<u32> Item;
+    core::StringId List;
 
     bool operator==(const UiRequestedAction&) const = default;
 };

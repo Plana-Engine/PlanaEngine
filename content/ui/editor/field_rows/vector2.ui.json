@@ -1,0 +1,251 @@
+{
+  "schema_version": 5,
+  "screen": "editor_field_vector2_row",
+  "entities": [
+    {
+      "name": "row",
+      "uuid": "ed17f004-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "height": "24px",
+          "padding_left": "4px",
+          "padding_right": "4px"
+        }
+      }
+    },
+    {
+      "name": "label",
+      "uuid": "ed17f004-0000-4000-8000-000000000002",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "ed17f004-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "overflow_x": "Clip",
+          "padding_left": "2px",
+          "width": "40%"
+        },
+        "Panel": {
+          "style": "row"
+        }
+      }
+    },
+    {
+      "name": "label_text",
+      "uuid": "ed17f004-0000-4000-8000-000000000003",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17f004-0000-4000-8000-000000000002"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tip",
+      "uuid": "ed17f004-0000-4000-8000-000000000004",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "ed17f004-0000-4000-8000-000000000002"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "max_width": "420px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "tip_text",
+      "uuid": "ed17f004-0000-4000-8000-000000000005",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17f004-0000-4000-8000-000000000004"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.tip",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "value_x",
+      "uuid": "ed17f004-0000-4000-8000-000000000006",
+      "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_field"
+        },
+        "ChildOf": {
+          "parent": "ed17f004-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_basis": "0px",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "height": "20px",
+          "margin_left": "2px",
+          "overflow_x": "Scroll",
+          "padding_left": "4px",
+          "padding_right": "4px"
+        },
+        "Panel": {
+          "style": "editor_field"
+        },
+        "TextInput": {
+          "max_characters": 4096,
+          "style": "editor_field"
+        },
+        "UiAction": {
+          "name": "editor.field_x"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.x",
+              "to": "TextInput.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "value_x_text",
+      "uuid": "ed17f004-0000-4000-8000-000000000007",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17f004-0000-4000-8000-000000000006"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.field.empty",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "value_y",
+      "uuid": "ed17f004-0000-4000-8000-000000000008",
+      "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_field"
+        },
+        "ChildOf": {
+          "parent": "ed17f004-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_basis": "0px",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "height": "20px",
+          "margin_left": "2px",
+          "overflow_x": "Scroll",
+          "padding_left": "4px",
+          "padding_right": "4px"
+        },
+        "Panel": {
+          "style": "editor_field"
+        },
+        "TextInput": {
+          "max_characters": 4096,
+          "style": "editor_field"
+        },
+        "UiAction": {
+          "name": "editor.field_y"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.y",
+              "to": "TextInput.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "value_y_text",
+      "uuid": "ed17f004-0000-4000-8000-000000000009",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17f004-0000-4000-8000-000000000008"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.field.empty",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    }
+  ]
+}

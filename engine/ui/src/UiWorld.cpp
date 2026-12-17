@@ -485,6 +485,33 @@ core::Result<void> CheckVirtualList(const core::Json& Components, const core::Js
     return {};
 }
 
+core::Result<core::Json> ReadListTemplate(
+    const UiFileReader& ReadFile,
+    std::string_view Path,
+    const world::World* Game,
+    const UiListItemKind& Item
+) {
+    core::Result<core::Json> Template = ReadTemplate(ReadFile, Path);
+    if (!Template) {
+        return core::Fail(std::move(Template).error());
+    }
+    usize Roots = 0;
+    for (const core::Json& TemplateEntity : (*Template)["entities"].Elements()) {
+        const core::Json& TemplateComponents = TemplateEntity["components"];
+        Roots += TemplateComponents.Contains(world::ChildOfComponent::DescribeType().Name) ? 0u : 1u;
+        if (TemplateComponents.Contains(UiListComponent::DescribeType().Name)) {
+            return core::Fail(core::ErrorCode::Unsupported, std::format("template '{}': lists do not nest", Path));
+        }
+        if (core::Result<void> Bound = CheckEntityBindings(TemplateComponents, Game, &Item); !Bound) {
+            return core::Fail(Bound.error().Code, std::format("template '{}': {}", Path, Bound.error().Message));
+        }
+    }
+    if (Roots != 1) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("template '{}' needs exactly one root", Path));
+    }
+    return Template;
+}
+
 core::Result<UiListTemplates> ReadListTemplates(
     const core::Json& Screen,
     const world::World* Game,
@@ -515,43 +542,53 @@ core::Result<UiListTemplates> ReadListTemplates(
         if (Path == nullptr || Path->empty()) {
             return core::Fail(core::ErrorCode::InvalidData, "UiList names its item file: \"template\"");
         }
-        core::Result<core::Json> Template = ReadTemplate(ReadFile, *Path);
-        if (!Template) {
-            return core::Fail(std::move(Template).error());
-        }
-        const UiListItemKind Item{.ElementKind = *ElementKind};
-        usize Roots = 0;
-        for (const core::Json& TemplateEntity : (*Template)["entities"].Elements()) {
-            const core::Json& TemplateComponents = TemplateEntity["components"];
-            Roots += TemplateComponents.Contains(world::ChildOfComponent::DescribeType().Name) ? 0u : 1u;
-            if (TemplateComponents.Contains(UiListComponent::DescribeType().Name)) {
-                return core::Fail(core::ErrorCode::Unsupported, std::format("template '{}': lists do not nest", *Path));
+        std::vector<std::string> Paths{*Path};
+        for (const core::Json& Other : List["item_templates"].Elements()) {
+            if (Other.AsString() == nullptr || Other.AsString()->empty()) {
+                return core::Fail(core::ErrorCode::InvalidData, "UiList item_templates are item file paths");
             }
-            if (core::Result<void> Bound = CheckEntityBindings(TemplateComponents, Game, &Item); !Bound) {
-                return core::Fail(Bound.error().Code, std::format("template '{}': {}", *Path, Bound.error().Message));
-            }
-        }
-        if (Roots != 1) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("template '{}' needs exactly one root", *Path));
+            Paths.push_back(*Other.AsString());
         }
         if (Components.Contains(UiTreeComponent::DescribeType().Name) && !List["virtual"].AsBool().value_or(false)) {
             return core::Fail(core::ErrorCode::InvalidData, R"(a UiTree's UiList is virtual: "virtual": true)");
         }
-        if (Components.Contains(UiTreeComponent::DescribeType().Name) && Item.ElementKind != core::FieldKind::Object) {
+        if (Components.Contains(UiTreeComponent::DescribeType().Name) && *ElementKind != core::FieldKind::Object) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 "a UiTree's items are objects with a whole-number \"depth\""
             );
         }
-        if (List["virtual"].AsBool().value_or(false)) {
-            if (core::Result<void> Virtual = CheckVirtualList(Components, *Template, *Path); !Virtual) {
-                return core::Fail(std::move(Virtual).error());
+        const UiListItemKind Item{.ElementKind = *ElementKind};
+        std::optional<f32> RowHeight;
+        for (const std::string& TemplatePath : Paths) {
+            core::Result<core::Json> Template = ReadListTemplate(ReadFile, TemplatePath, Game, Item);
+            if (!Template) {
+                return core::Fail(std::move(Template).error());
             }
+            if (List["virtual"].AsBool().value_or(false)) {
+                if (core::Result<void> Virtual = CheckVirtualList(Components, *Template, TemplatePath); !Virtual) {
+                    return core::Fail(std::move(Virtual).error());
+                }
+                const std::optional<f32> Height = FindTemplateRowHeight(*Template);
+                if (RowHeight.has_value() && Height != RowHeight) {
+                    return core::Fail(
+                        core::ErrorCode::InvalidData,
+                        std::format(
+                            "template '{}': a virtual UiList's templates have the same row height",
+                            TemplatePath
+                        )
+                    );
+                }
+                RowHeight = Height;
+            }
+            if (core::Result<void> Checked = CheckScreenFile(*Template, Allowed, Styles); !Checked) {
+                return core::Fail(
+                    Checked.error().Code,
+                    std::format("template '{}': {}", TemplatePath, Checked.error().Message)
+                );
+            }
+            Templates.insert_or_assign(TemplatePath, std::move(*Template));
         }
-        if (core::Result<void> Checked = CheckScreenFile(*Template, Allowed, Styles); !Checked) {
-            return core::Fail(Checked.error().Code, std::format("template '{}': {}", *Path, Checked.error().Message));
-        }
-        Templates.insert_or_assign(*Path, std::move(*Template));
     }
     return Templates;
 }

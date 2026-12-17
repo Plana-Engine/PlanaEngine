@@ -30,6 +30,15 @@ const core::TypeDescriptor& EditorMenuItem::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& EditorEntityItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorEntityItem>("EditorEntityItem", "One row of the Editor's Scene Hierarchy")
+            .Field("Text", &EditorEntityItem::Text)
+            .Field("Style", &EditorEntityItem::Style)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorShellResource>("EditorShell", "What the Editor shell screen shows")
@@ -48,6 +57,11 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
             .Field("Status", &EditorShellResource::Status)
+            .Field("Entities", &EditorShellResource::Entities)
+            .Field("InspectorTitle", &EditorShellResource::InspectorTitle)
+            .Field("InspectorNote", &EditorShellResource::InspectorNote)
+            .Field("InspectorRows", &EditorShellResource::InspectorRows)
+            .Field("TuningRows", &EditorShellResource::TuningRows)
             .Build();
     return Descriptor;
 }
@@ -67,6 +81,19 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
+        "editor.deselect"_id,
+        "editor.select_entity"_id,
+        "editor.field_header"_id,
+        "editor.field_text"_id,
+        "editor.field_bool"_id,
+        "editor.field_slider"_id,
+        "editor.field_x"_id,
+        "editor.field_y"_id,
+        "editor.field_z"_id,
+        "editor.field_w"_id,
+        "editor.field_enum_previous"_id,
+        "editor.field_enum_next"_id,
+        "editor.field_button"_id,
     };
     return Names;
 }
@@ -81,6 +108,7 @@ struct EditorShell::Impl {
     u64 UploadedGlyphAtlasRevision = 0;
     core::Vec2 PointerPixels{0.0f, 0.0f};
     bool PointerPresent = false;
+    bool TextEditing = false;
     core::UiDrawList Empty;
 };
 
@@ -175,17 +203,36 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     using platform::KeyCode;
     Self->PointerPresent = !Window.IsMouseLocked();
     Self->PointerPixels = core::Vec2{Input.PointerPosition.x * ScaleX, Input.PointerPosition.y * ScaleY};
-    const ui::UiInputUse Used = Self->Ui->HandleInput(
-        ui::UiInput{
-            .PointerPresent = Self->PointerPresent,
-            .PointerPixels = Self->PointerPixels,
-            .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
-            .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
-            .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
-            .WheelSteps = HasPointer() ? Input.ScrollDelta : 0.0f,
-        }
-    );
+    const bool Pressed = Input.WasKeyPressed(KeyCode::MouseLeft);
+    if (Pressed && !HasPointer()) {
+        // A click on a Dear ImGui panel moves the keyboard there: the shell's field stops editing.
+        Self->Ui->GetWorld().TryGetResource<ui::InputFocus>()->Focused = {};
+    }
+    ui::UiInput Frame{
+        .PointerPresent = Self->PointerPresent,
+        .PointerPixels = Self->PointerPixels,
+        .PointerPressed = Pressed,
+        .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
+        .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
+        .WheelSteps = HasPointer() ? Input.ScrollDelta : 0.0f,
+    };
+    if (Self->TextEditing) {
+        runtime::TakeUiTextInput(Window, Frame);
+    }
+    const ui::UiInputUse Used = Self->Ui->HandleInput(Frame);
+    if (Used.TextEditing || Self->TextEditing) {
+        const core::Vec2 ToWindow{1.0f / std::max(ScaleX, 0.001f), 1.0f / std::max(ScaleY, 0.001f)};
+        Window.SetTextInput(Used.TextEditing, Used.TextAreaMinPixels * ToWindow, Used.TextAreaSizePixels * ToWindow);
+    }
+    Self->TextEditing = Used.TextEditing;
+    if (Used.CopiedText.has_value()) {
+        Window.SetClipboardText(*Used.CopiedText);
+    }
     return Used.Actions;
+}
+
+bool EditorShell::IsEditingText() const noexcept {
+    return Self->TextEditing;
 }
 
 void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
@@ -258,16 +305,21 @@ bool EditorShell::HasPointer() const noexcept {
     if (Busy) {
         return true;
     }
-    bool OnPage = false;
+    std::vector<world::EntityId> FullPages;
+    Shell.Each<world::ChildOfComponent>([&](world::EntityId, const world::ChildOfComponent& Parent) {
+        FullPages.push_back(Shell.Resolve(Parent.Parent));
+    });
+    std::ranges::sort(FullPages);
+    bool OnEmptyPage = false;
     Shell.Each<ui::TabPageComponent, ui::NodeRuntimeComponent>(
-        [&](world::EntityId, const ui::TabPageComponent&, const ui::NodeRuntimeComponent& Placed) {
+        [&](world::EntityId Page, const ui::TabPageComponent&, const ui::NodeRuntimeComponent& Placed) {
             const core::Vec2 Local = Self->PointerPixels - Placed.PositionPixels;
-            OnPage = OnPage ||
-                (Placed.Shown && Local.x >= 0.0f && Local.y >= 0.0f && Local.x < Placed.SizePixels.x &&
-                 Local.y < Placed.SizePixels.y);
+            OnEmptyPage = OnEmptyPage ||
+                (Placed.Shown && !std::ranges::binary_search(FullPages, Page) && Local.x >= 0.0f && Local.y >= 0.0f &&
+                 Local.x < Placed.SizePixels.x && Local.y < Placed.SizePixels.y);
         }
     );
-    return !OnPage;
+    return !OnEmptyPage;
 }
 
 }  // namespace plana::editor
