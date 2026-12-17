@@ -408,9 +408,11 @@ core::Result<void> CheckEntityBindings(
 
 namespace {
 
+// usize, not u32: MSVC 14.52 /O2 returned two u32s packed in one register and indexed the rows with the whole
+// register, upper half included (Windows-only crash in the virtual list tests).
 struct RowRange {
-    u32 First = 0;
-    u32 End = 0;
+    usize First = 0;
+    usize End = 0;
 };
 
 // A virtual list's rows in view, one row more on each side so focus can move onto the next row; before the list's
@@ -439,7 +441,7 @@ RowRange FindRowsInView(const world::World& Ui, world::EntityId List, f32 RowHei
     };
 }
 
-void PlaceVirtualRow(world::World& Ui, world::EntityId Row, u32 Position, f32 RowHeight, f32 IndentPixels) {
+void PlaceVirtualRow(world::World& Ui, world::EntityId Row, usize Position, f32 RowHeight, f32 IndentPixels) {
     auto* Node = Ui.TryGet<NodeComponent>(Row);
     if (Node == nullptr) {
         return;
@@ -582,23 +584,18 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
     });
     for (const world::EntityId List : Lists) {
         const auto Source = Ui.Get<UiListComponent>(List);
-        // The files a row copies: Template first, then ItemTemplates.
         std::vector<const core::Json*> ListTemplates;
-        bool AllRead = true;
-        for (usize Index = 0; Index <= Source.ItemTemplates.size(); ++Index) {
-            const auto Found = Templates.find(Index == 0 ? Source.Template : Source.ItemTemplates[Index - 1]);
-            AllRead = AllRead && Found != Templates.end();
+        const auto AddTemplate = [&](const std::string& Path) {
+            const auto Found = Templates.find(Path);
             ListTemplates.push_back(Found != Templates.end() ? &Found->second : nullptr);
-        }
+        };
+        AddTemplate(Source.Template);
+        std::ranges::for_each(Source.ItemTemplates, AddTemplate);
         const std::optional<core::Json> Array = ReadGameValue(*Game, Source.From);
-        if (!AllRead || !Array || !Array->IsArray()) {
+        if (std::ranges::contains(ListTemplates, nullptr) || !Array || !Array->IsArray()) {
             continue;
         }
         const auto Count = static_cast<u32>(Array->Size());
-        std::vector<u32> ItemTemplates(Count);
-        for (u32 Item = 0; Item < Count; ++Item) {
-            ItemTemplates[Item] = PickTemplate(Source, (*Array)[Item]);
-        }
         UiListRuntimeComponent Old = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
             ? *Ui.TryGet<UiListRuntimeComponent>(List)
             : UiListRuntimeComponent{};
@@ -637,7 +634,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             }
             const u32 Item = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
             const u32 OldTemplate = Row < Old.TemplateIndexes.size() ? Old.TemplateIndexes[Row] : 0u;
-            const bool SameTemplate = Item < Count && ItemTemplates[Item] == OldTemplate;
+            const bool SameTemplate = Item < Count && PickTemplate(Source, (*Array)[Item]) == OldTemplate;
             if (std::ranges::binary_search(WantedItems, Item) && SameTemplate && !Kept.contains(Item)) {
                 Kept.emplace(Item, Entity);
             } else {
@@ -651,9 +648,9 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             .ItemCount = Shown,
             .RowHeightPixels = RowHeight.value_or(0.0f),
         };
-        for (u32 Position = Wanted.First; Position < Wanted.End; ++Position) {
+        for (usize Position = Wanted.First; Position < Wanted.End; ++Position) {
             const u32 Item = Shape.ShownItems[Position];
-            const u32 TemplateIndex = ItemTemplates[Item];
+            const u32 TemplateIndex = PickTemplate(Source, (*Array)[Item]);
             world::EntityId Row{};
             if (const auto Found = Kept.find(Item); Found != Kept.end()) {
                 Row = Found->second;
