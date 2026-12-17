@@ -2,8 +2,8 @@
 
 // The Editor's frame drawn with plana::ui: the menu bar with the play controls, and the fixed panel regions (tab rows
 // and splitters) from engine://ui/editor/shell.ui.json. It has its own UiWorld, which reads EditorShellResource from a
-// small world of its own (UiBind), and draws on the Tools layer. Scene Hierarchy, Inspector and Tuning are its own
-// pages; panels still drawn with Dear ImGui fill the rect of their empty page (FindNode) until they move to plana::ui.
+// small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a
+// TextureNode, and the dialogs and the Shortcuts window lie over the regions.
 
 #include <functional>
 #include <memory>
@@ -47,6 +47,59 @@ struct EditorEntityItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// One row of a report page (Diagnostics, Performance). Template names its row file, empty for a line of text; a meter
+// row fills Fill (a length such as "40%") of its track, a columns row shows Label, Value, Third and Fourth.
+struct EditorReportItem {
+    std::string Template;
+    std::string Label;
+    std::string Value;
+    std::string Third;
+    std::string Fourth;
+    std::string Fill = "0%";
+    std::string Style = "editor_body";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// One bar of the Performance frame graph: its height in the graph ("40%") and its panel style.
+struct EditorBarItem {
+    std::string Height = "0%";
+    std::string Style = "editor_bar_fill";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// One Content Browser tile: the prefab's path (dragged, shown as tooltip), its name, the texture name of its
+// thumbnail once rendered (UiWorld::SetTexture) and the mark shown until then ("?", "...").
+struct EditorContentItem {
+    std::string Path;
+    std::string Label;
+    std::string Texture;
+    std::string Mark;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// One AI Chat row. Template names its row file: empty for a line of text, or a message (Title the speaker), a tool call
+// or error with details (detail, detail_open: Title shown, Text once opened) or a permission question (Title the
+// question, up to four answer buttons). Style is the text style of the line or Title.
+struct EditorChatItem {
+    std::string Template;
+    std::string Title;
+    std::string Text;
+    std::string Style = "editor_body";
+    std::string Choice0;
+    std::string Choice1;
+    std::string Choice2;
+    std::string Choice3;
+    bool ShowChoice0 = false;
+    bool ShowChoice1 = false;
+    bool ShowChoice2 = false;
+    bool ShowChoice3 = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // A menu row and what choosing it does.
 struct ShellMenuRow {
     EditorMenuItem Item;
@@ -78,6 +131,53 @@ struct EditorShellResource {
     std::string InspectorNote;
     std::vector<EditorFieldItem> InspectorRows;
     std::vector<EditorFieldItem> TuningRows;
+    std::vector<EditorReportItem> DiagnosticsRows;
+    std::vector<EditorBarItem> FrameBars;
+    std::vector<EditorReportItem> PerformanceRows;
+    // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and
+    // the shortcut labels the hint names. Immersive shows the view over the whole window instead of the panels.
+    std::string ViewportHint = "editor.viewport.viewer";
+    std::string ViewportHintStyle = "editor_muted";
+    std::string ViewportFrame = "editor_view_editing";
+    std::string HelpKeys;
+    std::string ReleaseKeys;
+    std::string ImmersiveKeys;
+    bool Immersive = false;
+    std::vector<EditorContentItem> ContentTiles;
+    // String key of the line shown when no prefab is listed.
+    std::string ContentNote = "editor.field.empty";
+    std::string ContentStatus;
+    bool ContentShowEngine = false;
+    // AI Chat: the agent and mode buttons, the status (string key, its {text}, style), the Stop or Connect button,
+    // Undo, the new log errors and warnings, and the conversation rows.
+    std::string ChatAgent;
+    bool ChatShowAgent = false;
+    std::string ChatMode;
+    bool ChatShowMode = false;
+    std::string ChatStatus = "editor.chat.not_connected";
+    std::string ChatStatusText;
+    std::string ChatStatusStyle = "editor_question";
+    std::string ChatButton = "editor.chat.connect";
+    std::string ChatButtonTip = "editor.chat.connect_tip";
+    bool ChatShowButton = true;
+    bool ChatUndoDisabled = true;
+    std::string ChatUndoTip;
+    bool ChatShowLog = false;
+    u64 ChatLogErrors = 0;
+    u64 ChatLogWarnings = 0;
+    std::string ChatLogStyle = "editor_question";
+    std::vector<EditorChatItem> ChatRows;
+    // The modal dialog over the Editor: title, lines (Label, Style), the path field, and the confirm button's label.
+    bool DialogShown = false;
+    std::string DialogTitle;
+    std::vector<EditorReportItem> DialogLines;
+    bool DialogShowField = false;
+    bool DialogShowConfirm = false;
+    std::string DialogConfirm;
+    bool DialogConfirmDisabled = false;
+    // The Shortcuts window: group headings (lines) and keys rows (Label keys, Value action).
+    bool ShortcutsShown = false;
+    std::vector<EditorReportItem> ShortcutRows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -104,6 +204,16 @@ public:
     // Lays out and draws the shell over a display of Width x Height pixels.
     void Update(f64 DeltaSec, u32 Width, u32 Height);
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
+    // The texture the shell's TextureNodes named Name show, such as "viewport".
+    void SetTexture(core::StringId Name, ui::UiImageInfo Texture);
+    // Focuses the text field named Name, sets its text and starts editing it with the caret at the end.
+    void EditText(std::string_view Name, std::string Text);
+    // True when the scrolling node named Name shows its end (or has nothing to scroll), as last laid out.
+    [[nodiscard]] bool IsScrolledToEnd(std::string_view Name) const;
+    // Scrolls the node named Name to its end as last laid out.
+    void ScrollToEnd(std::string_view Name);
+    // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.
+    [[nodiscard]] std::optional<core::Vec2> GetPointer() const noexcept;
 
     // The rect of a shell node by name, such as a region page ("page_inspector"); nothing while it is hidden (its tab
     // is not selected).

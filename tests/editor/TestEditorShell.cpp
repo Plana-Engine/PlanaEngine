@@ -235,4 +235,94 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
 }
 
+TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(4) == 4);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
+
+    const ui::UiNodeRect Graph = Test.Node("frame_graph");
+    Test.Click(Graph.MinPixels + core::Vec2{3.0f, Graph.SizePixels.y * 0.5f});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(ShellTestEditor::Center(Test.Node("report_button")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
+}
+
+TEST_CASE("plana::editor Content Browser tile dragged onto the 3D Viewport spawns its prefab", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    Test.Session.BringContentBrowserToFront();
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    // Engine prefabs are listed once the page's checkbox is ticked.
+    Test.Click(ShellTestEditor::Center(Test.Node("content_engine")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const usize Before = Test.Engine.GetWorld().GetAliveEntitiesSorted().size();
+    const core::Vec2 Tile = ShellTestEditor::Center(Test.Node("tile"));
+    const core::Vec2 View = ShellTestEditor::Center(Test.Node("viewport_image"));
+    Test.Pointer(Tile, true, true);
+    Test.Pointer(Tile + core::Vec2{20.0f, 0.0f}, true, false);
+    Test.Pointer(View, true, false);
+    Test.Pointer(View, false, true);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Test.Engine.GetWorld().GetAliveEntitiesSorted().size() > Before);
+}
+
+TEST_CASE("plana::editor Load from path dialog waits for a path and Escape closes it", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+
+    // Each Scene menu item is a 24 px row under a 7 px separator slot; "Load from path..." is the second, below the
+    // popup's 1 px border and 4 px padding.
+    Test.Click(ShellTestEditor::Center(Test.Node("menu_scene")));
+    const ui::UiNodeRect Popup = Test.Node("menu_scene_popup");
+    Test.Click(Popup.MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 31.0f + 7.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK(Test.Session.FindShellNode("dialog_field").has_value());
+
+    // Without a path the Load button does nothing.
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+
+    platform::InputFrame Escape{};
+    Escape.SetKeyDown(platform::KeyCode::Escape, true);
+    Escape.RecordKeyEvent(platform::KeyCode::Escape, true);
+    Test.Engine.GetPlatform().InjectInput(Escape);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+}
+
+TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its button", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    Test.Session.InjectShortcutsWindowKey();
+    REQUIRE(Test.Engine.StepFrames(3) == 3);
+    REQUIRE(Test.Session.IsShortcutsWindowOpen());
+    CHECK(Test.Node("shortcuts_rows").SizePixels.y > 100.0f);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("shortcuts_close")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.IsShortcutsWindowOpen());
+    CHECK_FALSE(Test.Session.FindShellNode("shortcuts_window").has_value());
+}
+
 #endif

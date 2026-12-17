@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -20,6 +21,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/core/Types.h"
 #include "plana/editor/EditorApp.h"
+#include "plana/platform/InputFrame.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -622,6 +624,48 @@ TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
         (void)plana::test::SaveTestImage("editor_ai_chat_connected", Capture);
+        Session.Shutdown();
+    }
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
+TEST_CASE("plana::editor AI chat Connect button starts the agent", "[editor][ai_chat]") {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-button-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
+    }
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_editor_ai_chat_button", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+    {
+        plana::editor::EditorConfig ToolsConfig{};
+        ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::editor::EditorSession Session;
+        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+        REQUIRE(Engine.StepFrames(2) == 2);
+        REQUIRE_FALSE(Session.IsAiChatConnected());
+
+        const std::optional<plana::ui::UiNodeRect> Button = Session.FindShellNode("chat_button");
+        REQUIRE(Button.has_value());
+        const plana::ui::UiNodeRect Rect = Button.value_or(plana::ui::UiNodeRect{});
+        const plana::core::Vec2 At = Rect.MinPixels + (Rect.SizePixels * 0.5f);
+        for (const bool Down : {true, false}) {
+            plana::platform::InputFrame Frame{};
+            Frame.PointerPosition = At;
+            Frame.SetKeyDown(plana::platform::KeyCode::MouseLeft, Down);
+            Frame.RecordKeyEvent(plana::platform::KeyCode::MouseLeft, Down);
+            Engine.GetPlatform().InjectInput(Frame);
+            REQUIRE(Engine.StepFrames(1) == 1);
+        }
+        bool Connected = false;
+        for (plana::i32 Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
+            REQUIRE(Engine.StepFrames(1) == 1);
+            Connected = Session.IsAiChatConnected();
+            if (!Connected) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        }
+        CHECK(Connected);
         Session.Shutdown();
     }
     Engine.Shutdown();

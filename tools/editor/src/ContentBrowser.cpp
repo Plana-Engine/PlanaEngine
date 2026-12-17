@@ -1,7 +1,5 @@
 #include "ContentBrowser.h"
 
-#include <imgui.h>
-
 #include <algorithm>
 #include <filesystem>
 #include <format>
@@ -11,8 +9,7 @@
 #include <system_error>
 #include <vector>
 
-#include "ImGuiTextureId.h"
-#include "PageWindow.h"
+#include "EditorShell.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -31,14 +28,11 @@ namespace plana::editor {
 
 namespace {
 
-constexpr const char* PrefabPayloadType = "PLANA_PREFAB";
-constexpr f32 TileSize = 96.0f;
 constexpr f64 MissDistanceM = 10.0;
 constexpr f64 DropRayLengthM = 500.0;
 constexpr std::string_view ThumbnailStageScene = "engine://scenes/prefab_thumbnail.scene.json";
 constexpr std::string_view ThumbnailFolder = "capture/thumbnails";
 constexpr u32 ThumbnailPixels = 128;
-constexpr f32 TileLabelHeight = 18.0f;
 
 [[nodiscard]] std::string TileLabel(const core::PrefabPath& Prefab) {
     std::string_view Name = Prefab.GetPath();
@@ -263,74 +257,52 @@ void ContentBrowserPanel::ReleaseThumbnail(Thumbnail& Entry) {
     }
 }
 
-void ContentBrowserPanel::Draw(bool Shown) {
-    ShowingContents = false;
+void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
     if (!Listed) {
         Refresh();
     }
     UpdateThumbnails();
-    if (!Shown) {
-        ShowingContents = false;
-        return;
-    }
-    ShowingContents = ImGui::Begin("Content Browser", nullptr, PageWindowFlags);
-    if (ShowingContents) {
-        if (ImGui::Button("Refresh")) {
-            Refresh();
-        }
-        ImGui::SameLine();
-        if (ImGui::Checkbox("Show engine content", &ShowEngineContent)) {
-            Refresh();
-        }
-        ImGui::SameLine();
-        ImGui::TextDisabled("Drag a prefab onto the 3D Viewport to spawn it there.");
-        if (Prefabs.empty()) {
-            ImGui::TextDisabled(
-                ShowEngineContent ? "No prefabs in engine://prefabs or game://prefabs."
-                                  : "No prefabs in game://prefabs; tick \"Show engine content\" for the engine's."
-            );
-        }
+    ShowingContents = Shown;
 
-        const f32 Spacing = ImGui::GetStyle().ItemSpacing.x;
-        const f32 AvailableWidth = ImGui::GetContentRegionAvail().x;
-        const i32 Columns = std::max(1, static_cast<i32>((AvailableWidth + Spacing) / (TileSize + Spacing)));
-        for (usize Index = 0; Index < Prefabs.size(); ++Index) {
-            const core::PrefabPath& Prefab = Prefabs[Index];
-            if (Index % static_cast<usize>(Columns) != 0u) {
-                ImGui::SameLine();
-            }
-            ImGui::PushID(Prefab.GetPath().c_str());
-            const std::string Label = TileLabel(Prefab);
-            const auto Found = Thumbnails.find(Prefab.GetPath());
-            const Thumbnail* const Entry = Found != Thumbnails.end() ? &Found->second : nullptr;
-            ImGui::BeginGroup();
-            if (Entry != nullptr && Entry->State == ThumbnailState::Ready) {
-                (void)ImGui::ImageButton(
-                    "tile",
-                    EncodeBindlessTextureId(Entry->BindlessIndex),
-                    ImVec2{TileSize, TileSize - TileLabelHeight}
-                );
-            } else {
-                const bool Rendering = Entry != nullptr && Entry->State == ThumbnailState::Rendering;
-                (void)ImGui::Button(Rendering ? "..." : "?", ImVec2{TileSize, TileSize - TileLabelHeight});
-            }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s", Prefab.GetPath().c_str());
-            }
-            if (ImGui::BeginDragDropSource()) {
-                (void)ImGui::SetDragDropPayload(PrefabPayloadType, Prefab.GetPath().data(), Prefab.GetPath().size());
-                ImGui::TextUnformatted(Label.c_str());
-                ImGui::EndDragDropSource();
-            }
-            ImGui::TextUnformatted(Label.c_str());
-            ImGui::EndGroup();
-            ImGui::PopID();
-        }
-        if (!StatusLine.empty()) {
-            ImGui::TextWrapped("%s", StatusLine.c_str());
-        }
+    EditorShellResource& State = Shell.GetResource();
+    State.ContentShowEngine = ShowEngineContent;
+    State.ContentStatus = StatusLine;
+    if (!Prefabs.empty()) {
+        State.ContentNote = "editor.field.empty";
+    } else {
+        State.ContentNote = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
     }
-    ImGui::End();
+    State.ContentTiles.clear();
+    State.ContentTiles.reserve(Prefabs.size());
+    for (const core::PrefabPath& Prefab : Prefabs) {
+        EditorContentItem Tile{.Path = Prefab.GetPath(), .Label = TileLabel(Prefab), .Mark = "?"};
+        if (const auto Found = Thumbnails.find(Prefab.GetPath()); Found != Thumbnails.end()) {
+            const Thumbnail& Entry = Found->second;
+            if (Entry.State == ThumbnailState::Ready) {
+                Tile.Texture = std::format("thumbnail:{}", Prefab.GetPath());
+                Shell.SetTexture(
+                    core::StringId::FromText(Tile.Texture),
+                    ui::UiImageInfo{
+                        .BindlessTextureIndex = Entry.BindlessIndex,
+                        .SizePixels = core::Vec2{static_cast<f32>(ThumbnailPixels)},
+                    }
+                );
+                Tile.Mark.clear();
+            } else if (Entry.State == ThumbnailState::Rendering) {
+                Tile.Mark = "...";
+            }
+        }
+        State.ContentTiles.push_back(std::move(Tile));
+    }
+}
+
+void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {
+    if (Action.Action == "editor.content_refresh"_id) {
+        Refresh();
+    } else if (Action.Action == "editor.content_engine"_id) {
+        ShowEngineContent = Action.Input != 0.0f;
+        Refresh();
+    }
 }
 
 bool ContentBrowserPanel::IsShowingContents() const noexcept {
@@ -341,21 +313,6 @@ usize ContentBrowserPanel::CountShownThumbnails() const noexcept {
     return static_cast<usize>(std::ranges::count_if(Thumbnails, [](const auto& Item) {
         return Item.second.State == ThumbnailState::Ready;
     }));
-}
-
-void ContentBrowserPanel::AcceptViewportDrop(f32 ImageMinX, f32 ImageMinY, f32 ImageWidth, f32 ImageHeight) {
-    if (!ImGui::BeginDragDropTarget()) {
-        return;
-    }
-    if (const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload(PrefabPayloadType);
-        Payload != nullptr && ImageWidth > 0.0f && ImageHeight > 0.0f) {
-        const std::string Path(static_cast<const char*>(Payload->Data), static_cast<usize>(Payload->DataSize));
-        const ImVec2 Mouse = ImGui::GetMousePos();
-        const f32 NdcX = (((Mouse.x - ImageMinX) / ImageWidth) * 2.0f) - 1.0f;
-        const f32 NdcY = 1.0f - (((Mouse.y - ImageMinY) / ImageHeight) * 2.0f);
-        SpawnAtViewportPoint(core::PrefabPath(Path), NdcX, NdcY);
-    }
-    ImGui::EndDragDropTarget();
 }
 
 void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY) {

@@ -1,0 +1,43 @@
+{
+  "schema_version": 5,
+  "screen": "editor_dialog_line",
+  "entities": [
+    {
+      "name": "row",
+      "uuid": "ed17d600-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "padding_bottom": "1px",
+          "padding_top": "1px"
+        }
+      }
+    },
+    {
+      "name": "text",
+      "uuid": "ed17d600-0000-4000-8000-000000000002",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17d600-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            },
+            {
+              "from": "item.style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

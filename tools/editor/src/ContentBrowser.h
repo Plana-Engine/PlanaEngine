@@ -8,6 +8,7 @@
 
 #include "plana/core/Types.h"
 #include "plana/rhi/Device.h"
+#include "plana/ui/UiWorld.h"
 #include "plana/world/Prefab.h"
 
 namespace plana::agent {
@@ -24,6 +25,10 @@ class Runtime;
 
 namespace plana::editor {
 
+class EditorShell;
+
+// The Content Browser page: one tile per prefab (thumbnail rendered by a child Editor process, name, path as tooltip)
+// that a person drags onto the 3D Viewport to spawn it there.
 class ContentBrowserPanel {
 public:
     ContentBrowserPanel(
@@ -37,11 +42,14 @@ public:
     ContentBrowserPanel(const ContentBrowserPanel&) = delete;
     ContentBrowserPanel& operator=(const ContentBrowserPanel&) = delete;
 
-    // Shown: the panel's tab is selected and the next ImGui window is placed on its page.
-    void Draw(bool Shown);
+    // Renders missing thumbnails one at a time and writes the page's tiles into Shell; Shown: its tab is selected.
+    void Update(bool Shown, EditorShell& Shell);
+    // The page's Refresh button and "Show engine content" checkbox.
+    void RunAction(const ui::UiRequestedAction& Action);
     [[nodiscard]] usize CountShownThumbnails() const noexcept;
     [[nodiscard]] bool IsShowingContents() const noexcept;
-    void AcceptViewportDrop(f32 ImageMinX, f32 ImageMinY, f32 ImageWidth, f32 ImageHeight);
+    // Spawns Prefab where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters ahead.
+    void SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY);
 
 private:
     enum class ThumbnailState : u8 { Waiting, Rendering, Ready, Failed };
@@ -53,7 +61,6 @@ private:
     };
 
     void Refresh();
-    void SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY);
     void UpdateThumbnails();
     void StartThumbnailRender(const core::PrefabPath& Prefab, Thumbnail& Entry);
     [[nodiscard]] bool UploadThumbnail(Thumbnail& Entry);

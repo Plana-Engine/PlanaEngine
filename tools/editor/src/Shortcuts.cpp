@@ -132,44 +132,4 @@ std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& 
     return Rows;
 }
 
-void DrawShortcutsWindow(bool& Open, const platform::InputBindingsParams& Inputs) {
-    if (!Open) {
-        return;
-    }
-    ImGui::SetNextWindowSize(ImVec2{520.0f, 560.0f}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Shortcuts", &Open, ImGuiWindowFlags_NoDocking)) {
-        ImGui::End();
-        return;
-    }
-    const std::vector<ShortcutInfo> Rows = CollectShortcuts(Inputs);
-    std::string_view CurrentGroup;
-    bool TableOpen = false;
-    for (const ShortcutInfo& Row : Rows) {
-        if (Row.Group != CurrentGroup) {
-            if (TableOpen) {
-                ImGui::EndTable();
-            }
-            CurrentGroup = Row.Group;
-            ImGui::SeparatorText(Row.Group.c_str());
-            TableOpen = ImGui::BeginTable(Row.Group.c_str(), 2, ImGuiTableFlags_RowBg);
-            if (TableOpen) {
-                ImGui::TableSetupColumn("Keys", ImGuiTableColumnFlags_WidthFixed, 200.0f);
-                ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
-            }
-        }
-        if (!TableOpen) {
-            continue;
-        }
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(Row.Keys.c_str());
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(Row.Action.c_str());
-    }
-    if (TableOpen) {
-        ImGui::EndTable();
-    }
-    ImGui::End();
-}
-
 }  // namespace plana::editor

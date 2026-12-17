@@ -1,0 +1,57 @@
+{
+  "schema_version": 5,
+  "screen": "editor_frame_bar",
+  "entities": [
+    {
+      "name": "bar",
+      "uuid": "ed17b000-0000-4000-8000-000000000001",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "Node": {
+          "flex_basis": "0px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "height": "100%",
+          "justify_content": "FlexEnd",
+          "margin_left": "1px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.frame_bar"
+        }
+      }
+    },
+    {
+      "name": "fill",
+      "uuid": "ed17b000-0000-4000-8000-000000000002",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17b000-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "height": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "editor_bar_fill"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.height",
+              "to": "Node.height"
+            },
+            {
+              "from": "item.style",
+              "to": "Panel.style"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

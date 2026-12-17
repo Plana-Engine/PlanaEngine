@@ -1,0 +1,67 @@
+{
+  "schema_version": 5,
+  "screen": "editor_report_button",
+  "entities": [
+    {
+      "name": "row",
+      "uuid": "ed17c003-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "height": "20px"
+        }
+      }
+    },
+    {
+      "name": "report_button",
+      "uuid": "ed17c003-0000-4000-8000-000000000002",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "ed17c003-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "18px",
+          "justify_content": "Center",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.report_button"
+        }
+      }
+    },
+    {
+      "name": "button_text",
+      "uuid": "ed17c003-0000-4000-8000-000000000003",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17c003-0000-4000-8000-000000000002"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

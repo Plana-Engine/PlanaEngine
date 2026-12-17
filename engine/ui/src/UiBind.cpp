@@ -101,9 +101,14 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::PanelStyle:
         case UiBindTarget::Image:
         case UiBindTarget::TextInputText:
+        case UiBindTarget::NodeWidth:
+        case UiBindTarget::NodeHeight:
+        case UiBindTarget::DragPayload:
+        case UiBindTarget::Texture:
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
         case UiBindTarget::CheckboxChecked:
+        case UiBindTarget::ButtonDisabled:
             return Kind == core::FieldKind::Bool;
         case UiBindTarget::DropdownSelected:
             return Kind == core::FieldKind::Int32 || Kind == core::FieldKind::UInt32 ||
@@ -140,6 +145,15 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return DropdownComponent::DescribeType().Name;
         case UiBindTarget::TextInputText:
             return TextInputComponent::DescribeType().Name;
+        case UiBindTarget::NodeWidth:
+        case UiBindTarget::NodeHeight:
+            return NodeComponent::DescribeType().Name;
+        case UiBindTarget::ButtonDisabled:
+            return ButtonComponent::DescribeType().Name;
+        case UiBindTarget::DragPayload:
+            return DragSourceComponent::DescribeType().Name;
+        case UiBindTarget::Texture:
+            return TextureNodeComponent::DescribeType().Name;
     }
     return {};
 }
@@ -162,7 +176,11 @@ using BindWorld = world::SystemWorld<
         CheckboxComponent,
         SliderComponent,
         DropdownComponent,
-        TextInputComponent>>;
+        TextInputComponent,
+        NodeComponent,
+        ButtonComponent,
+        DragSourceComponent,
+        TextureNodeComponent>>;
 
 std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Game, world::EntityId Entity) {
     world::EntityId Current = Entity;
@@ -279,6 +297,33 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                 if ((State == nullptr || !State->Editing) && Input->Text != *Value.AsString()) {
                     Input->Text = *Value.AsString();
                 }
+            }
+            return;
+        case UiBindTarget::NodeWidth:
+        case UiBindTarget::NodeHeight:
+            if (auto* Node = World.TryGet<NodeComponent>(Entity); Node != nullptr) {
+                if (const core::Result<UiLength> Length = core::FieldCodec<UiLength>::FromJson(Value); Length) {
+                    UiLength& Field = Binding.To == UiBindTarget::NodeWidth ? Node->Width : Node->Height;
+                    if (!(Field == *Length)) {
+                        Field = *Length;
+                    }
+                }
+            }
+            return;
+        case UiBindTarget::ButtonDisabled:
+            if (auto* Button = World.TryGet<ButtonComponent>(Entity); Button != nullptr && Value.IsBool()) {
+                Button->Disabled = Value.AsBool().value_or(false);
+            }
+            return;
+        case UiBindTarget::DragPayload:
+            if (auto* Source = World.TryGet<DragSourceComponent>(Entity);
+                Source != nullptr && Value.IsString() && Source->Payload != *Value.AsString()) {
+                Source->Payload = *Value.AsString();
+            }
+            return;
+        case UiBindTarget::Texture:
+            if (auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr && Value.IsString()) {
+                Texture->Texture = core::StringId::FromText(*Value.AsString());
             }
             return;
     }

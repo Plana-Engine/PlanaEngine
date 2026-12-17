@@ -492,3 +492,89 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
     Test.Update();
     CHECK(Test.ItemKeys() == std::vector<std::string>{"potion"});
 }
+
+namespace {
+
+struct MeterResource {
+    static constexpr std::string_view ResourceName = "Meter";
+    std::string Fill = "25%";
+    std::string Height = "12px";
+    std::string Payload = "game://prefabs/crate.prefab.json";
+    std::string Texture = "thumbnail_crate";
+    bool Disabled = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<MeterResource>("Meter", "Test meter")
+                                                           .Field("Fill", &MeterResource::Fill)
+                                                           .Field("Height", &MeterResource::Height)
+                                                           .Field("Payload", &MeterResource::Payload)
+                                                           .Field("Texture", &MeterResource::Texture)
+                                                           .Field("Disabled", &MeterResource::Disabled)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+constexpr const char* MeterScreen = R"({
+  "schema_version": 5,
+  "screen": "meter",
+  "entities": [
+    {"uuid": "6f6b0c64-0000-4000-8000-0000000000d1", "name": "track", "components": {
+      "Node": {"width": "400px", "height": "40px"}}},
+    {"uuid": "6f6b0c64-0000-4000-8000-0000000000d2", "name": "fill", "components": {
+      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000d1"},
+      "Node": {"width": "0px", "height": "0px"},
+      "UiBind": {"bindings": [{"to": "Node.width", "from": "Meter.fill"}, {"to": "Node.height", "from": "Meter.height"}]}}},
+    {"uuid": "6f6b0c64-0000-4000-8000-0000000000d3", "name": "tile", "components": {
+      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000d1"},
+      "Node": {"width": "20px", "height": "20px"}, "Button": {"style": "button"}, "DragSource": {"payload": ""},
+      "TextureNode": {"texture": ""},
+      "UiBind": {"bindings": [{"to": "DragSource.payload", "from": "Meter.payload"},
+        {"to": "TextureNode.texture", "from": "Meter.texture"}, {"to": "Button.disabled", "from": "Meter.disabled"}]}}}
+  ]
+})";
+
+}  // namespace
+
+TEST_CASE("A binding sets a Node's width and height from a length string", "[ui][bind]") {
+    world::World Game;
+    Game.RegisterGameResource<MeterResource>();
+    ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+    REQUIRE(Ui.LoadScreen("game://ui/meter.ui.json", Parse(MeterScreen)));
+    const auto Update = [&Ui] {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+        ));
+    };
+    Update();
+    const world::World& World = Ui.GetWorld();
+    const world::EntityId Fill = World.FindEntityByName("fill");
+    CHECK(World.Get<ui::NodeComponent>(Fill).Width == ui::UiLength::Percent(25.0f));
+    CHECK(World.Get<ui::NodeComponent>(Fill).Height == ui::UiLength::Px(12.0f));
+    CHECK(World.Get<ui::NodeRuntimeComponent>(Fill).SizePixels.x == 100.0f);
+
+    Game.TryGetResource<MeterResource>()->Fill = "not a length";
+    Update();
+    CHECK(World.Get<ui::NodeComponent>(Fill).Width == ui::UiLength::Percent(25.0f));
+}
+
+TEST_CASE("A binding sets a DragSource's payload, a TextureNode's texture name and a Button's disabled", "[ui][bind]") {
+    world::World Game;
+    Game.RegisterGameResource<MeterResource>();
+    ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+    REQUIRE(Ui.LoadScreen("game://ui/meter.ui.json", Parse(MeterScreen)));
+    REQUIRE(
+        Ui.Update(ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080})
+    );
+    const world::World& World = Ui.GetWorld();
+    const world::EntityId Tile = World.FindEntityByName("tile");
+    CHECK(World.Get<ui::DragSourceComponent>(Tile).Payload == "game://prefabs/crate.prefab.json");
+    CHECK(World.Get<ui::TextureNodeComponent>(Tile).Texture == "thumbnail_crate"_id);
+    CHECK(World.Get<ui::ButtonComponent>(Tile).Disabled);
+}

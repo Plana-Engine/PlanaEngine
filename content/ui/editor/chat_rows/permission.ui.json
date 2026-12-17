@@ -1,0 +1,336 @@
+{
+  "schema_version": 5,
+  "screen": "editor_chat_permission",
+  "entities": [
+    {
+      "name": "row",
+      "uuid": "ed17d404-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "padding_bottom": "2px",
+          "padding_top": "6px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "question",
+      "uuid": "ed17d404-0000-4000-8000-000000000002",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_question"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.title",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "text",
+      "uuid": "ed17d404-0000-4000-8000-000000000003",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.text",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "choices",
+      "uuid": "ed17d404-0000-4000-8000-000000000004",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "flex_direction": "Row",
+          "flex_wrap": "Wrap",
+          "margin_top": "2px"
+        }
+      }
+    },
+    {
+      "name": "choice_0",
+      "uuid": "ed17d404-0000-4000-8000-000000000010",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000004"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "0px",
+          "margin_right": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.chat_choice_0"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.show_choice0",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "choice_0_text",
+      "uuid": "ed17d404-0000-4000-8000-000000000011",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000010"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.choice0",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "choice_1",
+      "uuid": "ed17d404-0000-4000-8000-000000000012",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000004"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "0px",
+          "margin_right": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.chat_choice_1"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.show_choice1",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "choice_1_text",
+      "uuid": "ed17d404-0000-4000-8000-000000000013",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000012"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.choice1",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "choice_2",
+      "uuid": "ed17d404-0000-4000-8000-000000000014",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000004"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "0px",
+          "margin_right": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.chat_choice_2"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.show_choice2",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "choice_2_text",
+      "uuid": "ed17d404-0000-4000-8000-000000000015",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000014"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.choice2",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "choice_3",
+      "uuid": "ed17d404-0000-4000-8000-000000000016",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000004"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "0px",
+          "margin_right": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.chat_choice_3"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.show_choice3",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "choice_3_text",
+      "uuid": "ed17d404-0000-4000-8000-000000000017",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d404-0000-4000-8000-000000000016"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.choice3",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

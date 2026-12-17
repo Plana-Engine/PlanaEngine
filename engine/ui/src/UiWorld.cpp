@@ -12,6 +12,7 @@
 
 #include "UiSystems.h"
 #include "UiText.h"
+#include "UiWriteKey.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiComponents.h"
@@ -991,6 +992,24 @@ void UiWorld::SetTexture(core::StringId Name, UiImageInfo Texture) {
     if (auto* Textures = Self->Entities.TryGetResource<UiTextures>(); Textures != nullptr) {
         Textures->Textures.insert_or_assign(Name, Texture);
     }
+}
+
+bool UiWorld::EditText(std::string_view EntityName, std::string Text) {
+    world::World& Ui = Self->Entities;
+    const world::EntityId Field = Ui.FindEntityByName(EntityName);
+    auto* Input = Field.IsValid() ? Ui.TryGet<TextInputComponent>(Field) : nullptr;
+    auto* State = Field.IsValid() ? Ui.TryGet<TextInputRuntimeComponent>(UiWrite, Field) : nullptr;
+    auto* Focus = Ui.TryGetResource<InputFocus>();
+    if (Input == nullptr || State == nullptr || Focus == nullptr) {
+        return false;
+    }
+    Input->Text = std::move(Text);
+    State->Editing = true;
+    State->CaretByte = static_cast<u32>(Input->Text.size());
+    State->AnchorByte = State->CaretByte;
+    State->Composition.clear();
+    Focus->Focused = Ui.MakeRef(Field);
+    return true;
 }
 
 std::optional<UiNodeRect> UiWorld::FindNodeRect(std::string_view EntityName) const {

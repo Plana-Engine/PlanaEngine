@@ -1,0 +1,71 @@
+{
+  "schema_version": 5,
+  "screen": "editor_chat_message",
+  "entities": [
+    {
+      "name": "row",
+      "uuid": "ed17d401-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "padding_bottom": "2px",
+          "padding_top": "6px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "speaker",
+      "uuid": "ed17d401-0000-4000-8000-000000000002",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d401-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.title",
+              "to": "Text.args.text"
+            },
+            {
+              "from": "item.style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "text",
+      "uuid": "ed17d401-0000-4000-8000-000000000003",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17d401-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.text",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

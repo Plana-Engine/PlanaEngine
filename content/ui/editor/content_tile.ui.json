@@ -1,0 +1,196 @@
+{
+  "schema_version": 5,
+  "screen": "editor_content_tile",
+  "entities": [
+    {
+      "name": "tile",
+      "uuid": "ed17d200-0000-4000-8000-000000000001",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "DragSource": {
+          "payload": ""
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Column",
+          "height": "96px",
+          "margin_bottom": "4px",
+          "margin_right": "4px",
+          "width": "96px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.path",
+              "to": "DragSource.payload"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "picture",
+      "uuid": "ed17d200-0000-4000-8000-000000000002",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d200-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "height": "76px",
+          "justify_content": "Center",
+          "width": "76px"
+        },
+        "Panel": {
+          "style": "editor_field"
+        }
+      }
+    },
+    {
+      "name": "mark",
+      "uuid": "ed17d200-0000-4000-8000-000000000003",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d200-0000-4000-8000-000000000002"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.mark",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "thumbnail",
+      "uuid": "ed17d200-0000-4000-8000-000000000004",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d200-0000-4000-8000-000000000002"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "TextureNode": {
+          "texture": ""
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.texture",
+              "to": "TextureNode.texture"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "label",
+      "uuid": "ed17d200-0000-4000-8000-000000000005",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d200-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "max_width": "92px",
+          "overflow_x": "Clip"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tip",
+      "uuid": "ed17d200-0000-4000-8000-000000000006",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "ed17d200-0000-4000-8000-000000000001"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "max_width": "420px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "96px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "tip_text",
+      "uuid": "ed17d200-0000-4000-8000-000000000007",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17d200-0000-4000-8000-000000000006"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.path",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

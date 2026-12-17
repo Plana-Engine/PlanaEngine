@@ -443,9 +443,9 @@ struct DropTargetComponent {
 
 // A one-line field a person types into: a Button whose one Text child shows Text (its Text key is the placeholder
 // shown while Text is empty). Clicking it or confirming it while focused starts editing; Enter or Escape, or focus
-// moving away, ends it. Every change asks for the field's UiAction with the new text and Input 0; Enter or focus moving
-// away asks once more with Input 1 (done), Escape does not. The field scrolls sideways to keep the caret in view
-// (overflow_x Scroll).
+// moving away, ends it. Every change asks for the field's UiAction with the new text and Input 0; Enter asks once more
+// with Input 1 (submitted), focus moving away with Input 2 (left), Escape does not. The field scrolls sideways to keep
+// the caret in view (overflow_x Scroll).
 struct TextInputComponent {
     std::string Text;
     u32 MaxCharacters = 256;
@@ -551,6 +551,11 @@ enum class UiBindTarget : u8 {
     DropdownSelected,
     TextInputText,
     WorldAnchor,
+    NodeWidth,
+    NodeHeight,
+    ButtonDisabled,
+    DragPayload,
+    Texture,
 };
 
 struct UiBinding {
