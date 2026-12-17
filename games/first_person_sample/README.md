@@ -34,5 +34,5 @@
 - 씬은 `games/first_person_sample/content/scenes/first_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.
 - 씬에는 플레이어 캐릭터가 없고 `PlayerStart`만 있습니다.
   `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.
-  플레이어가 참가하면 `first_person_sample.spawn_players`가 `games/first_person_sample/content/prefabs/first_person_character.prefab.json`을 그 자리에 만들고, 플레이어의 `Controlled`를 그 캐릭터로 정합니다.
+  플레이어가 참가하면 `first_person_sample.spawn_player`가 `games/first_person_sample/content/prefabs/first_person_character.prefab.json`을 그 자리에 만들고, 플레이어의 `Controlled`를 그 캐릭터로 정합니다.
   카메라는 `Target`이 비어 있어 0번 플레이어가 조종하는 캐릭터의 눈높이를 따라갑니다.

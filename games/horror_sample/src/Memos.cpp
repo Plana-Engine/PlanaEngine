@@ -20,18 +20,18 @@ using ReadMemosWorld = gameplay::GameWorld<
     world::Writes<MemoLogComponent, MemoReadMessage>,
     world::Sends<world::SoundPlayRequest>>;
 
-void ReadMemos(ReadMemosWorld& WorldRef) {
-    for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
-        const auto* Memo = WorldRef.TryGet<MemoComponent>(Interaction.Target);
-        auto* Log = WorldRef.TryGet<MemoLogComponent>(Interaction.Interactor);
+void ReadMemos(ReadMemosWorld& World) {
+    for (const gameplay::InteractionMessage& Interaction : World.ReadMessages<gameplay::InteractionMessage>()) {
+        const auto* Memo = World.TryGet<MemoComponent>(Interaction.Target);
+        auto* Log = World.TryGet<MemoLogComponent>(Interaction.Interactor);
         if (Memo == nullptr || Log == nullptr) {
             continue;
         }
         const bool FirstTime = AddMemo(*Log, Memo->Memo);
         if (Memo->ReadSound.IsSet()) {
-            WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Memo->ReadSound, .Emitter = Interaction.Target});
+            World.SendRequest(world::SoundPlayRequest{.Cue = Memo->ReadSound, .Emitter = Interaction.Target});
         }
-        WorldRef.WriteMessage(
+        World.WriteMessage(
             MemoReadMessage{.Character = Interaction.Interactor, .Memo = Memo->Memo, .FirstTime = FirstTime}
         );
     }

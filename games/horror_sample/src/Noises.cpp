@@ -16,16 +16,16 @@ using RunningNoiseWorld = gameplay::GameWorld<
     world::Writes<>,
     world::Sends<ai::NoiseRequest>>;
 
-void MakeRunningNoise(RunningNoiseWorld& WorldRef) {
-    WorldRef.Each<RunningNoiseComponent, physics::CharacterControllerRuntimeComponent, world::TransformComponent>(
+void MakeRunningNoise(RunningNoiseWorld& World) {
+    World.Each<RunningNoiseComponent, physics::CharacterControllerRuntimeComponent, world::TransformComponent>(
         [&](world::EntityId Entity,
             const RunningNoiseComponent& Noise,
             const physics::CharacterControllerRuntimeComponent& Character,
             const world::TransformComponent& Transform) {
             if (IsHeardRunning(Noise, Character.HorizontalSpeedMps)) {
-                WorldRef.SendRequest(
+                World.SendRequest(
                     ai::NoiseRequest{
-                        .Source = WorldRef.MakeRef(Entity),
+                        .Source = World.MakeRef(Entity),
                         .Position = Transform.Position,
                         .RangeM = Noise.RangeM
                     }
@@ -62,7 +62,7 @@ void RegisterNoiseComponents(gameplay::GameComponentRegistrar& Components) {
 void RegisterNoiseSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.running_noise", .Stage = world::SystemStage::PostPhysics},
+        {.Name = "horror_sample.make_running_noise", .Stage = world::SystemStage::PostPhysics},
         MakeRunningNoise
     );
 }

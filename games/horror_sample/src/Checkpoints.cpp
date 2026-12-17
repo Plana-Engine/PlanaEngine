@@ -29,55 +29,55 @@ using SaveWorld = gameplay::GameWorld<
     return std::ranges::contains(List, Entity.Id, &world::EntityRef::Id);
 }
 
-void RestoreCheckpoint(RestoreWorld& WorldRef) {
-    CheckpointResource& Checkpoint = WorldRef.GetResource<CheckpointResource>();
+void RestoreCheckpoint(RestoreWorld& World) {
+    CheckpointResource& Checkpoint = World.GetResource<CheckpointResource>();
     if (Checkpoint.Restored) {
         return;
     }
     Checkpoint.Restored = true;
-    WorldRef.Each<DoorComponent>([&](world::EntityId Entity, DoorComponent& Door) {
-        const world::EntityRef Ref = WorldRef.MakeRef(Entity);
+    World.Each<DoorComponent>([&](world::EntityId Entity, DoorComponent& Door) {
+        const world::EntityRef Ref = World.MakeRef(Entity);
         Door.Unlocked = Holds(Checkpoint.UnlockedDoors, Ref);
         Door.Open = Holds(Checkpoint.OpenDoors, Ref);
         if (Door.Open) {
-            WorldRef.SendRequest(DoorMove(Ref, Door));
+            World.SendRequest(DoorMove(Ref, Door));
         }
     });
-    WorldRef.Each<DrawerComponent, world::TransformComponent>(
+    World.Each<DrawerComponent, world::TransformComponent>(
         [&](world::EntityId Entity, DrawerComponent& Drawer, const world::TransformComponent& Rest) {
-            const world::EntityRef Ref = WorldRef.MakeRef(Entity);
+            const world::EntityRef Ref = World.MakeRef(Entity);
             Drawer.Emptied = Holds(Checkpoint.EmptiedDrawers, Ref);
             Drawer.Open = Holds(Checkpoint.OpenDrawers, Ref);
             if (Drawer.Open) {
-                WorldRef.SendRequest(DrawerMove(Ref, Drawer, Rest.Rotation));
+                World.SendRequest(DrawerMove(Ref, Drawer, Rest.Rotation));
             }
         }
     );
 }
 
-void SaveCheckpoint(SaveWorld& WorldRef) {
-    if (WorldRef.ReadMessages<KeyPickedUpMessage>().empty()) {
+void SaveCheckpoint(SaveWorld& World) {
+    if (World.ReadMessages<KeyPickedUpMessage>().empty()) {
         return;
     }
-    CheckpointResource& Checkpoint = WorldRef.GetResource<CheckpointResource>();
+    CheckpointResource& Checkpoint = World.GetResource<CheckpointResource>();
     Checkpoint = CheckpointResource{.Reached = true, .Restored = true};
-    WorldRef.Each<DoorComponent>([&](world::EntityId Entity, const DoorComponent& Door) {
+    World.Each<DoorComponent>([&](world::EntityId Entity, const DoorComponent& Door) {
         if (Door.Unlocked) {
-            Checkpoint.UnlockedDoors.push_back(WorldRef.MakeRef(Entity));
+            Checkpoint.UnlockedDoors.push_back(World.MakeRef(Entity));
         }
         if (Door.Open) {
-            Checkpoint.OpenDoors.push_back(WorldRef.MakeRef(Entity));
+            Checkpoint.OpenDoors.push_back(World.MakeRef(Entity));
         }
     });
-    WorldRef.Each<DrawerComponent>([&](world::EntityId Entity, const DrawerComponent& Drawer) {
+    World.Each<DrawerComponent>([&](world::EntityId Entity, const DrawerComponent& Drawer) {
         if (Drawer.Open) {
-            Checkpoint.OpenDrawers.push_back(WorldRef.MakeRef(Entity));
+            Checkpoint.OpenDrawers.push_back(World.MakeRef(Entity));
         }
         if (Drawer.Emptied) {
-            Checkpoint.EmptiedDrawers.push_back(WorldRef.MakeRef(Entity));
+            Checkpoint.EmptiedDrawers.push_back(World.MakeRef(Entity));
         }
     });
-    WorldRef.SendRequest(gameplay::SaveGameRequest{.Slot = CheckpointSlot});
+    World.SendRequest(gameplay::SaveGameRequest{.Slot = CheckpointSlot});
 }
 
 }  // namespace

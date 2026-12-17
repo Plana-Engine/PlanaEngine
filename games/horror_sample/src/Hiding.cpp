@@ -28,43 +28,43 @@ using SearchWorld = gameplay::GameWorld<
         DoorComponent>,
     world::Writes<HidingSpotComponent, ChaserComponent, DoorBlocksChaserMessage>>;
 
-void SearchHidingSpots(SearchWorld& WorldRef) {
-    WorldRef.Each<HidingSpotComponent, physics::SensorRuntimeComponent, world::TransformComponent>(
+void SearchHidingSpots(SearchWorld& World) {
+    World.Each<HidingSpotComponent, physics::SensorRuntimeComponent, world::TransformComponent>(
         [&](world::EntityId /*Entity*/,
             HidingSpotComponent& Spot,
             const physics::SensorRuntimeComponent& Sensor,
             const world::TransformComponent& Place) {
             const auto IsInside = [&](world::EntityId Entity) {
                 return std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
-                    return WorldRef.Resolve(Inside) == Entity;
+                    return World.Resolve(Inside) == Entity;
                 });
             };
             const bool Occupied = std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
-                return WorldRef.Has<ai::PerceivableComponent>(WorldRef.Resolve(Inside));
+                return World.Has<ai::PerceivableComponent>(World.Resolve(Inside));
             });
             if (!Occupied) {
                 Spot.SeenInsideBy = {};
                 return;
             }
             bool InSight = false;
-            WorldRef.Each<ai::AiControllerComponent, ChaserComponent>([&](world::EntityId Controller,
-                                                                          const ai::AiControllerComponent& Steers,
-                                                                          const ChaserComponent& /*Chaser*/) {
-                const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Steers.Controlled);
-                if (Senses != nullptr && IsInside(WorldRef.Resolve(Senses->Seen))) {
-                    Spot.SeenInsideBy = WorldRef.MakeRef(Controller);
+            World.Each<ai::AiControllerComponent, ChaserComponent>([&](world::EntityId Controller,
+                                                                       const ai::AiControllerComponent& Steers,
+                                                                       const ChaserComponent& /*Chaser*/) {
+                const auto* Senses = World.TryGet<ai::PerceptionRuntimeComponent>(Steers.Controlled);
+                if (Senses != nullptr && IsInside(World.Resolve(Senses->Seen))) {
+                    Spot.SeenInsideBy = World.MakeRef(Controller);
                     InSight = true;
                 }
             });
 
-            const world::EntityId Chaser = WorldRef.Resolve(Spot.SeenInsideBy);
-            const auto* Steers = WorldRef.TryGet<ai::AiControllerComponent>(Chaser);
-            const world::EntityId Body = Steers != nullptr ? WorldRef.Resolve(Steers->Controlled) : world::EntityId{};
-            const world::EntityId Door = WorldRef.Resolve(Spot.Door);
-            auto* Hunter = WorldRef.TryGet<ChaserComponent>(Chaser);
-            const auto* ChaserPlace = WorldRef.TryGet<world::TransformComponent>(Body);
-            const auto* Behavior = WorldRef.TryGet<ai::BehaviorRuntimeComponent>(Chaser);
-            const auto* DoorState = WorldRef.TryGet<DoorComponent>(Door);
+            const world::EntityId Chaser = World.Resolve(Spot.SeenInsideBy);
+            const auto* Steers = World.TryGet<ai::AiControllerComponent>(Chaser);
+            const world::EntityId Body = Steers != nullptr ? World.Resolve(Steers->Controlled) : world::EntityId{};
+            const world::EntityId Door = World.Resolve(Spot.Door);
+            auto* Hunter = World.TryGet<ChaserComponent>(Chaser);
+            const auto* ChaserPlace = World.TryGet<world::TransformComponent>(Body);
+            const auto* Behavior = World.TryGet<ai::BehaviorRuntimeComponent>(Chaser);
+            const auto* DoorState = World.TryGet<DoorComponent>(Door);
             if (Hunter == nullptr || ChaserPlace == nullptr || Behavior == nullptr || DoorState == nullptr) {
                 return;
             }
@@ -79,7 +79,7 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
             const f64 DistanceM =
                 std::hypot(ChaserPlace->Position.X - Place.Position.X, ChaserPlace->Position.Z - Place.Position.Z);
             if (OpensHidingSpot(Spot, ChaserStateOf(Behavior->State), DistanceM)) {
-                WorldRef.WriteMessage(DoorBlocksChaserMessage{.Chaser = WorldRef.MakeRef(Body), .Door = Spot.Door});
+                World.WriteMessage(DoorBlocksChaserMessage{.Chaser = World.MakeRef(Body), .Door = Spot.Door});
             }
         }
     );

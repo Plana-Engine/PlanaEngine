@@ -42,6 +42,6 @@
 - 씬은 `games/third_person_sample/content/scenes/third_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.
 - 씬에는 플레이어 캐릭터가 없고 `PlayerStart`만 있습니다.
   `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.
-  플레이어가 참가하면 `third_person_sample.spawn_players`가 `games/third_person_sample/content/prefabs/player_mannequin.prefab.json`을 그 자리에 만들고, 플레이어의 `Controlled`를 그 캐릭터로 정합니다.
+  플레이어가 참가하면 `third_person_sample.spawn_player`가 `games/third_person_sample/content/prefabs/player_mannequin.prefab.json`을 그 자리에 만들고, 플레이어의 `Controlled`를 그 캐릭터로 정합니다.
   카메라는 `Target`이 비어 있어 0번 플레이어가 조종하는 캐릭터를 따라가므로, 다시 만들어진 캐릭터도 그대로 따라갑니다.
-  캐릭터가 `FallRespawn.min_height_m`(-20 m) 아래로 떨어지면 `third_person_sample.fall_respawn`이 `PlayerStart`에서 다시 만듭니다.
+  캐릭터가 `FallRespawn.min_height_m`(-20 m) 아래로 떨어지면 `third_person_sample.respawn_fallen_players`이 `PlayerStart`에서 다시 만듭니다.

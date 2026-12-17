@@ -6,8 +6,8 @@
 // position, an item dropped while playing). IGameModule has no save hooks: what a save leaves out comes back as the
 // scene file has it. A game system asks for a save or a load with a request; the runtime does it as soon as the tick
 // ends:
-//   WorldRef.SendRequest(gameplay::SaveGameRequest{.Slot = "checkpoint"_id});   // the tick's end state
-//   WorldRef.SendRequest(gameplay::LoadGameRequest{.Slot = "checkpoint"_id});
+//   World.SendRequest(gameplay::SaveGameRequest{.Slot = "checkpoint"_id});   // the tick's end state
+//   World.SendRequest(gameplay::LoadGameRequest{.Slot = "checkpoint"_id});
 // Loading reads and checks the whole file first and leaves the running game as it is when it is broken, missing or
 // names something this game no longer has (the error is logged). Otherwise it loads the saved scene (World::Clear
 // puts every game resource back to its default) and, before anything else runs, puts the saved values in:

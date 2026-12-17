@@ -222,7 +222,9 @@ flowchart TD
   엔진 상태 컴포넌트(`RuntimeOf`)는 따르는 컴포넌트를 붙이고 떼는 모든 길에서 함께 붙고 떨어지며, 주인 모듈은 값만 씁니다.
   훅과 옵저버는 없고, 새로 생기거나 사라진 것은 쿼리와 값 비교로 알아챕니다: 호출 순서가 숨지 않고 되감기·리플레이가 그대로 동작하기 때문입니다.
 - **디버그 드로우**: 시뮬레이션 모듈이 `render`를 역참조하지 않도록 `plana::world`에 GPU 비의존 `DebugDrawBuffer`를 두고, 각 모듈이 `Extract` 단계의 자기 시스템으로 채웁니다.
-- **이름**: `System`은 스케줄러에 이름으로 등록된 ECS 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Engine`이나 `*World`(`PhysicsWorld`)입니다.
+- **이름**: `System`은 스케줄러에 이름으로 등록된 ECS 시스템에만 쓰고, 상태를 가진 서브시스템 객체(`world::EngineService`)는 `*Service`이며 등록 이름도 클래스 이름과 같습니다.
+  아직 `*Engine`인 객체는 그 파일을 고칠 때 `*Service`로 바꿉니다.
+  시스템 함수는 동사로 시작하고(`UseDoors`), 등록 이름은 `<모듈>.<함수 이름의 snake_case>`(`horror_sample.use_doors`), 월드 인자 이름은 엔진과 게임 모두 `World`입니다.
   JSON 동사는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.
 - **World 튜닝 리소스 (`world::TuningResource`)**: 게임 전체가 한 벌만 쓰는 값은 `TuningName`을 가진 `*TuningParams` 구조체 자체가 World 리소스이고, 기본값은 코드에만 있습니다.
   설정 파일 `engine://config/<이름>.json`(게임 튜닝은 `game://config/`)은 있을 때만 읽고, 기본값과 다른 필드만 담습니다.

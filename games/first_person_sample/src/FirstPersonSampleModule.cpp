@@ -33,12 +33,12 @@ using SpawnPlayersWorld = gameplay::GameWorld<
     world::Writes<gameplay::PlayerComponent>,
     world::Sends<gameplay::OpenScreenRequest>>;
 
-void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
-    Player.Controlled = gameplay::SpawnAtPlayerStart(WorldRef, prefabs::FirstPersonCharacter());
+void SpawnPlayer(SpawnPlayersWorld& World, gameplay::PlayerComponent& Player) {
+    Player.Controlled = gameplay::SpawnAtPlayerStart(World, prefabs::FirstPersonCharacter());
     if (!Player.Controlled.IsSet()) {
         return;
     }
-    WorldRef.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(CrosshairScreen)});
+    World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(CrosshairScreen)});
 }
 
 using FireWorld = gameplay::GameWorld<
@@ -64,18 +64,18 @@ struct LauncherBalls {
     u32 OldestShotNumber = 0;
 };
 
-[[nodiscard]] std::vector<LauncherBalls> AgeProjectiles(FireWorld& WorldRef, f32 DeltaSec) {
+[[nodiscard]] std::vector<LauncherBalls> AgeProjectiles(FireWorld& World, f32 DeltaSec) {
     std::vector<LauncherBalls> Balls;
-    WorldRef.Each<ProjectileComponent>([&](world::EntityId Entity, ProjectileComponent& Projectile) {
+    World.Each<ProjectileComponent>([&](world::EntityId Entity, ProjectileComponent& Projectile) {
         if (Projectile.RemainingLifetimeSec <= 0.0f) {
             return;  // Already queued for removal.
         }
         Projectile.RemainingLifetimeSec = std::max(0.0f, Projectile.RemainingLifetimeSec - DeltaSec);
         if (Projectile.RemainingLifetimeSec <= 0.0f) {
-            WorldRef.GetCommands().Despawn(Entity);
+            World.GetCommands().Despawn(Entity);
             return;
         }
-        const world::EntityId Launcher = WorldRef.Resolve(Projectile.Launcher);
+        const world::EntityId Launcher = World.Resolve(Projectile.Launcher);
         auto Found = std::ranges::find(Balls, Launcher, &LauncherBalls::Launcher);
         if (Found == Balls.end()) {
             Balls.push_back(LauncherBalls{.Launcher = Launcher});
@@ -91,21 +91,20 @@ struct LauncherBalls {
 }
 
 [[nodiscard]] const platform::ResolvedInputActions* FindCameraPlayerInput(
-    FireWorld& WorldRef,
+    FireWorld& World,
     const gameplay::FirstPersonCameraComponent& Camera
 ) {
-    const world::EntityId Character = gameplay::FindFollowedEntity(WorldRef, Camera);
-    const auto* Controller = WorldRef.TryGet<physics::CharacterControllerComponent>(Character);
+    const world::EntityId Character = gameplay::FindFollowedEntity(World, Camera);
+    const auto* Controller = World.TryGet<physics::CharacterControllerComponent>(Character);
     if (Controller == nullptr || !Controller->Enabled) {
         return nullptr;
     }
-    const auto* Player =
-        WorldRef.TryGet<gameplay::PlayerComponent>(gameplay::FindControllingPlayer(WorldRef, Character));
-    return Player != nullptr ? &WorldRef.GetResource<gameplay::PlayerInputs>().ForPlayer(*Player) : nullptr;
+    const auto* Player = World.TryGet<gameplay::PlayerComponent>(gameplay::FindControllingPlayer(World, Character));
+    return Player != nullptr ? &World.GetResource<gameplay::PlayerInputs>().ForPlayer(*Player) : nullptr;
 }
 
 void SpawnBall(
-    FireWorld& WorldRef,
+    FireWorld& World,
     world::EntityId LauncherEntity,
     const ProjectileLauncherComponent& Launcher,
     const world::TransformComponent& CameraTransform
@@ -121,64 +120,64 @@ void SpawnBall(
         .SetRootField(&physics::RigidBodyComponent::InitialLinearVelocityMps, Forward * Launcher.LaunchSpeedMps)
         .SetRootComponent(
             ProjectileComponent{
-                .Launcher = WorldRef.MakeRef(LauncherEntity),
+                .Launcher = World.MakeRef(LauncherEntity),
                 .RemainingLifetimeSec = Launcher.ProjectileLifetimeSec,
                 .ShotNumber = Launcher.ShotsFired,
             }
         );
-    WorldRef.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
+    World.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
 }
 
-void FireProjectiles(FireWorld& WorldRef) {
-    const f32 DeltaSec = WorldRef.GetResource<world::FixedTime>().DeltaSec;
-    std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
+void FireProjectiles(FireWorld& World) {
+    const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
+    std::vector<LauncherBalls> Balls = AgeProjectiles(World, DeltaSec);
 
-    WorldRef.Each<ProjectileLauncherComponent, world::ChildOfComponent>([&](world::EntityId LauncherEntity,
-                                                                            ProjectileLauncherComponent& Launcher,
-                                                                            const world::ChildOfComponent& Gun) {
+    World.Each<ProjectileLauncherComponent, world::ChildOfComponent>([&](world::EntityId LauncherEntity,
+                                                                         ProjectileLauncherComponent& Launcher,
+                                                                         const world::ChildOfComponent& Gun) {
         Launcher.CooldownRemainingSec = std::max(0.0f, Launcher.CooldownRemainingSec - DeltaSec);
-        const world::EntityId CameraEntity = WorldRef.Resolve(Gun.Parent);
-        const auto* Camera = WorldRef.TryGet<gameplay::FirstPersonCameraComponent>(CameraEntity);
-        const auto* CameraTransform = WorldRef.TryGet<world::TransformComponent>(CameraEntity);
+        const world::EntityId CameraEntity = World.Resolve(Gun.Parent);
+        const auto* Camera = World.TryGet<gameplay::FirstPersonCameraComponent>(CameraEntity);
+        const auto* CameraTransform = World.TryGet<world::TransformComponent>(CameraEntity);
         if (!Launcher.Enabled || Camera == nullptr || CameraTransform == nullptr || !Camera->Enabled ||
             Launcher.CooldownRemainingSec > 0.0f) {
             return;
         }
-        const platform::ResolvedInputActions* const Input = FindCameraPlayerInput(WorldRef, *Camera);
+        const platform::ResolvedInputActions* const Input = FindCameraPlayerInput(World, *Camera);
         if (Input == nullptr || !Input->WasActionPressed(FireAction)) {
             return;
         }
         const auto Live = std::ranges::find(Balls, LauncherEntity, &LauncherBalls::Launcher);
         if (Live != Balls.end() && Launcher.MaxLiveProjectiles > 0u && Live->LiveCount >= Launcher.MaxLiveProjectiles) {
-            if (auto* Oldest = WorldRef.TryGet<ProjectileComponent>(Live->Oldest)) {
+            if (auto* Oldest = World.TryGet<ProjectileComponent>(Live->Oldest)) {
                 Oldest->RemainingLifetimeSec = 0.0f;
             }
-            WorldRef.GetCommands().Despawn(Live->Oldest);
+            World.GetCommands().Despawn(Live->Oldest);
         }
 
         ++Launcher.ShotsFired;
         Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
-        WorldRef.SendRequest(particles::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
-        SpawnBall(WorldRef, LauncherEntity, Launcher, *CameraTransform);
+        World.SendRequest(particles::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
+        SpawnBall(World, LauncherEntity, Launcher, *CameraTransform);
     });
 }
 
-void RecordProjectileHits(HitsWorld& WorldRef) {
-    for (const physics::CollisionMessage& Contact : WorldRef.ReadMessages<physics::CollisionMessage>()) {
-        for (const physics::ContactSide& Side : physics::SidesOf(WorldRef, Contact)) {
+void RecordProjectileHits(HitsWorld& World) {
+    for (const physics::CollisionMessage& Contact : World.ReadMessages<physics::CollisionMessage>()) {
+        for (const physics::ContactSide& Side : physics::SidesOf(World, Contact)) {
             const world::EntityId BallEntity = Side.Mine;
             const world::EntityId OtherEntity = Side.Other;
-            auto* Projectile = WorldRef.TryGet<ProjectileComponent>(BallEntity);
+            auto* Projectile = World.TryGet<ProjectileComponent>(BallEntity);
             if (Projectile == nullptr || Projectile->FirstHit.IsSet() || !OtherEntity.IsValid() ||
-                !WorldRef.IsAlive(OtherEntity)) {
+                !World.IsAlive(OtherEntity)) {
                 continue;
             }
-            Projectile->FirstHit = WorldRef.MakeRef(OtherEntity);
+            Projectile->FirstHit = World.MakeRef(OtherEntity);
             const core::Vec3 AwayFromSurface = -Side.NormalToOther;
-            const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
-            const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity);
+            const world::EntityId LauncherEntity = World.Resolve(Projectile->Launcher);
+            const auto* Launcher = World.TryGet<ProjectileLauncherComponent>(LauncherEntity);
             if (Launcher != nullptr && Launcher->ImpactEffect.IsSet()) {
-                WorldRef.GetCommands().SpawnPrefab(
+                World.GetCommands().SpawnPrefab(
                     Launcher->ImpactEffect,
                     world::PrefabSpawnOptions{
                         .Position = Contact.ContactPoint,
@@ -241,10 +240,10 @@ void FirstPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
 }
 
 void FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
-    Systems.AddOnPlayerJoined({.Name = "first_person_sample.spawn_players"}, SpawnPlayer);
+    Systems.AddOnPlayerJoined({.Name = "first_person_sample.spawn_player"}, SpawnPlayer);
 
     Systems.Add(
-        {.Name = "first_person_sample.player_character_input", .Stage = world::SystemStage::Input},
+        {.Name = "first_person_sample.apply_player_character_input", .Stage = world::SystemStage::Input},
         gameplay::ApplyPlayerCharacterInput
     );
 
@@ -256,7 +255,7 @@ void FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     );
 
     Systems.Add(
-        {.Name = "first_person_sample.projectile_hits", .Stage = world::SystemStage::PostPhysics},
+        {.Name = "first_person_sample.record_projectile_hits", .Stage = world::SystemStage::PostPhysics},
         RecordProjectileHits
     );
 }

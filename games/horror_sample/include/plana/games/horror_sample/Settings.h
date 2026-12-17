@@ -35,7 +35,7 @@ struct HorrorSettingsResource {
 [[nodiscard]] std::optional<world::GraphicsQuality> GraphicsQualityOfRow(f32 Row);
 
 // Registers HorrorSettingsResource and the screen's UI actions, and, on the title, horror_sample.open_settings,
-// horror_sample.settings_actions and horror_sample.show_settings.
+// horror_sample.handle_settings_actions and horror_sample.show_settings.
 void RegisterSettingsComponents(gameplay::GameComponentRegistrar& Components);
 void RegisterSettingsSystems(gameplay::GameSystemRegistrar& Systems);
 

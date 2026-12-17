@@ -19,17 +19,17 @@ using CourseGoalWorld = gameplay::GameWorld<
     world::Reads<world::FixedTime, CourseGoalComponent, physics::SensorEnteredMessage>,
     world::Writes<CourseRunnerComponent>>;
 
-void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
-    for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
-        const world::EntityId GoalEntity = WorldRef.Resolve(Entered.Sensor);
-        auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(Entered.Other);
-        const auto* Goal = WorldRef.TryGet<CourseGoalComponent>(GoalEntity);
+void RecordFinishedRunners(CourseGoalWorld& World) {
+    for (const physics::SensorEnteredMessage& Entered : World.ReadMessages<physics::SensorEnteredMessage>()) {
+        const world::EntityId GoalEntity = World.Resolve(Entered.Sensor);
+        auto* Runner = World.TryGet<CourseRunnerComponent>(Entered.Other);
+        const auto* Goal = World.TryGet<CourseGoalComponent>(GoalEntity);
         if (Runner == nullptr || Goal == nullptr || !Runner->Enabled || !Goal->Enabled || Runner->Finished) {
             continue;
         }
         Runner->Finished = true;
-        Runner->FinishedSimTick = WorldRef.GetResource<world::FixedTime>().Tick;
-        Runner->FinishedGoal = WorldRef.MakeRef(GoalEntity);
+        Runner->FinishedSimTick = World.GetResource<world::FixedTime>().Tick;
+        Runner->FinishedGoal = World.MakeRef(GoalEntity);
     }
 }
 
@@ -37,23 +37,22 @@ using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
     world::Writes<gameplay::PlayerComponent>>;
 
-void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
-    Player.Controlled = gameplay::SpawnAtPlayerStart(WorldRef, prefabs::PlayerMannequin());
+void SpawnPlayer(SpawnPlayersWorld& World, gameplay::PlayerComponent& Player) {
+    Player.Controlled = gameplay::SpawnAtPlayerStart(World, prefabs::PlayerMannequin());
 }
 
 using FallDespawnWorld = gameplay::GameWorld<
     world::Reads<FallRespawnComponent, world::TransformComponent, gameplay::PlayerComponent>,
     world::Writes<FallRespawnPendingComponent>>;
 
-void DespawnFallenCharacters(FallDespawnWorld& WorldRef) {
-    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId PlayerEntity,
-                                                 const gameplay::PlayerComponent& Player) {
-        const world::EntityId Character = WorldRef.Resolve(Player.Controlled);
-        const auto* const Fall = WorldRef.TryGet<FallRespawnComponent>(Character);
-        const auto* const Transform = WorldRef.TryGet<world::TransformComponent>(Character);
+void DespawnFallenCharacters(FallDespawnWorld& World) {
+    World.Each<gameplay::PlayerComponent>([&](world::EntityId PlayerEntity, const gameplay::PlayerComponent& Player) {
+        const world::EntityId Character = World.Resolve(Player.Controlled);
+        const auto* const Fall = World.TryGet<FallRespawnComponent>(Character);
+        const auto* const Transform = World.TryGet<world::TransformComponent>(Character);
         if (Fall != nullptr && Transform != nullptr && Transform->Position.Y < Fall->MinHeightM) {
-            WorldRef.GetCommands().Despawn(Character);
-            WorldRef.GetCommands().Insert(PlayerEntity, FallRespawnPendingComponent{});
+            World.GetCommands().Despawn(Character);
+            World.GetCommands().Insert(PlayerEntity, FallRespawnPendingComponent{});
         }
     });
 }
@@ -62,11 +61,11 @@ using FallRespawnWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
     world::Writes<gameplay::PlayerComponent, FallRespawnPendingComponent>>;
 
-void RespawnFallenPlayers(FallRespawnWorld& WorldRef) {
-    WorldRef.Each<gameplay::PlayerComponent, FallRespawnPendingComponent>(
+void RespawnFallenPlayers(FallRespawnWorld& World) {
+    World.Each<gameplay::PlayerComponent, FallRespawnPendingComponent>(
         [&](world::EntityId PlayerEntity, gameplay::PlayerComponent& Player, FallRespawnPendingComponent& /*Pending*/) {
-            Player.Controlled = gameplay::SpawnAtPlayerStart(WorldRef, prefabs::PlayerMannequin());
-            WorldRef.GetCommands().Remove<FallRespawnPendingComponent>(PlayerEntity);
+            Player.Controlled = gameplay::SpawnAtPlayerStart(World, prefabs::PlayerMannequin());
+            World.GetCommands().Remove<FallRespawnPendingComponent>(PlayerEntity);
         }
     );
 }
@@ -131,23 +130,23 @@ void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
 }
 
 void ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
-    Systems.AddOnPlayerJoined({.Name = "third_person_sample.spawn_players"}, SpawnPlayer);
+    Systems.AddOnPlayerJoined({.Name = "third_person_sample.spawn_player"}, SpawnPlayer);
     Systems.Add(
-        {.Name = "third_person_sample.fall_despawn", .Stage = world::SystemStage::Input},
+        {.Name = "third_person_sample.despawn_fallen_characters", .Stage = world::SystemStage::Input},
         DespawnFallenCharacters
     );
     Systems.Add(
-        {.Name = "third_person_sample.fall_respawn", .Stage = world::SystemStage::PrePhysics},
+        {.Name = "third_person_sample.respawn_fallen_players", .Stage = world::SystemStage::PrePhysics},
         RespawnFallenPlayers
     );
 
     Systems.Add(
-        {.Name = "third_person_sample.player_character_input", .Stage = world::SystemStage::Input},
+        {.Name = "third_person_sample.apply_player_character_input", .Stage = world::SystemStage::Input},
         gameplay::ApplyPlayerCharacterInput
     );
 
     Systems.Add(
-        {.Name = "third_person_sample.course_goal", .Stage = world::SystemStage::PostPhysics},
+        {.Name = "third_person_sample.record_finished_runners", .Stage = world::SystemStage::PostPhysics},
         RecordFinishedRunners
     );
 }

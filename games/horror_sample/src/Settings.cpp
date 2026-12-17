@@ -37,34 +37,34 @@ using SettingsActionsWorld = gameplay::GameWorld<
 using ShowSettingsWorld =
     gameplay::GameWorld<world::Reads<world::GraphicsSettingsResource>, world::Writes<HorrorSettingsResource>>;
 
-void OpenSettings(OpenSettingsWorld& WorldRef) {
-    const gameplay::PlayerInputs& Inputs = WorldRef.GetResource<gameplay::PlayerInputs>();
+void OpenSettings(OpenSettingsWorld& World) {
+    const gameplay::PlayerInputs& Inputs = World.GetResource<gameplay::PlayerInputs>();
     const bool Pressed =
-        WorldRef
+        World
             .Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/, const gameplay::PlayerComponent& Player) {
                 return Inputs.ForPlayer(Player).WasActionPressed(MenuAction);
             })
             .IsValid();
     if (Pressed) {
-        WorldRef.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(SettingsScreen)});
+        World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(SettingsScreen)});
     }
 }
 
-void HandleSettingsActions(SettingsActionsWorld& WorldRef) {
-    for (const gameplay::UiActionMessage& Message : WorldRef.ReadMessages<gameplay::UiActionMessage>()) {
+void HandleSettingsActions(SettingsActionsWorld& World) {
+    for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
         if (Message.Action == QualityAction) {
             if (const std::optional<world::GraphicsQuality> Quality = GraphicsQualityOfRow(Message.Input)) {
-                WorldRef.SendRequest(world::GraphicsSettingsRequest{.Quality = *Quality});
+                World.SendRequest(world::GraphicsSettingsRequest{.Quality = *Quality});
             }
         } else if (Message.Action == CloseAction) {
-            WorldRef.SendRequest(gameplay::CloseScreenRequest{.Path = core::UiScreenPath(SettingsScreen)});
+            World.SendRequest(gameplay::CloseScreenRequest{.Path = core::UiScreenPath(SettingsScreen)});
         }
     }
 }
 
-void ShowSettings(ShowSettingsWorld& WorldRef) {
-    WorldRef.GetResource<HorrorSettingsResource>().GraphicsQuality =
-        GraphicsQualityRow(WorldRef.GetResource<world::GraphicsSettingsResource>().Quality);
+void ShowSettings(ShowSettingsWorld& World) {
+    World.GetResource<HorrorSettingsResource>().GraphicsQuality =
+        GraphicsQualityRow(World.GetResource<world::GraphicsSettingsResource>().Quality);
 }
 
 }  // namespace
@@ -115,7 +115,7 @@ void RegisterSettingsSystems(gameplay::GameSystemRegistrar& Systems) {
     );
     Systems.AddInState(
         HorrorState::Title,
-        {.Name = "horror_sample.settings_actions", .Stage = world::SystemStage::PrePhysics},
+        {.Name = "horror_sample.handle_settings_actions", .Stage = world::SystemStage::PrePhysics},
         HandleSettingsActions
     );
     Systems.AddInState(
