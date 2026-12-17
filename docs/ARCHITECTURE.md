@@ -151,6 +151,7 @@ flowchart TD
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person sample |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person sample |
 | `plana::games::horror_sample` | `games/horror_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Horror sample |
+| `plana::games::template_3d` | `games/template_3d` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Empty 3D game that `scripts/new_game.py` copies |
 
 *게임 프로젝트(`games/*`)는 `plana_project.json`에서 발견되어 자동으로 DAG 검사를 받습니다([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)).
 계획된 `plana::net`의 의존성도 목록에 미리 있습니다.*
@@ -299,6 +300,7 @@ flowchart TD
   DLL 동적 로드를 쓰지 않는 것은 ABI 문제를 없애고 AI가 한 언어·한 바이너리로 디버깅하게 하려는 것입니다.
   게임 전체 설정은 기본값 없는 필수 항목이고 `runtime::GameProjectConfig` 하나로 넘어가, 게임마다 무엇을 골랐는지가 그 파일에 다 보입니다.
   게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 게임 이름을 적습니다.
+  새 게임은 빈 3D 게임 `games/template_3d`를 `scripts/new_game.py`로 복사해 시작하고, CMake와 CI의 빌드·패키징 단계는 `games/*/plana_project.json`을 찾아 게임을 모으므로 게임 이름을 손으로 적지 않습니다.
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
 - **게임 흐름 상태와 일시정지**: 게임은 상태 enum 하나를 등록하고 엔진이 현재 상태를 `gameplay::GameStateResource`에 둡니다(Bevy `States`).
   상태는 `StateTransition` 단계에서만 바뀌어 한 틱의 시스템은 모두 한 상태에서 돕니다.
@@ -439,6 +441,9 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-profi
 # Launcher (AI agents: pass -NonInteractive) and opening a game project in DevTools
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
+
+# New game: copies games/template_3d (ground, sun and sky, first-person camera, PlayerStart spawn) to a new games/ folder
+python scripts/new_game.py my_game --display-name "내 게임"
 
 # Offline movie -> scratch/video/<name>/, then MP4 (needs ffmpeg)
 .\build\windows-debug\bin\plana.exe --scene tests/scenes/stage_timeline.scene.json --write-movie scratch/video/stage_clip --frames 900 --warmup-frames 30
