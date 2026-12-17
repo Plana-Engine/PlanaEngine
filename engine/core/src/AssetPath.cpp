@@ -57,10 +57,10 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
             return Path.starts_with(Prefix);
         });
         if (Folder == Folders.end() || !Path.ends_with(PrefabFileSuffix) ||
-            Path.size() <= Folder->size() + PrefabFileSuffix.size()) {
+            Path.size() <= Folder->size() + PrefabFileSuffix.size() || Path.find('\\') != std::string_view::npos) {
             return std::format(
                 "'{}' is not a prefab path: prefabs live in engine://prefabs/, game://prefabs/ or "
-                "engine://local/prefabs/ and end in {}",
+                "engine://local/prefabs/, end in {} and use forward slashes",
                 Path,
                 PrefabFileSuffix
             );

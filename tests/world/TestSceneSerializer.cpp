@@ -89,6 +89,12 @@ TEST_CASE("Scene loads refuse malformed scenes and leave the world as it was", "
         "entity 'name' must be a string"
     );
     CheckRefused("the old tag key", MakeScene(Json::MakeArray({Json{{"tag", "Player"}}})), "migrate_scenes.py");
+    CheckRefused("an entity with no name and no uuid", MakeScene(Json::MakeArray({Json::MakeObject()})), "has no uuid");
+    CheckRefused(
+        "two entities sharing a name, neither with a uuid",
+        MakeScene(Json::MakeArray({Json{{"name", "Twin"}}, Json{{"name", "Twin"}}})),
+        "has no uuid"
+    );
     CheckRefused(
         "components that are no object",
         MakeScene(Json::MakeArray({Json{{"components", Json::MakeArray()}}})),

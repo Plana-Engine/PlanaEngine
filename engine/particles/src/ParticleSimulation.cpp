@@ -42,8 +42,8 @@ const core::TypeDescriptor& ParticleEffectRuntimeComponent::DescribeType() {
             "ParticleEffectRuntime",
             "Fixed-tick time a Once particle effect has played (written by particles.step)"
         )
+            .MarkRuntimeOnly()
             .Field("PlayedSec", &ParticleEffectRuntimeComponent::PlayedSec)
-            .ReadOnly()
             .Describe("Seconds the Once effect has played")
             .Build();
     return Description;

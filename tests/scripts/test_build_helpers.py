@@ -15,7 +15,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 def remove_stale_compiler_cache(build_directory):
     helpers = os.path.join(ROOT, "scripts", "build_helpers.ps1")
     script = f". '{helpers}'\nRemove-StaleCompilerCache -BuildDirectory '{build_directory}'"
-    result = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, check=True)
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True, check=True
+    )
     return result.stdout.decode("utf-8").strip()
 
 

@@ -102,6 +102,15 @@ core::Result<SceneEntry> ParseEntityEntry(const core::Json& EntryJson) {
     } else {
         Entry.Components = &EmptyObject;
     }
+    if (!Entry.Id.IsValid()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "entity '{}' has no uuid: an entity without \"uuid\" needs a name no other entity of the file has",
+                Entry.Name
+            )
+        );
+    }
     return Entry;
 }
 
@@ -524,7 +533,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
             return core::Fail(std::move(Parsed).error());
         }
         const SceneEntry& Entry = *Parsed;
-        if (Entry.Id.IsValid() && !ExplicitUuids.insert(Entry.Id).second) {
+        if (!ExplicitUuids.insert(Entry.Id).second) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format("duplicate entity uuid '{}' in scene", Entry.Id.ToString())
@@ -537,8 +546,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
             return Checked;
         }
 
-        const EntityId Created =
-            Entry.Id.IsValid() ? Staging.SpawnWithUuid(Entry.Name, Entry.Id) : Staging.Spawn(Entry.Name);
+        const EntityId Created = Staging.SpawnWithUuid(Entry.Name, Entry.Id);
         core::Json Components = *Entry.Components;
         if (Components.Contains("Prefab")) {
             References.emplace(Staging.GetUuid(Created), TakeSceneReferences(Components));
@@ -593,8 +601,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
             return core::Fail(std::move(Parsed).error());
         }
         const SceneEntry& Entry = *Parsed;
-        const EntityId Created =
-            Entry.Id.IsValid() ? TargetWorld.SpawnWithUuid(Entry.Name, Entry.Id) : TargetWorld.Spawn(Entry.Name);
+        const EntityId Created = TargetWorld.SpawnWithUuid(Entry.Name, Entry.Id);
         core::Json Components = *Entry.Components;
         if (Components.Contains("Prefab")) {
             (void)TakeSceneReferences(Components);
@@ -669,23 +676,18 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
         if (!Parsed) {
             return core::Fail(std::move(Parsed).error());
         }
-        core::Uuid Id = Parsed->Id;
+        const core::Uuid Id = Parsed->Id;
         const std::string& Name = Parsed->Name;
         const core::Json* Components = Parsed->Components;
 
-        const core::Json* PreviousEntry = nullptr;
-        if (Id.IsValid()) {
-            const auto FoundPrevious = PreviousEntitiesByUuid.find(Id);
-            if (FoundPrevious != PreviousEntitiesByUuid.end()) {
-                PreviousEntry = FoundPrevious->second;
-            }
-        }
+        const auto FoundPrevious = PreviousEntitiesByUuid.find(Id);
+        const core::Json* PreviousEntry =
+            FoundPrevious != PreviousEntitiesByUuid.end() ? FoundPrevious->second : nullptr;
 
-        EntityId Entity = Id.IsValid() ? TargetWorld.FindEntityByUuid(Id) : EntityId{};
+        EntityId Entity = TargetWorld.FindEntityByUuid(Id);
         const bool NewlySpawned = !Entity.IsValid();
         if (NewlySpawned) {
-            Entity = Id.IsValid() ? TargetWorld.SpawnWithUuid(Name, Id) : TargetWorld.Spawn(Name);
-            Id = TargetWorld.GetUuid(Entity);
+            Entity = TargetWorld.SpawnWithUuid(Name, Id);
         }
         SeenUuids.insert(Id);
         const bool IsInstanceRoot = Components->Contains("Prefab");

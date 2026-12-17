@@ -189,6 +189,11 @@ public:
             Descriptor.Name
         );
         PLANA_ASSERT(
+            !RuntimeComponent<ComponentType> || Descriptor.RuntimeOnly,
+            "component '{}' is a <Name>Runtime component, so its descriptor needs MarkRuntimeOnly()",
+            Descriptor.Name
+        );
+        PLANA_ASSERT(
             !OwnedComponent<ComponentType> || RuntimeComponent<ComponentType> || Descriptor.Name.starts_with("Global"),
             "component '{}' has a WriteKey, which only a <Name>Runtime or Global<Name> component has",
             Descriptor.Name
