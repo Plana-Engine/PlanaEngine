@@ -275,7 +275,7 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
     State.ContentTiles.clear();
     State.ContentTiles.reserve(Prefabs.size());
     for (const core::PrefabPath& Prefab : Prefabs) {
-        EditorContentTile Tile{.Path = Prefab.GetPath(), .Label = TileLabel(Prefab), .Mark = "?"};
+        EditorContentItem Tile{.Path = Prefab.GetPath(), .Label = TileLabel(Prefab), .Mark = "?"};
         if (const auto Found = Thumbnails.find(Prefab.GetPath()); Found != Thumbnails.end()) {
             const Thumbnail& Entry = Found->second;
             if (Entry.State == ThumbnailState::Ready) {

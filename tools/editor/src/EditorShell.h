@@ -71,7 +71,7 @@ struct EditorBarItem {
 
 // One Content Browser tile: the prefab's path (dragged, shown as tooltip), its name, the texture name of its
 // thumbnail once rendered (UiWorld::SetTexture) and the mark shown until then ("?", "...").
-struct EditorContentTile {
+struct EditorContentItem {
     std::string Path;
     std::string Label;
     std::string Texture;
@@ -143,7 +143,7 @@ struct EditorShellResource {
     std::string ReleaseKeys;
     std::string ImmersiveKeys;
     bool Immersive = false;
-    std::vector<EditorContentTile> ContentTiles;
+    std::vector<EditorContentItem> ContentTiles;
     // String key of the line shown when no prefab is listed.
     std::string ContentNote = "editor.field.empty";
     std::string ContentStatus;

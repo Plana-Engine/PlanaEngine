@@ -62,13 +62,13 @@ const core::TypeDescriptor& EditorBarItem::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& EditorContentTile::DescribeType() {
+const core::TypeDescriptor& EditorContentItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorContentTile>("EditorContentTile", "One prefab tile of the Content Browser")
-            .Field("Path", &EditorContentTile::Path)
-            .Field("Label", &EditorContentTile::Label)
-            .Field("Texture", &EditorContentTile::Texture)
-            .Field("Mark", &EditorContentTile::Mark)
+        core::TypeBuilder<EditorContentItem>("EditorContentItem", "One prefab tile of the Content Browser")
+            .Field("Path", &EditorContentItem::Path)
+            .Field("Label", &EditorContentItem::Label)
+            .Field("Texture", &EditorContentItem::Texture)
+            .Field("Mark", &EditorContentItem::Mark)
             .Build();
     return Descriptor;
 }

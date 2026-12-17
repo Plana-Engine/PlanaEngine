@@ -338,7 +338,7 @@ public:
     void SetTexture(core::StringId Name, UiImageInfo Texture);
     // Focuses the TextInput named EntityName, sets its text and starts editing it with the caret at the end, as if the
     // person had clicked it (a chat field that stays ready for the next message). False when no such field exists.
-    bool EditText(std::string_view EntityName, std::string Text);
+    [[nodiscard]] bool EditText(std::string_view EntityName, std::string Text);
     // Where the named Node was placed by the last Update, while it is shown.
     [[nodiscard]] std::optional<UiNodeRect> FindNodeRect(std::string_view EntityName) const;
 
