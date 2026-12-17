@@ -1177,7 +1177,9 @@ std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Pre
     return std::nullopt;
 }
 
-void AddTextInput(platform::Platform& Platform, ui::UiInput& Input) {
+}  // namespace
+
+void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
     platform::TextInputFrame Typed = Platform.TakeTextInput();
     Input.TypedText = std::move(Typed.Typed);
     Input.ComposingText = std::move(Typed.Composition);
@@ -1191,7 +1193,14 @@ void AddTextInput(platform::Platform& Platform, ui::UiInput& Input) {
     }
 }
 
-}  // namespace
+// Leaves the platform's text input alone unless the game UI edits text or just stopped: a tool on the window (the
+// editor) may be editing its own field.
+void Runtime::SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) {
+    if (Editing || Self->UiTextEditing) {
+        Self->PlatformLayer.SetTextInput(Editing, AreaMinPixels, AreaSizePixels);
+    }
+    Self->UiTextEditing = Editing;
+}
 
 void Runtime::HandleUiInput(platform::InputFrame& Input) {
     if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
@@ -1200,7 +1209,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         (void)Self->Ui->HandleInput(ui::UiInput{});
         Self->UiTakesAllInput = false;
-        Self->PlatformLayer.SetTextInput(false, {}, {});
+        SetUiTextInput(false, {}, {});
         return;
     }
     using platform::KeyCode;
@@ -1222,9 +1231,9 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         .ConfirmPressed = Pressed(platform::UiConfirmAction),
         .CancelPressed = Pressed(platform::UiCancelAction),
     };
-    AddTextInput(Self->PlatformLayer, UiFrameInput);
+    TakeUiTextInput(Self->PlatformLayer, UiFrameInput);
     const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
-    Self->PlatformLayer.SetTextInput(Used.TextEditing, Used.TextAreaMinPixels, Used.TextAreaSizePixels);
+    SetUiTextInput(Used.TextEditing, Used.TextAreaMinPixels, Used.TextAreaSizePixels);
     if (Used.CopiedText.has_value()) {
         Self->PlatformLayer.SetClipboardText(*Used.CopiedText);
     }
@@ -1247,7 +1256,13 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     }
     for (const ui::UiRequestedAction& Action : Used.Actions) {
         Self->ActiveWorld.SendRequest(
-            gameplay::UiActionRequest{.Action = Action.Action, .Input = Action.Input, .Text = Action.Text}
+            gameplay::UiActionRequest{
+                .Action = Action.Action,
+                .Input = Action.Input,
+                .Text = Action.Text,
+                .Item = Action.Item,
+                .List = Action.List,
+            }
         );
     }
     for (const core::SoundCuePath& Sound : Used.Sounds) {

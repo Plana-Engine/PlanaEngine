@@ -18,6 +18,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <system_error>
@@ -29,6 +30,7 @@
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
 #include "EditorShell.h"
+#include "FieldRows.h"
 #include "FocusSelection.h"
 #include "ImGuiTextureId.h"
 #include "PageWindow.h"
@@ -75,239 +77,6 @@ struct ManagedImGuiTexture {
     rhi::TextureHandle GpuTexture{};
     u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
 };
-
-// Drag limits and speed from a field's reflected Range/AtLeast and Step; ImGui treats Min == Max as "no clamp".
-struct DragLimits {
-    f32 Speed = 0.0f;
-    f32 Min = 0.0f;
-    f32 Max = 0.0f;
-};
-
-[[nodiscard]] DragLimits GetDragLimits(const core::FieldDescriptor& Field, f32 DefaultSpeed) {
-    DragLimits Limits{.Speed = Field.Step > 0.0 ? static_cast<f32>(Field.Step) : DefaultSpeed};
-    if (Field.HasRange()) {
-        Limits.Min = Field.Minimum.has_value() ? static_cast<f32>(*Field.Minimum) : -FLT_MAX;
-        Limits.Max = Field.Maximum.has_value() ? static_cast<f32>(*Field.Maximum) : FLT_MAX;
-    }
-    return Limits;
-}
-
-[[nodiscard]] std::optional<core::Json> DrawListFieldAsJsonText(
-    const core::FieldDescriptor& Field,
-    const core::Json& CurrentValue
-) {
-    const std::string Text = core::ToCompactJsonText(CurrentValue);
-    std::array<char, 1024> Buffer{};
-    const usize CopyLength = std::min(Text.size(), Buffer.size() - 1u);
-    std::memcpy(Buffer.data(), Text.data(), CopyLength);
-    if (!ImGui::InputText(Field.CppName.c_str(), Buffer.data(), Buffer.size(), ImGuiInputTextFlags_EnterReturnsTrue)) {
-        return std::nullopt;
-    }
-    return core::Json::Parse(Buffer.data());
-}
-
-[[nodiscard]] std::optional<core::Json> DrawEnumFieldCombo(
-    const core::FieldDescriptor& Field,
-    const core::Json& CurrentValue
-) {
-    const std::string* const NamePtr = CurrentValue.AsString();
-    const std::string CurrentName = NamePtr != nullptr ? *NamePtr : "";
-    std::optional<core::Json> Edited;
-    if (ImGui::BeginCombo(Field.CppName.c_str(), CurrentName.c_str())) {
-        for (const core::EnumEntry& Option : Field.EnumOptions) {
-            const bool Selected = (Option.Name == CurrentName);
-            if (ImGui::Selectable(Option.Name.c_str(), Selected)) {
-                Edited = core::Json(Option.Name);
-            }
-            if (Selected) {
-                ImGui::SetItemDefaultFocus();
-            }
-        }
-        ImGui::EndCombo();
-    }
-    return Edited;
-}
-
-// Draws Instance's fields and returns the ones the person changed this frame, as a JSON patch of snake_case keys
-// (empty when nothing changed). It never writes Instance: the caller sends the patch through the edit command, as an
-// agent would (AGENTS.md rule `shared-editor-commands`).
-[[nodiscard]] core::Json DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, const void* Instance) {
-    core::Json Changed = core::Json::MakeObject();
-
-    for (const core::FieldDescriptor& Field : TypeDescription.Fields) {
-        const bool IsEditable = Field.PassesFilter(core::FieldFilter::Editable);
-        ImGui::PushID(Field.JsonKey.c_str());
-        ImGui::BeginDisabled(!IsEditable);
-        const core::Json CurrentValue = Field.ReadJson(Instance);
-
-        switch (Field.Kind) {
-            case core::FieldKind::Bool: {
-                bool Value = CurrentValue.IsBool() ? CurrentValue.AsBool().value_or(false) : false;
-                if (ImGui::Checkbox(Field.CppName.c_str(), &Value)) {
-                    Changed[Field.JsonKey] = Value;
-                }
-                break;
-            }
-            case core::FieldKind::Int32:
-            case core::FieldKind::Int64: {
-                i64 Value = CurrentValue.IsInteger() ? CurrentValue.AsI64().value_or(0) : 0;
-                i32 IntValue = static_cast<i32>(Value);
-                const DragLimits Limits = GetDragLimits(Field, 1.0f);
-                if (ImGui::DragInt(
-                        Field.CppName.c_str(),
-                        &IntValue,
-                        Limits.Speed,
-                        static_cast<i32>(std::max(Limits.Min, static_cast<f32>(INT_MIN))),
-                        static_cast<i32>(std::min(Limits.Max, static_cast<f32>(INT_MAX)))
-                    )) {
-                    Changed[Field.JsonKey] = static_cast<i64>(IntValue);
-                }
-                break;
-            }
-            case core::FieldKind::UInt32:
-            case core::FieldKind::UInt64: {
-                u64 Value = CurrentValue.IsInteger() ? CurrentValue.AsU64().value_or(0) : 0ULL;
-                if (ImGui::InputScalar(Field.CppName.c_str(), ImGuiDataType_U64, &Value)) {
-                    Changed[Field.JsonKey] = Value;
-                }
-                break;
-            }
-            case core::FieldKind::Float32: {
-                f32 Value = CurrentValue.IsNumber() ? CurrentValue.AsF32().value_or(0.0f) : 0.0f;
-                const DragLimits Limits = GetDragLimits(Field, 0.02f);
-                if (ImGui::DragFloat(Field.CppName.c_str(), &Value, Limits.Speed, Limits.Min, Limits.Max, "%.4f")) {
-                    Changed[Field.JsonKey] = Value;
-                }
-                break;
-            }
-            case core::FieldKind::Float64: {
-                f64 Value = CurrentValue.IsNumber() ? CurrentValue.AsF64().value_or(0.0) : 0.0;
-                if (ImGui::InputDouble(Field.CppName.c_str(), &Value, 0.05, 0.5, "%.4f")) {
-                    Changed[Field.JsonKey] = Value;
-                }
-                break;
-            }
-            case core::FieldKind::String:
-            case core::FieldKind::StringId:
-            case core::FieldKind::Uuid: {
-                std::string Text = CurrentValue.IsString() ? *CurrentValue.AsString() : "";
-                std::array<char, 256> Buffer{};
-                const usize CopyLength = std::min(Text.size(), Buffer.size() - 1u);
-                std::memcpy(Buffer.data(), Text.data(), CopyLength);
-                if (ImGui::InputText(
-                        Field.CppName.c_str(),
-                        Buffer.data(),
-                        Buffer.size(),
-                        ImGuiInputTextFlags_EnterReturnsTrue
-                    )) {
-                    Changed[Field.JsonKey] = std::string(Buffer.data());
-                }
-                break;
-            }
-            case core::FieldKind::Vector2: {
-                std::array<f32, 2> Vector = {0.0f, 0.0f};
-                if (CurrentValue.IsArray() && CurrentValue.Size() == 2) {
-                    Vector[0] = CurrentValue[0].AsF32().value_or(0.0f);
-                    Vector[1] = CurrentValue[1].AsF32().value_or(0.0f);
-                }
-                const DragLimits Limits = GetDragLimits(Field, 0.05f);
-                if (ImGui::DragFloat2(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max)) {
-                    Changed[Field.JsonKey] = core::Json{Vector[0], Vector[1]};
-                }
-                break;
-            }
-            case core::FieldKind::Vector3: {
-                std::array<f32, 3> Vector = {0.0f, 0.0f, 0.0f};
-                if (CurrentValue.IsArray() && CurrentValue.Size() == 3) {
-                    Vector[0] = CurrentValue[0].AsF32().value_or(0.0f);
-                    Vector[1] = CurrentValue[1].AsF32().value_or(0.0f);
-                    Vector[2] = CurrentValue[2].AsF32().value_or(0.0f);
-                }
-                const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
-                    Field.CppName.find("Color") != std::string::npos;
-                const DragLimits Limits = GetDragLimits(Field, 0.05f);
-                const bool Edited = IsColorField
-                    ? ImGui::ColorEdit3(Field.CppName.c_str(), Vector.data())
-                    : ImGui::DragFloat3(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
-                if (Edited) {
-                    Changed[Field.JsonKey] = core::Json{Vector[0], Vector[1], Vector[2]};
-                }
-                break;
-            }
-            case core::FieldKind::Vector4: {
-                std::array<f32, 4> Vector = {1.0f, 1.0f, 1.0f, 1.0f};
-                if (CurrentValue.IsArray() && CurrentValue.Size() == 4) {
-                    for (usize Index = 0; Index < 4; ++Index) {
-                        Vector[Index] = CurrentValue[Index].AsF32().value_or(0.0f);
-                    }
-                }
-                const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
-                    Field.CppName.find("Color") != std::string::npos;
-                const DragLimits Limits = GetDragLimits(Field, 0.05f);
-                const bool Edited = IsColorField
-                    ? ImGui::ColorEdit4(Field.CppName.c_str(), Vector.data())
-                    : ImGui::DragFloat4(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
-                if (Edited) {
-                    Changed[Field.JsonKey] = core::Json{Vector[0], Vector[1], Vector[2], Vector[3]};
-                }
-                break;
-            }
-            case core::FieldKind::Quaternion: {
-                std::array<f32, 3> Degrees = {0.0f, 0.0f, 0.0f};
-                if (CurrentValue.IsArray() && CurrentValue.Size() == 3) {
-                    Degrees[0] = CurrentValue[0].AsF32().value_or(0.0f);
-                    Degrees[1] = CurrentValue[1].AsF32().value_or(0.0f);
-                    Degrees[2] = CurrentValue[2].AsF32().value_or(0.0f);
-                }
-                const std::string Label = Field.CppName + " (pitch, yaw, roll deg)";
-                if (ImGui::DragFloat3(Label.c_str(), Degrees.data(), 0.5f)) {
-                    Changed[Field.JsonKey] = core::Json{Degrees[0], Degrees[1], Degrees[2]};
-                }
-                break;
-            }
-            case core::FieldKind::WorldPosition64: {
-                std::array<f64, 3> Coords = {0.0, 0.0, 0.0};
-                if (CurrentValue.IsArray() && CurrentValue.Size() == 3) {
-                    Coords[0] = CurrentValue[0].AsF64().value_or(0.0);
-                    Coords[1] = CurrentValue[1].AsF64().value_or(0.0);
-                    Coords[2] = CurrentValue[2].AsF64().value_or(0.0);
-                }
-                if (ImGui::InputScalarN(
-                        Field.CppName.c_str(),
-                        ImGuiDataType_Double,
-                        Coords.data(),
-                        3,
-                        nullptr,
-                        nullptr,
-                        "%.3f"
-                    )) {
-                    Changed[Field.JsonKey] = core::Json{Coords[0], Coords[1], Coords[2]};
-                }
-                break;
-            }
-            case core::FieldKind::Array:
-            case core::FieldKind::Object:
-                if (std::optional<core::Json> Edited = DrawListFieldAsJsonText(Field, CurrentValue)) {
-                    Changed[Field.JsonKey] = std::move(*Edited);
-                }
-                break;
-            case core::FieldKind::Enum:
-                if (std::optional<core::Json> Edited = DrawEnumFieldCombo(Field, CurrentValue)) {
-                    Changed[Field.JsonKey] = std::move(*Edited);
-                }
-                break;
-        }
-
-        ImGui::EndDisabled();
-        if (!Field.Description.empty() &&
-            ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("%s", Field.Description.c_str());
-        }
-        ImGui::PopID();
-    }
-
-    return Changed;
-}
 
 void ApplyEditorTheme(ImGuiStyle& Style) {
     ImGui::StyleColorsDark(&Style);
@@ -381,6 +150,12 @@ struct EditorSession::ImplState {
 
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
+    // Scene Hierarchy's rows and the Inspector and Tuning lists as last shown, which the shell's row actions name.
+    std::vector<world::EntityId> HierarchyEntities;
+    FieldRows InspectorRows;
+    FieldRows TuningRows;
+    // Components and tunings whose header a person closed; the others show their fields.
+    std::set<std::string, std::less<>> ClosedSections;
     bool PlayedSinceOpen = true;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
@@ -1258,6 +1033,9 @@ struct EditorSession::ImplState {
         State.ShowMenu = Items(ShellMenu::Show);
         State.PanelsMenu = Items(ShellMenu::Panels);
         State.HelpMenu = Items(ShellMenu::Help);
+        UpdateHierarchyRows();
+        UpdateInspectorRows();
+        UpdateTuningRows();
 
         const EditorPlayState Play = CurrentPlayState();
         const bool Running = Play == EditorPlayState::Playing;
@@ -1310,6 +1088,19 @@ struct EditorSession::ImplState {
             {"editor.panels_menu"_id, ShellMenu::Panels},
             {"editor.help_menu"_id, ShellMenu::Help},
         }};
+        if (Action.Action == "editor.deselect"_id) {
+            SelectedEntity = {};
+            InitialSelectionDone = true;
+        } else if (
+            Action.Action == "editor.select_entity"_id && Action.Item.has_value() &&
+            *Action.Item < HierarchyEntities.size()
+        ) {
+            const world::EntityId Picked = HierarchyEntities[*Action.Item];
+            SelectedEntity = Picked == SelectedEntity ? world::EntityId{} : Picked;
+            InitialSelectionDone = true;
+        } else if (Action.Item.has_value()) {
+            RunFieldRowAction(Action);
+        }
         if (Action.Action == "editor.play_pause"_id) {
             RunCommand(ShortcutCommand::TogglePause);
         } else if (Action.Action == "editor.stop"_id) {
@@ -1319,9 +1110,8 @@ struct EditorSession::ImplState {
         }
         for (const auto& [Name, Menu] : MenuActions) {
             const std::vector<ShellMenuRow>& Rows = ShellMenus[static_cast<usize>(Menu)];
-            const auto Row = static_cast<usize>(std::max(Action.Input, 0.0f));
-            if (Action.Action == Name && Row < Rows.size()) {
-                Rows[Row].Run();
+            if (Action.Action == Name && Action.Item.has_value() && *Action.Item < Rows.size()) {
+                Rows[*Action.Item].Run();
             }
         }
     }
@@ -1503,111 +1293,93 @@ struct EditorSession::ImplState {
         }
     }
 
-    void DrawHierarchyWindow() {
-        if (!PlaceInPage("page_hierarchy")) {
-            return;
+    void UpdateHierarchyRows() {
+        world::World& WorldRef = RuntimePtr->GetWorld();
+        HierarchyEntities = WorldRef.GetAliveEntitiesSorted();
+        if (!InitialSelectionDone && !WorldRef.IsAlive(SelectedEntity) && !HierarchyEntities.empty()) {
+            SelectedEntity = HierarchyEntities.front();
+            InitialSelectionDone = true;
         }
-        if (ImGui::Begin("Scene Hierarchy", nullptr, PageWindowFlags)) {
-            world::World& WorldRef = RuntimePtr->GetWorld();
-            ImGui::BeginDisabled(!WorldRef.IsAlive(SelectedEntity));
-            if (ImGui::Button("Deselect")) {
-                SelectedEntity = {};
-                InitialSelectionDone = true;
-            }
-            ImGui::EndDisabled();
-
-            ImGui::Separator();
-            const std::vector<world::EntityId> Entities = WorldRef.GetAliveEntitiesSorted();
-            if (!InitialSelectionDone && !WorldRef.IsAlive(SelectedEntity) && !Entities.empty()) {
-                SelectedEntity = Entities.front();
-                InitialSelectionDone = true;
-            }
-
-            for (const world::EntityId Entity : Entities) {
-                const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
-                const std::string Display = (EntityName != nullptr && !EntityName->Name.empty())
-                    ? std::format("{} [{}]", EntityName->Name, Entity.Index)
-                    : std::format("Entity #{}", Entity.Index);
-                const bool IsSelected = (Entity == SelectedEntity);
-                if (ImGui::Selectable(Display.c_str(), IsSelected)) {
-                    SelectedEntity = IsSelected ? world::EntityId{} : Entity;
-                    InitialSelectionDone = true;
+        std::vector<EditorEntityItem>& Rows = Shell.GetResource().Entities;
+        Rows.clear();
+        Rows.reserve(HierarchyEntities.size());
+        for (const world::EntityId Entity : HierarchyEntities) {
+            const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
+            Rows.push_back(
+                EditorEntityItem{
+                    .Text = (EntityName != nullptr && !EntityName->Name.empty())
+                        ? std::format("{} [{}]", EntityName->Name, Entity.Index)
+                        : std::format("Entity #{}", Entity.Index),
+                    .Style = Entity == SelectedEntity ? "editor_selected" : "row",
                 }
-            }
+            );
         }
-        ImGui::End();
     }
 
-    void DrawInspectorWindow() {
-        if (!PlaceInPage("page_inspector")) {
+    void UpdateInspectorRows() {
+        EditorShellResource& State = Shell.GetResource();
+        InspectorRows = FieldRows{};
+        world::World& WorldRef = RuntimePtr->GetWorld();
+        if (!WorldRef.IsAlive(SelectedEntity)) {
+            State.InspectorTitle = "Select an entity in Scene Hierarchy.";
+            State.InspectorNote.clear();
+            State.InspectorRows.clear();
             return;
         }
-        if (ImGui::Begin("Inspector", nullptr, PageWindowFlags)) {
-            world::World& WorldRef = RuntimePtr->GetWorld();
-            if (!WorldRef.IsAlive(SelectedEntity)) {
-                ImGui::TextDisabled("Select an entity in Scene Hierarchy.");
-                ImGui::End();
-                return;
-            }
-
-            const core::Uuid EntityUuid = WorldRef.GetUuid(SelectedEntity);
-            ImGui::Text("Entity #%u (gen %u)", SelectedEntity.Index, SelectedEntity.Generation);
-            ImGui::TextDisabled("UUID: %s", EntityUuid.ToString().c_str());
-            if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
-                ImGui::TextWrapped(
-                    "Prefab instance of '%s'. Save writes edits made here into the prefab, so all %zu live "
-                    "instance%s take them (the root's placement and name stay in the scene).",
-                    Instance.Prefab.GetPath().c_str(),
-                    Instance.LiveInstanceCount,
-                    Instance.LiveInstanceCount == 1u ? "" : "s"
-                );
-            }
-            ImGui::Separator();
-
-            const std::vector<const core::TypeDescriptor*> Registered = WorldRef.GetRegisteredComponents();
-
-            for (const core::TypeDescriptor* ComponentDescription : Registered) {
-                const world::IComponentPool* Pool = std::as_const(WorldRef).FindPoolByName(ComponentDescription->Name);
-                if (Pool == nullptr || !Pool->Contains(SelectedEntity)) {
-                    continue;
-                }
-
-                ImGui::PushID(ComponentDescription->Name.c_str());
-                if (ImGui::CollapsingHeader(ComponentDescription->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen) &&
-                    !Pool->HasWriteOwner()) {
-                    core::Json Changed = DrawReflectedStructFields(*ComponentDescription, Pool->GetRaw(SelectedEntity));
-                    if (!Changed.IsEmpty()) {
-                        EditSelectedComponent(ComponentDescription->Name, std::move(Changed));
-                    }
-                }
-                ImGui::PopID();
-            }
-            DrawMotionMatchingCosts(WorldRef);
+        State.InspectorTitle = std::format(
+            "Entity #{} (gen {})  {}",
+            SelectedEntity.Index,
+            SelectedEntity.Generation,
+            WorldRef.GetUuid(SelectedEntity).ToString()
+        );
+        State.InspectorNote.clear();
+        if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
+            State.InspectorNote = std::format(
+                "Prefab instance of '{}'. Save writes edits made here into the prefab, so all {} live instance{} take "
+                "them (the root's placement and name stay in the scene).",
+                Instance.Prefab.GetPath(),
+                Instance.LiveInstanceCount,
+                Instance.LiveInstanceCount == 1u ? "" : "s"
+            );
         }
-        ImGui::End();
+        for (const core::TypeDescriptor* Component : WorldRef.GetRegisteredComponents()) {
+            const world::IComponentPool* Pool = std::as_const(WorldRef).FindPoolByName(Component->Name);
+            if (Pool == nullptr || !Pool->Contains(SelectedEntity)) {
+                continue;
+            }
+            const bool Open = !ClosedSections.contains(Component->Name);
+            InspectorRows.AddHeader(Component->Name, Open);
+            if (Open) {
+                // A component another module writes shows its values but takes no edits.
+                InspectorRows
+                    .AddFields(Component->Name, *Component, Pool->GetRaw(SelectedEntity), !Pool->HasWriteOwner());
+            }
+        }
+        AddMotionMatchingRows(WorldRef);
+        State.InspectorRows = InspectorRows.Items;
     }
 
-    void DrawMotionMatchingCosts(const world::World& WorldRef) {
+    void AddMotionMatchingRows(const world::World& WorldRef) {
         const core::Json Inspect = RuntimePtr->GetAnimationEngine().InspectEntity(WorldRef, SelectedEntity);
         const core::Json& Motion = Inspect["motion_matching"];
         if (!Motion["active"].AsBool().value_or(false) || !Motion.Contains("last_search")) {
             return;
         }
-        if (!ImGui::CollapsingHeader("Motion matching search", ImGuiTreeNodeFlags_DefaultOpen)) {
+        constexpr std::string_view Section = "Motion matching search";
+        const bool Open = !ClosedSections.contains(Section);
+        InspectorRows.AddHeader(Section, Open);
+        if (!Open) {
             return;
         }
-        ImGui::Text(
-            "Jumps %u, database frames %u",
-            Motion["jump_count"].AsU32().value_or(0u),
-            Motion["database_frames"].AsU32().value_or(0u)
+        InspectorRows.AddNote(
+            "Jumps, database frames",
+            std::format(
+                "{}, {}",
+                Motion["jump_count"].AsU32().value_or(0u),
+                Motion["database_frames"].AsU32().value_or(0u)
+            )
         );
         const core::Json& Search = Motion["last_search"];
-        f32 LargestTotal = 1e-6f;
-        for (const char* Which : {"current", "best"}) {
-            if (Search.Contains(Which) && Search[Which].IsObject()) {
-                LargestTotal = std::max(LargestTotal, Search[Which]["total"].AsF32().value_or(0.0f));
-            }
-        }
         constexpr std::array<std::pair<const char*, const char*>, 8> Parts{{
             {"foot_position", "Foot position"},
             {"foot_velocity", "Foot velocity"},
@@ -1622,64 +1394,82 @@ struct EditorSession::ImplState {
                  {{"current", "Playing clip"}, {"best", "Best other frame"}}
              }) {
             if (!Search.Contains(Which) || !Search[Which].IsObject()) {
-                ImGui::TextDisabled("%s: none", Label);
+                InspectorRows.AddNote(Label, "none");
                 continue;
             }
             const core::Json& Costs = Search[Which];
-            ImGui::Text("%s: %.3f", Label, Costs["total"].AsF32().value_or(0.0f));
-            ImGui::PushID(Which);
+            InspectorRows.AddNote(Label, std::format("{:.3f}", Costs["total"].AsF32().value_or(0.0f)));
             for (const auto& [Key, PartLabel] : Parts) {
-                const f32 Value = Costs[Key].AsF32().value_or(0.0f);
-                const std::string Overlay = std::format("{} {:.3f}", PartLabel, Value);
-                ImGui::ProgressBar(std::clamp(Value / LargestTotal, 0.0f, 1.0f), ImVec2{-1.0f, 0.0f}, Overlay.c_str());
+                InspectorRows.AddNote(
+                    std::format("  {}", PartLabel),
+                    std::format("{:.3f}", Costs[Key].AsF32().value_or(0.0f))
+                );
             }
-            ImGui::PopID();
         }
     }
 
-    void DrawTuningFields(const world::TuningSlot& Slot) {
-        const core::Json Changed = DrawReflectedStructFields(*Slot.Descriptor, Slot.Find(RuntimePtr->GetWorld()));
-        if (Changed.IsEmpty()) {
+    void UpdateTuningRows() {
+        TuningRows = FieldRows{};
+        for (const world::TuningSlot& Slot : RuntimePtr->GetWorld().GetTunings()) {
+            const bool Open = !ClosedSections.contains(Slot.Name);
+            TuningRows.AddHeader(Slot.Name, Open);
+            if (Open) {
+                TuningRows.AddFields(Slot.Name, *Slot.Descriptor, Slot.Find(RuntimePtr->GetWorld()), true);
+                TuningRows.AddButton(Slot.Name, std::format("Save {}", world::TuningConfigPath(Slot)));
+            }
+        }
+        Shell.GetResource().TuningRows = TuningRows.Items;
+    }
+
+    void SaveTuning(std::string_view Name) {
+        const world::TuningSlot* Slot = RuntimePtr->GetWorld().FindTuning(Name);
+        if (Slot == nullptr) {
             return;
         }
-        if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Slot.Name, Changed)) {
-            DirtyTuningDomains.insert(std::string(Slot.Name));
+        const std::string ConfigPath = world::TuningConfigPath(*Slot);
+        if (const core::Result<void> Saved =
+                world::SaveTuningFile(RuntimePtr->GetWorld(), Slot->Name, RuntimePtr->GetVfs(), ConfigPath)) {
+            DirtyTuningDomains.erase(std::string(Name));
+            StatusBanner = std::format("Saved {}", ConfigPath);
         } else {
-            StatusBanner = std::format("{}: {}", Slot.Name, Patched.error().Message);
+            StatusBanner = std::format("Save {} failed: {}", ConfigPath, Saved.error().Message);
         }
     }
 
-    void DrawTuningWindow() {
-        if (!PlaceInPage("page_tuning")) {
+    // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
+    // field through the same command an agent uses.
+    void RunFieldRowAction(const ui::UiRequestedAction& Action) {
+        const bool OnTuning = Action.List == "tuning_rows"_id;
+        if (!OnTuning && Action.List != "inspector_rows"_id) {
             return;
         }
-        if (ImGui::Begin("Tuning & PostFX", nullptr, PageWindowFlags)) {
-            for (const world::TuningSlot& Slot : RuntimePtr->GetWorld().GetTunings()) {
-                const std::string Name(Slot.Name);
-                if (!ImGui::CollapsingHeader(Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                    continue;
-                }
-                ImGui::PushID(Name.c_str());
-                DrawTuningFields(Slot);
-                const std::string ConfigPath = world::TuningConfigPath(Slot);
-                const std::string SaveLabel = std::format("Save {}", ConfigPath);
-                if (ImGui::Button(SaveLabel.c_str())) {
-                    if (const core::Result<void> Saved = world::SaveTuningFile(
-                            RuntimePtr->GetWorld(),
-                            Slot.Name,
-                            RuntimePtr->GetVfs(),
-                            ConfigPath
-                        )) {
-                        DirtyTuningDomains.erase(Name);
-                        StatusBanner = std::format("Saved {}", ConfigPath);
-                    } else {
-                        StatusBanner = std::format("Save {} failed: {}", ConfigPath, Saved.error().Message);
-                    }
-                }
-                ImGui::PopID();
-            }
+        const FieldRowSource* Row = (OnTuning ? TuningRows : InspectorRows).Find(Action);
+        if (Row == nullptr) {
+            return;
         }
-        ImGui::End();
+        if (Row->Kind == FieldRowKind::Header) {
+            if (ClosedSections.erase(Row->Owner) == 0u) {
+                ClosedSections.insert(Row->Owner);
+            }
+            return;
+        }
+        if (Row->Kind == FieldRowKind::Button) {
+            SaveTuning(Row->Owner);
+            return;
+        }
+        std::optional<core::Json> Value = ReadFieldEdit(*Row, Action);
+        if (!Value.has_value() || *Value == Row->Current) {
+            return;
+        }
+        core::Json Changed = core::Json::MakeObject();
+        Changed[Row->Field->JsonKey] = std::move(*Value);
+        if (!OnTuning) {
+            EditSelectedComponent(Row->Owner, std::move(Changed));
+        } else if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Row->Owner, Changed)) {
+            DirtyTuningDomains.insert(Row->Owner);
+        } else {
+            StatusBanner = std::format("{}: {}", Row->Owner, Patched.error().Message);
+        }
     }
 
     void DrawDiagnosticsWindow() {
@@ -1781,8 +1571,9 @@ struct EditorSession::ImplState {
         }
         ImGui::NewFrame();
 
+        const bool Typing = IsTyping(Io);
         for (const EditorShortcut& Shortcut : EditorShortcuts) {
-            const bool Blocked = Io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+            const bool Blocked = Typing || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
             const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput);
             if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
                 RunCommand(Shortcut.Command);
@@ -1797,7 +1588,7 @@ struct EditorSession::ImplState {
             InitialSelectionDone = true;
         }
         WasRunning = Running;
-        if (!Io.WantTextInput) {
+        if (!Typing) {
             HandleViewHotkeys(*RuntimePtr);
         }
         if (PendingInjectedKeyRelease.has_value()) {
@@ -1847,9 +1638,6 @@ struct EditorSession::ImplState {
 
     void DrawEditorWindows() {
         DrawViewportWindow();
-        DrawHierarchyWindow();
-        DrawInspectorWindow();
-        DrawTuningWindow();
         DrawDiagnosticsWindow();
         if (PlaceInPage("page_performance")) {
             Performance.Draw(*RuntimePtr);
@@ -1896,9 +1684,14 @@ struct EditorSession::ImplState {
         if (Clicked && !RuntimePtr->GetPlatform().IsMouseLocked()) {
             ViewportFocused = false;
         }
-        if (Io.AppFocusLost || Io.WantTextInput) {
+        if (Io.AppFocusLost || IsTyping(Io)) {
             ViewportFocused = false;
         }
+    }
+
+    // Keys type into a text field (the shell's or a Dear ImGui panel's), so they are not shortcuts or game input.
+    [[nodiscard]] bool IsTyping(const ImGuiIO& Io) const noexcept {
+        return Io.WantTextInput || Shell.IsEditingText();
     }
 
     void OnInputStage(const runtime::FrameContext& Frame) {
@@ -1916,7 +1709,7 @@ struct EditorSession::ImplState {
             const ImGuiIO& Io = ImGui::GetIO();
             UpdateViewportFocus(Frame.Input, Io);
             const bool ControlSaveChord = Io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_S);
-            const bool SuppressSimInput = !ViewportFocused || Io.WantTextInput || ControlSaveChord;
+            const bool SuppressSimInput = !ViewportFocused || IsTyping(Io) || ControlSaveChord;
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
             RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
         }

@@ -1,7 +1,11 @@
 {
   "editor.check": "✓",
+  "editor.deselect": "Deselect",
+  "editor.field.empty": " ",
+  "editor.icon.next": "▶",
   "editor.icon.pause": "‖",
   "editor.icon.play": "▶",
+  "editor.icon.previous": "◀",
   "editor.icon.step": "▶|",
   "editor.icon.stop": "■",
   "editor.item.faster": "Faster",

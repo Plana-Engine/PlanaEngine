@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -261,7 +262,7 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == ScreenEntities);
 }
 
-TEST_CASE("A list row button sends its UiList item index as the action input", "[ui][bind]") {
+TEST_CASE("A control in a list row asks for its action with the row's UiList item", "[ui][bind]") {
     BindTestWorld Test;
     Test.Template = R"({
   "schema_version": 5,
@@ -291,7 +292,125 @@ TEST_CASE("A list row button sends its UiList item index as the action input", "
 
     REQUIRE(Used.Actions.size() == 1u);
     CHECK(Used.Actions.front().Action == "slot.use"_id);
-    CHECK(Used.Actions.front().Input == 2.0f);
+    CHECK(Used.Actions.front().Item == std::optional<u32>(2u));
+    CHECK(Used.Actions.front().List == "inventory"_id);
+}
+
+namespace {
+
+struct FieldRowItem {
+    std::string Template;
+    std::string Label;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<FieldRowItem>("FieldRowItem", "Test row")
+                                                           .Field("Template", &FieldRowItem::Template)
+                                                           .Field("Label", &FieldRowItem::Label)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+struct FieldRowsResource {
+    static constexpr std::string_view ResourceName = "FieldRows";
+    std::vector<FieldRowItem> Rows;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<FieldRowsResource>("FieldRows", "Test rows")
+                                                           .Field("Rows", &FieldRowsResource::Rows)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+std::string RowTemplate(std::string_view Name, std::string_view Height) {
+    return std::format(
+        R"({{
+  "schema_version": 5,
+  "screen": "{0}",
+  "entities": [
+    {{"uuid": "6f6b0c64-0000-4000-8000-0000000000b1", "name": "{0}", "components": {{
+      "Node": {{"height": "{1}", "width": "200px"}},
+      "Text": {{"key": "{{label}}", "style": "body"}},
+      "UiBind": {{"bindings": [{{"to": "Text.args.label", "from": "item.label"}}]}}}}}}
+  ]
+}})",
+        Name,
+        Height
+    );
+}
+
+constexpr const char* FieldRowsScreen = R"({
+  "schema_version": 5,
+  "screen": "rows",
+  "entities": [
+    {"uuid": "6f6b0c64-0000-4000-8000-0000000000c1", "name": "rows", "components": {
+      "Node": {"width": "400px", "height": "300px", "flex_direction": "Column", "overflow_y": "Scroll"},
+      "ScrollPosition": {},
+      "UiList": {"from": "FieldRows.rows", "template": "game://ui/text_row.ui.json",
+                 "item_templates": ["game://ui/bool_row.ui.json"], "virtual": true}}}
+  ]
+})";
+
+}  // namespace
+
+TEST_CASE("A list item can pick another of the list's templates by its template field", "[ui][bind]") {
+    world::World Game;
+    Game.RegisterGameResource<FieldRowsResource>();
+    std::string BoolHeight = "24px";
+    ui::UiWorld Ui{ui::UiWorldConfig{
+        .ReadFile = [&BoolHeight](std::string_view Path) -> core::Result<std::vector<u8>> {
+            std::string Text;
+            if (Path == "game://ui/text_row.ui.json") {
+                Text = RowTemplate("text_row", "24px");
+            } else if (Path == "game://ui/bool_row.ui.json") {
+                Text = RowTemplate("bool_row", BoolHeight);
+            } else {
+                return test::MakeContentFileReader()(Path);
+            }
+            return std::vector<u8>(Text.begin(), Text.end());
+        },
+    }};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+
+    SECTION("each row copies its item's template, and a row whose item changes template is made again") {
+        REQUIRE(Ui.LoadScreen("game://ui/rows.ui.json", Parse(FieldRowsScreen)));
+        auto& Rows = Game.TryGetResource<FieldRowsResource>()->Rows;
+        Rows = {
+            FieldRowItem{.Template = "", .Label = "name"},
+            FieldRowItem{.Template = "game://ui/bool_row.ui.json", .Label = "enabled"},
+        };
+        const auto Update = [&Ui] {
+            REQUIRE(Ui.Update(
+                ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+            ));
+        };
+        const auto RowNames = [&Ui] {
+            const world::World& World = Ui.GetWorld();
+            const auto* List = World.TryGet<ui::UiListRuntimeComponent>(World.FindEntityByName("rows"));
+            REQUIRE(List != nullptr);
+            std::vector<std::string> Names;
+            Names.reserve(List->Items.size());
+            for (const world::EntityRef& Row : List->Items) {
+                Names.push_back(World.Get<world::NameComponent>(World.Resolve(Row)).Name);
+            }
+            return Names;
+        };
+        Update();
+        CHECK(RowNames() == std::vector<std::string>{"text_row", "bool_row"});
+
+        Rows[0].Template = "game://ui/bool_row.ui.json";
+        Update();
+        CHECK(RowNames() == std::vector<std::string>{"bool_row", "bool_row"});
+    }
+
+    SECTION("a virtual list's templates have the same row height") {
+        const test::ScopedConsoleSilence ConsoleSilence;
+        BoolHeight = "30px";
+        CHECK_FALSE(Ui.LoadScreen("game://ui/rows.ui.json", Parse(FieldRowsScreen)));
+    }
 }
 
 TEST_CASE("A screen with a broken binding or list is refused", "[ui][bind]") {

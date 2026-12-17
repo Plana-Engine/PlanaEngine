@@ -1211,7 +1211,11 @@
           "parent": "ed170000-0000-4000-8000-000000000056"
         },
         "Node": {
-          "flex_grow_factor": 1
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "4px",
+          "padding_right": "4px",
+          "padding_top": "4px"
         },
         "TabPage": {
           "name": "hierarchy"
@@ -1831,7 +1835,11 @@
           "parent": "ed170000-0000-4000-8000-000000000089"
         },
         "Node": {
-          "flex_grow_factor": 1
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "4px",
+          "padding_right": "4px",
+          "padding_top": "4px"
         },
         "TabPage": {
           "name": "inspector"
@@ -1947,10 +1955,181 @@
           "parent": "ed170000-0000-4000-8000-000000000095"
         },
         "Node": {
-          "flex_grow_factor": 1
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "4px",
+          "padding_right": "4px",
+          "padding_top": "4px"
         },
         "TabPage": {
           "name": "tuning"
+        }
+      }
+    },
+    {
+      "name": "hierarchy_bar",
+      "uuid": "ed170000-0000-4000-8000-000000000100",
+      "components": {
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000060"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "26px"
+        }
+      }
+    },
+    {
+      "name": "deselect",
+      "uuid": "ed170000-0000-4000-8000-000000000101",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000100"
+        },
+        "Node": {
+          "height": "22px",
+          "justify_content": "Center",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.deselect"
+        }
+      }
+    },
+    {
+      "name": "deselect_label",
+      "uuid": "ed170000-0000-4000-8000-000000000102",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000101"
+        },
+        "Text": {
+          "key": "editor.deselect",
+          "style": "editor_body"
+        }
+      }
+    },
+    {
+      "name": "hierarchy_rows",
+      "uuid": "ed170000-0000-4000-8000-000000000103",
+      "components": {
+        "ScrollPosition": {},
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000060"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_y": "Scroll"
+        },
+        "UiList": {
+          "from": "EditorShell.entities",
+          "template": "engine://ui/editor/entity_row.ui.json",
+          "virtual": true
+        }
+      }
+    },
+    {
+      "name": "inspector_title",
+      "uuid": "ed170000-0000-4000-8000-000000000104",
+      "components": {
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000093"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.inspector_title",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "inspector_note",
+      "uuid": "ed170000-0000-4000-8000-000000000105",
+      "components": {
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000093"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_bottom": "4px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.inspector_note",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "inspector_rows",
+      "uuid": "ed170000-0000-4000-8000-000000000106",
+      "components": {
+        "ScrollPosition": {},
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000093"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_y": "Scroll"
+        },
+        "UiList": {
+          "from": "EditorShell.inspector_rows",
+          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
+          "template": "engine://ui/editor/field_rows/text.ui.json",
+          "virtual": true
+        }
+      }
+    },
+    {
+      "name": "tuning_rows",
+      "uuid": "ed170000-0000-4000-8000-000000000107",
+      "components": {
+        "ScrollPosition": {},
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000099"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_y": "Scroll"
+        },
+        "UiList": {
+          "from": "EditorShell.tuning_rows",
+          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
+          "template": "engine://ui/editor/field_rows/text.ui.json",
+          "virtual": true
         }
       }
     }

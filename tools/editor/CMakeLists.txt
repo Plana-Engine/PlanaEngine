@@ -2,6 +2,7 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
 add_library(plana_editor_lib STATIC
     src/AiChatPanel.cpp
     src/EditorShell.cpp
+    src/FieldRows.cpp
     src/ContentBrowser.cpp
     src/EditorApp.cpp
     src/FocusSelection.cpp

@@ -2,8 +2,8 @@
 
 // The Editor's frame drawn with plana::ui: the menu bar with the play controls, and the fixed panel regions (tab rows
 // and splitters) from engine://ui/editor/shell.ui.json. It has its own UiWorld, which reads EditorShellResource from a
-// small world of its own (UiBind), and draws on the Tools layer. Panels still drawn with Dear ImGui fill the rect of
-// their region's page (FindPage) until they move to plana::ui.
+// small world of its own (UiBind), and draws on the Tools layer. Scene Hierarchy, Inspector and Tuning are its own
+// pages; panels still drawn with Dear ImGui fill the rect of their empty page (FindNode) until they move to plana::ui.
 
 #include <functional>
 #include <memory>
@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "FieldRows.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
@@ -34,6 +35,14 @@ struct EditorMenuItem {
     std::string Keys;
     bool Checked = false;
     bool GroupStart = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// One row of Scene Hierarchy: the entity's name and the row's panel style (selected or not).
+struct EditorEntityItem {
+    std::string Text;
+    std::string Style = "row";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -64,6 +73,11 @@ struct EditorShellResource {
     std::string PlayStateStyle = "editor_muted";
     // Status line: the last Editor message, the tick, and the visualization mode and play speed when not the default.
     std::string Status;
+    std::vector<EditorEntityItem> Entities;
+    std::string InspectorTitle;
+    std::string InspectorNote;
+    std::vector<EditorFieldItem> InspectorRows;
+    std::vector<EditorFieldItem> TuningRows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -83,8 +97,10 @@ public:
 
     [[nodiscard]] EditorShellResource& GetResource() noexcept;
 
-    // Takes the pointer of this frame; returns the actions of the buttons pressed.
+    // Takes the pointer of this frame, and the typed text while one of its fields is edited; returns the actions asked.
     [[nodiscard]] std::vector<ui::UiRequestedAction> HandleInput(const platform::InputFrame& Input);
+    // True while one of the shell's text fields is edited: keys are typing, not shortcuts.
+    [[nodiscard]] bool IsEditingText() const noexcept;
     // Lays out and draws the shell over a display of Width x Height pixels.
     void Update(f64 DeltaSec, u32 Width, u32 Height);
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
@@ -94,8 +110,9 @@ public:
     [[nodiscard]] std::optional<ui::UiNodeRect> FindNode(std::string_view Name) const;
     void SelectPage(std::string_view Page);
     [[nodiscard]] bool IsMenuOpen() const noexcept;
-    // True while the pointer is on the shell and not on a page: over the menu bar, a tab row or a splitter, with a
-    // menu open, or while a splitter is dragged. Panels drawn with Dear ImGui then must not take it.
+    // True while the pointer is on the shell and not on an empty page (a Dear ImGui panel's place): over the menu
+    // bar, a tab row, a splitter or a page of its own, with a menu open, or while a splitter is dragged. Panels drawn
+    // with Dear ImGui then must not take it.
     [[nodiscard]] bool HasPointer() const noexcept;
 
 private:

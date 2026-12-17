@@ -443,8 +443,9 @@ struct DropTargetComponent {
 
 // A one-line field a person types into: a Button whose one Text child shows Text (its Text key is the placeholder
 // shown while Text is empty). Clicking it or confirming it while focused starts editing; Enter or Escape, or focus
-// moving away, ends it. Every change asks for the field's UiAction with the new text. The field scrolls sideways to
-// keep the caret in view (overflow_x Scroll).
+// moving away, ends it. Every change asks for the field's UiAction with the new text and Input 0; Enter or focus moving
+// away asks once more with Input 1 (done), Escape does not. The field scrolls sideways to keep the caret in view
+// (overflow_x Scroll).
 struct TextInputComponent {
     std::string Text;
     u32 MaxCharacters = 256;
@@ -569,6 +570,7 @@ struct UiBindComponent {
 struct UiListComponent {
     UiBindSource From;
     std::string Template;
+    std::vector<std::string> ItemTemplates;
     bool Virtual = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -605,6 +607,7 @@ struct UiListRuntimeComponent {
 
     std::vector<world::EntityRef> Items;
     std::vector<u32> ItemIndexes;
+    std::vector<u32> TemplateIndexes;
     u32 ItemCount = 0;
     f32 RowHeightPixels = 0.0f;
 
