@@ -1,14 +1,13 @@
 #include "PerformancePanel.h"
 
-#include <imgui.h>
-
 #include <algorithm>
-#include <cinttypes>
 #include <format>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
-#include "PageWindow.h"
+#include "EditorShell.h"
 #include "plana/core/EnumNames.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -19,7 +18,9 @@ namespace plana::editor {
 namespace {
 
 constexpr u32 ListedSystemCount = 10;
-constexpr f32 GraphHeight = 90.0f;
+constexpr std::string_view MeterRow = "engine://ui/editor/report_rows/meter.ui.json";
+constexpr std::string_view ColumnsRow = "engine://ui/editor/report_rows/columns.ui.json";
+constexpr std::string_view ButtonRow = "engine://ui/editor/report_rows/button.ui.json";
 
 const runtime::FrameSample* FindFrame(const runtime::FrameHistory& Frames, u64 FrameIndex) {
     for (usize Index = 0; Index < Frames.GetCount(); ++Index) {
@@ -30,85 +31,82 @@ const runtime::FrameSample* FindFrame(const runtime::FrameHistory& Frames, u64 F
     return nullptr;
 }
 
-void DrawFrameBreakdown(const runtime::FrameSample& Frame, bool Picked) {
-    ImGui::Text(
-        "%s frame %" PRIu64 ": %.2f ms, %u tick(s)",
-        Picked ? "Picked" : "Slowest recent",
-        Frame.FrameIndex,
-        Frame.WallMs,
-        Frame.Ticks
-    );
-    if (ImGui::BeginTable("FrameStages", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-        for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
-            const f64 Ms = Frame.StageMs[static_cast<usize>(Stage)];
-            const std::string_view Name = core::EnumName(Stage);
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(Name.data(), Name.data() + Name.size());
-            ImGui::TableNextColumn();
-            ImGui::ProgressBar(
-                Frame.WallMs > 0.0 ? static_cast<f32>(Ms / Frame.WallMs) : 0.0f,
-                ImVec2{-1.0f, 0.0f},
-                std::format("{:.2f} ms", Ms).c_str()
-            );
-        }
-        ImGui::EndTable();
+std::string Percent(f64 Fraction) {
+    return std::format("{:.1f}%", std::clamp(Fraction, 0.0, 1.0) * 100.0);
+}
+
+EditorReportItem Line(std::string Text, std::string Style = "editor_body") {
+    return EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)};
+}
+
+void AddFrameBreakdown(const runtime::FrameSample& Frame, bool Picked, std::vector<EditorReportItem>& Rows) {
+    Rows.push_back(Line(
+        std::format(
+            "{} frame {}: {:.2f} ms, {} tick(s)",
+            Picked ? "Picked" : "Slowest recent",
+            Frame.FrameIndex,
+            Frame.WallMs,
+            Frame.Ticks
+        )
+    ));
+    for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
+        const f64 Ms = Frame.StageMs[static_cast<usize>(Stage)];
+        Rows.push_back(
+            EditorReportItem{
+                .Template = std::string(MeterRow),
+                .Label = std::string(core::EnumName(Stage)),
+                .Value = std::format("{:.2f} ms", Ms),
+                .Fill = Percent(Frame.WallMs > 0.0 ? Ms / Frame.WallMs : 0.0),
+            }
+        );
     }
-    ImGui::TextUnformatted("Slowest systems in this frame:");
+    Rows.push_back(Line("Slowest systems in this frame:", "editor_muted"));
     for (const runtime::FrameSystemTime& System : Frame.SlowestSystems) {
         if (System.System.IsEmpty()) {
             break;
         }
-        const std::string_view Name = System.System.GetText();
-        ImGui::BulletText("%.*s : %.3f ms", static_cast<i32>(Name.size()), Name.data(), System.Ms);
+        Rows.push_back(Line(std::format("  {} : {:.3f} ms", System.System.GetText(), System.Ms)));
     }
 }
 
 }  // namespace
 
-void PerformancePanel::Draw(const runtime::Runtime& Engine) {
-    if (!ImGui::Begin("Performance", nullptr, PageWindowFlags)) {
-        ImGui::End();
-        return;
-    }
-
+void PerformancePanel::Update(const runtime::Runtime& Engine, EditorShellResource& State) {
     const runtime::FrameHistory& Frames = Engine.GetFrameHistory();
     const runtime::RuntimeStats& Stats = Engine.GetStats();
     const f64 Average = Stats.AverageFrameTimeMs;
-    ImGui::Text(
-        "Frame %.2f ms (%.0f FPS) | avg %.2f | p50 %.2f | p95 %.2f | p99 %.2f | long frames %" PRIu64,
-        Stats.LastFrameTimeMs,
-        Average > 0.001 ? 1000.0 / Average : 0.0,
-        Average,
-        Frames.GetWallMsPercentile(0.50),
-        Frames.GetWallMsPercentile(0.95),
-        Frames.GetWallMsPercentile(0.99),
-        Stats.LongFrames
-    );
+    std::vector<EditorReportItem>& Rows = State.PerformanceRows;
+    Rows.clear();
+    Rows.push_back(Line(
+        std::format(
+            "Frame {:.2f} ms ({:.0f} FPS) | avg {:.2f} | p50 {:.2f} | p95 {:.2f} | p99 {:.2f} | long frames {}",
+            Stats.LastFrameTimeMs,
+            Average > 0.001 ? 1000.0 / Average : 0.0,
+            Average,
+            Frames.GetWallMsPercentile(0.50),
+            Frames.GetWallMsPercentile(0.95),
+            Frames.GetWallMsPercentile(0.99),
+            Stats.LongFrames
+        )
+    ));
 
-    std::vector<f32> WallMs;
-    WallMs.reserve(Frames.GetCount());
+    f64 Peak = Engine.GetLongFrameThresholdMs();
     for (usize Index = 0; Index < Frames.GetCount(); ++Index) {
-        WallMs.push_back(static_cast<f32>(Frames.Get(Index).WallMs));
+        Peak = std::max(Peak, Frames.Get(Index).WallMs);
     }
-    const f32 Peak = WallMs.empty() ? 0.0f : *std::ranges::max_element(WallMs);
-    const f32 ScaleMax = std::max(Peak, static_cast<f32>(Engine.GetLongFrameThresholdMs()));
-    ImGui::PlotHistogram(
-        "##FrameTimes",
-        WallMs.data(),
-        static_cast<i32>(WallMs.size()),
-        0,
-        "recent frames (click one to break it down)",
-        0.0f,
-        ScaleMax,
-        ImVec2{-1.0f, GraphHeight}
-    );
-    if (!WallMs.empty() && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        const f32 Left = ImGui::GetItemRectMin().x;
-        const f32 Width = std::max(1.0f, ImGui::GetItemRectSize().x);
-        const f32 Fraction = std::clamp((ImGui::GetMousePos().x - Left) / Width, 0.0f, 1.0f);
-        const usize Index = std::min(static_cast<usize>(Fraction * static_cast<f32>(WallMs.size())), WallMs.size() - 1);
-        PickedFrame = Frames.Get(Index).FrameIndex;
+    State.FrameBars.clear();
+    BarFrames.clear();
+    for (usize Index = 0; Index < Frames.GetCount(); ++Index) {
+        const runtime::FrameSample& Frame = Frames.Get(Index);
+        State.FrameBars.push_back(
+            EditorBarItem{
+                .Height = Percent(Peak > 0.0 ? Frame.WallMs / Peak : 0.0),
+                .Style = Frame.FrameIndex == PickedFrame              ? "editor_bar_picked"
+                    : Frame.WallMs > Engine.GetLongFrameThresholdMs() ? "editor_bar_long"
+                                                                      : "editor_bar_fill",
+            }
+        );
+        BarFrames.push_back(Frame.FrameIndex);
     }
 
     const runtime::FrameSample* Shown = (PickedFrame != 0) ? FindFrame(Frames, PickedFrame) : nullptr;
@@ -118,42 +116,52 @@ void PerformancePanel::Draw(const runtime::Runtime& Engine) {
         Shown = Frames.FindSlowest();
     }
     if (Shown != nullptr) {
-        DrawFrameBreakdown(*Shown, Picked);
-        if (Picked && ImGui::SmallButton("Show slowest")) {
-            PickedFrame = 0;
+        if (Picked) {
+            Rows.push_back(EditorReportItem{.Template = std::string(ButtonRow), .Label = "Show slowest"});
         }
+        AddFrameBreakdown(*Shown, Picked, Rows);
     }
 
-    if (ImGui::CollapsingHeader("Systems by total time", ImGuiTreeNodeFlags_DefaultOpen) &&
-        ImGui::BeginTable("SystemTimes", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-        ImGui::TableSetupColumn("System");
-        ImGui::TableSetupColumn("Total ms");
-        ImGui::TableSetupColumn("Avg ms");
-        ImGui::TableSetupColumn("Max ms");
-        ImGui::TableHeadersRow();
-        for (const runtime::SystemTimingInfo& System : Engine.GetSystemsByTotalTime(ListedSystemCount)) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(System.Name.data(), System.Name.data() + System.Name.size());
-            ImGui::TableNextColumn();
-            ImGui::Text("%.1f", System.Timing.TotalMs);
-            ImGui::TableNextColumn();
-            ImGui::Text("%.3f", System.Timing.TotalMs / static_cast<f64>(System.Timing.RunCount));
-            ImGui::TableNextColumn();
-            ImGui::Text("%.3f", System.Timing.MaxMs);
+    Rows.push_back(
+        EditorReportItem{
+            .Template = std::string(ColumnsRow),
+            .Label = "System",
+            .Value = "Total ms",
+            .Third = "Avg ms",
+            .Fourth = "Max ms",
+            .Style = "editor_muted",
         }
-        ImGui::EndTable();
+    );
+    for (const runtime::SystemTimingInfo& System : Engine.GetSystemsByTotalTime(ListedSystemCount)) {
+        Rows.push_back(
+            EditorReportItem{
+                .Template = std::string(ColumnsRow),
+                .Label = std::string(System.Name),
+                .Value = std::format("{:.1f}", System.Timing.TotalMs),
+                .Third = std::format("{:.3f}", System.Timing.TotalMs / static_cast<f64>(System.Timing.RunCount)),
+                .Fourth = std::format("{:.3f}", System.Timing.MaxMs),
+            }
+        );
     }
 
-    const render::Renderer* const Renderer = Engine.GetRenderer();
-    if (Renderer != nullptr && ImGui::CollapsingHeader("GPU passes", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (const render::Renderer* const Renderer = Engine.GetRenderer(); Renderer != nullptr) {
         const rhi::Device& Device = Renderer->GetDevice();
-        ImGui::Text("GPU frame %.2f ms (last measured frame)", Device.GetLastGpuFrameTimeMs());
+        Rows.push_back(Line(
+            std::format("GPU frame {:.2f} ms (last measured frame)", Device.GetLastGpuFrameTimeMs()),
+            "editor_muted"
+        ));
         for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {
-            ImGui::BulletText("%-28s : %.3f ms", Pass.Name.c_str(), Pass.DurationMs);
+            Rows.push_back(Line(std::format("  {} : {:.3f} ms", Pass.Name, Pass.DurationMs)));
         }
     }
-    ImGui::End();
+}
+
+void PerformancePanel::RunAction(const ui::UiRequestedAction& Action) {
+    if (Action.Action == "editor.frame_bar"_id && Action.Item.has_value() && *Action.Item < BarFrames.size()) {
+        PickedFrame = BarFrames[*Action.Item];
+    } else if (Action.Action == "editor.report_button"_id && Action.List == "performance_rows"_id) {
+        PickedFrame = 0;
+    }
 }
 
 }  // namespace plana::editor

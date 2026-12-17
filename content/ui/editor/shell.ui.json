@@ -1560,7 +1560,11 @@
           "parent": "ed170000-0000-4000-8000-000000000070"
         },
         "Node": {
-          "flex_grow_factor": 1
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "6px",
+          "padding_right": "6px",
+          "padding_top": "4px"
         },
         "TabPage": {
           "name": "diagnostics"
@@ -1575,7 +1579,11 @@
           "parent": "ed170000-0000-4000-8000-000000000070"
         },
         "Node": {
-          "flex_grow_factor": 1
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "6px",
+          "padding_right": "6px",
+          "padding_top": "4px"
         },
         "TabPage": {
           "name": "performance"
@@ -2031,6 +2039,7 @@
           "flex_direction": "Column",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
           "overflow_y": "Scroll"
         },
         "UiList": {
@@ -2101,6 +2110,7 @@
           "flex_direction": "Column",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
           "overflow_y": "Scroll"
         },
         "UiList": {
@@ -2123,12 +2133,83 @@
           "flex_direction": "Column",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
           "overflow_y": "Scroll"
         },
         "UiList": {
           "from": "EditorShell.tuning_rows",
           "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
           "template": "engine://ui/editor/field_rows/text.ui.json",
+          "virtual": true
+        }
+      }
+    },
+    {
+      "name": "diagnostics_rows",
+      "uuid": "ed170000-0000-4000-8000-000000000108",
+      "components": {
+        "ScrollPosition": {},
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000078"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "UiList": {
+          "from": "EditorShell.diagnostics_rows",
+          "item_templates": ["engine://ui/editor/report_rows/meter.ui.json", "engine://ui/editor/report_rows/columns.ui.json", "engine://ui/editor/report_rows/button.ui.json"],
+          "template": "engine://ui/editor/report_rows/line.ui.json",
+          "virtual": true
+        }
+      }
+    },
+    {
+      "name": "frame_graph",
+      "uuid": "ed170000-0000-4000-8000-000000000109",
+      "components": {
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000079"
+        },
+        "Node": {
+          "align_items": "FlexEnd",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "90px",
+          "margin_bottom": "4px",
+          "overflow_x": "Clip"
+        },
+        "Panel": {
+          "style": "editor_field"
+        },
+        "UiList": {
+          "from": "EditorShell.frame_bars",
+          "template": "engine://ui/editor/frame_bar.ui.json"
+        }
+      }
+    },
+    {
+      "name": "performance_rows",
+      "uuid": "ed170000-0000-4000-8000-000000000110",
+      "components": {
+        "ScrollPosition": {},
+        "ChildOf": {
+          "parent": "ed170000-0000-4000-8000-000000000079"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "UiList": {
+          "from": "EditorShell.performance_rows",
+          "item_templates": ["engine://ui/editor/report_rows/meter.ui.json", "engine://ui/editor/report_rows/columns.ui.json", "engine://ui/editor/report_rows/button.ui.json"],
+          "template": "engine://ui/editor/report_rows/line.ui.json",
           "virtual": true
         }
       }

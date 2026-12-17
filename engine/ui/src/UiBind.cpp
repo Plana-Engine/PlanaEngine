@@ -101,6 +101,8 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::PanelStyle:
         case UiBindTarget::Image:
         case UiBindTarget::TextInputText:
+        case UiBindTarget::NodeWidth:
+        case UiBindTarget::NodeHeight:
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
         case UiBindTarget::CheckboxChecked:
@@ -140,6 +142,9 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return DropdownComponent::DescribeType().Name;
         case UiBindTarget::TextInputText:
             return TextInputComponent::DescribeType().Name;
+        case UiBindTarget::NodeWidth:
+        case UiBindTarget::NodeHeight:
+            return NodeComponent::DescribeType().Name;
     }
     return {};
 }
@@ -162,7 +167,8 @@ using BindWorld = world::SystemWorld<
         CheckboxComponent,
         SliderComponent,
         DropdownComponent,
-        TextInputComponent>>;
+        TextInputComponent,
+        NodeComponent>>;
 
 std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Game, world::EntityId Entity) {
     world::EntityId Current = Entity;
@@ -278,6 +284,17 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                 const auto* State = World.TryGet<TextInputRuntimeComponent>(Entity);
                 if ((State == nullptr || !State->Editing) && Input->Text != *Value.AsString()) {
                     Input->Text = *Value.AsString();
+                }
+            }
+            return;
+        case UiBindTarget::NodeWidth:
+        case UiBindTarget::NodeHeight:
+            if (auto* Node = World.TryGet<NodeComponent>(Entity); Node != nullptr) {
+                if (const core::Result<UiLength> Length = core::FieldCodec<UiLength>::FromJson(Value); Length) {
+                    UiLength& Field = Binding.To == UiBindTarget::NodeWidth ? Node->Width : Node->Height;
+                    if (!(Field == *Length)) {
+                        Field = *Length;
+                    }
                 }
             }
             return;

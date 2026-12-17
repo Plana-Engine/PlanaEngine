@@ -231,6 +231,15 @@
     "editor_bar": {
       "background_color": "editor_bar"
     },
+    "editor_bar_fill": {
+      "background_color": "accent"
+    },
+    "editor_bar_long": {
+      "background_color": "editor_paused"
+    },
+    "editor_bar_picked": {
+      "background_color": "editor_playing"
+    },
     "editor_field": {
       "background_color": "editor_field",
       "border_color": "editor_border"

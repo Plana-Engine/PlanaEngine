@@ -235,4 +235,23 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
 }
 
+TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(4) == 4);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
+
+    const ui::UiNodeRect Graph = Test.Node("frame_graph");
+    Test.Click(Graph.MinPixels + core::Vec2{3.0f, Graph.SizePixels.y * 0.5f});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(ShellTestEditor::Center(Test.Node("report_button")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
+}
+
 #endif

@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
-#include <cinttypes>
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -1036,6 +1035,8 @@ struct EditorSession::ImplState {
         UpdateHierarchyRows();
         UpdateInspectorRows();
         UpdateTuningRows();
+        UpdateDiagnosticsRows();
+        Performance.Update(*RuntimePtr, State);
 
         const EditorPlayState Play = CurrentPlayState();
         const bool Running = Play == EditorPlayState::Playing;
@@ -1100,6 +1101,7 @@ struct EditorSession::ImplState {
             InitialSelectionDone = true;
         } else if (Action.Item.has_value()) {
             RunFieldRowAction(Action);
+            Performance.RunAction(Action);
         }
         if (Action.Action == "editor.play_pause"_id) {
             RunCommand(ShortcutCommand::TogglePause);
@@ -1472,61 +1474,57 @@ struct EditorSession::ImplState {
         }
     }
 
-    void DrawDiagnosticsWindow() {
-        if (!PlaceInPage("page_diagnostics")) {
-            return;
-        }
-        if (ImGui::Begin("Diagnostics & RenderGraph", nullptr, PageWindowFlags)) {
-            ImGui::Text("Hot-Reloads: %" PRIu64, RuntimePtr->GetStats().HotReloadEventsApplied);
-
-            if (RuntimePtr->GetRenderer() != nullptr) {
-                const render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
-                const render::RenderFrameStats& FStats = TargetRenderer.GetLastFrameStats();
-                const rhi::Device& Device = TargetRenderer.GetDevice();
-                ImGui::Text(
-                    "Draws: %u | Instances: %u | Triangles: %u | CSM Cascades: %u",
-                    FStats.DrawCalls,
-                    FStats.InstancesSubmitted,
-                    FStats.TrianglesSubmitted,
-                    FStats.ShadowCascadesRendered
-                );
-                ImGui::Text(
-                    "RHI Pending Deletions: %u | Free Bindless Texture Slots: %u | Async Jobs: %u",
-                    Device.GetPendingDeletionCount(),
-                    Device.GetFreeBindlessTextureSlotCount(),
-                    RuntimePtr->GetAssetManager().GetPendingAsyncCount()
-                );
-
-                const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysicsWorld();
-                ImGui::Text(
-                    "Input Context: %s | Jolt Bodies: %u active / %u total | Contacts: %zu",
-                    std::string(
-                        RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>().ActiveContext.GetText()
-                    )
-                        .c_str(),
-                    PhysicsRef.GetActiveBodyCount(),
-                    PhysicsRef.GetTotalBodyCount(),
-                    PhysicsRef.GetLastStepContactCount()
-                );
-
-                std::as_const(RuntimePtr->GetWorld())
-                    .Each<physics::CharacterControllerRuntimeComponent>(
-                        [&](world::EntityId CharacterEntity,
-                            const physics::CharacterControllerRuntimeComponent& Character) {
-                            const std::string_view StateName = core::EnumName(Character.State);
-                            ImGui::Text(
-                                "Character #%u : State=%.*s | HorizontalSpeed=%.2f m/s | Grounded=%s",
-                                CharacterEntity.Index,
-                                static_cast<i32>(StateName.size()),
-                                StateName.data(),
-                                Character.HorizontalSpeedMps,
-                                Character.IsGrounded ? "Yes" : "No"
-                            );
-                        }
+    void UpdateDiagnosticsRows() {
+        std::vector<EditorReportItem>& Rows = Shell.GetResource().DiagnosticsRows;
+        Rows.clear();
+        const auto Line = [&Rows](std::string Text) {
+            Rows.push_back(EditorReportItem{.Label = std::move(Text)});
+        };
+        Line(std::format("Hot-Reloads: {}", RuntimePtr->GetStats().HotReloadEventsApplied));
+        const render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
+        const render::RenderFrameStats& FStats = TargetRenderer.GetLastFrameStats();
+        const rhi::Device& Device = TargetRenderer.GetDevice();
+        Line(
+            std::format(
+                "Draws: {} | Instances: {} | Triangles: {} | CSM Cascades: {}",
+                FStats.DrawCalls,
+                FStats.InstancesSubmitted,
+                FStats.TrianglesSubmitted,
+                FStats.ShadowCascadesRendered
+            )
+        );
+        Line(
+            std::format(
+                "RHI Pending Deletions: {} | Free Bindless Texture Slots: {} | Async Jobs: {}",
+                Device.GetPendingDeletionCount(),
+                Device.GetFreeBindlessTextureSlotCount(),
+                RuntimePtr->GetAssetManager().GetPendingAsyncCount()
+            )
+        );
+        const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysicsWorld();
+        Line(
+            std::format(
+                "Input Context: {} | Jolt Bodies: {} active / {} total | Contacts: {}",
+                RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>().ActiveContext.GetText(),
+                PhysicsRef.GetActiveBodyCount(),
+                PhysicsRef.GetTotalBodyCount(),
+                PhysicsRef.GetLastStepContactCount()
+            )
+        );
+        std::as_const(RuntimePtr->GetWorld())
+            .Each<physics::CharacterControllerRuntimeComponent>(
+                [&](world::EntityId CharacterEntity, const physics::CharacterControllerRuntimeComponent& Character) {
+                    Line(
+                        std::format(
+                            "Character #{} : State={} | HorizontalSpeed={:.2f} m/s | Grounded={}",
+                            CharacterEntity.Index,
+                            core::EnumName(Character.State),
+                            Character.HorizontalSpeedMps,
+                            Character.IsGrounded ? "Yes" : "No"
+                        )
                     );
-            }
-        }
-        ImGui::End();
+                }
+            );
     }
 
     void OnBeforeRender(const runtime::FrameContext& FrameContext) {
@@ -1638,10 +1636,6 @@ struct EditorSession::ImplState {
 
     void DrawEditorWindows() {
         DrawViewportWindow();
-        DrawDiagnosticsWindow();
-        if (PlaceInPage("page_performance")) {
-            Performance.Draw(*RuntimePtr);
-        }
         if (ContentBrowser != nullptr) {
             ContentBrowser->Draw(PlaceInPage("page_content_browser"));
         }

@@ -39,6 +39,29 @@ const core::TypeDescriptor& EditorEntityItem::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& EditorReportItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorReportItem>("EditorReportItem", "One row of an Editor report page")
+            .Field("Template", &EditorReportItem::Template)
+            .Field("Label", &EditorReportItem::Label)
+            .Field("Value", &EditorReportItem::Value)
+            .Field("Third", &EditorReportItem::Third)
+            .Field("Fourth", &EditorReportItem::Fourth)
+            .Field("Fill", &EditorReportItem::Fill)
+            .Field("Style", &EditorReportItem::Style)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditorBarItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorBarItem>("EditorBarItem", "One bar of the Editor's frame graph")
+            .Field("Height", &EditorBarItem::Height)
+            .Field("Style", &EditorBarItem::Style)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorShellResource>("EditorShell", "What the Editor shell screen shows")
@@ -62,6 +85,9 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorNote", &EditorShellResource::InspectorNote)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("TuningRows", &EditorShellResource::TuningRows)
+            .Field("DiagnosticsRows", &EditorShellResource::DiagnosticsRows)
+            .Field("FrameBars", &EditorShellResource::FrameBars)
+            .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
             .Build();
     return Descriptor;
 }
@@ -94,6 +120,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.field_enum_previous"_id,
         "editor.field_enum_next"_id,
         "editor.field_button"_id,
+        "editor.frame_bar"_id,
+        "editor.report_button"_id,
     };
     return Names;
 }

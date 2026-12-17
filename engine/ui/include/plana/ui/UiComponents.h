@@ -551,6 +551,8 @@ enum class UiBindTarget : u8 {
     DropdownSelected,
     TextInputText,
     WorldAnchor,
+    NodeWidth,
+    NodeHeight,
 };
 
 struct UiBinding {

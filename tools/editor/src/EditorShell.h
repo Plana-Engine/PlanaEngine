@@ -47,6 +47,28 @@ struct EditorEntityItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// One row of a report page (Diagnostics, Performance). Template names its row file, empty for a line of text; a meter
+// row fills Fill (a length such as "40%") of its track, a columns row shows Label, Value, Third and Fourth.
+struct EditorReportItem {
+    std::string Template;
+    std::string Label;
+    std::string Value;
+    std::string Third;
+    std::string Fourth;
+    std::string Fill = "0%";
+    std::string Style = "editor_body";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// One bar of the Performance frame graph: its height in the graph ("40%") and its panel style.
+struct EditorBarItem {
+    std::string Height = "0%";
+    std::string Style = "editor_bar_fill";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // A menu row and what choosing it does.
 struct ShellMenuRow {
     EditorMenuItem Item;
@@ -78,6 +100,9 @@ struct EditorShellResource {
     std::string InspectorNote;
     std::vector<EditorFieldItem> InspectorRows;
     std::vector<EditorFieldItem> TuningRows;
+    std::vector<EditorReportItem> DiagnosticsRows;
+    std::vector<EditorBarItem> FrameBars;
+    std::vector<EditorReportItem> PerformanceRows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
