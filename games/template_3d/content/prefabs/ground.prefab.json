@@ -1,0 +1,25 @@
+{
+  "schema_version": 5,
+  "required_game_module": "template_3d",
+  "scene_name": "ground",
+  "entities": [
+    {
+      "name": "Ground",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "local_offset": [0.0, -0.5, 0.0],
+          "surface": "Concrete"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "tint_color": [0.6, 0.59, 0.57, 1.0],
+          "uv_scale": [40.0, 40.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/plane"
+        }
+      }
+    }
+  ]
+}

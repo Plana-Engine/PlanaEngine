@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "name": "template_3d",
+  "default_language": "ko",
+  "default_scene": "game://scenes/main.scene.json",
+  "description": "새 3D 게임의 출발점: 바닥, 해와 하늘, 1인칭 카메라, PlayerStart에서 생기는 캐릭터만 있습니다.",
+  "display_name": "빈 3D 템플릿",
+  "executable": "plana_template_3d",
+  "fixed_tick_hz": 60,
+  "gravity_mps2": 9.81,
+  "languages": ["ko"],
+  "max_contacts": 10240,
+  "max_physics_bodies": 65536,
+  "module_class": "plana::games::template_3d::Template3dModule",
+  "module_header": "plana/games/template_3d/Template3dModule.h",
+  "module_target": "plana_template_3d_lib",
+  "ui_reference_height_pixels": 1080,
+  "ui_reference_width_pixels": 1920
+}

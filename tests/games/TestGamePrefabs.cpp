@@ -8,6 +8,7 @@
 #include "TestPaths.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/first_person_sample/Prefabs.h"
+#include "plana/games/template_3d/Template3dModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
@@ -71,6 +72,8 @@ TEST_CASE("Game prefabs: every committed prefab passes the prefab checks", "[gam
     const std::vector<std::string> FirstPersonPrefabs = CheckGamePrefabs(FirstPerson, "first_person_sample");
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPerson;
     (void)CheckGamePrefabs(ThirdPerson, "third_person_sample");
+    plana::games::template_3d::Template3dModule Template3d;
+    (void)CheckGamePrefabs(Template3d, "template_3d");
 
     namespace prefabs = plana::games::first_person_sample::prefabs;
     CHECK(prefabs::ProjectileBall().GetPath() == "game://prefabs/projectile_ball.prefab.json");

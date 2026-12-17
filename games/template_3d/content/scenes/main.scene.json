@@ -1,0 +1,49 @@
+{
+  "schema_version": 5,
+  "required_game_module": "template_3d",
+  "scene_name": "main",
+  "entities": [
+    {
+      "name": "SunAndSky",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sun_and_sky.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-51.4113, -46.302, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ground.prefab.json"
+        },
+        "Transform": {
+          "scale": [80.0, 1.0, 80.0]
+        }
+      }
+    },
+    {
+      "name": "PlayerCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/player_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.6, 0.0]
+        }
+      }
+    },
+    {
+      "name": "PlayerStart",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/player_start.prefab.json"
+        }
+      }
+    }
+  ]
+}

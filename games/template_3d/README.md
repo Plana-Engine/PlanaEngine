@@ -1,0 +1,23 @@
+# 빈 3D 템플릿
+
+바닥, 해와 하늘, 1인칭 카메라만 있는 빈 3D 게임입니다.
+플레이어가 참가하면 `PlayerStart` 자리에 보이지 않는 캐릭터 캡슐이 생겨 걸어 다닙니다.
+실행기에서 `[1] 씬 열기` > `template_3d`를 고르면 `plana_template_3d.exe`로 열립니다.
+
+## 조작법
+
+| 입력 | 동작 |
+| --- | --- |
+| 화면 클릭 | 마우스 잠금 (다른 창으로 전환하면 풀림) |
+| 마우스 이동 (또는 우스틱) | 시점 회전 |
+| `W` / `A` / `S` / `D` (또는 좌스틱) | 보는 방향 기준 이동 |
+| `Left Shift` | 질주 |
+| `Space` | 점프 |
+| `C` | 앉기 |
+
+## 구성
+
+- 씬 `content/scenes/main.scene.json`은 프리팹 인스턴스 네 개(`sun_and_sky`, `ground`, `player_camera`, `player_start`)입니다.
+- 플레이어 캐릭터는 프리팹 `content/prefabs/player_character.prefab.json`(`CharacterController` + `CharacterMoveInput`)입니다.
+  카메라(`FirstPersonCamera`)는 `Target`이 비어 있어 0번 플레이어가 조종하는 캐릭터의 눈높이를 따라갑니다.
+- 게임 모듈(`Template3dModule`)은 시스템 두 개만 등록합니다: 참가한 플레이어에게 캐릭터를 주는 `template_3d.spawn_player`와 입력을 캐릭터 이동으로 옮기는 `template_3d.apply_player_character_input`.

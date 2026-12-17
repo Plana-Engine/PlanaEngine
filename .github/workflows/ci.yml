@@ -335,9 +335,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows-release/bin/plana.exe --cook-shaders build/windows-shipping/bin/shaders/cooked
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($game in 'plana_first_person_sample', 'plana_third_person_sample', 'plana_horror_sample') {
+          # Every game the build made (games/*/plana_project.json), from the build's own game registry.
+          $projects = (Get-Content build/windows-shipping/bin/projects.json -Raw | ConvertFrom-Json).projects
+          foreach ($project in $projects) {
+            $game = [IO.Path]::GetFileNameWithoutExtension($project.executable)
             $package = Join-Path $env:RUNNER_TEMP "package/$game"
-            build/windows-shipping/bin/plana_cooker.exe --package $game.Substring(6) --input build/windows-shipping/bin `
+            build/windows-shipping/bin/plana_cooker.exe --package $project.name --input build/windows-shipping/bin `
               --output $package
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $binaries = @(Get-ChildItem $package -Recurse -File -Include *.exe, *.dll)
@@ -796,7 +799,10 @@ jobs:
           cmake --preset headless-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
           cmake --build --preset headless-shipping
           build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
-          for game in plana_first_person_sample plana_third_person_sample plana_horror_sample; do
+          # Every game the build made (games/*/plana_project.json), from the build's own game registry.
+          games=$(python3 -c 'import json, sys; print(*(p["executable"] for p in json.load(open(sys.argv[1]))["projects"]))' \
+            build/headless-shipping/bin/projects.json)
+          for game in $games; do
             if ldd "build/headless-shipping/bin/$game" | grep -i slang; then
               echo "::error::$game (shipping) links the Slang shader compiler"
               exit 1
