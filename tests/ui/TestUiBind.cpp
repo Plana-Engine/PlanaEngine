@@ -15,6 +15,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/platform/CrashHandler.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -355,6 +356,7 @@ constexpr const char* FieldRowsScreen = R"({
 }  // namespace
 
 TEST_CASE("A list item can pick another of the list's templates by its template field", "[ui][bind]") {
+    platform::InstallCrashHandler();
     world::World Game;
     Game.RegisterGameResource<FieldRowsResource>();
     std::string BoolHeight = "24px";

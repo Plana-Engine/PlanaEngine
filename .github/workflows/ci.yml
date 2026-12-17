@@ -319,14 +319,14 @@ jobs:
           exit $LASTEXITCODE
 
       - name: DIAG upload crash dump
-        if: failure() && matrix.preset == 'windows-release'
+        if: failure() && matrix.part.name == 'build'
         uses: actions/upload-artifact@v7
         with:
-          name: diag-crash-${{ matrix.part.name }}
+          name: diag-crash-${{ matrix.preset }}-${{ matrix.part.name }}
           path: |
             scratch/crashes/
-            build/windows-release/**/plana_tests.exe
-            build/windows-release/**/plana_tests.pdb
+            build/${{ matrix.preset }}/**/plana_tests.exe
+            build/${{ matrix.preset }}/**/plana_tests.pdb
 
       # The sample games as Windows shipping games, packaged (plana_cooker --package) outside the checkout, like the
       # Linux shipping step. Shipping builds link every library and the Visual C++ runtime statically (/MT), so their
