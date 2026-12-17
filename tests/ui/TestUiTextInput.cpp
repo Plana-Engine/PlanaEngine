@@ -212,6 +212,22 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
     }
 }
 
+TEST_CASE("EditText focuses a text input, sets its text and starts editing at the end", "[ui][text_input]") {
+    NameWorld Test;
+    REQUIRE(Test.Ui.EditText("name", "Mina"));
+    CHECK(Test.State().Editing);
+    CHECK(Test.State().CaretByte == 4u);
+    CHECK(Test.State().AnchorByte == 4u);
+    CHECK(Test.Text() == "Mina");
+
+    const ui::UiInputUse Used = Test.Type("!");
+    CHECK(Used.TextEditing);
+    CHECK(Test.Text() == "Mina!");
+
+    CHECK_FALSE(Test.Ui.EditText("ok", "x"));
+    CHECK_FALSE(Test.Ui.EditText("missing", "x"));
+}
+
 TEST_CASE("Hangul being composed shows at the caret until the IME finishes it", "[ui][text_input]") {
     NameWorld Test;
     Test.Click(Test.Center("name"));
