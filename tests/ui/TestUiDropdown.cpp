@@ -1,4 +1,4 @@
-// Dropdown: a Button that opens its list of options (a DropdownPopup child, drawn over the screen with GlobalZIndex),
+// Dropdown: a Button that opens its list of options (a Popup child, drawn over the screen with GlobalZIndex),
 // shows the chosen option's text and asks for its UiAction with the chosen index.
 
 #include <catch2/catch_test_macros.hpp>
@@ -58,7 +58,7 @@ constexpr const char* LanguageMenu = R"({
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "100%",
                "flex_direction": "Column"},
       "Panel": {"style": "panel"},
-      "DropdownPopup": {},
+      "Popup": {},
       "GlobalZIndex": {"value": 1},
       "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000011"}}},
     {"uuid": "d0000000-0000-4000-8000-000000000014", "name": "english", "components": {
@@ -255,7 +255,7 @@ TEST_CASE("A dropdown loads only with one list child, and a list only under a dr
     LanguageWorld Test;
     constexpr std::string_view Path = "game://ui/language.ui.json";
     CHECK_FALSE(Test.Ui.LoadScreen(Path, Edited(R"("GlobalZIndex": {"value": 1},)", "")));
-    CHECK_FALSE(Test.Ui.LoadScreen(Path, Edited(R"("DropdownPopup": {},)", "")));
+    CHECK_FALSE(Test.Ui.LoadScreen(Path, Edited(R"("Popup": {},)", "")));
     CHECK_FALSE(Test.Ui.LoadScreen(
         Path,
         Edited(

@@ -30,6 +30,8 @@ using StackWorld = world::SystemWorld<
         TextComponent,
         TextRuntimeComponent,
         ImageNodeComponent,
+        TextureNodeComponent,
+        UiTextures,
         VideoNodeComponent,
         UiTransformComponent,
         UiOpacityComponent,
@@ -470,6 +472,20 @@ void DrawNode(
                     .Rect = PlacedRect(Placed, Place),
                     .FillColorRgba8 = PackColor(Fade),
                     .BindlessTextureIndex = Found->BindlessTextureIndex,
+                    .Scissor = Scissor,
+                }
+            );
+        }
+    }
+    if (const auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr) {
+        const auto& Named = World.GetResource<UiTextures>().Textures;
+        if (const auto Found = Named.find(Texture->Texture);
+            Found != Named.end() && Found->second.BindlessTextureIndex != core::UiNoTexture) {
+            Out.AddRect(
+                core::UiRectDrawOptions{
+                    .Rect = PlacedRect(Placed, Place),
+                    .FillColorRgba8 = PackColor(Fade),
+                    .BindlessTextureIndex = Found->second.BindlessTextureIndex,
                     .Scissor = Scissor,
                 }
             );

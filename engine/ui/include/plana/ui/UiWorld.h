@@ -228,6 +228,11 @@ struct UiImageInfo {
     core::Vec2 SizePixels{0.0f, 0.0f};
 };
 
+struct UiNodeRect {
+    core::Vec2 MinPixels{0.0f, 0.0f};
+    core::Vec2 SizePixels{0.0f, 0.0f};
+};
+
 using UiImageResolver = std::function<std::optional<UiImageInfo>(std::string_view Path)>;
 
 // One drawn VideoNode this frame. NodeKey names the Node (a new Node, even at the same place, is a new key).
@@ -325,6 +330,11 @@ public:
     void SetPseudoLocalized(bool PseudoLocalized);
 
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
+
+    // The texture TextureNodes named Name draw (a 3D view rendered to a texture); set again whenever it changes.
+    void SetTexture(core::StringId Name, UiImageInfo Texture);
+    // Where the named Node was placed by the last Update, while it is shown.
+    [[nodiscard]] std::optional<UiNodeRect> FindNodeRect(std::string_view EntityName) const;
 
     [[nodiscard]] UiGlyphAtlasInfo GetGlyphAtlas() const noexcept;
     void SetGlyphAtlasTexture(u32 BindlessTextureIndex) noexcept;

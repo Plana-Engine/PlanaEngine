@@ -10,6 +10,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiStyle.h"
@@ -92,6 +93,22 @@ struct UiGameWorld {
     static constexpr std::string_view ResourceName = "UiGameWorld";
 
     const world::World* Game = nullptr;
+};
+
+// The textures TextureNodes name, set by the UiWorld's owner (UiWorld::SetTexture).
+struct UiTextures {
+    static constexpr std::string_view ResourceName = "UiTextures";
+
+    std::unordered_map<core::StringId, UiImageInfo, core::StringIdHasher> Textures;
+};
+
+// A press on a DragSource: it becomes a drag once the pointer moves a few pixels, and a drop on release.
+struct UiDrag {
+    static constexpr std::string_view ResourceName = "UiDrag";
+
+    world::EntityRef Source{};
+    core::Vec2 StartPixels{0.0f, 0.0f};
+    bool Dragging = false;
 };
 
 struct UiPreviewItem {

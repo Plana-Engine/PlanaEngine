@@ -189,32 +189,66 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
     return {};
 }
 
-core::Result<void> CheckDropdownPopups(const core::Json& Screen) {
-    const std::string_view Dropdown = DropdownComponent::DescribeType().Name;
-    const std::string_view Popup = DropdownPopupComponent::DescribeType().Name;
-    std::map<std::string, u32, std::less<>> PopupsOfDropdown;
+std::string ParentUuid(const core::Json& Entity) {
+    const std::string* Parent = Entity["components"][world::ChildOfComponent::DescribeType().Name]["parent"].AsString();
+    return Parent != nullptr ? *Parent : std::string();
+}
+
+std::string OwnUuid(const core::Json& Entity) {
+    return Entity["uuid"].AsString() != nullptr ? *Entity["uuid"].AsString() : std::string();
+}
+
+// Every Dropdown and Menu has one Popup child, and a Popup is such a child; a Tooltip is a Button's child, a TabPage a
+// Tabs' child, and a Splitter resizes a sibling Node.
+core::Result<void> CheckWidgetParents(const core::Json& Screen) {
+    const std::string_view Popup = PopupComponent::DescribeType().Name;
+    std::map<std::string, u32, std::less<>> PopupsOfOwner;
+    std::map<std::string, const core::Json*, std::less<>> ByUuid;
     for (const core::Json& Entity : Screen["entities"].Elements()) {
-        if (Entity["components"].Contains(Dropdown)) {
-            PopupsOfDropdown.try_emplace(Entity["uuid"].AsString() != nullptr ? *Entity["uuid"].AsString() : "", 0u);
+        const core::Json& Components = Entity["components"];
+        ByUuid.insert_or_assign(OwnUuid(Entity), &Entity);
+        if (Components.Contains(DropdownComponent::DescribeType().Name) ||
+            Components.Contains(MenuComponent::DescribeType().Name)) {
+            PopupsOfOwner.try_emplace(OwnUuid(Entity), 0u);
         }
     }
+    const auto ParentHas = [&](const core::Json& Entity, std::string_view Component) {
+        const auto Parent = ByUuid.find(ParentUuid(Entity));
+        return Parent != ByUuid.end() && (*Parent->second)["components"].Contains(Component);
+    };
     for (const core::Json& Entity : Screen["entities"].Elements()) {
-        if (!Entity["components"].Contains(Popup)) {
-            continue;
+        const core::Json& Components = Entity["components"];
+        if (Components.Contains(Popup)) {
+            const auto Found = PopupsOfOwner.find(ParentUuid(Entity));
+            if (Found == PopupsOfOwner.end()) {
+                return core::Fail(core::ErrorCode::InvalidData, "a 'Popup' is the child of a 'Dropdown' or 'Menu'");
+            }
+            ++Found->second;
         }
-        const std::string* Parent =
-            Entity["components"][world::ChildOfComponent::DescribeType().Name]["parent"].AsString();
-        const auto Found = Parent != nullptr ? PopupsOfDropdown.find(*Parent) : PopupsOfDropdown.end();
-        if (Found == PopupsOfDropdown.end()) {
-            return core::Fail(core::ErrorCode::InvalidData, "a 'DropdownPopup' is the child of a 'Dropdown'");
+        if (Components.Contains(TooltipComponent::DescribeType().Name) &&
+            !ParentHas(Entity, ButtonComponent::DescribeType().Name)) {
+            return core::Fail(core::ErrorCode::InvalidData, "a 'Tooltip' is the child of a 'Button'");
         }
-        ++Found->second;
+        if (Components.Contains(TabPageComponent::DescribeType().Name) &&
+            !ParentHas(Entity, TabsComponent::DescribeType().Name)) {
+            return core::Fail(core::ErrorCode::InvalidData, "a 'TabPage' is the child of a 'Tabs'");
+        }
+        if (const core::Json& Splitter = Components[SplitterComponent::DescribeType().Name]; Splitter.IsObject()) {
+            const std::string* Target = Splitter["target"].AsString();
+            const auto Found = Target != nullptr ? ByUuid.find(*Target) : ByUuid.end();
+            if (Found == ByUuid.end() || ParentUuid(*Found->second) != ParentUuid(Entity) || Found->second == &Entity) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("'Splitter' {} resizes a sibling Node: its target is that Node's UUID", OwnUuid(Entity))
+                );
+            }
+        }
     }
-    for (const auto& [Uuid, Count] : PopupsOfDropdown) {
+    for (const auto& [Uuid, Count] : PopupsOfOwner) {
         if (Count != 1u) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("'Dropdown' {} has {} 'DropdownPopup' children; it needs one", Uuid, Count)
+                std::format("'Dropdown' or 'Menu' {} has {} 'Popup' children; it needs one", Uuid, Count)
             );
         }
     }
@@ -307,8 +341,8 @@ core::Result<void> CheckScreenFile(
             }
         }
     }
-    if (core::Result<void> Popups = CheckDropdownPopups(Screen); !Popups) {
-        return Popups;
+    if (core::Result<void> Parents = CheckWidgetParents(Screen); !Parents) {
+        return Parents;
     }
     if (core::Result<void> Inputs = CheckTextInputs(Screen); !Inputs) {
         return Inputs;
@@ -336,6 +370,19 @@ core::Result<void> CheckScreenActions(const core::Json& Screen, std::span<const 
             const std::string* Name = Action["name"].AsString();
             if (Name == nullptr || Name->empty()) {
                 return core::Fail(core::ErrorCode::InvalidData, R"('UiAction' names its action: "name": "memo.close")");
+            }
+            if (core::Result<void> Checked = CheckActionName(*Name, ActionNames); !Checked) {
+                return Checked;
+            }
+        }
+        const core::Json& Drop = Components[DropTargetComponent::DescribeType().Name];
+        if (Drop.IsObject()) {
+            const std::string* Name = Drop["action"].AsString();
+            if (Name == nullptr || Name->empty()) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    R"('DropTarget' names its action: "action": "editor.drop")"
+                );
             }
             if (core::Result<void> Checked = CheckActionName(*Name, ActionNames); !Checked) {
                 return Checked;
@@ -903,6 +950,21 @@ const core::UiDrawList& UiWorld::GetDrawList() const noexcept {
     return Output != nullptr ? Output->DrawList : Self->NoDrawList;
 }
 
+void UiWorld::SetTexture(core::StringId Name, UiImageInfo Texture) {
+    if (auto* Textures = Self->Entities.TryGetResource<UiTextures>(); Textures != nullptr) {
+        Textures->Textures.insert_or_assign(Name, Texture);
+    }
+}
+
+std::optional<UiNodeRect> UiWorld::FindNodeRect(std::string_view EntityName) const {
+    const world::EntityId Entity = Self->Entities.FindEntityByName(EntityName);
+    const auto* Placed = Entity.IsValid() ? Self->Entities.TryGet<NodeRuntimeComponent>(Entity) : nullptr;
+    if (Placed == nullptr || !Placed->Shown) {
+        return std::nullopt;
+    }
+    return UiNodeRect{.MinPixels = Placed->PositionPixels, .SizePixels = Placed->SizePixels};
+}
+
 UiGlyphAtlasInfo UiWorld::GetGlyphAtlas() const noexcept {
     return Self->Text.GetAtlas();
 }
@@ -1011,7 +1073,18 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<SliderComponent>();
     RegisterScreenComponent.operator()<DropdownComponent>();
     (void)Entities.RegisterComponent<DropdownRuntimeComponent>();
-    RegisterScreenComponent.operator()<DropdownPopupComponent>();
+    RegisterScreenComponent.operator()<PopupComponent>();
+    RegisterScreenComponent.operator()<MenuComponent>();
+    (void)Entities.RegisterComponent<MenuRuntimeComponent>();
+    RegisterScreenComponent.operator()<TooltipComponent>();
+    RegisterScreenComponent.operator()<TabsComponent>();
+    RegisterScreenComponent.operator()<TabPageComponent>();
+    RegisterScreenComponent.operator()<TabButtonComponent>();
+    RegisterScreenComponent.operator()<SplitterComponent>();
+    (void)Entities.RegisterComponent<SplitterRuntimeComponent>();
+    RegisterScreenComponent.operator()<TextureNodeComponent>();
+    RegisterScreenComponent.operator()<DragSourceComponent>();
+    RegisterScreenComponent.operator()<DropTargetComponent>();
     RegisterScreenComponent.operator()<TextInputComponent>();
     (void)Entities.RegisterComponent<TextInputRuntimeComponent>();
     RegisterScreenComponent.operator()<GlobalZIndexComponent>();
@@ -1031,6 +1104,8 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiStyles{});
     (void)Entities.SetResource(UiGameWorld{.Game = Ui.Self->Game});
     (void)Entities.SetResource(UiPreviewItem{});
+    (void)Entities.SetResource(UiTextures{});
+    (void)Entities.SetResource(UiDrag{});
     (void)Entities.SetResource(UiScreens{});
     (void)Entities.SetResource(
         UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false}
