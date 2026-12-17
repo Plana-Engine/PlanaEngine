@@ -5,6 +5,7 @@
 
 #include "RuntimeImpl.h"
 #include "plana/core/Json.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
@@ -72,7 +73,7 @@ bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) c
     } else if (Name == "systems") {
         OutResult = Self->Systems.Inspect();
     } else if (Name == "camera_rig") {
-        OutResult = Self->CameraRig.Inspect();
+        OutResult = gameplay::InspectCameraRigs(Self->ActiveWorld);
     } else if (Name == "game") {
         gameplay::IGameModule* const Module = Self->Config.GameModule;
         OutResult = core::Json{

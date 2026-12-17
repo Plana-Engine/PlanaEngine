@@ -31,6 +31,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
@@ -68,7 +69,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
-    gameplay::CameraRigEngine::RegisterComponents(TargetWorld);
+    gameplay::RegisterCameraRigComponents(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterSaveGameTypes(TargetWorld);
@@ -120,7 +121,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
     if (Self->Config.Mode == RuntimeMode::Headless) {
         return;
     }
-    const bool RigWantsLock = Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed &&
+    const bool RigWantsLock = gameplay::WantsMouseLock(Self->ActiveWorld) && !Self->SimulationInputSuppressed &&
         !Self->ViewerCamera.Enabled && !IsGamePaused() && !Self->UiTakesAllInput;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
@@ -300,10 +301,6 @@ world::SystemScheduler& Runtime::GetSystemScheduler() noexcept {
 
 const world::SystemScheduler& Runtime::GetSystemScheduler() const noexcept {
     return Self->Systems;
-}
-
-const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {
-    return Self->CameraRig;
 }
 
 render::Renderer* Runtime::GetRenderer() noexcept {
@@ -1129,7 +1126,7 @@ core::Json Runtime::Inspect() const {
         {"physics", Self->Physics.Inspect()},
         {"animation", Self->Animation.Inspect()},
         {"audio", InspectOne("audio")},
-        {"camera_rig", Self->CameraRig.Inspect()},
+        {"camera_rig", gameplay::InspectCameraRigs(Self->ActiveWorld)},
         {"particles",
          Self->Particles.Inspect(ParticleState != nullptr ? *ParticleState : particles::ParticleInstances{})},
         {"color_lut", Self->Extractor.LookLutCache.Inspect()},

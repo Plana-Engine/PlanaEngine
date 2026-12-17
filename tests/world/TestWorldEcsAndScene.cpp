@@ -22,7 +22,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
@@ -1087,7 +1087,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     using namespace plana;
 
     world::World TestWorld;
-    gameplay::CameraRigEngine::RegisterComponents(TestWorld);
+    gameplay::RegisterCameraRigComponents(TestWorld);
 
     const plana::core::Uuid PlayerId = plana::core::Uuid::FromSeed(77u, 1u);
     const world::EntityId Player = TestWorld.SpawnWithUuid("Player", PlayerId);

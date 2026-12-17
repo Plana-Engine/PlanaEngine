@@ -24,7 +24,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
@@ -70,7 +70,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Self->Sounds));
     AddModule(AddSequenceSystems(Self->Systems, Self->ActiveWorld, Self->Sequences));
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
-    AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
+    AddModule(gameplay::AddCameraRigSystems(Self->Systems));
     AddModule(gameplay::AddGameStateSystems(Self->Systems));
     AddModule(gameplay::AddPlayerJoinSystems(Self->Systems));
     AddModule(gameplay::AddInteractionSystems(Self->Systems));

@@ -15,7 +15,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"

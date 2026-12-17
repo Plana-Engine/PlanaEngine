@@ -1,4 +1,4 @@
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +12,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
@@ -118,13 +119,7 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
     CameraTransform.SetLookAt(CameraTransform.Position.Translated(LookDirection));
 }
 
-[[nodiscard]] u32 StepFirstPersonCameras(
-    CameraRigStepWorld& TargetWorld,
-    const PlayerInputs& Inputs,
-    const ResolvedAims& Aims,
-    u32& OutMouseLockCount
-) {
-    u32 ActiveCount = 0;
+void StepFirstPersonCameras(CameraRigStepWorld& TargetWorld, const PlayerInputs& Inputs, const ResolvedAims& Aims) {
     const CameraRigStepWorld& ReadWorld = TargetWorld;
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
@@ -156,8 +151,6 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
                 }
                 Look->Followed = ReadWorld.MakeRef(TargetEntity);
             }
-            ++ActiveCount;
-            OutMouseLockCount += Rig.LockMouse ? 1u : 0u;
             if (const CameraAimRequest* Aim = FindAim(Aims, CameraEntity)) {
                 Look->YawDeg = core::WrapSigned(Aim->YawDeg);
                 Look->PitchDeg = std::clamp(Aim->PitchDeg, Rig.PitchMinDeg, Rig.PitchMaxDeg);
@@ -170,7 +163,6 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
             AimFirstPersonCamera(CameraTransform, Look->YawDeg, Look->PitchDeg);
         }
     );
-    return ActiveCount;
 }
 
 }  // namespace
@@ -289,7 +281,7 @@ const core::TypeDescriptor& CameraAimRequest::DescribeType() {
     return Descriptor;
 }
 
-void CameraRigEngine::RegisterComponents(world::World& TargetWorld) {
+void RegisterCameraRigComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ThirdPersonCameraComponent>();
     TargetWorld.RegisterComponent<ThirdPersonCameraRuntimeComponent>();
     TargetWorld.RegisterComponent<FirstPersonCameraComponent>();
@@ -297,14 +289,11 @@ void CameraRigEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<CameraAimRequest>();
 }
 
-bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
-    PLANA_PROFILE_SCOPE("CameraRigEngine::Step");
+void StepCameraRigs(CameraRigStepWorld TargetWorld) {
+    PLANA_PROFILE_SCOPE("StepCameraRigs");
     const physics::PhysicsWorld& Physics = TargetWorld.GetResource<physics::PhysicsWorld>();
     const PlayerInputs& Inputs = TargetWorld.GetResource<PlayerInputs>();
     const f32 SafeDeltaSec = std::max(0.0f, TargetWorld.GetResource<world::FixedTime>().DeltaSec);
-    u32 ActiveCount = 0;
-    u32 MouseLockCount = 0;
-
     ResolvedAims Aims;
     for (const CameraAimRequest& Aim : TargetWorld.TakeRequests<CameraAimRequest>()) {
         Aims.emplace_back(TargetWorld.Resolve(Aim.Camera), Aim);
@@ -335,8 +324,6 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
                 RigRun.Followed = TargetWorld.MakeRef(TargetEntity);
             }
 
-            ++ActiveCount;
-            MouseLockCount += Rig.LockMouse ? 1u : 0u;
             if (!RigRun.HasStarted) {
                 RigRun.CurrentArmLengthM = Rig.ArmLengthM;
                 RigRun.OrbitYawDeg = Rig.StartYawDeg;
@@ -392,17 +379,14 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
         }
     );
 
-    ActiveCount += StepFirstPersonCameras(TargetWorld, Inputs, Aims, MouseLockCount);
-    LastActiveRigCount = ActiveCount;
-    LastMouseLockRigCount = MouseLockCount;
-    return ActiveCount > 0u;
+    StepFirstPersonCameras(TargetWorld, Inputs, Aims);
 }
 
-std::optional<core::Quat> CameraRigEngine::ResolveFirstPersonLook(
+std::optional<core::Quat> ResolveFirstPersonLook(
     CameraRigDrawWorld SourceWorld,
     world::EntityId CameraEntity,
     const core::Vec2& PendingLookDelta
-) const {
+) {
     const auto* Rig = SourceWorld.TryGet<FirstPersonCameraComponent>(CameraEntity);
     const auto* Look = SourceWorld.TryGet<FirstPersonCameraRuntimeComponent>(CameraEntity);
     const auto* CameraTransform = SourceWorld.TryGet<world::TransformComponent>(CameraEntity);
@@ -419,13 +403,13 @@ std::optional<core::Quat> CameraRigEngine::ResolveFirstPersonLook(
     return Turned.Rotation;
 }
 
-std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
+std::optional<CameraRigView> ResolveThirdPersonView(
     CameraRigDrawWorld SourceWorld,
     const physics::PhysicsWorld& Physics,
     world::EntityId CameraEntity,
     const core::Vec2& PendingLookDelta,
     const core::DVec3& PivotDrawOffset
-) const {
+) {
     const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(CameraEntity);
     const auto* RigRun = SourceWorld.TryGet<ThirdPersonCameraRuntimeComponent>(CameraEntity);
     const auto* CameraTransform = SourceWorld.TryGet<world::TransformComponent>(CameraEntity);
@@ -470,10 +454,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     return CameraRigView{.Position = View.Position, .Rotation = View.Rotation};
 }
 
-world::EntityId CameraRigEngine::FindThirdPersonPivot(
-    CameraRigDrawWorld SourceWorld,
-    world::EntityId CameraEntity
-) const {
+world::EntityId FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::EntityId CameraEntity) {
     const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(CameraEntity);
     if (Rig == nullptr) {
         return world::EntityId{};
@@ -482,11 +463,28 @@ world::EntityId CameraRigEngine::FindThirdPersonPivot(
     return TargetEntity.IsValid() ? ResolveOrbitPivot(SourceWorld, *Rig, TargetEntity) : world::EntityId{};
 }
 
-core::Json CameraRigEngine::Inspect() const {
+bool WantsMouseLock(const world::World& SourceWorld) {
+    const world::EntityId Camera = world::ActiveCameraOf(SourceWorld);
+    if (const auto* Rig = SourceWorld.TryGet<FirstPersonCameraComponent>(Camera)) {
+        return Rig->Enabled && Rig->LockMouse && FindFollowedEntity(SourceWorld, *Rig).IsValid();
+    }
+    if (const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(Camera)) {
+        return Rig->Enabled && Rig->LockMouse && FindFollowedEntity(SourceWorld, *Rig).IsValid();
+    }
+    return false;
+}
+
+core::Json InspectCameraRigs(const world::World& SourceWorld) {
+    u32 Following = 0;
+    const auto Count = [&](world::EntityId /*Camera*/, const auto& Rig) {
+        Following += Rig.Enabled && FindFollowedEntity(SourceWorld, Rig).IsValid() ? 1u : 0u;
+    };
+    SourceWorld.Each<FirstPersonCameraComponent>(Count);
+    SourceWorld.Each<ThirdPersonCameraComponent>(Count);
     return core::Json{
-        {"subsystem", "plana::gameplay::CameraRigEngine"},
-        {"active_rigs", LastActiveRigCount},
-        {"wants_mouse_lock", WantsMouseLock()},
+        {"subsystem", "plana::gameplay camera rigs"},
+        {"active_rigs", Following},
+        {"wants_mouse_lock", WantsMouseLock(SourceWorld)},
     };
 }
 

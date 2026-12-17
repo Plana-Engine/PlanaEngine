@@ -14,7 +14,7 @@
 #include "plana/core/Angle.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/render/RenderScene.h"
