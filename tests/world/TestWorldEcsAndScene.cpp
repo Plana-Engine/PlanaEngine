@@ -25,6 +25,7 @@
 #include "plana/gameplay/CameraRig.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
+#include "plana/games/template_3d/Template3dModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -914,10 +915,12 @@ TEST_CASE(
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
     plana::games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
     plana::games::horror_sample::HorrorSampleModule HorrorModule;
+    plana::games::template_3d::Template3dModule Template3dModule;
     const std::map<std::string, plana::gameplay::IGameModule*, std::less<>> GameModules{
         {std::string(ThirdPersonModule.GetName()), &ThirdPersonModule},
         {std::string(FirstPersonModule.GetName()), &FirstPersonModule},
         {std::string(HorrorModule.GetName()), &HorrorModule},
+        {std::string(Template3dModule.GetName()), &Template3dModule},
     };
     struct ContentRootToAudit {
         std::filesystem::path Root;
