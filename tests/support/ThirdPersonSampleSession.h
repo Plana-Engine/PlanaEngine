@@ -17,7 +17,7 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"

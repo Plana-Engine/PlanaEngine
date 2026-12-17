@@ -4,7 +4,7 @@
 #include "TestRuntimeConfig.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"

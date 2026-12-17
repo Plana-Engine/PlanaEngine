@@ -1,6 +1,6 @@
 #pragma once
 
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
 #include "plana/physics/CharacterComponents.h"

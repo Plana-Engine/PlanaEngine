@@ -1,27 +1,19 @@
 #pragma once
 
 #include <optional>
-#include <string>
 #include <string_view>
-#include <unordered_map>
 
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/Types.h"
-#include "plana/core/Uuid.h"
 #include "plana/gameplay/Player.h"
 #include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
-
-namespace plana::platform {
-class VirtualFileSystem;
-}
 
 namespace plana::physics {
 class PhysicsWorld;
@@ -172,43 +164,32 @@ using CameraRigDrawWorld = world::SystemWorld<
         PlayerComponent>,
     world::Writes<>>;
 
-// Instance-owned camera rigs: the 3rd-person spring arm (Jolt sphere-sweep wall avoidance, an optional pivot override
-// entity) and the first-person camera. Their values are fields of the rig components.
-class CameraRigEngine {
-public:
-    static constexpr std::string_view ServiceName = "CameraRigEngine";
+// The 3rd-person spring arm (Jolt sphere-sweep wall avoidance, an optional pivot override entity) and the
+// first-person camera. Their values are fields of the rig components; these functions hold no state.
+void RegisterCameraRigComponents(world::World& TargetWorld);
 
-    static void RegisterComponents(world::World& TargetWorld);
+void StepCameraRigs(CameraRigStepWorld TargetWorld);
 
-    [[nodiscard]] bool Step(CameraRigStepWorld TargetWorld);
+[[nodiscard]] std::optional<core::Quat> ResolveFirstPersonLook(
+    CameraRigDrawWorld SourceWorld,
+    world::EntityId CameraEntity,
+    const core::Vec2& PendingLookDelta
+);
 
-    [[nodiscard]] std::optional<core::Quat> ResolveFirstPersonLook(
-        CameraRigDrawWorld SourceWorld,
-        world::EntityId CameraEntity,
-        const core::Vec2& PendingLookDelta
-    ) const;
+[[nodiscard]] std::optional<CameraRigView> ResolveThirdPersonView(
+    CameraRigDrawWorld SourceWorld,
+    const physics::PhysicsWorld& Physics,
+    world::EntityId CameraEntity,
+    const core::Vec2& PendingLookDelta,
+    const core::DVec3& PivotDrawOffset
+);
 
-    [[nodiscard]] std::optional<CameraRigView> ResolveThirdPersonView(
-        CameraRigDrawWorld SourceWorld,
-        const physics::PhysicsWorld& Physics,
-        world::EntityId CameraEntity,
-        const core::Vec2& PendingLookDelta,
-        const core::DVec3& PivotDrawOffset
-    ) const;
-    [[nodiscard]] world::EntityId FindThirdPersonPivot(
-        CameraRigDrawWorld SourceWorld,
-        world::EntityId CameraEntity
-    ) const;
+[[nodiscard]] world::EntityId FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::EntityId CameraEntity);
 
-    [[nodiscard]] bool WantsMouseLock() const noexcept {
-        return LastMouseLockRigCount > 0u;
-    }
+// Whether the active camera is an enabled rig with LockMouse that follows something.
+[[nodiscard]] bool WantsMouseLock(const world::World& SourceWorld);
 
-    [[nodiscard]] core::Json Inspect() const;
-
-private:
-    u32 LastActiveRigCount = 0;
-    u32 LastMouseLockRigCount = 0;
-};
+// engine_state "camera_rig": how many rigs follow something and whether the mouse should lock.
+[[nodiscard]] core::Json InspectCameraRigs(const world::World& SourceWorld);
 
 }  // namespace plana::gameplay

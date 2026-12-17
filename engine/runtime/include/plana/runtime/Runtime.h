@@ -54,7 +54,6 @@ class PhysicsWorld;
 }  // namespace plana::physics
 
 namespace plana::gameplay {
-class CameraRigEngine;
 class IGameModule;
 struct SaveGameContents;
 }  // namespace plana::gameplay
@@ -311,8 +310,6 @@ public:
 
     [[nodiscard]] world::SystemScheduler& GetSystemScheduler() noexcept;
     [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
-
-    [[nodiscard]] const gameplay::CameraRigEngine& GetCameraRigEngine() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;

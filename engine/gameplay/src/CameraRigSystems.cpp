@@ -1,7 +1,7 @@
 #include "plana/gameplay/CameraRigSystems.h"
 
 #include "GameplayWriteKey.h"
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
@@ -26,13 +26,12 @@ using CameraRigSystemWorld = world::SystemWorld<
         world::TransformComponent,
         world::ProjectionComponent,
         ThirdPersonCameraRuntimeComponent,
-        FirstPersonCameraRuntimeComponent,
-        CameraRigEngine>,
+        FirstPersonCameraRuntimeComponent>,
     world::Sends<>,
     world::Takes<CameraAimRequest>>;
 
-void StepCameraRigs(CameraRigSystemWorld& World) {
-    (void)World.GetResource<CameraRigEngine>().Step(World);
+void RunCameraRigs(CameraRigSystemWorld& World) {
+    StepCameraRigs(World);
 }
 
 using DrawnCameraSystemWorld = world::SystemWorld<
@@ -40,7 +39,6 @@ using DrawnCameraSystemWorld = world::SystemWorld<
         world::FrameTime,
         world::ActiveCamera,
         DrawnCameraInput,
-        CameraRigEngine,
         physics::PhysicsWorld,
         world::TransformComponent,
         world::ChildOfComponent,
@@ -56,7 +54,7 @@ using DrawnCameraSystemWorld = world::SystemWorld<
     world::Writes<world::DrawnCamera>>;
 
 // A spring-arm camera drawn between ticks orbits by the look input no tick has taken yet, around its focus as drawn
-// this frame, with the arm swept against walls again (CameraRigEngine::ResolveThirdPersonView). nullopt for any other
+// this frame, with the arm swept against walls again (ResolveThirdPersonView). nullopt for any other
 // camera or when the frame shows the latest tick. When simulation and rendering run on separate threads (ROADMAP "CPU
 // 프레임 병렬화"), this sweep must not query the physics world the simulation thread is changing.
 std::optional<CameraRigView> ResolveThirdPersonDrawView(
@@ -65,15 +63,14 @@ std::optional<CameraRigView> ResolveThirdPersonDrawView(
     const core::Vec2& PendingLook,
     world::EntityId CameraEntity
 ) {
-    const CameraRigEngine& Rigs = World.GetResource<CameraRigEngine>();
-    const world::EntityId Pivot = Rigs.FindThirdPersonPivot(World, CameraEntity);
+    const world::EntityId Pivot = FindThirdPersonPivot(World, CameraEntity);
     const auto* PivotTick = World.TryGet<world::GlobalTransformComponent>(Pivot);
     if (PivotTick == nullptr) {
         return std::nullopt;
     }
     const core::DVec3 PivotDrawOffset =
         world::BlendBetweenTicks(World, Time, Pivot, *PivotTick).Position.OffsetFrom(PivotTick->Position);
-    return Rigs.ResolveThirdPersonView(
+    return ResolveThirdPersonView(
         World,
         World.GetResource<physics::PhysicsWorld>(),
         CameraEntity,
@@ -89,8 +86,7 @@ std::optional<core::Quat> ResolveFirstPersonDrawLook(
     const world::GlobalTransformComponent& TickTransform
 ) {
     const auto* Local = World.TryGet<world::TransformComponent>(CameraEntity);
-    const std::optional<core::Quat> Turned =
-        World.GetResource<CameraRigEngine>().ResolveFirstPersonLook(World, CameraEntity, PendingLook);
+    const std::optional<core::Quat> Turned = ResolveFirstPersonLook(World, CameraEntity, PendingLook);
     if (Local == nullptr || !Turned.has_value()) {
         return std::nullopt;
     }
@@ -128,16 +124,11 @@ void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
 
 }  // namespace
 
-core::Result<void> AddCameraRigSystems(
-    world::SystemScheduler& Systems,
-    world::World& TargetWorld,
-    CameraRigEngine& Rigs
-) {
-    TargetWorld.SetService(Rigs);
+core::Result<void> AddCameraRigSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
                 {.Name = "gameplay.camera_rig", .Stage = world::SystemStage::PostPhysics},
-                &StepCameraRigs,
+                &RunCameraRigs,
                 GameplayWrite
             )
         );

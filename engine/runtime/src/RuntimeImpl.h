@@ -25,9 +25,9 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Timer.h"
-#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Player.h"
 #include "plana/gameplay/UiScreen.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -89,7 +89,6 @@ struct Runtime::Impl {
     gameplay::GamePhysics GamePhysicsService{Physics};
     anim::AnimationEngine Animation;
     audio::AudioEngine Audio;
-    gameplay::CameraRigEngine CameraRig;
     particles::ParticleSimulation Particles;
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;

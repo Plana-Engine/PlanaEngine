@@ -19,7 +19,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/first_person_sample/Prefabs.h"
@@ -321,7 +321,7 @@ TEST_CASE(
     REQUIRE(MoveIntent != nullptr);
     CHECK(std::abs(Look->YawDeg.Value + 22.0f) < 0.01f);
     CHECK(Rig->LockMouse);
-    CHECK(Session.Engine.GetCameraRigEngine().WantsMouseLock());
+    CHECK(gameplay::WantsMouseLock(World));
 
     const auto* CameraTransform = World.TryGet<world::TransformComponent>(Camera);
     const auto* PlayerTransform = World.TryGet<world::TransformComponent>(Player);

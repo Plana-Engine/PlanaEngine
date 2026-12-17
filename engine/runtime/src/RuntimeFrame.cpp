@@ -20,6 +20,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
 #include "plana/render/GpuAssetCache.h"
 #include "plana/runtime/InputTickLog.h"
