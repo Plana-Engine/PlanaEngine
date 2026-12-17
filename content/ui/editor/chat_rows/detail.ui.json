@@ -1,0 +1,67 @@
+{
+  "schema_version": 5,
+  "screen": "editor_chat_detail",
+  "entities": [
+    {
+      "name": "row",
+      "uuid": "ed17d402-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "padding_bottom": "2px",
+          "padding_top": "2px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "header",
+      "uuid": "ed17d402-0000-4000-8000-000000000002",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "ed17d402-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "align_items": "FlexStart",
+          "flex_direction": "Column",
+          "padding_left": "2px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.chat_toggle"
+        }
+      }
+    },
+    {
+      "name": "title",
+      "uuid": "ed17d402-0000-4000-8000-000000000003",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17d402-0000-4000-8000-000000000002"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.title",
+              "to": "Text.args.text"
+            },
+            {
+              "from": "item.style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

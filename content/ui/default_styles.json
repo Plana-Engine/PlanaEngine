@@ -186,12 +186,16 @@
     "accent_pressed": [0.25, 0.45, 0.8, 1.0],
     "editor_bar": [0.09, 0.1, 0.12, 1.0],
     "editor_border": [0.26, 0.28, 0.33, 1.0],
+    "editor_chat_ai": [0.55, 0.9, 0.6, 1.0],
+    "editor_chat_user": [0.55, 0.75, 1.0, 1.0],
+    "editor_error": [1.0, 0.45, 0.35, 1.0],
     "editor_field": [0.1, 0.11, 0.13, 1.0],
     "editor_hint": [0.0, 0.0, 0.0, 0.55],
     "editor_hover": [0.25, 0.38, 0.58, 0.85],
     "editor_paused": [0.9, 0.62, 0.15, 1.0],
     "editor_playing": [0.25, 0.7, 0.3, 1.0],
     "editor_popup": [0.13, 0.14, 0.17, 1.0],
+    "editor_question": [1.0, 0.8, 0.3, 1.0],
     "editor_selected": [0.22, 0.35, 0.54, 1.0],
     "editor_text": [0.92, 0.93, 0.95, 1.0],
     "editor_text_muted": [0.58, 0.61, 0.67, 1.0],
@@ -373,6 +377,21 @@
       "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
+    "editor_chat_ai": {
+      "color": "editor_chat_ai",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
+    },
+    "editor_chat_user": {
+      "color": "editor_chat_user",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
+    },
+    "editor_error": {
+      "color": "editor_error",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
+    },
     "editor_muted": {
       "color": "editor_text_muted",
       "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
@@ -385,6 +404,11 @@
     },
     "editor_playing": {
       "color": "editor_playing",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
+    },
+    "editor_question": {
+      "color": "editor_question",
       "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },

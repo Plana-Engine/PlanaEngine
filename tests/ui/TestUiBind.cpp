@@ -501,6 +501,7 @@ struct MeterResource {
     std::string Height = "12px";
     std::string Payload = "game://prefabs/crate.prefab.json";
     std::string Texture = "thumbnail_crate";
+    bool Disabled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor = core::TypeBuilder<MeterResource>("Meter", "Test meter")
@@ -508,6 +509,7 @@ struct MeterResource {
                                                            .Field("Height", &MeterResource::Height)
                                                            .Field("Payload", &MeterResource::Payload)
                                                            .Field("Texture", &MeterResource::Texture)
+                                                           .Field("Disabled", &MeterResource::Disabled)
                                                            .Build();
         return Descriptor;
     }
@@ -528,7 +530,7 @@ constexpr const char* MeterScreen = R"({
       "Node": {"width": "20px", "height": "20px"}, "Button": {"style": "button"}, "DragSource": {"payload": ""},
       "TextureNode": {"texture": ""},
       "UiBind": {"bindings": [{"to": "DragSource.payload", "from": "Meter.payload"},
-        {"to": "TextureNode.texture", "from": "Meter.texture"}]}}}
+        {"to": "TextureNode.texture", "from": "Meter.texture"}, {"to": "Button.disabled", "from": "Meter.disabled"}]}}}
   ]
 })";
 
@@ -559,7 +561,7 @@ TEST_CASE("A binding sets a Node's width and height from a length string", "[ui]
     CHECK(World.Get<ui::NodeComponent>(Fill).Width == ui::UiLength::Percent(25.0f));
 }
 
-TEST_CASE("A binding sets a DragSource's payload and a TextureNode's texture name", "[ui][bind]") {
+TEST_CASE("A binding sets a DragSource's payload, a TextureNode's texture name and a Button's disabled", "[ui][bind]") {
     world::World Game;
     Game.RegisterGameResource<MeterResource>();
     ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
@@ -574,4 +576,5 @@ TEST_CASE("A binding sets a DragSource's payload and a TextureNode's texture nam
     const world::EntityId Tile = World.FindEntityByName("tile");
     CHECK(World.Get<ui::DragSourceComponent>(Tile).Payload == "game://prefabs/crate.prefab.json");
     CHECK(World.Get<ui::TextureNodeComponent>(Tile).Texture == "thumbnail_crate"_id);
+    CHECK(World.Get<ui::ButtonComponent>(Tile).Disabled);
 }

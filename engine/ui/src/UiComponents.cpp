@@ -88,7 +88,7 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 14> NamedTargets = {{
+constexpr std::array<BindTargetName, 15> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
@@ -101,6 +101,7 @@ constexpr std::array<BindTargetName, 14> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.text"},
     {.Target = ui::UiBindTarget::NodeWidth, .Name = "Node.width"},
     {.Target = ui::UiBindTarget::NodeHeight, .Name = "Node.height"},
+    {.Target = ui::UiBindTarget::ButtonDisabled, .Name = "Button.disabled"},
     {.Target = ui::UiBindTarget::DragPayload, .Name = "DragSource.payload"},
     {.Target = ui::UiBindTarget::Texture, .Name = "TextureNode.texture"},
 }};
@@ -141,8 +142,9 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
                 ErrorCode::InvalidData,
                 std::format(
                     "'{}' is not a target: Text.args.<name>, Text.key, Text.style, Panel.style, ImageNode.image, "
-                    "Visibility.value, Node.width, Node.height, DragSource.payload, TextureNode.texture or a widget's "
-                    "value",
+                    "Visibility.value, Node.width, Node.height, Button.disabled, DragSource.payload, "
+                    "TextureNode.texture or a "
+                    "widget's value",
                     *To
                 )
             );

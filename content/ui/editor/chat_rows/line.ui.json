@@ -1,0 +1,44 @@
+{
+  "schema_version": 5,
+  "screen": "editor_chat_line",
+  "entities": [
+    {
+      "name": "row",
+      "uuid": "ed17d400-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "padding_bottom": "2px",
+          "padding_top": "2px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "text",
+      "uuid": "ed17d400-0000-4000-8000-000000000002",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17d400-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.text",
+              "to": "Text.args.text"
+            },
+            {
+              "from": "item.style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

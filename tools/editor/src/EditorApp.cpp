@@ -1042,6 +1042,9 @@ struct EditorSession::ImplState {
         if (ContentBrowser != nullptr) {
             ContentBrowser->Update(Shell.FindNode("page_content_browser").has_value(), Shell);
         }
+        if (ChatPanel != nullptr) {
+            ChatPanel->Update(Shell.FindNode("page_ai_chat").has_value(), MakeChatContext(), Shell);
+        }
 
         const EditorPlayState Play = CurrentPlayState();
         const bool Running = Play == EditorPlayState::Playing;
@@ -1108,6 +1111,9 @@ struct EditorSession::ImplState {
             RunFieldRowAction(Action);
             Performance.RunAction(Action);
         }
+        if (ChatPanel != nullptr) {
+            ChatPanel->RunAction(Action, MakeChatContext(), Shell);
+        }
         if (ContentBrowser != nullptr) {
             ContentBrowser->RunAction(Action);
             if (Action.Action == "editor.drop_prefab"_id) {
@@ -1138,19 +1144,6 @@ struct EditorSession::ImplState {
         }
         const core::Vec2 Uv = (*Pointer - ViewportRect->MinPixels) / ViewportRect->SizePixels;
         ContentBrowser->SpawnAtViewportPoint(Prefab, (Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
-    }
-
-    // Places the next ImGui window on a shell page; false while the page's tab is not selected.
-    [[nodiscard]] bool PlaceInPage(std::string_view Page) {
-        const std::optional<ui::UiNodeRect> Rect = Shell.FindNode(Page);
-        if (!Rect.has_value()) {
-            return false;
-        }
-        // The shell lays out in render target pixels, ImGui in window points.
-        const ImVec2 Scale = ImGui::GetIO().DisplayFramebufferScale;
-        ImGui::SetNextWindowPos(ImVec2{Rect->MinPixels.x / Scale.x, Rect->MinPixels.y / Scale.y});
-        ImGui::SetNextWindowSize(ImVec2{Rect->SizePixels.x / Scale.x, Rect->SizePixels.y / Scale.y});
-        return true;
     }
 
     void DrawPathPopup() {
@@ -1573,11 +1566,6 @@ struct EditorSession::ImplState {
         DrawStopPopup();
         DrawPathPopup();
 
-        if (Immersive) {
-            DrawAiChatWindow(false);
-        } else {
-            DrawEditorWindows();
-        }
         DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>());
 
         world::World& WorldRef = RuntimePtr->GetWorld();
@@ -1592,35 +1580,33 @@ struct EditorSession::ImplState {
         // bar, tab rows or splitters. Immersive, it shows only the 3D view.
         const render::Renderer& Renderer = *RuntimePtr->GetRenderer();
         Shell.GetResource().Immersive = Immersive;
+        // The conversation follows new rows while it is scrolled to its end.
+        const bool ChatAtEnd = Shell.IsScrolledToEnd("chat_rows");
         Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
+        if (ChatAtEnd) {
+            Shell.ScrollToEnd("chat_rows");
+        }
         PlaceViewport();
         Tools.Append(Shell.GetDrawList());
         RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(Tools));
         ++BuiltFrames;
     }
 
-    void DrawEditorWindows() {
-        DrawAiChatWindow(PlaceInPage("page_ai_chat"));
-    }
-
-    void DrawAiChatWindow(bool Shown) {
-        if (ChatPanel == nullptr) {
-            return;
-        }
+    [[nodiscard]] AiChatContextInfo MakeChatContext() const {
         AiChatContextInfo Info;
         Info.GameProject = std::string(GetActiveGameName());
         Info.ScenePath = RuntimePtr->GetLoadedScenePath();
         Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
         Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
         Info.PlaySpeed = RuntimePtr->GetPlaySpeed();
-        world::World& WorldRef = RuntimePtr->GetWorld();
+        const world::World& WorldRef = RuntimePtr->GetWorld();
         if (WorldRef.IsAlive(SelectedEntity)) {
             Info.SelectedUuid = WorldRef.GetUuid(SelectedEntity).ToString();
             if (const auto* EntityName = WorldRef.TryGet<world::NameComponent>(SelectedEntity); EntityName != nullptr) {
                 Info.SelectedName = EntityName->Name;
             }
         }
-        ChatPanel->Draw(Shown, Info);
+        return Info;
     }
 
     void UpdateViewportFocus(const platform::InputFrame& Input, const ImGuiIO& Io, bool MenuWasOpen) {

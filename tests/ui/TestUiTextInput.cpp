@@ -200,12 +200,12 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
         CHECK(Test.Text() == "Old name");
     }
 
-    SECTION("clicking another button ends editing as done") {
+    SECTION("clicking another button ends editing as left (Input 2)") {
         Test.Game.TryGetResource<ProfileResource>()->Name = "Mina";
         Test.Click(Test.Center("ok"));
         CHECK_FALSE(Test.State().Editing);
         CHECK(std::ranges::any_of(Test.Actions, [](const ui::UiRequestedAction& Action) {
-            return Action.Action == "profile.name"_id && Action.Input == 1.0f;
+            return Action.Action == "profile.name"_id && Action.Input == 2.0f;
         }));
         CHECK_FALSE(Test.Type("x").TextEditing);
         CHECK(Test.Text() == "Mina");

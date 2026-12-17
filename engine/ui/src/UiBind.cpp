@@ -108,6 +108,7 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
         case UiBindTarget::CheckboxChecked:
+        case UiBindTarget::ButtonDisabled:
             return Kind == core::FieldKind::Bool;
         case UiBindTarget::DropdownSelected:
             return Kind == core::FieldKind::Int32 || Kind == core::FieldKind::UInt32 ||
@@ -147,6 +148,8 @@ std::string_view TargetComponent(UiBindTarget Target) {
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
             return NodeComponent::DescribeType().Name;
+        case UiBindTarget::ButtonDisabled:
+            return ButtonComponent::DescribeType().Name;
         case UiBindTarget::DragPayload:
             return DragSourceComponent::DescribeType().Name;
         case UiBindTarget::Texture:
@@ -175,6 +178,7 @@ using BindWorld = world::SystemWorld<
         DropdownComponent,
         TextInputComponent,
         NodeComponent,
+        ButtonComponent,
         DragSourceComponent,
         TextureNodeComponent>>;
 
@@ -304,6 +308,11 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                         Field = *Length;
                     }
                 }
+            }
+            return;
+        case UiBindTarget::ButtonDisabled:
+            if (auto* Button = World.TryGet<ButtonComponent>(Entity); Button != nullptr && Value.IsBool()) {
+                Button->Disabled = Value.AsBool().value_or(false);
             }
             return;
         case UiBindTarget::DragPayload:

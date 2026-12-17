@@ -316,9 +316,9 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
         return std::nullopt;
     }
     const core::FieldDescriptor& Field = *Row.Field;
-    constexpr f32 EditingDone = 1.0f;
+    // Input 0 is a keystroke; Enter (1) and leaving the field (2) both apply the text.
     if (Action.Action == "editor.field_text"_id) {
-        return Action.Input == EditingDone ? ReadTextEdit(Field, Action.Text) : std::nullopt;
+        return Action.Input != 0.0f ? ReadTextEdit(Field, Action.Text) : std::nullopt;
     }
     if (Action.Action == "editor.field_bool"_id) {
         return core::Json(Action.Input != 0.0f);
@@ -333,7 +333,7 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
         return ReadEnumStep(Field, Row.Current, Action.Action == "editor.field_enum_next"_id ? 1 : -1);
     }
     const auto Axis = std::ranges::find(AxisActions, Action.Action);
-    if (Axis == AxisActions.end() || Action.Input != EditingDone) {
+    if (Axis == AxisActions.end() || Action.Input == 0.0f) {
         return std::nullopt;
     }
     const auto Part = static_cast<usize>(Axis - AxisActions.begin());

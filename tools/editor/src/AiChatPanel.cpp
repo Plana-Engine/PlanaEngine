@@ -1,11 +1,9 @@
 #include "AiChatPanel.h"
 
 #include <SDL3/SDL.h>
-#include <imgui.h>
 
 #include <algorithm>
 #include <chrono>
-#include <cinttypes>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -17,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "PageWindow.h"
+#include "EditorShell.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -49,10 +47,15 @@ constexpr std::string_view ChatInstructions =
     "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds, goes on where the game "
     "was and sends you the build result. Actions that need approval show buttons to the person.";
 
-constexpr ImVec4 UserColor{0.55f, 0.75f, 1.00f, 1.00f};
-constexpr ImVec4 AssistantColor{0.55f, 0.90f, 0.60f, 1.00f};
-constexpr ImVec4 ErrorColor{1.00f, 0.45f, 0.35f, 1.00f};
-constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
+constexpr std::string_view MessageRow = "engine://ui/editor/chat_rows/message.ui.json";
+constexpr std::string_view DetailRow = "engine://ui/editor/chat_rows/detail.ui.json";
+constexpr std::string_view DetailOpenRow = "engine://ui/editor/chat_rows/detail_open.ui.json";
+constexpr std::string_view PermissionRow = "engine://ui/editor/chat_rows/permission.ui.json";
+constexpr std::string_view InputField = "chat_input";
+// A permission row has this many answer buttons.
+constexpr std::size_t MaxChoices = 4;
+// The chat field's action Input when Enter sends it (TextInputComponent).
+constexpr f32 TextSubmitted = 1.0f;
 
 [[nodiscard]] std::filesystem::path GetExecutableDirectory() {
     const char* BasePath = SDL_GetBasePath();
@@ -309,18 +312,17 @@ bool AiChatPanel::StartChat() {
     return true;
 }
 
-void AiChatPanel::SendInput(const AiChatContextInfo& Info) {
-    const std::string Text(TrimSpaces(InputBuffer.data()));
+bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Typed) {
+    const std::string Text(TrimSpaces(Typed));
     if (Text.empty()) {
-        return;
+        return true;
     }
     if (!Chat.IsRunning() && !StartChat()) {
-        return;
+        return false;
     }
-    if (Chat.Send(Text, MakeContextHeader(Info))) {
-        InputBuffer.fill('\0');
-    }
+    const bool Sent = Chat.Send(Text, MakeContextHeader(Info));
     UpdateTurnRecording();
+    return Sent;
 }
 
 std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
@@ -533,8 +535,7 @@ void AiChatPanel::StartNewChat() {
     if (!Agents.empty()) {
         WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
     }
-    DrawnEntryCount = 0;
-    DrawnLastEntrySize = 0;
+    OpenDetails.clear();
     AutoConnectDone = false;  // the window stays connected: the new chat starts right away
 }
 
@@ -566,7 +567,8 @@ void AiChatPanel::UpdateRebuildRestart() {
         Chat.AddNote(agent::AiChatEntryKind::Status, "Rebuild and restart: starts when the AI's reply ends");
     }
     if (RestartRequested.has_value() && !Chat.IsAnswering()) {
-        const agent::RebuildRestartOptions Options = *std::exchange(RestartRequested, std::nullopt);
+        const agent::RebuildRestartOptions Options = RestartRequested.value_or(agent::RebuildRestartOptions{});
+        RestartRequested.reset();
         if (!StartRebuildRestart(Options)) {
             Chat.SetHoldQueuedTurns(false);
         }
@@ -690,187 +692,125 @@ void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
     UpdateTurnRecording();
 }
 
-void AiChatPanel::DrawPermissionRequest(std::size_t Index, const agent::AiChatEntry& Entry) {
-    ImGui::Spacing();
-    ImGui::TextColored(QuestionColor, "Allow: %s?", Entry.Text.c_str());
-    if (!Entry.Detail.empty()) {
-        ImGui::TextWrapped("%s", Entry.Detail.c_str());
-    }
-    if (Entry.Answered) {
-        ImGui::TextDisabled("%s", Entry.AnswerName.c_str());
-        return;
-    }
-    bool First = true;
-    for (const agent::AiChatPermissionChoice& Option : Entry.Choices) {
-        if (!First) {
-            ImGui::SameLine();
-        }
-        First = false;
-        const std::string Label =
-            std::format("{}##{}", Option.Name.empty() ? DefaultOptionName(Option.Kind) : Option.Name, Option.Id);
-        if (ImGui::SmallButton(Label.c_str())) {
-            Chat.AnswerPermission(Index, Option.Id);
-        }
-    }
-}
-
-void AiChatPanel::DrawEntries() {
+void AiChatPanel::UpdateRows(EditorShellResource& State) const {
     const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
+    std::vector<EditorChatItem>& Rows = State.ChatRows;
+    Rows.clear();
+    Rows.reserve(Entries.size());
     for (std::size_t Index = 0; Index < Entries.size(); ++Index) {
         const agent::AiChatEntry& Entry = Entries[Index];
-        ImGui::PushID(static_cast<i32>(Index));
+        EditorChatItem Row;
+        const auto Detail = [&](std::string Title, std::string_view Style) {
+            const bool Open = OpenDetails.contains(Index);
+            Row.Template = std::string(Open ? DetailOpenRow : DetailRow);
+            Row.Title = std::format("{} {}", Open ? "▼" : "▶", Title);
+            Row.Text = Entry.Detail.empty() ? std::string("(empty)") : Entry.Detail;
+            Row.Style = std::string(Style);
+        };
         switch (Entry.Kind) {
             case agent::AiChatEntryKind::User:
-                ImGui::Spacing();
-                ImGui::TextColored(UserColor, "You");
-                ImGui::TextWrapped("%s", Entry.Text.c_str());
-                break;
-            case agent::AiChatEntryKind::Assistant:
-                ImGui::Spacing();
-                ImGui::TextColored(AssistantColor, "AI");
-                ImGui::TextWrapped("%s", Entry.Text.c_str());
-                break;
-            case agent::AiChatEntryKind::ToolCall:
-            case agent::AiChatEntryKind::ToolResult: {
-                const bool IsCall = Entry.Kind == agent::AiChatEntryKind::ToolCall;
-                if (Entry.IsError) {
-                    ImGui::PushStyleColor(ImGuiCol_Text, ErrorColor);
-                }
-                const std::string Label = std::format("{} {}", IsCall ? "> tool" : "< result", Entry.Text);
-                if (ImGui::TreeNodeEx(Label.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) {
-                    ImGui::TextWrapped("%s", Entry.Detail.empty() ? "(empty)" : Entry.Detail.c_str());
-                    ImGui::TreePop();
-                }
-                if (Entry.IsError) {
-                    ImGui::PopStyleColor();
-                }
+            case agent::AiChatEntryKind::Assistant: {
+                const bool FromUser = Entry.Kind == agent::AiChatEntryKind::User;
+                Row.Template = std::string(MessageRow);
+                Row.Title = FromUser ? "You" : "AI";
+                Row.Text = Entry.Text;
+                Row.Style = FromUser ? "editor_chat_user" : "editor_chat_ai";
                 break;
             }
+            case agent::AiChatEntryKind::ToolCall:
+            case agent::AiChatEntryKind::ToolResult:
+                Detail(
+                    std::format(
+                        "{} {}",
+                        Entry.Kind == agent::AiChatEntryKind::ToolCall ? "> tool" : "< result",
+                        Entry.Text
+                    ),
+                    Entry.IsError ? "editor_error" : "editor_body"
+                );
+                break;
             case agent::AiChatEntryKind::Status:
-                ImGui::TextDisabled("%s", Entry.Text.c_str());
+                Row.Text = Entry.Text;
+                Row.Style = "editor_muted";
                 break;
             case agent::AiChatEntryKind::Error:
-                ImGui::PushStyleColor(ImGuiCol_Text, ErrorColor);
-                ImGui::TextWrapped("%s", Entry.Text.c_str());
-                ImGui::PopStyleColor();
-                if (!Entry.Detail.empty() && ImGui::TreeNodeEx("details", ImGuiTreeNodeFlags_SpanAvailWidth)) {
-                    ImGui::TextWrapped("%s", Entry.Detail.c_str());
-                    ImGui::TreePop();
+                if (Entry.Detail.empty()) {
+                    Row.Text = Entry.Text;
+                    Row.Style = "editor_error";
+                } else {
+                    Detail(Entry.Text, "editor_error");
                 }
                 break;
-            case agent::AiChatEntryKind::PermissionRequest:
-                DrawPermissionRequest(Index, Entry);
+            case agent::AiChatEntryKind::PermissionRequest: {
+                Row.Template = std::string(PermissionRow);
+                Row.Title = std::format("Allow: {}?", Entry.Text);
+                Row.Text = Entry.Answered ? Entry.AnswerName : Entry.Detail;
+                const std::array<std::string*, MaxChoices> Labels{
+                    &Row.Choice0,
+                    &Row.Choice1,
+                    &Row.Choice2,
+                    &Row.Choice3
+                };
+                const std::array<bool*, MaxChoices> Shown{
+                    &Row.ShowChoice0,
+                    &Row.ShowChoice1,
+                    &Row.ShowChoice2,
+                    &Row.ShowChoice3,
+                };
+                for (std::size_t Choice = 0; Choice < MaxChoices && Choice < Entry.Choices.size(); ++Choice) {
+                    const agent::AiChatPermissionChoice& Option = Entry.Choices[Choice];
+                    *Labels[Choice] = Option.Name.empty() ? DefaultOptionName(Option.Kind) : Option.Name;
+                    *Shown[Choice] = !Entry.Answered;
+                }
                 break;
+            }
         }
-        ImGui::PopID();
-    }
-
-    const std::size_t LastSize = Entries.empty() ? 0u : Entries.back().Text.size();
-    const bool Grew = Entries.size() != DrawnEntryCount || LastSize != DrawnLastEntrySize;
-    DrawnEntryCount = Entries.size();
-    DrawnLastEntrySize = LastSize;
-    if (Grew && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 40.0f) {
-        ImGui::SetScrollHereY(1.0f);
+        Rows.push_back(std::move(Row));
     }
 }
 
-void AiChatPanel::DrawToolbar() {
+void AiChatPanel::UpdateToolbar(EditorShellResource& State) {
     LoadAgents();
-    if (!Agents.empty()) {
-        ImGui::SetNextItemWidth(150.0f);
-        if (ImGui::BeginCombo("##Agent", Agents[SelectedAgent].DisplayName.c_str())) {
-            for (std::size_t Index = 0; Index < Agents.size(); ++Index) {
-                if (ImGui::Selectable(Agents[Index].DisplayName.c_str(), Index == SelectedAgent)) {
-                    SelectAgent(Index);
-                }
-            }
-            ImGui::EndCombo();
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(
-                "AI agent. Switching starts a new chat. More agents: ai_chat/agents.json next to the executable."
-            );
-        }
-        ImGui::SameLine();
-    }
-    const std::vector<agent::AiChatMode>& Modes = Chat.GetModes();
-    if (Chat.IsRunning() && !Modes.empty()) {
-        const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
-        const std::string CurrentName = (Current != Modes.end()) ? Current->Name : Chat.GetCurrentModeId();
-        ImGui::SetNextItemWidth(130.0f);
-        if (ImGui::BeginCombo("##Mode", CurrentName.c_str())) {
-            for (const agent::AiChatMode& Mode : Modes) {
-                const std::string Label = std::format("{}##{}", Mode.Name.empty() ? Mode.Id : Mode.Name, Mode.Id);
-                if (ImGui::Selectable(Label.c_str(), Mode.Id == Chat.GetCurrentModeId())) {
-                    Chat.SetMode(Mode.Id);
-                }
-            }
-            ImGui::EndCombo();
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Agent mode: how much it may do without asking");
-        }
-        ImGui::SameLine();
-    }
-    if (Chat.IsWaitingForPermission()) {
-        ImGui::TextColored(QuestionColor, "Waiting for your approval below");
-    } else if (Chat.IsBusy()) {
-        ImGui::TextDisabled("Working...");
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Stop")) {
-            Chat.Interrupt();
-        }
-    } else if (Chat.IsRunning()) {
-        ImGui::TextDisabled("%s", Chat.GetAgentTitle().c_str());
-    } else {
-        ImGui::TextColored(QuestionColor, "Not connected");
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Connect")) {
-            (void)StartChat();
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Starts the selected AI agent. The reason it stopped or could not start is shown below.");
-        }
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("New Chat")) {
-        StartNewChat();
-    }
-    DrawUndoAndLogStatus();
-}
+    State.ChatShowAgent = !Agents.empty();
+    State.ChatAgent = Agents.empty() ? std::string() : Agents[SelectedAgent].DisplayName;
 
-void AiChatPanel::DrawUndoAndLogStatus() {
-    ImGui::SameLine();
-    ImGui::BeginDisabled(UndoTurns.empty() || Chat.IsBusy());
-    if (ImGui::SmallButton("Undo")) {
-        UndoLastReply();
+    const std::vector<agent::AiChatMode>& Modes = Chat.GetModes();
+    State.ChatShowMode = Chat.IsRunning() && !Modes.empty();
+    const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
+    State.ChatMode = (Current != Modes.end() && !Current->Name.empty()) ? Current->Name : Chat.GetCurrentModeId();
+
+    State.ChatStatusText.clear();
+    State.ChatShowButton = false;
+    if (Chat.IsWaitingForPermission()) {
+        State.ChatStatus = "editor.chat.waiting";
+        State.ChatStatusStyle = "editor_question";
+    } else if (Chat.IsBusy()) {
+        State.ChatStatus = "editor.chat.working";
+        State.ChatStatusStyle = "editor_muted";
+        State.ChatShowButton = true;
+        State.ChatButton = "editor.chat.stop";
+        State.ChatButtonTip = "editor.chat.stop_tip";
+    } else if (Chat.IsRunning()) {
+        State.ChatStatus = "editor.text";
+        State.ChatStatusText = Chat.GetAgentTitle();
+        State.ChatStatusStyle = "editor_muted";
+    } else {
+        State.ChatStatus = "editor.chat.not_connected";
+        State.ChatStatusStyle = "editor_question";
+        State.ChatShowButton = true;
+        State.ChatButton = "editor.chat.connect";
+        State.ChatButtonTip = "editor.chat.connect_tip";
     }
-    ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip(
-            "%s",
-            UndoTurns.empty() ? "Takes back the AI's last reply (nothing to undo yet)" : DescribeLastUndoTurn().c_str()
-        );
-    }
+
+    State.ChatUndoDisabled = UndoTurns.empty() || Chat.IsBusy();
+    State.ChatUndoTip = UndoTurns.empty() ? std::string("Takes back the AI's last reply (nothing to undo yet)")
+                                          : DescribeLastUndoTurn();
 
     const core::LogHistory& History = RuntimePtr->GetLogHistory();
-    const u64 Errors = History.CountAfter(LogSequenceSeen, core::LogLevel::Error) +
+    State.ChatLogErrors = History.CountAfter(LogSequenceSeen, core::LogLevel::Error) +
         History.CountAfter(LogSequenceSeen, core::LogLevel::Fatal);
-    const u64 Warnings = History.CountAfter(LogSequenceSeen, core::LogLevel::Warn);
-    if (Errors + Warnings > 0u) {
-        ImGui::SameLine();
-        ImGui::TextColored(
-            Errors > 0u ? ErrorColor : QuestionColor,
-            "Log: %" PRIu64 " errors, %" PRIu64 " warnings",
-            Errors,
-            Warnings
-        );
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(
-                "New since your last message. The AI is told with your next message and reads them with log_read."
-            );
-        }
-    }
+    State.ChatLogWarnings = History.CountAfter(LogSequenceSeen, core::LogLevel::Warn);
+    State.ChatShowLog = State.ChatLogErrors + State.ChatLogWarnings > 0u;
+    State.ChatLogStyle = State.ChatLogErrors > 0u ? "editor_error" : "editor_question";
 }
 
 void AiChatPanel::ConnectIfWanted() {
@@ -883,46 +823,65 @@ void AiChatPanel::ConnectIfWanted() {
     }
 }
 
-void AiChatPanel::Draw(bool Shown, const AiChatContextInfo& Info) {
+void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info, EditorShell& Shell) {
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
     SendRestartResult(Info);
     UpdateTurnRecording();
     UpdateRebuildRestart();
     ConnectIfWanted();
-    if (!Shown) {
-        return;
+    EditorShellResource& State = Shell.GetResource();
+    UpdateToolbar(State);
+    UpdateRows(State);
+    if (Shown && FocusInput) {
+        Shell.EditText(InputField, {});
+        FocusInput = false;
     }
-    if (FocusInput) {
-        ImGui::SetNextWindowFocus();
-    }
-    if (ImGui::Begin("AI Chat", nullptr, PageWindowFlags)) {
-        DrawToolbar();
-        ImGui::Separator();
+}
 
-        const f32 InputHeight = ImGui::GetFrameHeightWithSpacing();
-        if (ImGui::BeginChild("ChatLog", ImVec2{0.0f, -InputHeight}, ImGuiChildFlags_None)) {
-            DrawEntries();
+void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info, EditorShell& Shell) {
+    static constexpr std::array<core::StringId, MaxChoices> ChoiceActions = {
+        "editor.chat_choice_0"_id,
+        "editor.chat_choice_1"_id,
+        "editor.chat_choice_2"_id,
+        "editor.chat_choice_3"_id,
+    };
+    if (Action.Action == "editor.chat_agent"_id && !Agents.empty()) {
+        SelectAgent((SelectedAgent + 1u) % Agents.size());
+    } else if (Action.Action == "editor.chat_mode"_id) {
+        const std::vector<agent::AiChatMode>& Modes = Chat.GetModes();
+        const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
+        if (!Modes.empty()) {
+            const auto Next =
+                (Current == Modes.end() || std::next(Current) == Modes.end()) ? Modes.begin() : std::next(Current);
+            Chat.SetMode(Next->Id);
         }
-        ImGui::EndChild();
-
-        ImGui::SetNextItemWidth(-1.0f);
-        if (FocusInput) {
-            ImGui::SetKeyboardFocusHere();
-            FocusInput = false;
+    } else if (Action.Action == "editor.chat_button"_id) {
+        if (Chat.IsBusy()) {
+            Chat.Interrupt();
+        } else if (!Chat.IsRunning()) {
+            (void)StartChat();
         }
-        if (ImGui::InputTextWithHint(
-                "##ChatInput",
-                "Ask the AI (Enter: send)",
-                InputBuffer.data(),
-                InputBuffer.size(),
-                ImGuiInputTextFlags_EnterReturnsTrue
-            )) {
-            SendInput(Info);
-            ImGui::SetKeyboardFocusHere(-1);
+    } else if (Action.Action == "editor.chat_new"_id) {
+        StartNewChat();
+    } else if (Action.Action == "editor.chat_undo"_id) {
+        UndoLastReply();
+    } else if (Action.Action == "editor.chat_input"_id && Action.Input == TextSubmitted) {
+        // Enter sends and keeps typing in an emptied field; a message that did not go out stays to edit.
+        Shell.EditText(InputField, SendInput(Info, Action.Text) ? std::string() : Action.Text);
+    } else if (Action.Action == "editor.chat_toggle"_id && Action.Item.has_value()) {
+        if (OpenDetails.erase(*Action.Item) == 0u) {
+            OpenDetails.insert(*Action.Item);
+        }
+    } else if (Action.Item.has_value()) {
+        const auto Choice = std::ranges::find(ChoiceActions, Action.Action);
+        const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
+        const auto ChoiceIndex = static_cast<std::size_t>(std::distance(ChoiceActions.begin(), Choice));
+        if (Choice != ChoiceActions.end() && *Action.Item < Entries.size() &&
+            ChoiceIndex < Entries[*Action.Item].Choices.size()) {
+            Chat.AnswerPermission(*Action.Item, Entries[*Action.Item].Choices[ChoiceIndex].Id);
         }
     }
-    ImGui::End();
 }
 
 }  // namespace plana::editor

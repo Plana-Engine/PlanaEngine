@@ -1,10 +1,11 @@
 #pragma once
 
-#include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
@@ -14,12 +15,16 @@
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
 #include "plana/core/Types.h"
+#include "plana/ui/UiWorld.h"
 
 namespace plana::runtime {
 class Runtime;
 }
 
 namespace plana::editor {
+
+class EditorShell;
+struct EditorShellResource;
 
 struct AiChatContextInfo {
     std::string GameProject;
@@ -50,7 +55,10 @@ public:
     [[nodiscard]] bool IsContinuingGame() const noexcept {
         return ContinuesGame;
     }
-    void Draw(bool Shown, const AiChatContextInfo& Info);
+    // Talks to the agent and writes the page's toolbar and rows into Shell; Shown: its tab is selected.
+    void Update(bool Shown, const AiChatContextInfo& Info, EditorShell& Shell);
+    // The page's buttons, answer buttons, opened details and the field's Enter.
+    void RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info, EditorShell& Shell);
     void Shutdown();
     void StartNewChatAndFocus();
 
@@ -58,14 +66,13 @@ private:
     void LoadAgents();
     [[nodiscard]] bool StartChat();
     void ConnectIfWanted();
-    void SendInput(const AiChatContextInfo& Info);
+    // Sends Typed; false when it did not go out (no agent could start).
+    [[nodiscard]] bool SendInput(const AiChatContextInfo& Info, std::string_view Typed);
     void StartNewChat();
     void SelectAgent(std::size_t Index);
     void SaveSessionIdIfChanged();
-    void DrawToolbar();
-    void DrawUndoAndLogStatus();
-    void DrawEntries();
-    void DrawPermissionRequest(std::size_t Index, const agent::AiChatEntry& Entry);
+    void UpdateToolbar(EditorShellResource& State);
+    void UpdateRows(EditorShellResource& State) const;
     void UpdateRebuildRestart();
     [[nodiscard]] bool StartRebuildRestart(agent::RebuildRestartOptions Options);
     void LoadRestartedGame(agent::AiChatRestartInfo& Info);
@@ -98,7 +105,6 @@ private:
     agent::AiChatSession Chat;
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
     std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart = std::make_shared<agent::RebuildRestartSwitch>();
-    std::array<char, 4096> InputBuffer{};
     std::vector<agent::AiChatAgentConfig> Agents;
     std::size_t SelectedAgent = 0;
     bool AgentsLoaded = false;
@@ -108,8 +114,8 @@ private:
     std::optional<agent::RebuildRestartOptions> RestartRequested;
     bool ContinuesGame = false;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
-    std::size_t DrawnEntryCount = 0;
-    std::size_t DrawnLastEntrySize = 0;
+    // Rows (entry indexes) whose tool details are opened.
+    std::set<std::size_t> OpenDetails;
 };
 
 }  // namespace plana::editor

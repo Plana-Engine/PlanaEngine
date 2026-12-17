@@ -73,6 +73,25 @@ const core::TypeDescriptor& EditorContentTile::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& EditorChatItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorChatItem>("EditorChatItem", "One row of the Editor's AI Chat")
+            .Field("Template", &EditorChatItem::Template)
+            .Field("Title", &EditorChatItem::Title)
+            .Field("Text", &EditorChatItem::Text)
+            .Field("Style", &EditorChatItem::Style)
+            .Field("Choice0", &EditorChatItem::Choice0)
+            .Field("Choice1", &EditorChatItem::Choice1)
+            .Field("Choice2", &EditorChatItem::Choice2)
+            .Field("Choice3", &EditorChatItem::Choice3)
+            .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
+            .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
+            .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
+            .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorShellResource>("EditorShell", "What the Editor shell screen shows")
@@ -110,6 +129,23 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("ContentNote", &EditorShellResource::ContentNote)
             .Field("ContentStatus", &EditorShellResource::ContentStatus)
             .Field("ContentShowEngine", &EditorShellResource::ContentShowEngine)
+            .Field("ChatAgent", &EditorShellResource::ChatAgent)
+            .Field("ChatShowAgent", &EditorShellResource::ChatShowAgent)
+            .Field("ChatMode", &EditorShellResource::ChatMode)
+            .Field("ChatShowMode", &EditorShellResource::ChatShowMode)
+            .Field("ChatStatus", &EditorShellResource::ChatStatus)
+            .Field("ChatStatusText", &EditorShellResource::ChatStatusText)
+            .Field("ChatStatusStyle", &EditorShellResource::ChatStatusStyle)
+            .Field("ChatButton", &EditorShellResource::ChatButton)
+            .Field("ChatButtonTip", &EditorShellResource::ChatButtonTip)
+            .Field("ChatShowButton", &EditorShellResource::ChatShowButton)
+            .Field("ChatUndoDisabled", &EditorShellResource::ChatUndoDisabled)
+            .Field("ChatUndoTip", &EditorShellResource::ChatUndoTip)
+            .Field("ChatShowLog", &EditorShellResource::ChatShowLog)
+            .Field("ChatLogErrors", &EditorShellResource::ChatLogErrors)
+            .Field("ChatLogWarnings", &EditorShellResource::ChatLogWarnings)
+            .Field("ChatLogStyle", &EditorShellResource::ChatLogStyle)
+            .Field("ChatRows", &EditorShellResource::ChatRows)
             .Build();
     return Descriptor;
 }
@@ -147,6 +183,18 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.drop_prefab"_id,
         "editor.content_refresh"_id,
         "editor.content_engine"_id,
+        "editor.chat_agent"_id,
+        "editor.chat_mode"_id,
+        "editor.chat_button"_id,
+        "editor.chat_new"_id,
+        "editor.chat_undo"_id,
+        "editor.chat_log"_id,
+        "editor.chat_input"_id,
+        "editor.chat_toggle"_id,
+        "editor.chat_choice_0"_id,
+        "editor.chat_choice_1"_id,
+        "editor.chat_choice_2"_id,
+        "editor.chat_choice_3"_id,
     };
     return Names;
 }
@@ -318,6 +366,48 @@ const core::UiDrawList& EditorShell::GetDrawList() const noexcept {
 void EditorShell::SetTexture(core::StringId Name, ui::UiImageInfo Texture) {
     if (Self->Ui != nullptr) {
         Self->Ui->SetTexture(Name, Texture);
+    }
+}
+
+void EditorShell::EditText(std::string_view Name, std::string Text) {
+    if (Self->Ui != nullptr) {
+        (void)Self->Ui->EditText(Name, std::move(Text));
+    }
+}
+
+namespace {
+
+// How far, in display pixels, the node named Name can scroll down and how far it is scrolled.
+std::optional<std::pair<f32, f32>> FindScroll(const world::World& Shell, std::string_view Name) {
+    const world::EntityId Node = Shell.FindEntityByName(Name);
+    const auto* Placed = Node.IsValid() ? Shell.TryGet<ui::NodeRuntimeComponent>(Node) : nullptr;
+    const auto* Scroll = Node.IsValid() ? Shell.TryGet<ui::ScrollPositionComponent>(Node) : nullptr;
+    if (Placed == nullptr || Scroll == nullptr) {
+        return std::nullopt;
+    }
+    const f32 Visible = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w;
+    return std::pair{std::max(Placed->ContentSizePixels.y - Visible, 0.0f), Scroll->OffsetPixels.y};
+}
+
+}  // namespace
+
+bool EditorShell::IsScrolledToEnd(std::string_view Name) const {
+    if (Self->Ui == nullptr) {
+        return false;
+    }
+    // A few pixels short of the end still counts, so one new line keeps following.
+    constexpr f32 NearEndPixels = 40.0f;
+    const auto Found = FindScroll(Self->Ui->GetWorld(), Name);
+    return Found.has_value() && Found->second >= Found->first - NearEndPixels;
+}
+
+void EditorShell::ScrollToEnd(std::string_view Name) {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    if (const auto Found = FindScroll(Shell, Name); Found.has_value()) {
+        Shell.Get<ui::ScrollPositionComponent>(Shell.FindEntityByName(Name)).OffsetPixels.y = Found->first;
     }
 }
 

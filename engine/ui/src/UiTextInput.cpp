@@ -285,7 +285,7 @@ void TextInputSystem(TextInputWorld& World) {
             const auto* Button = World.TryGet<ButtonComponent>(Entity);
             if (Entity != Focused || Button == nullptr || Button->Disabled) {
                 if (State.Editing && Entity != Focused) {
-                    AskAction(World, Entity, 1.0f, Use);
+                    AskAction(World, Entity, 2.0f, Use);
                 }
                 StopEditing(State);
                 return;
