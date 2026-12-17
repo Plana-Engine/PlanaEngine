@@ -1,12 +1,13 @@
 #include "Shortcuts.h"
 
-#include <imgui.h>
-
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <format>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ViewMenu.h"
@@ -64,6 +65,15 @@ void AppendInputBindings(std::vector<ShortcutInfo>& Out, const platform::InputBi
     }
 }
 
+// Exact modifiers, so F5 does not fire while Ctrl is held.
+bool ModifiersMatch(const platform::InputFrame& Input, KeyChord Chord) {
+    using platform::KeyCode;
+    const bool Ctrl = Input.IsKeyDown(KeyCode::LeftControl) || Input.IsKeyDown(KeyCode::RightControl);
+    const bool Shift = Input.IsKeyDown(KeyCode::LeftShift) || Input.IsKeyDown(KeyCode::RightShift);
+    const bool Alt = Input.IsKeyDown(KeyCode::LeftAlt) || Input.IsKeyDown(KeyCode::RightAlt);
+    return Ctrl == Chord.Ctrl && Shift == Chord.Shift && Alt == Chord.Alt;
+}
+
 }  // namespace
 
 std::string KeyChordLabel(KeyChord Chord) {
@@ -77,30 +87,50 @@ std::string KeyChordLabel(KeyChord Chord) {
     if (Chord.Alt) {
         Label += "Alt+";
     }
-    // ImGui names punctuation keys by word ("Slash"); show the character people look for on the keyboard.
-    switch (Chord.Key) {
-        case ImGuiKey_Slash:
-            Label += "/";
-            break;
-        case ImGuiKey_Minus:
-            Label += "-";
-            break;
-        case ImGuiKey_Equal:
-            Label += "=";
-            break;
-        default:
-            Label += ImGui::GetKeyName(Chord.Key);
-            break;
+    // The character people look for on the keyboard: "S", "4", "-", not the key code names "KeyS", "Digit4", "Minus".
+    using platform::KeyCode;
+    constexpr std::array<std::pair<KeyCode, std::string_view>, 3> Characters{
+        {{KeyCode::Slash, "/"}, {KeyCode::Minus, "-"}, {KeyCode::Equals, "="}}
+    };
+    for (const auto& [Key, Character] : Characters) {
+        if (Chord.Key == Key) {
+            return Label.append(Character);
+        }
     }
-    return Label;
+    std::string_view Name = core::EnumName(Chord.Key);
+    for (const std::string_view Prefix : {std::string_view("Key"), std::string_view("Digit")}) {
+        if (Name.size() == Prefix.size() + 1 && Name.starts_with(Prefix)) {
+            Name.remove_prefix(Prefix.size());
+        }
+    }
+    return Label.append(Name);
 }
 
-bool WasChordPressed(KeyChord Chord, bool Repeat) {
-    const ImGuiIO& Io = ImGui::GetIO();
-    if (Io.KeyCtrl != Chord.Ctrl || Io.KeyShift != Chord.Shift || Io.KeyAlt != Chord.Alt) {
+bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord) {
+    return Input.IsKeyDown(Chord.Key) && ModifiersMatch(Input, Chord);
+}
+
+bool WasChordPressed(const platform::InputFrame& Input, KeyChord Chord) {
+    return Input.WasKeyPressed(Chord.Key) && ModifiersMatch(Input, Chord);
+}
+
+bool ChordRepeat::Fires(const platform::InputFrame& Input, KeyChord Chord, f64 DeltaSec) {
+    constexpr f64 DelaySec = 0.275;
+    constexpr f64 IntervalSec = 0.05;
+    if (WasChordPressed(Input, Chord)) {
+        HeldSec = 0.0;
+        return true;
+    }
+    if (!IsChordHeld(Input, Chord)) {
+        HeldSec = 0.0;
         return false;
     }
-    return ImGui::IsKeyPressed(Chord.Key, Repeat);
+    const auto Repeats = [](f64 Sec) {
+        return Sec < DelaySec ? -1.0 : std::floor((Sec - DelaySec) / IntervalSec);
+    };
+    const f64 Before = Repeats(HeldSec);
+    HeldSec += DeltaSec;
+    return Repeats(HeldSec) > Before;
 }
 
 const EditorShortcut& FindShortcut(ShortcutCommand Command) {

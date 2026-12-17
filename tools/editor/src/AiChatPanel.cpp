@@ -1,7 +1,5 @@
 #include "AiChatPanel.h"
 
-#include <SDL3/SDL.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -22,6 +20,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
@@ -58,8 +57,7 @@ constexpr std::size_t MaxChoices = 4;
 constexpr f32 TextSubmitted = 1.0f;
 
 [[nodiscard]] std::filesystem::path GetExecutableDirectory() {
-    const char* BasePath = SDL_GetBasePath();
-    return (BasePath != nullptr) ? std::filesystem::path(BasePath) : std::filesystem::current_path();
+    return platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory());
 }
 
 [[nodiscard]] std::filesystem::path FindRepositoryRoot(const std::filesystem::path& Start) {

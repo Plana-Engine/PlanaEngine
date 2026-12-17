@@ -4,7 +4,7 @@
 // of names. Names are the C++ enumerator names (`ShadingModelOverride::LitPbr` -> "LitPbr"). A `Count` sentinel is
 // not a value: EnumValues leaves it out, EnumName gives "" for it and EnumFromName never returns it.
 // EnumName always views a static, null-terminated string (empty included), so `EnumName(Value).data()` can be handed
-// to a C API that keeps the pointer (Jolt debug names, ImGui labels).
+// to a C API that keeps the pointer (Jolt debug names).
 
 #include <array>
 #include <optional>

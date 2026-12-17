@@ -29,7 +29,7 @@ Every rule below applies these; when a change or a new rule is unclear, decide b
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug -SkipTests
 
-# Pure headless build (no SDL3 / ImGui) + tests
+# Pure headless build (no SDL3) + tests
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debug
 ```
 

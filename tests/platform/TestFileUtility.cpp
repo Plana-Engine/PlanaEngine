@@ -48,3 +48,10 @@ TEST_CASE("A headless platform says why it has no clipboard", "[platform]") {
 #endif
     Headless.Shutdown();
 }
+
+TEST_CASE("A headless platform always has the window focus", "[platform]") {
+    plana::platform::Platform Headless;
+    REQUIRE(Headless.Initialize(plana::platform::PlatformConfig{}));
+    CHECK(Headless.HasWindowFocus());
+    Headless.Shutdown();
+}

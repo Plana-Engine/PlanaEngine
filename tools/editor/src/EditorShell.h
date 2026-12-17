@@ -220,10 +220,6 @@ public:
     [[nodiscard]] std::optional<ui::UiNodeRect> FindNode(std::string_view Name) const;
     void SelectPage(std::string_view Page);
     [[nodiscard]] bool IsMenuOpen() const noexcept;
-    // True while the pointer is on the shell and not on an empty page (a Dear ImGui panel's place): over the menu
-    // bar, a tab row, a splitter or a page of its own, with a menu open, or while a splitter is dragged. Panels drawn
-    // with Dear ImGui then must not take it.
-    [[nodiscard]] bool HasPointer() const noexcept;
 
 private:
     struct Impl;

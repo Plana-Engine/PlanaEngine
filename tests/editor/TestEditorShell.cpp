@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "TestGpu.h"
+#include "TestKeys.h"
 #include "TestPaths.h"
 #include "plana/core/Math.h"
 #include "plana/editor/EditorApp.h"
@@ -120,7 +121,7 @@ TEST_CASE("plana::editor shell play button plays and pauses, the stop button sto
     CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
 }
 
-TEST_CASE("plana::editor shell menus open on click and their pointer is not the panels'", "[editor][shell]") {
+TEST_CASE("plana::editor shell menus open on click and close on a click elsewhere", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -129,8 +130,6 @@ TEST_CASE("plana::editor shell menus open on click and their pointer is not the 
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     const core::Vec2 OnInspector = ShellTestEditor::Center(Test.Node("page_inspector"));
-    Test.Pointer(OnInspector, false, false);
-    CHECK(Test.Session.IsUiMouseEnabled());
 
     const ui::UiNodeRect Scene = Test.Node("menu_scene");
     Test.Click(ShellTestEditor::Center(Scene));
@@ -314,7 +313,7 @@ TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its but
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
-    Test.Session.InjectShortcutsWindowKey();
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     REQUIRE(Test.Session.IsShortcutsWindowOpen());
     CHECK(Test.Node("shortcuts_rows").SizePixels.y > 100.0f);

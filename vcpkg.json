@@ -63,18 +63,6 @@
         "vulkan-validationlayers"
       ]
     },
-    "editor": {
-      "description": "Developer Editor UI (Dear ImGui on SDL3); never in PLANA_SHIPPING builds",
-      "dependencies": [
-        {
-          "name": "imgui",
-          "features": [
-            "docking-experimental",
-            "sdl3-binding"
-          ]
-        }
-      ]
-    },
     "tests": {
       "description": "Catch2 test framework for the automated test suite",
       "dependencies": [
