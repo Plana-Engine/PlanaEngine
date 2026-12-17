@@ -123,6 +123,12 @@ TEST_CASE("A loaded scene has its runtime components before the first tick", "[w
     const world::EntityId Camera = World.FindEntityByName("Camera");
     REQUIRE(Camera.IsValid());
     CHECK(HasFocus(World, Camera));
+
+    const core::Json Saved = world::SceneSerializer::ToJson(World);
+    CHECK_FALSE(Saved["entities"][plana::usize{0}]["components"].Contains("DepthOfFieldRuntime"));
+    LensPairWorld Reloaded;
+    REQUIRE(world::SceneSerializer::FromJson(Reloaded.World, Saved));
+    CHECK(HasFocus(Reloaded.World, Reloaded.World.FindEntityByName("Camera")));
 }
 
 TEST_CASE("A spawned prefab has its runtime components before the first tick", "[world][prefab][runtime_pairs]") {

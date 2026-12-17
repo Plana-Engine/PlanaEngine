@@ -28,6 +28,7 @@ public:
     static void ToFileForm(const World& ComponentSource, core::Json& Document);
     // Undoes the naming of ToFileForm on a scene or prefab document just read: an entity without "uuid" gets
     // core::Uuid::FromName(its name), and an entity reference that is not a uuid is the name of an entity of the file.
+    // FromJson and HotReloadFromJson refuse a scene entity left without a uuid (no name, or a name shared in the file).
     [[nodiscard]] static core::Result<void> ResolveFileNames(const World& ComponentSource, core::Json& Document);
     [[nodiscard]] static core::Json SceneComponentsOf(
         const World& SourceWorld,

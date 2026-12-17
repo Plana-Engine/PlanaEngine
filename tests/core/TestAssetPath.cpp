@@ -41,6 +41,8 @@ TEST_CASE("A content path names its content root", "[core][asset_path]") {
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "engine://").empty());
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "game://").empty());
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "engine://textures\\odd.png").empty());
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Prefab, "game://prefabs/a/b.prefab.json").empty());
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Prefab, "game://prefabs/a\\b.prefab.json").empty());
 }
 
 TEST_CASE("Every content path kind has its own words", "[core][asset_path]") {
