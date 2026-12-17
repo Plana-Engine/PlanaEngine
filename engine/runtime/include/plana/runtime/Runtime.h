@@ -68,6 +68,7 @@ class AnimationEngine;
 
 namespace plana::ui {
 class UiWorld;
+struct UiInput;
 }  // namespace plana::ui
 
 namespace plana::runtime {
@@ -359,6 +360,7 @@ private:
     void TearDown(const StartedServices& Started);
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
     void HandleUiInput(platform::InputFrame& Input);
+    void SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
@@ -462,5 +464,9 @@ private:
     struct Impl;
     std::unique_ptr<Impl> Self;
 };
+
+// Moves the text typed and the edit keys pressed since the last call into Input, for a UiWorld's text field (the game
+// UI's, or the Editor's own).
+void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
 
 }  // namespace plana::runtime

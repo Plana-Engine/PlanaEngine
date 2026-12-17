@@ -6,9 +6,11 @@
 //                                              load error
 //   UiActionRequest                            the runtime sends it to the game World when the button is pressed
 //   gameplay.ui_actions                        takes the requests on the next tick and writes a UiActionMessage each
-//   game system                                Reads<UiActionMessage> and acts on Action (and Input or Text)
+//   game system                                Reads<UiActionMessage> and acts on Action (and Input, Text
+//                                              or Item)
 // Agents and tests send UiActionRequest by name too, so a menu works without clicking it.
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -30,6 +32,8 @@ struct UiActionRequest {
     core::StringId Action;
     f32 Input = 0.0f;
     std::string Text;
+    std::optional<u32> Item;
+    core::StringId List;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -40,6 +44,8 @@ struct UiActionMessage {
     core::StringId Action;
     f32 Input = 0.0f;
     std::string Text;
+    std::optional<u32> Item;
+    core::StringId List;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

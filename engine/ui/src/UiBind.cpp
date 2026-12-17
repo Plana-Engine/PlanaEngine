@@ -408,9 +408,11 @@ core::Result<void> CheckEntityBindings(
 
 namespace {
 
+// usize, not u32: MSVC 14.52 /O2 returned two u32s packed in one register and indexed the rows with the whole
+// register, upper half included (Windows-only crash in the virtual list tests).
 struct RowRange {
-    u32 First = 0;
-    u32 End = 0;
+    usize First = 0;
+    usize End = 0;
 };
 
 // A virtual list's rows in view, one row more on each side so focus can move onto the next row; before the list's
@@ -439,7 +441,7 @@ RowRange FindRowsInView(const world::World& Ui, world::EntityId List, f32 RowHei
     };
 }
 
-void PlaceVirtualRow(world::World& Ui, world::EntityId Row, u32 Position, f32 RowHeight, f32 IndentPixels) {
+void PlaceVirtualRow(world::World& Ui, world::EntityId Row, usize Position, f32 RowHeight, f32 IndentPixels) {
     auto* Node = Ui.TryGet<NodeComponent>(Row);
     if (Node == nullptr) {
         return;
@@ -543,6 +545,16 @@ void WriteToggles(
     }
 }
 
+// 0 for the list's Template, n for ItemTemplates[n - 1] when the item object names it in its "template" field.
+u32 PickTemplate(const UiListComponent& List, const core::Json& Item) {
+    const std::string* Named = Item.IsObject() ? Item["template"].AsString() : nullptr;
+    if (Named == nullptr) {
+        return 0u;
+    }
+    const auto Found = std::ranges::find(List.ItemTemplates, *Named);
+    return Found != List.ItemTemplates.end() ? static_cast<u32>(Found - List.ItemTemplates.begin()) + 1u : 0u;
+}
+
 }  // namespace
 
 std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
@@ -572,9 +584,15 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
     });
     for (const world::EntityId List : Lists) {
         const auto Source = Ui.Get<UiListComponent>(List);
-        const auto Template = Templates.find(Source.Template);
+        std::vector<const core::Json*> ListTemplates;
+        const auto AddTemplate = [&](const std::string& Path) {
+            const auto Found = Templates.find(Path);
+            ListTemplates.push_back(Found != Templates.end() ? &Found->second : nullptr);
+        };
+        AddTemplate(Source.Template);
+        std::ranges::for_each(Source.ItemTemplates, AddTemplate);
         const std::optional<core::Json> Array = ReadGameValue(*Game, Source.From);
-        if (Template == Templates.end() || !Array || !Array->IsArray()) {
+        if (std::ranges::contains(ListTemplates, nullptr) || !Array || !Array->IsArray()) {
             continue;
         }
         const auto Count = static_cast<u32>(Array->Size());
@@ -602,7 +620,8 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             }
         }
         const auto Shown = static_cast<u32>(Shape.ShownItems.size());
-        const std::optional<f32> RowHeight = Source.Virtual ? FindTemplateRowHeight(Template->second) : std::nullopt;
+        const std::optional<f32> RowHeight =
+            Source.Virtual ? FindTemplateRowHeight(*ListTemplates.front()) : std::nullopt;
         const RowRange Wanted =
             RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Shown) : RowRange{.First = 0, .End = Shown};
         const auto WantedItems = std::span(Shape.ShownItems).subspan(Wanted.First, Wanted.End - Wanted.First);
@@ -614,7 +633,9 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
                 continue;
             }
             const u32 Item = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
-            if (std::ranges::binary_search(WantedItems, Item) && !Kept.contains(Item)) {
+            const u32 OldTemplate = Row < Old.TemplateIndexes.size() ? Old.TemplateIndexes[Row] : 0u;
+            const bool SameTemplate = Item < Count && PickTemplate(Source, (*Array)[Item]) == OldTemplate;
+            if (std::ranges::binary_search(WantedItems, Item) && SameTemplate && !Kept.contains(Item)) {
                 Kept.emplace(Item, Entity);
             } else {
                 (void)Ui.Despawn(Entity);
@@ -623,16 +644,18 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         UiListRuntimeComponent Items{
             .Items = {},
             .ItemIndexes = {},
+            .TemplateIndexes = {},
             .ItemCount = Shown,
             .RowHeightPixels = RowHeight.value_or(0.0f),
         };
-        for (u32 Position = Wanted.First; Position < Wanted.End; ++Position) {
+        for (usize Position = Wanted.First; Position < Wanted.End; ++Position) {
             const u32 Item = Shape.ShownItems[Position];
+            const u32 TemplateIndex = PickTemplate(Source, (*Array)[Item]);
             world::EntityId Row{};
             if (const auto Found = Kept.find(Item); Found != Kept.end()) {
                 Row = Found->second;
             } else {
-                Row = SpawnTemplate(Ui, Template->second, List);
+                Row = SpawnTemplate(Ui, *ListTemplates[TemplateIndex], List);
             }
             if (!Row.IsValid()) {
                 break;
@@ -643,6 +666,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             }
             Items.Items.push_back(Ui.MakeRef(Row));
             Items.ItemIndexes.push_back(Item);
+            Items.TemplateIndexes.push_back(TemplateIndex);
         }
         if (Tree != nullptr) {
             WriteToggles(Ui, Items, Shape, Expanded);
