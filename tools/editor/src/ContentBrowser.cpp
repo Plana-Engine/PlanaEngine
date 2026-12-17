@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "ImGuiTextureId.h"
+#include "PageWindow.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -262,23 +263,17 @@ void ContentBrowserPanel::ReleaseThumbnail(Thumbnail& Entry) {
     }
 }
 
-void ContentBrowserPanel::Draw(bool* Open) {
+void ContentBrowserPanel::Draw(bool Shown) {
     ShowingContents = false;
-    if (FrontRequested) {
-        *Open = true;
-    }
-    if (!*Open) {
-        return;
-    }
     if (!Listed) {
         Refresh();
     }
     UpdateThumbnails();
-    if (FrontRequested) {
-        FrontRequested = false;
-        ImGui::SetNextWindowFocus();
+    if (!Shown) {
+        ShowingContents = false;
+        return;
     }
-    ShowingContents = ImGui::Begin("Content Browser", Open);
+    ShowingContents = ImGui::Begin("Content Browser", nullptr, PageWindowFlags);
     if (ShowingContents) {
         if (ImGui::Button("Refresh")) {
             Refresh();
@@ -336,10 +331,6 @@ void ContentBrowserPanel::Draw(bool* Open) {
         }
     }
     ImGui::End();
-}
-
-void ContentBrowserPanel::BringToFront() noexcept {
-    FrontRequested = true;
 }
 
 bool ContentBrowserPanel::IsShowingContents() const noexcept {

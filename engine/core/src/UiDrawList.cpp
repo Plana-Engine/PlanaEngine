@@ -40,6 +40,18 @@ Vec2 UiDrawTransform::Apply(Vec2 Point) const noexcept {
     return VertexPlacer(*this).Apply(Point);
 }
 
+void UiDrawList::Append(const UiDrawList& Other) {
+    const auto FirstIndex = static_cast<u32>(Indices.size());
+    const auto FirstVertex = static_cast<i32>(Vertices.size());
+    Vertices.insert(Vertices.end(), Other.Vertices.begin(), Other.Vertices.end());
+    Indices.insert(Indices.end(), Other.Indices.begin(), Other.Indices.end());
+    for (UiDrawCommand Command : Other.Commands) {
+        Command.FirstIndex += FirstIndex;
+        Command.VertexOffset += FirstVertex;
+        Commands.push_back(Command);
+    }
+}
+
 void UiDrawList::AddRect(const UiRectDrawOptions& Options) {
     const Vec2 Min = Options.Rect.Min;
     const Vec2 Max = Options.Rect.Min + Options.Rect.Size;

@@ -17,7 +17,9 @@ const core::TypeDescriptor& UiActionRequest::DescribeType() {
             .Field("Action", &UiActionRequest::Action)
             .Describe("A name the game registered")
             .Field("Input", &UiActionRequest::Input)
-            .Describe("Slider value, Checkbox 1 or 0")
+            .Describe(
+                "Slider value, Checkbox 1 or 0, Dropdown option index, or the UiList item index of a list row button"
+            )
             .Field("Text", &UiActionRequest::Text)
             .Describe("A TextInput's text")
             .Build();
@@ -30,7 +32,9 @@ const core::TypeDescriptor& UiActionMessage::DescribeType() {
             .Field("Action", &UiActionMessage::Action)
             .Describe("A name the game registered")
             .Field("Input", &UiActionMessage::Input)
-            .Describe("Slider value, Checkbox 1 or 0")
+            .Describe(
+                "Slider value, Checkbox 1 or 0, Dropdown option index, or the UiList item index of a list row button"
+            )
             .Field("Text", &UiActionMessage::Text)
             .Describe("A TextInput's text")
             .Build();

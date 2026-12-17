@@ -1,0 +1,273 @@
+#include "EditorShell.h"
+
+#include <algorithm>
+#include <format>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plana/core/Json.h"
+#include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/Platform.h"
+#include "plana/render/Renderer.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/ui/UiComponents.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+namespace plana::editor {
+
+const core::TypeDescriptor& EditorMenuItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorMenuItem>("EditorMenuItem", "One row of an Editor shell menu")
+            .Field("Label", &EditorMenuItem::Label)
+            .Field("Text", &EditorMenuItem::Text)
+            .Field("Keys", &EditorMenuItem::Keys)
+            .Field("Checked", &EditorMenuItem::Checked)
+            .Field("GroupStart", &EditorMenuItem::GroupStart)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditorShellResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorShellResource>("EditorShell", "What the Editor shell screen shows")
+            .Field("SceneMenu", &EditorShellResource::SceneMenu)
+            .Field("LoadSceneMenu", &EditorShellResource::LoadSceneMenu)
+            .Field("SimulationMenu", &EditorShellResource::SimulationMenu)
+            .Field("VisualizationMenu", &EditorShellResource::VisualizationMenu)
+            .Field("ShowMenu", &EditorShellResource::ShowMenu)
+            .Field("PanelsMenu", &EditorShellResource::PanelsMenu)
+            .Field("HelpMenu", &EditorShellResource::HelpMenu)
+            .Field("PlayIcon", &EditorShellResource::PlayIcon)
+            .Field("PlayTip", &EditorShellResource::PlayTip)
+            .Field("PlayKeys", &EditorShellResource::PlayKeys)
+            .Field("StopKeys", &EditorShellResource::StopKeys)
+            .Field("StepKeys", &EditorShellResource::StepKeys)
+            .Field("PlayState", &EditorShellResource::PlayState)
+            .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
+            .Field("Status", &EditorShellResource::Status)
+            .Build();
+    return Descriptor;
+}
+
+namespace {
+
+// Every action the shell screen sends; EditorSession handles each one.
+const std::vector<core::StringId>& ShellActions() {
+    static const std::vector<core::StringId> Names = {
+        "editor.scene_menu"_id,
+        "editor.load_scene"_id,
+        "editor.simulation_menu"_id,
+        "editor.visualization"_id,
+        "editor.show"_id,
+        "editor.panels_menu"_id,
+        "editor.help_menu"_id,
+        "editor.play_pause"_id,
+        "editor.stop"_id,
+        "editor.step"_id,
+    };
+    return Names;
+}
+
+}  // namespace
+
+struct EditorShell::Impl {
+    runtime::Runtime* Engine = nullptr;
+    world::World State;
+    std::unique_ptr<ui::UiWorld> Ui;
+    u32 GlyphAtlasTexture = core::UiNoTexture;
+    u64 UploadedGlyphAtlasRevision = 0;
+    core::Vec2 PointerPixels{0.0f, 0.0f};
+    bool PointerPresent = false;
+    core::UiDrawList Empty;
+};
+
+EditorShell::EditorShell()
+    : Self(std::make_unique<Impl>()) {}
+
+EditorShell::~EditorShell() {
+    Shutdown();
+}
+
+core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
+    render::Renderer* Renderer = Engine.GetRenderer();
+    if (Renderer == nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "the Editor shell needs the renderer");
+    }
+    Self->Engine = &Engine;
+    Self->State.RegisterGameResource<EditorShellResource>();
+    Self->Ui = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
+        .ReadFile = [&Engine](std::string_view Path) -> core::Result<std::vector<u8>> {
+            return Engine.GetVfs().ReadBytes(Path);
+        },
+        .ResolveImage = [Renderer](std::string_view Path) -> std::optional<ui::UiImageInfo> {
+            const std::optional<render::UiImageTextureInfo> Image = Renderer->ResolveUiImage(Path);
+            if (!Image) {
+                return std::nullopt;
+            }
+            return ui::UiImageInfo{
+                .BindlessTextureIndex = Image->BindlessTextureIndex,
+                .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
+            };
+        },
+        .DefaultLanguage = std::string(ui::EngineContentLanguage),
+    });
+    ui::UiWorld& Ui = *Self->Ui;
+    if (core::Result<void> Registered = ui::RegisterUi(Ui); !Registered) {
+        return core::Fail(std::move(Registered).error().WithContext("Editor shell UI"));
+    }
+    Ui.SetGameWorld(&Self->State);
+    Ui.SetActionNames(ShellActions());
+    if (core::Result<void> Styles = Ui.LoadStyles(); !Styles) {
+        return core::Fail(std::move(Styles).error().WithContext("Editor shell styles"));
+    }
+    if (core::Result<void> Language = Ui.SetLanguage(ui::EngineContentLanguage); !Language) {
+        return core::Fail(std::move(Language).error().WithContext("Editor shell strings"));
+    }
+    core::Result<std::string> Screen = Engine.GetVfs().ReadText(EditorShellScreen);
+    if (!Screen) {
+        return core::Fail(std::move(Screen).error().WithContext(EditorShellScreen));
+    }
+    std::optional<core::Json> Parsed = core::Json::Parse(*Screen);
+    if (!Parsed.has_value()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not JSON", EditorShellScreen));
+    }
+    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Parsed); !Opened) {
+        return core::Fail(std::move(Opened).error().WithContext(EditorShellScreen));
+    }
+    const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
+    Self->GlyphAtlasTexture = Renderer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
+    Ui.SetGlyphAtlasTexture(Self->GlyphAtlasTexture);
+    Self->UploadedGlyphAtlasRevision = 0;
+    return {};
+}
+
+void EditorShell::Shutdown() {
+    if (Self->Engine != nullptr && Self->GlyphAtlasTexture != core::UiNoTexture) {
+        if (render::Renderer* Renderer = Self->Engine->GetRenderer(); Renderer != nullptr) {
+            Renderer->DestroyUiTexture(Self->GlyphAtlasTexture);
+        }
+    }
+    Self->GlyphAtlasTexture = core::UiNoTexture;
+    Self->Ui.reset();
+    Self->Engine = nullptr;
+}
+
+EditorShellResource& EditorShell::GetResource() noexcept {
+    return *Self->State.TryGetResource<EditorShellResource>();
+}
+
+std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::InputFrame& Input) {
+    if (Self->Ui == nullptr) {
+        return {};
+    }
+    platform::Platform& Window = Self->Engine->GetPlatform();
+    const render::Renderer& Renderer = *Self->Engine->GetRenderer();
+    // The pointer comes in window points; the shell lays out in the render target's pixels.
+    const f32 ScaleX = Window.GetWindowWidth() > 0
+        ? static_cast<f32>(Renderer.GetTargetWidth()) / static_cast<f32>(Window.GetWindowWidth())
+        : 1.0f;
+    const f32 ScaleY = Window.GetWindowHeight() > 0
+        ? static_cast<f32>(Renderer.GetTargetHeight()) / static_cast<f32>(Window.GetWindowHeight())
+        : 1.0f;
+    using platform::KeyCode;
+    Self->PointerPresent = !Window.IsMouseLocked();
+    Self->PointerPixels = core::Vec2{Input.PointerPosition.x * ScaleX, Input.PointerPosition.y * ScaleY};
+    const ui::UiInputUse Used = Self->Ui->HandleInput(
+        ui::UiInput{
+            .PointerPresent = Self->PointerPresent,
+            .PointerPixels = Self->PointerPixels,
+            .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
+            .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
+            .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
+            .WheelSteps = HasPointer() ? Input.ScrollDelta : 0.0f,
+        }
+    );
+    return Used.Actions;
+}
+
+void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    ui::UiWorld& Ui = *Self->Ui;
+    // One shell pixel is one display pixel at every window size.
+    if (auto* Scale = Ui.GetWorld().TryGetResource<ui::UiScale>(); Scale != nullptr) {
+        Scale->ReferenceWidthPixels = static_cast<f32>(std::max(Width, 1u));
+        Scale->ReferenceHeightPixels = static_cast<f32>(std::max(Height, 1u));
+    }
+    if (!Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = DeltaSec, .DisplayWidthPixels = Width, .DisplayHeightPixels = Height}
+        )) {
+        return;
+    }
+    if (const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas(); Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
+        if (!Self->Engine->GetRenderer()->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
+            PLANA_LOG_WARN("Editor shell glyph atlas upload failed: new glyphs draw blank this frame");
+        }
+        Self->UploadedGlyphAtlasRevision = Atlas.Revision;
+    }
+}
+
+const core::UiDrawList& EditorShell::GetDrawList() const noexcept {
+    return Self->Ui != nullptr ? Self->Ui->GetDrawList() : Self->Empty;
+}
+
+std::optional<ui::UiNodeRect> EditorShell::FindNode(std::string_view Name) const {
+    return Self->Ui != nullptr ? Self->Ui->FindNodeRect(Name) : std::nullopt;
+}
+
+void EditorShell::SelectPage(std::string_view Page) {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    const world::EntityId PageEntity = Shell.FindEntityByName(Page);
+    const auto* Tab = PageEntity.IsValid() ? Shell.TryGet<ui::TabPageComponent>(PageEntity) : nullptr;
+    const auto* Parent = PageEntity.IsValid() ? Shell.TryGet<world::ChildOfComponent>(PageEntity) : nullptr;
+    if (Tab == nullptr || Parent == nullptr) {
+        return;
+    }
+    if (auto* Tabs = Shell.TryGet<ui::TabsComponent>(Shell.Resolve(Parent->Parent)); Tabs != nullptr) {
+        Tabs->Selected = Tab->Name;
+    }
+}
+
+bool EditorShell::IsMenuOpen() const noexcept {
+    if (Self->Ui == nullptr) {
+        return false;
+    }
+    bool Open = false;
+    Self->Ui->GetWorld().Each<ui::MenuRuntimeComponent>([&Open](world::EntityId, const ui::MenuRuntimeComponent& Menu) {
+        Open = Open || Menu.Open;
+    });
+    return Open;
+}
+
+bool EditorShell::HasPointer() const noexcept {
+    if (Self->Ui == nullptr || !Self->PointerPresent) {
+        return false;
+    }
+    const world::World& Shell = Self->Ui->GetWorld();
+    bool Busy = IsMenuOpen();
+    Shell.Each<ui::SplitterRuntimeComponent>([&Busy](world::EntityId, const ui::SplitterRuntimeComponent& Splitter) {
+        Busy = Busy || Splitter.Dragging;
+    });
+    if (Busy) {
+        return true;
+    }
+    bool OnPage = false;
+    Shell.Each<ui::TabPageComponent, ui::NodeRuntimeComponent>(
+        [&](world::EntityId, const ui::TabPageComponent&, const ui::NodeRuntimeComponent& Placed) {
+            const core::Vec2 Local = Self->PointerPixels - Placed.PositionPixels;
+            OnPage = OnPage ||
+                (Placed.Shown && Local.x >= 0.0f && Local.y >= 0.0f && Local.x < Placed.SizePixels.x &&
+                 Local.y < Placed.SizePixels.y);
+        }
+    );
+    return !OnPage;
+}
+
+}  // namespace plana::editor

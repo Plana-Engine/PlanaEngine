@@ -2,12 +2,15 @@
 
 #include <vector>
 
+#include "EditorShell.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/world/DebugDrawBuffer.h"
 
 namespace plana::editor {
 
-void DrawViewMenu(runtime::Runtime& Engine);
+// View > Visualization Mode and View > Show of the Editor shell.
+[[nodiscard]] std::vector<ShellMenuRow> ListVisualizationRows(runtime::Runtime& Engine);
+[[nodiscard]] std::vector<ShellMenuRow> ListShowRows(runtime::Runtime& Engine);
 
 void ShowPlayerStarts(runtime::Runtime& Engine);
 

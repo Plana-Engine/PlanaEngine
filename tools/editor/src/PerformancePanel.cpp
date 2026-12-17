@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "PageWindow.h"
 #include "plana/core/EnumNames.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -65,11 +66,8 @@ void DrawFrameBreakdown(const runtime::FrameSample& Frame, bool Picked) {
 
 }  // namespace
 
-void PerformancePanel::Draw(const runtime::Runtime& Engine, bool* Open) {
-    if (!*Open) {
-        return;
-    }
-    if (!ImGui::Begin("Performance", Open)) {
+void PerformancePanel::Draw(const runtime::Runtime& Engine) {
+    if (!ImGui::Begin("Performance", nullptr, PageWindowFlags)) {
         ImGui::End();
         return;
     }

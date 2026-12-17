@@ -1,0 +1,106 @@
+#pragma once
+
+// The Editor's frame drawn with plana::ui: the menu bar with the play controls, and the fixed panel regions (tab rows
+// and splitters) from engine://ui/editor/shell.ui.json. It has its own UiWorld, which reads EditorShellResource from a
+// small world of its own (UiBind), and draws on the Tools layer. Panels still drawn with Dear ImGui fill the rect of
+// their region's page (FindPage) until they move to plana::ui.
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
+#include "plana/core/StringId.h"
+#include "plana/core/Types.h"
+#include "plana/core/UiDrawList.h"
+#include "plana/platform/InputFrame.h"
+#include "plana/ui/UiWorld.h"
+
+namespace plana::runtime {
+class Runtime;
+}
+
+namespace plana::editor {
+
+// One row of a shell menu: Label is a string-table key, Text its {text} argument (a scene path, a mode name), Keys
+// the shortcut shown on the right. GroupStart draws a line above the row.
+struct EditorMenuItem {
+    std::string Label;
+    std::string Text;
+    std::string Keys;
+    bool Checked = false;
+    bool GroupStart = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A menu row and what choosing it does.
+struct ShellMenuRow {
+    EditorMenuItem Item;
+    std::function<void()> Run;
+};
+
+// What the shell screen shows; EditorSession rewrites it every frame.
+struct EditorShellResource {
+    static constexpr std::string_view ResourceName = "EditorShell";
+
+    std::vector<EditorMenuItem> SceneMenu;
+    std::vector<EditorMenuItem> LoadSceneMenu;
+    std::vector<EditorMenuItem> SimulationMenu;
+    std::vector<EditorMenuItem> VisualizationMenu;
+    std::vector<EditorMenuItem> ShowMenu;
+    std::vector<EditorMenuItem> PanelsMenu;
+    std::vector<EditorMenuItem> HelpMenu;
+    std::string PlayIcon = "editor.icon.play";
+    std::string PlayTip = "editor.tip.play";
+    std::string PlayKeys;
+    std::string StopKeys;
+    std::string StepKeys;
+    std::string PlayState = "editor.state.editing";
+    std::string PlayStateStyle = "editor_muted";
+    // Status line: the last Editor message, the tick, and the visualization mode and play speed when not the default.
+    std::string Status;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+inline constexpr std::string_view EditorShellScreen = "engine://ui/editor/shell.ui.json";
+
+class EditorShell {
+public:
+    EditorShell();
+    ~EditorShell();
+
+    EditorShell(const EditorShell&) = delete;
+    EditorShell& operator=(const EditorShell&) = delete;
+
+    [[nodiscard]] core::Result<void> Initialize(runtime::Runtime& Engine);
+    void Shutdown();
+
+    [[nodiscard]] EditorShellResource& GetResource() noexcept;
+
+    // Takes the pointer of this frame; returns the actions of the buttons pressed.
+    [[nodiscard]] std::vector<ui::UiRequestedAction> HandleInput(const platform::InputFrame& Input);
+    // Lays out and draws the shell over a display of Width x Height pixels.
+    void Update(f64 DeltaSec, u32 Width, u32 Height);
+    [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
+
+    // The rect of a shell node by name, such as a region page ("page_inspector"); nothing while it is hidden (its tab
+    // is not selected).
+    [[nodiscard]] std::optional<ui::UiNodeRect> FindNode(std::string_view Name) const;
+    void SelectPage(std::string_view Page);
+    [[nodiscard]] bool IsMenuOpen() const noexcept;
+    // True while the pointer is on the shell and not on a page: over the menu bar, a tab row or a splitter, with a
+    // menu open, or while a splitter is dragged. Panels drawn with Dear ImGui then must not take it.
+    [[nodiscard]] bool HasPointer() const noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> Self;
+};
+
+}  // namespace plana::editor

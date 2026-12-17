@@ -3,7 +3,6 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
-#include <imgui_internal.h>
 
 #include <algorithm>
 #include <array>
@@ -29,8 +28,10 @@
 
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
+#include "EditorShell.h"
 #include "FocusSelection.h"
 #include "ImGuiTextureId.h"
+#include "PageWindow.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
 #include "ViewMenu.h"
@@ -372,7 +373,6 @@ struct EditorSession::ImplState {
     ImGuiContext* Context = nullptr;
     bool Sdl3BackendInitialized = false;
     bool Initialized = false;
-    bool DockLayoutBuilt = false;
     u64 InputCallbackId = 0;
     u64 BeforeRenderCallbackId = 0;
 
@@ -403,7 +403,16 @@ struct EditorSession::ImplState {
     bool OpenHandoffPopup = false;
     bool OpenStopPopup = false;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
-    std::array<char, 256> LoadPathBuffer{};
+    EditorShell Shell;
+    // The shell's menus; each frame's rows answer the next frame's clicks.
+    enum class ShellMenu : u8 { Scene, LoadScene, Simulation, Visualization, Show, Panels, Help, Count };
+    std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
+    bool WasShellMenuOpen = false;
+    std::vector<ui::UiRequestedAction> PendingShellActions;
+    enum class PathPopup : u8 { None, SaveAs, Load };
+    PathPopup OpenPathPopup = PathPopup::None;
+    PathPopup ShownPathPopup = PathPopup::None;
+    std::array<char, 256> PathPopupBuffer{};
     std::unique_ptr<AiChatPanel> ChatPanel;
     // The Editor entrance to the agent edit commands (entity_patch, prefab_spawn). It has no undo journal, so a
     // person's edit never joins the AI chat's undo turn (one undo stack for both is planned).
@@ -965,82 +974,6 @@ struct EditorSession::ImplState {
         return Out;
     }
 
-    void DrawLoadSceneMenu() {
-        if (!ImGui::BeginMenu("Load Scene")) {
-            return;
-        }
-        if (ImGui::IsWindowAppearing()) {
-            LoadableScenes = ListLoadableScenes();
-            OtherProjectScenes = ListOtherProjectScenes();
-        }
-
-        const auto LocalBegin = std::ranges::find_if(LoadableScenes, [](const std::string& Path) {
-            return IsLocalScenePath(Path);
-        });
-        const std::span<const std::string> AllScenes(LoadableScenes);
-        const auto LocalOffset = static_cast<usize>(std::distance(LoadableScenes.begin(), LocalBegin));
-        const std::span<const std::string> ProjectScenes = AllScenes.first(LocalOffset);
-        const std::span<const std::string> LocalScenes = AllScenes.subspan(LocalOffset);
-        const std::string_view CurrentPath(ScenePathBuffer.data());
-        const auto DrawSceneItems = [&](std::span<const std::string> Scenes) {
-            for (const std::string& ScenePath : Scenes) {
-                ImGui::PushID(ScenePath.c_str());
-                if (ImGui::MenuItem(ScenePath.c_str(), nullptr, ScenePath == CurrentPath)) {
-                    PickSceneFromMenu(ScenePath);
-                }
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", ScenePath.c_str());
-                }
-                ImGui::PopID();
-            }
-        };
-
-        ImGui::SeparatorText("Project scenes");
-        if (ProjectScenes.empty()) {
-            ImGui::MenuItem("(No .scene.json files under engine://scenes/)", nullptr, false, false);
-        } else {
-            DrawSceneItems(ProjectScenes);
-        }
-
-        if (!LocalScenes.empty()) {
-            ImGui::SeparatorText("Local only (not committed)");
-            DrawSceneItems(LocalScenes);
-        }
-
-        std::string_view ShownProject;
-        for (const GameProjectScene& Other : OtherProjectScenes) {
-            if (Other.Project != ShownProject) {
-                ShownProject = Other.Project;
-                ImGui::SeparatorText(std::format("Game: {} (reopens in its executable)", Other.Project).c_str());
-            }
-            ImGui::PushID(Other.Project.c_str());
-            ImGui::PushID(Other.ScenePath.c_str());
-            if (ImGui::MenuItem(Other.ScenePath.c_str())) {
-                HandoffCandidateScene = Other.ScenePath;
-                HandoffCandidateModule = Other.Project;
-                OpenHandoffPopup = true;
-            }
-            ImGui::PopID();
-            ImGui::PopID();
-        }
-
-        ImGui::Separator();
-        ImGui::SetNextItemWidth(320.0f);
-        const bool EnterPressed = ImGui::InputTextWithHint(
-            "##LoadScenePath",
-            "Other path (e.g. engine://scenes/foo.scene.json)",
-            LoadPathBuffer.data(),
-            LoadPathBuffer.size(),
-            ImGuiInputTextFlags_EnterReturnsTrue
-        );
-        const bool HasPath = LoadPathBuffer[0] != '\0';
-        if (ImGui::MenuItem("Load From Path", nullptr, false, HasPath) || (EnterPressed && HasPath)) {
-            PickSceneFromMenu(std::string(LoadPathBuffer.data()));
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndMenu();
-    }
-
     void InjectKeyPress(KeyChord Chord) {
         if (Context == nullptr) {
             return;
@@ -1111,7 +1044,7 @@ struct EditorSession::ImplState {
             case ShortcutCommand::NewAiChat:
                 if (ChatPanel != nullptr) {
                     SetImmersive(false);
-                    Config.ShowAiChat = true;
+                    Shell.SelectPage("page_ai_chat");
                     ViewportFocused = false;
                     ChatPanel->StartNewChatAndFocus();
                 }
@@ -1156,123 +1089,303 @@ struct EditorSession::ImplState {
         Immersive = On;
     }
 
-    void CommandMenuItem(const char* Label, ShortcutCommand Command) {
-        const EditorShortcut& Shortcut = FindShortcut(Command);
-        if (ImGui::MenuItem(Label, KeyChordLabel(Shortcut.Chord).c_str(), false, !Shortcut.Planned)) {
-            RunCommand(Command);
+    struct ShellPage {
+        const char* Label;
+        const char* Page;
+    };
+    static constexpr std::array<ShellPage, 8> ShellPages = {{
+        {.Label = "editor.panel.viewport", .Page = "page_viewport"},
+        {.Label = "editor.panel.hierarchy", .Page = "page_hierarchy"},
+        {.Label = "editor.panel.inspector", .Page = "page_inspector"},
+        {.Label = "editor.panel.tuning", .Page = "page_tuning"},
+        {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
+        {.Label = "editor.panel.performance", .Page = "page_performance"},
+        {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
+        {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
+    }};
+
+    [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false) {
+        return ShellMenuRow{
+            .Item = EditorMenuItem{.Label = Label, .Keys = ShortcutLabel(Command), .GroupStart = GroupStart},
+            .Run = [this, Command] {
+                RunCommand(Command);
+            },
+        };
+    }
+
+    [[nodiscard]] std::vector<ShellMenuRow> ListSceneRows() {
+        return {
+            ShellMenuRow{
+                .Item = EditorMenuItem{.Label = "editor.item.new_scene"},
+                .Run =
+                    [this] {
+                        RuntimePtr->ClearWorldScene("empty");
+                        PauseIfEditorStart();
+                        SetScenePathText("engine://scenes/untitled.scene.json");
+                        StatusBanner = "Created new empty scene";
+                        SelectedEntity = {};
+                        InitialSelectionDone = false;
+                    },
+            },
+            ShellMenuRow{
+                .Item = EditorMenuItem{.Label = "editor.item.load_from_path"},
+                .Run =
+                    [this] {
+                        OpenPathPopup = PathPopup::Load;
+                    },
+            },
+            CommandRow("editor.item.save_scene", ShortcutCommand::SaveScene, true),
+            ShellMenuRow{
+                .Item = EditorMenuItem{.Label = "editor.item.save_scene_as"},
+                .Run =
+                    [this] {
+                        OpenPathPopup = PathPopup::SaveAs;
+                    },
+            },
+            CommandRow("editor.item.reload_all", ShortcutCommand::ReloadAll, true),
+        };
+    }
+
+    [[nodiscard]] std::vector<ShellMenuRow> ListLoadSceneRows() {
+        std::vector<ShellMenuRow> Rows;
+        const std::string_view CurrentPath(ScenePathBuffer.data());
+        bool LocalStarted = false;
+        for (const std::string& ScenePath : LoadableScenes) {
+            const bool Local = IsLocalScenePath(ScenePath);
+            Rows.push_back(
+                ShellMenuRow{
+                    .Item =
+                        EditorMenuItem{
+                            .Label = "editor.text",
+                            .Text = ScenePath,
+                            .Checked = ScenePath == CurrentPath,
+                            .GroupStart = Local && !LocalStarted,
+                        },
+                    .Run = [this, ScenePath] {
+                        PickSceneFromMenu(ScenePath);
+                    },
+                }
+            );
+            LocalStarted = LocalStarted || Local;
+        }
+        if (Rows.empty()) {
+            Rows.push_back(ShellMenuRow{.Item = EditorMenuItem{.Label = "editor.item.no_scenes"}, .Run = [] {}});
+        }
+        std::string_view ShownProject;
+        for (const GameProjectScene& Other : OtherProjectScenes) {
+            Rows.push_back(
+                ShellMenuRow{
+                    .Item =
+                        EditorMenuItem{
+                            .Label = "editor.text",
+                            .Text = std::format("{}: {}", Other.Project, Other.ScenePath),
+                            .GroupStart = Other.Project != ShownProject,
+                        },
+                    .Run = [this, Other] {
+                        HandoffCandidateScene = Other.ScenePath;
+                        HandoffCandidateModule = Other.Project;
+                        OpenHandoffPopup = true;
+                    },
+                }
+            );
+            ShownProject = Other.Project;
+        }
+        return Rows;
+    }
+
+    [[nodiscard]] std::vector<ShellMenuRow> ListSimulationRows() {
+        return {
+            CommandRow(
+                RuntimePtr->IsSimulationPaused() ? "editor.item.play" : "editor.item.pause",
+                ShortcutCommand::TogglePause
+            ),
+            CommandRow("editor.item.stop", ShortcutCommand::StopPlay),
+            CommandRow("editor.item.step", ShortcutCommand::StepOneTick),
+            CommandRow("editor.item.slower", ShortcutCommand::PlaySlower, true),
+            CommandRow("editor.item.faster", ShortcutCommand::PlayFaster),
+            ShellMenuRow{
+                .Item =
+                    EditorMenuItem{.Label = "editor.item.normal_speed", .Checked = RuntimePtr->GetPlaySpeed() == 1.0},
+                .Run = [this] {
+                    RuntimePtr->SetPlaySpeed(1.0);
+                },
+            },
+        };
+    }
+
+    [[nodiscard]] std::vector<ShellMenuRow> ListPanelsRows() {
+        std::vector<ShellMenuRow> Rows;
+        Rows.reserve(ShellPages.size() + 2u);
+        for (const ShellPage& Page : ShellPages) {
+            Rows.push_back(
+                ShellMenuRow{
+                    .Item = EditorMenuItem{.Label = Page.Label},
+                    .Run = [this, Page] {
+                        Shell.SelectPage(Page.Page);
+                    },
+                }
+            );
+        }
+        Rows.push_back(CommandRow("editor.item.new_ai_chat", ShortcutCommand::NewAiChat, true));
+        Rows.push_back(CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive));
+        return Rows;
+    }
+
+    // Rebuilds what the shell shows from the Editor and Runtime state of this frame.
+    void UpdateShellState() {
+        ShellMenus[static_cast<usize>(ShellMenu::Scene)] = ListSceneRows();
+        ShellMenus[static_cast<usize>(ShellMenu::LoadScene)] = ListLoadSceneRows();
+        ShellMenus[static_cast<usize>(ShellMenu::Simulation)] = ListSimulationRows();
+        ShellMenus[static_cast<usize>(ShellMenu::Visualization)] = ListVisualizationRows(*RuntimePtr);
+        ShellMenus[static_cast<usize>(ShellMenu::Show)] = ListShowRows(*RuntimePtr);
+        ShellMenus[static_cast<usize>(ShellMenu::Panels)] = ListPanelsRows();
+        ShellMenus[static_cast<usize>(ShellMenu::Help)] = {
+            CommandRow("editor.item.shortcuts", ShortcutCommand::ShowShortcuts)
+        };
+
+        EditorShellResource& State = Shell.GetResource();
+        const auto Items = [this](ShellMenu Menu) {
+            std::vector<EditorMenuItem> Out;
+            for (const ShellMenuRow& Row : ShellMenus[static_cast<usize>(Menu)]) {
+                Out.push_back(Row.Item);
+            }
+            return Out;
+        };
+        State.SceneMenu = Items(ShellMenu::Scene);
+        State.LoadSceneMenu = Items(ShellMenu::LoadScene);
+        State.SimulationMenu = Items(ShellMenu::Simulation);
+        State.VisualizationMenu = Items(ShellMenu::Visualization);
+        State.ShowMenu = Items(ShellMenu::Show);
+        State.PanelsMenu = Items(ShellMenu::Panels);
+        State.HelpMenu = Items(ShellMenu::Help);
+
+        const EditorPlayState Play = CurrentPlayState();
+        const bool Running = Play == EditorPlayState::Playing;
+        State.PlayIcon = Running ? "editor.icon.pause" : "editor.icon.play";
+        State.PlayTip = Running ? "editor.tip.pause" : "editor.tip.play";
+        State.PlayKeys = ShortcutLabel(ShortcutCommand::TogglePause);
+        State.StopKeys = ShortcutLabel(ShortcutCommand::StopPlay);
+        State.StepKeys = ShortcutLabel(ShortcutCommand::StepOneTick);
+        switch (Play) {
+            case EditorPlayState::Editing:
+                State.PlayState = "editor.state.editing";
+                State.PlayStateStyle = "editor_muted";
+                break;
+            case EditorPlayState::Playing:
+                State.PlayState = "editor.state.playing";
+                State.PlayStateStyle = "editor_playing";
+                break;
+            case EditorPlayState::Paused:
+                State.PlayState = "editor.state.paused";
+                State.PlayStateStyle = "editor_paused";
+                break;
+        }
+        State.Status = std::format("{}  |  Tick {}", StatusBanner, RuntimePtr->GetStats().SimTicksExecuted);
+        if (const char* ModeBadge = GetVisualizationModeBadge(*RuntimePtr); ModeBadge[0] != '\0') {
+            State.Status += std::format("  |  View: {}", ModeBadge);
+        }
+        if (RuntimePtr->GetPlaySpeed() != 1.0) {
+            State.Status += std::format(
+                "  |  Speed {:.2g}x ({}/{})",
+                RuntimePtr->GetPlaySpeed(),
+                ShortcutLabel(ShortcutCommand::PlaySlower),
+                ShortcutLabel(ShortcutCommand::PlayFaster)
+            );
+        }
+        if (RuntimePtr->IsSceneGameModuleMismatched()) {
+            State.Status += std::format(
+                "  |  Scene needs game module '{}' (interactions inactive in this executable)",
+                RuntimePtr->GetWorld().GetRequiredGameModule()
+            );
         }
     }
 
-    enum class TransportIcon : u8 { Play, Pause, Stop, Step };
+    void RunShellAction(const ui::UiRequestedAction& Action) {
+        static constexpr std::array<std::pair<core::StringId, ShellMenu>, 7> MenuActions = {{
+            {"editor.scene_menu"_id, ShellMenu::Scene},
+            {"editor.load_scene"_id, ShellMenu::LoadScene},
+            {"editor.simulation_menu"_id, ShellMenu::Simulation},
+            {"editor.visualization"_id, ShellMenu::Visualization},
+            {"editor.show"_id, ShellMenu::Show},
+            {"editor.panels_menu"_id, ShellMenu::Panels},
+            {"editor.help_menu"_id, ShellMenu::Help},
+        }};
+        if (Action.Action == "editor.play_pause"_id) {
+            RunCommand(ShortcutCommand::TogglePause);
+        } else if (Action.Action == "editor.stop"_id) {
+            RunCommand(ShortcutCommand::StopPlay);
+        } else if (Action.Action == "editor.step"_id) {
+            RunCommand(ShortcutCommand::StepOneTick);
+        }
+        for (const auto& [Name, Menu] : MenuActions) {
+            const std::vector<ShellMenuRow>& Rows = ShellMenus[static_cast<usize>(Menu)];
+            const auto Row = static_cast<usize>(std::max(Action.Input, 0.0f));
+            if (Action.Action == Name && Row < Rows.size()) {
+                Rows[Row].Run();
+            }
+        }
+    }
 
-    static bool TransportButton(const char* Id, TransportIcon Icon, const ImVec4& Color, const std::string& Tooltip) {
-        const f32 Size = ImGui::GetFrameHeight();
-        ImGui::PushStyleColor(ImGuiCol_Button, Color);
-        const bool Pressed = ImGui::Button(Id, ImVec2{Size * 1.4f, Size});
-        ImGui::PopStyleColor();
-        const ImVec2 Min = ImGui::GetItemRectMin();
-        const ImVec2 Max = ImGui::GetItemRectMax();
-        const ImVec2 Center{(Min.x + Max.x) * 0.5f, (Min.y + Max.y) * 0.5f};
-        const f32 Half = Size * 0.25f;
-        const ImU32 Ink = IM_COL32(240, 240, 240, 255);
-        ImDrawList* Draw = ImGui::GetWindowDrawList();
-        switch (Icon) {
-            case TransportIcon::Play:
-                Draw->AddTriangleFilled(
-                    ImVec2{Center.x - Half * 0.8f, Center.y - Half},
-                    ImVec2{Center.x - Half * 0.8f, Center.y + Half},
-                    ImVec2{Center.x + Half, Center.y},
-                    Ink
-                );
-                break;
-            case TransportIcon::Pause:
-                Draw->AddRectFilled(
-                    ImVec2{Center.x - Half, Center.y - Half},
-                    ImVec2{Center.x - Half * 0.3f, Center.y + Half},
-                    Ink
-                );
-                Draw->AddRectFilled(
-                    ImVec2{Center.x + Half * 0.3f, Center.y - Half},
-                    ImVec2{Center.x + Half, Center.y + Half},
-                    Ink
-                );
-                break;
-            case TransportIcon::Stop:
-                Draw->AddRectFilled(
-                    ImVec2{Center.x - Half, Center.y - Half},
-                    ImVec2{Center.x + Half, Center.y + Half},
-                    Ink
-                );
-                break;
-            case TransportIcon::Step:
-                Draw->AddTriangleFilled(
-                    ImVec2{Center.x - Half, Center.y - Half},
-                    ImVec2{Center.x - Half, Center.y + Half},
-                    ImVec2{Center.x + Half * 0.4f, Center.y},
-                    Ink
-                );
-                Draw->AddRectFilled(
-                    ImVec2{Center.x + Half * 0.55f, Center.y - Half},
-                    ImVec2{Center.x + Half, Center.y + Half},
-                    Ink
-                );
-                break;
+    // Places the next ImGui window on a shell page; false while the page's tab is not selected.
+    [[nodiscard]] bool PlaceInPage(std::string_view Page) {
+        const std::optional<ui::UiNodeRect> Rect = Shell.FindNode(Page);
+        if (!Rect.has_value()) {
+            return false;
         }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", Tooltip.c_str());
+        // The shell lays out in render target pixels, ImGui in window points.
+        const ImVec2 Scale = ImGui::GetIO().DisplayFramebufferScale;
+        ImGui::SetNextWindowPos(ImVec2{Rect->MinPixels.x / Scale.x, Rect->MinPixels.y / Scale.y});
+        ImGui::SetNextWindowSize(ImVec2{Rect->SizePixels.x / Scale.x, Rect->SizePixels.y / Scale.y});
+        return true;
+    }
+
+    void DrawPathPopup() {
+        constexpr const char* PopupId = "Scene path";
+        if (OpenPathPopup != PathPopup::None) {
+            ShownPathPopup = OpenPathPopup;
+            PathPopupBuffer = ShownPathPopup == PathPopup::SaveAs ? ScenePathBuffer : std::array<char, 256>{};
+            ImGui::OpenPopup(PopupId);
+            OpenPathPopup = PathPopup::None;
         }
-        return Pressed;
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+        if (!ImGui::BeginPopupModal(PopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            return;
+        }
+        const bool Saving = ShownPathPopup == PathPopup::SaveAs;
+        ImGui::TextUnformatted(Saving ? "Save the scene to:" : "Load the scene at:");
+        ImGui::SetNextItemWidth(420.0f);
+        if (ImGui::IsWindowAppearing()) {
+            ImGui::SetKeyboardFocusHere();
+        }
+        const bool Entered = ImGui::InputTextWithHint(
+            "##ScenePath",
+            "engine://scenes/foo.scene.json",
+            PathPopupBuffer.data(),
+            PathPopupBuffer.size(),
+            ImGuiInputTextFlags_EnterReturnsTrue
+        );
+        const bool HasPath = PathPopupBuffer[0] != '\0';
+        ImGui::BeginDisabled(!HasPath);
+        const bool Confirmed = ImGui::Button(Saving ? "Save" : "Load") || (Entered && HasPath);
+        ImGui::EndDisabled();
+        if (Confirmed && HasPath) {
+            if (Saving) {
+                SetScenePathText(PathPopupBuffer.data());
+                (void)SaveSceneAndModifiedTuning();
+            } else {
+                PickSceneFromMenu(std::string(PathPopupBuffer.data()));
+            }
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 
     static constexpr ImVec4 PlayingColor{0.25f, 0.70f, 0.30f, 1.0f};
     static constexpr ImVec4 PausedColor{0.90f, 0.62f, 0.15f, 1.0f};
-
-    void DrawPlayControls() {
-        ImGui::Separator();
-        const EditorPlayState State = CurrentPlayState();
-        const bool Running = State == EditorPlayState::Playing;
-        const ImVec4 Neutral = ImGui::GetStyleColorVec4(ImGuiCol_Button);
-        const std::string PlayKey = ShortcutLabel(ShortcutCommand::TogglePause);
-        if (TransportButton(
-                "##PlayPause",
-                Running ? TransportIcon::Pause : TransportIcon::Play,
-                Running ? Neutral : ImVec4{0.20f, 0.55f, 0.25f, 1.0f},
-                Running ? std::format("Pause: freeze the game where it is ({})", PlayKey)
-                        : std::format("Play: run the game from here ({})", PlayKey)
-            )) {
-            RunCommand(ShortcutCommand::TogglePause);
-        }
-        if (TransportButton(
-                "##Stop",
-                TransportIcon::Stop,
-                Neutral,
-                std::format(
-                    "Stop: end play and reopen the scene as its file has it, paused ({})",
-                    ShortcutLabel(ShortcutCommand::StopPlay)
-                )
-            )) {
-            RunCommand(ShortcutCommand::StopPlay);
-        }
-        if (TransportButton(
-                "##Step",
-                TransportIcon::Step,
-                Neutral,
-                std::format("Step 1 tick, then stay paused ({})", ShortcutLabel(ShortcutCommand::StepOneTick))
-            )) {
-            RunCommand(ShortcutCommand::StepOneTick);
-        }
-        switch (State) {
-            case EditorPlayState::Editing:
-                ImGui::TextDisabled("Editing");
-                break;
-            case EditorPlayState::Playing:
-                ImGui::TextColored(PlayingColor, "Playing");
-                break;
-            case EditorPlayState::Paused:
-                ImGui::TextColored(PausedColor, "Paused");
-                break;
-        }
-    }
 
     void DrawViewportStateBorder(ImVec2 ImageMin, ImVec2 ImageMax) const {
         const EditorPlayState State = CurrentPlayState();
@@ -1290,119 +1403,13 @@ struct EditorSession::ImplState {
         );
     }
 
-    void DrawMainMenuBar() {
-        if (!ImGui::BeginMainMenuBar()) {
+    void DrawViewportWindow() {
+        if (!PlaceInPage("page_viewport")) {
+            DrawViewportImage(false);
             return;
         }
-
-        if (ImGui::BeginMenu("Scene")) {
-            if (ImGui::MenuItem("New Empty Scene")) {
-                RuntimePtr->ClearWorldScene("empty");
-                PauseIfEditorStart();
-                SetScenePathText("engine://scenes/untitled.scene.json");
-                StatusBanner = "Created new empty scene";
-                SelectedEntity = {};
-                InitialSelectionDone = false;
-            }
-            DrawLoadSceneMenu();
-            ImGui::Separator();
-            ImGui::InputText("Save Path", ScenePathBuffer.data(), ScenePathBuffer.size());
-            CommandMenuItem("Save Scene", ShortcutCommand::SaveScene);
-            ImGui::Separator();
-            CommandMenuItem("Reload All", ShortcutCommand::ReloadAll);
-            ImGui::EndMenu();
-        }
-
-        if (ImGui::BeginMenu("Simulation")) {
-            CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Play" : "Pause", ShortcutCommand::TogglePause);
-            CommandMenuItem("Stop", ShortcutCommand::StopPlay);
-            CommandMenuItem("Step 1 Tick", ShortcutCommand::StepOneTick);
-            CommandMenuItem("Step Back 1 Tick", ShortcutCommand::StepBackOneTick);
-            ImGui::Separator();
-            CommandMenuItem("Slower", ShortcutCommand::PlaySlower);
-            CommandMenuItem("Faster", ShortcutCommand::PlayFaster);
-            if (ImGui::MenuItem("Normal Speed", nullptr, false, RuntimePtr->GetPlaySpeed() != 1.0)) {
-                RuntimePtr->SetPlaySpeed(1.0);
-            }
-            ImGui::EndMenu();
-        }
-
-        DrawViewMenu(*RuntimePtr);
-
-        if (ImGui::BeginMenu("Panels")) {
-            ImGui::MenuItem("Scene Hierarchy", nullptr, &Config.ShowSceneHierarchy);
-            ImGui::MenuItem("Inspector", nullptr, &Config.ShowInspector);
-            ImGui::MenuItem("Tuning & PostFX", nullptr, &Config.ShowTuning);
-            ImGui::MenuItem("Diagnostics & RenderGraph", nullptr, &Config.ShowDiagnostics);
-            ImGui::MenuItem("Performance", nullptr, &Config.ShowPerformance);
-            ImGui::MenuItem("AI Chat", nullptr, &Config.ShowAiChat);
-            ImGui::MenuItem("Content Browser", nullptr, &Config.ShowContentBrowser);
-            ImGui::Separator();
-            CommandMenuItem("New AI Chat", ShortcutCommand::NewAiChat);
-            CommandMenuItem("Immersive: Game View Only", ShortcutCommand::ToggleImmersive);
-            ImGui::EndMenu();
-        }
-
-        if (ImGui::BeginMenu("Help")) {
-            CommandMenuItem("Shortcuts", ShortcutCommand::ShowShortcuts);
-            ImGui::EndMenu();
-        }
-
-        DrawPlayControls();
-
-        ImGui::Separator();
-        ImGui::TextDisabled("%s | Tick %" PRIu64, StatusBanner.c_str(), RuntimePtr->GetStats().SimTicksExecuted);
-        if (const char* ModeBadge = GetVisualizationModeBadge(*RuntimePtr); ModeBadge[0] != '\0') {
-            ImGui::Separator();
-            ImGui::TextColored(ImVec4{0.45f, 0.85f, 1.0f, 1.0f}, "View: %s", ModeBadge);
-        }
-        if (RuntimePtr->GetPlaySpeed() != 1.0) {
-            ImGui::Separator();
-            ImGui::TextColored(
-                ImVec4{0.55f, 0.85f, 1.0f, 1.0f},
-                "Speed %.2gx (%s/%s)",
-                RuntimePtr->GetPlaySpeed(),
-                ShortcutLabel(ShortcutCommand::PlaySlower).c_str(),
-                ShortcutLabel(ShortcutCommand::PlayFaster).c_str()
-            );
-        }
-        if (RuntimePtr->IsSceneGameModuleMismatched()) {
-            ImGui::Separator();
-            ImGui::TextColored(
-                ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
-                "Scene needs game module '%s' (interactions inactive in this executable)",
-                RuntimePtr->GetWorld().GetRequiredGameModule().c_str()
-            );
-        }
-        ImGui::EndMainMenuBar();
-    }
-
-    void SetupInitialDockLayout(ImGuiID DockspaceId, ImVec2 WorkSize) {
-        ImGui::DockBuilderRemoveNode(DockspaceId);
-        ImGui::DockBuilderAddNode(DockspaceId, ImGuiDockNodeFlags_DockSpace);
-        ImGui::DockBuilderSetNodeSize(DockspaceId, WorkSize);
-
-        ImGuiID MainId = DockspaceId;
-        ImGuiID LeftId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Left, 0.19f, nullptr, &MainId);
-        ImGuiID RightId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Right, 0.27f, nullptr, &MainId);
-        ImGuiID BottomId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Down, 0.30f, nullptr, &MainId);
-        ImGuiID RightBottomId = ImGui::DockBuilderSplitNode(RightId, ImGuiDir_Down, 0.46f, nullptr, &RightId);
-        ImGuiID ChatId = ImGui::DockBuilderSplitNode(BottomId, ImGuiDir_Right, 0.60f, nullptr, &BottomId);
-
-        ImGui::DockBuilderDockWindow("Scene Hierarchy", LeftId);
-        ImGui::DockBuilderDockWindow("3D Viewport", MainId);
-        ImGui::DockBuilderDockWindow("Inspector", RightId);
-        ImGui::DockBuilderDockWindow("Tuning & PostFX", RightBottomId);
-        ImGui::DockBuilderDockWindow("Diagnostics & RenderGraph", BottomId);
-        ImGui::DockBuilderDockWindow("Performance", BottomId);
-        ImGui::DockBuilderDockWindow("Content Browser", BottomId);
-        ImGui::DockBuilderDockWindow("AI Chat", ChatId);
-        ImGui::DockBuilderFinish(DockspaceId);
-    }
-
-    void DrawViewportWindow() {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-        const bool Open = ImGui::Begin("3D Viewport");
+        const bool Open = ImGui::Begin("3D Viewport", nullptr, PageWindowFlags);
         ImGui::PopStyleVar();
         DrawViewportImage(Open);
         ImGui::End();
@@ -1497,10 +1504,10 @@ struct EditorSession::ImplState {
     }
 
     void DrawHierarchyWindow() {
-        if (!Config.ShowSceneHierarchy) {
+        if (!PlaceInPage("page_hierarchy")) {
             return;
         }
-        if (ImGui::Begin("Scene Hierarchy", &Config.ShowSceneHierarchy)) {
+        if (ImGui::Begin("Scene Hierarchy", nullptr, PageWindowFlags)) {
             world::World& WorldRef = RuntimePtr->GetWorld();
             ImGui::BeginDisabled(!WorldRef.IsAlive(SelectedEntity));
             if (ImGui::Button("Deselect")) {
@@ -1532,10 +1539,10 @@ struct EditorSession::ImplState {
     }
 
     void DrawInspectorWindow() {
-        if (!Config.ShowInspector) {
+        if (!PlaceInPage("page_inspector")) {
             return;
         }
-        if (ImGui::Begin("Inspector", &Config.ShowInspector)) {
+        if (ImGui::Begin("Inspector", nullptr, PageWindowFlags)) {
             world::World& WorldRef = RuntimePtr->GetWorld();
             if (!WorldRef.IsAlive(SelectedEntity)) {
                 ImGui::TextDisabled("Select an entity in Scene Hierarchy.");
@@ -1643,10 +1650,10 @@ struct EditorSession::ImplState {
     }
 
     void DrawTuningWindow() {
-        if (!Config.ShowTuning) {
+        if (!PlaceInPage("page_tuning")) {
             return;
         }
-        if (ImGui::Begin("Tuning & PostFX", &Config.ShowTuning)) {
+        if (ImGui::Begin("Tuning & PostFX", nullptr, PageWindowFlags)) {
             for (const world::TuningSlot& Slot : RuntimePtr->GetWorld().GetTunings()) {
                 const std::string Name(Slot.Name);
                 if (!ImGui::CollapsingHeader(Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1676,10 +1683,10 @@ struct EditorSession::ImplState {
     }
 
     void DrawDiagnosticsWindow() {
-        if (!Config.ShowDiagnostics) {
+        if (!PlaceInPage("page_diagnostics")) {
             return;
         }
-        if (ImGui::Begin("Diagnostics & RenderGraph", &Config.ShowDiagnostics)) {
+        if (ImGui::Begin("Diagnostics & RenderGraph", nullptr, PageWindowFlags)) {
             ImGui::Text("Hot-Reloads: %" PRIu64, RuntimePtr->GetStats().HotReloadEventsApplied);
 
             if (RuntimePtr->GetRenderer() != nullptr) {
@@ -1751,10 +1758,23 @@ struct EditorSession::ImplState {
             Io.DeltaTime = static_cast<f32>(std::max(1.0 / 240.0, FrameContext.FrameDeltaSec));
         }
 
+        for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
+            RunShellAction(Action);
+        }
+        if (const bool MenuOpen = Shell.IsMenuOpen(); MenuOpen != WasShellMenuOpen) {
+            if (MenuOpen) {
+                LoadableScenes = ListLoadableScenes();
+                OtherProjectScenes = ListOtherProjectScenes();
+            }
+            WasShellMenuOpen = MenuOpen;
+        }
+        UpdateShellState();
+
         // A locked mouse belongs to the game: SDL keeps moving a hidden virtual cursor, which ImGui would otherwise
-        // follow and let hover and click the panels behind the viewport.
+        // follow and let hover and click the panels behind the viewport. The shell's menus and splitters take the
+        // pointer from the panels under them too.
         constexpr ImGuiConfigFlags GameMouseFlags = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
-        if (RuntimePtr->GetPlatform().IsMouseLocked()) {
+        if (RuntimePtr->GetPlatform().IsMouseLocked() || (!Immersive && Shell.HasPointer())) {
             Io.ConfigFlags |= GameMouseFlags;
         } else {
             Io.ConfigFlags &= ~GameMouseFlags;
@@ -1794,16 +1814,13 @@ struct EditorSession::ImplState {
             PendingInjectedKeyRelease.reset();
         }
 
-        if (!Immersive) {
-            DrawMainMenuBar();
-        }
         DrawSceneHandoffPopup();
         DrawStopPopup();
+        DrawPathPopup();
 
         if (Immersive) {
             DrawImmersiveViewWindow();
-            bool ChatHidden = false;
-            DrawAiChatWindow(ChatHidden);
+            DrawAiChatWindow(false);
         } else {
             DrawEditorWindows();
         }
@@ -1816,49 +1833,34 @@ struct EditorSession::ImplState {
         ImGui::Render();
         const ImDrawData* DrawData = ImGui::GetDrawData();
         SyncImGuiTextures(DrawData);
-        RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, BuildUiDrawList(DrawData));
+        core::UiDrawList Tools = BuildUiDrawList(DrawData);
+        if (!Immersive) {
+            // The shell draws over the panels so its menus and tooltips cover them; panels never reach under its
+            // menu bar, tab rows or splitters.
+            const render::Renderer& Renderer = *RuntimePtr->GetRenderer();
+            Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
+            Tools.Append(Shell.GetDrawList());
+        }
+        RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(Tools));
         ++BuiltFrames;
     }
 
     void DrawEditorWindows() {
-        if (Config.EnableDocking) {
-            const ImGuiViewport* MainVp = ImGui::GetMainViewport();
-            ImGui::SetNextWindowPos(MainVp->WorkPos);
-            ImGui::SetNextWindowSize(MainVp->WorkSize);
-            ImGui::SetNextWindowViewport(MainVp->ID);
-
-            constexpr ImGuiWindowFlags HostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
-                ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
-                ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
-
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-            (void)ImGui::Begin("PlanaEditorDockHost", nullptr, HostFlags);
-            ImGui::PopStyleVar(3);
-
-            const ImGuiID DockspaceId = ImGui::GetID("PlanaEditorMainDockSpace");
-            if (!DockLayoutBuilt && MainVp->WorkSize.x > 64.0f && MainVp->WorkSize.y > 64.0f) {
-                SetupInitialDockLayout(DockspaceId, MainVp->WorkSize);
-                DockLayoutBuilt = true;
-            }
-            ImGui::DockSpace(DockspaceId, ImVec2{0.0f, 0.0f}, ImGuiDockNodeFlags_None);
-            ImGui::End();
-        }
-
         DrawViewportWindow();
         DrawHierarchyWindow();
         DrawInspectorWindow();
         DrawTuningWindow();
         DrawDiagnosticsWindow();
-        Performance.Draw(*RuntimePtr, &Config.ShowPerformance);
-        if (ContentBrowser != nullptr) {
-            ContentBrowser->Draw(&Config.ShowContentBrowser);
+        if (PlaceInPage("page_performance")) {
+            Performance.Draw(*RuntimePtr);
         }
-        DrawAiChatWindow(Config.ShowAiChat);
+        if (ContentBrowser != nullptr) {
+            ContentBrowser->Draw(PlaceInPage("page_content_browser"));
+        }
+        DrawAiChatWindow(PlaceInPage("page_ai_chat"));
     }
 
-    void DrawAiChatWindow(bool& Visible) {
+    void DrawAiChatWindow(bool Shown) {
         if (ChatPanel == nullptr) {
             return;
         }
@@ -1875,7 +1877,7 @@ struct EditorSession::ImplState {
                 Info.SelectedName = EntityName->Name;
             }
         }
-        ChatPanel->Draw(Visible, Info);
+        ChatPanel->Draw(Shown, Info);
     }
 
     void UpdateViewportFocus(const platform::InputFrame& Input, const ImGuiIO& Io) {
@@ -1902,6 +1904,12 @@ struct EditorSession::ImplState {
     void OnInputStage(const runtime::FrameContext& Frame) {
         if (!Initialized || RuntimePtr == nullptr) {
             return;
+        }
+        // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
+        // run with the ImGui frame (OnBeforeRender).
+        if (!Immersive) {
+            std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
+            PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
         }
         if (Context != nullptr) {
             ImGui::SetCurrentContext(Context);
@@ -1955,6 +1963,11 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
         return false;
     }
 
+    if (const core::Result<void> ShellUp = Impl->Shell.Initialize(TargetRuntime); !ShellUp) {
+        PLANA_LOG_ERROR("Editor shell: {}", ShellUp.error().Message);
+        Impl->Shell.Shutdown();
+        return false;
+    }
     Impl->RuntimePtr = &TargetRuntime;
     Impl->Config = Config;
     Impl->PlayedSinceOpen = true;
@@ -1965,7 +1978,6 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     Impl->PendingInjectedKeyRelease.reset();
     Impl->ShowShortcuts = false;
     Impl->DirtyTuningDomains.clear();
-    Impl->DockLayoutBuilt = false;
 
     IMGUI_CHECKVERSION();
     Impl->Context = ImGui::CreateContext();
@@ -1973,9 +1985,6 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
 
     ImGuiIO& Io = ImGui::GetIO();
     Io.IniFilename = nullptr;
-    if (Config.EnableDocking) {
-        Io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    }
     Io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
     Io.BackendRendererName = "plana_overlay2d_bindless";
 
@@ -2073,6 +2082,7 @@ void EditorSession::Shutdown() {
         Impl->InputCallbackId = 0;
         Impl->BeforeRenderCallbackId = 0;
         Impl->RuntimePtr->GetPlatform().SetNativeEventCallback(nullptr, nullptr);
+        Impl->Shell.Shutdown();
         Impl->SetImmersive(false);
         Impl->RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);
         Impl->RuntimePtr->SetFreeCameraEnabled(true);
@@ -2206,12 +2216,17 @@ bool EditorSession::IsViewportFocused() const noexcept {
     return Impl && Impl->ViewportFocused;
 }
 
+std::optional<ui::UiNodeRect> EditorSession::FindShellNode(std::string_view Name) const {
+    return Impl ? Impl->Shell.FindNode(Name) : std::nullopt;
+}
+
 bool EditorSession::IsUiMouseEnabled() const noexcept {
     if (!Impl || !Impl->Initialized) {
         return false;
     }
+    // The shell takes the pointer where it is on the shell, the ImGui panels elsewhere.
     ImGui::SetCurrentContext(Impl->ContextPtr());
-    return (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NoMouse) == 0;
+    return Impl->Shell.HasPointer() || (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NoMouse) == 0;
 }
 
 void EditorSession::InjectReleaseViewportFocusKey() noexcept {
@@ -2256,8 +2271,8 @@ usize EditorSession::CountShownPrefabThumbnails() const noexcept {
 }
 
 void EditorSession::BringContentBrowserToFront() noexcept {
-    if (Impl && Impl->ContentBrowser != nullptr) {
-        Impl->ContentBrowser->BringToFront();
+    if (Impl) {
+        Impl->Shell.SelectPage("page_content_browser");
     }
 }
 

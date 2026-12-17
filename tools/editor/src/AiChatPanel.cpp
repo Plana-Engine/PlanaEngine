@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "PageWindow.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -882,21 +883,20 @@ void AiChatPanel::ConnectIfWanted() {
     }
 }
 
-void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
+void AiChatPanel::Draw(bool Shown, const AiChatContextInfo& Info) {
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
     SendRestartResult(Info);
     UpdateTurnRecording();
     UpdateRebuildRestart();
     ConnectIfWanted();
-    if (FocusInput) {
-        Visible = true;
-        ImGui::SetNextWindowFocus();
-    }
-    if (!Visible) {
+    if (!Shown) {
         return;
     }
-    if (ImGui::Begin("AI Chat", &Visible)) {
+    if (FocusInput) {
+        ImGui::SetNextWindowFocus();
+    }
+    if (ImGui::Begin("AI Chat", nullptr, PageWindowFlags)) {
         DrawToolbar();
         ImGui::Separator();
 

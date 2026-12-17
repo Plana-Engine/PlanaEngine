@@ -1,6 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
 add_library(plana_editor_lib STATIC
     src/AiChatPanel.cpp
+    src/EditorShell.cpp
     src/ContentBrowser.cpp
     src/EditorApp.cpp
     src/FocusSelection.cpp
@@ -22,6 +23,7 @@ target_link_libraries(plana_editor_lib
         plana::platform
         plana::world
         plana::runtime
+        plana::ui
     PRIVATE
         plana::compiler_options
         plana::rhi

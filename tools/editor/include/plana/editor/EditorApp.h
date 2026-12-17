@@ -12,6 +12,7 @@
 #include "plana/editor/SceneHandoff.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiWorld.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -21,14 +22,6 @@ class RebuildRestartSwitch;
 namespace plana::editor {
 
 struct EditorConfig {
-    bool EnableDocking = true;
-    bool ShowSceneHierarchy = true;
-    bool ShowInspector = true;
-    bool ShowTuning = true;
-    bool ShowDiagnostics = true;
-    bool ShowPerformance = true;
-    bool ShowContentBrowser = true;
-    bool ShowAiChat = true;
     bool ConnectAiChatAtStart = false;
     bool StartPaused = false;
     std::string AiChatStateDirectory;
@@ -82,6 +75,9 @@ public:
     void InjectImmersiveKey() noexcept;
     void InjectFocusSelectionKey() noexcept;
     [[nodiscard]] bool IsUiMouseEnabled() const noexcept;
+    // Where a node of the Editor shell (engine://ui/editor/shell.ui.json) is on screen, by its name; nothing while
+    // it is hidden (a closed menu, a tab that is not selected).
+    [[nodiscard]] std::optional<ui::UiNodeRect> FindShellNode(std::string_view Name) const;
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;
 
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;

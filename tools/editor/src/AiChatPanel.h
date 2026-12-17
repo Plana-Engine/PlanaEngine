@@ -50,7 +50,7 @@ public:
     [[nodiscard]] bool IsContinuingGame() const noexcept {
         return ContinuesGame;
     }
-    void Draw(bool& Visible, const AiChatContextInfo& Info);
+    void Draw(bool Shown, const AiChatContextInfo& Info);
     void Shutdown();
     void StartNewChatAndFocus();
 

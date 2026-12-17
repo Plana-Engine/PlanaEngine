@@ -129,6 +129,8 @@ struct UiDrawList {
         Commands.clear();
     }
 
+    // Other's commands after this list's, so they draw on top. Both lists must have the same display size.
+    void Append(const UiDrawList& Other);
     void AddRect(const UiRectDrawOptions& Options);
     // Options.BindlessTextureIndex is the picture's luma plane.
     void AddVideoRect(const UiRectDrawOptions& Options, UiVideoPlanes Chroma);

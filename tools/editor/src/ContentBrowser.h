@@ -37,9 +37,9 @@ public:
     ContentBrowserPanel(const ContentBrowserPanel&) = delete;
     ContentBrowserPanel& operator=(const ContentBrowserPanel&) = delete;
 
-    void Draw(bool* Open);
+    // Shown: the panel's tab is selected and the next ImGui window is placed on its page.
+    void Draw(bool Shown);
     [[nodiscard]] usize CountShownThumbnails() const noexcept;
-    void BringToFront() noexcept;
     [[nodiscard]] bool IsShowingContents() const noexcept;
     void AcceptViewportDrop(f32 ImageMinX, f32 ImageMinY, f32 ImageWidth, f32 ImageHeight);
 
@@ -69,7 +69,6 @@ private:
     std::string RenderingPrefab;
     bool Listed = false;
     bool ShowEngineContent = false;
-    bool FrontRequested = false;
     bool ShowingContents = false;
     std::string StatusLine;
 };

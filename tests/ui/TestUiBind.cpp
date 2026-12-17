@@ -261,6 +261,39 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == ScreenEntities);
 }
 
+TEST_CASE("A list row button sends its UiList item index as the action input", "[ui][bind]") {
+    BindTestWorld Test;
+    Test.Template = R"({
+  "schema_version": 5,
+  "screen": "slot",
+  "entities": [
+    {"uuid": "6f6b0c64-0000-4000-8000-0000000000a1", "name": "slot", "components": {
+      "Node": {"height": "40px", "width": "200px"},
+      "Panel": {"style": "button"},
+      "Button": {"style": "button"},
+      "UiAction": {"name": "slot.use"}}}
+  ]
+})";
+    Test.Ui.SetActionNames({"slot.use"_id});
+    REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
+    Test.Hud().Items = {"sword", "shield", "potion"};
+    Test.Update();
+    const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryUuid));
+    REQUIRE(Items != nullptr);
+    REQUIRE(Items->Items.size() == 3u);
+    const auto* Row = Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Test.Ui.GetWorld().Resolve(Items->Items[2]));
+    REQUIRE(Row != nullptr);
+    const core::Vec2 OnRow = Row->PositionPixels + core::Vec2{10.0f, 10.0f};
+
+    const ui::UiInputUse Used = Test.Ui.HandleInput(
+        ui::UiInput{.PointerPresent = true, .PointerPixels = OnRow, .PointerPressed = true, .PointerReleased = true}
+    );
+
+    REQUIRE(Used.Actions.size() == 1u);
+    CHECK(Used.Actions.front().Action == "slot.use"_id);
+    CHECK(Used.Actions.front().Input == 2.0f);
+}
+
 TEST_CASE("A screen with a broken binding or list is refused", "[ui][bind]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     BindTestWorld Test;

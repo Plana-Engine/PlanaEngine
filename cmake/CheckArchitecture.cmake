@@ -592,11 +592,11 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     foreach(REFLECTED_MATCH IN LISTS REFLECTED_MATCHES)
         string(REGEX MATCH "${REFLECTED_TYPE_REGEX}" UNUSED "${REFLECTED_MATCH}")
         set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
-        if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request|Message|Resource)$"
+        if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request|Message|Resource|Item)$"
            AND NOT REFLECTED_TYPE STREQUAL "Self"
            AND NOT RELATIVE_FILE MATCHES "^engine/core/")
             list(APPEND TYPE_SUFFIX_ERRORS
-                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component, tuning *Params, *Request, *Message and game *Resource types are reflected")
+                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component, tuning *Params, *Request, *Message, game *Resource types and the *Item elements of a game resource's array are reflected")
         endif()
     endforeach()
 endforeach()
