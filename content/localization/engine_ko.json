@@ -23,7 +23,7 @@
   "editor.dialog.cancel": "Cancel",
   "editor.dialog.path_hint": "engine://scenes/foo.scene.json",
   "editor.field.empty": " ",
-  "editor.icon.close": "✕",
+  "editor.icon.close": "×",
   "editor.icon.next": "▶",
   "editor.icon.pause": "‖",
   "editor.icon.play": "▶",
