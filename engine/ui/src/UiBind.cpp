@@ -2,6 +2,7 @@
 // per item of a game array (UiList); and the checks a screen file's bindings pass when it loads.
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -646,9 +647,17 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             .ItemCount = Shown,
             .RowHeightPixels = RowHeight.value_or(0.0f),
         };
+        std::fprintf(stderr, "DIAG list count=%u shown=%u first=%u end=%u height=%f templates=%zu items=%zu\n", Count, Shown, Wanted.First, Wanted.End, static_cast<double>(RowHeight.value_or(-1.0f)), ListTemplates.size(), Source.ItemTemplates.size());
+        std::fflush(stderr);
         for (u32 Position = Wanted.First; Position < Wanted.End; ++Position) {
+            std::fprintf(stderr, "DIAG pos=%u\n", Position);
+            std::fflush(stderr);
             const u32 Item = Shape.ShownItems[Position];
+            std::fprintf(stderr, "DIAG item=%u\n", Item);
+            std::fflush(stderr);
             const u32 TemplateIndex = PickTemplate(Source, (*Array)[Item]);
+            std::fprintf(stderr, "DIAG template=%u ptr=%p\n", TemplateIndex, static_cast<const void*>(ListTemplates[TemplateIndex]));
+            std::fflush(stderr);
             world::EntityId Row{};
             if (const auto Found = Kept.find(Item); Found != Kept.end()) {
                 Row = Found->second;
