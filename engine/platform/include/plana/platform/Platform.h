@@ -58,8 +58,6 @@ struct PlatformConfig {
 
 class Platform {
 public:
-    using NativeEventCallback = void (*)(const void* NativeEvent, void* UserData);
-
     Platform();
     ~Platform();
 
@@ -95,6 +93,8 @@ public:
 
     [[nodiscard]] bool SetMouseLocked(bool Locked) noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
+    // False while another window has the keyboard; always true without a window.
+    [[nodiscard]] bool HasWindowFocus() const noexcept;
 
     [[nodiscard]] bool SetWindowFullScreen(bool FullScreen) noexcept;
     [[nodiscard]] bool IsWindowFullScreen() const noexcept;
@@ -119,10 +119,6 @@ public:
     void SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept;
     [[nodiscard]] std::string GetClipboardText() const;
     void SetClipboardText(const std::string& Text) noexcept;
-
-    // Registers an optional raw platform event observer (used by plana::editor in .cpp without
-    // exposing <SDL3/SDL.h> in public headers).
-    void SetNativeEventCallback(NativeEventCallback Callback, void* UserData) noexcept;
 
     [[nodiscard]] core::Json Inspect() const;
 

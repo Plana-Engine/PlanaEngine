@@ -10,8 +10,8 @@
 
 namespace plana::core {
 
-// The one 2D draw list of a frame: everything drawn on top of the 3D image. plana::editor (Dear ImGui) and the game
-// UI (plana::ui) build it, and the renderer's final overlay pass (Overlay2D.slang) draws it. It is plain data (display
+// The one 2D draw list of a frame: everything drawn on top of the 3D image. The game UI and the Editor (both plana::ui)
+// build it, and the renderer's final overlay pass (Overlay2D.slang) draws it. It is plain data (display
 // pixels, packed colors, bindless texture indices) and lives in core so the UI modules never link plana::render.
 
 inline constexpr u32 UiNoTexture = 0xFFFFFFFFu;
@@ -24,7 +24,7 @@ struct UiVertex {
 static_assert(sizeof(UiVertex) == 20, "UiVertex must be 20 bytes");
 
 enum class UiShapeKind : u32 {
-    // Vertex color times the texture: Dear ImGui's output.
+    // Vertex color times the texture (nine-slice images).
     Triangles,
     Rect,
     SdfText,

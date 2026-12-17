@@ -274,9 +274,6 @@ set(BANNED_ABBREVIATIONS
 )
 set(EXTERNAL_NAMES
     "CalculateConstraintIndexToBodyIdxPair" "Init" "LengthSq" "TempAllocator" "TempAllocatorImpl"  # Jolt
-    "GetContentRegionAvail" "GetMousePos" "SetNextWindowPos" "ImDrawCmd" "ImDrawVert"  # Dear ImGui
-    "CmdBuffer" "CmdLists" "CmdListsCount" "DisplayPos" "ElemCount" "GetTexID" "IdxBuffer" "IdxOffset" "SetTexID"
-    "TotalIdxCount" "TotalVtxCount" "VtxBuffer" "VtxOffset" "WorkPos"  # Dear ImGui members
     "SampleCmpLevelZero"  # Slang texture method
     "RayDesc"  # Slang ray query ray
     "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
@@ -340,7 +337,7 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES SLANG_FILES)
     plana_strip_comments_and_strings(FILE_TEXT)
     string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_]*" FILE_IDENTIFIERS "${FILE_TEXT}")
     list(FILTER FILE_IDENTIFIERS INCLUDE REGEX "^[A-Z]")
-    list(FILTER FILE_IDENTIFIERS EXCLUDE REGEX "^(ImGui|SDL_|VkDebugUtils|VK_|VMA_)")
+    list(FILTER FILE_IDENTIFIERS EXCLUDE REGEX "^(SDL_|VkDebugUtils|VK_|VMA_)")
     list(REMOVE_DUPLICATES FILE_IDENTIFIERS)
     list(FILTER FILE_IDENTIFIERS INCLUDE REGEX "${BANNED_NAME_REGEX}")
     list(FILTER FILE_IDENTIFIERS EXCLUDE REGEX "MatCap")
@@ -366,7 +363,7 @@ if(ABBREVIATION_ERRORS)
         "Identifiers use an abbreviation (AGENTS.md rule `names`). Spell the word out:\n"
         "${ABBREVIATION_TEXT}\n"
         "Where the hint lists several words, pick the one the name means; do not respell the short form (`Indx`). "
-        "A name that belongs to a third-party API (Jolt, ImGui, SDL, Slang, Vulkan, Win32, ...) must keep its "
+        "A name that belongs to a third-party API (Jolt, SDL, Slang, Vulkan, Win32, ...) must keep its "
         "spelling: add it to EXTERNAL_NAMES in cmake/CheckStyle.cmake instead of renaming it, because some of that "
         "code (Editor, Win32) only compiles on Windows.")
 endif()

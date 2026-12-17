@@ -26,7 +26,6 @@ struct EditorConfig {
     bool StartPaused = false;
     std::string AiChatStateDirectory;
     std::string ProjectRegistryPath;
-    std::string GlyphFontPath;
     std::string ThumbnailRendererPath;
 };
 
@@ -42,9 +41,8 @@ struct ShortcutInfo {
     std::string Action;
 };
 
-// Instance-owned Dear ImGui Editor session attached to a plana::runtime::Runtime.
-// Strictly isolates <imgui.h>, <imgui_impl_sdl3.h>, and <SDL3/SDL.h> inside EditorApp.cpp and
-// renders 100% through core::UiDrawList + Bindless Viewport Texture without raw Vk*.
+// The Editor attached to a plana::runtime::Runtime: its panels are a plana::ui screen (EditorShell) drawn over the
+// window, with the 3D view in it.
 class EditorSession {
 public:
     EditorSession();
@@ -63,18 +61,11 @@ public:
 
     void SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept;
     [[nodiscard]] std::string GetScenePath() const;
-    void InjectSaveShortcutInput() noexcept;
-    void InjectShortcutsWindowKey() noexcept;
-    void InjectStopKey() noexcept;
     [[nodiscard]] EditorPlayState GetPlayState() const noexcept;
     [[nodiscard]] bool IsShortcutsWindowOpen() const noexcept;
     void FocusViewport() noexcept;
     [[nodiscard]] bool IsViewportFocused() const noexcept;
-    void InjectReleaseViewportFocusKey() noexcept;
     [[nodiscard]] bool IsImmersive() const noexcept;
-    void InjectImmersiveKey() noexcept;
-    void InjectFocusSelectionKey() noexcept;
-    [[nodiscard]] bool IsUiMouseEnabled() const noexcept;
     // Where a node of the Editor shell (engine://ui/editor/shell.ui.json) is on screen, by its name; nothing while
     // it is hidden (a closed menu, a tab that is not selected).
     [[nodiscard]] std::optional<ui::UiNodeRect> FindShellNode(std::string_view Name) const;

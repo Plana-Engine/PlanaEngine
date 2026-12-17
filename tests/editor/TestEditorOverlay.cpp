@@ -17,6 +17,7 @@
 #if !defined(PLANA_HEADLESS_ONLY)
 
 #include "TestGpu.h"
+#include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/Types.h"
@@ -39,7 +40,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[editor]") {
+TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[editor]") {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -148,7 +149,11 @@ TEST_CASE("plana::editor Dear ImGui docked workspace composites 3D PBR viewport 
         REQUIRE(SaveEngine.StepFrames(1) == 1);
         REQUIRE(SaveSession.GetSavedOperationsCount() == 0ULL);
 
-        SaveSession.InjectSaveShortcutInput();
+        plana::test::PressKey(
+            SaveEngine.GetPlatform(),
+            plana::platform::KeyCode::KeyS,
+            {plana::platform::KeyCode::LeftControl}
+        );
         REQUIRE(SaveEngine.StepFrames(2) == 2);
         REQUIRE(SaveSession.GetSavedOperationsCount() == 1ULL);
         REQUIRE(std::filesystem::exists(TemporaryDirectory / "scenes" / "saved_via_ctrl_s.scene.json"));
@@ -222,7 +227,7 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
     REQUIRE(std::ranges::adjacent_find(EngineKeys) == EngineKeys.end());
 
     REQUIRE_FALSE(Session.IsShortcutsWindowOpen());
-    Session.InjectShortcutsWindowKey();
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F1);
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE(Session.IsShortcutsWindowOpen());
     plana::render::ImageRgba8 Capture{};
@@ -230,7 +235,7 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
     (void)plana::test::SaveTestImage("editor_shortcuts_window", Capture);
 
-    Session.InjectShortcutsWindowKey();
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F1);
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsShortcutsWindowOpen());
 
@@ -264,14 +269,13 @@ TEST_CASE("plana::editor viewport focus: game input only after a viewport click,
     REQUIRE_FALSE(Session.IsViewportFocused());
 
     REQUIRE_FALSE(Engine.GetPlatform().IsMouseLocked());
-    REQUIRE(Session.IsUiMouseEnabled());
 
     Session.FocusViewport();
     REQUIRE(Engine.StepFrames(1) == 1);
     REQUIRE(Session.IsViewportFocused());
-    REQUIRE(Session.IsUiMouseEnabled());
+    REQUIRE_FALSE(Engine.GetPlatform().IsMouseLocked());
 
-    Session.InjectReleaseViewportFocusKey();
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F1, {plana::platform::KeyCode::LeftShift});
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsViewportFocused());
 
@@ -306,7 +310,7 @@ TEST_CASE(
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
     REQUIRE(TargetRenderer.GetViewportHeight() < Config.Window.Height);
 
-    Session.InjectImmersiveKey();
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F11);
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE(Session.IsImmersive());
     REQUIRE(TargetRenderer.GetViewportWidth() == Config.Window.Width);
@@ -315,7 +319,7 @@ TEST_CASE(
     REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
     (void)plana::test::SaveTestImage("editor_immersive", Capture);
 
-    Session.InjectImmersiveKey();
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F11);
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsImmersive());
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
@@ -326,34 +330,6 @@ TEST_CASE(
 
     Session.Shutdown();
     Engine.Shutdown();
-}
-
-// CI machines may lack the Korean system font, so this names a font that every Windows install has.
-TEST_CASE("plana::editor starts with a glyph font merged into the default UI font", "[editor][font]") {
-    const std::filesystem::path FontPath = "C:/Windows/Fonts/arial.ttf";
-    if (!std::filesystem::is_regular_file(FontPath)) {
-        SKIP("arial.ttf not found");
-    }
-    plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-editor-font-test";
-    Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
-    Config.Window.Width = 640;
-    Config.Window.Height = 360;
-
-    plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor font test");
-    }
-
-    plana::editor::EditorConfig SessionConfig{};
-    SessionConfig.GlyphFontPath = FontPath.string();
-    plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine, SessionConfig));
-    REQUIRE(Engine.StepFrames(2) == 2);
-    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 }
 
 TEST_CASE("plana::editor Load Scene menu lists scenes and loads the chosen one", "[editor]") {
@@ -464,7 +440,7 @@ TEST_CASE("plana::editor StartPaused opens every scene paused until Play", "[edi
 
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
-    Session.InjectStopKey();
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::Escape);
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
@@ -502,7 +478,7 @@ TEST_CASE("plana::editor draws from the viewer camera until Play and again after
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
 
-    Session.InjectStopKey();
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::Escape);
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
     CHECK(Engine.GetViewerCameraInfo().Enabled);
@@ -545,7 +521,7 @@ TEST_CASE("plana::editor F moves the viewer camera to the selected entity", "[ed
     const plana::core::WorldPosition64 Start = Engine.GetViewerCameraInfo().Position;
 
     Session.SelectEntity(Target);
-    Session.InjectFocusSelectionKey();
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::KeyF);
     REQUIRE(Engine.StepFrames(2) == 2);
     const plana::runtime::ViewerCameraInfo Focused = Engine.GetViewerCameraInfo();
     CHECK(Focused.Enabled);
@@ -853,7 +829,7 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
 #else
 
 TEST_CASE("plana::editor excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[editor]") {
-    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes Dear ImGui and plana::editor as required");
+    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes plana::editor as required");
 }
 
 #endif

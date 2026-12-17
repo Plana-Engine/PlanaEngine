@@ -47,7 +47,7 @@ file(GLOB_RECURSE PUBLIC_HEADERS
 set(HEADER_ISOLATION_ERRORS "")
 set(PREFIX_ERRORS "")
 set(FORBIDDEN_INCLUDE_REGEX
-    "^[ \t]*#[ \t]*include[ \t]*[<\"](Windows\\.h|windows\\.h|WinSock2\\.h|winsock2\\.h|WS2tcpip\\.h|sys/socket\\.h|SDL3/|vulkan/|vk_mem_alloc\\.h|Volk/|volk\\.h|slang\\.h|slang-com-ptr\\.h|Jolt/|imgui\\.h|imgui_internal\\.h|imgui_impl_|fastgltf/|stb_image|lodepng\\.h|tracy/|miniaudio\\.h|opus\\.h|opus/)([^>\"]*)[>\"]"
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](Windows\\.h|windows\\.h|WinSock2\\.h|winsock2\\.h|WS2tcpip\\.h|sys/socket\\.h|SDL3/|vulkan/|vk_mem_alloc\\.h|Volk/|volk\\.h|slang\\.h|slang-com-ptr\\.h|Jolt/|fastgltf/|stb_image|lodepng\\.h|tracy/|miniaudio\\.h|opus\\.h|opus/)([^>\"]*)[>\"]"
 )
 set(FORBIDDEN_PREFIX_REGEX
     "(^|[^A-Za-z0-9_])(class|struct|enum)[ \t]+(class[ \t]+)?(Plana|plana_)[A-Za-z0-9_]+"
@@ -232,7 +232,7 @@ endif()
 # String literals and `//` comments are ignored, so "matches VkDrawIndexedIndirectCommand" notes stay allowed.
 # Vulkan assumptions this check does not see, to rename when a second backend lands (do not add more): SPIR-V in the
 # public rhi API (CreateShader(SpirvWords), ShaderCompiler SpirvWords/SpirvEntryPoint), WindowConfig::VulkanSurface,
-# Editor ImGui_ImplSDL3_InitForVulkan (input only), Slang [[vk::binding]]/[[vk::push_constant]] and the bindless
+# Slang [[vk::binding]]/[[vk::push_constant]] and the bindless
 # layout that aliases several typed arrays on one binding, and "Vulkan 1.3" in log and CLI text.
 set(VULKAN_INCLUDE_REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"](vulkan/|vk_mem_alloc\\.h|Volk/|volk\\.h)")
 set(VULKAN_NAME_REGEX

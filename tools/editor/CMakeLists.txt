@@ -35,6 +35,4 @@ target_link_libraries(plana_editor_lib
         plana::gameplay
         plana::render_extract
         plana::agent
-        imgui::imgui
-        SDL3::SDL3
 )

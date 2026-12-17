@@ -1,7 +1,5 @@
 #include "ViewMenu.h"
 
-#include <imgui.h>
-
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -28,15 +26,15 @@ using render::VisualizationMode;
 
 struct VisualizationMenuEntry {
     VisualizationMode Mode = VisualizationMode::Lit;
-    ImGuiKey Key = ImGuiKey_None;
+    platform::KeyCode Key = platform::KeyCode::Count;
     bool StartsGroup = false;
 };
 
 constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
-    {.Mode = VisualizationMode::Lit, .Key = ImGuiKey_4},
-    {.Mode = VisualizationMode::Unlit, .Key = ImGuiKey_3},
-    {.Mode = VisualizationMode::DetailLighting, .Key = ImGuiKey_5},
-    {.Mode = VisualizationMode::LightingOnly, .Key = ImGuiKey_6},
+    {.Mode = VisualizationMode::Lit, .Key = platform::KeyCode::Digit4},
+    {.Mode = VisualizationMode::Unlit, .Key = platform::KeyCode::Digit3},
+    {.Mode = VisualizationMode::DetailLighting, .Key = platform::KeyCode::Digit5},
+    {.Mode = VisualizationMode::LightingOnly, .Key = platform::KeyCode::Digit6},
     {.Mode = VisualizationMode::CsmCascades},
     {.Mode = VisualizationMode::ScreenOcclusion},
     {.Mode = VisualizationMode::ScreenReflections},
@@ -46,11 +44,11 @@ constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
     {.Mode = VisualizationMode::Roughness},
     {.Mode = VisualizationMode::Metallic},
     {.Mode = VisualizationMode::ShadingModel},
-    {.Mode = VisualizationMode::Wireframe, .Key = ImGuiKey_2, .StartsGroup = true},
+    {.Mode = VisualizationMode::Wireframe, .Key = platform::KeyCode::Digit2, .StartsGroup = true},
     {.Mode = VisualizationMode::MeshLod},
     {.Mode = VisualizationMode::SceneDepth},
     {.Mode = VisualizationMode::MotionVectors},
-    {.Mode = VisualizationMode::LightComplexity, .Key = ImGuiKey_7, .StartsGroup = true},
+    {.Mode = VisualizationMode::LightComplexity, .Key = platform::KeyCode::Digit7, .StartsGroup = true},
     {.Mode = VisualizationMode::ToonRamp, .StartsGroup = true},
     {.Mode = VisualizationMode::ToonShadow},
     {.Mode = VisualizationMode::ToonFaceSdf},
@@ -154,7 +152,7 @@ std::vector<ShellMenuRow> ListVisualizationRows(runtime::Runtime& Engine) {
         Rows.push_back(ModeRow(
             Engine,
             Entry.Mode,
-            Entry.Key == ImGuiKey_None ? std::string{} : KeyChordLabel(ModeChord(Entry)),
+            Entry.Key == platform::KeyCode::Count ? std::string{} : KeyChordLabel(ModeChord(Entry)),
             Entry.StartsGroup
         ));
     }
@@ -220,9 +218,9 @@ void CycleVisualizationMode(runtime::Runtime& Engine) {
     SetMode(Engine, Last ? MenuEntries.front().Mode : std::next(Found)->Mode);
 }
 
-void HandleViewHotkeys(runtime::Runtime& Engine) {
+void HandleViewHotkeys(runtime::Runtime& Engine, const platform::InputFrame& Input) {
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
-        if (Entry.Key != ImGuiKey_None && WasChordPressed(ModeChord(Entry), false)) {
+        if (Entry.Key != platform::KeyCode::Count && WasChordPressed(Input, ModeChord(Entry))) {
             SetMode(Engine, Entry.Mode);
         }
     }
@@ -230,7 +228,7 @@ void HandleViewHotkeys(runtime::Runtime& Engine) {
 
 void AppendViewShortcuts(std::vector<ShortcutInfo>& Out) {
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
-        if (Entry.Key != ImGuiKey_None) {
+        if (Entry.Key != platform::KeyCode::Count) {
             Out.push_back(
                 {.Group = "View",
                  .Keys = KeyChordLabel(ModeChord(Entry)),

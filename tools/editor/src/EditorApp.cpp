@@ -1,9 +1,5 @@
 #include "plana/editor/EditorApp.h"
 
-#include <SDL3/SDL.h>
-#include <imgui.h>
-#include <imgui_impl_sdl3.h>
-
 #include <algorithm>
 #include <array>
 #include <cfloat>
@@ -31,8 +27,6 @@
 #include "EditorShell.h"
 #include "FieldRows.h"
 #include "FocusSelection.h"
-#include "ImGuiTextureId.h"
-#include "PageWindow.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
 #include "ViewMenu.h"
@@ -73,80 +67,16 @@ constexpr std::string_view KeysRow = "engine://ui/editor/report_rows/keys.ui.jso
     return Path.starts_with(EngineLocalScenePrefix) || Path.starts_with(GameLocalScenePrefix);
 }
 
-struct ManagedImGuiTexture {
-    rhi::TextureHandle GpuTexture{};
-    u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
-};
-
-void ApplyEditorTheme(ImGuiStyle& Style) {
-    ImGui::StyleColorsDark(&Style);
-    Style.WindowRounding = 5.0f;
-    Style.FrameRounding = 3.0f;
-    Style.GrabRounding = 3.0f;
-    Style.TabRounding = 4.0f;
-    Style.WindowBorderSize = 1.0f;
-    Style.FrameBorderSize = 0.0f;
-
-    ImVec4* Colors = Style.Colors;
-    Colors[ImGuiCol_WindowBg] = ImVec4{0.11f, 0.12f, 0.15f, 0.98f};
-    Colors[ImGuiCol_Header] = ImVec4{0.20f, 0.30f, 0.46f, 0.70f};
-    Colors[ImGuiCol_HeaderHovered] = ImVec4{0.25f, 0.38f, 0.58f, 0.85f};
-    Colors[ImGuiCol_HeaderActive] = ImVec4{0.28f, 0.44f, 0.68f, 1.00f};
-    Colors[ImGuiCol_FrameBg] = ImVec4{0.16f, 0.18f, 0.22f, 1.00f};
-    Colors[ImGuiCol_FrameBgHovered] = ImVec4{0.21f, 0.25f, 0.32f, 1.00f};
-    Colors[ImGuiCol_Button] = ImVec4{0.20f, 0.32f, 0.50f, 0.85f};
-    Colors[ImGuiCol_ButtonHovered] = ImVec4{0.26f, 0.41f, 0.64f, 1.00f};
-    Colors[ImGuiCol_TitleBgActive] = ImVec4{0.14f, 0.20f, 0.30f, 1.00f};
-    Colors[ImGuiCol_TabActive] = ImVec4{0.22f, 0.35f, 0.54f, 1.00f};
-}
-
-void MergeGlyphFont(ImGuiIO& Io, const char* FontPath) {
-    Io.Fonts->AddFontDefault();
-    ImFontConfig Merge;
-    Merge.MergeMode = true;
-    // Size 0 follows the default font's size. The default font has no explicit size, and ImGui asserts when a font
-    // with one is merged into it.
-    (void)Io.Fonts->AddFontFromFileTTF(FontPath, 0.0f, &Merge);
-}
-
-// The default ImGui font has Latin glyphs only; merge a system font so Korean chat and scene text render. Only
-// glyphs missing from the default font come from it, so English UI text looks the same.
-void AddGlyphFont(ImGuiIO& Io, const std::string& FontPath) {
-    if (!FontPath.empty()) {
-        MergeGlyphFont(Io, FontPath.c_str());
-        return;
-    }
-#if defined(_WIN32)
-    const std::array<const char*, 1> Candidates{R"(C:\Windows\Fonts\malgun.ttf)"};
-#else
-    const std::array<const char*, 3> Candidates{
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
-    };
-#endif
-    std::error_code Error;
-    for (const char* Candidate : Candidates) {
-        if (std::filesystem::is_regular_file(Candidate, Error)) {
-            MergeGlyphFont(Io, Candidate);
-            return;
-        }
-    }
-}
-
 }  // namespace
 
 struct EditorSession::ImplState {
     runtime::Runtime* RuntimePtr = nullptr;
     EditorConfig Config{};
-    ImGuiContext* Context = nullptr;
-    bool Sdl3BackendInitialized = false;
     bool Initialized = false;
     u64 InputCallbackId = 0;
     u64 BeforeRenderCallbackId = 0;
 
     rhi::SamplerHandle UiLinearSampler{};
-    std::unordered_map<i32, ManagedImGuiTexture> ManagedTextures;
 
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
@@ -163,7 +93,9 @@ struct EditorSession::ImplState {
     std::string StatusBanner = "Ready";
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
-    std::optional<KeyChord> PendingInjectedKeyRelease;
+    // The frame's keys, taken before the ticks and run as shortcuts with the frame's UI (OnBeforeRender).
+    platform::InputFrame FrameKeys;
+    std::array<ChordRepeat, EditorShortcuts.size()> ShortcutRepeats{};
     bool ShowShortcuts = false;
     bool ViewportFocused = false;
     bool Immersive = false;
@@ -218,9 +150,7 @@ struct EditorSession::ImplState {
         if (!Config.ProjectRegistryPath.empty()) {
             return {Config.ProjectRegistryPath};
         }
-        const char* BasePath = SDL_GetBasePath();
-        return (BasePath != nullptr) ? std::filesystem::path(BasePath) / "projects.json"
-                                     : std::filesystem::path("projects.json");
+        return platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "projects.json";
     }
 
     [[nodiscard]] core::Result<core::Json> ReadProjectRegistry() const {
@@ -510,197 +440,6 @@ struct EditorSession::ImplState {
             StatusBanner = SceneText;
         }
         return true;
-    }
-
-    void DestroyManagedTexture(ManagedImGuiTexture& Entry) {
-        if (RuntimePtr == nullptr || RuntimePtr->GetRenderer() == nullptr) {
-            return;
-        }
-        rhi::Device& Device = RuntimePtr->GetRenderer()->GetDevice();
-        if (Entry.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
-            Device.UnregisterBindlessTexture(Entry.BindlessIndex);
-            Entry.BindlessIndex = rhi::Device::InvalidBindlessIndex;
-        }
-        if (Entry.GpuTexture.IsValid()) {
-            Device.DestroyTexture(Entry.GpuTexture);
-            Entry.GpuTexture = {};
-        }
-    }
-
-    void SyncImGuiTextures(const ImDrawData* DrawData) {
-        if (DrawData == nullptr || DrawData->Textures == nullptr || RuntimePtr == nullptr ||
-            RuntimePtr->GetRenderer() == nullptr) {
-            return;
-        }
-
-        rhi::Device& Device = RuntimePtr->GetRenderer()->GetDevice();
-        for (ImTextureData* TextureData : *DrawData->Textures) {
-            if (TextureData == nullptr || TextureData->Status == ImTextureStatus_OK ||
-                TextureData->Status == ImTextureStatus_Destroyed) {
-                continue;
-            }
-
-            ManagedImGuiTexture& Slot = ManagedTextures[TextureData->UniqueID];
-            if (TextureData->Status == ImTextureStatus_WantDestroy) {
-                DestroyManagedTexture(Slot);
-                ManagedTextures.erase(TextureData->UniqueID);
-                TextureData->SetTexID(ImTextureID_Invalid);
-                TextureData->SetStatus(ImTextureStatus_Destroyed);
-                continue;
-            }
-
-            if (TextureData->Status == ImTextureStatus_WantCreate ||
-                TextureData->Status == ImTextureStatus_WantUpdates) {
-                DestroyManagedTexture(Slot);
-                TextureData->SetTexID(ImTextureID_Invalid);
-
-                const auto Width = static_cast<u32>(std::max(1, TextureData->Width));
-                const auto Height = static_cast<u32>(std::max(1, TextureData->Height));
-                std::vector<u8> RgbaBytes;
-                const void* UploadPtr = TextureData->GetPixels();
-                auto UploadSize = static_cast<usize>(TextureData->GetSizeInBytes());
-
-                if (TextureData->BytesPerPixel == 1) {
-                    const auto* AlphaSource = static_cast<const u8*>(TextureData->GetPixels());
-                    const usize Count = static_cast<usize>(Width) * Height;
-                    RgbaBytes.resize(Count * 4u);
-                    for (usize Index = 0; Index < Count; ++Index) {
-                        RgbaBytes[Index * 4u + 0u] = 255u;
-                        RgbaBytes[Index * 4u + 1u] = 255u;
-                        RgbaBytes[Index * 4u + 2u] = 255u;
-                        RgbaBytes[Index * 4u + 3u] = AlphaSource[Index];
-                    }
-                    UploadPtr = RgbaBytes.data();
-                    UploadSize = RgbaBytes.size();
-                }
-
-                Slot.GpuTexture = Device.CreateTexture(
-                    rhi::TextureDescription{
-                        .Width = Width,
-                        .Height = Height,
-                        .PixelFormat = rhi::Format::RGBA8Unorm,
-                        .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-                        .DebugName = "ImGuiDynamicFontAtlas",
-                    }
-                );
-                if (Slot.GpuTexture.IsValid() &&
-                    Device.UploadTextureData(Slot.GpuTexture, UploadPtr, UploadSize, rhi::ResourceState::ShaderRead)) {
-                    Slot.BindlessIndex = Device.RegisterBindlessTexture(Slot.GpuTexture, UiLinearSampler);
-                    TextureData->SetTexID(EncodeBindlessTextureId(Slot.BindlessIndex));
-                    TextureData->SetStatus(ImTextureStatus_OK);
-                }
-            }
-        }
-    }
-
-    core::UiDrawList BuildUiDrawList(const ImDrawData* DrawData) {
-        core::UiDrawList Out{};
-        if (DrawData == nullptr || DrawData->CmdListsCount <= 0) {
-            return Out;
-        }
-
-        const f32 FbScaleX = DrawData->FramebufferScale.x;
-        const f32 FbScaleY = DrawData->FramebufferScale.y;
-        const i32 FbWidth = static_cast<i32>(DrawData->DisplaySize.x * FbScaleX);
-        const i32 FbHeight = static_cast<i32>(DrawData->DisplaySize.y * FbScaleY);
-        if (FbWidth <= 0 || FbHeight <= 0) {
-            return Out;
-        }
-
-        Out.DisplayWidth = static_cast<u32>(std::max(1.0f, DrawData->DisplaySize.x));
-        Out.DisplayHeight = static_cast<u32>(std::max(1.0f, DrawData->DisplaySize.y));
-        Out.Vertices.reserve(static_cast<usize>(std::max(0, DrawData->TotalVtxCount)));
-        Out.Indices.reserve(static_cast<usize>(std::max(0, DrawData->TotalIdxCount)));
-
-        const ImVec2 ClipOffset = DrawData->DisplayPos;
-        const ImVec2 ClipScale = DrawData->FramebufferScale;
-
-        for (i32 ListIndex = 0; ListIndex < DrawData->CmdListsCount; ++ListIndex) {
-            const ImDrawList* CommandList = DrawData->CmdLists[ListIndex];
-            const auto GlobalVertexBase = static_cast<i32>(Out.Vertices.size());
-            const auto GlobalIndexBase = static_cast<u32>(Out.Indices.size());
-
-            for (i32 VIndex = 0; VIndex < CommandList->VtxBuffer.Size; ++VIndex) {
-                const ImDrawVert& Source = CommandList->VtxBuffer[VIndex];
-                Out.Vertices.push_back(
-                    core::UiVertex{
-                        .Position = core::Vec2{Source.pos.x - ClipOffset.x, Source.pos.y - ClipOffset.y},
-                        .Uv = core::Vec2{Source.uv.x, Source.uv.y},
-                        .ColorRgba8 = Source.col,
-                    }
-                );
-            }
-
-            for (i32 IIndex = 0; IIndex < CommandList->IdxBuffer.Size; ++IIndex) {
-                Out.Indices.push_back(static_cast<u32>(CommandList->IdxBuffer[IIndex]));
-            }
-
-            for (i32 CIndex = 0; CIndex < CommandList->CmdBuffer.Size; ++CIndex) {
-                const ImDrawCmd& SourceCommand = CommandList->CmdBuffer[CIndex];
-                if (SourceCommand.UserCallback != nullptr) {
-                    continue;
-                }
-
-                const ImVec2 ClipMin{
-                    (SourceCommand.ClipRect.x - ClipOffset.x) * ClipScale.x,
-                    (SourceCommand.ClipRect.y - ClipOffset.y) * ClipScale.y
-                };
-                const ImVec2 ClipMax{
-                    (SourceCommand.ClipRect.z - ClipOffset.x) * ClipScale.x,
-                    (SourceCommand.ClipRect.w - ClipOffset.y) * ClipScale.y
-                };
-
-                const i32 ScissorX = std::max(0, static_cast<i32>(std::floor(ClipMin.x)));
-                const i32 ScissorY = std::max(0, static_cast<i32>(std::floor(ClipMin.y)));
-                const i32 ScissorRight = std::min(FbWidth, static_cast<i32>(std::ceil(ClipMax.x)));
-                const i32 ScissorBottom = std::min(FbHeight, static_cast<i32>(std::ceil(ClipMax.y)));
-
-                if (ScissorRight <= ScissorX || ScissorBottom <= ScissorY) {
-                    continue;
-                }
-
-                Out.Commands.push_back(
-                    core::UiDrawCommand{
-                        .FirstIndex = GlobalIndexBase + SourceCommand.IdxOffset,
-                        .IndexCount = SourceCommand.ElemCount,
-                        .VertexOffset = GlobalVertexBase + static_cast<i32>(SourceCommand.VtxOffset),
-                        .Scissor =
-                            core::UiScissor{
-                                .X = ScissorX,
-                                .Y = ScissorY,
-                                .Width = static_cast<u32>(ScissorRight - ScissorX),
-                                .Height = static_cast<u32>(ScissorBottom - ScissorY),
-                            },
-                        .BindlessTextureIndex = DecodeBindlessTextureId(SourceCommand.GetTexID()),
-                    }
-                );
-            }
-        }
-
-        return Out;
-    }
-
-    void InjectKeyPress(KeyChord Chord) {
-        if (Context == nullptr) {
-            return;
-        }
-        ImGuiContext* PreviousContext = ImGui::GetCurrentContext();
-        ImGui::SetCurrentContext(Context);
-        ImGuiIO& Io = ImGui::GetIO();
-        if (Chord.Ctrl) {
-            Io.AddKeyEvent(ImGuiMod_Ctrl, true);
-        }
-        if (Chord.Shift) {
-            Io.AddKeyEvent(ImGuiMod_Shift, true);
-        }
-        if (Chord.Alt) {
-            Io.AddKeyEvent(ImGuiMod_Alt, true);
-        }
-        Io.AddKeyEvent(Chord.Key, true);
-        PendingInjectedKeyRelease = Chord;
-        if (PreviousContext != nullptr && PreviousContext != Context) {
-            ImGui::SetCurrentContext(PreviousContext);
-        }
     }
 
     void RunCommand(ShortcutCommand Command) {
@@ -1528,19 +1267,6 @@ struct EditorSession::ImplState {
             return;
         }
 
-        ImGui::SetCurrentContext(ContextPtr());
-        ImGuiIO& Io = ImGui::GetIO();
-
-        if (Sdl3BackendInitialized) {
-            ImGui_ImplSDL3_NewFrame();
-        } else {
-            const u32 TargetW = std::max(1u, RuntimePtr->GetRenderer()->GetTargetWidth());
-            const u32 TargetH = std::max(1u, RuntimePtr->GetRenderer()->GetTargetHeight());
-            Io.DisplaySize = ImVec2{static_cast<f32>(TargetW), static_cast<f32>(TargetH)};
-            Io.DisplayFramebufferScale = ImVec2{1.0f, 1.0f};
-            Io.DeltaTime = static_cast<f32>(std::max(1.0 / 240.0, FrameContext.FrameDeltaSec));
-        }
-
         for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
             RunShellAction(Action);
         }
@@ -1553,22 +1279,16 @@ struct EditorSession::ImplState {
         }
         UpdateShellState();
 
-        // A locked mouse belongs to the game: SDL keeps moving a hidden virtual cursor, which ImGui would otherwise
-        // follow and let hover and click the panels behind the viewport. The shell's menus and splitters take the
-        // pointer from the panels under them too.
-        constexpr ImGuiConfigFlags GameMouseFlags = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
-        if (RuntimePtr->GetPlatform().IsMouseLocked() || (!Immersive && Shell.HasPointer())) {
-            Io.ConfigFlags |= GameMouseFlags;
-        } else {
-            Io.ConfigFlags &= ~GameMouseFlags;
-        }
-        ImGui::NewFrame();
-
-        const bool Typing = IsTyping(Io);
-        for (const EditorShortcut& Shortcut : EditorShortcuts) {
+        const platform::InputFrame Keys = std::exchange(FrameKeys, {});
+        const bool Typing = IsTyping();
+        for (usize Index = 0; Index < EditorShortcuts.size(); ++Index) {
+            const EditorShortcut& Shortcut = EditorShortcuts[Index];
             const bool Blocked = Typing || Dialog != EditorDialog::None;
             const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput);
-            if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
+            const bool Fired = Shortcut.Repeat
+                ? ShortcutRepeats[Index].Fires(Keys, Shortcut.Chord, FrameContext.FrameDeltaSec)
+                : WasChordPressed(Keys, Shortcut.Chord);
+            if (Allowed && Fired) {
                 RunCommand(Shortcut.Command);
             }
         }
@@ -1582,32 +1302,14 @@ struct EditorSession::ImplState {
         }
         WasRunning = Running;
         if (!Typing) {
-            HandleViewHotkeys(*RuntimePtr);
-        }
-        if (PendingInjectedKeyRelease.has_value()) {
-            Io.AddKeyEvent(PendingInjectedKeyRelease->Key, false);
-            if (PendingInjectedKeyRelease->Ctrl) {
-                Io.AddKeyEvent(ImGuiMod_Ctrl, false);
-            }
-            if (PendingInjectedKeyRelease->Shift) {
-                Io.AddKeyEvent(ImGuiMod_Shift, false);
-            }
-            if (PendingInjectedKeyRelease->Alt) {
-                Io.AddKeyEvent(ImGuiMod_Alt, false);
-            }
-            PendingInjectedKeyRelease.reset();
+            HandleViewHotkeys(*RuntimePtr, Keys);
         }
 
         world::World& WorldRef = RuntimePtr->GetWorld();
         const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
         RuntimePtr->GetRenderer()->SetSelectedEntityId(SelectedPacked);
 
-        ImGui::Render();
-        const ImDrawData* DrawData = ImGui::GetDrawData();
-        SyncImGuiTextures(DrawData);
-        core::UiDrawList Tools = BuildUiDrawList(DrawData);
-        // The shell draws over the panels so its menus and tooltips cover them; panels never reach under its menu
-        // bar, tab rows or splitters. Immersive, it shows only the 3D view.
+        // Immersive, the shell shows only the 3D view.
         const render::Renderer& Renderer = *RuntimePtr->GetRenderer();
         Shell.GetResource().Immersive = Immersive;
         // The conversation follows new rows while it is scrolled to its end.
@@ -1617,8 +1319,7 @@ struct EditorSession::ImplState {
             Shell.ScrollToEnd("chat_rows");
         }
         PlaceViewport();
-        Tools.Append(Shell.GetDrawList());
-        RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(Tools));
+        RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, Shell.GetDrawList());
         ++BuiltFrames;
     }
 
@@ -1639,7 +1340,7 @@ struct EditorSession::ImplState {
         return Info;
     }
 
-    void UpdateViewportFocus(const platform::InputFrame& Input, const ImGuiIO& Io, bool MenuWasOpen) {
+    void UpdateViewportFocus(const platform::InputFrame& Input, bool MenuWasOpen) {
         if (Input.Injected) {
             return;
         }
@@ -1655,14 +1356,14 @@ struct EditorSession::ImplState {
         if (Clicked && !RuntimePtr->GetPlatform().IsMouseLocked()) {
             ViewportFocused = false;
         }
-        if (Io.AppFocusLost || IsTyping(Io)) {
+        if (!RuntimePtr->GetPlatform().HasWindowFocus() || IsTyping()) {
             ViewportFocused = false;
         }
     }
 
-    // Keys type into a text field (the shell's or a Dear ImGui panel's), so they are not shortcuts or game input.
-    [[nodiscard]] bool IsTyping(const ImGuiIO& Io) const noexcept {
-        return Io.WantTextInput || Shell.IsEditingText();
+    // Keys type into a text field, so they are not shortcuts or game input.
+    [[nodiscard]] bool IsTyping() const noexcept {
+        return Shell.IsEditingText();
     }
 
     void OnInputStage(const runtime::FrameContext& Frame) {
@@ -1670,7 +1371,7 @@ struct EditorSession::ImplState {
             return;
         }
         // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
-        // run with the ImGui frame (OnBeforeRender).
+        // and shortcuts run with the frame's UI (OnBeforeRender).
         const bool MenuWasOpen = Shell.IsMenuOpen();
         if (Dialog != EditorDialog::None) {
             // Escape cancels the dialog and Enter confirms it, unless Enter ends typing in its field (which asks for
@@ -1685,15 +1386,13 @@ struct EditorSession::ImplState {
             std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
             PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
         }
-        if (Context != nullptr) {
-            ImGui::SetCurrentContext(Context);
-            const ImGuiIO& Io = ImGui::GetIO();
-            UpdateViewportFocus(Frame.Input, Io, MenuWasOpen);
-            const bool ControlSaveChord = Io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_S);
-            const bool SuppressSimInput = !ViewportFocused || IsTyping(Io) || ControlSaveChord;
-            RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
-            RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
-        }
+        FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
+        FrameKeys.AddKeyTransitions(Frame.Input);
+        UpdateViewportFocus(Frame.Input, MenuWasOpen);
+        const bool SaveChordHeld = IsChordHeld(Frame.Input, FindShortcut(ShortcutCommand::SaveScene).Chord);
+        const bool SuppressSimInput = !ViewportFocused || IsTyping() || SaveChordHeld;
+        RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
+        RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
         RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != EditorPlayState::Playing);
         world::World& WorldRef = RuntimePtr->GetWorld();
         if (!WorldRef.IsAlive(SelectedEntity)) {
@@ -1714,10 +1413,6 @@ struct EditorSession::ImplState {
                 WorldRef.GetDebugDraw().AddWorldAxes(Transform->Position, 0.65f, false, 1);
             }
         }
-    }
-
-    [[nodiscard]] ImGuiContext* ContextPtr() const noexcept {
-        return Context;
     }
 };
 
@@ -1749,21 +1444,11 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     ShowPlayerStarts(TargetRuntime);
     Impl->BuiltFrames = 0;
     Impl->SavedOperationsCount = 0;
-    Impl->PendingInjectedKeyRelease.reset();
+    Impl->FrameKeys = {};
+    Impl->ShortcutRepeats = {};
     Impl->ShowShortcuts = false;
     Impl->DirtyTuningDomains.clear();
 
-    IMGUI_CHECKVERSION();
-    Impl->Context = ImGui::CreateContext();
-    ImGui::SetCurrentContext(Impl->Context);
-
-    ImGuiIO& Io = ImGui::GetIO();
-    Io.IniFilename = nullptr;
-    Io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
-    Io.BackendRendererName = "plana_overlay2d_bindless";
-
-    ApplyEditorTheme(ImGui::GetStyle());
-    AddGlyphFont(Io, Config.GlyphFontPath);
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
         TargetRuntime,
         Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
@@ -1782,7 +1467,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
             .LinearFilter = true,
             .LinearMipFilter = false,
             .AddressClamp = true,
-            .DebugName = "ImGuiLinearClampSampler",
+            .DebugName = "EditorLinearClampSampler",
         }
     );
     Impl->EditCommands = std::make_unique<agent::AgentDispatcher>(TargetRuntime);
@@ -1792,30 +1477,6 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
         Impl->UiLinearSampler,
         Config.ThumbnailRendererPath
     );
-
-    void* NativeWindow = TargetRuntime.GetPlatform().GetNativeWindowHandle();
-    if (NativeWindow != nullptr) {
-        if (!ImGui_ImplSDL3_InitForVulkan(static_cast<SDL_Window*>(NativeWindow))) {
-            if (Impl->UiLinearSampler.IsValid()) {
-                Device.DestroySampler(Impl->UiLinearSampler);
-                Impl->UiLinearSampler = {};
-            }
-            ImGui::DestroyContext(Impl->Context);
-            Impl->Context = nullptr;
-            return false;
-        }
-        Impl->Sdl3BackendInitialized = true;
-        TargetRuntime.GetPlatform().SetNativeEventCallback(
-            [](const void* RawEvent, void* UserData) {
-                const auto* State = static_cast<const ImplState*>(UserData);
-                if (State != nullptr && State->Context != nullptr && RawEvent != nullptr) {
-                    ImGui::SetCurrentContext(State->Context);
-                    ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event*>(RawEvent));
-                }
-            },
-            Impl.get()
-        );
-    }
 
     TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
     Impl->Immersive = false;
@@ -1834,7 +1495,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     );
 
     Impl->Initialized = true;
-    PLANA_LOG_INFO("Initialized Dear ImGui EditorSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
+    PLANA_LOG_INFO("Initialized EditorSession");
     return true;
 }
 
@@ -1855,7 +1516,6 @@ void EditorSession::Shutdown() {
         Impl->RuntimePtr->UnregisterFrameHook(Impl->BeforeRenderCallbackId);
         Impl->InputCallbackId = 0;
         Impl->BeforeRenderCallbackId = 0;
-        Impl->RuntimePtr->GetPlatform().SetNativeEventCallback(nullptr, nullptr);
         Impl->Shell.Shutdown();
         Impl->SetImmersive(false);
         Impl->RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);
@@ -1866,29 +1526,11 @@ void EditorSession::Shutdown() {
         if (Impl->RuntimePtr->GetRenderer() != nullptr && Impl->RuntimePtr->GetRenderer()->IsInitialized()) {
             Impl->RuntimePtr->GetRenderer()->SetSelectedEntityId(0ULL);
             Impl->RuntimePtr->GetRenderer()->SetViewportCompositionMode(false);
-            for (auto& [Id, Entry] : Impl->ManagedTextures) {
-                Impl->DestroyManagedTexture(Entry);
-            }
             if (Impl->UiLinearSampler.IsValid()) {
                 Impl->RuntimePtr->GetRenderer()->GetDevice().DestroySampler(Impl->UiLinearSampler);
                 Impl->UiLinearSampler = {};
             }
         }
-    }
-    Impl->ManagedTextures.clear();
-
-    if (Impl->Context != nullptr) {
-        ImGuiContext* PreviousContext = ImGui::GetCurrentContext();
-        ImGui::SetCurrentContext(Impl->Context);
-        if (Impl->Sdl3BackendInitialized) {
-            ImGui_ImplSDL3_Shutdown();
-            Impl->Sdl3BackendInitialized = false;
-        }
-        ImGui::DestroyContext(Impl->Context);
-        if (PreviousContext != nullptr && PreviousContext != Impl->Context) {
-            ImGui::SetCurrentContext(PreviousContext);
-        }
-        Impl->Context = nullptr;
     }
 
     Impl->RuntimePtr = nullptr;
@@ -1955,24 +1597,6 @@ core::Result<void> EditorSession::LoadScene(std::string_view LogicalOrPhysicalPa
     return Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath);
 }
 
-void EditorSession::InjectSaveShortcutInput() noexcept {
-    if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::SaveScene).Chord);
-    }
-}
-
-void EditorSession::InjectShortcutsWindowKey() noexcept {
-    if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::ShowShortcuts).Chord);
-    }
-}
-
-void EditorSession::InjectStopKey() noexcept {
-    if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::StopPlay).Chord);
-    }
-}
-
 EditorPlayState EditorSession::GetPlayState() const noexcept {
     if (!Impl || !Impl->Initialized) {
         return EditorPlayState::Editing;
@@ -1992,33 +1616,6 @@ bool EditorSession::IsViewportFocused() const noexcept {
 
 std::optional<ui::UiNodeRect> EditorSession::FindShellNode(std::string_view Name) const {
     return Impl ? Impl->Shell.FindNode(Name) : std::nullopt;
-}
-
-bool EditorSession::IsUiMouseEnabled() const noexcept {
-    if (!Impl || !Impl->Initialized) {
-        return false;
-    }
-    // The shell takes the pointer where it is on the shell, the ImGui panels elsewhere.
-    ImGui::SetCurrentContext(Impl->ContextPtr());
-    return Impl->Shell.HasPointer() || (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NoMouse) == 0;
-}
-
-void EditorSession::InjectReleaseViewportFocusKey() noexcept {
-    if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::ReleaseViewportFocus).Chord);
-    }
-}
-
-void EditorSession::InjectFocusSelectionKey() noexcept {
-    if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::FocusSelection).Chord);
-    }
-}
-
-void EditorSession::InjectImmersiveKey() noexcept {
-    if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::ToggleImmersive).Chord);
-    }
 }
 
 bool EditorSession::IsImmersive() const noexcept {

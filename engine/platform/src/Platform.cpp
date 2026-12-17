@@ -243,6 +243,8 @@ bool IsTextEditKey(KeyCode Key) {
             return KeyCode::Numpad8;
         case SDL_SCANCODE_KP_9:
             return KeyCode::Numpad9;
+        case SDL_SCANCODE_PAUSE:
+            return KeyCode::Pause;
         default:
             return KeyCode::Count;
     }
@@ -286,9 +288,6 @@ struct Platform::ImplState {
 
     mutable std::mutex InjectedMutex;
     std::deque<InputFrame> InjectedFrames;
-
-    Platform::NativeEventCallback EventCallback = nullptr;
-    void* EventCallbackUserData = nullptr;
 
     TextInputFrame Text;
     bool TextInputOn = false;
@@ -492,9 +491,6 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
     if (Impl->Config.Mode == PlatformMode::Window && Impl->SdlWindow != nullptr) {
         SDL_Event Event{};
         while (SDL_PollEvent(&Event)) {
-            if (Impl->EventCallback != nullptr) {
-                Impl->EventCallback(&Event, Impl->EventCallbackUserData);
-            }
             switch (Event.type) {
                 case SDL_EVENT_QUIT:
                 case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -834,6 +830,15 @@ bool Platform::IsMouseLocked() const noexcept {
     return Impl && Impl->MouseLocked;
 }
 
+bool Platform::HasWindowFocus() const noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl && Impl->SdlWindow != nullptr) {
+        return (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    }
+#endif
+    return true;
+}
+
 bool Platform::SetWindowFullScreen(bool FullScreen) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl && Impl->SdlWindow != nullptr) {
@@ -961,8 +966,7 @@ void Platform::SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSi
             };
             (void)SDL_SetTextInputArea(Impl->SdlWindow, &Area, 0);
         }
-        // Another library on the window (the editor's Dear ImGui) may have stopped it since.
-        if (On && (!Impl->TextInputOn || !SDL_TextInputActive(Impl->SdlWindow))) {
+        if (On && !Impl->TextInputOn) {
             (void)SDL_StartTextInput(Impl->SdlWindow);
         } else if (!On && Impl->TextInputOn) {
             (void)SDL_StopTextInput(Impl->SdlWindow);
@@ -998,13 +1002,6 @@ void Platform::SetClipboardText(const std::string& Text) noexcept {
 #else
     (void)Text;
 #endif
-}
-
-void Platform::SetNativeEventCallback(NativeEventCallback Callback, void* UserData) noexcept {
-    if (Impl) {
-        Impl->EventCallback = Callback;
-        Impl->EventCallbackUserData = UserData;
-    }
 }
 
 core::Json Platform::Inspect() const {

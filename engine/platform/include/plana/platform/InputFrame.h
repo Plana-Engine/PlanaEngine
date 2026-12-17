@@ -127,7 +127,9 @@ enum class KeyCode : u8 {
     Numpad8 = 108,
     Numpad9 = 109,
 
-    Count = 110,
+    Pause = 110,
+
+    Count = 111,
 };
 
 inline constexpr usize KeyBitWordCount = 2;

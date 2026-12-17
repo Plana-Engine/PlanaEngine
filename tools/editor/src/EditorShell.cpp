@@ -318,17 +318,13 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     Self->PointerPresent = !Window.IsMouseLocked();
     Self->PointerPixels = core::Vec2{Input.PointerPosition.x * ScaleX, Input.PointerPosition.y * ScaleY};
     const bool Pressed = Input.WasKeyPressed(KeyCode::MouseLeft);
-    if (Pressed && !HasPointer()) {
-        // A click on a Dear ImGui panel moves the keyboard there: the shell's field stops editing.
-        Self->Ui->GetWorld().TryGetResource<ui::InputFocus>()->Focused = {};
-    }
     ui::UiInput Frame{
         .PointerPresent = Self->PointerPresent,
         .PointerPixels = Self->PointerPixels,
         .PointerPressed = Pressed,
         .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
         .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
-        .WheelSteps = HasPointer() ? Input.ScrollDelta : 0.0f,
+        .WheelSteps = Self->PointerPresent ? Input.ScrollDelta : 0.0f,
     };
     if (Self->TextEditing) {
         runtime::TakeUiTextInput(Window, Frame);
@@ -457,35 +453,6 @@ bool EditorShell::IsMenuOpen() const noexcept {
         Open = Open || Menu.Open;
     });
     return Open;
-}
-
-bool EditorShell::HasPointer() const noexcept {
-    if (Self->Ui == nullptr || !Self->PointerPresent) {
-        return false;
-    }
-    const world::World& Shell = Self->Ui->GetWorld();
-    bool Busy = IsMenuOpen();
-    Shell.Each<ui::SplitterRuntimeComponent>([&Busy](world::EntityId, const ui::SplitterRuntimeComponent& Splitter) {
-        Busy = Busy || Splitter.Dragging;
-    });
-    if (Busy) {
-        return true;
-    }
-    std::vector<world::EntityId> FullPages;
-    Shell.Each<world::ChildOfComponent>([&](world::EntityId, const world::ChildOfComponent& Parent) {
-        FullPages.push_back(Shell.Resolve(Parent.Parent));
-    });
-    std::ranges::sort(FullPages);
-    bool OnEmptyPage = false;
-    Shell.Each<ui::TabPageComponent, ui::NodeRuntimeComponent>(
-        [&](world::EntityId Page, const ui::TabPageComponent&, const ui::NodeRuntimeComponent& Placed) {
-            const core::Vec2 Local = Self->PointerPixels - Placed.PositionPixels;
-            OnEmptyPage = OnEmptyPage ||
-                (Placed.Shown && !std::ranges::binary_search(FullPages, Page) && Local.x >= 0.0f && Local.y >= 0.0f &&
-                 Local.x < Placed.SizePixels.x && Local.y < Placed.SizePixels.y);
-        }
-    );
-    return !OnEmptyPage;
 }
 
 }  // namespace plana::editor

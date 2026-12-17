@@ -1,13 +1,12 @@
 #pragma once
 
-#include <imgui.h>
-
 #include <array>
 #include <string>
 #include <vector>
 
 #include "plana/core/Types.h"
 #include "plana/editor/EditorApp.h"
+#include "plana/platform/InputFrame.h"
 
 namespace plana::platform {
 struct InputBindingsParams;
@@ -16,16 +15,23 @@ struct InputBindingsParams;
 namespace plana::editor {
 
 struct KeyChord {
-    ImGuiKey Key = ImGuiKey_None;
+    platform::KeyCode Key = platform::KeyCode::Count;
     bool Ctrl = false;
     bool Shift = false;
     bool Alt = false;
 };
 
 [[nodiscard]] std::string KeyChordLabel(KeyChord Chord);
-// True on the frame the chord is pressed (and on key repeat when Repeat). Exact modifiers: F5 does not fire while
-// Ctrl is held. Call between ImGui::NewFrame and the end of the frame, outside text input.
-[[nodiscard]] bool WasChordPressed(KeyChord Chord, bool Repeat);
+// True on the frame the chord is pressed. Exact modifiers: F5 does not fire while Ctrl is held.
+[[nodiscard]] bool WasChordPressed(const platform::InputFrame& Input, KeyChord Chord);
+[[nodiscard]] bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord);
+
+// A held chord fires again like a held key in a text box: after a short wait, then several times a second.
+struct ChordRepeat {
+    f64 HeldSec = 0.0;
+
+    [[nodiscard]] bool Fires(const platform::InputFrame& Input, KeyChord Chord, f64 DeltaSec);
+};
 
 enum class ShortcutCommand : u8 {
     ShowShortcuts,
@@ -60,7 +66,7 @@ struct EditorShortcut {
 };
 
 // The one list of Editor keys: EditorSession dispatches from it, the menus take their labels from it and the
-// Shortcuts window lists it. Add an Editor key here, never as a bare ImGui::IsKeyPressed call. Only rows marked
+// Shortcuts window lists it. Add an Editor key here, never as a bare key check. Only rows marked
 // InTextInput work while a text box has focus.
 // Function keys belong to the engine and Editor, never to games (input bindings refuse them): F1 help, F2
 // rename, F3 next visualization mode, F5 reload all, F6 debug drawing on / off, F7 / F9 step back / step one tick, F8
@@ -70,72 +76,84 @@ struct EditorShortcut {
 // Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
 inline constexpr std::array<EditorShortcut, 23> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowShortcuts,
-     .Chord = {.Key = ImGuiKey_F1},
+     .Chord = {.Key = platform::KeyCode::F1},
      .InTextInput = true,
      .Action = "Show / hide this window"},
     {.Command = ShortcutCommand::RenameSelected,
-     .Chord = {.Key = ImGuiKey_F2},
+     .Chord = {.Key = platform::KeyCode::F2},
      .Planned = true,
      .Action = "Rename the selected entity"},
     {.Command = ShortcutCommand::SaveScene,
-     .Chord = {.Key = ImGuiKey_S, .Ctrl = true},
+     .Chord = {.Key = platform::KeyCode::KeyS, .Ctrl = true},
      .InTextInput = true,
      .Action = "Save scene and changed tuning"},
     {.Command = ShortcutCommand::CycleVisualization,
-     .Chord = {.Key = ImGuiKey_F3},
+     .Chord = {.Key = platform::KeyCode::F3},
      .Action = "Next visualization mode (View > Visualization Mode)"},
     {.Command = ShortcutCommand::ReloadAll,
-     .Chord = {.Key = ImGuiKey_F5},
+     .Chord = {.Key = platform::KeyCode::F5},
      .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
     {.Command = ShortcutCommand::ReloadAll,
-     .Chord = {.Key = ImGuiKey_R, .Ctrl = true},
+     .Chord = {.Key = platform::KeyCode::KeyR, .Ctrl = true},
      .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
     {.Command = ShortcutCommand::ToggleDebugDraw,
-     .Chord = {.Key = ImGuiKey_F6},
+     .Chord = {.Key = platform::KeyCode::F6},
      .Action = "Debug drawing on / off (View > Show: colliders, skeleton, ...)"},
     {.Command = ShortcutCommand::StepBackOneTick,
-     .Chord = {.Key = ImGuiKey_F7},
+     .Chord = {.Key = platform::KeyCode::F7},
      .Repeat = true,
      .Planned = true,
      .Action = "Step back 1 tick (needs tick snapshots)"},
-    {.Command = ShortcutCommand::TogglePause, .Chord = {.Key = ImGuiKey_F8}, .Action = "Play / pause simulation"},
+    {.Command = ShortcutCommand::TogglePause,
+     .Chord = {.Key = platform::KeyCode::F8},
+     .Action = "Play / pause simulation"},
     {.Command = ShortcutCommand::StopPlay,
-     .Chord = {.Key = ImGuiKey_Escape},
+     .Chord = {.Key = platform::KeyCode::Escape},
      .Action = "Stop: reopen the scene from its file, paused (also takes the input back from the game)"},
     {.Command = ShortcutCommand::StepOneTick,
-     .Chord = {.Key = ImGuiKey_F9},
+     .Chord = {.Key = platform::KeyCode::F9},
      .Repeat = true,
      .Action = "Step 1 tick (pauses first; hold to repeat)"},
     {.Command = ShortcutCommand::TogglePause,
-     .Chord = {.Key = ImGuiKey_P, .Alt = true},
+     .Chord = {.Key = platform::KeyCode::KeyP, .Alt = true},
      .Action = "Play / pause simulation"},
     {.Command = ShortcutCommand::TogglePause,
-     .Chord = {.Key = ImGuiKey_Pause},
+     .Chord = {.Key = platform::KeyCode::Pause},
      .Action = "Play / pause simulation (Pause/Break key)"},
-    {.Command = ShortcutCommand::PlaySlower, .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true}, .Action = "Play slower"},
-    {.Command = ShortcutCommand::PlayFaster, .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true}, .Action = "Play faster"},
+    {.Command = ShortcutCommand::PlaySlower,
+     .Chord = {.Key = platform::KeyCode::Minus, .Ctrl = true},
+     .Action = "Play slower"},
+    {.Command = ShortcutCommand::PlayFaster,
+     .Chord = {.Key = platform::KeyCode::Equals, .Ctrl = true},
+     .Action = "Play faster"},
     {.Command = ShortcutCommand::FocusSelection,
-     .Chord = {.Key = ImGuiKey_F},
+     .Chord = {.Key = platform::KeyCode::KeyF},
      .Action = "Focus: move the viewer camera to the selected entity (while paused or editing)"},
-    {.Command = ShortcutCommand::Undo, .Chord = {.Key = ImGuiKey_Z, .Ctrl = true}, .Planned = true, .Action = "Undo"},
-    {.Command = ShortcutCommand::Redo, .Chord = {.Key = ImGuiKey_Y, .Ctrl = true}, .Planned = true, .Action = "Redo"},
+    {.Command = ShortcutCommand::Undo,
+     .Chord = {.Key = platform::KeyCode::KeyZ, .Ctrl = true},
+     .Planned = true,
+     .Action = "Undo"},
+    {.Command = ShortcutCommand::Redo,
+     .Chord = {.Key = platform::KeyCode::KeyY, .Ctrl = true},
+     .Planned = true,
+     .Action = "Redo"},
     {.Command = ShortcutCommand::DuplicateSelected,
-     .Chord = {.Key = ImGuiKey_D, .Ctrl = true},
+     .Chord = {.Key = platform::KeyCode::KeyD, .Ctrl = true},
      .Planned = true,
      .Action = "Duplicate the selected entity"},
     {.Command = ShortcutCommand::DeleteSelected,
-     .Chord = {.Key = ImGuiKey_Delete},
+     .Chord = {.Key = platform::KeyCode::Delete},
      .Planned = true,
      .Action = "Delete the selected entity"},
     {.Command = ShortcutCommand::NewAiChat,
-     .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
+     .Chord = {.Key = platform::KeyCode::KeyN, .Ctrl = true},
      .InTextInput = true,
      .Action = "New AI chat (ends the current conversation)"},
     {.Command = ShortcutCommand::ReleaseViewportFocus,
-     .Chord = {.Key = ImGuiKey_F1, .Shift = true},
+     .Chord = {.Key = platform::KeyCode::F1, .Shift = true},
      .Action = "Return input from the game to Editor (click the 3D Viewport to give it back)"},
     {.Command = ShortcutCommand::ToggleImmersive,
-     .Chord = {.Key = ImGuiKey_F11},
+     .Chord = {.Key = platform::KeyCode::F11},
      .InTextInput = true,
      .Action = "Immersive: game view only, full screen (again: Editor back)"},
 }};

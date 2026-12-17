@@ -146,7 +146,7 @@ flowchart TD
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table, shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge, AI chat |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio`, video -> AV1 + Opus (ffmpeg at cook time) |
-| `plana::editor` | `tools/editor` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` | Editor: every panel and dialog in `plana::ui` (Dear ImGui still runs the frame and the shortcuts until M22 removes it) (`!PLANA_HEADLESS_ONLY`) |
+| `plana::editor` | `tools/editor` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` | Editor: every panel and dialog in `plana::ui`, shortcuts from `platform::InputFrame` (`!PLANA_HEADLESS_ONLY`) |
 | `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` (window builds) | Development entry point of `plana` and game executables |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person sample |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person sample |
@@ -419,7 +419,7 @@ flowchart TD
 | **게임 안 영상** | AV1 + dav1d, 쿠킹 때만 ffmpeg | 로열티 없는 공개 표준 코덱(BSD 디코더), 게임에는 디코더만 들어가고 나중에 같은 파일로 하드웨어 디코딩(Vulkan Video)으로 옮길 수 있음 |
 | **게임플레이 로직** | C++ 단일 언어(`STATIC` `IGameModule`) + `Tuning` JSON + Fast Restart | 스크립트 VM·바인딩·DLL ABI가 없고 AI가 한 언어로 디버깅 |
 | **게임 UI** | 자체 ECS UI + Yoga + FreeType·HarfBuzz | 씬과 같은 형식이라 AI가 같은 도구로 다룸, 게임 월드와 분리 |
-| **Editor UI** | Dear ImGui (`window` feature) | M22에서 `plana::ui`로 옮기기 전까지의 도구 UI |
+| **Editor UI** | 게임 UI와 같은 `plana::ui` | 위젯·화면 파일·도구가 게임 UI와 하나라 따로 익힐 UI 라이브러리가 없음 |
 | **테스트 / 프로파일링** | Catch2, Tracy (`PLANA_ENABLE_TRACY`) | 유닛·통합·렌더 회귀, 끄면 비용 0 |
 | **포매팅/린트** | clang-format, clang-tidy, ruff | AI 생성 코드의 일관성을 도구가 강제 |
 
