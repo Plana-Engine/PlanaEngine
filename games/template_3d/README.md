@@ -17,7 +17,7 @@
 
 ## 구성
 
-- 씬 `content/scenes/main.scene.json`은 프리팹 인스턴스 네 개(`sun_and_sky`, `ground`, `player_camera`, `player_start`)입니다.
-- 플레이어 캐릭터는 프리팹 `content/prefabs/player_character.prefab.json`(`CharacterController` + `CharacterMoveInput`)입니다.
+- 씬 `games/template_3d/content/scenes/main.scene.json`은 프리팹 인스턴스 네 개(`sun_and_sky`, `ground`, `player_camera`, `player_start`)입니다.
+- 플레이어 캐릭터는 프리팹 `games/template_3d/content/prefabs/player_character.prefab.json`(`CharacterController` + `CharacterMoveInput`)입니다.
   카메라(`FirstPersonCamera`)는 `Target`이 비어 있어 0번 플레이어가 조종하는 캐릭터의 눈높이를 따라갑니다.
 - 게임 모듈(`Template3dModule`)은 시스템 두 개만 등록합니다: 참가한 플레이어에게 캐릭터를 주는 `template_3d.spawn_player`와 입력을 캐릭터 이동으로 옮기는 `template_3d.apply_player_character_input`.

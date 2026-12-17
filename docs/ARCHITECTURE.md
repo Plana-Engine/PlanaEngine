@@ -442,7 +442,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-profi
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
 
-# New game: copies games/template_3d (ground, sun and sky, first-person camera, PlayerStart spawn) to games/my_game
+# New game: copies games/template_3d (ground, sun and sky, first-person camera, PlayerStart spawn) to a new games/ folder
 python scripts/new_game.py my_game --display-name "내 게임"
 
 # Offline movie -> scratch/video/<name>/, then MP4 (needs ffmpeg)
