@@ -61,6 +61,11 @@ constexpr const char* EditorScreen = R"({
     {"uuid": "e0000000-0000-4000-8000-000000000010", "name": "grid", "components": {
       "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.grid"},
       "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000009"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000011", "name": "snap_item", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000009"}}},
+    {"uuid": "e0000000-0000-4000-8000-000000000012", "name": "snap", "components": {
+      "Node": {"height": "40px", "width": "100%"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.snap"},
+      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000011"}}},
 
     {"uuid": "e0000000-0000-4000-8000-000000000020", "name": "play", "components": {
       "Node": {"position_type": "Absolute", "left": "1500px", "top": "0px", "width": "100px", "height": "40px"},
@@ -143,6 +148,7 @@ struct EditorScreenWorld {
             {"editor.save"_id,
              "editor.open_a"_id,
              "editor.grid"_id,
+             "editor.snap"_id,
              "editor.play"_id,
              "editor.tab"_id,
              "editor.drop"_id,
@@ -264,6 +270,13 @@ TEST_CASE("A menu item asks for its action and closes every open menu", "[ui][me
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
     CHECK_FALSE(Test.Open("scene_menu"));
+}
+
+TEST_CASE("A menu item wrapped in a row node (a list item) asks for its action too", "[ui][menu]") {
+    EditorScreenWorld Test;
+    (void)Test.Click(OnViewMenu);
+    CHECK(Test.Click(core::Vec2{150.0f, 100.0f}).Actions == Actions{{.Action = "editor.snap"_id}});
+    CHECK_FALSE(Test.Open("view_menu"));
 }
 
 TEST_CASE("A submenu opens when pointed at and closes when another item is", "[ui][menu]") {
