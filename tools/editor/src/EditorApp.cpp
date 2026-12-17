@@ -67,6 +67,7 @@ namespace {
 
 constexpr std::string_view EngineLocalScenePrefix = "engine://local/scenes/";
 constexpr std::string_view GameLocalScenePrefix = "game://local/scenes/";
+constexpr std::string_view KeysRow = "engine://ui/editor/report_rows/keys.ui.json";
 
 [[nodiscard]] bool IsLocalScenePath(std::string_view Path) noexcept {
     return Path.starts_with(EngineLocalScenePrefix) || Path.starts_with(GameLocalScenePrefix);
@@ -175,8 +176,6 @@ struct EditorSession::ImplState {
     std::vector<GameProjectScene> OtherProjectScenes;
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
-    bool OpenHandoffPopup = false;
-    bool OpenStopPopup = false;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     EditorShell Shell;
     // The shell's menus; each frame's rows answer the next frame's clicks.
@@ -184,10 +183,10 @@ struct EditorSession::ImplState {
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool WasShellMenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
-    enum class PathPopup : u8 { None, SaveAs, Load };
-    PathPopup OpenPathPopup = PathPopup::None;
-    PathPopup ShownPathPopup = PathPopup::None;
-    std::array<char, 256> PathPopupBuffer{};
+    // The modal dialog shown over the Editor (shell "dialog"), and the text of its path field.
+    enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath };
+    EditorDialog Dialog = EditorDialog::None;
+    std::string DialogPath;
     std::unique_ptr<AiChatPanel> ChatPanel;
     // The Editor entrance to the agent edit commands (entity_patch, prefab_spawn). It has no undo journal, so a
     // person's edit never joins the AI chat's undo turn (one undo stack for both is planned).
@@ -306,7 +305,7 @@ struct EditorSession::ImplState {
         if (!Module.empty() && Module != GetActiveGameName()) {
             HandoffCandidateScene = ScenePath;
             HandoffCandidateModule = std::move(Module);
-            OpenHandoffPopup = true;
+            OpenDialog(EditorDialog::Handoff);
             return;
         }
         (void)LoadSceneAndResetSelection(ScenePath);
@@ -318,7 +317,7 @@ struct EditorSession::ImplState {
             return;
         }
         if (!RuntimePtr->GetSceneEdits().IsEmpty()) {
-            OpenStopPopup = true;
+            OpenDialog(EditorDialog::Stop);
             return;
         }
         ReopenSceneStopped();
@@ -334,74 +333,6 @@ struct EditorSession::ImplState {
         if (Path.empty()) {
             StatusBanner = "Stopped (this scene has no file to reopen)";
         }
-    }
-
-    void DrawStopPopup() {
-        constexpr const char* PopupId = "Stop and reopen the scene";
-        if (OpenStopPopup) {
-            ImGui::OpenPopup(PopupId);
-            OpenStopPopup = false;
-        }
-        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
-        if (!ImGui::BeginPopupModal(PopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            return;
-        }
-        ImGui::Text("Stop reopens '%s' from its file.", RuntimePtr->GetLoadedScenePath().c_str());
-        ImGui::TextColored(
-            ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
-            "Unsaved scene edits are lost (Cancel, then %s to keep them).",
-            ShortcutLabel(ShortcutCommand::SaveScene).c_str()
-        );
-        ImGui::Spacing();
-        if (ImGui::Button("Stop")) {
-            ReopenSceneStopped();
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-
-    void DrawSceneHandoffPopup() {
-        constexpr const char* PopupId = "Open scene in its game";
-        if (OpenHandoffPopup) {
-            ImGui::OpenPopup(PopupId);
-            OpenHandoffPopup = false;
-        }
-        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
-        if (!ImGui::BeginPopupModal(PopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            return;
-        }
-        ImGui::Text("'%s'", HandoffCandidateScene.c_str());
-        ImGui::Text("needs game module '%s', which this executable does not provide.", HandoffCandidateModule.c_str());
-        const core::Result<std::filesystem::path> ExePath = FindHandoffExecutable(HandoffCandidateModule);
-        ImGui::Spacing();
-        if (!ExePath) {
-            ImGui::TextColored(ImVec4{1.0f, 0.45f, 0.35f, 1.0f}, "Cannot reopen: %s", ExePath.error().Message.c_str());
-        } else {
-            const std::string ExeName = ExePath->filename().string();
-            ImGui::Text("Editor will close and reopen in %s on this scene.", ExeName.c_str());
-            if (!DirtyTuningDomains.empty()) {
-                ImGui::TextColored(
-                    ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
-                    "%zu tuning domain(s) have unsaved changes (Cancel, then Ctrl+S to keep them).",
-                    DirtyTuningDomains.size()
-                );
-            }
-            ImGui::TextDisabled("Unsaved scene edits are not carried over.");
-            ImGui::Spacing();
-            if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
-                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::SameLine();
-        }
-        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
     }
 
     void SetScenePathText(std::string_view PathText) noexcept {
@@ -906,7 +837,7 @@ struct EditorSession::ImplState {
                 .Item = EditorMenuItem{.Label = "editor.item.load_from_path"},
                 .Run =
                     [this] {
-                        OpenPathPopup = PathPopup::Load;
+                        OpenDialog(EditorDialog::LoadPath);
                     },
             },
             CommandRow("editor.item.save_scene", ShortcutCommand::SaveScene, true),
@@ -914,7 +845,7 @@ struct EditorSession::ImplState {
                 .Item = EditorMenuItem{.Label = "editor.item.save_scene_as"},
                 .Run =
                     [this] {
-                        OpenPathPopup = PathPopup::SaveAs;
+                        OpenDialog(EditorDialog::SavePath);
                     },
             },
             CommandRow("editor.item.reload_all", ShortcutCommand::ReloadAll, true),
@@ -959,7 +890,7 @@ struct EditorSession::ImplState {
                     .Run = [this, Other] {
                         HandoffCandidateScene = Other.ScenePath;
                         HandoffCandidateModule = Other.Project;
-                        OpenHandoffPopup = true;
+                        OpenDialog(EditorDialog::Handoff);
                     },
                 }
             );
@@ -1045,6 +976,8 @@ struct EditorSession::ImplState {
         if (ChatPanel != nullptr) {
             ChatPanel->Update(Shell.FindNode("page_ai_chat").has_value(), MakeChatContext(), Shell);
         }
+        UpdateDialog();
+        UpdateShortcutRows();
 
         const EditorPlayState Play = CurrentPlayState();
         const bool Running = Play == EditorPlayState::Playing;
@@ -1114,6 +1047,10 @@ struct EditorSession::ImplState {
         if (ChatPanel != nullptr) {
             ChatPanel->RunAction(Action, MakeChatContext(), Shell);
         }
+        RunDialogAction(Action);
+        if (Action.Action == "editor.shortcuts_close"_id) {
+            ShowShortcuts = false;
+        }
         if (ContentBrowser != nullptr) {
             ContentBrowser->RunAction(Action);
             if (Action.Action == "editor.drop_prefab"_id) {
@@ -1146,49 +1083,148 @@ struct EditorSession::ImplState {
         ContentBrowser->SpawnAtViewportPoint(Prefab, (Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
     }
 
-    void DrawPathPopup() {
-        constexpr const char* PopupId = "Scene path";
-        if (OpenPathPopup != PathPopup::None) {
-            ShownPathPopup = OpenPathPopup;
-            PathPopupBuffer = ShownPathPopup == PathPopup::SaveAs ? ScenePathBuffer : std::array<char, 256>{};
-            ImGui::OpenPopup(PopupId);
-            OpenPathPopup = PathPopup::None;
+    void OpenDialog(EditorDialog Kind) {
+        Dialog = Kind;
+        if (Kind == EditorDialog::LoadPath || Kind == EditorDialog::SavePath) {
+            DialogPath = Kind == EditorDialog::SavePath ? std::string(ScenePathBuffer.data()) : std::string();
+            Shell.EditText("dialog_field", DialogPath);
         }
-        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
-        if (!ImGui::BeginPopupModal(PopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    }
+
+    void UpdateDialog() {
+        EditorShellResource& State = Shell.GetResource();
+        State.DialogShown = Dialog != EditorDialog::None;
+        State.DialogLines.clear();
+        State.DialogShowField = false;
+        State.DialogShowConfirm = true;
+        State.DialogConfirmDisabled = false;
+        const auto Line = [&State](std::string Text, std::string Style = "editor_body") {
+            State.DialogLines.push_back(EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)});
+        };
+        switch (Dialog) {
+            case EditorDialog::None:
+                break;
+            case EditorDialog::Stop:
+                State.DialogTitle = "Stop and reopen the scene";
+                Line(std::format("Stop reopens '{}' from its file.", RuntimePtr->GetLoadedScenePath()));
+                Line(
+                    std::format(
+                        "Unsaved scene edits are lost (Cancel, then {} to keep them).",
+                        ShortcutLabel(ShortcutCommand::SaveScene)
+                    ),
+                    "editor_question"
+                );
+                State.DialogConfirm = "Stop";
+                break;
+            case EditorDialog::Handoff: {
+                State.DialogTitle = "Open scene in its game";
+                Line(std::format("'{}'", HandoffCandidateScene));
+                Line(
+                    std::format(
+                        "needs game module '{}', which this executable does not provide.",
+                        HandoffCandidateModule
+                    )
+                );
+                const core::Result<std::filesystem::path> ExePath = FindHandoffExecutable(HandoffCandidateModule);
+                State.DialogShowConfirm = ExePath.has_value();
+                if (!ExePath) {
+                    Line(std::format("Cannot reopen: {}", ExePath.error().Message), "editor_error");
+                    break;
+                }
+                Line(std::format("Editor will close and reopen in {} on this scene.", ExePath->filename().string()));
+                if (!DirtyTuningDomains.empty()) {
+                    Line(
+                        std::format(
+                            "{} tuning domain(s) have unsaved changes (Cancel, then {} to keep them).",
+                            DirtyTuningDomains.size(),
+                            ShortcutLabel(ShortcutCommand::SaveScene)
+                        ),
+                        "editor_question"
+                    );
+                }
+                Line("Unsaved scene edits are not carried over.", "editor_muted");
+                State.DialogConfirm = "OK";
+                break;
+            }
+            case EditorDialog::LoadPath:
+            case EditorDialog::SavePath: {
+                const bool Saving = Dialog == EditorDialog::SavePath;
+                State.DialogTitle = "Scene path";
+                Line(Saving ? "Save the scene to:" : "Load the scene at:");
+                State.DialogShowField = true;
+                State.DialogConfirm = Saving ? "Save" : "Load";
+                State.DialogConfirmDisabled = DialogPath.empty();
+                break;
+            }
+        }
+    }
+
+    void ConfirmDialog() {
+        const EditorDialog Confirmed = std::exchange(Dialog, EditorDialog::None);
+        switch (Confirmed) {
+            case EditorDialog::None:
+                break;
+            case EditorDialog::Stop:
+                ReopenSceneStopped();
+                break;
+            case EditorDialog::Handoff:
+                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
+                break;
+            case EditorDialog::SavePath:
+                if (!DialogPath.empty()) {
+                    SetScenePathText(DialogPath);
+                    (void)SaveSceneAndModifiedTuning();
+                }
+                break;
+            case EditorDialog::LoadPath:
+                if (!DialogPath.empty()) {
+                    PickSceneFromMenu(DialogPath);
+                }
+                break;
+        }
+    }
+
+    void RunDialogAction(const ui::UiRequestedAction& Action) {
+        if (Dialog == EditorDialog::None) {
             return;
         }
-        const bool Saving = ShownPathPopup == PathPopup::SaveAs;
-        ImGui::TextUnformatted(Saving ? "Save the scene to:" : "Load the scene at:");
-        ImGui::SetNextItemWidth(420.0f);
-        if (ImGui::IsWindowAppearing()) {
-            ImGui::SetKeyboardFocusHere();
-        }
-        const bool Entered = ImGui::InputTextWithHint(
-            "##ScenePath",
-            "engine://scenes/foo.scene.json",
-            PathPopupBuffer.data(),
-            PathPopupBuffer.size(),
-            ImGuiInputTextFlags_EnterReturnsTrue
-        );
-        const bool HasPath = PathPopupBuffer[0] != '\0';
-        ImGui::BeginDisabled(!HasPath);
-        const bool Confirmed = ImGui::Button(Saving ? "Save" : "Load") || (Entered && HasPath);
-        ImGui::EndDisabled();
-        if (Confirmed && HasPath) {
-            if (Saving) {
-                SetScenePathText(PathPopupBuffer.data());
-                (void)SaveSceneAndModifiedTuning();
-            } else {
-                PickSceneFromMenu(std::string(PathPopupBuffer.data()));
+        if (Action.Action == "editor.dialog_cancel"_id) {
+            Dialog = EditorDialog::None;
+        } else if (Action.Action == "editor.dialog_field"_id) {
+            DialogPath = Action.Text;
+            // Enter in the field confirms; leaving it (Input 2) or typing (Input 0) does not.
+            if (Action.Input == 1.0f) {
+                ConfirmDialog();
             }
-            ImGui::CloseCurrentPopup();
+        } else if (Action.Action == "editor.dialog_confirm"_id) {
+            const bool NeedsPath = Dialog == EditorDialog::LoadPath || Dialog == EditorDialog::SavePath;
+            const bool CanConfirm = Dialog == EditorDialog::Handoff
+                ? FindHandoffExecutable(HandoffCandidateModule).has_value()
+                : !(NeedsPath && DialogPath.empty());
+            if (CanConfirm) {
+                ConfirmDialog();
+            }
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            ImGui::CloseCurrentPopup();
+    }
+
+    void UpdateShortcutRows() {
+        EditorShellResource& State = Shell.GetResource();
+        State.ShortcutsShown = ShowShortcuts;
+        State.ShortcutRows.clear();
+        if (!ShowShortcuts) {
+            return;
         }
-        ImGui::EndPopup();
+        std::string_view Group;
+        for (const ShortcutInfo& Row :
+             CollectShortcuts(RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>())) {
+            if (Row.Group != Group) {
+                Group = Row.Group;
+                State.ShortcutRows.push_back(EditorReportItem{.Label = Row.Group, .Style = "editor_heading"});
+            }
+            State.ShortcutRows.push_back(
+                EditorReportItem{.Template = std::string(KeysRow), .Label = Row.Keys, .Value = Row.Action}
+            );
+        }
     }
 
     // Sizes the 3D view to the shell's viewport node as just laid out (the whole window while immersive) and hands the
@@ -1530,7 +1566,7 @@ struct EditorSession::ImplState {
 
         const bool Typing = IsTyping(Io);
         for (const EditorShortcut& Shortcut : EditorShortcuts) {
-            const bool Blocked = Typing || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+            const bool Blocked = Typing || Dialog != EditorDialog::None;
             const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput);
             if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
                 RunCommand(Shortcut.Command);
@@ -1561,12 +1597,6 @@ struct EditorSession::ImplState {
             }
             PendingInjectedKeyRelease.reset();
         }
-
-        DrawSceneHandoffPopup();
-        DrawStopPopup();
-        DrawPathPopup();
-
-        DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>());
 
         world::World& WorldRef = RuntimePtr->GetWorld();
         const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
@@ -1642,6 +1672,15 @@ struct EditorSession::ImplState {
         // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
         // run with the ImGui frame (OnBeforeRender).
         const bool MenuWasOpen = Shell.IsMenuOpen();
+        if (Dialog != EditorDialog::None) {
+            // Escape cancels the dialog and Enter confirms it, unless Enter ends typing in its field (which asks for
+            // the field's action itself).
+            if (Frame.Input.WasKeyPressed(platform::KeyCode::Escape)) {
+                PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_cancel"_id});
+            } else if (Frame.Input.WasKeyPressed(platform::KeyCode::Enter) && !Shell.IsEditingText()) {
+                PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_confirm"_id});
+            }
+        }
         if (!Immersive) {
             std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
             PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());

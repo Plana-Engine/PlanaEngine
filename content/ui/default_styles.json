@@ -18,6 +18,24 @@
         "text": "button"
       }
     },
+    "editor_dim": {
+      "disabled": {
+        "panel": "editor_dim",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_dim",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_dim",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_dim",
+        "text": "editor_body"
+      }
+    },
     "editor_field": {
       "disabled": {
         "panel": "editor_field",
@@ -69,6 +87,24 @@
       },
       "pressed": {
         "panel": "editor_selected",
+        "text": "editor_body"
+      }
+    },
+    "editor_popup": {
+      "disabled": {
+        "panel": "editor_popup",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_popup",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_popup",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_popup",
         "text": "editor_body"
       }
     },
@@ -188,6 +224,7 @@
     "editor_border": [0.26, 0.28, 0.33, 1.0],
     "editor_chat_ai": [0.55, 0.9, 0.6, 1.0],
     "editor_chat_user": [0.55, 0.75, 1.0, 1.0],
+    "editor_dim": [0.0, 0.0, 0.0, 0.45],
     "editor_error": [1.0, 0.45, 0.35, 1.0],
     "editor_field": [0.1, 0.11, 0.13, 1.0],
     "editor_hint": [0.0, 0.0, 0.0, 0.55],
@@ -245,6 +282,9 @@
     },
     "editor_bar_picked": {
       "background_color": "editor_playing"
+    },
+    "editor_dim": {
+      "background_color": "editor_dim"
     },
     "editor_field": {
       "background_color": "editor_field",
@@ -389,6 +429,11 @@
     },
     "editor_error": {
       "color": "editor_error",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 14
+    },
+    "editor_heading": {
+      "color": "accent",
       "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },

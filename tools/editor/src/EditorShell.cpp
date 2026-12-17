@@ -146,6 +146,15 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("ChatLogWarnings", &EditorShellResource::ChatLogWarnings)
             .Field("ChatLogStyle", &EditorShellResource::ChatLogStyle)
             .Field("ChatRows", &EditorShellResource::ChatRows)
+            .Field("DialogShown", &EditorShellResource::DialogShown)
+            .Field("DialogTitle", &EditorShellResource::DialogTitle)
+            .Field("DialogLines", &EditorShellResource::DialogLines)
+            .Field("DialogShowField", &EditorShellResource::DialogShowField)
+            .Field("DialogShowConfirm", &EditorShellResource::DialogShowConfirm)
+            .Field("DialogConfirm", &EditorShellResource::DialogConfirm)
+            .Field("DialogConfirmDisabled", &EditorShellResource::DialogConfirmDisabled)
+            .Field("ShortcutsShown", &EditorShellResource::ShortcutsShown)
+            .Field("ShortcutRows", &EditorShellResource::ShortcutRows)
             .Build();
     return Descriptor;
 }
@@ -195,6 +204,10 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.chat_choice_1"_id,
         "editor.chat_choice_2"_id,
         "editor.chat_choice_3"_id,
+        "editor.dialog_confirm"_id,
+        "editor.dialog_cancel"_id,
+        "editor.dialog_field"_id,
+        "editor.shortcuts_close"_id,
     };
     return Names;
 }

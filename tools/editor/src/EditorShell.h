@@ -167,6 +167,17 @@ struct EditorShellResource {
     u64 ChatLogWarnings = 0;
     std::string ChatLogStyle = "editor_question";
     std::vector<EditorChatItem> ChatRows;
+    // The modal dialog over the Editor: title, lines (Label, Style), the path field, and the confirm button's label.
+    bool DialogShown = false;
+    std::string DialogTitle;
+    std::vector<EditorReportItem> DialogLines;
+    bool DialogShowField = false;
+    bool DialogShowConfirm = false;
+    std::string DialogConfirm;
+    bool DialogConfirmDisabled = false;
+    // The Shortcuts window: group headings (lines) and keys rows (Label keys, Value action).
+    bool ShortcutsShown = false;
+    std::vector<EditorReportItem> ShortcutRows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

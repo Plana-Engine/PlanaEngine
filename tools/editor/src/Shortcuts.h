@@ -159,6 +159,4 @@ static_assert(ShortcutChordsAreUnique(), "two EditorShortcuts rows share a key")
 
 [[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& Inputs);
 
-void DrawShortcutsWindow(bool& Open, const platform::InputBindingsParams& Inputs);
-
 }  // namespace plana::editor
