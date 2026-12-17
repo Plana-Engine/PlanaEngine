@@ -1,4 +1,4 @@
-#include "plana/devtools/SceneHandoff.h"
+#include "plana/editor/SceneHandoff.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -6,7 +6,7 @@
 #include "plana/core/Json.h"
 #include "plana/platform/FileUtility.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 std::string FindProjectExecutable(const core::Json& Registry, std::string_view GameName) {
     if (GameName.empty() || !Registry.IsObject() || !Registry.Contains("projects") || !Registry["projects"].IsArray()) {
@@ -70,7 +70,7 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(const core::Json& Registr
 }
 
 std::vector<std::string> BuildSceneHandoffArguments(const runtime::RuntimeConfig& Config, std::string_view ScenePath) {
-    std::vector<std::string> Args{"--devtools", "--scene", std::string(ScenePath)};
+    std::vector<std::string> Args{"--editor", "--scene", std::string(ScenePath)};
     if (!Config.ContentRootDirectory.empty()) {
         Args.insert(Args.end(), {"--content-root", Config.ContentRootDirectory});
     }
@@ -89,4 +89,4 @@ std::vector<std::string> BuildSceneHandoffArguments(const runtime::RuntimeConfig
     return Args;
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

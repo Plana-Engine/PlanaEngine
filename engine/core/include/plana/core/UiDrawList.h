@@ -10,7 +10,7 @@
 
 namespace plana::core {
 
-// The one 2D draw list of a frame: everything drawn on top of the 3D image. plana::devtools (Dear ImGui) and the game
+// The one 2D draw list of a frame: everything drawn on top of the 3D image. plana::editor (Dear ImGui) and the game
 // UI (plana::ui) build it, and the renderer's final overlay pass (Overlay2D.slang) draws it. It is plain data (display
 // pixels, packed colors, bindless texture indices) and lives in core so the UI modules never link plana::render.
 

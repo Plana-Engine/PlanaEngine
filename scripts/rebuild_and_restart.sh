@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Rebuild and restart for the DevTools AI chat (Linux; Windows uses rebuild_and_restart.ps1). The engine starts
+# Rebuild and restart for the Editor AI chat (Linux; Windows uses rebuild_and_restart.ps1). The engine starts
 # this script, quits, and the script waits for it to exit, rebuilds the executables, and starts the engine again
 # where the game was (Fast Restart), where the chat reads the build result and continues the conversation.
 # Usage: sh scripts/rebuild_and_restart.sh <plan.json>  (written by plana::agent::WriteAiChatRestartPlan)

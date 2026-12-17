@@ -9,7 +9,7 @@
 
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
-#include "plana/devtools/SceneHandoff.h"
+#include "plana/editor/SceneHandoff.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
@@ -18,9 +18,9 @@ namespace plana::agent {
 class RebuildRestartSwitch;
 }
 
-namespace plana::devtools {
+namespace plana::editor {
 
-struct DevToolsConfig {
+struct EditorConfig {
     bool EnableDocking = true;
     bool ShowSceneHierarchy = true;
     bool ShowInspector = true;
@@ -37,7 +37,7 @@ struct DevToolsConfig {
     std::string ThumbnailRendererPath;
 };
 
-enum class DevToolsPlayState : u8 {
+enum class EditorPlayState : u8 {
     Editing,
     Playing,
     Paused,
@@ -49,18 +49,18 @@ struct ShortcutInfo {
     std::string Action;
 };
 
-// Instance-owned Dear ImGui DevTools session attached to a plana::runtime::Runtime.
-// Strictly isolates <imgui.h>, <imgui_impl_sdl3.h>, and <SDL3/SDL.h> inside DevToolsApp.cpp and
+// Instance-owned Dear ImGui Editor session attached to a plana::runtime::Runtime.
+// Strictly isolates <imgui.h>, <imgui_impl_sdl3.h>, and <SDL3/SDL.h> inside EditorApp.cpp and
 // renders 100% through core::UiDrawList + Bindless Viewport Texture without raw Vk*.
-class DevToolsSession {
+class EditorSession {
 public:
-    DevToolsSession();
-    ~DevToolsSession();
+    EditorSession();
+    ~EditorSession();
 
-    DevToolsSession(const DevToolsSession&) = delete;
-    DevToolsSession& operator=(const DevToolsSession&) = delete;
+    EditorSession(const EditorSession&) = delete;
+    EditorSession& operator=(const EditorSession&) = delete;
 
-    [[nodiscard]] bool Initialize(runtime::Runtime& TargetRuntime, const DevToolsConfig& Config = {});
+    [[nodiscard]] bool Initialize(runtime::Runtime& TargetRuntime, const EditorConfig& Config = {});
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -73,7 +73,7 @@ public:
     void InjectSaveShortcutInput() noexcept;
     void InjectShortcutsWindowKey() noexcept;
     void InjectStopKey() noexcept;
-    [[nodiscard]] DevToolsPlayState GetPlayState() const noexcept;
+    [[nodiscard]] EditorPlayState GetPlayState() const noexcept;
     [[nodiscard]] bool IsShortcutsWindowOpen() const noexcept;
     void FocusViewport() noexcept;
     [[nodiscard]] bool IsViewportFocused() const noexcept;
@@ -105,4 +105,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

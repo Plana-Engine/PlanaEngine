@@ -134,12 +134,12 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--rpc", "{}"}).Options.GetFrames() == 0u);
         CHECK(Parse({"--rpc-file", "requests.jsonl"}).Options.RpcFilePath == "requests.jsonl");
     }
-    SECTION("--devtools opens a window and nothing else") {
-        const ParseOutcome DevTools = Parse({"--devtools"});
-        REQUIRE(DevTools.Ok);
-        CHECK(DevTools.Options.LaunchDevTools);
-        CHECK(DevTools.Options.Mode == plana::runtime::RuntimeMode::Window);
-        CHECK_FALSE(DevTools.Options.Maximized);
+    SECTION("--editor opens a window and nothing else") {
+        const ParseOutcome Editor = Parse({"--editor"});
+        REQUIRE(Editor.Ok);
+        CHECK(Editor.Options.LaunchEditor);
+        CHECK(Editor.Options.Mode == plana::runtime::RuntimeMode::Window);
+        CHECK_FALSE(Editor.Options.Maximized);
         CHECK(Parse({"--window", "--maximized"}).Options.Maximized);
     }
     SECTION("image outputs render") {
@@ -158,7 +158,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     }
     SECTION("a development window serves agents on a free port so a separate agent finds it; headless does not") {
         CHECK(Parse({"--window"}).Options.AgentPort == std::optional<plana::u16>{0});
-        CHECK(Parse({"--devtools"}).Options.AgentPort == std::optional<plana::u16>{0});
+        CHECK(Parse({"--editor"}).Options.AgentPort == std::optional<plana::u16>{0});
         CHECK(Parse({"--window", "--agent-port", "19777"}).Options.AgentPort == std::optional<plana::u16>{19777});
         CHECK_FALSE(Parse({}).Options.AgentPort.has_value());
         CHECK_FALSE(Parse({"--window"}, LaunchBuild::Shipping).Options.AgentPort.has_value());

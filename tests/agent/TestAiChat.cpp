@@ -134,13 +134,12 @@ TEST_CASE("AI chat offers Claude Code, Codex and Gemini and reads extra agents f
 
 TEST_CASE("AI chat hides its context lines when a conversation is replayed", "[agent][ai_chat]") {
     using plana::agent::StripAiChatContextLines;
-    CHECK(StripAiChatContextLines("[Plana DevTools] game=a; scene=b\n\n블럭을 쌓아 줘") == "블럭을 쌓아 줘");
+    CHECK(StripAiChatContextLines("[Plana Editor] game=a; scene=b\n\n블럭을 쌓아 줘") == "블럭을 쌓아 줘");
     CHECK(
-        StripAiChatContextLines("[Plana DevTools instructions] Be brief.\n\n[Plana DevTools] game=a\n\nhello") ==
-        "hello"
+        StripAiChatContextLines("[Plana Editor instructions] Be brief.\n\n[Plana Editor] game=a\n\nhello") == "hello"
     );
     CHECK(StripAiChatContextLines("plain text") == "plain text");
-    CHECK(StripAiChatContextLines("[Plana DevTools] only a header").empty());
+    CHECK(StripAiChatContextLines("[Plana Editor] only a header").empty());
 }
 
 TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
@@ -193,7 +192,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     plana::agent::AiChatConfig Config = MakeFakeConfig();
     Config.Instructions = "Be brief.";
     REQUIRE(Session.Start(Config));
-    REQUIRE(Session.Send("블럭을 쌓아 줘", "[Plana DevTools] scene=engine://scenes/a.scene.json"));
+    REQUIRE(Session.Send("블럭을 쌓아 줘", "[Plana Editor] scene=engine://scenes/a.scene.json"));
     CHECK(Session.IsBusy());  // queued until the conversation is open
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
@@ -210,7 +209,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(Replies.size() == 1u);
     CHECK(
         Replies[0].Text ==
-        "Echo: [Plana DevTools instructions] Be brief.\n\n[Plana DevTools] scene=engine://scenes/a.scene.json\n\n"
+        "Echo: [Plana Editor instructions] Be brief.\n\n[Plana Editor] scene=engine://scenes/a.scene.json\n\n"
         "블럭을 쌓아 줘"
     );
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolCall).size() == 1u);
@@ -276,7 +275,7 @@ TEST_CASE("AI chat holds queued turns until released and lists the person's ones
 
     Session.SetHoldQueuedTurns(true);
     REQUIRE(Session.Send("second"));
-    REQUIRE(Session.SendEngineNotice("[Plana DevTools] notice"));
+    REQUIRE(Session.SendEngineNotice("[Plana Editor] notice"));
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsAnswering();
     }));
@@ -396,9 +395,9 @@ TEST_CASE("AI chat restart keeps the arguments but reopens the current scene", "
     using plana::agent::ReplaceSceneArgument;
     CHECK(
         ReplaceSceneArgument(
-            {"--devtools", "--scene", "old.scene.json", "--maximized"},
+            {"--editor", "--scene", "old.scene.json", "--maximized"},
             "game://scenes/new.scene.json"
-        ) == std::vector<std::string>{"--devtools", "--maximized", "--scene", "game://scenes/new.scene.json"}
+        ) == std::vector<std::string>{"--editor", "--maximized", "--scene", "game://scenes/new.scene.json"}
     );
     CHECK(ReplaceSceneArgument({"--scene", "old.scene.json"}, "") == std::vector<std::string>{});
     CHECK(ReplaceSceneArgument({}, "a.scene.json") == std::vector<std::string>{"--scene", "a.scene.json"});
@@ -421,7 +420,7 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     std::filesystem::create_directories(Directory);
     plana::agent::AiChatRestartPlan Plan;
     Plan.Executable = "C:/Plana Engine/bin/third_person_sample.exe";
-    Plan.Arguments = {"--devtools", "--scene", "game://scenes/a b.scene.json"};
+    Plan.Arguments = {"--editor", "--scene", "game://scenes/a b.scene.json"};
     Plan.ScenePath = "game://scenes/a b.scene.json";
     Plan.LogPath = (Directory / "rebuild.log").string();
     Plan.ResultPath = (Directory / "restart_result.json").string();
@@ -430,7 +429,7 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
 
     const plana::core::Json Written = plana::test::ReadJsonFile(PlanPath);
-    CHECK(Written["argument_line"] == R"(--devtools --scene "game://scenes/a b.scene.json")");
+    CHECK(Written["argument_line"] == R"(--editor --scene "game://scenes/a b.scene.json")");
     CHECK(Written["arguments"].Size() == 3u);
 
     CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());
@@ -475,7 +474,7 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     std::filesystem::create_directories(Directory);
     plana::agent::AiChatRestartPlan Plan;
     Plan.Executable = "C:/Plana Engine/bin/horror_sample.exe";
-    Plan.Arguments = {"--devtools"};
+    Plan.Arguments = {"--editor"};
     Plan.ScenePath = "game://scenes/hotel.scene.json";
     Plan.FastRestartPath = (Directory / "fast_restart.json").string();
     Plan.LogPath = (Directory / "rebuild.log").string();

@@ -63,8 +63,8 @@
         "vulkan-validationlayers"
       ]
     },
-    "devtools": {
-      "description": "Developer DevTools UI (Dear ImGui on SDL3); never in PLANA_SHIPPING builds",
+    "editor": {
+      "description": "Developer Editor UI (Dear ImGui on SDL3); never in PLANA_SHIPPING builds",
       "dependencies": [
         {
           "name": "imgui",

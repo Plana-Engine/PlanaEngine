@@ -1,4 +1,4 @@
-#include "plana/devtools/DevToolsApp.h"
+#include "plana/editor/EditorApp.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -44,7 +44,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/UiDrawList.h"
-#include "plana/devtools/SceneHandoff.h"
+#include "plana/editor/SceneHandoff.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
@@ -59,7 +59,7 @@
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningFile.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 namespace {
 
@@ -308,7 +308,7 @@ struct DragLimits {
     return Changed;
 }
 
-void ApplyDevToolsTheme(ImGuiStyle& Style) {
+void ApplyEditorTheme(ImGuiStyle& Style) {
     ImGui::StyleColorsDark(&Style);
     Style.WindowRounding = 5.0f;
     Style.FrameRounding = 3.0f;
@@ -366,9 +366,9 @@ void AddGlyphFont(ImGuiIO& Io, const std::string& FontPath) {
 
 }  // namespace
 
-struct DevToolsSession::ImplState {
+struct EditorSession::ImplState {
     runtime::Runtime* RuntimePtr = nullptr;
-    DevToolsConfig Config{};
+    EditorConfig Config{};
     ImGuiContext* Context = nullptr;
     bool Sdl3BackendInitialized = false;
     bool Initialized = false;
@@ -405,7 +405,7 @@ struct DevToolsSession::ImplState {
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     std::array<char, 256> LoadPathBuffer{};
     std::unique_ptr<AiChatPanel> ChatPanel;
-    // The DevTools entrance to the agent edit commands (entity_patch, prefab_spawn). It has no undo journal, so a
+    // The Editor entrance to the agent edit commands (entity_patch, prefab_spawn). It has no undo journal, so a
     // person's edit never joins the AI chat's undo turn (one undo stack for both is planned).
     std::unique_ptr<agent::AgentDispatcher> EditCommands;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
@@ -488,7 +488,7 @@ struct DevToolsSession::ImplState {
 
     core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module) {
         if (RuntimePtr == nullptr) {
-            return core::Fail(core::ErrorCode::Refused, "DevTools session is not attached to a Runtime");
+            return core::Fail(core::ErrorCode::Refused, "Editor session is not attached to a Runtime");
         }
         if (Module.empty() || Module == GetActiveGameName()) {
             return core::Fail(
@@ -507,7 +507,7 @@ struct DevToolsSession::ImplState {
             .Arguments = BuildSceneHandoffArguments(RuntimePtr->GetConfig(), ScenePath),
         };
         PLANA_LOG_INFO(
-            "Scene '{}' needs game module '{}': reopening DevTools in '{}'",
+            "Scene '{}' needs game module '{}': reopening Editor in '{}'",
             ScenePath,
             Module,
             ExePath.filename().string()
@@ -530,7 +530,7 @@ struct DevToolsSession::ImplState {
 
     void StopPlay() {
         ViewportFocused = false;
-        if (CurrentPlayState() == DevToolsPlayState::Editing) {
+        if (CurrentPlayState() == EditorPlayState::Editing) {
             return;
         }
         if (!RuntimePtr->GetSceneEdits().IsEmpty()) {
@@ -566,7 +566,7 @@ struct DevToolsSession::ImplState {
         ImGui::TextColored(
             ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
             "Unsaved scene edits are lost (Cancel, then %s to keep them).",
-            ShortcutLabel(DevToolsCommand::SaveScene).c_str()
+            ShortcutLabel(ShortcutCommand::SaveScene).c_str()
         );
         ImGui::Spacing();
         if (ImGui::Button("Stop")) {
@@ -598,7 +598,7 @@ struct DevToolsSession::ImplState {
             ImGui::TextColored(ImVec4{1.0f, 0.45f, 0.35f, 1.0f}, "Cannot reopen: %s", ExePath.error().Message.c_str());
         } else {
             const std::string ExeName = ExePath->filename().string();
-            ImGui::Text("DevTools will close and reopen in %s on this scene.", ExeName.c_str());
+            ImGui::Text("Editor will close and reopen in %s on this scene.", ExeName.c_str());
             if (!DirtyTuningDomains.empty()) {
                 ImGui::TextColored(
                     ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
@@ -645,7 +645,7 @@ struct DevToolsSession::ImplState {
 
     core::Result<void> LoadSceneAndResetSelection(std::string_view Path) {
         if (RuntimePtr == nullptr) {
-            return core::Fail(core::ErrorCode::Refused, "DevTools session is not attached to a Runtime");
+            return core::Fail(core::ErrorCode::Refused, "Editor session is not attached to a Runtime");
         }
         const std::string PathCopy(Path);
         if (PathCopy.empty()) {
@@ -736,11 +736,11 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    [[nodiscard]] DevToolsPlayState CurrentPlayState() const {
+    [[nodiscard]] EditorPlayState CurrentPlayState() const {
         if (!RuntimePtr->IsSimulationPaused()) {
-            return DevToolsPlayState::Playing;
+            return EditorPlayState::Playing;
         }
-        return PlayedSinceOpen ? DevToolsPlayState::Paused : DevToolsPlayState::Editing;
+        return PlayedSinceOpen ? EditorPlayState::Paused : EditorPlayState::Editing;
     }
 
     void StepOneTick() {
@@ -1064,51 +1064,51 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    void RunCommand(DevToolsCommand Command) {
+    void RunCommand(ShortcutCommand Command) {
         switch (Command) {
-            case DevToolsCommand::ShowShortcuts:
+            case ShortcutCommand::ShowShortcuts:
                 ShowShortcuts = !ShowShortcuts;
                 return;
-            case DevToolsCommand::SaveScene:
+            case ShortcutCommand::SaveScene:
                 (void)SaveSceneAndModifiedTuning();
                 return;
-            case DevToolsCommand::TogglePause:
+            case ShortcutCommand::TogglePause:
                 RuntimePtr->SetSimulationPaused(!RuntimePtr->IsSimulationPaused());
                 PlayedSinceOpen = true;
                 return;
-            case DevToolsCommand::StopPlay:
+            case ShortcutCommand::StopPlay:
                 StopPlay();
                 return;
-            case DevToolsCommand::ReloadAll:
+            case ShortcutCommand::ReloadAll:
                 RuntimePtr->RequestFullReload();
                 StatusBanner = "Reloading every watched file";
                 return;
-            case DevToolsCommand::StepOneTick:
+            case ShortcutCommand::StepOneTick:
                 StepOneTick();
                 return;
-            case DevToolsCommand::CycleVisualization:
+            case ShortcutCommand::CycleVisualization:
                 CycleVisualizationMode(*RuntimePtr);
                 return;
-            case DevToolsCommand::ToggleDebugDraw:
+            case ShortcutCommand::ToggleDebugDraw:
                 ToggleDebugDrawing(*RuntimePtr, HiddenDebugDraw);
                 return;
-            case DevToolsCommand::FocusSelection:
+            case ShortcutCommand::FocusSelection:
                 FocusSelection();
                 return;
-            case DevToolsCommand::StepBackOneTick:
-            case DevToolsCommand::RenameSelected:
-            case DevToolsCommand::Undo:
-            case DevToolsCommand::Redo:
-            case DevToolsCommand::DuplicateSelected:
-            case DevToolsCommand::DeleteSelected:
+            case ShortcutCommand::StepBackOneTick:
+            case ShortcutCommand::RenameSelected:
+            case ShortcutCommand::Undo:
+            case ShortcutCommand::Redo:
+            case ShortcutCommand::DuplicateSelected:
+            case ShortcutCommand::DeleteSelected:
                 return;
-            case DevToolsCommand::PlaySlower:
+            case ShortcutCommand::PlaySlower:
                 ChangePlaySpeed(false);
                 return;
-            case DevToolsCommand::PlayFaster:
+            case ShortcutCommand::PlayFaster:
                 ChangePlaySpeed(true);
                 return;
-            case DevToolsCommand::NewAiChat:
+            case ShortcutCommand::NewAiChat:
                 if (ChatPanel != nullptr) {
                     SetImmersive(false);
                     Config.ShowAiChat = true;
@@ -1116,10 +1116,10 @@ struct DevToolsSession::ImplState {
                     ChatPanel->StartNewChatAndFocus();
                 }
                 return;
-            case DevToolsCommand::ReleaseViewportFocus:
+            case ShortcutCommand::ReleaseViewportFocus:
                 ViewportFocused = false;
                 return;
-            case DevToolsCommand::ToggleImmersive:
+            case ShortcutCommand::ToggleImmersive:
                 SetImmersive(!Immersive);
                 return;
         }
@@ -1156,8 +1156,8 @@ struct DevToolsSession::ImplState {
         Immersive = On;
     }
 
-    void CommandMenuItem(const char* Label, DevToolsCommand Command) {
-        const DevToolsShortcut& Shortcut = FindShortcut(Command);
+    void CommandMenuItem(const char* Label, ShortcutCommand Command) {
+        const EditorShortcut& Shortcut = FindShortcut(Command);
         if (ImGui::MenuItem(Label, KeyChordLabel(Shortcut.Chord).c_str(), false, !Shortcut.Planned)) {
             RunCommand(Command);
         }
@@ -1229,10 +1229,10 @@ struct DevToolsSession::ImplState {
 
     void DrawPlayControls() {
         ImGui::Separator();
-        const DevToolsPlayState State = CurrentPlayState();
-        const bool Running = State == DevToolsPlayState::Playing;
+        const EditorPlayState State = CurrentPlayState();
+        const bool Running = State == EditorPlayState::Playing;
         const ImVec4 Neutral = ImGui::GetStyleColorVec4(ImGuiCol_Button);
-        const std::string PlayKey = ShortcutLabel(DevToolsCommand::TogglePause);
+        const std::string PlayKey = ShortcutLabel(ShortcutCommand::TogglePause);
         if (TransportButton(
                 "##PlayPause",
                 Running ? TransportIcon::Pause : TransportIcon::Play,
@@ -1240,7 +1240,7 @@ struct DevToolsSession::ImplState {
                 Running ? std::format("Pause: freeze the game where it is ({})", PlayKey)
                         : std::format("Play: run the game from here ({})", PlayKey)
             )) {
-            RunCommand(DevToolsCommand::TogglePause);
+            RunCommand(ShortcutCommand::TogglePause);
         }
         if (TransportButton(
                 "##Stop",
@@ -1248,38 +1248,38 @@ struct DevToolsSession::ImplState {
                 Neutral,
                 std::format(
                     "Stop: end play and reopen the scene as its file has it, paused ({})",
-                    ShortcutLabel(DevToolsCommand::StopPlay)
+                    ShortcutLabel(ShortcutCommand::StopPlay)
                 )
             )) {
-            RunCommand(DevToolsCommand::StopPlay);
+            RunCommand(ShortcutCommand::StopPlay);
         }
         if (TransportButton(
                 "##Step",
                 TransportIcon::Step,
                 Neutral,
-                std::format("Step 1 tick, then stay paused ({})", ShortcutLabel(DevToolsCommand::StepOneTick))
+                std::format("Step 1 tick, then stay paused ({})", ShortcutLabel(ShortcutCommand::StepOneTick))
             )) {
-            RunCommand(DevToolsCommand::StepOneTick);
+            RunCommand(ShortcutCommand::StepOneTick);
         }
         switch (State) {
-            case DevToolsPlayState::Editing:
+            case EditorPlayState::Editing:
                 ImGui::TextDisabled("Editing");
                 break;
-            case DevToolsPlayState::Playing:
+            case EditorPlayState::Playing:
                 ImGui::TextColored(PlayingColor, "Playing");
                 break;
-            case DevToolsPlayState::Paused:
+            case EditorPlayState::Paused:
                 ImGui::TextColored(PausedColor, "Paused");
                 break;
         }
     }
 
     void DrawViewportStateBorder(ImVec2 ImageMin, ImVec2 ImageMax) const {
-        const DevToolsPlayState State = CurrentPlayState();
-        if (State == DevToolsPlayState::Editing) {
+        const EditorPlayState State = CurrentPlayState();
+        if (State == EditorPlayState::Editing) {
             return;
         }
-        const ImVec4 Color = State == DevToolsPlayState::Playing ? PlayingColor : PausedColor;
+        const ImVec4 Color = State == EditorPlayState::Playing ? PlayingColor : PausedColor;
         ImGui::GetWindowDrawList()->AddRect(
             ImVec2{ImageMin.x + 1.0f, ImageMin.y + 1.0f},
             ImVec2{ImageMax.x - 1.0f, ImageMax.y - 1.0f},
@@ -1307,20 +1307,20 @@ struct DevToolsSession::ImplState {
             DrawLoadSceneMenu();
             ImGui::Separator();
             ImGui::InputText("Save Path", ScenePathBuffer.data(), ScenePathBuffer.size());
-            CommandMenuItem("Save Scene", DevToolsCommand::SaveScene);
+            CommandMenuItem("Save Scene", ShortcutCommand::SaveScene);
             ImGui::Separator();
-            CommandMenuItem("Reload All", DevToolsCommand::ReloadAll);
+            CommandMenuItem("Reload All", ShortcutCommand::ReloadAll);
             ImGui::EndMenu();
         }
 
         if (ImGui::BeginMenu("Simulation")) {
-            CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Play" : "Pause", DevToolsCommand::TogglePause);
-            CommandMenuItem("Stop", DevToolsCommand::StopPlay);
-            CommandMenuItem("Step 1 Tick", DevToolsCommand::StepOneTick);
-            CommandMenuItem("Step Back 1 Tick", DevToolsCommand::StepBackOneTick);
+            CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Play" : "Pause", ShortcutCommand::TogglePause);
+            CommandMenuItem("Stop", ShortcutCommand::StopPlay);
+            CommandMenuItem("Step 1 Tick", ShortcutCommand::StepOneTick);
+            CommandMenuItem("Step Back 1 Tick", ShortcutCommand::StepBackOneTick);
             ImGui::Separator();
-            CommandMenuItem("Slower", DevToolsCommand::PlaySlower);
-            CommandMenuItem("Faster", DevToolsCommand::PlayFaster);
+            CommandMenuItem("Slower", ShortcutCommand::PlaySlower);
+            CommandMenuItem("Faster", ShortcutCommand::PlayFaster);
             if (ImGui::MenuItem("Normal Speed", nullptr, false, RuntimePtr->GetPlaySpeed() != 1.0)) {
                 RuntimePtr->SetPlaySpeed(1.0);
             }
@@ -1338,13 +1338,13 @@ struct DevToolsSession::ImplState {
             ImGui::MenuItem("AI Chat", nullptr, &Config.ShowAiChat);
             ImGui::MenuItem("Content Browser", nullptr, &Config.ShowContentBrowser);
             ImGui::Separator();
-            CommandMenuItem("New AI Chat", DevToolsCommand::NewAiChat);
-            CommandMenuItem("Immersive: Game View Only", DevToolsCommand::ToggleImmersive);
+            CommandMenuItem("New AI Chat", ShortcutCommand::NewAiChat);
+            CommandMenuItem("Immersive: Game View Only", ShortcutCommand::ToggleImmersive);
             ImGui::EndMenu();
         }
 
         if (ImGui::BeginMenu("Help")) {
-            CommandMenuItem("Shortcuts", DevToolsCommand::ShowShortcuts);
+            CommandMenuItem("Shortcuts", ShortcutCommand::ShowShortcuts);
             ImGui::EndMenu();
         }
 
@@ -1362,8 +1362,8 @@ struct DevToolsSession::ImplState {
                 ImVec4{0.55f, 0.85f, 1.0f, 1.0f},
                 "Speed %.2gx (%s/%s)",
                 RuntimePtr->GetPlaySpeed(),
-                ShortcutLabel(DevToolsCommand::PlaySlower).c_str(),
-                ShortcutLabel(DevToolsCommand::PlayFaster).c_str()
+                ShortcutLabel(ShortcutCommand::PlaySlower).c_str(),
+                ShortcutLabel(ShortcutCommand::PlayFaster).c_str()
             );
         }
         if (RuntimePtr->IsSceneGameModuleMismatched()) {
@@ -1456,19 +1456,18 @@ struct DevToolsSession::ImplState {
     }
 
     [[nodiscard]] std::string ViewportHintText() const {
-        if (CurrentPlayState() != DevToolsPlayState::Playing) {
-            return ViewportFocused
-                ? std::format(
-                      "Viewer camera  |  hold right mouse to fly (keys: {})  |  {}: back to DevTools",
-                      ShortcutLabel(DevToolsCommand::ShowShortcuts),
-                      ShortcutLabel(DevToolsCommand::ReleaseViewportFocus)
-                  )
-                : std::string{"Viewer camera  |  hold right mouse here to fly"};
+        if (CurrentPlayState() != EditorPlayState::Playing) {
+            return ViewportFocused ? std::format(
+                                         "Viewer camera  |  hold right mouse to fly (keys: {})  |  {}: back to Editor",
+                                         ShortcutLabel(ShortcutCommand::ShowShortcuts),
+                                         ShortcutLabel(ShortcutCommand::ReleaseViewportFocus)
+                                     )
+                                   : std::string{"Viewer camera  |  hold right mouse here to fly"};
         }
         return ViewportFocused ? std::format(
-                                     "Game has input  |  {}: back to DevTools  |  {}: stop",
-                                     ShortcutLabel(DevToolsCommand::ReleaseViewportFocus),
-                                     ShortcutLabel(DevToolsCommand::StopPlay)
+                                     "Game has input  |  {}: back to Editor  |  {}: stop",
+                                     ShortcutLabel(ShortcutCommand::ReleaseViewportFocus),
+                                     ShortcutLabel(ShortcutCommand::StopPlay)
                                  )
                                : std::string{"Click to give the game input"};
     }
@@ -1477,7 +1476,7 @@ struct DevToolsSession::ImplState {
         ImDrawList* DrawList = ImGui::GetWindowDrawList();
         std::string Hint = ViewportHintText();
         if (Immersive) {
-            Hint += std::format("  |  {}: show DevTools", ShortcutLabel(DevToolsCommand::ToggleImmersive));
+            Hint += std::format("  |  {}: show Editor", ShortcutLabel(ShortcutCommand::ToggleImmersive));
         }
         const ImVec2 TextPosition{ImageMin.x + 8.0f, ImageMin.y + 6.0f};
         const ImVec2 TextSize = ImGui::CalcTextSize(Hint.c_str());
@@ -1734,7 +1733,7 @@ struct DevToolsSession::ImplState {
     }
 
     void OnBeforeRender(const runtime::FrameContext& FrameContext) {
-        PLANA_PROFILE_SCOPE("DevToolsSession::OnBeforeRender");
+        PLANA_PROFILE_SCOPE("EditorSession::OnBeforeRender");
         if (!Initialized || RuntimePtr == nullptr || RuntimePtr->GetRenderer() == nullptr) {
             return;
         }
@@ -1762,7 +1761,7 @@ struct DevToolsSession::ImplState {
         }
         ImGui::NewFrame();
 
-        for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
+        for (const EditorShortcut& Shortcut : EditorShortcuts) {
             const bool Blocked = Io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
             const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput);
             if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
@@ -1806,7 +1805,7 @@ struct DevToolsSession::ImplState {
             bool ChatHidden = false;
             DrawAiChatWindow(ChatHidden);
         } else {
-            DrawDevToolsWindows();
+            DrawEditorWindows();
         }
         DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>());
 
@@ -1821,7 +1820,7 @@ struct DevToolsSession::ImplState {
         ++BuiltFrames;
     }
 
-    void DrawDevToolsWindows() {
+    void DrawEditorWindows() {
         if (Config.EnableDocking) {
             const ImGuiViewport* MainVp = ImGui::GetMainViewport();
             ImGui::SetNextWindowPos(MainVp->WorkPos);
@@ -1835,10 +1834,10 @@ struct DevToolsSession::ImplState {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-            (void)ImGui::Begin("PlanaDevToolsDockHost", nullptr, HostFlags);
+            (void)ImGui::Begin("PlanaEditorDockHost", nullptr, HostFlags);
             ImGui::PopStyleVar(3);
 
-            const ImGuiID DockspaceId = ImGui::GetID("PlanaDevToolsMainDockSpace");
+            const ImGuiID DockspaceId = ImGui::GetID("PlanaEditorMainDockSpace");
             if (!DockLayoutBuilt && MainVp->WorkSize.x > 64.0f && MainVp->WorkSize.y > 64.0f) {
                 SetupInitialDockLayout(DockspaceId, MainVp->WorkSize);
                 DockLayoutBuilt = true;
@@ -1913,7 +1912,7 @@ struct DevToolsSession::ImplState {
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
             RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
         }
-        RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != DevToolsPlayState::Playing);
+        RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != EditorPlayState::Playing);
         world::World& WorldRef = RuntimePtr->GetWorld();
         if (!WorldRef.IsAlive(SelectedEntity)) {
             return;
@@ -1940,19 +1939,19 @@ struct DevToolsSession::ImplState {
     }
 };
 
-DevToolsSession::DevToolsSession()
+EditorSession::EditorSession()
     : Impl(std::make_unique<ImplState>()) {}
 
-DevToolsSession::~DevToolsSession() {
+EditorSession::~EditorSession() {
     Shutdown();
 }
 
-bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevToolsConfig& Config) {
+bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConfig& Config) {
     if (Impl->Initialized) {
         return true;
     }
     if (!TargetRuntime.IsInitialized() || TargetRuntime.GetRenderer() == nullptr) {
-        PLANA_LOG_ERROR("DevToolsSession requires an initialized Runtime with GPU Renderer");
+        PLANA_LOG_ERROR("EditorSession requires an initialized Runtime with GPU Renderer");
         return false;
     }
 
@@ -1980,7 +1979,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
     Io.BackendRendererName = "plana_overlay2d_bindless";
 
-    ApplyDevToolsTheme(ImGui::GetStyle());
+    ApplyEditorTheme(ImGui::GetStyle());
     AddGlyphFont(Io, Config.GlyphFontPath);
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
         TargetRuntime,
@@ -2052,11 +2051,11 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     );
 
     Impl->Initialized = true;
-    PLANA_LOG_INFO("Initialized Dear ImGui DevToolsSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
+    PLANA_LOG_INFO("Initialized Dear ImGui EditorSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
     return true;
 }
 
-void DevToolsSession::Shutdown() {
+void EditorSession::Shutdown() {
     if (!Impl || !Impl->Initialized) {
         return;
     }
@@ -2112,102 +2111,102 @@ void DevToolsSession::Shutdown() {
     Impl->Initialized = false;
 }
 
-bool DevToolsSession::IsInitialized() const noexcept {
+bool EditorSession::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
-void DevToolsSession::SelectEntity(world::EntityId Entity) noexcept {
+void EditorSession::SelectEntity(world::EntityId Entity) noexcept {
     if (Impl) {
         Impl->SelectedEntity = Entity;
     }
 }
 
-world::EntityId DevToolsSession::GetSelectedEntity() const noexcept {
+world::EntityId EditorSession::GetSelectedEntity() const noexcept {
     return Impl ? Impl->SelectedEntity : world::EntityId{};
 }
 
-void DevToolsSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
+void EditorSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
     if (Impl) {
         Impl->SetScenePathText(LogicalOrPhysicalPath);
     }
 }
 
-std::string DevToolsSession::GetScenePath() const {
+std::string EditorSession::GetScenePath() const {
     return Impl ? std::string(Impl->ScenePathBuffer.data()) : std::string{};
 }
 
-std::vector<std::string> DevToolsSession::ListLoadableScenes() const {
+std::vector<std::string> EditorSession::ListLoadableScenes() const {
     return Impl ? Impl->ListLoadableScenes() : std::vector<std::string>{};
 }
 
-core::Result<void> DevToolsSession::RequestSceneHandoff(std::string_view ScenePath) {
+core::Result<void> EditorSession::RequestSceneHandoff(std::string_view ScenePath) {
     if (!Impl) {
-        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
+        return core::Fail(core::ErrorCode::Refused, "Editor session is not initialized");
     }
     return Impl->RequestSceneHandoff(ScenePath);
 }
 
-std::vector<GameProjectScene> DevToolsSession::ListOtherProjectScenes() const {
+std::vector<GameProjectScene> EditorSession::ListOtherProjectScenes() const {
     return Impl ? Impl->ListOtherProjectScenes() : std::vector<GameProjectScene>{};
 }
 
-core::Result<void> DevToolsSession::RequestSceneHandoff(std::string_view ScenePath, std::string_view GameModule) {
+core::Result<void> EditorSession::RequestSceneHandoff(std::string_view ScenePath, std::string_view GameModule) {
     if (!Impl) {
-        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
+        return core::Fail(core::ErrorCode::Refused, "Editor session is not initialized");
     }
     return Impl->RequestSceneHandoff(ScenePath, GameModule);
 }
 
-std::optional<platform::ProcessLaunchRequest> DevToolsSession::TakePendingHandoff() {
+std::optional<platform::ProcessLaunchRequest> EditorSession::TakePendingHandoff() {
     if (!Impl) {
         return std::nullopt;
     }
     return std::exchange(Impl->PendingHandoff, std::nullopt);
 }
 
-core::Result<void> DevToolsSession::LoadScene(std::string_view LogicalOrPhysicalPath) {
+core::Result<void> EditorSession::LoadScene(std::string_view LogicalOrPhysicalPath) {
     if (!Impl || !Impl->Initialized) {
-        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
+        return core::Fail(core::ErrorCode::Refused, "Editor session is not initialized");
     }
     return Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath);
 }
 
-void DevToolsSession::InjectSaveShortcutInput() noexcept {
+void EditorSession::InjectSaveShortcutInput() noexcept {
     if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::SaveScene).Chord);
+        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::SaveScene).Chord);
     }
 }
 
-void DevToolsSession::InjectShortcutsWindowKey() noexcept {
+void EditorSession::InjectShortcutsWindowKey() noexcept {
     if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ShowShortcuts).Chord);
+        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::ShowShortcuts).Chord);
     }
 }
 
-void DevToolsSession::InjectStopKey() noexcept {
+void EditorSession::InjectStopKey() noexcept {
     if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::StopPlay).Chord);
+        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::StopPlay).Chord);
     }
 }
 
-DevToolsPlayState DevToolsSession::GetPlayState() const noexcept {
+EditorPlayState EditorSession::GetPlayState() const noexcept {
     if (!Impl || !Impl->Initialized) {
-        return DevToolsPlayState::Editing;
+        return EditorPlayState::Editing;
     }
     return Impl->CurrentPlayState();
 }
 
-void DevToolsSession::FocusViewport() noexcept {
+void EditorSession::FocusViewport() noexcept {
     if (Impl && Impl->Initialized) {
         Impl->ViewportFocused = true;
     }
 }
 
-bool DevToolsSession::IsViewportFocused() const noexcept {
+bool EditorSession::IsViewportFocused() const noexcept {
     return Impl && Impl->ViewportFocused;
 }
 
-bool DevToolsSession::IsUiMouseEnabled() const noexcept {
+bool EditorSession::IsUiMouseEnabled() const noexcept {
     if (!Impl || !Impl->Initialized) {
         return false;
     }
@@ -2215,67 +2214,67 @@ bool DevToolsSession::IsUiMouseEnabled() const noexcept {
     return (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NoMouse) == 0;
 }
 
-void DevToolsSession::InjectReleaseViewportFocusKey() noexcept {
+void EditorSession::InjectReleaseViewportFocusKey() noexcept {
     if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ReleaseViewportFocus).Chord);
+        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::ReleaseViewportFocus).Chord);
     }
 }
 
-void DevToolsSession::InjectFocusSelectionKey() noexcept {
+void EditorSession::InjectFocusSelectionKey() noexcept {
     if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::FocusSelection).Chord);
+        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::FocusSelection).Chord);
     }
 }
 
-void DevToolsSession::InjectImmersiveKey() noexcept {
+void EditorSession::InjectImmersiveKey() noexcept {
     if (Impl && Impl->Initialized) {
-        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ToggleImmersive).Chord);
+        Impl->InjectKeyPress(FindShortcut(ShortcutCommand::ToggleImmersive).Chord);
     }
 }
 
-bool DevToolsSession::IsImmersive() const noexcept {
+bool EditorSession::IsImmersive() const noexcept {
     return Impl && Impl->Immersive;
 }
 
-bool DevToolsSession::IsShortcutsWindowOpen() const noexcept {
+bool EditorSession::IsShortcutsWindowOpen() const noexcept {
     return Impl && Impl->ShowShortcuts;
 }
 
-std::vector<ShortcutInfo> DevToolsSession::ListShortcuts() const {
+std::vector<ShortcutInfo> EditorSession::ListShortcuts() const {
     if (!Impl || Impl->RuntimePtr == nullptr) {
         return {};
     }
     return CollectShortcuts(Impl->RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>());
 }
 
-u64 DevToolsSession::GetBuiltFrames() const noexcept {
+u64 EditorSession::GetBuiltFrames() const noexcept {
     return Impl ? Impl->BuiltFrames : 0ULL;
 }
 
-usize DevToolsSession::CountShownPrefabThumbnails() const noexcept {
+usize EditorSession::CountShownPrefabThumbnails() const noexcept {
     return (Impl && Impl->ContentBrowser != nullptr) ? Impl->ContentBrowser->CountShownThumbnails() : 0u;
 }
 
-void DevToolsSession::BringContentBrowserToFront() noexcept {
+void EditorSession::BringContentBrowserToFront() noexcept {
     if (Impl && Impl->ContentBrowser != nullptr) {
         Impl->ContentBrowser->BringToFront();
     }
 }
 
-bool DevToolsSession::IsContentBrowserShown() const noexcept {
+bool EditorSession::IsContentBrowserShown() const noexcept {
     return Impl && Impl->ContentBrowser != nullptr && Impl->ContentBrowser->IsShowingContents();
 }
 
-bool DevToolsSession::IsAiChatConnected() const noexcept {
+bool EditorSession::IsAiChatConnected() const noexcept {
     return Impl && Impl->ChatPanel != nullptr && Impl->ChatPanel->IsConnected();
 }
 
-std::shared_ptr<agent::RebuildRestartSwitch> DevToolsSession::GetRebuildRestartSwitch() const {
+std::shared_ptr<agent::RebuildRestartSwitch> EditorSession::GetRebuildRestartSwitch() const {
     return (Impl && Impl->ChatPanel != nullptr) ? Impl->ChatPanel->GetRebuildRestartSwitch() : nullptr;
 }
 
-u64 DevToolsSession::GetSavedOperationsCount() const noexcept {
+u64 EditorSession::GetSavedOperationsCount() const noexcept {
     return Impl ? Impl->SavedOperationsCount : 0ULL;
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

@@ -7,13 +7,13 @@
 #include <vector>
 
 #include "plana/core/Types.h"
-#include "plana/devtools/DevToolsApp.h"
+#include "plana/editor/EditorApp.h"
 
 namespace plana::platform {
 struct InputBindingsParams;
 }
 
-namespace plana::devtools {
+namespace plana::editor {
 
 struct KeyChord {
     ImGuiKey Key = ImGuiKey_None;
@@ -27,7 +27,7 @@ struct KeyChord {
 // Ctrl is held. Call between ImGui::NewFrame and the end of the frame, outside text input.
 [[nodiscard]] bool WasChordPressed(KeyChord Chord, bool Repeat);
 
-enum class DevToolsCommand : u8 {
+enum class ShortcutCommand : u8 {
     ShowShortcuts,
     SaveScene,
     TogglePause,
@@ -50,8 +50,8 @@ enum class DevToolsCommand : u8 {
     ToggleImmersive,
 };
 
-struct DevToolsShortcut {
-    DevToolsCommand Command = DevToolsCommand::ShowShortcuts;
+struct EditorShortcut {
+    ShortcutCommand Command = ShortcutCommand::ShowShortcuts;
     KeyChord Chord;
     bool Repeat = false;
     bool Planned = false;
@@ -59,92 +59,92 @@ struct DevToolsShortcut {
     const char* Action = "";
 };
 
-// The one list of DevTools keys: DevToolsSession dispatches from it, the menus take their labels from it and the
-// Shortcuts window lists it. Add a DevTools key here, never as a bare ImGui::IsKeyPressed call. Only rows marked
+// The one list of Editor keys: EditorSession dispatches from it, the menus take their labels from it and the
+// Shortcuts window lists it. Add an Editor key here, never as a bare ImGui::IsKeyPressed call. Only rows marked
 // InTextInput work while a text box has focus.
-// Function keys belong to the engine and DevTools, never to games (input bindings refuse them): F1 help, F2
+// Function keys belong to the engine and Editor, never to games (input bindings refuse them): F1 help, F2
 // rename, F3 next visualization mode, F5 reload all, F6 debug drawing on / off, F7 / F9 step back / step one tick, F8
 // play / pause, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts
 // "Window" row). F4 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break
 // play / pause too, Esc stop, Shift+F1 input back from the game, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z /
 // Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
-inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
-    {.Command = DevToolsCommand::ShowShortcuts,
+inline constexpr std::array<EditorShortcut, 23> EditorShortcuts = {{
+    {.Command = ShortcutCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_F1},
      .InTextInput = true,
      .Action = "Show / hide this window"},
-    {.Command = DevToolsCommand::RenameSelected,
+    {.Command = ShortcutCommand::RenameSelected,
      .Chord = {.Key = ImGuiKey_F2},
      .Planned = true,
      .Action = "Rename the selected entity"},
-    {.Command = DevToolsCommand::SaveScene,
+    {.Command = ShortcutCommand::SaveScene,
      .Chord = {.Key = ImGuiKey_S, .Ctrl = true},
      .InTextInput = true,
      .Action = "Save scene and changed tuning"},
-    {.Command = DevToolsCommand::CycleVisualization,
+    {.Command = ShortcutCommand::CycleVisualization,
      .Chord = {.Key = ImGuiKey_F3},
      .Action = "Next visualization mode (View > Visualization Mode)"},
-    {.Command = DevToolsCommand::ReloadAll,
+    {.Command = ShortcutCommand::ReloadAll,
      .Chord = {.Key = ImGuiKey_F5},
      .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
-    {.Command = DevToolsCommand::ReloadAll,
+    {.Command = ShortcutCommand::ReloadAll,
      .Chord = {.Key = ImGuiKey_R, .Ctrl = true},
      .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
-    {.Command = DevToolsCommand::ToggleDebugDraw,
+    {.Command = ShortcutCommand::ToggleDebugDraw,
      .Chord = {.Key = ImGuiKey_F6},
      .Action = "Debug drawing on / off (View > Show: colliders, skeleton, ...)"},
-    {.Command = DevToolsCommand::StepBackOneTick,
+    {.Command = ShortcutCommand::StepBackOneTick,
      .Chord = {.Key = ImGuiKey_F7},
      .Repeat = true,
      .Planned = true,
      .Action = "Step back 1 tick (needs tick snapshots)"},
-    {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F8}, .Action = "Play / pause simulation"},
-    {.Command = DevToolsCommand::StopPlay,
+    {.Command = ShortcutCommand::TogglePause, .Chord = {.Key = ImGuiKey_F8}, .Action = "Play / pause simulation"},
+    {.Command = ShortcutCommand::StopPlay,
      .Chord = {.Key = ImGuiKey_Escape},
      .Action = "Stop: reopen the scene from its file, paused (also takes the input back from the game)"},
-    {.Command = DevToolsCommand::StepOneTick,
+    {.Command = ShortcutCommand::StepOneTick,
      .Chord = {.Key = ImGuiKey_F9},
      .Repeat = true,
      .Action = "Step 1 tick (pauses first; hold to repeat)"},
-    {.Command = DevToolsCommand::TogglePause,
+    {.Command = ShortcutCommand::TogglePause,
      .Chord = {.Key = ImGuiKey_P, .Alt = true},
      .Action = "Play / pause simulation"},
-    {.Command = DevToolsCommand::TogglePause,
+    {.Command = ShortcutCommand::TogglePause,
      .Chord = {.Key = ImGuiKey_Pause},
      .Action = "Play / pause simulation (Pause/Break key)"},
-    {.Command = DevToolsCommand::PlaySlower, .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true}, .Action = "Play slower"},
-    {.Command = DevToolsCommand::PlayFaster, .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true}, .Action = "Play faster"},
-    {.Command = DevToolsCommand::FocusSelection,
+    {.Command = ShortcutCommand::PlaySlower, .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true}, .Action = "Play slower"},
+    {.Command = ShortcutCommand::PlayFaster, .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true}, .Action = "Play faster"},
+    {.Command = ShortcutCommand::FocusSelection,
      .Chord = {.Key = ImGuiKey_F},
      .Action = "Focus: move the viewer camera to the selected entity (while paused or editing)"},
-    {.Command = DevToolsCommand::Undo, .Chord = {.Key = ImGuiKey_Z, .Ctrl = true}, .Planned = true, .Action = "Undo"},
-    {.Command = DevToolsCommand::Redo, .Chord = {.Key = ImGuiKey_Y, .Ctrl = true}, .Planned = true, .Action = "Redo"},
-    {.Command = DevToolsCommand::DuplicateSelected,
+    {.Command = ShortcutCommand::Undo, .Chord = {.Key = ImGuiKey_Z, .Ctrl = true}, .Planned = true, .Action = "Undo"},
+    {.Command = ShortcutCommand::Redo, .Chord = {.Key = ImGuiKey_Y, .Ctrl = true}, .Planned = true, .Action = "Redo"},
+    {.Command = ShortcutCommand::DuplicateSelected,
      .Chord = {.Key = ImGuiKey_D, .Ctrl = true},
      .Planned = true,
      .Action = "Duplicate the selected entity"},
-    {.Command = DevToolsCommand::DeleteSelected,
+    {.Command = ShortcutCommand::DeleteSelected,
      .Chord = {.Key = ImGuiKey_Delete},
      .Planned = true,
      .Action = "Delete the selected entity"},
-    {.Command = DevToolsCommand::NewAiChat,
+    {.Command = ShortcutCommand::NewAiChat,
      .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
      .InTextInput = true,
      .Action = "New AI chat (ends the current conversation)"},
-    {.Command = DevToolsCommand::ReleaseViewportFocus,
+    {.Command = ShortcutCommand::ReleaseViewportFocus,
      .Chord = {.Key = ImGuiKey_F1, .Shift = true},
-     .Action = "Return input from the game to DevTools (click the 3D Viewport to give it back)"},
-    {.Command = DevToolsCommand::ToggleImmersive,
+     .Action = "Return input from the game to Editor (click the 3D Viewport to give it back)"},
+    {.Command = ShortcutCommand::ToggleImmersive,
      .Chord = {.Key = ImGuiKey_F11},
      .InTextInput = true,
-     .Action = "Immersive: game view only, full screen (again: DevTools back)"},
+     .Action = "Immersive: game view only, full screen (again: Editor back)"},
 }};
 
 [[nodiscard]] consteval bool ShortcutChordsAreUnique() {
-    for (usize First = 0; First < DevToolsShortcuts.size(); ++First) {
-        for (usize Second = First + 1; Second < DevToolsShortcuts.size(); ++Second) {
-            const KeyChord& A = DevToolsShortcuts[First].Chord;
-            const KeyChord& B = DevToolsShortcuts[Second].Chord;
+    for (usize First = 0; First < EditorShortcuts.size(); ++First) {
+        for (usize Second = First + 1; Second < EditorShortcuts.size(); ++Second) {
+            const KeyChord& A = EditorShortcuts[First].Chord;
+            const KeyChord& B = EditorShortcuts[Second].Chord;
             if (A.Key == B.Key && A.Ctrl == B.Ctrl && A.Shift == B.Shift && A.Alt == B.Alt) {
                 return false;
             }
@@ -152,13 +152,13 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     }
     return true;
 }
-static_assert(ShortcutChordsAreUnique(), "two DevToolsShortcuts rows share a key");
+static_assert(ShortcutChordsAreUnique(), "two EditorShortcuts rows share a key");
 
-[[nodiscard]] const DevToolsShortcut& FindShortcut(DevToolsCommand Command);
-[[nodiscard]] std::string ShortcutLabel(DevToolsCommand Command);
+[[nodiscard]] const EditorShortcut& FindShortcut(ShortcutCommand Command);
+[[nodiscard]] std::string ShortcutLabel(ShortcutCommand Command);
 
 [[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& Inputs);
 
 void DrawShortcutsWindow(bool& Open, const platform::InputBindingsParams& Inputs);
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

@@ -2,10 +2,10 @@
 
 #include <vector>
 
-#include "plana/devtools/DevToolsApp.h"
+#include "plana/editor/EditorApp.h"
 #include "plana/world/DebugDrawBuffer.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 void DrawViewMenu(runtime::Runtime& Engine);
 
@@ -23,4 +23,4 @@ void AppendViewShortcuts(std::vector<ShortcutInfo>& Out);
 
 [[nodiscard]] const char* GetVisualizationModeBadge(const runtime::Runtime& Engine);
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

@@ -1172,7 +1172,7 @@ struct Renderer::ImplState {
     void AddSelectionOutlinePass(FrameState& F);
     void AddDebugLinePass(FrameState& F);
     void MergeUiDrawLayers();
-    // The 2D draw lists: the game UI onto the game image, then DevTools (Dear ImGui) over the window.
+    // The 2D draw lists: the game UI onto the game image, then Editor (Dear ImGui) over the window.
     void AddOverlayCompositionPass(FrameState& F);
     void DrawUiCommands(
         rhi::CommandList& PassCommand,

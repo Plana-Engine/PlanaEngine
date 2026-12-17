@@ -1,22 +1,22 @@
-add_compile_definitions(PLANA_LOG_CATEGORY=DevTools)
-add_library(plana_devtools_lib STATIC
+add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
+add_library(plana_editor_lib STATIC
     src/AiChatPanel.cpp
     src/ContentBrowser.cpp
-    src/DevToolsApp.cpp
+    src/EditorApp.cpp
     src/FocusSelection.cpp
     src/PerformancePanel.cpp
     src/Shortcuts.cpp
     src/ViewMenu.cpp
     src/SceneHandoff.cpp
 )
-add_library(plana::devtools ALIAS plana_devtools_lib)
+add_library(plana::editor ALIAS plana_editor_lib)
 
-target_include_directories(plana_devtools_lib
+target_include_directories(plana_editor_lib
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
-target_link_libraries(plana_devtools_lib
+target_link_libraries(plana_editor_lib
     PUBLIC
         plana::core
         plana::platform

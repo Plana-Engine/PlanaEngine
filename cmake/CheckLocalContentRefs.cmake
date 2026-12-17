@@ -9,7 +9,7 @@ endif()
 
 # Committed data files (scenes, prefabs, config JSON, glTF, test fixtures) must never reference the gitignored
 # `content/local/` tree (VFS `engine://local/...`, or a game's `game://local/...`), or the file only works on the
-# machine that has the local assets. Code, scripts, and docs may name the folder (DevTools/launcher list it, tools
+# machine that has the local assets. Code, scripts, and docs may name the folder (Editor/launcher list it, tools
 # convert it), so only data files are scanned. The gitignored trees themselves are skipped.
 # Paths are relative to SOURCE_ROOT, so the filters below never read the checkout's own path as a regex.
 file(GLOB_RECURSE LOCAL_REF_DATA_FILES

@@ -1,7 +1,7 @@
 #pragma once
 
 // The last few seconds of frames, one sample each: wall time, ticks, per-stage CPU time and the slowest systems.
-// The runtime adds a sample at the end of every timed frame; perf_inspect and DevTools read it to show frame time
+// The runtime adds a sample at the end of every timed frame; perf_inspect and Editor read it to show frame time
 // percentiles and to break a spike down into the stages and systems that made it.
 
 #include <array>

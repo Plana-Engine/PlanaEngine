@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Rebuild and restart for the DevTools AI chat (Windows). The engine starts this script, quits, and the script
+    Rebuild and restart for the Editor AI chat (Windows). The engine starts this script, quits, and the script
     waits for it to exit, rebuilds the executables, and starts the engine again where the game was (Fast Restart), where the chat
     reads the build result and continues the conversation.
     The plan JSON is written by plana::agent::WriteAiChatRestartPlan (engine/agent/src/AiChatRestart.cpp).

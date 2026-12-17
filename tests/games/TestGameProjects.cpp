@@ -17,8 +17,8 @@
 #include "plana/core/Log.h"
 #include "plana/launch/Launch.h"
 #if !defined(PLANA_HEADLESS_ONLY)
-#include "plana/devtools/DevToolsApp.h"
-#include "plana/devtools/SceneHandoff.h"
+#include "plana/editor/EditorApp.h"
+#include "plana/editor/SceneHandoff.h"
 #endif
 #include "TestJsonText.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
@@ -222,7 +222,7 @@ TEST_CASE(
     "[games][platform][process][game_project]"
 ) {
     using plana::platform::QuoteWindowsCommandLineArgument;
-    CHECK(QuoteWindowsCommandLineArgument("--devtools") == "--devtools");
+    CHECK(QuoteWindowsCommandLineArgument("--editor") == "--editor");
     CHECK(QuoteWindowsCommandLineArgument("") == "\"\"");
     // Raw strings keep the expected Windows command lines readable: R"(...)" text is taken literally.
     CHECK(QuoteWindowsCommandLineArgument(R"(C:\My Games\plana.exe)") == R"("C:\My Games\plana.exe")");
@@ -291,7 +291,7 @@ TEST_CASE("LaunchDetachedProcess starts a real process and reports missing execu
 #endif
 
 #if !defined(PLANA_HEADLESS_ONLY)
-TEST_CASE("DevTools scene handoff resolves the providing game executable", "[games][devtools][game_project]") {
+TEST_CASE("Editor scene handoff resolves the providing game executable", "[games][editor][game_project]") {
     using namespace plana;
 
     SECTION("registry lookup and successor arguments") {
@@ -302,21 +302,21 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
                  {{"name", "third_person_sample"}, {"executable", "plana_third_person_sample.exe"}},
              }},
         };
-        CHECK(devtools::FindProjectExecutable(Registry, "third_person_sample") == "plana_third_person_sample.exe");
-        CHECK(devtools::FindProjectExecutable(Registry, "unknown").empty());
-        CHECK(devtools::FindProjectExecutable(Registry, "").empty());
-        CHECK(devtools::FindProjectExecutable(plana::core::Json::MakeArray(), "third_person_sample").empty());
+        CHECK(editor::FindProjectExecutable(Registry, "third_person_sample") == "plana_third_person_sample.exe");
+        CHECK(editor::FindProjectExecutable(Registry, "unknown").empty());
+        CHECK(editor::FindProjectExecutable(Registry, "").empty());
+        CHECK(editor::FindProjectExecutable(plana::core::Json::MakeArray(), "third_person_sample").empty());
 
         plana::core::Json WithContent = Registry;
         WithContent["projects"][0]["content_dir"] =
             (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string();
-        const std::vector<devtools::GameProjectScene> Listed = devtools::ListRegisteredGameScenes(WithContent, "");
-        CHECK(std::ranges::any_of(Listed, [](const devtools::GameProjectScene& Scene) {
+        const std::vector<editor::GameProjectScene> Listed = editor::ListRegisteredGameScenes(WithContent, "");
+        CHECK(std::ranges::any_of(Listed, [](const editor::GameProjectScene& Scene) {
             return Scene.Project == "third_person_sample" &&
                 Scene.ScenePath == "game://scenes/third_person_sample.scene.json";
         }));
-        CHECK(devtools::ListRegisteredGameScenes(WithContent, "third_person_sample").empty());
-        CHECK(devtools::ListRegisteredGameScenes(Registry, "").empty());
+        CHECK(editor::ListRegisteredGameScenes(WithContent, "third_person_sample").empty());
+        CHECK(editor::ListRegisteredGameScenes(Registry, "").empty());
 
         runtime::RuntimeConfig Config{};
         Config.ContentRootDirectory = "content";
@@ -325,11 +325,11 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         Config.InstanceName = "plana-0";
         Config.Window.Maximized = true;
         const std::vector<std::string> Args =
-            devtools::BuildSceneHandoffArguments(Config, "game://scenes/third_person_sample.scene.json");
+            editor::BuildSceneHandoffArguments(Config, "game://scenes/third_person_sample.scene.json");
         CHECK(
             Args ==
             std::vector<std::string>{
-                "--devtools",
+                "--editor",
                 "--scene",
                 "game://scenes/third_person_sample.scene.json",
                 "--content-root",
@@ -346,19 +346,19 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         if (!Parsed) {
             FAIL(Parsed.error().Message);
         }
-        CHECK(Parsed->LaunchDevTools);
+        CHECK(Parsed->LaunchEditor);
         CHECK(Parsed->SceneFilePath == "game://scenes/third_person_sample.scene.json");
         CHECK(Parsed->AgentPort == 19777);
     }
 
-    SECTION("engine-only DevTools hands a game scene off and asks the runtime to quit") {
+    SECTION("engine-only Editor hands a game scene off and asks the runtime to quit") {
         const plana::test::ScopedConsoleSilence ConsoleSilence;
-        runtime::RuntimeConfig Config = MakeHeadlessSceneConfig("plana-devtools-handoff");
+        runtime::RuntimeConfig Config = MakeHeadlessSceneConfig("plana-editor-handoff");
         Config.Graphics = runtime::GraphicsMode::Enabled;
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         runtime::Runtime Engine;
         if (!Engine.Initialize(Config)) {
-            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
+            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor handoff test");
         }
 
         const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_handoff_test");
@@ -374,9 +374,9 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         };
         std::ofstream(TemporaryDirectory / "projects.json") << plana::core::ToCompactJsonText(Registry);
 
-        devtools::DevToolsConfig ToolsConfig{};
+        editor::EditorConfig ToolsConfig{};
         ToolsConfig.ProjectRegistryPath = (TemporaryDirectory / "projects.json").string();
-        devtools::DevToolsSession Session;
+        editor::EditorSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
         const core::Result<void> SameProcess = Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json");
@@ -384,8 +384,8 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         CHECK(SameProcess.error().Code == core::ErrorCode::Refused);
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
 
-        const std::vector<devtools::GameProjectScene> Others = Session.ListOtherProjectScenes();
-        const auto GameScene = std::ranges::find_if(Others, [](const devtools::GameProjectScene& Other) {
+        const std::vector<editor::GameProjectScene> Others = Session.ListOtherProjectScenes();
+        const auto GameScene = std::ranges::find_if(Others, [](const editor::GameProjectScene& Other) {
             return Other.ScenePath == "game://scenes/third_person_sample.scene.json";
         });
         REQUIRE(GameScene != Others.end());
@@ -400,7 +400,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         const platform::ProcessLaunchRequest Request = Handoff.value_or(platform::ProcessLaunchRequest{});
         CHECK(std::filesystem::path(Request.ExecutablePath).filename() == "plana_third_person_sample.exe");
         REQUIRE(Request.Arguments.size() >= 3u);
-        CHECK(Request.Arguments[0] == "--devtools");
+        CHECK(Request.Arguments[0] == "--editor");
         CHECK(Request.Arguments[2] == "game://scenes/third_person_sample.scene.json");
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
         CHECK(Engine.GetPlatform().PollEvents(0, 0.0f).QuitRequested);

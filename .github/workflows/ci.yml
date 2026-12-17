@@ -42,7 +42,7 @@ concurrency:
 # nightly run build and test them in full. main only takes changes through the merge queue, and the queue requires the
 # checks of its own run, so a pull request's skipped success never lets a change into main. To run the whole matrix on
 # a pull request's branch before queueing it, start this workflow by hand on that branch (workflow_dispatch).
-# A pull request still builds and tests Windows (windows-debug) without clang-tidy, so Windows-only code (DevTools)
+# A pull request still builds and tests Windows (windows-debug) without clang-tidy, so Windows-only code (Editor)
 # that does not compile fails on the pull request instead of in the merge queue.
 
 jobs:
@@ -417,7 +417,7 @@ jobs:
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
   # Mutation testing of the changed lines (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the
-  # engine/tools/games lines a pull request changes (rendering and DevTools left out) and fails when the tests that
+  # engine/tools/games lines a pull request changes (rendering and Editor left out) and fails when the tests that
   # cover those files notice fewer than 60% of them; a pull request without such lines ends after the plan step. The
   # Clang build has no build cache entry of its own, to keep the shared cache small.
   # This job runs on ubuntu-24.04 (Clang 19 and Mull packages) while the other Linux jobs use ubuntu-latest, so it
@@ -788,7 +788,7 @@ jobs:
             ctest --preset "$PRESET" -I "0,0,0,$mine"
           fi
 
-      # The sample games built as shipping games (PLANA_SHIPPING: plana::launch only, no agent, DevTools, CLI, tests
+      # The sample games built as shipping games (PLANA_SHIPPING: plana::launch only, no agent, Editor, CLI, tests
       # or shader compiler), so game code that reaches for a development tool fails to link here. The engine objects
       # other than rhi and render match the headless-release build above, so they come from its sccache. The shaders
       # are cooked by that build's plana and drawn once (--render) from the cooked SPIR-V, then again from the game's

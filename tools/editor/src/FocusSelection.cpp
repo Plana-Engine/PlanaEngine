@@ -10,7 +10,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 namespace {
 
@@ -90,4 +90,4 @@ std::optional<EntityBounds> MeasureEntityBounds(runtime::Runtime& Engine, world:
     return EntityBounds{.Center = Origin.Translated(Bounds->Center), .RadiusM = Bounds->RadiusM};
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

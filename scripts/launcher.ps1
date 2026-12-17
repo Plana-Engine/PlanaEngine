@@ -766,7 +766,7 @@ function Start-EngineWindow {
     $Script:EngineFailure = ""
 
     $ArgList = @(
-        "--devtools",
+        "--editor",
         "--scene", $SceneArg,
         "--content-root", $ContentDir,
         "--agent-port", "$PortToUse",

@@ -5,7 +5,7 @@
 #include "plana/core/Types.h"
 #include "plana/rhi/Device.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 // ImGui texture ids are bindless texture indices plus one, so 0 stays "no texture".
 constexpr ImTextureID EncodeBindlessTextureId(u32 BindlessIndex) noexcept {
@@ -22,4 +22,4 @@ constexpr u32 DecodeBindlessTextureId(ImTextureID TextureId) noexcept {
     return static_cast<u32>(TextureId - 1ULL);
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

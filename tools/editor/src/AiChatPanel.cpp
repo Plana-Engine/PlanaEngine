@@ -27,17 +27,17 @@
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 namespace {
 
 constexpr std::string_view ChatInstructions =
-    "You are the AI chat inside Plana Engine DevTools. The person plays the game in it and talks to you from it. "
-    "DevTools opens each scene paused until the person presses Play (F8); sim_step still advances it. The MCP "
+    "You are the AI chat inside Plana Engine Editor. The person plays the game in it and talks to you from it. "
+    "Editor opens each scene paused until the person presses Play (F8); sim_step still advances it. The MCP "
     "server named plana controls exactly this running engine instance (world_query, entity_patch, "
     "sim_step, render_capture, tuning_patch, scene_save and the rest); use it to look at and change the game, and "
     "capture a frame to check visual changes, and log_read to see warnings and errors after a change. Each message "
-    "starts with [Plana DevTools] lines describing the current game, scene, selection, simulation tick and speed, new "
+    "starts with [Plana Editor] lines describing the current game, scene, selection, simulation tick and speed, new "
     "log problems, and an undo the person did (the Undo button takes back your last reply: its world edits and the "
     "files it changed). When the person says something just looked wrong, call replay_save right away (the engine "
     "keeps the input since the scene started), then replay_play it with watch_last_sec (e.g. 10) to see it again "
@@ -156,7 +156,7 @@ std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
         : (std::abs(Info.PlaySpeed - 1.0) < 1.0e-6)      ? std::string("running")
                                                          : std::format("running at {:g}x speed", Info.PlaySpeed);
     return std::format(
-        "[Plana DevTools] game={}; scene={}; selected={}; tick={}; simulation={}",
+        "[Plana Editor] game={}; scene={}; selected={}; tick={}; simulation={}",
         Info.GameProject.empty() ? std::string("none (engine viewer)") : Info.GameProject,
         Info.ScenePath.empty() ? std::string("none") : Info.ScenePath,
         Selection,
@@ -330,7 +330,7 @@ std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
     const u64 Warnings = History.CountAfter(LogSequenceSeen, core::LogLevel::Warn);
     if (Errors + Warnings > 0u) {
         Header += std::format(
-            "\n[Plana DevTools] log: {} new errors, {} new warnings (log_read after_sequence={})",
+            "\n[Plana Editor] log: {} new errors, {} new warnings (log_read after_sequence={})",
             Errors,
             Warnings,
             LogSequenceSeen
@@ -497,9 +497,9 @@ void AiChatPanel::UndoLastReply() {
     for (const std::string& Problem : Problems) {
         Chat.AddNote(agent::AiChatEntryKind::Error, Problem);
     }
-    std::string Notice = std::format("[Plana DevTools] undo: the person undid your previous reply ({})", Summary);
+    std::string Notice = std::format("[Plana Editor] undo: the person undid your previous reply ({})", Summary);
     for (const std::string& Problem : Problems) {
-        Notice += std::format("\n[Plana DevTools] undo problem: {}", Problem);
+        Notice += std::format("\n[Plana Editor] undo problem: {}", Problem);
     }
     PendingNotice = PendingNotice.empty() ? Notice : PendingNotice + "\n" + Notice;
 
@@ -925,4 +925,4 @@ void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
     ImGui::End();
 }
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

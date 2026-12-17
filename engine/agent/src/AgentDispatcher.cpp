@@ -178,7 +178,7 @@ core::Result<core::Json> AgentDispatcher::HandleEngineRebuildRestart(const Engin
     if (RebuildRestart == nullptr || !RebuildRestart->IsAvailable()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            "engine_rebuild_restart works only from the DevTools AI chat; ask the user to rebuild "
+            "engine_rebuild_restart works only from the Editor AI chat; ask the user to rebuild "
             "and restart the engine"
         );
     }

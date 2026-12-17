@@ -7,7 +7,7 @@
 #include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 
-namespace plana::devtools {
+namespace plana::editor {
 
 [[nodiscard]] std::string FindProjectExecutable(const core::Json& Registry, std::string_view GameName);
 
@@ -26,4 +26,4 @@ struct GameProjectScene {
     std::string_view ScenePath
 );
 
-}  // namespace plana::devtools
+}  // namespace plana::editor

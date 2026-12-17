@@ -714,7 +714,7 @@ Result<platform::InputKeyList> FieldCodec<platform::InputKeyList>::FromJson(cons
         if (*Key >= platform::KeyCode::F1 && *Key <= platform::KeyCode::F12) {
             return Fail(
                 ErrorCode::InvalidData,
-                std::format("'{}' is an engine and DevTools key; games do not bind function keys", *Name)
+                std::format("'{}' is an engine and Editor key; games do not bind function keys", *Name)
             );
         }
         Parsed.Keys.push_back(*Key);

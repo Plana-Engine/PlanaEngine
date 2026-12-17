@@ -25,7 +25,7 @@ Every rule below applies these; when a change or a new rule is unclear, decide b
 
 ### Windows (PowerShell — Auto-loads VS x64 Dev Shell)
 ```powershell
-# Full build (window + DevTools + cooker + headless) + tests; -SkipTests for inner-loop edits
+# Full build (window + Editor + cooker + headless) + tests; -SkipTests for inner-loop edits
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug -SkipTests
 
@@ -62,7 +62,7 @@ scripts/format.sh --check    # CI gate; exits non-zero on any unformatted file
 .\build\windows-debug\bin\plana_tests.exe --list-tags      # every subsystem tag, e.g. "[render][toon]"
 ```
 
-Everything else (release benchmarks, launcher, real-time recording, look-dev before/after, capture metadata, local scene smoke test, cooker, `plana.exe` headless/golden/MCP/DevTools runs, regenerating goldens): [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음).
+Everything else (release benchmarks, launcher, real-time recording, look-dev before/after, capture metadata, local scene smoke test, cooker, `plana.exe` headless/golden/MCP/Editor runs, regenerating goldens): [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음).
 
 ---
 
@@ -71,7 +71,7 @@ Everything else (release benchmarks, launcher, real-time recording, look-dev bef
 Engine modules (`engine/<module>` = `plana::<module>`) form a strict DAG listed once in [cmake/VerifyModuleDag.cmake](cmake/VerifyModuleDag.cmake).
 Link a module `PRIVATE` unless your public headers include it, so a module's headers reach only targets that link it or get it through a `PUBLIC` chain (the compiler refuses the rest).
 To depend on a new module, link it and add it to that list and the ARCHITECTURE 2.1 table; configure fails when the links, the list and the table disagree.
-The ones agents trip over: `render` never depends on `world`/`physics`/`anim`; `asset` and `anim` never on `rhi`/`render`; `runtime` never on `agent`/`devtools`; `games/*` link only `gameplay` (their executable also its entry point: `cli_lib`, or `launch` in `PLANA_SHIPPING`), never the reverse.
+The ones agents trip over: `render` never depends on `world`/`physics`/`anim`; `asset` and `anim` never on `rhi`/`render`; `runtime` never on `agent`/`editor`; `games/*` link only `gameplay` (their executable also its entry point: `cli_lib`, or `launch` in `PLANA_SHIPPING`), never the reverse.
 Full table with what each module holds: [ARCHITECTURE 2.1](docs/ARCHITECTURE.md#21-모듈-의존성-표).
 
 ---
@@ -90,10 +90,10 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Rules stay short and sit in the group the section 3 intro names; examples and procedures go in the check's error message; ARCHITECTURE keeps only module boundaries, data flow and cross-module principles, never how a feature works.
   Cite a rule by its slug (AGENTS.md rule `header-isolation`), never a number; to drop a rule, delete it and fix every citation of its slug.
   Research notes go in `docs/research/`: reference only, never the source of a decision.
-- **People and Agents Share Editor Commands** (`shared-editor-commands`): Every engine command (world edits, data-file values, run control, captures and replays) is one registered command that both DevTools and agents (`plana::agent`/MCP) reach: what an agent can do, a person can do, and the other way round.
-  New DevTools actions call the agent tools; the current exceptions and the scope cap on hand-built UI are listed in ARCHITECTURE 3.6.
+- **People and Agents Share Editor Commands** (`shared-editor-commands`): Every engine command (world edits, data-file values, run control, captures and replays) is one registered command that both Editor and agents (`plana::agent`/MCP) reach: what an agent can do, a person can do, and the other way round.
+  New Editor actions call the agent tools; the current exceptions and the scope cap on hand-built UI are listed in ARCHITECTURE 3.6.
   Checked part: `scene_save` writes only the fields agents changed, `entity_spawn` refuses an existing uuid, tool kinds (query/edit/control) tested.
-- **No Singletons for Simulation/Runtime** (`no-singletons`): `Runtime`, `World`, `AssetManager`, `PhysicsWorld`, `DevToolsSession`, `AgentDispatcher` and `AgentIpcServer` (and the planned `plana::net` objects) are instance-owned; inject ports/IDs through `RuntimeConfig`.
+- **No Singletons for Simulation/Runtime** (`no-singletons`): `Runtime`, `World`, `AssetManager`, `PhysicsWorld`, `EditorSession`, `AgentDispatcher` and `AgentIpcServer` (and the planned `plana::net` objects) are instance-owned; inject ports/IDs through `RuntimeConfig`.
   Only process-global infrastructure (`Logger`, `Assert`, crash handler, `volk`, ref-counted `SDL_Init`) may be global.
   Checked part: two Runtimes stepped side by side end where each ends alone (`tests/runtime/TestTwoRuntimes.cpp`).
 - **Tuning, Not Constants; Engine/Game Split** (`tuning-not-constants`): Never hardcode gameplay/physics tuning or balance constants in `.cpp` (where they go: rule `tuning-single-source`).

@@ -211,7 +211,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities (uuids), "
                 "query (world_query params), engine_state (part names), input, capture}. While the simulation is "
-                "paused (DevTools), each frame advances one "
+                "paused (Editor), each frame advances one "
                 "tick "
                 "and the simulation stays paused.",
             .InputSchema = SimStepParams::DescribeType().BuildJsonSchema(),
@@ -253,7 +253,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Description =
                 "Set how fast the game plays for watching: 1 normal, below 1 slow motion (each tick advances "
                 "less time), above 1 fast forward (more ticks per frame). Range 0.05 to 4; sound plays only "
-                "at 1. The person changes it with F7/F8 in DevTools; set it back to 1 when you are done. "
+                "at 1. The person changes it with F7/F8 in Editor; set it back to 1 when you are done. "
                 "Headless runs (deterministic clock) keep one tick per sim_step frame and ignore fast forward",
             .InputSchema = SimSetSpeedParams::DescribeType().BuildJsonSchema(),
         }
@@ -476,7 +476,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "message carrying the build result, what the new build could not take back (a removed "
                            "or retyped field) and the times taken. On a failed build the previous executable "
                            "starts the same way and the message has the compiler errors. fresh: true starts the "
-                           "scene from its file instead. Works only from the DevTools AI chat",
+                           "scene from its file instead. Works only from the Editor AI chat",
             .InputSchema = EngineRebuildRestartParams::DescribeType().BuildJsonSchema(),
         }
     );

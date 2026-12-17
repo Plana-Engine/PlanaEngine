@@ -8,7 +8,7 @@
 // Names read from data become ids only through StringId::FromText; a std::string never turns into a StringId by
 // itself, so mixing the two is a compile error. Paths, log lines and text shown on screen stay std::string.
 //
-// Both ways record the text in one process-wide table, so GetText() gives it back for logs, DevTools and agents.
+// Both ways record the text in one process-wide table, so GetText() gives it back for logs, Editor and agents.
 // Two different texts with the same hash stop the program when the second one is recorded.
 
 #include <array>

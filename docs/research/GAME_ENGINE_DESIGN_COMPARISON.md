@@ -185,7 +185,7 @@ ARCHITECTURE 1장 원칙(에셋의 안정적 ID)과 Editor 완료 조건(다시 
   Unity DOTS는 Entities Hierarchy·Systems 창으로 실행 중인 월드를 봅니다 [요약].
 - **Decima**: 게임 런타임 코드를 에디터와 공유해, 에디터에서 보는 것이 게임과 같게 만든 것이 핵심이라고 발표했습니다 [확인/요약].
 
-**Plana의 위치**: Plana는 의도적으로 저작 UI를 두지 않고(DevTools는 디버그 도구), 에이전트용 MCP·`Inspect()`를 1급으로 둡니다.
+**Plana의 위치**: Plana는 의도적으로 저작 UI를 두지 않고(Editor는 디버그 도구), 에이전트용 MCP·`Inspect()`를 1급으로 둡니다.
 공개 엔진 중 이것과 가장 가까운 것은 Flecs의 REST API + Explorer입니다.
 차이는 Flecs가 "보기·쿼리"에 집중하는 반면 Plana는 쓰기(패치, 스폰, 저장)와 시뮬레이션 제어(`sim_step`)까지 같은 채널로 연다는 점입니다.
 
