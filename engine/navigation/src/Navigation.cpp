@@ -1,9 +1,9 @@
-#include "plana/ai/Navigation.h"
+#include "plana/navigation/Navigation.h"
 
 #include <optional>
 #include <utility>
 
-#include "AiWriteKey.h"
+#include "NavigationWriteKey.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
@@ -13,7 +13,7 @@
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
-namespace plana::ai {
+namespace plana::navigation {
 
 const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -307,7 +307,7 @@ core::Result<void> AddNavigationSystems(
     TargetWorld.SetService(Navigation);
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "ai.build_navmesh", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "navigation.build_navmesh", .Stage = world::SystemStage::PrePhysics},
                 &BuildNavigationMesh
             )
         );
@@ -315,8 +315,12 @@ core::Result<void> AddNavigationSystems(
         return Added;
     }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "ai.follow_paths", .Stage = world::SystemStage::PrePhysics}, &FollowPaths, AiWrite)
+        world::MakeSystem(
+            {.Name = "navigation.follow_paths", .Stage = world::SystemStage::PrePhysics},
+            &FollowPaths,
+            NavigationWrite
+        )
     );
 }
 
-}  // namespace plana::ai
+}  // namespace plana::navigation

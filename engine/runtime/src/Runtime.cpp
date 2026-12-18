@@ -17,7 +17,6 @@
 #include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
 #include "plana/ai/Behavior.h"
-#include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -41,6 +40,7 @@
 #include "plana/gameplay/SaveGame.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/gameplay/UiScreen.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/render/CameraData.h"
@@ -77,7 +77,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterUiActionTypes(TargetWorld);
     gameplay::RegisterUiScreenTypes(TargetWorld);
     gameplay::RegisterKinematicMoverTypes(TargetWorld);
-    ai::RegisterNavigationTypes(TargetWorld);
+    navigation::RegisterNavigationTypes(TargetWorld);
     ai::RegisterPerceptionTypes(TargetWorld);
     ai::RegisterBehaviorTypes(TargetWorld);
 }

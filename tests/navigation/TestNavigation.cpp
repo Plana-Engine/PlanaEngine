@@ -1,17 +1,19 @@
-// Navigation agents in a running Runtime: ai.build_navmesh builds the level's mesh once from its static colliders and
-// ai.follow_paths walks characters along it.
+// navigation.build_navmesh builds from static colliders at scene start and refreshes on request.
+// navigation.follow_paths walks characters along it.
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
-#include "plana/ai/Navigation.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -25,7 +27,7 @@ void SpawnLevel(world::World& World, f64 WallEndZ) {
         World.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtents = HalfExtents;
     };
     SpawnBox("Floor", {0.0, -0.1, 0.0}, {6.0f, 0.1f, 6.0f});
-    World.AddOrReplace<ai::NavigationSurfaceComponent>(World.Spawn("NavigationSurface"));
+    World.AddOrReplace<navigation::NavigationSurfaceComponent>(World.Spawn("NavigationSurface"));
     const f64 WallCenterZ = (-6.0 + WallEndZ) / 2.0;
     SpawnBox("Wall", {0.0, 1.0, WallCenterZ}, {0.25f, 1.0f, static_cast<f32>((WallEndZ + 6.0) / 2.0)});
 }
@@ -35,21 +37,37 @@ world::EntityId SpawnWalker(world::World& World, core::WorldPosition64 Position)
     World.AddOrReplace<world::TransformComponent>(Walker).Position = Position;
     World.AddOrReplace<physics::CharacterControllerComponent>(Walker);
     World.AddOrReplace<physics::CharacterMoveInputComponent>(Walker).MoveSpeedMps = 4.0f;
-    World.AddOrReplace<ai::NavigationAgentComponent>(Walker);
+    World.AddOrReplace<navigation::NavigationAgentComponent>(Walker);
     return Walker;
 }
 
-const ai::NavigationAgentRuntimeComponent& AgentState(const world::World& World, world::EntityId Walker) {
-    const auto* Agent = World.TryGet<ai::NavigationAgentRuntimeComponent>(Walker);
+const navigation::NavigationAgentRuntimeComponent& AgentState(const world::World& World, world::EntityId Walker) {
+    const auto* Agent = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Walker);
     REQUIRE(Agent != nullptr);
     return *Agent;
 }
 
 }  // namespace
 
+TEST_CASE("Navigation registers its systems and data without AI", "[navigation][navmesh]") {
+    world::World World;
+    world::SystemScheduler Systems;
+    navigation::NavigationService Service;
+    navigation::RegisterNavigationTypes(World);
+    REQUIRE(navigation::AddNavigationSystems(Systems, World, Service).has_value());
+    CHECK(Systems.HasSystem("navigation.build_navmesh"));
+    CHECK(Systems.HasSystem("navigation.follow_paths"));
+    CHECK(World.TryGetResource<navigation::NavigationService>() == &Service);
+    REQUIRE(World.SendRequestJson("NavigationRebuildRequest", core::Json::MakeObject()).has_value());
+    CHECK(World.TakeRequests<navigation::NavigationRebuildRequest>().size() == 1u);
+    const world::EntityId Walker = World.Spawn("Walker");
+    World.AddOrReplace<navigation::NavigationAgentComponent>(Walker);
+    CHECK(World.Has<navigation::NavigationAgentRuntimeComponent>(Walker));
+}
+
 TEST_CASE(
     "Explicit navigation updates publish on the next build tick and cannot outlive a scene",
-    "[ai][navmesh][runtime]"
+    "[navigation][navmesh][runtime]"
 ) {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
@@ -57,7 +75,7 @@ TEST_CASE(
     world::World& World = Engine.GetWorld();
     SpawnLevel(World, 3.0);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    const auto* Service = World.TryGetResource<ai::NavigationService>();
+    const auto* Service = World.TryGetResource<navigation::NavigationService>();
     REQUIRE(Service != nullptr);
     REQUIRE(Service->GetMesh() != nullptr);
     const u64 Version = Service->GetMeshVersion();
@@ -66,8 +84,8 @@ TEST_CASE(
     const world::EntityId Block = World.Spawn("Block");
     World.AddOrReplace<world::TransformComponent>(Block).Position = {0.0, 1.0, 4.5};
     World.AddOrReplace<physics::ColliderComponent>(Block).HalfExtents = {0.25f, 1.0f, 1.5f};
-    World.SendRequest(ai::NavigationRebuildRequest{});
-    World.SendRequest(ai::NavigationRebuildRequest{});
+    World.SendRequest(navigation::NavigationRebuildRequest{});
+    World.SendRequest(navigation::NavigationRebuildRequest{});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Service->GetMeshVersion() == Version);
     REQUIRE(Service->GetMesh() != nullptr);
@@ -77,10 +95,10 @@ TEST_CASE(
     CHECK(Service->GetMeshVersion() == Version + 1);
     CHECK(Service->GetMesh()->FindPath(From, To).empty());
     CHECK(Service->GetMesh()->GetRebuiltTileCount() == 2u);
-    World.SendRequest(ai::NavigationRebuildRequest{});
+    World.SendRequest(navigation::NavigationRebuildRequest{});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Service->GetMeshVersion() == Version + 1);
-    World.SendRequest(ai::NavigationRebuildRequest{});
+    World.SendRequest(navigation::NavigationRebuildRequest{});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     Engine.ClearWorldScene("new-level");
     SpawnLevel(World, 3.0);
@@ -90,7 +108,10 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-TEST_CASE("A navigation agent walks its character around a wall to where it was sent", "[ai][navmesh][runtime]") {
+TEST_CASE(
+    "A navigation agent walks its character around a wall to where it was sent",
+    "[navigation][navmesh][runtime]"
+) {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
@@ -98,34 +119,39 @@ TEST_CASE("A navigation agent walks its character around a wall to where it was 
     SpawnLevel(World, 3.0);
     const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Idle);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Idle);
 
-    World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}});
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}}
+    );
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Moving);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Moving);
     f64 FarthestZ = -6.0;
-    for (i32 Tick = 0; Tick < 360 && AgentState(World, Walker).Status == ai::NavigationAgentStatus::Moving; ++Tick) {
+    for (i32 Tick = 0; Tick < 360 && AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Moving;
+         ++Tick) {
         REQUIRE(Engine.StepFrames(1) == 1ULL);
         FarthestZ = std::max(FarthestZ, World.Get<world::TransformComponent>(Walker).Position.Z);
     }
-    CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Arrived);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Arrived);
     const core::WorldPosition64 End = World.Get<world::TransformComponent>(Walker).Position;
     CHECK(std::abs(End.X - 3.0) < 0.5);
     CHECK(std::abs(End.Z + 3.0) < 0.5);
     CHECK(FarthestZ > 3.0);
     CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
 
-    World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {-3.0, 0.0, -3.0}});
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {-3.0, 0.0, -3.0}}
+    );
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Moving);
-    World.SendRequest(ai::NavigationStopRequest{.Agent = World.MakeRef(Walker)});
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Moving);
+    World.SendRequest(navigation::NavigationStopRequest{.Agent = World.MakeRef(Walker)});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Idle);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Idle);
     CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
     Engine.Shutdown();
 }
 
-TEST_CASE("A navigation agent sent where it cannot reach stops at once", "[ai][navmesh][runtime]") {
+TEST_CASE("A navigation agent sent where it cannot reach stops at once", "[navigation][navmesh][runtime]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
@@ -133,17 +159,19 @@ TEST_CASE("A navigation agent sent where it cannot reach stops at once", "[ai][n
     SpawnLevel(World, 6.0);
     const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}});
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}}
+    );
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Unreachable);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Unreachable);
     CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
     CHECK(World.Get<world::TransformComponent>(Walker).Position.X < -2.5);
     Engine.Shutdown();
 }
 
-TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "[ai][navmesh]") {
+TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "[navigation][navmesh]") {
     const test::ScopedConsoleSilence Quiet;
-    ai::NavigationService Navigation;
+    navigation::NavigationService Navigation;
     CHECK_FALSE(Navigation.IsBuilt());
     CHECK(Navigation.GetMesh() == nullptr);
     CHECK(Navigation.GetMeshVersion() == 0u);
@@ -171,15 +199,15 @@ TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "
 
 TEST_CASE(
     "The scene's navigation mesh is built once: opening a door keeps it, replacing the scene builds a new one",
-    "[ai][navmesh][runtime]"
+    "[navigation][navmesh][runtime]"
 ) {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
     world::World& World = Engine.GetWorld();
-    const auto* Service = World.TryGetResource<ai::NavigationService>();
+    const auto* Service = World.TryGetResource<navigation::NavigationService>();
     REQUIRE(Service != nullptr);
-    const ai::NavigationService& Navigation = *Service;
+    const navigation::NavigationService& Navigation = *Service;
     SpawnLevel(World, 3.0);
     const world::EntityId Door = World.Spawn("Door");
     World.AddOrReplace<world::TransformComponent>(Door).Position = {3.0, 0.0, 0.0};

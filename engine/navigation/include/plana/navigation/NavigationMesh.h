@@ -14,7 +14,7 @@ namespace plana::core {
 class JobSystem;
 }
 
-namespace plana::ai {
+namespace plana::navigation {
 
 struct NavigationMeshConfig {
     f32 AgentRadiusM = 0.35f;
@@ -58,4 +58,4 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
-}  // namespace plana::ai
+}  // namespace plana::navigation

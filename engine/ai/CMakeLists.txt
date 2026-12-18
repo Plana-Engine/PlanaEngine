@@ -1,8 +1,6 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Ai)
 add_library(plana_ai STATIC
     src/Behavior.cpp
-    src/NavigationMesh.cpp
-    src/Navigation.cpp
     src/Perception.cpp
 )
 add_library(plana::ai ALIAS plana_ai)
@@ -21,6 +19,5 @@ target_link_libraries(plana_ai
     PRIVATE
         plana::compiler_options
         plana::physics
-        RecastNavigation::Recast
-        RecastNavigation::Detour
+        plana::navigation
 )

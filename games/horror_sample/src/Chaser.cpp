@@ -5,7 +5,6 @@
 #include <optional>
 
 #include "plana/ai/Behavior.h"
-#include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
@@ -18,6 +17,7 @@
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Messages.h"
 #include "plana/games/horror_sample/Prefabs.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/SequencePlayer.h"
@@ -41,9 +41,9 @@ using SteerWorld = gameplay::GameWorld<
         world::TransformComponent,
         ai::BehaviorRuntimeComponent,
         ai::PerceptionRuntimeComponent,
-        ai::NavigationAgentRuntimeComponent>,
+        navigation::NavigationAgentRuntimeComponent>,
     world::Writes<ChaserComponent, physics::CharacterMoveInputComponent>,
-    world::Sends<ai::NavigationMoveRequest>>;
+    world::Sends<navigation::NavigationMoveRequest>>;
 using OpenDoorsWorld = gameplay::GameWorld<
     world::Reads<
         ai::AiControllerComponent,
@@ -51,7 +51,7 @@ using OpenDoorsWorld = gameplay::GameWorld<
         DoorComponent,
         HidingSpotComponent,
         world::TransformComponent,
-        ai::NavigationAgentRuntimeComponent,
+        navigation::NavigationAgentRuntimeComponent,
         gameplay::GamePhysics>,
     world::Writes<DoorBlocksChaserMessage>>;
 using CatchWorld = gameplay::GameWorld<
@@ -171,8 +171,8 @@ void SteerChaser(SteerWorld& World) {
             }
             Move->MoveSpeedMps = ChaserSpeedMps(Chaser, State);
 
-            const auto* Walk = World.TryGet<ai::NavigationAgentRuntimeComponent>(Body);
-            const bool Walking = Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle;
+            const auto* Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Body);
+            const bool Walking = Walk != nullptr && Walk->Status != navigation::NavigationAgentStatus::Idle;
             core::WorldPosition64 Destination = Chaser.LastKnownPosition;
             f64 ToleranceM = State == ChaserState::Chase ? ChaseRetargetM : RetargetM;
             const bool AtSpot = HasArrivedAt(Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
@@ -203,7 +203,9 @@ void SteerChaser(SteerWorld& World) {
                 ToleranceM = RetargetM;
             }
             if (!Walking || Walk->Destination.DistanceTo(Destination) > ToleranceM) {
-                World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Body), .Destination = Destination});
+                World.SendRequest(
+                    navigation::NavigationMoveRequest{.Agent = World.MakeRef(Body), .Destination = Destination}
+                );
             }
         }
     );
@@ -225,8 +227,8 @@ void OpenDoorsForChaser(OpenDoorsWorld& World) {
                                                                const ChaserComponent& /*Chaser*/) {
         const world::EntityId Body = World.Resolve(Steers.Controlled);
         const auto* Transform = World.TryGet<world::TransformComponent>(Body);
-        const auto* Walk = World.TryGet<ai::NavigationAgentRuntimeComponent>(Body);
-        if (Transform == nullptr || Walk == nullptr || Walk->Status != ai::NavigationAgentStatus::Moving ||
+        const auto* Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Body);
+        if (Transform == nullptr || Walk == nullptr || Walk->Status != navigation::NavigationAgentStatus::Moving ||
             Walk->NextCorner >= Walk->Corners.size()) {
             return;
         }
@@ -380,9 +382,9 @@ u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot) {
     return ArrivedAtSpot ? Spot % SearchSpotsAround + 1u : Spot;
 }
 
-bool HasArrivedAt(const ai::NavigationAgentRuntimeComponent* Walk, const core::WorldPosition64& Place) {
-    return Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle &&
-        Walk->Status != ai::NavigationAgentStatus::Moving && Walk->Destination.DistanceTo(Place) <= RetargetM;
+bool HasArrivedAt(const navigation::NavigationAgentRuntimeComponent* Walk, const core::WorldPosition64& Place) {
+    return Walk != nullptr && Walk->Status != navigation::NavigationAgentStatus::Idle &&
+        Walk->Status != navigation::NavigationAgentStatus::Moving && Walk->Destination.DistanceTo(Place) <= RetargetM;
 }
 
 bool IsCatching(

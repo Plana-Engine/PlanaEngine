@@ -8,9 +8,9 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/ai/NavigationMesh.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Math.h"
+#include "plana/navigation/NavigationMesh.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/Components.h"
@@ -19,7 +19,7 @@
 TEST_CASE(
     "Static colliders give the triangles a navigation mesh is built from; a closed door, dynamic bodies and sensors do "
     "not",
-    "[ai][navmesh][physics]"
+    "[navigation][navmesh][physics]"
 ) {
     using namespace plana;
     const test::ScopedConsoleSilence Quiet;
@@ -58,7 +58,7 @@ TEST_CASE(
             std::abs(Corner.z) <= 5.001f;
     }));
 
-    plana::core::Result<ai::NavigationMesh> Mesh = ai::NavigationMesh::Build(Triangles, {});
+    plana::core::Result<navigation::NavigationMesh> Mesh = navigation::NavigationMesh::Build(Triangles, {});
     REQUIRE(Mesh.has_value());
     const std::vector<core::Vec3> Path = Mesh->FindPath({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, -3.0f});
     REQUIRE_FALSE(Path.empty());
@@ -69,7 +69,7 @@ TEST_CASE(
 
 TEST_CASE(
     "A kinematic door gives no triangles, closed or open, so its doorway stays walkable",
-    "[ai][navmesh][physics]"
+    "[navigation][navmesh][physics]"
 ) {
     using namespace plana;
     const test::ScopedConsoleSilence Quiet;
@@ -97,8 +97,8 @@ TEST_CASE(
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
-    const plana::core::Result<ai::NavigationMesh> Mesh =
-        ai::NavigationMesh::Build(Physics.CollectNavigationTriangles(), {});
+    const plana::core::Result<navigation::NavigationMesh> Mesh =
+        navigation::NavigationMesh::Build(Physics.CollectNavigationTriangles(), {});
     REQUIRE(Mesh.has_value());
     CHECK(Mesh->FindPath({-3.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}).size() == plana::usize{2});
 }

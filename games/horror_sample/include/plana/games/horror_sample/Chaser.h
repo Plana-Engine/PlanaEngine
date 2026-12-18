@@ -15,13 +15,13 @@
 // It opens the unlocked doors in its way (Doors.h) and the wardrobe it saw the player hide in (Hiding.h). Seeing the
 // player within CatchDistanceM, it catches them and the round goes to HorrorState::Caught.
 
-#include "plana/ai/Navigation.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/GameTimer.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/world/EntityRef.h"
 
 namespace plana::gameplay {
@@ -74,7 +74,10 @@ enum class ChaserState : u8 {
 [[nodiscard]] u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot);
 
 // True once a walk to Place has stopped there (arrived or found no way on).
-[[nodiscard]] bool HasArrivedAt(const ai::NavigationAgentRuntimeComponent* Walk, const core::WorldPosition64& Place);
+[[nodiscard]] bool HasArrivedAt(
+    const navigation::NavigationAgentRuntimeComponent* Walk,
+    const core::WorldPosition64& Place
+);
 
 [[nodiscard]] bool IsCatching(
     const ChaserComponent& Chaser,

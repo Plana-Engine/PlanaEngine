@@ -15,7 +15,6 @@
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
 #include "plana/ai/Behavior.h"
-#include "plana/ai/Navigation.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
@@ -29,6 +28,7 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/UiScreen.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
@@ -166,7 +166,7 @@ struct Runtime::Impl {
 
     SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
-    ai::NavigationService Navigation;
+    navigation::NavigationService Navigation;
     ai::BehaviorService Behaviors;
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
