@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,6 +22,7 @@
 #include "plana/editor/SceneHandoff.h"
 #endif
 #include "TestJsonText.h"
+#include "plana/games/AllGameModules.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/Process.h"
@@ -215,6 +217,24 @@ TEST_CASE(
     CHECK(ThirdPerson["name"] == std::string(Module.GetName()));
     CHECK_FALSE(ThirdPerson.Contains("game_module"));
     CHECK(ThirdPerson["module_class"] == "plana::games::third_person_sample::ThirdPersonSampleModule");
+
+    std::vector<std::string> ExpectedGames;
+    ExpectedGames.reserve(Descriptors.size());
+    for (const std::filesystem::path& DescriptorPath : Descriptors) {
+        ExpectedGames.push_back(DescriptorPath.parent_path().filename().string());
+    }
+    std::ranges::sort(ExpectedGames);
+
+    const std::vector<std::unique_ptr<plana::gameplay::IGameModule>> GeneratedModules =
+        plana::games::CreateAllGameModules();
+    std::vector<std::string> GeneratedGames;
+    GeneratedGames.reserve(GeneratedModules.size());
+    for (const std::unique_ptr<plana::gameplay::IGameModule>& GameModule : GeneratedModules) {
+        REQUIRE(GameModule != nullptr);
+        GeneratedGames.emplace_back(GameModule->GetName());
+    }
+    std::ranges::sort(GeneratedGames);
+    CHECK(GeneratedGames == ExpectedGames);
 }
 
 TEST_CASE(
