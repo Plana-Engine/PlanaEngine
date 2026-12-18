@@ -133,3 +133,29 @@ TEST_CASE("An observer hears the loudest noise, fainter far away and through wal
     TestNoise = {.RangeM = 0.0f};
     Engine.Shutdown();
 }
+
+TEST_CASE("Sight includes range boundaries and resolves equal distances in entity order", "[ai][perception][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-perception-order")));
+    world::World& World = Engine.GetWorld();
+    const auto Observer = SpawnObserver(World);
+    auto& Senses = World.Get<ai::PerceptionComponent>(Observer);
+    Senses.EyeHeightM = 1.0f;
+    Senses.SightRangeM = 5.0f;
+    const auto Right = SpawnTarget(World, "Right", {3.0, 0.0, -4.0});
+    const auto Left = SpawnTarget(World, "Left", {-3.0, 0.0, -4.0});
+    SpawnTarget(World, "Distant", {100.0, 0.0, -4.0});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(World.Resolve(Perception(World, Observer).Seen) == Left);
+    World.Get<world::TransformComponent>(Left).Position.Z = -200.0;
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(World.Resolve(Perception(World, Observer).Seen) == Right);
+    World.Get<world::TransformComponent>(Right).Position = {0.0, 0.0, -5.0};
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(World.Resolve(Perception(World, Observer).Seen) == Right);
+    Senses.SightRangeM = 0.0f;
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK_FALSE(Perception(World, Observer).Seen.IsSet());
+    Engine.Shutdown();
+}
