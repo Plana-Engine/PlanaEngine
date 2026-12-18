@@ -78,6 +78,9 @@ TEST_CASE(
     CHECK(Service->GetMesh()->FindPath(From, To).empty());
     CHECK(Service->GetMesh()->GetRebuiltTileCount() == 2u);
     World.SendRequest(ai::NavigationRebuildRequest{});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(Service->GetMeshVersion() == Version + 1);
+    World.SendRequest(ai::NavigationRebuildRequest{});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     Engine.ClearWorldScene("new-level");
     SpawnLevel(World, 3.0);

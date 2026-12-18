@@ -9,7 +9,6 @@
 #include <array>
 #include <cmath>
 #include <cstring>
-#include <format>
 #include <map>
 #include <numeric>
 
@@ -65,6 +64,8 @@ core::Vec3 FromArray(const f32* Value) {
 
 using TileKey = std::pair<i32, i32>;
 constexpr i32 BorderCells = RadiusCells + 3;
+// Reserve at least eight polygon bits and ten salt bits in Detour's 32-bit references.
+constexpr usize MaxTileSlots = 1u << 14;
 
 struct Tile {
     std::vector<core::Vec3> Triangles;
@@ -87,16 +88,16 @@ core::Result<Tiles> Partition(std::span<const core::Vec3> Triangles, const Navig
             return std::abs(Value / Size) < CoordinateLimit;
         };
         if (!InRange(Low.x) || !InRange(High.x) || !InRange(Low.z) || !InRange(High.z)) {
-            return core::Fail(core::ErrorCode::InvalidData, "navigation mesh: tile coordinate out of range");
+            return core::Fail(core::ErrorCode::Unsupported, "navigation mesh: tile coordinate out of range");
         }
-        const auto Cell = [Size](f32 Value) {
+        const auto TileIndex = [Size](f32 Value) {
             return static_cast<i32>(std::floor(Value / Size));
         };
-        for (i32 Z = Cell(Low.z); Z <= Cell(High.z); ++Z) {
-            for (i32 X = Cell(Low.x); X <= Cell(High.x); ++X) {
+        for (i32 Z = TileIndex(Low.z); Z <= TileIndex(High.z); ++Z) {
+            for (i32 X = TileIndex(Low.x); X <= TileIndex(High.x); ++X) {
                 auto& Entry = Grid[{X, Z}];
                 if (!Entry) {
-                    if (Grid.size() > 16384u) {
+                    if (Grid.size() > MaxTileSlots) {
                         return core::Fail(core::ErrorCode::Unsupported, "navigation mesh: too many tiles");
                     }
                     Entry = std::make_shared<Tile>();
@@ -310,7 +311,7 @@ core::Result<u32> BakeChanges(
 ) {
     std::vector<std::pair<TileKey, Tile*>> Dirty;
     for (auto& [Key, Entry] : Grid) {
-        if (Previous) {
+        if (Previous != nullptr) {
             const auto Old = Previous->find(Key);
             if (Old != Previous->end() && Old->second->Triangles == Entry->Triangles) {
                 Entry = Old->second;
@@ -327,7 +328,7 @@ core::Result<u32> BakeChanges(
             Errors[Index] = Result.error();
         }
     };
-    if (Jobs && Count > 1) {
+    if (Jobs != nullptr && Count > 1) {
         const core::JobHandle Work = Jobs->DispatchBatch(Count, Bake);
         if (!Work.IsValid()) {
             return core::Fail(core::ErrorCode::Cancelled, "navigation tile jobs rejected");
@@ -364,7 +365,7 @@ core::Result<NavigationMesh> NavigationMesh::Build(
     if (!Grid) {
         return core::Fail(Grid.error());
     }
-    const Tiles* Cache = Previous && Previous->Self->Config == Config ? &Previous->Self->Grid : nullptr;
+    const Tiles* Cache = Previous != nullptr && Previous->Self->Config == Config ? &Previous->Self->Grid : nullptr;
     const auto Baked = BakeChanges(*Grid, Cache, Config, Jobs);
     if (!Baked) {
         return core::Fail(Baked.error());
@@ -397,7 +398,7 @@ core::Result<NavigationMesh> NavigationMesh::Build(
         }
         const usize Size = Entry->Data.size();
         auto* Bytes = static_cast<u8*>(dtAlloc(Size, DT_ALLOC_PERM));
-        if (!Bytes) {
+        if (Bytes == nullptr) {
             return core::Fail(core::ErrorCode::Internal, "navigation mesh: tile allocation failed");
         }
         std::memcpy(Bytes, Entry->Data.data(), Size);

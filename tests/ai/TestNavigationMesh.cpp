@@ -80,6 +80,7 @@ TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs
 TEST_CASE("A single tile and distant islands share the same grid", "[ai][navmesh]") {
     std::vector<Vec3> Level;
     AddBox(Level, {1.0f, -0.2f, 1.0f}, {5.0f, 0.0f, 5.0f});
+    const auto SingleIsland = Level;
     const auto One = plana::ai::NavigationMesh::Build(Level, {});
     REQUIRE(One.has_value());
     CHECK(One->GetTileCount() == 1u);
@@ -88,6 +89,11 @@ TEST_CASE("A single tile and distant islands share the same grid", "[ai][navmesh
     REQUIRE(Islands.has_value());
     CHECK(Islands->GetTileCount() == 2u);
     CHECK(Islands->GetRebuiltTileCount() == 1u);
+    const auto Removed = plana::ai::NavigationMesh::Build(SingleIsland, {}, nullptr, &*Islands);
+    REQUIRE(Removed.has_value());
+    CHECK(Removed->GetRebuiltTileCount() == 0u);
+    CHECK(Removed->GetTileCount() == 1u);
+    CHECK_FALSE(Removed->FindNearestPoint({1003.0f, 0.0f, 3.0f}).has_value());
     CHECK(Islands->FindNearestPoint({1003.0f, 0.0f, 3.0f}).has_value());
     CHECK(Islands->FindPath({3.0f, 0.0f, 3.0f}, {1003.0f, 0.0f, 3.0f}).empty());
 }

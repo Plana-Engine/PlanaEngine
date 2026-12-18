@@ -131,6 +131,10 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
         }
         Mesh.reset();
     } else {
+        // A removed island can change connectivity even when no remaining tile needed baking.
+        if (Mesh && Made->GetRebuiltTileCount() == 0 && Made->GetTileCount() == Mesh->GetTileCount()) {
+            return;
+        }
         Mesh = std::make_shared<NavigationMesh>(std::move(*Made));
     }
     ++MeshVersion;
