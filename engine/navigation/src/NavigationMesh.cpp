@@ -13,9 +13,9 @@
 #include <map>
 #include <numeric>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Uuid.h"
-#include "plana/core/ByteIo.h"
 
 namespace plana::navigation {
 
@@ -208,7 +208,8 @@ core::Result<CompactHeightfieldPointer> Rasterize(
 }
 
 core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
-    const CompactHeightfieldPointer& Compact, const rcConfig& Settings
+    const CompactHeightfieldPointer& Compact,
+    const rcConfig& Settings
 ) {
     rcContext Context(false);
     if (!rcBuildDistanceField(&Context, *Compact) ||
@@ -359,8 +360,8 @@ bool RestoreTile(TileKey Key, Tile& Target, std::span<const u8> Data) {
     if (!Data.empty()) {
         const auto Header = core::ReadPod<dtMeshHeader>(Data);
         if (!Header || Header->magic != DT_NAVMESH_MAGIC || Header->version != DT_NAVMESH_VERSION ||
-            Header->x != Key.first || Header->y != Key.second || Header->layer != 0 ||
-            Header->polyCount <= 0 || Data.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
+            Header->x != Key.first || Header->y != Key.second || Header->layer != 0 || Header->polyCount <= 0 ||
+            Data.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
             return false;
         }
         Target.PolygonCount = Header->polyCount;
@@ -391,10 +392,10 @@ Tiles Restore(std::span<const u8> Bytes, const NavigationMeshConfig& Config, con
         const auto Found = Grid.find(Key);
         if (Found != Grid.end() && Fingerprint(core::BytesOfArray(Found->second->Triangles)) == Record->GeometryHash) {
             auto Entry = std::make_shared<Tile>();
-            if (!RestoreTile(Key,*Entry, Bytes.first(Record->Size))) {
+            if (!RestoreTile(Key, *Entry, Bytes.first(Record->Size))) {
                 return {};
             }
-            Saved.emplace(Key,std::move(Entry));
+            Saved.emplace(Key, std::move(Entry));
         }
         Bytes = Bytes.subspan(Record->Size);
     }
@@ -533,12 +534,17 @@ std::vector<u8> NavigationMesh::Cook() const {
     std::vector<u8> Bytes(sizeof(u64));
     Append(Bytes, core::BytesOf(BakeHeader{.Config = Self->Config}));
     for (const auto& [Key, Entry] : Self->Grid) {
-        const TileDescription Record{Fingerprint(core::BytesOfArray(Entry->Triangles)),Key.first,Key.second,Entry->Data.size()};
-        Append(Bytes,core::BytesOf(Record));
-        Append(Bytes,Entry->Data);
+        const TileDescription Record{
+            Fingerprint(core::BytesOfArray(Entry->Triangles)),
+            Key.first,
+            Key.second,
+            Entry->Data.size()
+        };
+        Append(Bytes, core::BytesOf(Record));
+        Append(Bytes, Entry->Data);
     }
     const u64 Checksum = Fingerprint(std::span<const u8>(Bytes).subspan(sizeof(u64)));
-    core::WriteBytes(Bytes,0,core::BytesOf(Checksum));
+    core::WriteBytes(Bytes, 0, core::BytesOf(Checksum));
     return Bytes;
 }
 

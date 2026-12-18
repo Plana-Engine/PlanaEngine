@@ -253,6 +253,7 @@ public:
     );
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
+    [[nodiscard]] core::Result<std::string> CookNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);

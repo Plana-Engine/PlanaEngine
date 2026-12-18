@@ -38,6 +38,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/particles/ParticleComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -1542,6 +1543,42 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         CHECK(Fixture.Engine.GetWorld().GetSceneName() == "blank");
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
     }
+}
+
+TEST_CASE("navigation_bake saves the static scene for the next load", "[agent][navigation]") {
+    const plana::test::ScopedConsoleSilence Quiet;
+    AgentSceneFixture Fixture("plana_navigation_cook");
+    auto Scene = Fixture.ReadSaved();
+    Scene["entities"][1]["components"]["Collider"] = plana::core::Json{{"half_extents", {5.0, 0.1, 5.0}}};
+    Scene["entities"][1]["components"]["NavigationSurface"] = plana::core::Json::MakeObject();
+    std::ofstream(Fixture.TemporaryContent / "scenes" / "agent.scene.json") << plana::core::ToCanonicalJsonText(Scene);
+    REQUIRE(Fixture.Start());
+    plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+    plana::core::Json Result;
+    plana::i32 Code = 0;
+    std::string Error;
+    const auto Bake = [&] {
+        return plana::test::InvokeTool(
+            Dispatcher,
+            "navigation_bake",
+            plana::core::Json::MakeObject(),
+            Result,
+            Code,
+            Error
+        );
+    };
+    CHECK_FALSE(Bake());
+    REQUIRE(Fixture.Engine.StepFrames(1) == 1u);
+    REQUIRE(Bake());
+    REQUIRE(Result.Contains("path"));
+    const auto* Service = Fixture.Engine.GetWorld().TryGetResource<plana::navigation::NavigationService>();
+    REQUIRE(Service);
+    REQUIRE(Service->GetMesh());
+    CHECK(Service->GetMesh()->GetRebuiltTileCount() > 0u);
+    REQUIRE(Fixture.Engine.LoadScene("engine://scenes/agent.scene.json"));
+    REQUIRE(Fixture.Engine.StepFrames(1) == 1u);
+    REQUIRE(Service->GetMesh());
+    CHECK(Service->GetMesh()->GetRebuiltTileCount() == 0u);
 }
 
 TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene]") {

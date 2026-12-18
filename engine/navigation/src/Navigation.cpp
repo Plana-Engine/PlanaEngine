@@ -89,14 +89,19 @@ struct NavigationService::PendingBuild {
     std::optional<core::Result<NavigationMesh>> Result;
 };
 
+void NavigationService::SetCookedTiles(std::vector<u8> Bytes) {
+    CookedTiles = std::move(Bytes);
+}
+
 void NavigationService::Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs) {
+    const auto Cooked = std::exchange(CookedTiles, {});
     Reset();
     Built = true;
     if (Triangles.empty()) {
         PLANA_LOG_WARN("No navigation mesh: the scene has no static colliders");
         return;
     }
-    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config, Jobs);
+    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config, Jobs, nullptr, Cooked);
     if (!Made) {
         PLANA_LOG_WARN("No navigation mesh: {}", Made.error().Message);
         return;
@@ -142,6 +147,7 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
 
 void NavigationService::Reset() noexcept {
     ++MeshVersion;
+    CookedTiles.clear();
     Pending.reset();
     Mesh.reset();
     Built = false;
