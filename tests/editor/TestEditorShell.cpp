@@ -288,19 +288,25 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
         }
         Row += 1u + static_cast<u32>(Component.Fields.size());
     }
-    // Rows are 24 px tall; the enum row's next button sits at its right end.
+    // Rows are 24 px tall. The enum row's dropdown fills its right part, 20 px tall in the middle of the row; its
+    // options open under it, 22 px each, after the popup's 1 px border and 2 px padding.
     const ui::UiNodeRect List = Test.Node("inspector_rows");
     const auto RowY = [&List](u32 Index) {
         return List.MinPixels.y + (24.0f * static_cast<f32>(Index)) + 12.0f;
     };
-    const core::Vec2 Next{List.MinPixels.x + List.SizePixels.x - 16.0f, RowY(HeaderRow + 1u)};
+    const f32 ValueX = List.MinPixels.x + List.SizePixels.x - 16.0f;
+    const core::Vec2 Open{ValueX, RowY(HeaderRow + 1u)};
+    const core::Vec2 VisibleOption{ValueX, Open.y + 10.0f + 3.0f + 22.0f + 11.0f};
 
-    Test.Click(Next);
+    Test.Click(Open);
+    Test.Click(VisibleOption);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
 
+    // With the component closed, its rows are gone: the same clicks choose nothing.
     Test.Click(core::Vec2{List.MinPixels.x + 40.0f, RowY(HeaderRow)});
-    Test.Click(Next);
+    Test.Click(Open);
+    Test.Click(VisibleOption + core::Vec2{0.0f, 22.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
 }
