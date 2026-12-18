@@ -32,6 +32,9 @@ constexpr i32 MaxPathCorners = 512;
 constexpr i32 MaxQueryNodes = 4096;
 // Recast's advice for indoor levels: three cells per walker radius, so erosion keeps exactly the radius.
 constexpr i32 RadiusCells = 3;
+// A path corner closer than this to the line between its neighbours (seen from above) is no turn. Detour keeps the
+// tile corner a straight path passes through, on one side of a seam or the other as rounding picks.
+constexpr f32 StraightCornerToleranceM = 0.001f;
 
 template <typename T, void (*Free)(T*)>
 struct RecastDeleter {
@@ -52,6 +55,13 @@ using DetourQueryPointer = RecastPointer<dtNavMeshQuery, &dtFreeNavMeshQuery>;
 
 f32 CellSizeOf(const NavigationMeshConfig& Config) {
     return Config.AgentRadiusM / static_cast<f32>(RadiusCells);
+}
+
+bool IsStraightThrough(const core::Vec3& Before, const core::Vec3& Corner, const core::Vec3& After) {
+    const core::Vec2 Span{After.x - Before.x, After.z - Before.z};
+    const core::Vec2 Offset{Corner.x - Before.x, Corner.z - Before.z};
+    const f32 ParallelogramArea = (Span.x * Offset.y) - (Span.y * Offset.x);
+    return std::abs(ParallelogramArea) <= StraightCornerToleranceM * glm::length(Span);
 }
 
 std::array<f32, 3> ToArray(const core::Vec3& Value) {
@@ -453,7 +463,12 @@ std::vector<core::Vec3> NavigationMesh::FindPath(const core::Vec3& From, const c
     std::vector<core::Vec3> Path;
     Path.reserve(static_cast<usize>(CornerCount));
     for (i32 Corner = 0; Corner < CornerCount; ++Corner) {
-        Path.push_back(FromArray(&Corners[static_cast<usize>(Corner) * 3]));
+        const core::Vec3 Point = FromArray(&Corners[static_cast<usize>(Corner) * 3]);
+        if (Path.size() >= 2 && IsStraightThrough(Path[Path.size() - 2], Path.back(), Point)) {
+            Path.back() = Point;
+        } else {
+            Path.push_back(Point);
+        }
     }
     return Path;
 }

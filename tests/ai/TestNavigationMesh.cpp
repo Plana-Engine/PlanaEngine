@@ -77,6 +77,24 @@ TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs
     CHECK_FALSE(NavigationMesh::Build(Level, {.TileSizeCells = 0}).has_value());
 }
 
+TEST_CASE("A straight path keeps no corner where it crosses the corner of four tiles", "[ai][navmesh]") {
+    std::vector<Vec3> Level;
+    AddBox(Level, {-5.0f, -0.2f, -5.0f}, {5.0f, 0.0f, 5.0f});
+    const auto Mesh = plana::ai::NavigationMesh::Build(Level, {});
+    REQUIRE(Mesh.has_value());
+    REQUIRE(Mesh->GetTileCount() == 4u);
+    // The tiles meet at the origin, and each line from From to To runs through it.
+    const auto CheckStraight = [&Mesh](Vec3 From, Vec3 To) {
+        const std::vector<Vec3> Path = Mesh->FindPath(From, To);
+        REQUIRE(Path.size() == 2u);
+        CHECK(glm::length(Path.front() - From) < 0.1f);
+        CHECK(glm::length(Path.back() - To) < 0.1f);
+    };
+    CheckStraight({-3.0f, 0.0f, -0.01f}, {3.0f, 0.0f, 0.01f});
+    CheckStraight({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, 3.0f});
+    CheckStraight({-3.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f});
+}
+
 TEST_CASE("A single tile and distant islands share the same grid", "[ai][navmesh]") {
     std::vector<Vec3> Level;
     AddBox(Level, {1.0f, -0.2f, 1.0f}, {5.0f, 0.0f, 5.0f});

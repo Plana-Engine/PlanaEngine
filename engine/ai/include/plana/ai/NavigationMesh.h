@@ -43,6 +43,7 @@ public:
     NavigationMesh& operator=(const NavigationMesh&) = delete;
     ~NavigationMesh();
 
+    // The shortest path's start, the corners where it turns and its end; empty when no path joins them.
     [[nodiscard]] std::vector<core::Vec3> FindPath(const core::Vec3& From, const core::Vec3& To) const;
     [[nodiscard]] std::optional<core::Vec3> FindNearestPoint(const core::Vec3& Point) const;
     [[nodiscard]] u32 GetPolygonCount() const noexcept;
