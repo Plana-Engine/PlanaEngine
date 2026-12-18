@@ -140,6 +140,9 @@ struct UiBindingFrame {
     static constexpr std::string_view ResourceName = "UiBindingFrame";
 
     UiBindingFrame() = default;
+    ~UiBindingFrame() = default;
+    UiBindingFrame(const UiBindingFrame&) = delete;
+    UiBindingFrame& operator=(const UiBindingFrame&) = delete;
     UiBindingFrame(UiBindingFrame&&) = default;
     UiBindingFrame& operator=(UiBindingFrame&&) = default;
 

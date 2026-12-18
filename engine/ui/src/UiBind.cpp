@@ -620,7 +620,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         AddTemplate(Source.Template);
         std::ranges::for_each(Source.ItemTemplates, AddTemplate);
         const core::Json* Array = ReadGameValue(Frame, Source.From);
-        if (std::ranges::contains(ListTemplates, nullptr) || !Array || !Array->IsArray()) {
+        if (std::ranges::contains(ListTemplates, nullptr) || Array == nullptr || !Array->IsArray()) {
             continue;
         }
         const auto Count = static_cast<u32>(Array->Size());
