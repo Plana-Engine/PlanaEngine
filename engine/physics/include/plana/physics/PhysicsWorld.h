@@ -158,8 +158,9 @@ public:
     [[nodiscard]] std::vector<RaycastHit> RaycastAll(const RaycastQuery& Query) const;
     [[nodiscard]] SweepHit SweepSphereClosest(const SphereSweepQuery& Query) const;
     [[nodiscard]] SweepHit SweepCapsuleClosest(const CapsuleSweepQuery& Query) const;
+    // The level a navigation mesh is built from: every static, non-sensor collider's triangles. Kinematic bodies
+    // (doors, drawers) never count, so a closed door is walked through and an open one is not walked around.
     [[nodiscard]] std::vector<core::Vec3> CollectNavigationTriangles() const;
-    [[nodiscard]] u64 GetNavigationGeometryVersion() const noexcept;
 
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
     void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);

@@ -1,9 +1,11 @@
 #pragma once
 
-// Walking characters along the level's navigation mesh. The runtime keeps one mesh built from the level's colliders
-// (physics::PhysicsWorld::CollectNavigationTriangles: closed doors stay out, open ones are walked around;
-// ai.update_navmesh rebuilds it whenever they change), and every entity
-// with NavigationAgentComponent walks its character there when the game sends a NavigationMoveRequest:
+// Walking characters along the level's navigation mesh. A scene with a NavigationSurfaceComponent gets one mesh, built
+// by ai.build_navmesh once, on the first tick the surface exists after the scene starts, from the level's static
+// colliders (physics::PhysicsWorld::CollectNavigationTriangles: doors and other kinematic bodies stay out). Nothing
+// rebuilds it during play, so opening a door or spawning a collider costs no frame time; loading, reloading or
+// replaying the scene builds it again. Every entity with NavigationAgentComponent walks its character there when the
+// game sends a NavigationMoveRequest:
 //   World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Chaser), .Destination = LastSeenAt});
 // ai.follow_paths finds the way and writes the character's CharacterMoveInputComponent each tick (its MoveInput and
 // ReferenceYawRad; the game keeps choosing MoveSpeedMps) until it arrives; NavigationAgentRuntimeComponent says how it
@@ -29,6 +31,10 @@ class World;
 namespace plana::ai {
 
 struct AiWriteKey;
+
+struct NavigationSurfaceComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 struct NavigationAgentComponent {
     f32 ArriveDistanceM = 0.3f;
@@ -79,16 +85,19 @@ public:
     [[nodiscard]] u64 GetMeshVersion() const noexcept {
         return MeshVersion;
     }
-    [[nodiscard]] bool Update(u64 GeometryVersion, std::span<const core::Vec3> Triangles);
-    [[nodiscard]] bool IsBuiltFrom(u64 GeometryVersion) const noexcept {
-        return BuiltGeometryVersion == GeometryVersion;
+    [[nodiscard]] bool IsBuilt() const noexcept {
+        return Built;
     }
+    // Builds the scene's mesh from the level's triangles; no triangles, or none walkable, leaves no mesh.
+    void Build(std::span<const core::Vec3> Triangles);
+    // Forgets the mesh when the scene is replaced, so the next scene builds its own.
+    void Reset() noexcept;
 
 private:
     NavigationMeshConfig Config{};
     std::optional<NavigationMesh> Mesh;
     u64 MeshVersion = 0;
-    std::optional<u64> BuiltGeometryVersion;
+    bool Built = false;
 };
 
 void RegisterNavigationTypes(world::World& TargetWorld);
