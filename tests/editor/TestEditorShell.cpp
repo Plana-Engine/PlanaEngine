@@ -244,6 +244,27 @@ TEST_CASE("plana::editor Scene Hierarchy rows select and deselect entities", "[e
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 }
 
+TEST_CASE("plana::editor hierarchy keeps the click target with a recycled row", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan device for the hierarchy test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    auto& World = Test.Engine.GetWorld();
+    const auto First = World.Spawn("first");
+    const auto Old = World.Spawn("second");
+    REQUIRE(First.Index < Old.Index);
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    REQUIRE(World.Despawn(Old));
+    const auto Replacement = World.Spawn("second");
+    REQUIRE(Replacement.Index == Old.Index);
+    REQUIRE(Replacement.Generation != Old.Generation);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(Test.Node("hierarchy_rows").MinPixels + core::Vec2{40.0f, 33.0f});
+    CHECK(Test.Session.GetSelectedEntity() == Replacement);
+}
+
 TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {

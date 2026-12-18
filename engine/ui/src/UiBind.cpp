@@ -593,19 +593,8 @@ std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
     return std::nullopt;
 }
 
-void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const world::World* Game) {
+void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame) {
     PLANA_PROFILE_SCOPE("ui.list");
-    auto* const BindingFrame = Ui.TryGetResource<UiBindingFrame>();
-    if (BindingFrame == nullptr) {
-        return;
-    }
-    UiBindingFrame& Frame = *BindingFrame;
-    Frame.Rows.clear();
-    Frame.Fields.clear();
-    Frame.Game = Game;
-    if (Game == nullptr) {
-        return;
-    }
     std::vector<world::EntityId> Lists;
     Ui.Each<UiListComponent>([&](world::EntityId Entity, const UiListComponent&) {
         Lists.push_back(Entity);

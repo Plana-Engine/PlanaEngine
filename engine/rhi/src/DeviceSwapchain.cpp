@@ -107,10 +107,12 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
         }
     }
 
-    u32 DesiredImageCount = std::max<u32>(Caps.minImageCount + 1u, 3u);
-    if (Caps.maxImageCount > 0 && DesiredImageCount > Caps.maxImageCount) {
-        DesiredImageCount = Caps.maxImageCount;
-    }
+    const u32 DesiredImageCount = GetSwapchainImageCount(
+        ChosenPresentMode == VK_PRESENT_MODE_FIFO_KHR,
+        Caps.minImageCount,
+        Caps.maxImageCount,
+        DeviceImplState::MaxFramesInFlight
+    );
 
     VkSwapchainKHR OldSwapchain = State.Swapchain;
 

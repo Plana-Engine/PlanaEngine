@@ -225,6 +225,29 @@ TEST_CASE("UiBind copies game resource fields into UI fields every frame", "[ui]
     CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Prompt).Value == world::Visibility::Inherited);
 }
 
+TEST_CASE("UiBind refreshes rows and scalar values together when the game world changes", "[ui][bind]") {
+    world::World Other;
+    Other.RegisterGameResource<HudResource>();
+    Other.TryGetResource<HudResource>()->Items = {"shield"};
+    Other.TryGetResource<HudResource>()->Prompt = "second";
+    BindTestWorld Test;
+    Test.Hud().Items = {"sword"};
+    REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
+    Test.Update();
+    const auto Prompt = Test.Find(BindTestWorld::PromptUuid);
+    CHECK(Test.ItemKeys() == std::vector<std::string>{"sword"});
+    Test.Ui.SetGameWorld(nullptr);
+    Test.Update();
+    Test.Ui.SetGameWorld(&Other);
+    Test.Update();
+    CHECK(Test.ItemKeys() == std::vector<std::string>{"shield"});
+    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Prompt).Key == "second"_id);
+    Test.Ui.SetGameWorld(&Test.Game);
+    Test.Update();
+    CHECK(Test.ItemKeys() == std::vector<std::string>{"sword"});
+    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Prompt).Key == "press_e"_id);
+}
+
 TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][bind]") {
     BindTestWorld Test;
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));

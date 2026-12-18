@@ -32,6 +32,16 @@ TEST_CASE("Format region sizes: texel formats by texel, block-compressed formats
     CHECK(GetFormatRegionBytes(Format::Undefined, 4, 4) == 0u);
 }
 
+TEST_CASE("FIFO presentation asks only for the frames in flight; unlocked presentation keeps a spare", "[rhi]") {
+    using plana::rhi::GetSwapchainImageCount;
+    CHECK(GetSwapchainImageCount(true, 2, 0, 2) == 2u);
+    CHECK(GetSwapchainImageCount(true, 3, 4, 2) == 3u);
+    CHECK(GetSwapchainImageCount(true, 1, 8, 2) == 2u);
+    CHECK(GetSwapchainImageCount(false, 2, 0, 2) == 3u);
+    CHECK(GetSwapchainImageCount(false, 2, 2, 2) == 2u);
+    CHECK(GetSwapchainImageCount(false, 3, 8, 2) == 4u);
+}
+
 TEST_CASE("A BC7 texture uploads whole 4x4 blocks for every mip, partial edge blocks included", "[rhi]") {
     plana::rhi::Device Device;
     plana::rhi::DeviceConfig Config{};
@@ -249,34 +259,37 @@ TEST_CASE(
     std::filesystem::remove(CliOutPng, Ec);
 
 #if !defined(PLANA_HEADLESS_ONLY)
-    plana::runtime::Runtime WindowRuntime;
-    plana::runtime::RuntimeConfig WindowConfig{};
-    WindowConfig.Mode = plana::runtime::RuntimeMode::Window;
-    WindowConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
-    WindowConfig.EnableGpuValidation = true;
-    WindowConfig.EnableVSync = false;
-    WindowConfig.Window.Title = "PlanaEngine Vulkan 1.3 Window Test";
-    WindowConfig.Window.Width = 640;
-    WindowConfig.Window.Height = 360;
-    WindowConfig.Window.Hidden = true;
-    WindowConfig.WorkerThreads = 2;
-    WindowConfig.MaxFrames = 5;
+    for (const bool EnableVSync : {true, false}) {
+        CAPTURE(EnableVSync);
+        plana::runtime::Runtime WindowRuntime;
+        plana::runtime::RuntimeConfig WindowConfig{};
+        WindowConfig.Mode = plana::runtime::RuntimeMode::Window;
+        WindowConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
+        WindowConfig.EnableGpuValidation = true;
+        WindowConfig.EnableVSync = EnableVSync;
+        WindowConfig.Window.Title = "PlanaEngine Vulkan 1.3 Window Test";
+        WindowConfig.Window.Width = 640;
+        WindowConfig.Window.Height = 360;
+        WindowConfig.Window.Hidden = true;
+        WindowConfig.WorkerThreads = 2;
+        WindowConfig.MaxFrames = 5;
 
-    REQUIRE(WindowRuntime.Initialize(WindowConfig));
-    REQUIRE(WindowRuntime.IsGraphicsActive());
-    REQUIRE(WindowRuntime.GetRenderer()->GetDevice().HasSwapchain());
+        REQUIRE(WindowRuntime.Initialize(WindowConfig));
+        REQUIRE(WindowRuntime.IsGraphicsActive());
+        REQUIRE(WindowRuntime.GetRenderer()->GetDevice().HasSwapchain());
 
-    const auto WinStats = WindowRuntime.Run();
-    REQUIRE(WinStats.FramesExecuted == 5);
+        const auto WinStats = WindowRuntime.Run();
+        REQUIRE(WinStats.FramesExecuted == 5);
 
-    const auto WindowValidationStats = WindowRuntime.GetRenderer()->GetDevice().GetValidationStats();
-    INFO(
-        "Window Validation Errors=" << WindowValidationStats.ErrorCount
-                                    << " Warnings=" << WindowValidationStats.WarningCount
-    );
-    REQUIRE(WindowValidationStats.ErrorCount == 0);
-    REQUIRE(WindowValidationStats.WarningCount == 0);
-    WindowRuntime.Shutdown();
+        const auto WindowValidationStats = WindowRuntime.GetRenderer()->GetDevice().GetValidationStats();
+        INFO(
+            "Window Validation Errors=" << WindowValidationStats.ErrorCount
+                                        << " Warnings=" << WindowValidationStats.WarningCount
+        );
+        REQUIRE(WindowValidationStats.ErrorCount == 0);
+        REQUIRE(WindowValidationStats.WarningCount == 0);
+        WindowRuntime.Shutdown();
+    }
 #endif
 }
 
