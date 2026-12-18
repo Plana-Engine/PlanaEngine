@@ -1,4 +1,4 @@
-#include "plana/ai/NavigationMesh.h"
+#include "plana/navigation/NavigationMesh.h"
 
 #include <DetourNavMesh.h>
 #include <DetourNavMeshBuilder.h>
@@ -14,7 +14,7 @@
 
 #include "plana/core/JobSystem.h"
 
-namespace plana::ai {
+namespace plana::navigation {
 
 namespace {
 
@@ -492,4 +492,4 @@ u32 NavigationMesh::GetPolygonCount() const noexcept {
     return Self->PolygonCount;
 }
 
-}  // namespace plana::ai
+}  // namespace plana::navigation

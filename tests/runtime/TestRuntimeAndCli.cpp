@@ -673,9 +673,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "character.ragdoll_activation",
             "gameplay.kinematic_mover",
             "world.apply_commands",
-            "ai.follow_paths",
+            "navigation.follow_paths",
             "physics.sync_from_world",
-            "ai.build_navmesh",
+            "navigation.build_navmesh",
         }
     );
     CHECK(Systems.GetStageOrder(SystemStage::Physics) == Names{"physics.step"});

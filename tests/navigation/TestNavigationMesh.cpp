@@ -4,8 +4,8 @@
 #include <cmath>
 #include <vector>
 
-#include "plana/ai/NavigationMesh.h"
 #include "plana/core/Math.h"
+#include "plana/navigation/NavigationMesh.h"
 
 namespace {
 
@@ -47,8 +47,8 @@ plana::f32 PathLength(const std::vector<Vec3>& Path) {
 
 }  // namespace
 
-TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs", "[ai][navmesh]") {
-    using plana::ai::NavigationMesh;
+TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs", "[navigation][navmesh]") {
+    using plana::navigation::NavigationMesh;
     std::vector<Vec3> Level;
     AddBox(Level, {-18.0f, -0.2f, 1.0f}, {18.0f, 0.0f, 5.0f});
     const Vec3 From{-16.0f, 0.0f, 3.0f};
@@ -77,10 +77,10 @@ TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs
     CHECK_FALSE(NavigationMesh::Build(Level, {.TileSizeCells = 0}).has_value());
 }
 
-TEST_CASE("A straight path keeps no corner where it crosses the corner of four tiles", "[ai][navmesh]") {
+TEST_CASE("A straight path keeps no corner where it crosses the corner of four tiles", "[navigation][navmesh]") {
     std::vector<Vec3> Level;
     AddBox(Level, {-5.0f, -0.2f, -5.0f}, {5.0f, 0.0f, 5.0f});
-    const auto Mesh = plana::ai::NavigationMesh::Build(Level, {});
+    const auto Mesh = plana::navigation::NavigationMesh::Build(Level, {});
     REQUIRE(Mesh.has_value());
     REQUIRE(Mesh->GetTileCount() == 4u);
     // The tiles meet at the origin, and each line from From to To runs through it.
@@ -98,19 +98,19 @@ TEST_CASE("A straight path keeps no corner where it crosses the corner of four t
     CheckStraight({-3.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f});
 }
 
-TEST_CASE("A single tile and distant islands share the same grid", "[ai][navmesh]") {
+TEST_CASE("A single tile and distant islands share the same grid", "[navigation][navmesh]") {
     std::vector<Vec3> Level;
     AddBox(Level, {1.0f, -0.2f, 1.0f}, {5.0f, 0.0f, 5.0f});
     const auto SingleIsland = Level;
-    const auto One = plana::ai::NavigationMesh::Build(Level, {});
+    const auto One = plana::navigation::NavigationMesh::Build(Level, {});
     REQUIRE(One.has_value());
     CHECK(One->GetTileCount() == 1u);
     AddBox(Level, {1002.0f, -0.2f, 1.0f}, {1005.0f, 0.0f, 5.0f});
-    const auto Islands = plana::ai::NavigationMesh::Build(Level, {}, nullptr, &*One);
+    const auto Islands = plana::navigation::NavigationMesh::Build(Level, {}, nullptr, &*One);
     REQUIRE(Islands.has_value());
     CHECK(Islands->GetTileCount() == 2u);
     CHECK(Islands->GetRebuiltTileCount() == 1u);
-    const auto Removed = plana::ai::NavigationMesh::Build(SingleIsland, {}, nullptr, &*Islands);
+    const auto Removed = plana::navigation::NavigationMesh::Build(SingleIsland, {}, nullptr, &*Islands);
     REQUIRE(Removed.has_value());
     CHECK(Removed->GetRebuiltTileCount() == 0u);
     CHECK(Removed->GetTileCount() == 1u);
@@ -119,9 +119,9 @@ TEST_CASE("A single tile and distant islands share the same grid", "[ai][navmesh
     CHECK(Islands->FindPath({3.0f, 0.0f, 3.0f}, {1003.0f, 0.0f, 3.0f}).empty());
 }
 
-TEST_CASE("A path goes around a wall through the gap at its end", "[ai][navmesh]") {
+TEST_CASE("A path goes around a wall through the gap at its end", "[navigation][navmesh]") {
     const std::vector<Vec3> Level = FloorWithWall(3.0f);
-    plana::core::Result<plana::ai::NavigationMesh> Mesh = plana::ai::NavigationMesh::Build(Level, {});
+    plana::core::Result<plana::navigation::NavigationMesh> Mesh = plana::navigation::NavigationMesh::Build(Level, {});
     REQUIRE(Mesh.has_value());
     CHECK(Mesh->GetPolygonCount() > 0u);
 
@@ -135,20 +135,22 @@ TEST_CASE("A path goes around a wall through the gap at its end", "[ai][navmesh]
         return Corner.z > 3.3f;
     }));
     CHECK(PathLength(Path) > 13.0f);
-    plana::core::Result<plana::ai::NavigationMesh> Again = plana::ai::NavigationMesh::Build(Level, {});
+    plana::core::Result<plana::navigation::NavigationMesh> Again = plana::navigation::NavigationMesh::Build(Level, {});
     REQUIRE(Again.has_value());
     CHECK(Again->FindPath(From, To) == Path);
 }
 
-TEST_CASE("No path crosses a wall with no gap", "[ai][navmesh]") {
-    plana::core::Result<plana::ai::NavigationMesh> Mesh = plana::ai::NavigationMesh::Build(FloorWithWall(5.0f), {});
+TEST_CASE("No path crosses a wall with no gap", "[navigation][navmesh]") {
+    plana::core::Result<plana::navigation::NavigationMesh> Mesh =
+        plana::navigation::NavigationMesh::Build(FloorWithWall(5.0f), {});
     REQUIRE(Mesh.has_value());
     CHECK(Mesh->FindPath({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, -3.0f}).empty());
     CHECK_FALSE(Mesh->FindPath({-3.0f, 0.0f, -3.0f}, {-3.0f, 0.0f, 3.0f}).empty());
 }
 
-TEST_CASE("The nearest point of the mesh lies on the floor, kept off the walls", "[ai][navmesh]") {
-    plana::core::Result<plana::ai::NavigationMesh> Mesh = plana::ai::NavigationMesh::Build(FloorWithWall(3.0f), {});
+TEST_CASE("The nearest point of the mesh lies on the floor, kept off the walls", "[navigation][navmesh]") {
+    plana::core::Result<plana::navigation::NavigationMesh> Mesh =
+        plana::navigation::NavigationMesh::Build(FloorWithWall(3.0f), {});
     REQUIRE(Mesh.has_value());
     const Vec3 Missing{99.0f, 99.0f, 99.0f};
     const Vec3 OnFloor = Mesh->FindNearestPoint({-2.0f, 0.5f, 0.0f}).value_or(Missing);
@@ -160,9 +162,10 @@ TEST_CASE("The nearest point of the mesh lies on the floor, kept off the walls",
     CHECK_FALSE(Mesh->FindNearestPoint({20.0f, 0.0f, 20.0f}).has_value());
 }
 
-TEST_CASE("A navigation mesh needs whole triangles with a walkable floor", "[ai][navmesh]") {
+TEST_CASE("A navigation mesh needs whole triangles with a walkable floor", "[navigation][navmesh]") {
     const std::vector<Vec3> NotTriangles{{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}};
-    plana::core::Result<plana::ai::NavigationMesh> Broken = plana::ai::NavigationMesh::Build(NotTriangles, {});
+    plana::core::Result<plana::navigation::NavigationMesh> Broken =
+        plana::navigation::NavigationMesh::Build(NotTriangles, {});
     REQUIRE_FALSE(Broken.has_value());
     CHECK(Broken.error().Code == plana::core::ErrorCode::InvalidData);
 
@@ -175,15 +178,17 @@ TEST_CASE("A navigation mesh needs whole triangles with a walkable floor", "[ai]
         {0.0f, 3.0f, 0.0f},
         {0.0f, 0.0f, 1.0f}
     );
-    plana::core::Result<plana::ai::NavigationMesh> Upright = plana::ai::NavigationMesh::Build(WallOnly, {});
+    plana::core::Result<plana::navigation::NavigationMesh> Upright =
+        plana::navigation::NavigationMesh::Build(WallOnly, {});
     REQUIRE_FALSE(Upright.has_value());
     CHECK(Upright.error().Code == plana::core::ErrorCode::InvalidData);
 }
 
-TEST_CASE("A long floor makes a few polygons, and the mesh follows a ridge's height", "[ai][navmesh]") {
+TEST_CASE("A long floor makes a few polygons, and the mesh follows a ridge's height", "[navigation][navmesh]") {
     std::vector<Vec3> Corridor;
     AddBox(Corridor, {-20.0f, -0.2f, -2.0f}, {20.0f, 0.0f, 2.0f});
-    plana::core::Result<plana::ai::NavigationMesh> Long = plana::ai::NavigationMesh::Build(Corridor, {});
+    plana::core::Result<plana::navigation::NavigationMesh> Long =
+        plana::navigation::NavigationMesh::Build(Corridor, {});
     REQUIRE(Long.has_value());
     CHECK(Long->GetPolygonCount() >= 3u);
     CHECK(Long->GetPolygonCount() < 50u);
@@ -205,7 +210,7 @@ TEST_CASE("A long floor makes a few polygons, and the mesh follows a ridge's hei
         {0.0f, 0.5f, 2.0f},
         {0.0f, 1.0f, 0.0f}
     );
-    plana::core::Result<plana::ai::NavigationMesh> Hill = plana::ai::NavigationMesh::Build(Ridge, {});
+    plana::core::Result<plana::navigation::NavigationMesh> Hill = plana::navigation::NavigationMesh::Build(Ridge, {});
     REQUIRE(Hill.has_value());
     const Vec3 Top = Hill->FindNearestPoint({0.0f, 1.0f, 0.0f}).value_or(Vec3{99.0f, 99.0f, 99.0f});
     CHECK(Top.y == Catch::Approx(0.5f).margin(0.15f));

@@ -31,6 +31,7 @@ target_link_libraries(plana_gameplay
         plana::particles
         plana::physics
         plana::anim
+        plana::navigation
         plana::ai
     PRIVATE
         plana::compiler_options

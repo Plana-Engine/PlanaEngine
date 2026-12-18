@@ -125,15 +125,15 @@ flowchart TB
 
 ---
 
-## M15: NPC AI (`plana::ai`, `plana::physics`)
+## M15: NPC AI (`plana::ai`, `plana::navigation`, `plana::physics`)
 **목표**: NPC가 길을 찾고, 시야와 소리로 대상을 감지하며, 데이터로 정한 행동을 고정 틱에서 결정적으로 실행합니다.
 첫 사용처는 공포 샘플의 추적자(찾고, 쫓고, 숨으면 놓침)이고, 소리 감지가 M14 효과음을 쓰므로 그 뒤에 합니다.
 
 - **길찾기**: Recast/Detour(PIMPL)로 정적 콜라이더에서 오프라인 베이킹한 NavMesh(닫힌 문 지나가기 포함), 경로 추종은 `CharacterMoveInputComponent`에 씁니다.
-  들어감: `ai::NavigationMesh`(삼각형에서 빌드, 경로·가장 가까운 점 질의)와 레벨 삼각형(`CollectNavigationTriangles`: 정적 콜라이더만, 그래서 문·서랍 같은 키네마틱 몸체는 닫혀도 열려도 메시에 없고 닫힌 문은 지나감).
-  들어감: 경로 추종(`ai::NavigationAgentComponent`, `NavigationMoveRequest`/`NavigationStopRequest`, `ai.follow_paths`가 `CharacterMoveInputComponent`에 씀).
-  `ai::NavigationSurfaceComponent`가 있는 장면은 첫 틱에 정적 콜라이더에서 한 변이 기본 64셀인 타일을 병렬로 만듭니다.
-  플레이 중에는 `ai::NavigationRebuildRequest`를 보낸 경우에만 정적 지오메트리를 다시 수집하고 입력이 바뀐 타일을 비동기로 구워 다음 고정 틱에 반영합니다.
+  들어감: `navigation::NavigationMesh`(삼각형에서 빌드, 경로·가장 가까운 점 질의)와 레벨 삼각형(`CollectNavigationTriangles`: 정적 콜라이더만, 그래서 문·서랍 같은 키네마틱 몸체는 닫혀도 열려도 메시에 없고 닫힌 문은 지나감).
+  들어감: 경로 추종(`navigation::NavigationAgentComponent`, `NavigationMoveRequest`/`NavigationStopRequest`, `navigation.follow_paths`가 `CharacterMoveInputComponent`에 씀).
+  `navigation::NavigationSurfaceComponent`가 있는 장면은 첫 틱에 정적 콜라이더에서 한 변이 기본 64셀인 타일을 병렬로 만듭니다.
+  플레이 중에는 `navigation::NavigationRebuildRequest`를 보낸 경우에만 정적 지오메트리를 다시 수집하고 입력이 바뀐 타일을 비동기로 구워 다음 고정 틱에 반영합니다.
   문을 열 때는 갱신하지 않으며 오프라인 베이킹과 M26 타일 스트리밍은 아직 구현하지 않았습니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
@@ -383,13 +383,13 @@ flowchart TB
 
 ---
 
-## M26: Open World Streaming (`plana::world`, `plana::asset`, `plana::render`, `plana::ai`)
+## M26: Open World Streaming (`plana::world`, `plana::asset`, `plana::render`, `plana::navigation`)
 **목표**: 캐릭터·프리팹 자산을 수 km² 규모의 심리스 오픈월드로 넓힙니다.
 
 - **ECS 규모 대응 (먼저)**: 셀 단위 대량 스폰·해제를 반복하므로 M15 기준선으로 병목을 찾아 풀고, 결정적 순회 순서는 지킵니다.
 - 수십 km 좌표 정밀도 검증, 그리드 셀 비동기 스트리밍(프리팹 대량 배치, `.pak` 청크), VRAM 스트리밍 예산, HLOD.
 - 지형과 도로·보도 스플라인: 대량 배치는 AI 절차적 생성·MCP, 정밀 형상은 Blender 에셋 경로로 만들고 C++ 저작 UI는 만들지 않습니다.
-- `plana::ai` 타일 스트리밍 NavMesh, `plana::net` 셀 기반 관심 영역 복제.
+- `plana::navigation` 타일 스트리밍 NavMesh, `plana::net` 셀 기반 관심 영역 복제.
 - **완료 조건 밖 후보**: 착수 때 벤치마크로 실제 병목을 다시 확인하고 정합니다([UNITY_ECS_COMPARISON.md](research/UNITY_ECS_COMPARISON.md), [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md)).
   - ECS 순회·`SyncTransforms` 증분화(M15 기준선에서 바뀌지 않은 10만 엔티티 틱의 대부분)·시스템 병렬 실행, IO 전용 스레드와 잡 우선순위
   - 에셋 준비가 끝난 뒤 한 틱에 함께 시뮬레이션에 들어가기(결과가 에셋 도착 시점에 따라 달라지지 않게), GPU 업로드 비동기화

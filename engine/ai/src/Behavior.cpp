@@ -8,10 +8,10 @@
 #include <vector>
 
 #include "AiWriteKey.h"
-#include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
@@ -145,7 +145,7 @@ using RunBehaviorsWorld = world::SystemWorld<
         AiControllerComponent,
         BehaviorComponent,
         PerceptionRuntimeComponent,
-        NavigationAgentRuntimeComponent,
+        navigation::NavigationAgentRuntimeComponent,
         world::FixedTime>,
     world::Writes<BehaviorRuntimeComponent, BehaviorService>,
     world::Sends<>,
@@ -158,7 +158,7 @@ struct BehaviorEvent {
 
 struct Senses {
     const PerceptionRuntimeComponent* Perception = nullptr;
-    const NavigationAgentRuntimeComponent* Walk = nullptr;
+    const navigation::NavigationAgentRuntimeComponent* Walk = nullptr;
 };
 
 bool Lasted(u32 Ticks, f32 AfterSec, f32 DeltaSec) {
@@ -181,9 +181,9 @@ bool Holds(
         case BehaviorCondition::HearsNoise:
             return Entity.Perception != nullptr && Entity.Perception->HeardLevelFraction > 0.0f;
         case BehaviorCondition::Arrived:
-            return Entity.Walk != nullptr && Entity.Walk->Status == NavigationAgentStatus::Arrived;
+            return Entity.Walk != nullptr && Entity.Walk->Status == navigation::NavigationAgentStatus::Arrived;
         case BehaviorCondition::Unreachable:
-            return Entity.Walk != nullptr && Entity.Walk->Status == NavigationAgentStatus::Unreachable;
+            return Entity.Walk != nullptr && Entity.Walk->Status == navigation::NavigationAgentStatus::Unreachable;
         case BehaviorCondition::TimeInState:
             return Lasted(Behavior.StateTicks, Transition.AfterSec, DeltaSec);
         case BehaviorCondition::Event:
@@ -221,7 +221,7 @@ void RunBehaviors(RunBehaviorsWorld& World) {
             const world::EntityId Body = World.Resolve(Controller.Controlled);
             const Senses EntitySenses{
                 .Perception = World.TryGet<PerceptionRuntimeComponent>(Body),
-                .Walk = World.TryGet<NavigationAgentRuntimeComponent>(Body),
+                .Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Body),
             };
             if (Behavior.State.IsEmpty()) {
                 Behavior.State = Machine->InitialState;

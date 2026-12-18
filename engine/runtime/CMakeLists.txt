@@ -45,5 +45,6 @@ target_link_libraries(plana_runtime
         plana::ui
         plana::video
         plana::gameplay
+        plana::navigation
         plana::ai
 )
