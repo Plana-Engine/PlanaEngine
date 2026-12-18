@@ -351,7 +351,7 @@ void ExtractInstanceParticles(
             .Key = State.RenderKey,
             .MaxParticles = Emitter.MaxParticles,
             .SpawnCount = State.FrameSpawnCount,
-            .SpawnSeed = particles::MakeParticleSpawnSeed(State),
+            .SpawnSeed = particles::MakeParticleSpawnSeed(Instance, Index),
             .Origin = Instance.Origin,
             .Axis = Instance.Axis,
             .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeAngleDeg).Value,

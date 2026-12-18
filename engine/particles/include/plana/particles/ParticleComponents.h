@@ -85,6 +85,8 @@ struct ParticleInstances {
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
 };
 
-[[nodiscard]] u32 MakeParticleSpawnSeed(const ParticleEmitterState& State) noexcept;
+// Seed of one emitter's spawns this frame, from the entity's uuid, the emitter's name and how many it spawned before:
+// an effect played again (saved file, reloaded scene) spawns the same particles.
+[[nodiscard]] u32 MakeParticleSpawnSeed(const ParticleEffectInstance& Instance, usize EmitterIndex) noexcept;
 
 }  // namespace plana::particles

@@ -58,7 +58,9 @@ public:
     [[nodiscard]] core::Json Inspect(const ParticleInstances& Instances) const;
 
 private:
-    void RefreshInstance(ParticleEffectInstance& Instance);
+    // Takes the effect file's current description; true when the file changed since the instance read it and the
+    // instance started again.
+    [[nodiscard]] bool RefreshInstance(ParticleEffectInstance& Instance);
 
     ParticleEffectLibrary Effects;
     u64 RenderKeyTotal = 0;

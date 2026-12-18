@@ -686,8 +686,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].FrameSpawnCount == 24u);
     const u64 FirstKey = Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey;
-    const u32 FirstSeed =
-        particles::MakeParticleSpawnSeed(Instances(SimWorld).EntityInstances.begin()->second.States[0]);
+    const u32 FirstSeed = particles::MakeParticleSpawnSeed(OnlyInstance(SimWorld), 0u);
 
     SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1, 0.0f);
@@ -695,18 +694,21 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.PendingBursts == 1u);
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].FrameSpawnCount == 12u);
-    CHECK(particles::MakeParticleSpawnSeed(Instances(SimWorld).EntityInstances.begin()->second.States[0]) != FirstSeed);
+    CHECK(particles::MakeParticleSpawnSeed(OnlyInstance(SimWorld), 0u) != FirstSeed);
 
     Effect["emitters"][0]["update"] = core::Json::MakeArray({{{"type", "Drag"}, {"per_sec", 3.0}}});
     LoadEffect(Simulation, Effect);
     StepFrames(Simulation, SimWorld, 1);
     const particles::ParticleEffectInstance& Reloaded = Instances(SimWorld).EntityInstances.begin()->second;
     CHECK(Reloaded.Emitters[0].DragPerSec == Catch::Approx(3.0f));
-    CHECK(Reloaded.States[0].RenderKey == FirstKey);
+    CHECK(Reloaded.States[0].RenderKey != FirstKey);
+    CHECK(Reloaded.States[0].SpawnedTotal == 0u);
+    CHECK(Reloaded.AgeSec == Catch::Approx(TickSec));
+    const u64 ReloadedKey = Reloaded.States[0].RenderKey;
     Effect["emitters"][0]["name"] = "renamed";
     LoadEffect(Simulation, Effect);
     StepFrames(Simulation, SimWorld, 1);
-    CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey != FirstKey);
+    CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey != ReloadedKey);
 
     REQUIRE(SimWorld.Despawn(Entity));
     StepFrames(Simulation, SimWorld, 1);
@@ -714,6 +716,34 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.Detached);
     StepFrames(Simulation, SimWorld, 40);
     CHECK(Instances(SimWorld).EntityInstances.empty());
+}
+
+TEST_CASE("Particles: an effect played again spawns the same particles", "[render][particles][world]") {
+    world::World SimWorld;
+    particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    const core::Json Effect =
+        OneEmitterEffect({{"rate_per_sec", 90.0}}, core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.5}}}));
+    LoadEffect(Simulation, Effect);
+    (void)AddEffectEntity(SimWorld);
+    const auto PlaySpawns = [&] {
+        std::vector<std::pair<u32, u32>> Spawns;
+        for (i32 Frame = 0; Frame < 6; ++Frame) {
+            StepFrames(Simulation, SimWorld, 1);
+            const particles::ParticleEffectInstance& Instance = OnlyInstance(SimWorld);
+            Spawns.emplace_back(Instance.States[0].FrameSpawnCount, particles::MakeParticleSpawnSeed(Instance, 0u));
+        }
+        return Spawns;
+    };
+    const std::vector<std::pair<u32, u32>> First = PlaySpawns();
+    CHECK(First.front().first == 1u);
+
+    LoadEffect(Simulation, Effect);
+    CHECK(PlaySpawns() == First);
+
+    particles::ParticleSimulation::Clear(Instances(SimWorld));
+    CHECK(PlaySpawns() == First);
 }
 
 TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[render][particles]") {
