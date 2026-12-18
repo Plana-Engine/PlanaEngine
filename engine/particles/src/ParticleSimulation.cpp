@@ -10,6 +10,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Random.h"
+#include "plana/core/Uuid.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
@@ -138,6 +139,16 @@ void EmitBursts(ParticleEffectInstance& Instance) {
     return EndSec;
 }
 
+// Plays the instance again from its start: a Once effect bursts again and every emitter spawns from count 0, so with
+// the same seeds (MakeParticleSpawnSeed) it spawns the same particles.
+void RestartInstance(ParticleEffectInstance& Instance) {
+    Instance.AgeSec = 0.0f;
+    Instance.PendingBursts = Instance.Once ? 1u : 0u;
+    for (ParticleEmitterState& State : Instance.States) {
+        State = ParticleEmitterState{.RenderKey = State.RenderKey};
+    }
+}
+
 void AdvanceInstance(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     for (ParticleEmitterState& State : Instance.States) {
         State.FrameSpawnCount = 0u;
@@ -193,29 +204,25 @@ u64 ParticleEffectInstance::GetSpawnedTotal() const noexcept {
     return Total;
 }
 
-void ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
+bool ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
     if (!Instance.EffectPath.IsSet()) {
-        return;
+        return false;
     }
     std::shared_ptr<const ParticleEffectDescription> Current = Effects.Get(Instance.EffectPath.GetPath());
     if (Current == nullptr || Current == Instance.Source) {
-        return;
+        return false;
     }
-    const bool SameEmitters = std::ranges::equal(
-        Current->Emitters,
-        Instance.Emitters,
-        [](const ParticleEmitterDescription& Left, const ParticleEmitterDescription& Right) {
-            return Left.Name == Right.Name;
-        }
-    );
-    if (!SameEmitters) {
-        Instance.States.assign(Current->Emitters.size(), ParticleEmitterState{});
-        for (ParticleEmitterState& State : Instance.States) {
-            State.RenderKey = ++RenderKeyTotal;
-        }
-    }
+    const bool Restarted = Instance.Source != nullptr;
     Instance.Emitters = Current->Emitters;
+    Instance.States.assign(Instance.Emitters.size(), ParticleEmitterState{});
+    for (ParticleEmitterState& State : Instance.States) {
+        State.RenderKey = ++RenderKeyTotal;
+    }
     Instance.Source = std::move(Current);
+    if (Restarted) {
+        RestartInstance(Instance);
+    }
+    return Restarted;
 }
 
 void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
@@ -253,7 +260,9 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
             Instance.Once = Component.Once;
             Instance.Origin = Transform.Position;
             Instance.Axis = Transform.GetForward();
-            RefreshInstance(Instance);
+            if (RefreshInstance(Instance)) {
+                Runtime.PlayedSec = 0.0f;
+            }
             if (Component.Enabled && Instance.Source != nullptr) {
                 // count_if, not count: MSVC's vectorized count rejects 16-byte values.
                 Instance.PendingBursts +=
@@ -350,8 +359,13 @@ core::Json ParticleSimulation::Inspect(const ParticleInstances& Instances) const
     };
 }
 
-u32 MakeParticleSpawnSeed(const ParticleEmitterState& State) noexcept {
-    core::RandomStream Random = core::RandomStream::FromKeys({State.RenderKey, State.SpawnedTotal});
+u32 MakeParticleSpawnSeed(const ParticleEffectInstance& Instance, usize EmitterIndex) noexcept {
+    core::RandomStream Random = core::RandomStream::FromKeys({
+        Instance.Id.High,
+        Instance.Id.Low,
+        core::HashString64(Instance.Emitters[EmitterIndex].Name),
+        Instance.States[EmitterIndex].SpawnedTotal,
+    });
     return static_cast<u32>(Random.NextU64() >> 32U);
 }
 
