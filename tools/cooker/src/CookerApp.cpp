@@ -476,33 +476,4 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     return 0;
 }
 
-i32 RunMaterialCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
-    const core::Result<MaterialCookSummary> Cooked = CookMaterialFile(
-        PathToUtf8(InPath),
-        Options.OutputCookedDirectory,
-        MaterialCookOptions{.ForceRecook = Options.ForceRecook, .LogicalKey = Options.LogicalPrefix}
-    );
-    if (!Cooked) {
-        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
-        return 1;
-    }
-    const MaterialCookSummary& Material = *Cooked;
-    if (Options.PrintJson) {
-        const core::Json Report{
-            {"ok", true},
-            {"material_key", Material.LogicalKey},
-            {"cooked_path", Material.CookedRelativePath},
-            {"custom_shader_path", Material.CustomShaderPath},
-            {"skipped_up_to_date", Material.SkippedUpToDate},
-            {"manifest_path", Material.ManifestPath},
-        };
-        std::cout << core::ToCanonicalJsonText(Report);
-    } else if (Material.SkippedUpToDate) {
-        PLANA_LOG_INFO("Material '{}' is already cooked from this source", Material.LogicalKey);
-    } else {
-        PLANA_LOG_INFO("Cooked material '{}' -> {}", Material.LogicalKey, Material.CookedRelativePath);
-    }
-    return 0;
-}
-
 }  // namespace plana::cooker

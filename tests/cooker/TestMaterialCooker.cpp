@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -14,6 +15,7 @@
 #include "plana/world/Components.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/CookerApp.h"
 #include "plana/cooker/MaterialCooker.h"
 #endif
 
@@ -180,5 +182,92 @@ TEST_CASE("MaterialCooker rejects unknown keys, bad paths, and circular parent c
         REQUIRE_FALSE(Result);
         CHECK(Result.error().Message.find("Circular") != std::string::npos);
     }
+
+    SECTION("malformed json, non-object, schema version, and scalar/path validation") {
+        const auto ExpectError = [&](std::string_view Name, std::string_view Content, std::string_view Substring) {
+            const std::filesystem::path File = Temporary.Path / std::string(Name);
+            WriteTextFile(File, Content);
+            const auto Result =
+                cooker::CookMaterialFile(platform::PathToUtf8(File), platform::PathToUtf8(CookedDirectory));
+            REQUIRE_FALSE(Result);
+            CHECK(Result.error().Message.find(Substring) != std::string::npos);
+        };
+
+        ExpectError("broken.material.json", "{not valid json", "Invalid JSON");
+        ExpectError("array.material.json", "[1, 2, 3]", "JSON object");
+        ExpectError("bad_schema.material.json", R"({"schema_version": 99})", "schema_version");
+        ExpectError("bad_color.material.json", R"({"base_color": [1.0, 2.0]})", "3 to 4");
+        ExpectError("bad_alpha.material.json", R"({"alpha_mode": "Translucent"})", "Opaque, Mask or Blend");
+        ExpectError("bad_tex.material.json", R"({"albedo_texture": "textures/no_root"})", "engine://");
+        ExpectError("no_root_shader.material.json", R"({"custom_shader": "shaders/Neon.slang"})", "engine://");
+        ExpectError("traversal_shader.material.json", R"({"custom_shader": "game://shaders/../Neon.slang"})", "..");
+        ExpectError("bad_parent_type.material.json", R"({"parent": 42})", "'parent'");
+        ExpectError("empty_parent.material.json", R"({"parent": ""})", "empty");
+        ExpectError("backslash_parent.material.json", R"({"parent": "a\\b.material.json"})", "forward slashes");
+        ExpectError("traversal_parent.material.json", R"({"parent": "game://../evil"})", "..");
+        ExpectError("outside_content.material.json", R"({"parent": "game://materials/base"})", "content/");
+        ExpectError("missing_parent.material.json", R"({"parent": "does_not_exist.material.json"})", "Cannot open");
+
+        const auto MissingFile = cooker::CookMaterialFile(
+            platform::PathToUtf8(Temporary.Path / "missing.material.json"),
+            platform::PathToUtf8(CookedDirectory)
+        );
+        REQUIRE_FALSE(MissingFile);
+
+        const std::filesystem::path ValidMask = Temporary.Path / "mask.material.json";
+        WriteTextFile(ValidMask, R"({"alpha_mode": "Mask", "albedo_texture": "", "custom_shader": ""})");
+        const auto BadPrefix = cooker::CookMaterialFile(
+            platform::PathToUtf8(ValidMask),
+            platform::PathToUtf8(CookedDirectory),
+            cooker::MaterialCookOptions{.LogicalKey = "materials/no_root"}
+        );
+        REQUIRE_FALSE(BadPrefix);
+        REQUIRE(cooker::CookMaterialFile(platform::PathToUtf8(ValidMask), platform::PathToUtf8(CookedDirectory)));
+    }
+}
+
+TEST_CASE("RunCookerCli cooks .material.json in text, cached, json, and error modes", "[cooker]") {
+    using namespace plana;
+
+    test::ScopedTemporaryDirectory Temporary("material_cooker_cli");
+    const std::filesystem::path MaterialFile = Temporary.Path / "cli_mat.material.json";
+    const std::filesystem::path BrokenFile = Temporary.Path / "broken.material.json";
+    const std::filesystem::path CookedDirectory = Temporary.Path / "cooked";
+    WriteTextFile(MaterialFile, R"({"base_color": [0.2, 0.4, 0.6, 1.0], "roughness": 0.5})");
+    WriteTextFile(BrokenFile, R"({"unknown_cli_key": 1})");
+
+    const std::string MaterialPath = platform::PathToUtf8(MaterialFile);
+    const std::string BrokenPath = platform::PathToUtf8(BrokenFile);
+    const std::string OutputPath = platform::PathToUtf8(CookedDirectory);
+
+    const std::array<std::string_view, 6> FirstRun{
+        "--input",
+        MaterialPath,
+        "--output",
+        OutputPath,
+        "--prefix",
+        "game://materials/cli_mat",
+    };
+    CHECK(cooker::RunCookerCli(FirstRun) == 0);
+    CHECK(cooker::RunCookerCli(FirstRun) == 0);
+
+    const std::array<std::string_view, 7> JsonRun{
+        "--input",
+        MaterialPath,
+        "--output",
+        OutputPath,
+        "--prefix",
+        "game://materials/cli_mat",
+        "--json",
+    };
+    CHECK(cooker::RunCookerCli(JsonRun) == 0);
+
+    const std::array<std::string_view, 4> ErrorRun{
+        "--input",
+        BrokenPath,
+        "--output",
+        OutputPath,
+    };
+    CHECK(cooker::RunCookerCli(ErrorRun) == 1);
 }
 #endif
