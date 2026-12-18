@@ -25,11 +25,11 @@ constexpr std::array<std::string_view, 28> UnitSuffixes{
     "Rpm", "Ev", "Ev100", "Lux", "Lm", "Nits", "Pixels", "Frames", "Ticks", "PerSec", "PerM", "PerMps", "FStop", "Db",
 };
 
-constexpr std::array<std::string_view, 28> UnitlessSuffixes{
-    "Scale",    "Ratio",    "Strength",    "Factor",   "Multiplier", "Coefficient", "Weight",
-    "Fraction", "Blend",    "Alpha",       "Exponent", "Saturation", "Tint",        "Color",
-    "Opacity",  "Albedo",   "Phase",       "Input",    "Direction",  "Axis",        "Normal",
-    "Contrast", "Friction", "Restitution", "Deadzone", "Pivot",      "Split",       "Roughness",
+constexpr std::array<std::string_view, 29> UnitlessSuffixes{
+    "Scale",    "Ratio", "Strength",  "Factor",     "Multiplier", "Coefficient", "Weight",   "Fraction",
+    "Blend",    "Alpha", "Exponent",  "Saturation", "Tint",       "Color",       "Opacity",  "Albedo",
+    "Phase",    "Input", "Direction", "Axis",       "Normal",     "Contrast",    "Friction", "Restitution",
+    "Deadzone", "Pivot", "Split",     "Roughness",  "Params",
 };
 
 constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
