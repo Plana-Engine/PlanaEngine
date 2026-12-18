@@ -93,6 +93,42 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
 
 }  // namespace
 
+TEST_CASE("World scale timing with a sparse component in either query position", "[world][perf]") {
+    world::World World;
+    constexpr u32 Count = 100'000;
+    constexpr u32 Stride = 100;
+    for (u32 Index = 0; Index < Count; ++Index) {
+        const world::EntityId Entity = World.Spawn("object");
+        if (Index % Stride == 0) {
+            World.AddOrReplace<world::TagComponent>(Entity);
+        }
+    }
+    const auto Measure = [&World]<typename... Components>(u32 Expected) {
+        f64 BestMs = 1.0e9;
+        for (u32 Run = 0; Run < 5; ++Run) {
+            u32 Visits = 0;
+            BestMs = std::min(BestMs, MeasureMs([&] {
+                                  World.Each<Components...>([&](world::EntityId, const Components&...) {
+                                      ++Visits;
+                                  });
+                              }));
+            REQUIRE(Visits == Expected);
+        }
+        return BestMs;
+    };
+    const f64 DenseMs = Measure.operator()<world::NameComponent>(Count);
+    const f64 DenseFirstMs = Measure.operator()<world::NameComponent, world::TagComponent>(Count / Stride);
+    const f64 SparseFirstMs = Measure.operator()<world::TagComponent, world::NameComponent>(Count / Stride);
+    PLANA_LOG_INFO(
+        "World scale perf: {} names and {} tags: names {:.4f} ms, names first {:.4f} ms, tags first {:.4f} ms",
+        Count,
+        Count / Stride,
+        DenseMs,
+        DenseFirstMs,
+        SparseFirstMs
+    );
+}
+
 TEST_CASE("World scale timing with 1k, 10k and 100k entities", "[world][perf]") {
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-world-scale-perf")));

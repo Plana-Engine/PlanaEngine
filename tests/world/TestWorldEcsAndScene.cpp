@@ -105,6 +105,47 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     CHECK(WorldA.Get<plana::world::TransformComponent>(Handles[0]).Position.X == Catch::Approx(0.0));
 }
 
+TEST_CASE(
+    "Each preserves entity order and callback arguments when the smallest pool is in the middle",
+    "[world][ecs]"
+) {
+    using namespace plana;
+    world::World Target;
+    const auto First = Target.Spawn("first");
+    const auto Second = Target.Spawn("second");
+    const auto NoName = Target.Spawn();
+    const auto NoCamera = Target.Spawn("no camera");
+    for (const auto Entity : {Second, NoName, NoCamera, First}) {
+        Target.AddOrReplace<world::TagComponent>(Entity);
+    }
+    for (const auto Entity : {First, Second, NoName, Target.Spawn("extra"), Target.Spawn("another")}) {
+        Target.AddOrReplace<world::CameraComponent>(Entity);
+    }
+
+    std::vector<world::EntityId> Seen;
+    Target.Each<world::NameComponent, world::TagComponent, world::CameraComponent>([&](world::EntityId Entity,
+                                                                                       const world::NameComponent& Name,
+                                                                                       world::TagComponent& Tag,
+                                                                                       const world::CameraComponent&) {
+        Tag.Tag = Name.Name;
+        Seen.push_back(Entity);
+    });
+    CHECK(Seen == std::vector<world::EntityId>{First, Second});
+    CHECK(Target.Get<world::TagComponent>(NoCamera).Tag.empty());
+
+    Seen.clear();
+    std::as_const(Target).Each<world::CameraComponent, world::NameComponent, world::TagComponent>(
+        [&](world::EntityId Entity,
+            const world::CameraComponent&,
+            const world::NameComponent& Name,
+            const world::TagComponent& Tag) {
+            CHECK(Tag.Tag == Name.Name);
+            Seen.push_back(Entity);
+        }
+    );
+    CHECK(Seen == std::vector<world::EntityId>{First, Second});
+}
+
 TEST_CASE("Each on a const World visits the same entities and locks iteration", "[world][ecs]") {
     plana::world::World MutableWorld(0x3333ULL);
     std::vector<plana::world::EntityId> WithBoth;
