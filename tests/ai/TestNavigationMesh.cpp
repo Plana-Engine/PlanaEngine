@@ -84,11 +84,14 @@ TEST_CASE("A straight path keeps no corner where it crosses the corner of four t
     REQUIRE(Mesh.has_value());
     REQUIRE(Mesh->GetTileCount() == 4u);
     // The tiles meet at the origin, and each line from From to To runs through it.
-    const auto CheckStraight = [&Mesh](Vec3 From, Vec3 To) {
+    const auto TopView = [](Vec3 Point) {
+        return plana::core::Vec2{Point.x, Point.z};
+    };
+    const auto CheckStraight = [&Mesh, &TopView](Vec3 From, Vec3 To) {
         const std::vector<Vec3> Path = Mesh->FindPath(From, To);
         REQUIRE(Path.size() == 2u);
-        CHECK(glm::length(Path.front() - From) < 0.1f);
-        CHECK(glm::length(Path.back() - To) < 0.1f);
+        CHECK(glm::length(TopView(Path.front()) - TopView(From)) < 0.01f);
+        CHECK(glm::length(TopView(Path.back()) - TopView(To)) < 0.01f);
     };
     CheckStraight({-3.0f, 0.0f, -0.01f}, {3.0f, 0.0f, 0.01f});
     CheckStraight({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, 3.0f});
