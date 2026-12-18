@@ -11,6 +11,27 @@
       "Bash(git push -u origin claude/:*)",
       "Bash(git push origin claude/:*)"
     ],
+    "deny": [
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(git push * main)",
+      "Bash(git push *:main)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f)",
+      "Bash(gh pr merge *--admin*)",
+      "Bash(gh api */merge*)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/settings.local.json)",
+      "Edit(/scripts/check.sh)",
+      "Edit(/tests/ui/TestUiClip.cpp)"
+    ],
     "additionalDirectories": [
       "../PlanaEngine.worktrees"
     ]
