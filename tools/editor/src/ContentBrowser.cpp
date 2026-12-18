@@ -142,9 +142,6 @@ void ContentBrowserPanel::UpdateThumbnails() {
         RenderingPrefab.clear();
     }
 
-    if (!ShowingContents) {
-        return;
-    }
     for (auto& [Path, Entry] : Thumbnails) {
         if (Entry.State != ThumbnailState::Waiting) {
             continue;
@@ -261,13 +258,14 @@ void ContentBrowserPanel::ReleaseThumbnail(Thumbnail& Entry) {
 }
 
 void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
+    if (!Listed) {
+        Refresh();
+    }
+    // Keep prefetching thumbnails in the background. Only the active browser needs tile bindings.
+    UpdateThumbnails();
     ShowingContents = Shown;
     EditorShellResource& State = Shell.GetResource();
     State.ContentTiles.clear();
-    if (Shown && !Listed) {
-        Refresh();
-    }
-    UpdateThumbnails();
     if (!Shown) {
         return;
     }
