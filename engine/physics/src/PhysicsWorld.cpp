@@ -926,10 +926,10 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
             continue;
         }
         const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
-        const auto* Column = TargetWorld.TryGet<ColliderComponent>(Entity);
+        const auto* Collider = TargetWorld.TryGet<ColliderComponent>(Entity);
         const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
         const bool RigidBodyActive = (RigidBody == nullptr) || RigidBody->Enabled;
-        if (!TargetWorld.IsAlive(Entity) || Transform == nullptr || Column == nullptr || !Column->Enabled ||
+        if (!TargetWorld.IsAlive(Entity) || Transform == nullptr || Collider == nullptr || !Collider->Enabled ||
             !RigidBodyActive) {
             Stale.push_back(Entity);
         }
