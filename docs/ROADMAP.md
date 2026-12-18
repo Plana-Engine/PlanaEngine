@@ -132,7 +132,9 @@ flowchart TB
 - **길찾기**: Recast/Detour(PIMPL)로 정적 콜라이더에서 오프라인 베이킹한 NavMesh(닫힌 문 지나가기 포함), 경로 추종은 `CharacterMoveInputComponent`에 씁니다.
   들어감: `ai::NavigationMesh`(삼각형에서 빌드, 경로·가장 가까운 점 질의)와 레벨 삼각형(`CollectNavigationTriangles`: 정적 콜라이더만, 그래서 문·서랍 같은 키네마틱 몸체는 닫혀도 열려도 메시에 없고 닫힌 문은 지나감).
   들어감: 경로 추종(`ai::NavigationAgentComponent`, `NavigationMoveRequest`/`NavigationStopRequest`, `ai.follow_paths`가 `CharacterMoveInputComponent`에 씀).
-  메시는 오프라인으로 굽지 않고, `ai::NavigationSurfaceComponent`가 있는 장면이 시작될 때 `ai.build_navmesh`가 한 번 만들며 플레이 중에는 다시 만들지 않습니다(문을 열 때마다 메인 스레드에서 25~36 ms가 들었음); 장면을 다시 열거나 리플레이하면 새로 만들고, 큰 월드는 M26 스트리밍 NavMesh에서 타일로 나눕니다.
+  `ai::NavigationSurfaceComponent`가 있는 장면은 첫 틱에 정적 콜라이더에서 한 변이 기본 64셀인 타일을 병렬로 만듭니다.
+  플레이 중에는 `ai::NavigationRebuildRequest`를 보낸 경우에만 정적 지오메트리를 다시 수집하고 입력이 바뀐 타일을 비동기로 구워 다음 고정 틱에 반영합니다.
+  문을 열 때는 갱신하지 않으며 오프라인 베이킹과 M26 타일 스트리밍은 아직 구현하지 않았습니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
