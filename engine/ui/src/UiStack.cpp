@@ -137,6 +137,7 @@ std::vector<usize> OrderForDrawing(StackWorld& World, UiLayoutService& Layout) {
     std::ranges::stable_sort(Layout.Roots, {}, ZIndex);
     std::ranges::stable_sort(Layout.Roots, {}, LayerOf);
     std::vector<usize> RootLayers;
+    RootLayers.reserve(Layout.Roots.size());
     for (const LayoutEntry* Root : Layout.Roots) {
         RootLayers.push_back(LayerOf(Root));
     }
