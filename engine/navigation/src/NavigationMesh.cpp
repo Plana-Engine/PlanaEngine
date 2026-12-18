@@ -13,6 +13,7 @@
 #include <limits>
 #include <map>
 #include <numeric>
+#include <utility>
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/JobSystem.h"
@@ -85,12 +86,24 @@ struct TileData {
     std::vector<u8> Data;
     i32 PolygonCount = 0;
 };
+// Store only unmodified floor samples. Transient boxes and their resulting polygons are never cooked.
+struct LayerDescription {
+    std::array<f32, 3> Low;
+    std::array<f32, 3> High;
+};
+struct HeightLayer {
+    LayerDescription Bounds{};
+    std::vector<u8> Samples;  // heights, area ids and neighbour connections in three equal planes
+};
+using HeightLayers = std::vector<HeightLayer>;
+
 struct Tile {
     std::vector<core::Vec3> Triangles;
     TileData Static;
+    std::shared_ptr<const HeightLayers> CookedLayers;
 };
 struct CarvedTile {
-    std::shared_ptr<const rcHeightfieldLayerSet> Layers;
+    std::shared_ptr<const HeightLayers> Layers;
     std::vector<NavigationObstacle> Boxes;
     std::vector<TileData> Results;
 };
@@ -308,12 +321,12 @@ core::Result<void> Encode(dtNavMeshCreateParams& Params, const NavigationMeshCon
     return {};
 }
 
-core::Result<std::shared_ptr<const rcHeightfieldLayerSet>> MakeLayers(
+core::Result<std::shared_ptr<const HeightLayers>> MakeLayers(
     TileKey Key,
     const Tile& Source,
     const NavigationMeshConfig& Config
 ) {
-    if (Config.TileSizeCells > static_cast<i32>(std::numeric_limits<u8>::max())) {
+    if (std::cmp_greater(Config.TileSizeCells, std::numeric_limits<u8>::max())) {
         return core::Fail(
             core::ErrorCode::Unsupported,
             "navigation obstacle layers require tiles of at most 255 cells"
@@ -330,29 +343,46 @@ core::Result<std::shared_ptr<const rcHeightfieldLayerSet>> MakeLayers(
         !rcBuildHeightfieldLayers(&Context, **Compact, Settings.borderSize, Settings.walkableHeight, *Layers)) {
         return core::Fail(core::ErrorCode::Internal, "navigation height layers failed");
     }
-    return std::shared_ptr<const rcHeightfieldLayerSet>(std::move(Layers));
+    auto Saved = std::make_shared<HeightLayers>();
+    for (i32 Index = 0; Index < Layers->nlayers; ++Index) {
+        const auto& Layer = Layers->layers[Index];
+        const usize Count = static_cast<usize>(Layer.width) * static_cast<usize>(Layer.height);
+        auto& Item = Saved->emplace_back();
+        rcVcopy(Item.Bounds.Low.data(), Layer.bmin);
+        rcVcopy(Item.Bounds.High.data(), Layer.bmax);
+        Item.Samples.reserve(Count * 3);
+        for (const u8* Plane : {Layer.heights, Layer.areas, Layer.cons}) {
+            Item.Samples.insert(Item.Samples.end(), Plane, Plane + Count);
+        }
+    }
+    return std::shared_ptr<const HeightLayers>(std::move(Saved));
 }
 
 core::Result<void> CarveLayer(TileKey Key, i32 Index, const NavigationMeshConfig& Config, CarvedTile& TileResult) {
-    const auto& Source = TileResult.Layers->layers[Index];
+    const auto& Source = (*TileResult.Layers)[static_cast<usize>(Index)];
     dtTileCacheLayerHeader Header{};
-    Header.width = static_cast<u8>(Source.width);
-    Header.height = static_cast<u8>(Source.height);
-    const usize Count = static_cast<usize>(Source.width) * static_cast<usize>(Source.height);
-    std::vector<u8> Areas(Source.areas, Source.areas + Count);
+    Header.width = Header.height = static_cast<u8>(Config.TileSizeCells);
+    const usize Count = Source.Samples.size() / 3;
+    auto Samples = Source.Samples;
     std::vector<u8> Regions(Count);
     dtTileCacheLayer Layer{};
     Layer.header = &Header;
-    Layer.heights = Source.heights;
-    Layer.cons = Source.cons;
-    Layer.areas = Areas.data();
+    Layer.heights = Samples.data();
+    Layer.areas = Samples.data() + Count;
+    Layer.cons = Samples.data() + 2 * Count;
     Layer.regs = Regions.data();
     for (const auto& Box : TileResult.Boxes) {
         const auto Low = ToArray(Box.Center - Box.HalfExtents);
         const auto High = ToArray(Box.Center + Box.HalfExtents);
-        if (dtStatusFailed(
-                dtMarkBoxArea(Layer, Source.bmin, Source.cs, Source.ch, Low.data(), High.data(), DT_TILECACHE_NULL_AREA)
-            )) {
+        if (dtStatusFailed(dtMarkBoxArea(
+                Layer,
+                Source.Bounds.Low.data(),
+                CellSizeOf(Config),
+                Config.CellHeightM,
+                Low.data(),
+                High.data(),
+                DT_TILECACHE_NULL_AREA
+            ))) {
             return core::Fail(core::ErrorCode::Internal, "navigation obstacle marking failed");
         }
     }
@@ -368,7 +398,7 @@ core::Result<void> CarveLayer(TileKey Key, i32 Index, const NavigationMeshConfig
         FreeContours
     );
     std::unique_ptr<dtTileCachePolyMesh, decltype(FreeMesh)> Polygons(dtAllocTileCachePolyMesh(&Allocator), FreeMesh);
-    const auto Climb = static_cast<i32>(Config.AgentClimbM / Source.ch);
+    const auto Climb = static_cast<i32>(Config.AgentClimbM / Config.CellHeightM);
     if (!Contours || !Polygons || dtStatusFailed(dtBuildTileCacheRegions(&Allocator, Layer, Climb)) ||
         dtStatusFailed(dtBuildTileCacheContours(&Allocator, Layer, Climb, MaxSimplificationErrorCells, *Contours)) ||
         dtStatusFailed(dtBuildTileCachePolyMesh(&Allocator, *Contours, *Polygons))) {
@@ -389,8 +419,8 @@ core::Result<void> CarveLayer(TileKey Key, i32 Index, const NavigationMeshConfig
     Params.polyFlags = Polygons->flags;
     Params.polyCount = Polygons->npolys;
     Params.nvp = Polygons->nvp;
-    rcVcopy(Params.bmin, Source.bmin);
-    rcVcopy(Params.bmax, Source.bmax);
+    rcVcopy(Params.bmin, Source.Bounds.Low.data());
+    rcVcopy(Params.bmax, Source.Bounds.High.data());
     return Encode(Params, Config, TileResult.Results.emplace_back());
 }
 
@@ -456,7 +486,7 @@ core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfi
 }
 
 // The archive is a disposable cache of native Detour tiles. Bump for changes to the rasterizer or tile layout.
-constexpr u32 BakeVersion = 1;
+constexpr u32 BakeVersion = 2;
 struct BakeHeader {
     u32 Magic = 0x56414e50;
     u32 Version = BakeVersion;
@@ -469,6 +499,7 @@ struct TileDescription {
     i32 X;
     i32 Z;
     u64 Size;
+    u64 LayerCount;
 };
 
 u64 Fingerprint(std::span<const u8> Bytes) {
@@ -493,6 +524,37 @@ bool RestoreTile(TileKey Key, Tile& Target, std::span<const u8> Data) {
     return true;
 }
 
+bool ReadLayers(std::span<const u8>& Bytes, u64 Count, const NavigationMeshConfig& Config, Tile* Target) {
+    if (Count == 0) {
+        return true;
+    }
+    const auto Side = static_cast<usize>(Config.TileSizeCells);
+    const usize Size = Side * Side * 3;
+    if (Side > std::numeric_limits<u8>::max() || Count > Bytes.size() / (sizeof(LayerDescription) + Size) ||
+        Count > MaxTileSlots) {
+        return false;
+    }
+    if (Target == nullptr) {
+        Bytes = Bytes.subspan(Count * (sizeof(LayerDescription) + Size));
+        return true;
+    }
+    auto Layers = std::make_shared<HeightLayers>();
+    for (u64 Index = 0; Index < Count; ++Index) {
+        const auto Description = core::ReadPod<LayerDescription>(Bytes);
+        if (!Description) {
+            return false;
+        }
+        Bytes = Bytes.subspan(sizeof(LayerDescription));
+        auto& Item = Layers->emplace_back();
+        Item.Bounds = *Description;
+        const auto PlaneData = Bytes.first(Size);
+        Item.Samples.assign(PlaneData.begin(), PlaneData.end());
+        Bytes = Bytes.subspan(Size);
+    }
+    Target->CookedLayers = std::move(Layers);
+    return true;
+}
+
 Tiles Restore(std::span<const u8> Bytes, const NavigationMeshConfig& Config, const Tiles& Grid) {
     const auto Checksum = core::ReadPod<u64>(Bytes);
     if (!Checksum) {
@@ -512,15 +574,22 @@ Tiles Restore(std::span<const u8> Bytes, const NavigationMeshConfig& Config, con
         }
         Bytes = Bytes.subspan(sizeof(TileDescription));
         const TileKey Key{Record->X, Record->Z};
+        Tile* Restored = nullptr;
         const auto Found = Grid.find(Key);
         if (Found != Grid.end() && Fingerprint(core::BytesOfArray(Found->second->Triangles)) == Record->GeometryHash) {
             auto Entry = std::make_shared<Tile>();
             if (!RestoreTile(Key, *Entry, Bytes.first(Record->Size))) {
                 return {};
             }
-            Saved.emplace(Key, std::move(Entry));
+            if (!Saved.emplace(Key, Entry).second) {
+                return {};
+            }
+            Restored = Entry.get();
         }
         Bytes = Bytes.subspan(Record->Size);
+        if (!ReadLayers(Bytes, Record->LayerCount, Config, Restored)) {
+            return {};
+        }
     }
     return Saved;
 }
@@ -693,6 +762,8 @@ core::Result<NavigationMesh> NavigationMesh::WithObstacles(std::vector<Navigatio
         Target->Boxes = std::move(Nearby);
         if (Old != Self->Carved.end()) {
             Target->Layers = Old->second->Layers;
+        } else if (Entry->CookedLayers) {
+            Target->Layers = Entry->CookedLayers;
         } else {
             auto Layers = MakeLayers(Key, *Entry, Next->Config);
             if (!Layers) {
@@ -700,7 +771,7 @@ core::Result<NavigationMesh> NavigationMesh::WithObstacles(std::vector<Navigatio
             }
             Target->Layers = std::move(*Layers);
         }
-        for (i32 Index = 0; Index < Target->Layers->nlayers; ++Index) {
+        for (i32 Index = 0; std::cmp_less(Index, Target->Layers->size()); ++Index) {
             if (auto Made = CarveLayer(Key, Index, Next->Config, *Target); !Made) {
                 return core::Fail(Made.error());
             }
@@ -718,14 +789,23 @@ std::vector<u8> NavigationMesh::Cook() const {
     std::vector<u8> Bytes(sizeof(u64));
     Append(Bytes, core::BytesOf(BakeHeader{.Config = Self->Config}));
     for (const auto& [Key, Entry] : Self->Grid) {
+        const auto Carved = Self->Carved.find(Key);
+        const auto& Layers = Carved == Self->Carved.end() ? Entry->CookedLayers : Carved->second->Layers;
         const TileDescription Record{
             .GeometryHash = Fingerprint(core::BytesOfArray(Entry->Triangles)),
             .X = Key.first,
             .Z = Key.second,
-            .Size = Entry->Static.Data.size()
+            .Size = Entry->Static.Data.size(),
+            .LayerCount = Layers ? Layers->size() : 0u
         };
         Append(Bytes, core::BytesOf(Record));
         Append(Bytes, Entry->Static.Data);
+        if (Layers) {
+            for (const auto& Layer : *Layers) {
+                Append(Bytes, core::BytesOf(Layer.Bounds));
+                Append(Bytes, Layer.Samples);
+            }
+        }
     }
     const u64 Checksum = Fingerprint(std::span<const u8>(Bytes).subspan(sizeof(u64)));
     core::WriteBytes(Bytes, 0, core::BytesOf(Checksum));
