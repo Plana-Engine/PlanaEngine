@@ -1267,6 +1267,10 @@ TEST_CASE("Free slots and queries keep entity order after mixed reuse and clear"
         Order.push_back(Entity.Index);
     });
     CHECK(Order == std::vector<u32>{0, 1, 2, 3, 4, 5, 6});
+    REQUIRE(Target.Remove<world::TagComponent>(First));
+    CHECK(Target.Find<world::TagComponent>().Index == 1u);
+    Target.AddOrReplace<world::TagComponent>(First);
+    CHECK(Target.Find<world::TagComponent>() == First);
     Target.Clear();
     CHECK_FALSE(Target.Find<world::TagComponent>().IsValid());
     for (u32 Index = 0; Index < 8; ++Index) {

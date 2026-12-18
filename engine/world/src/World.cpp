@@ -990,10 +990,7 @@ core::Json World::Inspect() const {
     };
 }
 
-std::span<const EntityId> World::IterationCandidates(
-    std::span<const IComponentPool* const> IteratedPools,
-    std::vector<EntityId>& Sorted
-) {
+std::span<const EntityId> World::IterationCandidates(std::span<const IComponentPool* const> IteratedPools) {
     for (const IComponentPool* Pool : IteratedPools) {
         if (Pool == nullptr || Pool->Size() == 0) {
             return {};
@@ -1001,13 +998,7 @@ std::span<const EntityId> World::IterationCandidates(
     }
     // Start with the fewest candidates regardless of the callback's argument order.
     const IComponentPool* Smallest = *std::ranges::min_element(IteratedPools, {}, &IComponentPool::Size);
-    const auto Entities = Smallest->GetDenseEntities();
-    if (Smallest->IsInEntityOrder()) {
-        return Entities;
-    }
-    Sorted.assign(Entities.begin(), Entities.end());
-    std::ranges::sort(Sorted);
-    return Sorted;
+    return Smallest->GetOrderedEntities();
 }
 
 World::IterationGuard::IterationGuard(

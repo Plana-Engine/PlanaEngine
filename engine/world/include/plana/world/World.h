@@ -704,8 +704,7 @@ private:
         return std::apply(
             [&](auto*... Pool) -> EntityId {
                 const std::array<const IComponentPool*, sizeof...(ComponentTypes)> AllPools{Pool...};
-                std::vector<EntityId> Sorted;
-                const auto Candidates = IterationCandidates(AllPools, Sorted);
+                const auto Candidates = IterationCandidates(AllPools);
                 if (Candidates.empty()) {
                     return {};
                 }
@@ -727,8 +726,7 @@ private:
     }
 
     [[nodiscard]] static std::span<const EntityId> IterationCandidates(
-        std::span<const IComponentPool* const> IteratedPools,
-        std::vector<EntityId>& Sorted
+        std::span<const IComponentPool* const> IteratedPools
     );
 
     class IterationGuard final {
