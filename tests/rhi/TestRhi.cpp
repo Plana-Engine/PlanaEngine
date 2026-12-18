@@ -32,6 +32,16 @@ TEST_CASE("Format region sizes: texel formats by texel, block-compressed formats
     CHECK(GetFormatRegionBytes(Format::Undefined, 4, 4) == 0u);
 }
 
+TEST_CASE("FIFO presentation asks only for the frames in flight; unlocked presentation keeps a spare", "[rhi]") {
+    using plana::rhi::GetSwapchainImageCount;
+    CHECK(GetSwapchainImageCount(true, 2, 0, 2) == 2u);
+    CHECK(GetSwapchainImageCount(true, 3, 4, 2) == 3u);
+    CHECK(GetSwapchainImageCount(true, 1, 8, 2) == 2u);
+    CHECK(GetSwapchainImageCount(false, 2, 0, 2) == 3u);
+    CHECK(GetSwapchainImageCount(false, 2, 2, 2) == 2u);
+    CHECK(GetSwapchainImageCount(false, 3, 8, 2) == 4u);
+}
+
 TEST_CASE("A BC7 texture uploads whole 4x4 blocks for every mip, partial edge blocks included", "[rhi]") {
     plana::rhi::Device Device;
     plana::rhi::DeviceConfig Config{};

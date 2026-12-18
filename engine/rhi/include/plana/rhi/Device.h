@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <span>
@@ -26,6 +27,19 @@ struct DeviceConfig {
     bool PreferSoftwareAdapter = false;
     platform::Platform* TargetPlatform = nullptr;
 };
+
+// Swapchain images to ask the surface for. FIFO queues every presentation, so it gets only the frames in flight;
+// unlocked presentation keeps one spare image. A maximum of zero means the surface sets no upper bound.
+[[nodiscard]] constexpr u32 GetSwapchainImageCount(
+    bool Fifo,
+    u32 MinimumImages,
+    u32 MaximumImages,
+    u32 FramesInFlight
+) {
+    const u32 Required = std::max(MinimumImages, FramesInFlight);
+    const u32 Desired = Fifo ? Required : Required + 1u;
+    return MaximumImages == 0 ? Desired : std::min(Desired, MaximumImages);
+}
 
 // Thin Vulkan 1.3 RHI Device (Dynamic Rendering, Synchronization2, Bindless + Free-List,
 // Timeline Semaphore Deferred Deletion, Compute, Indirect Draw, VMA, Headless + SDL3 Swapchain).

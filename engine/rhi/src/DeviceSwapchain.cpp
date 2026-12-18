@@ -8,23 +8,6 @@
 
 namespace plana::rhi {
 
-namespace {
-
-// FIFO queues every presentation. Request only the frame slots we can use, subject to surface limits.
-// Unlocked presentation keeps a spare image. A maximum of zero means the surface has no upper bound.
-constexpr u32 SwapchainImageCount(bool Fifo, u32 Minimum, u32 Maximum) {
-    const u32 Required = std::max(Minimum, DeviceImplState::MaxFramesInFlight);
-    const u32 Desired = Fifo ? Required : Required + 1u;
-    return Maximum == 0 ? Desired : std::min(Desired, Maximum);
-}
-
-static_assert(SwapchainImageCount(true, 2, 0) == 2);
-static_assert(SwapchainImageCount(true, 3, 4) == 3);
-static_assert(SwapchainImageCount(false, 2, 0) == 3);
-static_assert(SwapchainImageCount(false, 2, 2) == 2);
-
-}  // namespace
-
 void DestroySwapchainResources(DeviceImplState& State) {
     if (State.LogicalDevice == VK_NULL_HANDLE) {
         return;
@@ -124,8 +107,12 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
         }
     }
 
-    const u32 DesiredImageCount =
-        SwapchainImageCount(ChosenPresentMode == VK_PRESENT_MODE_FIFO_KHR, Caps.minImageCount, Caps.maxImageCount);
+    const u32 DesiredImageCount = GetSwapchainImageCount(
+        ChosenPresentMode == VK_PRESENT_MODE_FIFO_KHR,
+        Caps.minImageCount,
+        Caps.maxImageCount,
+        DeviceImplState::MaxFramesInFlight
+    );
 
     VkSwapchainKHR OldSwapchain = State.Swapchain;
 
