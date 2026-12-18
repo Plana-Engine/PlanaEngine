@@ -169,6 +169,7 @@ struct CachedGpuMaterial {
     std::string FaceSdfPath;
     std::string MatCapPath;
     std::string DetailNormalPath;
+    std::string CustomShaderPath;
     bool FullyResolved = false;
     u64 LastUseMark = 0;
 };
@@ -262,6 +263,7 @@ struct GpuAssetCache::ImplState {
     static constexpr u32 BuiltinMaterialCount = 3;
 
     std::vector<GpuMaterialData> MaterialCpuTable;
+    std::vector<std::string> MaterialCustomShaderPaths;
     std::vector<u32> FreeMaterialSlots;
     bool MaterialsDirty = true;
 

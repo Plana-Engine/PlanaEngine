@@ -2,6 +2,136 @@
 
 namespace plana::render {
 
+namespace {
+
+[[nodiscard]] std::vector<rhi::VertexAttribute> CustomSurfaceVertexAttributes() {
+    return {
+        {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+        {.Location = 1, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 12},
+        {.Location = 2, .AttributeFormat = rhi::Format::RGBA32Float, .OffsetBytes = 24},
+        {.Location = 3, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 40},
+    };
+}
+
+}  // namespace
+
+const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelines(std::string_view CustomShaderPath) {
+    if (CustomShaderPath.empty()) {
+        return nullptr;
+    }
+    if (const auto Found = CustomSurfacePipelines.find(CustomShaderPath); Found != CustomSurfacePipelines.end()) {
+        return Found->second.Failed ? nullptr : &Found->second;
+    }
+
+    CustomSurfacePipelineSet Set{};
+    std::string OpaqueDiagnostics;
+    const std::vector<u32> OpaqueSpirv =
+        ShaderFiles.LoadCustomSurface(CustomShaderPath, "FragmentMain", OpaqueDiagnostics);
+    std::string TransparentDiagnostics;
+    const std::vector<u32> TransparentSpirv =
+        ShaderFiles.LoadCustomSurface(CustomShaderPath, "FragmentMainTransparent", TransparentDiagnostics);
+
+    if (OpaqueSpirv.empty() || TransparentSpirv.empty()) {
+        PLANA_LOG_ERROR(
+            "Custom surface shader '{}' failed to load (opaque: {}, transparent: {})",
+            CustomShaderPath,
+            OpaqueDiagnostics,
+            TransparentDiagnostics
+        );
+        Set.Failed = true;
+        CustomSurfacePipelines.emplace(std::string(CustomShaderPath), Set);
+        return nullptr;
+    }
+
+    const std::string OpaqueDebugName = std::format("CustomSurfaceFS({})", CustomShaderPath);
+    const std::string TransparentDebugName = std::format("CustomSurfaceTransparentFS({})", CustomShaderPath);
+    Set.OpaqueFs = RhiDevice.CreateShader(OpaqueSpirv, rhi::ShaderStage::Fragment, "FragmentMain", OpaqueDebugName);
+    Set.TransparentFs = RhiDevice.CreateShader(
+        TransparentSpirv,
+        rhi::ShaderStage::Fragment,
+        "FragmentMainTransparent",
+        TransparentDebugName
+    );
+
+    const std::vector<rhi::VertexAttribute> Attributes = CustomSurfaceVertexAttributes();
+    const auto MakeOpaque = [&](rhi::CullMode Cull, std::string_view Suffix) {
+        return RhiDevice.CreateGraphicsPipeline(
+            rhi::GraphicsPipelineDescription{
+                .VertexShader = Shaders.PbrVs,
+                .FragmentShader = Set.OpaqueFs,
+                .VertexAttributes = Attributes,
+                .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+                .ColorAttachmentFormats = {rhi::Format::RGBA16Float, rhi::Format::RG16Float},
+                .DepthAttachmentFormat = rhi::Format::D32Float,
+                .DepthTestEnable = true,
+                .DepthWriteEnable = true,
+                .DepthCompare = rhi::CompareOp::LessOrEqual,
+                .Cull = Cull,
+                .PushConstantBytes = sizeof(PbrPushConstants),
+                .DebugName = std::format("CustomOpaque_{}({})", Suffix, CustomShaderPath),
+            }
+        );
+    };
+    const auto MakeTransparent = [&](rhi::CullMode Cull, std::string_view Suffix) {
+        return RhiDevice.CreateGraphicsPipeline(
+            rhi::GraphicsPipelineDescription{
+                .VertexShader = Shaders.PbrVs,
+                .FragmentShader = Set.TransparentFs,
+                .VertexAttributes = Attributes,
+                .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+                .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
+                .DepthAttachmentFormat = rhi::Format::D32Float,
+                .DepthTestEnable = true,
+                .DepthWriteEnable = false,
+                .DepthCompare = rhi::CompareOp::LessOrEqual,
+                .Cull = Cull,
+                .AlphaBlendEnable = true,
+                .PushConstantBytes = sizeof(PbrPushConstants),
+                .DebugName = std::format("CustomTransparent_{}({})", Suffix, CustomShaderPath),
+            }
+        );
+    };
+
+    Set.OpaqueSingleSided = MakeOpaque(rhi::CullMode::Back, "Single");
+    Set.OpaqueDoubleSided = MakeOpaque(rhi::CullMode::None, "Double");
+    Set.TransparentSingleSided = MakeTransparent(rhi::CullMode::Back, "Single");
+    Set.TransparentDoubleSided = MakeTransparent(rhi::CullMode::None, "Double");
+    if (!Set.OpaqueSingleSided.IsValid() || !Set.OpaqueDoubleSided.IsValid() || !Set.TransparentSingleSided.IsValid() ||
+        !Set.TransparentDoubleSided.IsValid()) {
+        PLANA_LOG_ERROR("Custom surface shader '{}' failed to create graphics pipelines", CustomShaderPath);
+        Set.Failed = true;
+    }
+
+    auto [InsertedIt, Inserted] = CustomSurfacePipelines.emplace(std::string(CustomShaderPath), Set);
+    (void)Inserted;
+    return InsertedIt->second.Failed ? nullptr : &InsertedIt->second;
+}
+
+void Renderer::ImplState::DestroyCustomSurfacePipelines() {
+    for (auto& [Path, Set] : CustomSurfacePipelines) {
+        (void)Path;
+        const auto DestroyPipe = [&](rhi::GraphicsPipelineHandle& Handle) {
+            if (Handle.IsValid()) {
+                RhiDevice.DestroyGraphicsPipeline(Handle);
+                Handle = {};
+            }
+        };
+        DestroyPipe(Set.OpaqueSingleSided);
+        DestroyPipe(Set.OpaqueDoubleSided);
+        DestroyPipe(Set.TransparentSingleSided);
+        DestroyPipe(Set.TransparentDoubleSided);
+        if (Set.OpaqueFs.IsValid()) {
+            RhiDevice.DestroyShader(Set.OpaqueFs);
+            Set.OpaqueFs = {};
+        }
+        if (Set.TransparentFs.IsValid()) {
+            RhiDevice.DestroyShader(Set.TransparentFs);
+            Set.TransparentFs = {};
+        }
+    }
+    CustomSurfacePipelines.clear();
+}
+
 void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     u32& PbrInstanceCount = F.PbrInstanceCount;
     bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
@@ -22,6 +152,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
     const bool DrawWireframe = ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
         Pipelines.PbrWireframePipeline.IsValid();
+    const std::vector<CustomOpaqueDrawItem> CustomOpaqueDraws = F.CustomOpaqueDraws;
 
     Graph.AddPass(
         "HdrPbrAndSkyboxPass",
@@ -58,7 +189,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
          IndirectSliceCapacity,
          HasDoubleSidedInstances,
          RunOcclusionCulling,
-         DrawWireframe](rhi::CommandList& PassCommand) {
+         DrawWireframe,
+         CustomOpaqueDraws](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
 
             if (PbrInstanceCount > 0u) {
@@ -129,6 +261,26 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                         IndirectSliceCapacity,
                         RunOcclusionCulling
                     );
+                }
+                if (!CustomOpaqueDraws.empty()) {
+                    PbrPushConstants CustomPush = PbrPush;
+                    CustomPush.UseExplicitInstance = 1u;
+                    rhi::GraphicsPipelineHandle BoundPipe{};
+                    for (const CustomOpaqueDrawItem& Item : CustomOpaqueDraws) {
+                        const CustomSurfacePipelineSet* CustomSet =
+                            ResolveCustomSurfacePipelines(Item.CustomShaderPath);
+                        const rhi::GraphicsPipelineHandle DesiredPipe = (CustomSet != nullptr)
+                            ? (Item.DoubleSided ? CustomSet->OpaqueDoubleSided : CustomSet->OpaqueSingleSided)
+                            : (Item.DoubleSided ? Pipelines.PbrDoubleSidedPipeline : Pipelines.PbrSingleSidedPipeline);
+                        if (BoundPipe.Index != DesiredPipe.Index || BoundPipe.Generation != DesiredPipe.Generation) {
+                            PassCommand.BindGraphicsPipeline(DesiredPipe);
+                            BoundPipe = DesiredPipe;
+                        }
+                        CustomPush.ExplicitInstanceIndex = Item.InstanceIndex;
+                        PassCommand.PushConstants(DesiredPipe, &CustomPush, sizeof(CustomPush), 0);
+                        PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                        ++LastStats.DrawCalls;
+                    }
                 }
             }
 
@@ -386,8 +538,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
-            bool BoundDoubleSided = false;
-            bool HasBoundPipeline = false;
+            rhi::GraphicsPipelineHandle BoundPipe{};
 
             PbrPushConstants PbrPush{};
             PbrPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
@@ -396,13 +547,14 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             PbrPush.PassFlags = interop::PassFlagNoScreenSpaceTextures | interop::PassFlagApplyFog;
 
             for (const TransparentDrawItem& Item : Draws) {
-                const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
-                    ? Pipelines.PbrTransparentDoubleSidedPipeline
-                    : Pipelines.PbrTransparentSingleSidedPipeline;
-                if (!HasBoundPipeline || BoundDoubleSided != Item.DoubleSided) {
+                const CustomSurfacePipelineSet* CustomSet = ResolveCustomSurfacePipelines(Item.CustomShaderPath);
+                const rhi::GraphicsPipelineHandle DesiredPipe = (CustomSet != nullptr)
+                    ? (Item.DoubleSided ? CustomSet->TransparentDoubleSided : CustomSet->TransparentSingleSided)
+                    : (Item.DoubleSided ? Pipelines.PbrTransparentDoubleSidedPipeline
+                                        : Pipelines.PbrTransparentSingleSidedPipeline);
+                if (BoundPipe.Index != DesiredPipe.Index || BoundPipe.Generation != DesiredPipe.Generation) {
                     PassCommand.BindGraphicsPipeline(DesiredPipe);
-                    HasBoundPipeline = true;
-                    BoundDoubleSided = Item.DoubleSided;
+                    BoundPipe = DesiredPipe;
                 }
                 PbrPush.ExplicitInstanceIndex = Item.InstanceIndex;
                 PassCommand.PushConstants(DesiredPipe, &PbrPush, sizeof(PbrPush), 0);

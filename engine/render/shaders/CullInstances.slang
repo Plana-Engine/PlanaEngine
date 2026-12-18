@@ -55,6 +55,11 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
+    if ((Push.FilterFlags & CullFilterShadowCasters) == 0u &&
+        (Instance.Flags & InstanceFlagCustomShader) != 0u) {
+        return;
+    }
+
     if ((Push.FilterFlags & CullFilterShadowCasters) != 0u && (Instance.Flags & InstanceFlagCastShadow) == 0u) {
         return;
     }
