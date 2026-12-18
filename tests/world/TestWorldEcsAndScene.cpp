@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -36,6 +37,35 @@
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
+
+TEST_CASE("An entity's component pools follow live membership in name order", "[world][ecs]") {
+    using namespace plana;
+    world::World Target;
+    const world::EntityId Entity = Target.Spawn("subject");
+    Target.AddOrReplace<world::TransformComponent>(Entity);
+    Target.AddOrReplace<world::TagComponent>(Entity).Tag = "mark";
+    Target.AddOrReplace<world::CameraComponent>(Target.Spawn("other"));
+
+    const auto Pools = Target.GetEntityComponentPools(Entity);
+    CHECK(std::ranges::is_sorted(Pools, {}, [](const world::IComponentPool* Pool) -> std::string_view {
+        return Pool->GetTypeDescriptor().Name;
+    }));
+    CHECK(std::ranges::contains(Pools, Target.FindPool<world::NameComponent>()));
+    CHECK(std::ranges::contains(Pools, Target.FindPool<world::TagComponent>()));
+    CHECK(std::ranges::contains(Pools, Target.FindPool<world::TransformComponent>()));
+    CHECK(std::ranges::contains(Pools, Target.FindPool<world::GlobalTransformComponent>()));
+    CHECK_FALSE(std::ranges::contains(Pools, Target.FindPool<world::CameraComponent>()));
+
+    REQUIRE(Target.Remove<world::TagComponent>(Entity));
+    CHECK_FALSE(std::ranges::contains(Target.GetEntityComponentPools(Entity), Target.FindPool<world::TagComponent>()));
+    REQUIRE(Target.Despawn(Entity));
+    const world::EntityId Replacement = Target.Spawn("replacement");
+    REQUIRE(Replacement.Index == Entity.Index);
+    CHECK(Target.GetEntityComponentPools(Entity).empty());
+    CHECK_FALSE(
+        std::ranges::contains(Target.GetEntityComponentPools(Replacement), Target.FindPool<world::TransformComponent>())
+    );
+}
 
 TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and deterministic views", "[world][ecs]") {
     plana::world::World WorldA(0x1111ULL);

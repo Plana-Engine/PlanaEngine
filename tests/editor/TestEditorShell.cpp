@@ -24,6 +24,27 @@ using namespace plana;
 
 namespace {
 
+struct PanelProbeParams {
+    static constexpr std::string_view TuningName = "panel_probe";
+    i32 Amount = 1;
+    mutable u32 Reads = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = [] {
+            auto Type = core::TypeBuilder<PanelProbeParams>("PanelProbeParams", "Tuning panel probe")
+                            .Field("Amount", &PanelProbeParams::Amount)
+                            .Build();
+            auto& Read = Type.Fields.front().ReadJson;
+            Read = [Original = Read](const void* Instance) {
+                ++static_cast<const PanelProbeParams*>(Instance)->Reads;
+                return Original(Instance);
+            };
+            return Type;
+        }();
+        return Descriptor;
+    }
+};
+
 struct ShellTestEditor {
     runtime::Runtime Engine;
     editor::EditorSession Session;
@@ -78,6 +99,32 @@ struct ShellTestEditor {
 };
 
 }  // namespace
+
+TEST_CASE("plana::editor tuning rows refresh on registration, edits and session restart", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan device for the editor tuning panel");
+    }
+    auto& World = Test.Engine.GetWorld();
+    const editor::EditorConfig Config{.StartPaused = true};
+    REQUIRE(Test.Session.Initialize(Test.Engine, Config));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    World.RegisterTuning<PanelProbeParams>();
+    const auto& Probe = World.GetTuning<PanelProbeParams>();
+    Probe.Reads = 0;
+    REQUIRE(Test.Engine.StepFrames(3) == 3);
+    CHECK(Probe.Reads == 1u);
+    REQUIRE(World.PatchTuning(PanelProbeParams::TuningName, core::Json{{"amount", 7}}));
+    Probe.Reads = 0;
+    REQUIRE(Test.Engine.StepFrames(3) == 3);
+    CHECK(Probe.Amount == 7);
+    CHECK(Probe.Reads == 1u);
+    Test.Session.Shutdown();
+    REQUIRE(Test.Session.Initialize(Test.Engine, Config));
+    Probe.Reads = 0;
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Probe.Reads == 1u);
+}
 
 TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "[editor][shell]") {
     ShellTestEditor Test;
@@ -139,6 +186,9 @@ TEST_CASE("plana::editor shell menus open on click and close on a click elsewher
 
     Test.Click(OnInspector);
     CHECK_FALSE(Test.Session.FindShellNode("menu_scene_popup").has_value());
+    REQUIRE(Test.Engine.StepFrames(3) == 3);
+    Test.Click(ShellTestEditor::Center(Scene));
+    CHECK(Test.Node("menu_scene_popup").SizePixels == Popup.SizePixels);
 }
 
 TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", "[editor][shell]") {
@@ -209,16 +259,13 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     // The rows as the Inspector lists them: per component a header, then one row per field.
     u32 HeaderRow = 0;
     u32 Row = 0;
-    for (const core::TypeDescriptor* Component : World.GetRegisteredComponents()) {
-        const world::IComponentPool* Pool = std::as_const(World).FindPoolByName(Component->Name);
-        if (Pool == nullptr || !Pool->Contains(Probe)) {
-            continue;
-        }
-        if (Component->Name == world::VisibilityComponent::DescribeType().Name) {
+    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Probe)) {
+        const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
+        if (Component.Name == world::VisibilityComponent::DescribeType().Name) {
             HeaderRow = Row;
             break;
         }
-        Row += 1u + static_cast<u32>(Component->Fields.size());
+        Row += 1u + static_cast<u32>(Component.Fields.size());
     }
     // Rows are 24 px tall; the enum row's next button sits at its right end.
     const ui::UiNodeRect List = Test.Node("inspector_rows");
