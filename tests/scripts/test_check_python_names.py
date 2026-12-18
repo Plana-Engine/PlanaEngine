@@ -19,7 +19,8 @@ def errors_for(source, path="sample.py"):
 
 class CheckPythonNamesTest(unittest.TestCase):
     def test_reads_the_cmake_list(self):
-        self.assertEqual(BANNED["idx"], ("Idx", "Index"))
+        self.assertEqual(BANNED["idx"], ("Idx", None))
+        self.assertEqual(BANNED["dt"], ("Dt", "DeltaSec"))
         self.assertIn("pos", BANNED)
         self.assertNotIn("min", BANNED)
         self.assertIn("RelWithDebInfo", EXTERNAL_NAMES)
@@ -65,9 +66,11 @@ class CheckPythonNamesTest(unittest.TestCase):
     def test_module_file_name_is_checked(self):
         self.assertEqual(len(errors_for("x = 1\n", path="scripts/downloads_dir.py")), 1)
 
-    def test_error_names_the_replacement(self):
-        (error,) = errors_for("prev = 1\n")
-        self.assertIn("write Previous instead of Prev", error)
+    def test_error_reports_convention_hint_or_banned_word(self):
+        (convention_error,) = errors_for("dt = 1\n")
+        self.assertIn("write DeltaSec instead of Dt", convention_error)
+        (plain_error,) = errors_for("prev = 1\n")
+        self.assertIn("banned abbreviation Prev", plain_error)
 
     def test_repository_scripts_pass(self):
         self.assertEqual(check_python_names.main([]), 0)
