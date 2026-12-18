@@ -1179,10 +1179,13 @@ struct EditorSession::ImplState {
 
     void UpdateTuningRows() {
         const world::World& World = RuntimePtr->GetWorld();
-        const auto Sections =
-            World.GetTunings() | std::views::transform([this](const world::TuningSlot& Slot) {
-                return TuningSection{Slot.Descriptor, Slot.Revision, !ClosedSections.contains(Slot.Name)};
-            });
+        const auto Sections = World.GetTunings() | std::views::transform([this](const world::TuningSlot& Slot) {
+                                  return TuningSection{
+                                      .Type = Slot.Descriptor,
+                                      .Revision = Slot.Revision,
+                                      .Open = !ClosedSections.contains(Slot.Name)
+                                  };
+                              });
         if (std::ranges::equal(ShownTunings, Sections)) {
             return;
         }
