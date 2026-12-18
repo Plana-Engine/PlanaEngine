@@ -24,21 +24,6 @@
 1. `git clone https://github.com/Plana-Engine/PlanaEngine.git`
 2. `run_plana.bat` 실행 → `[1] 씬 열기` (처음엔 자동 빌드, vcpkg 의존성 받느라 오래 걸림)
 
-명령줄 빌드는 [AGENTS.md](AGENTS.md#1-quick-commands-configure--build--test)에 있습니다.
-
-### 단축키
-
-Editor에서 `F1`(또는 `Help > Shortcuts`)를 누르면 모든 단축키와 현재 게임 입력 바인딩(자유 카메라 포함)이 나옵니다.
-키를 실제로 처리하는 표에서 바로 만든 목록이라 항상 지금 키와 같습니다.
-
-### 실시간 수정(Live Hot-Reload)
-
-창이나 Editor가 켜진 상태에서 `content/scenes/*.scene.json`(씬)이나 `engine://config/*.json`(Live Tuning, 엔진 시작 때 있던 파일만), 게임 전용이면 `games/<이름>/content/` 아래 같은 파일을 저장하면 재시작 없이 바로 반영됩니다.
-
-### 빌드 · 실행 명령
-
-빌드·테스트·포맷 명령은 [AGENTS.md의 Quick Commands](AGENTS.md#1-quick-commands-configure--build--test)에, 쿠커·Headless/MCP·녹화·룩데브 등 나머지 실행 명령은 [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음)에 있습니다.
-
 ## Documentation
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
 - [마일스톤 로드맵 (ROADMAP.md)](docs/ROADMAP.md)
