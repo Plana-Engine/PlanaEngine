@@ -934,3 +934,41 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     Physics.Shutdown();
     Jobs.Shutdown();
 }
+
+TEST_CASE("Repeated static body sync follows collider edits, scaling and removal", "[physics]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence Quiet;
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World World;
+    physics::PhysicsWorld::RegisterComponents(World);
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+    const auto Entity = World.Spawn();
+    auto& Transform = World.AddOrReplace<world::TransformComponent>(Entity);
+    auto& Collider = World.AddOrReplace<physics::ColliderComponent>(Entity);
+    physics::RaycastQuery Ray{};
+    Ray.Origin = {0.0, 10.0, 0.0};
+    Ray.Direction = -core::Axis::Up;
+    Ray.MaxDistance = 20.0;
+    const auto SyncAndCast = [&]() {
+        test::SyncPhysicsFromWorld(Physics, World, 0.0);
+        return Physics.RaycastClosest(Ray);
+    };
+    REQUIRE(SyncAndCast().Hit);
+    CHECK(SyncAndCast().Position.Y == Catch::Approx(0.5));
+    Collider.HalfExtents.y = 1.0f;
+    CHECK(SyncAndCast().Position.Y == Catch::Approx(1.0));
+    Transform.Scale.y = 2.0f;
+    CHECK(SyncAndCast().Position.Y == Catch::Approx(2.0));
+    Collider.Surface = physics::SurfaceType::Metal;
+    CHECK(SyncAndCast().Surface == physics::SurfaceType::Metal);
+    Collider.Enabled = false;
+    CHECK_FALSE(SyncAndCast().Hit);
+    Collider.Enabled = true;
+    CHECK(SyncAndCast().Hit);
+    REQUIRE(World.Remove<physics::ColliderComponent>(Entity));
+    CHECK_FALSE(SyncAndCast().Hit);
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}

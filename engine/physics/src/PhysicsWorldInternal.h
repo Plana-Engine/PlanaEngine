@@ -232,18 +232,31 @@ enum class BodyOwnerKind : u8 {
     CharacterInner = 1,
 };
 
+struct AppliedBodySettings {
+    f32 Friction = 0.0f;
+    f32 Restitution = 0.0f;
+    f32 MassKg = 0.0f;
+    f32 LinearDamping = 0.0f;
+    f32 AngularDamping = 0.0f;
+    f32 GravityFactor = 0.0f;
+    JPH::EAllowedDOFs AllowedDofs = JPH::EAllowedDOFs::None;
+    bool AllowSleeping = false;
+    bool ContinuousCollisionDetection = false;
+
+    bool operator==(const AppliedBodySettings&) const = default;
+};
+
 struct TrackedBodyRecord {
     world::EntityId Entity{};
     JPH::BodyID BodyId{};
     BodyMotionKind MotionKind = BodyMotionKind::Static;
     PhysicsLayer Layer = PhysicsLayer::StaticWorld;
     SurfaceType Surface = SurfaceType::Default;
-    f32 FrictionOverride = -1.0f;
-    f32 RestitutionOverride = -1.0f;
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
-    u64 ShapeHash = 0;
-    u64 SettingsHash = 0;
+    bool ShapeReady = false;
+    ColliderComponent LastCollider{};
+    AppliedBodySettings LastSettings{};
     core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
@@ -326,7 +339,6 @@ struct TrackedRagdollRecord {
 struct JoltSimulationState {
     core::JobSystem* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
-    u64 AppliedSurfaceRevision = 0;
     u32 NextCharacterId = 1u;
     u32 NextRagdollGroupId = 1u;
     std::set<std::string, std::less<>> WarnedColliderMeshes;
