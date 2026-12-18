@@ -9,7 +9,7 @@ Everything else is a Nit at most.
 
 ## Always say when a check gets weaker
 
-These files decide what passes: `.github/`, `cmake/Check*.cmake`, `cmake/VerifyModuleDag.cmake`, `.clang-tidy`, `.clang-format`, `scripts/ci/`, `.claude/`.
+These files decide what passes: `.github/`, `cmake/Check*.cmake`, `cmake/VerifyModuleDag.cmake`, `.clang-tidy`, `.clang-format`, `scripts/ci/`, `scripts/check.sh`, `.claude/`.
 When a pull request changes one of them, say in the summary which check now lets more through, or that none does.
 This is a note for the owner, not a reason to block the merge.
 
