@@ -746,6 +746,34 @@ TEST_CASE("Particles: an effect played again spawns the same particles", "[rende
     CHECK(PlaySpawns() == First);
 }
 
+TEST_CASE(
+    "Particles: a repeating Once effect plays again the same way after its last particle",
+    "[render][particles][world]"
+) {
+    world::World SimWorld;
+    particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    LoadEffect(Simulation, BurstOnlyEffect());
+    const world::EntityId Entity = AddOnceEffectEntity(SimWorld);
+    SimWorld.Get<particles::ParticleEffectComponent>(Entity).Repeat = true;
+
+    StepFrames(Simulation, SimWorld, 1);
+    REQUIRE(OnlyInstance(SimWorld).States[0].FrameSpawnCount == 12u);
+    const u32 FirstSeed = particles::MakeParticleSpawnSeed(OnlyInstance(SimWorld), 0u);
+    i32 FramesToRepeat = 0;
+    while (OnlyInstance(SimWorld).States[0].FrameSpawnCount == 0u || FramesToRepeat == 0) {
+        StepFrames(Simulation, SimWorld, 1);
+        ++FramesToRepeat;
+        REQUIRE(SimWorld.IsAlive(Entity));
+        REQUIRE(FramesToRepeat < 60);
+    }
+    CHECK(FramesToRepeat >= 30);
+    CHECK(FramesToRepeat <= 31);
+    CHECK(OnlyInstance(SimWorld).States[0].FrameSpawnCount == 12u);
+    CHECK(particles::MakeParticleSpawnSeed(OnlyInstance(SimWorld), 0u) == FirstSeed);
+}
+
 TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[render][particles]") {
     render::ParticleSlotAllocator Slots;
     Slots.Reset(100u);

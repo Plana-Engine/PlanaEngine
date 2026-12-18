@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/particle_preview.py (CTest `plana_particle_preview_test`): the once/looping guess, the clip length,
-the camera placement, the preview scene and the ffmpeg commands. Standard library only; runs neither the engine nor
-ffmpeg."""
+the camera placement, where an effect file is played from, the preview scene and the ffmpeg commands. Standard library
+only; runs neither the engine nor ffmpeg."""
 
 import argparse
 import json
@@ -112,6 +112,29 @@ class SceneTest(unittest.TestCase):
         wall = scene["entities"][3]
         self.assertEqual(wall["name"], "Backdrop")
         self.assertLess(wall["components"]["Transform"]["position"][2], 0.0)
+
+    def test_window_scene_repeats_a_once_effect(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "spark.scene.json")
+            camera = particle_preview.camera_transform(5.0, 1.2, 8.0)
+            particle_preview.write_scene(path, "night", "game://spark.particle.json", True, camera, 0.0, repeat=True)
+            with open(path, encoding="utf-8") as handle:
+                scene = json.load(handle)
+        self.assertEqual(
+            scene["entities"][2]["components"]["ParticleEffect"],
+            {"effect_path": "game://spark.particle.json", "once": True, "repeat": True},
+        )
+
+
+class EffectContentTest(unittest.TestCase):
+    def test_a_file_plays_where_it_is_so_saving_it_reaches_the_engine(self):
+        path, root = particle_preview.effect_content(os.path.join("scratch", "fx", "fire_a.particle.json"))
+        self.assertEqual(path, "game://fire_a.particle.json")
+        self.assertEqual(root, os.path.abspath(os.path.join("scratch", "fx")))
+
+    def test_an_engine_path_needs_no_game_content_root(self):
+        source = "engine://particles/showcase/campfire.particle.json"
+        self.assertEqual(particle_preview.effect_content(source), (source, None))
 
 
 class LabelTest(unittest.TestCase):

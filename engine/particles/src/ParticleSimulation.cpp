@@ -33,6 +33,11 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
             .Describe("Content path of the .particle.json effect file")
             .Field("Once", &ParticleEffectComponent::Once)
             .Describe("Plays the effect once (a burst, then each emitter's duration) and despawns the entity")
+            .Field("Repeat", &ParticleEffectComponent::Repeat)
+            .Describe(
+                "With Once: plays the effect again, the same way, once its last particle has died, instead of "
+                "despawning the entity (previews)"
+            )
             .Build();
     return Description;
 }
@@ -273,7 +278,13 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
             if (!Component.Once || Time.IsPaused()) {
                 return;
             }
-            if ((Instance.Source == nullptr) || (Runtime.PlayedSec >= GetOnceEmissionEndSec(Instance))) {
+            if (Component.Repeat && (Instance.Source != nullptr) &&
+                (Runtime.PlayedSec >= GetOnceEmissionEndSec(Instance) + GetLongestLifetimeSec(Instance))) {
+                RestartInstance(Instance);
+                Runtime.PlayedSec = 0.0f;
+            }
+            if ((Instance.Source == nullptr) ||
+                (!Component.Repeat && (Runtime.PlayedSec >= GetOnceEmissionEndSec(Instance)))) {
                 TargetWorld.GetCommands().Despawn(Entity);
             } else {
                 Playing[Instance.Source.get()].push_back({.Entity = Entity, .Id = Id, .PlayedSec = Runtime.PlayedSec});

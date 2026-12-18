@@ -5,6 +5,7 @@
     python scripts/particle_preview.py engine://particles/showcase/campfire.particle.json --stage day
     python scripts/particle_preview.py fire_a.particle.json fire_b.particle.json fire_c.particle.json --name fire_pick
     python scripts/particle_preview.py fire_a.particle.json --reference reference/fire.mp4 --name fire_vs_ref
+    python scripts/particle_preview.py scratch/fx/fire_a.particle.json --window
 
 Each effect plays at the world origin, pointing up, in one headless engine run on the deterministic clock
 (`plana --write-movie`, fixed seed and frame rate), so the same file always gives the same frames.
@@ -13,10 +14,13 @@ Everything goes to scratch/particle_preview/<name>/:
 - sheet.jpg: 8 stills of that row in time order (left to right, then down), for an AI or a quick look on a phone.
 - <effect>/: the engine's movie folder (frames, movie.json) for each effect.
 
-An effect file outside the content roots is copied into scratch/particle_preview/<name>/content/particles/ and played
-as game://particles/<file>; its textures must be engine:// ones. An effect whose emitters only burst (no rate and no
-burst interval, or every emitter with a duration) plays once and the clip loops until --seconds is filled, so the burst
-repeats. --once / --looping overrides that guess.
+With --window the one effect plays on the same stage in a window and keeps playing until the window is closed: saving
+the file plays it again from the start, the same way, and agent tools (render_capture, sim_step, engine_state
+particles) reach it like any engine in a window.
+An effect file is played where it is, as game://<file> with its folder as the game content root; its textures must be
+engine:// ones. An effect whose emitters only burst (no rate and no burst interval, or every emitter with a duration)
+plays once: the clip loops until --seconds is filled, and in a window the effect plays again once its last particle has
+died. --once / --looping overrides that guess.
 The steps an agent follows from a request to a picked effect: docs/PARTICLE_EFFECTS.md.
 Needs a built plana (build/<preset>/bin) and ffmpeg on PATH. Standard library only.
 """
@@ -102,14 +106,17 @@ BACKDROP_ENTITY = {
 }
 
 
-def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdrop=False):
+def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdrop=False, repeat=False):
     """Writes the preview scene: the stage's camera and stage prefabs plus one entity playing the effect.
 
     With backdrop, a checkered wall stands behind the effect, so screen distortion and thin smoke show.
+    With repeat, a once effect plays again after its last particle dies instead of ending (the window).
     """
     effect_component = {"effect_path": effect_path}
     if once:
         effect_component["once"] = True
+        if repeat:
+            effect_component["repeat"] = True
     write_json(
         path,
         {
@@ -155,44 +162,45 @@ def effect_label(source, used):
     return label
 
 
-def render_effect(args, exe, source, label, output_directory):
-    """Runs the engine once for one effect; returns (movie folder, its movie.json, once)."""
+def effect_content(source):
+    """(effect path, game content root or None) the engine plays a file path or an engine:// path as: a file is played
+    where it is, so saving it reaches a running engine."""
+    if source.startswith("engine://"):
+        return source, None
+    return f"game://{os.path.basename(source)}", os.path.dirname(os.path.abspath(source))
+
+
+def prepare_effect(args, source, label, output_directory, repeat=False):
+    """Writes one effect's preview scene; returns (engine arguments that open it, effect JSON, once)."""
     effect = read_effect(source)
     once = plays_once(effect) if args.mode == "auto" else args.mode == "once"
-    content_root = os.path.join(output_directory, "content")
-    if source.startswith("engine://"):
-        effect_path = source
-    else:
-        copied = os.path.join(content_root, "particles", f"{label}.particle.json")
-        os.makedirs(os.path.dirname(copied), exist_ok=True)
-        shutil.copyfile(source, copied)
-        effect_path = f"game://particles/{label}.particle.json"
-    length_sec = min(once_length_sec(effect), args.seconds) if once else args.seconds
-    frames = max(1, round(length_sec * args.fps))
+    effect_path, game_content_root = effect_content(source)
     scene = os.path.join(output_directory, "scenes", f"{label}.scene.json")
     camera = camera_transform(args.distance, args.target_height, args.pitch)
-    write_scene(scene, args.stage, effect_path, once, camera, args.effect_height, args.backdrop)
+    write_scene(scene, args.stage, effect_path, once, camera, args.effect_height, args.backdrop, repeat)
+    command = ["--scene", scene]
+    if game_content_root is not None:
+        command += ["--game-content-root", game_content_root]
+    return command + ["--width", str(args.width), "--height", str(args.height), "--seed", str(args.seed)], effect, once
+
+
+def render_effect(args, exe, source, label, output_directory):
+    """Runs the engine once for one effect; returns (movie folder, its movie.json, once)."""
+    opening, effect, once = prepare_effect(args, source, label, output_directory)
+    length_sec = min(once_length_sec(effect), args.seconds) if once else args.seconds
+    frames = max(1, round(length_sec * args.fps))
     movie_directory = os.path.join(output_directory, label)
     if os.path.isdir(movie_directory):
         shutil.rmtree(movie_directory)
     command = [
         exe,
-        "--scene",
-        scene,
-        "--game-content-root",
-        content_root,
+        *opening,
         "--write-movie",
         movie_directory,
         "--frames",
         str(frames),
         "--frame-rate",
         str(args.fps),
-        "--width",
-        str(args.width),
-        "--height",
-        str(args.height),
-        "--seed",
-        str(args.seed),
         "--no-hot-reload",
     ]
     print(f"[{label}] {'once' if once else 'looping'}, {frames} frames: {subprocess.list2cmdline(command)}")
@@ -254,6 +262,23 @@ def build_sheet_command(args, preview, output, column_count):
     ]
 
 
+def play_in_window(args, exe):
+    """Opens the one effect on the stage in a window; returns plana's exit code once the window is closed."""
+    if len(args.effects) != 1 or args.reference is not None:
+        print("particle_preview: --window plays one effect, without --reference", file=sys.stderr)
+        return 1
+    label = effect_label(args.effects[0], set())
+    output_directory = os.path.join(ROOT, "scratch", "particle_preview", args.name or label)
+    try:
+        opening, _, _ = prepare_effect(args, args.effects[0], label, output_directory, repeat=True)
+    except (OSError, ValueError) as error:
+        print(f"particle_preview: {error}", file=sys.stderr)
+        return 1
+    command = [exe, "--window", *opening]
+    print(subprocess.list2cmdline(command))
+    return subprocess.run(command, check=False).returncode
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("effects", nargs="+", help=".particle.json files or engine:// paths (several: side by side)")
@@ -273,6 +298,7 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", dest="mode", action="store_const", const="once", help="play once and loop the clip")
     mode.add_argument("--looping", dest="mode", action="store_const", const="looping", help="play continuously")
+    parser.add_argument("--window", action="store_true", help="play one effect in a window until it is closed")
     parser.add_argument("--exe", default=None, help="plana executable (default: build/<preset>/bin/plana)")
     parser.set_defaults(mode="auto")
     args = parser.parse_args(argv)
@@ -281,6 +307,8 @@ def main(argv=None):
     if exe is None:
         print("particle_preview: no built plana found; build first or pass --exe", file=sys.stderr)
         return 1
+    if args.window:
+        return play_in_window(args, exe)
     if shutil.which("ffmpeg") is None:
         print("particle_preview: ffmpeg not found on PATH", file=sys.stderr)
         return 1

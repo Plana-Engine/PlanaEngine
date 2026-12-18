@@ -463,6 +463,8 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
 # Particle effect preview: fixed stage, camera and seed -> scratch/particle_preview/<name>/preview.mp4 + sheet.jpg
 # (several effects side by side; --reference puts a reference video or image last)
 python scripts/particle_preview.py scratch/fx/fire_a.particle.json scratch/fx/fire_b.particle.json --name fire
+# One effect in a window: saving the file plays it again from the start, the same way (agent tools reach it)
+python scripts/particle_preview.py scratch/fx/fire_a.particle.json --window
 
 # Reproduction info inside any engine PNG; the agent tool capture_restore puts that view back
 python scripts/capture_info.py scratch/captures/screenshot_<time>.png
