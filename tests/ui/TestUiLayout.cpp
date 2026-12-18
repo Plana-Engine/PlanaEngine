@@ -311,6 +311,23 @@ TEST_CASE("UI visibility: a Visible child of a hidden parent still draws, Displa
     CHECK(Test.Ui.GetDrawList().Commands.empty());
 }
 
+TEST_CASE("Sibling draw order never changes the next layout and follows live ZIndex edits", "[ui][layout]") {
+    UiTestWorld Test;
+    const world::EntityId Root = Test.Spawn(FullScreenColumn(0.0f));
+    ui::NodeComponent Box{};
+    Box.Height = ui::UiLength::Px(40.0f);
+    const world::EntityId First = Test.Spawn(Box, Root);
+    const world::EntityId Second = Test.Spawn(Box, Root);
+    Test.Entities().AddOrReplace<ui::ZIndexComponent>(First, ui::ZIndexComponent{.Value = 1});
+    Test.Update(1920, 1080);
+    CHECK(Test.Placed(First).StackIndex > Test.Placed(Second).StackIndex);
+    Test.Entities().Get<ui::ZIndexComponent>(First).Value = 0;
+    Test.Update(1920, 1080);
+    CHECK(Test.Placed(First).StackIndex < Test.Placed(Second).StackIndex);
+    CHECK(Test.Placed(First).PositionPixels.y == Approx(0.0f));
+    CHECK(Test.Placed(Second).PositionPixels.y == Approx(40.0f));
+}
+
 TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     UiTestWorld Test;
     world::World& Entities = Test.Entities();

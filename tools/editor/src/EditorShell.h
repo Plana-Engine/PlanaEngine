@@ -218,6 +218,8 @@ public:
     // The rect of a shell node by name, such as a region page ("page_inspector"); nothing while it is hidden (its tab
     // is not selected).
     [[nodiscard]] std::optional<ui::UiNodeRect> FindNode(std::string_view Name) const;
+    // Current selection, including tab changes since the last layout.
+    [[nodiscard]] core::StringId GetSelectedTab(std::string_view Name) const;
     void SelectPage(std::string_view Page);
     [[nodiscard]] bool IsMenuOpen() const noexcept;
 

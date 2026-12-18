@@ -428,6 +428,15 @@ std::optional<ui::UiNodeRect> EditorShell::FindNode(std::string_view Name) const
     return Self->Ui != nullptr ? Self->Ui->FindNodeRect(Name) : std::nullopt;
 }
 
+core::StringId EditorShell::GetSelectedTab(std::string_view Name) const {
+    if (Self->Ui == nullptr) {
+        return {};
+    }
+    const world::World& Shell = Self->Ui->GetWorld();
+    const auto* Tabs = Shell.TryGet<ui::TabsComponent>(Shell.FindEntityByName(Name));
+    return Tabs != nullptr ? Tabs->Selected : core::StringId{};
+}
+
 void EditorShell::SelectPage(std::string_view Page) {
     if (Self->Ui == nullptr) {
         return;

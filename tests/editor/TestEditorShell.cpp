@@ -154,9 +154,12 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     CHECK_FALSE(Test.Session.FindShellNode("page_diagnostics").has_value());
 
     Test.Session.BringContentBrowserToFront();
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK(Test.Session.IsContentBrowserShown());
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_diagnostics")));
+    CHECK_FALSE(Test.Session.IsContentBrowserShown());
+    CHECK(Test.Session.FindShellNode("diagnostics_rows").has_value());
 
     const f32 Width = Test.Node("page_hierarchy").SizePixels.x;
     const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_left"));
@@ -247,6 +250,11 @@ TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[e
 
     const ui::UiNodeRect Graph = Test.Node("frame_graph");
     Test.Click(Graph.MinPixels + core::Vec2{3.0f, Graph.SizePixels.y * 0.5f});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    REQUIRE(Test.Session.FindShellNode("report_button").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_diagnostics")));
+    CHECK_FALSE(Test.Session.FindShellNode("frame_graph").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.Click(ShellTestEditor::Center(Test.Node("report_button")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);

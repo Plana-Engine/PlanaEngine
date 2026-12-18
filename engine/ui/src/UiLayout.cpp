@@ -8,7 +8,6 @@
 #include <limits>
 #include <optional>
 #include <ranges>
-#include <unordered_map>
 #include <vector>
 
 #include "UiSystems.h"
@@ -40,14 +39,10 @@ UiLayoutService::~UiLayoutService() {
 UiLayoutService::Entry& UiLayoutService::Acquire(world::EntityId Entity) {
     auto [Found, Inserted] = Entries.try_emplace(Entity.Pack64());
     if (Inserted) {
+        Found->second.Entity = Entity;
         Found->second.Node = YGNodeNewWithConfig(Config);
     }
     return Found->second;
-}
-
-UiLayoutService::Entry* UiLayoutService::Find(world::EntityId Entity) noexcept {
-    const auto Found = Entries.find(Entity.Pack64());
-    return Found == Entries.end() ? nullptr : &Found->second;
 }
 
 void UiLayoutService::Prune(u64 SeenFrame) {
@@ -412,23 +407,7 @@ void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
     ApplySizes(Node, Style, Factor);
 }
 
-// Whether Yoga's children of Node are Wanted, in order.
-bool HasChildren(YGNodeRef Node, const std::vector<YGNodeRef>& Wanted) {
-    if (YGNodeGetChildCount(Node) != Wanted.size()) {
-        return false;
-    }
-    for (usize Index = 0; Index < Wanted.size(); ++Index) {
-        if (YGNodeGetChild(Node, Index) != Wanted[Index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
-struct LayoutTree {
-    std::vector<world::EntityId> Roots;
-    std::unordered_map<u64, std::vector<world::EntityId>> Children;
-};
+using LayoutEntry = UiLayoutService::Entry;
 
 // A TabPage its Tabs does not show: it takes no room.
 bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
@@ -440,8 +419,12 @@ bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
 
 // Gives every Node its Yoga node and current style, and collects the tree (a Node whose parent holds no Node is a
 // root).
-LayoutTree CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Factor) {
-    LayoutTree Tree;
+void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Factor) {
+    for (LayoutEntry* Item : Layout.Nodes) {
+        Item->Children.clear();
+    }
+    Layout.Nodes.clear();
+    Layout.Roots.clear();
     World.Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent& Authored) {
         UiLayoutService::Entry& Item = Layout.Acquire(Entity);
         Item.SeenFrame = Frame;
@@ -454,49 +437,36 @@ LayoutTree CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f
             Item.Style = Style;
             Item.StyleFactor = Factor;
         }
-        Tree.Children.try_emplace(Entity.Pack64());
+        Layout.Nodes.push_back(&Item);
         const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
         const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
         if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
             if (!World.Has<TextComponent>(ParentEntity)) {
-                Tree.Children[ParentEntity.Pack64()].push_back(Entity);
+                Layout.Acquire(ParentEntity).Children.push_back(&Item);
             }
         } else {
-            Tree.Roots.push_back(Entity);
+            Layout.Roots.push_back(&Item);
         }
     });
-    return Tree;
 }
 
-// Makes Yoga's parent links match Tree, touching only the parents whose children changed.
-void LinkChildren(UiLayoutService& Layout, const LayoutTree& Tree) {
-    std::vector<std::pair<YGNodeRef, std::vector<YGNodeRef>>> Changed;
-    for (const auto& [ParentKey, ChildEntities] : Tree.Children) {
-        std::vector<YGNodeRef> Wanted;
-        Wanted.reserve(ChildEntities.size());
-        for (const world::EntityId Child : ChildEntities) {
-            Wanted.push_back(Layout.Find(Child)->Node);
+// Detach changed parents before reattaching their children, including children that switched parents.
+void LinkChildren(const UiLayoutService& Layout) {
+    std::vector<const LayoutEntry*> Changed;
+    for (const LayoutEntry* Parent : Layout.Nodes) {
+        const auto& Children = Parent->Children;
+        bool Same = YGNodeGetChildCount(Parent->Node) == Children.size();
+        for (usize Index = 0; Same && Index < Children.size(); ++Index) {
+            Same = YGNodeGetChild(Parent->Node, Index) == Children[Index]->Node;
         }
-        YGNodeRef Parent = Layout.Find(world::EntityId::Unpack64(ParentKey))->Node;
-        if (!HasChildren(Parent, Wanted)) {
-            Changed.emplace_back(Parent, std::move(Wanted));
-        }
-    }
-    for (const auto& [Parent, Wanted] : Changed) {
-        YGNodeRemoveAllChildren(Parent);
-    }
-    for (const world::EntityId Root : Tree.Roots) {
-        YGNodeRef Node = Layout.Find(Root)->Node;
-        if (YGNodeRef Owner = YGNodeGetOwner(Node); Owner != nullptr) {
-            YGNodeRemoveChild(Owner, Node);
+        if (!Same) {
+            YGNodeRemoveAllChildren(Parent->Node);
+            Changed.push_back(Parent);
         }
     }
-    for (const auto& [Parent, Wanted] : Changed) {
-        for (usize Index = 0; Index < Wanted.size(); ++Index) {
-            if (YGNodeRef Owner = YGNodeGetOwner(Wanted[Index]); Owner != nullptr) {
-                YGNodeRemoveChild(Owner, Wanted[Index]);
-            }
-            YGNodeInsertChild(Parent, Wanted[Index], Index);
+    for (const LayoutEntry* Parent : Changed) {
+        for (usize Index = 0; Index < Parent->Children.size(); ++Index) {
+            YGNodeInsertChild(Parent->Node, Parent->Children[Index]->Node, Index);
         }
     }
 }
@@ -526,15 +496,16 @@ YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, fl
 // Shapes every Text's string and gives its Yoga node the measure function (after LinkChildren: a measured node has no
 // children). A changed string, size or line break makes Yoga measure it again.
 void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextService& Text, u64 Frame, f32 Factor) {
-    World.Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent&) {
-        YGNodeRef Node = Layout.Find(Entity)->Node;
+    for (const LayoutEntry* Entry : Layout.Nodes) {
+        const world::EntityId Entity = Entry->Entity;
+        YGNodeRef Node = Entry->Node;
         const auto* Resolved = World.TryGet<TextRuntimeComponent>(Entity);
         if (Resolved == nullptr) {
             if (YGNodeHasMeasureFunc(Node)) {
                 YGNodeSetMeasureFunc(Node, nullptr);
                 YGNodeSetContext(Node, nullptr);
             }
-            return;
+            continue;
         }
         const TextComponent* Source = World.TryGet<TextComponent>(Entity);
         const UiTextStyle* Style = Source != nullptr ? World.GetResource<UiStyles>().FindText(Source->Style) : nullptr;
@@ -546,7 +517,7 @@ void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextServic
                 YGNodeSetMeasureFunc(Node, nullptr);
                 YGNodeSetContext(Node, nullptr);
             }
-            return;
+            continue;
         }
         const auto* TextLayout = World.TryGet<TextLayoutComponent>(Entity);
         const UiTextStyle& UsedFont = *Style;
@@ -567,7 +538,7 @@ void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextServic
             YGNodeSetMeasureFunc(Node, &MeasureText);
             YGNodeMarkDirty(Node);
         }
-    });
+    }
     Text.Prune(Frame);
 }
 
@@ -587,7 +558,7 @@ bool IsShownBy(const world::VisibilityComponent* Visibility, bool ParentShown) {
 }
 
 struct PlaceFrame {
-    world::EntityId Entity{};
+    const LayoutEntry* Item = nullptr;
     core::Vec2 ParentPositionPixels{0.0f, 0.0f};
     core::Vec2 ClipMinPixels{0.0f, 0.0f};
     core::Vec2 ClipMaxPixels{0.0f, 0.0f};
@@ -595,10 +566,11 @@ struct PlaceFrame {
     bool ParentDisplayed = true;
 };
 
-core::Vec2 MeasureContent(const LayoutTree& Tree, UiLayoutService& Layout, world::EntityId Entity, YGNodeRef Node) {
+core::Vec2 MeasureContent(const LayoutEntry& Item) {
+    YGNodeRef Node = Item.Node;
     core::Vec2 Far{0.0f, 0.0f};
-    for (const world::EntityId Child : Tree.Children.at(Entity.Pack64())) {
-        YGNodeRef ChildNode = Layout.Find(Child)->Node;
+    for (const LayoutEntry* Child : Item.Children) {
+        YGNodeRef ChildNode = Child->Node;
         if (YGNodeStyleGetDisplay(ChildNode) == YGDisplayNone) {
             continue;
         }
@@ -692,38 +664,30 @@ bool IsOpened(LayoutWorld& World, world::EntityId Entity) {
     return (Dropdown != nullptr && Dropdown->Open) || (Menu != nullptr && Menu->Open);
 }
 
-void PlaceTree(
-    LayoutWorld& World,
-    UiLayoutService& Layout,
-    const LayoutTree& Tree,
-    world::EntityId Root,
-    core::Vec2 Origin,
-    core::Vec2 DisplayPixels,
-    f32 Factor
-) {
+void PlaceTree(LayoutWorld& World, const LayoutEntry* Root, core::Vec2 Origin, core::Vec2 DisplayPixels, f32 Factor) {
     std::vector<PlaceFrame> Stack{
-        PlaceFrame{.Entity = Root, .ParentPositionPixels = Origin, .ClipMaxPixels = DisplayPixels},
+        PlaceFrame{.Item = Root, .ParentPositionPixels = Origin, .ClipMaxPixels = DisplayPixels},
     };
     while (!Stack.empty()) {
         PlaceFrame Frame = Stack.back();
         Stack.pop_back();
-        if (World.Has<GlobalZIndexComponent>(Frame.Entity)) {
+        const world::EntityId Entity = Frame.Item->Entity;
+        if (World.Has<GlobalZIndexComponent>(Entity)) {
             Frame.ClipMinPixels = core::Vec2{0.0f, 0.0f};
             Frame.ClipMaxPixels = DisplayPixels;
         }
-        YGNodeRef Node = Layout.Find(Frame.Entity)->Node;
-        const NodeComponent* Style = World.TryGet<NodeComponent>(Frame.Entity);
-        auto* Placed = World.TryGet<NodeRuntimeComponent>(Frame.Entity);
-        if (Style == nullptr || Placed == nullptr) {
+        YGNodeRef Node = Frame.Item->Node;
+        const NodeComponent* Style = &Frame.Item->Style;
+        auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+        if (Placed == nullptr) {
             continue;
         }
-        const bool Displayed =
-            Frame.ParentDisplayed && Style->Display == UiDisplay::Flex && !IsUnselectedPage(World, Frame.Entity);
+        const bool Displayed = Frame.ParentDisplayed && Style->Display == UiDisplay::Flex;
         Placed->SizePixels = core::Vec2{YGNodeLayoutGetWidth(Node), YGNodeLayoutGetHeight(Node)};
         core::Vec2 Position =
             Frame.ParentPositionPixels + core::Vec2{YGNodeLayoutGetLeft(Node), YGNodeLayoutGetTop(Node)};
         bool InView = true;
-        if (const auto* Anchor = World.TryGet<UiWorldAnchorComponent>(Frame.Entity); Anchor != nullptr) {
+        if (const auto* Anchor = World.TryGet<UiWorldAnchorComponent>(Entity); Anchor != nullptr) {
             const std::optional<core::Vec2> Seen =
                 ProjectAnchor(*Anchor, World.GetResource<UiWorldView>(), DisplayPixels);
             InView = Seen.has_value();
@@ -745,20 +709,19 @@ void PlaceTree(
             YGNodeLayoutGetPadding(Node, YGEdgeBottom),
         };
         Placed->BorderRadiusPixels = Style->BorderRadiusPixels * Factor;
-        const bool Shown = Displayed && InView && IsOpened(World, Frame.Entity) &&
-            IsShownBy(World.TryGet<world::VisibilityComponent>(Frame.Entity), Frame.ParentShown);
+        const bool Shown = Displayed && InView && IsOpened(World, Entity) &&
+            IsShownBy(World.TryGet<world::VisibilityComponent>(Entity), Frame.ParentShown);
         Placed->Shown = Shown;
         Placed->ClipMinPixels = Frame.ClipMinPixels;
         Placed->ClipMaxPixels = Frame.ClipMaxPixels;
-        const std::vector<world::EntityId>& Children = Tree.Children.at(Frame.Entity.Pack64());
-        Placed->ContentSizePixels = MeasureContent(Tree, Layout, Frame.Entity, Node);
-        if (const auto* Rows = World.TryGet<UiListRuntimeComponent>(Frame.Entity);
+        Placed->ContentSizePixels = MeasureContent(*Frame.Item);
+        if (const auto* Rows = World.TryGet<UiListRuntimeComponent>(Entity);
             Rows != nullptr && Rows->RowHeightPixels > 0.0f) {
             const f32 AllRows = static_cast<f32>(Rows->ItemCount) * Rows->RowHeightPixels * Factor;
             Placed->ContentSizePixels.y = Placed->PaddingPixels.y + AllRows + Placed->PaddingPixels.w;
         }
         Placed->ScrollOffsetPixels =
-            ApplyScroll(*Style, *Placed, World.TryGet<ScrollPositionComponent>(Frame.Entity), Factor);
+            ApplyScroll(*Style, *Placed, World.TryGet<ScrollPositionComponent>(Entity), Factor);
         PlaceFrame ChildFrame{
             .ParentPositionPixels = Position - Placed->ScrollOffsetPixels,
             .ClipMinPixels = Frame.ClipMinPixels,
@@ -767,8 +730,8 @@ void PlaceTree(
             .ParentDisplayed = Displayed,
         };
         ClipChildren(*Style, *Placed, ChildFrame);
-        for (const world::EntityId Child : std::views::reverse(Children)) {
-            ChildFrame.Entity = Child;
+        for (const LayoutEntry* Child : std::views::reverse(Frame.Item->Children)) {
+            ChildFrame.Item = Child;
             Stack.push_back(ChildFrame);
         }
     }
@@ -782,9 +745,9 @@ void LayoutSystem(LayoutWorld& World) {
     const UiViewport& Display = World.GetResource<UiViewport>();
     const u64 Frame = World.GetResource<UiTime>().Frame + 1u;
 
-    const LayoutTree Tree = CollectTree(World, Layout, Frame, Scale.Factor);
+    CollectTree(World, Layout, Frame, Scale.Factor);
     Layout.Prune(Frame);
-    LinkChildren(Layout, Tree);
+    LinkChildren(Layout);
     ApplyTextMeasures(World, Layout, World.GetResource<UiTextService>(), Frame, Scale.Factor);
 
     const core::Vec2 Origin{SafeArea.LeftPixels, SafeArea.TopPixels};
@@ -792,12 +755,10 @@ void LayoutSystem(LayoutWorld& World) {
         std::max(0.0f, static_cast<f32>(Display.WidthPixels) - SafeArea.LeftPixels - SafeArea.RightPixels);
     const f32 AvailableHeight =
         std::max(0.0f, static_cast<f32>(Display.HeightPixels) - SafeArea.TopPixels - SafeArea.BottomPixels);
-    for (const world::EntityId Root : Tree.Roots) {
-        YGNodeCalculateLayout(Layout.Find(Root)->Node, AvailableWidth, AvailableHeight, YGDirectionLTR);
+    for (const LayoutEntry* Root : Layout.Roots) {
+        YGNodeCalculateLayout(Root->Node, AvailableWidth, AvailableHeight, YGDirectionLTR);
         PlaceTree(
             World,
-            Layout,
-            Tree,
             Root,
             Origin,
             core::Vec2{static_cast<f32>(Display.WidthPixels), static_cast<f32>(Display.HeightPixels)},

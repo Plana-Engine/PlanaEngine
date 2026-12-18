@@ -142,6 +142,9 @@ void ContentBrowserPanel::UpdateThumbnails() {
         RenderingPrefab.clear();
     }
 
+    if (!ShowingContents) {
+        return;
+    }
     for (auto& [Path, Entry] : Thumbnails) {
         if (Entry.State != ThumbnailState::Waiting) {
             continue;
@@ -258,13 +261,16 @@ void ContentBrowserPanel::ReleaseThumbnail(Thumbnail& Entry) {
 }
 
 void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
-    if (!Listed) {
+    ShowingContents = Shown;
+    EditorShellResource& State = Shell.GetResource();
+    State.ContentTiles.clear();
+    if (Shown && !Listed) {
         Refresh();
     }
     UpdateThumbnails();
-    ShowingContents = Shown;
-
-    EditorShellResource& State = Shell.GetResource();
+    if (!Shown) {
+        return;
+    }
     State.ContentShowEngine = ShowEngineContent;
     State.ContentStatus = StatusLine;
     if (!Prefabs.empty()) {
@@ -272,7 +278,6 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
     } else {
         State.ContentNote = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
     }
-    State.ContentTiles.clear();
     State.ContentTiles.reserve(Prefabs.size());
     for (const core::PrefabPath& Prefab : Prefabs) {
         EditorContentItem Tile{.Path = Prefab.GetPath(), .Label = TileLabel(Prefab), .Mark = "?"};
