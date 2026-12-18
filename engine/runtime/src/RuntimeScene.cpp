@@ -54,8 +54,13 @@ namespace plana::runtime {
 
 namespace {
 
-std::string NavigationPath(std::string_view Scene) {
-    return std::format("cooked://navigation/{:016x}.navmesh", core::HashString64(Scene));
+std::string NavigationPath(std::string_view Scene, const gameplay::IGameModule* Game) {
+    const std::string_view Project = Game ? Game->GetName() : std::string_view{};
+    return std::format(
+        "cooked://navigation/{:016x}/{:016x}.navmesh",
+        core::HashString64(Project),
+        core::HashString64(Scene)
+    );
 }
 
 // A content library whose files are watched once read: an edit to one of them reloads that file.
@@ -206,7 +211,7 @@ core::Result<std::string> Runtime::CookNavigation() {
             "navigation_bake needs a walkable NavigationSurface after sim_step"
         );
     }
-    const auto Path = NavigationPath(Scene);
+    const auto Path = NavigationPath(Scene, GetGameModule());
     if (auto Written = Self->Vfs.WriteBytesAtomic(Path, Mesh->Cook()); !Written) {
         return core::Fail(Written.error());
     }
@@ -259,7 +264,7 @@ core::Result<void> Runtime::LoadSceneJson(
     }
     Self->WatchedSceneLogicalPath = std::string(LogicalPath);
     Self->LastLoadedSceneText = std::move(Text);
-    const auto Cooked = NavigationPath(LogicalPath);
+    const auto Cooked = NavigationPath(LogicalPath, GetGameModule());
     if (Self->Vfs.Exists(Cooked)) {
         if (auto Bytes = Self->Vfs.ReadBytes(Cooked)) {
             Self->Navigation.SetCookedTiles(std::move(*Bytes));
