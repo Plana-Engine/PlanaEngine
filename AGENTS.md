@@ -44,6 +44,21 @@ powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
 powershell -ExecutionPolicy Bypass -File scripts/setup_wsl_checks.ps1
 ```
 
+### When CI Fails
+A pull request runs clang-format, Mutation, and the build, tests and clang-tidy of Linux `headless-debug` and `headless-release` and of Windows `windows-debug` (`.github/workflows/ci.yml`).
+The merge queue, main pushes and the nightly run add Windows `windows-release` and the Linux sanitizers; on a pull request those jobs report success without building (step "Skip build"), so their green check there tested nothing.
+Read a failure from the preset's required check (`Windows (<preset>)`, `Linux (<preset>)`): its annotations, log and job summary name each failing test, compiler or clang-tidy error and uncovered changed line of the preset's failed jobs (`scripts/ci/failure_summary.py`).
+A cause marked `infrastructure` (a package apt cannot find, a host that cannot be resolved) is the runner's, not the code's: re-run the failed jobs once.
+A whole job log: `gh api repos/Plana-Engine/PlanaEngine/actions/jobs/<job id>/logs`.
+```powershell
+scripts/format.sh --check                                 # clang-format
+scripts/pre_pr_check.ps1                                  # clang-tidy jobs: its steps tidy (Windows) and linux-tidy (WSL)
+build/<preset>/bin/plana_tests "<test name>"              # a failed test, in a build of the job's preset
+scripts/pre_pr_check.ps1 -Linux                           # changed-line coverage (Linux headless-debug build job)
+scripts/pre_pr_check.ps1 -Mutation                        # Mutation (changed lines)
+cmake --workflow --preset headless-sanitize-thread        # a sanitizer job (Linux; or headless-sanitize-address)
+```
+
 ### CMake Workflow (Inside Developer Shell / Linux)
 ```bash
 cmake --workflow --preset <preset>   # headless-{debug,release,sanitize-address,sanitize-thread}, windows-{debug,release}
