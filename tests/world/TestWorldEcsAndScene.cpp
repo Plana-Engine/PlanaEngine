@@ -592,6 +592,29 @@ struct CustomQuestMarkerComponent {
 
 }  // namespace
 
+TEST_CASE("Typed pool lookup stays local to each world across different registration orders", "[world][ecs]") {
+    using namespace plana;
+    world::World Source;
+    world::World Target;
+    auto& SourceMarkers = Source.RegisterComponent<CustomQuestMarkerComponent>();
+    physics::PhysicsWorld::RegisterComponents(Source);
+    physics::PhysicsWorld::RegisterComponents(Target);
+    REQUIRE(Target.FindPool<CustomQuestMarkerComponent>() == nullptr);
+
+    Source.CloneRegisteredComponentsTo(Target);
+    auto* TargetMarkers = Target.FindPool<CustomQuestMarkerComponent>();
+    REQUIRE(TargetMarkers != nullptr);
+    CHECK(TargetMarkers != &SourceMarkers);
+    CHECK(TargetMarkers == &Target.RegisterComponent<CustomQuestMarkerComponent>());
+    CHECK(TargetMarkers == Target.FindPoolByName("QuestMarker"));
+    CHECK(Target.FindPool<physics::RagdollComponent>() == Target.FindPoolByName("Ragdoll"));
+
+    const world::EntityId Entity = Target.Spawn();
+    Target.AddOrReplace<CustomQuestMarkerComponent>(Entity).QuestStage = 7;
+    CHECK(std::as_const(Target).Get<CustomQuestMarkerComponent>(Entity).QuestStage == 7);
+    CHECK(SourceMarkers.Size() == 0);
+}
+
 TEST_CASE("World generational Clear, transactional component patches, and custom SceneSerializer", "[world][scene]") {
     plana::world::World WorldA(0x999ULL);
     WorldA.RegisterComponent<CustomQuestMarkerComponent>();
