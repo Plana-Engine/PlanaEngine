@@ -37,6 +37,29 @@
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
+TEST_CASE("An entity's component pools follow live membership in name order", "[world][ecs]") {
+    using namespace plana;
+    world::World Target;
+    const world::EntityId Entity = Target.Spawn("subject");
+    Target.AddOrReplace<world::TransformComponent>(Entity);
+    Target.AddOrReplace<world::TagComponent>(Entity).Tag = "mark";
+    Target.AddOrReplace<world::VisibilityComponent>(Target.Spawn("other"));
+
+    const auto Pools = Target.GetEntityComponentPools(Entity);
+    REQUIRE(Pools.size() == 3u);
+    CHECK(Pools[0] == Target.FindPool<world::NameComponent>());
+    CHECK(Pools[1] == Target.FindPool<world::TagComponent>());
+    CHECK(Pools[2] == Target.FindPool<world::TransformComponent>());
+
+    REQUIRE(Target.Remove<world::TagComponent>(Entity));
+    CHECK(Target.GetEntityComponentPools(Entity).size() == 2u);
+    REQUIRE(Target.Despawn(Entity));
+    const world::EntityId Replacement = Target.Spawn("replacement");
+    REQUIRE(Replacement.Index == Entity.Index);
+    CHECK(Target.GetEntityComponentPools(Entity).empty());
+    CHECK(Target.GetEntityComponentPools(Replacement).size() == 1u);
+}
+
 TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and deterministic views", "[world][ecs]") {
     plana::world::World WorldA(0x1111ULL);
     plana::world::World WorldB(0x2222ULL);

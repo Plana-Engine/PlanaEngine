@@ -13,6 +13,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -81,9 +82,21 @@ struct EditorSession::ImplState {
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
     // Scene Hierarchy's rows and the Inspector and Tuning lists as last shown, which the shell's row actions name.
-    std::vector<world::EntityId> HierarchyEntities;
+    struct HierarchyRowSource {
+        world::EntityId Entity{};
+        std::string Name;
+    };
+    std::vector<HierarchyRowSource> HierarchySources;
     FieldRows InspectorRows;
     FieldRows TuningRows;
+    struct TuningSection {
+        const core::TypeDescriptor* Type;
+        u64 Revision;
+        bool Open;
+
+        bool operator==(const TuningSection&) const = default;
+    };
+    std::vector<TuningSection> ShownTunings;
     // Components and tunings whose header a person closed; the others show their fields.
     std::set<std::string, std::less<>> ClosedSections;
     bool PlayedSinceOpen = true;
@@ -676,8 +689,7 @@ struct EditorSession::ImplState {
         return Rows;
     }
 
-    // Rebuilds what the shell shows from the Editor and Runtime state of this frame.
-    void UpdateShellState() {
+    void UpdateMenus(EditorShellResource& State) {
         ShellMenus[static_cast<usize>(ShellMenu::Scene)] = ListSceneRows();
         ShellMenus[static_cast<usize>(ShellMenu::LoadScene)] = ListLoadSceneRows();
         ShellMenus[static_cast<usize>(ShellMenu::Simulation)] = ListSimulationRows();
@@ -688,7 +700,6 @@ struct EditorSession::ImplState {
             CommandRow("editor.item.shortcuts", ShortcutCommand::ShowShortcuts)
         };
 
-        EditorShellResource& State = Shell.GetResource();
         const auto Items = [this](ShellMenu Menu) {
             std::vector<EditorMenuItem> Out;
             for (const ShellMenuRow& Row : ShellMenus[static_cast<usize>(Menu)]) {
@@ -703,6 +714,14 @@ struct EditorSession::ImplState {
         State.ShowMenu = Items(ShellMenu::Show);
         State.PanelsMenu = Items(ShellMenu::Panels);
         State.HelpMenu = Items(ShellMenu::Help);
+    }
+
+    void UpdateShellState() {
+        EditorShellResource& State = Shell.GetResource();
+        // Build the rows before the first click, then refresh their labels and actions only while visible.
+        if (BuiltFrames == 0 || WasShellMenuOpen) {
+            UpdateMenus(State);
+        }
         UpdateHierarchyRows();
         UpdateInspectorRows();
         UpdateTuningRows();
@@ -785,9 +804,9 @@ struct EditorSession::ImplState {
             InitialSelectionDone = true;
         } else if (
             Action.Action == "editor.select_entity"_id && Action.Item.has_value() &&
-            *Action.Item < HierarchyEntities.size()
+            *Action.Item < HierarchySources.size()
         ) {
-            const world::EntityId Picked = HierarchyEntities[*Action.Item];
+            const world::EntityId Picked = HierarchySources[*Action.Item].Entity;
             SelectedEntity = Picked == SelectedEntity ? world::EntityId{} : Picked;
             InitialSelectionDone = true;
         } else if (Action.Item.has_value()) {
@@ -1042,24 +1061,28 @@ struct EditorSession::ImplState {
 
     void UpdateHierarchyRows() {
         world::World& WorldRef = RuntimePtr->GetWorld();
-        HierarchyEntities = WorldRef.GetAliveEntitiesSorted();
-        if (!InitialSelectionDone && !WorldRef.IsAlive(SelectedEntity) && !HierarchyEntities.empty()) {
-            SelectedEntity = HierarchyEntities.front();
+        const auto Entities = WorldRef.GetAliveEntitiesSorted();
+        if (!InitialSelectionDone && !WorldRef.IsAlive(SelectedEntity) && !Entities.empty()) {
+            SelectedEntity = Entities.front();
             InitialSelectionDone = true;
         }
-        std::vector<EditorEntityItem>& Rows = Shell.GetResource().Entities;
-        Rows.clear();
-        Rows.reserve(HierarchyEntities.size());
-        for (const world::EntityId Entity : HierarchyEntities) {
+        auto& Rows = Shell.GetResource().Entities;
+        Rows.resize(Entities.size());
+        HierarchySources.resize(Entities.size());
+        for (usize Index = 0; Index < Entities.size(); ++Index) {
+            const world::EntityId Entity = Entities[Index];
             const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
-            Rows.push_back(
-                EditorEntityItem{
-                    .Text = (EntityName != nullptr && !EntityName->Name.empty())
-                        ? std::format("{} [{}]", EntityName->Name, Entity.Index)
-                        : std::format("Entity #{}", Entity.Index),
-                    .Style = Entity == SelectedEntity ? "editor_selected" : "row",
-                }
-            );
+            const std::string_view Name =
+                EntityName != nullptr ? std::string_view(EntityName->Name) : std::string_view{};
+            HierarchyRowSource& Source = HierarchySources[Index];
+            EditorEntityItem& Row = Rows[Index];
+            if (Source.Entity != Entity || Source.Name != Name) {
+                Source.Entity = Entity;
+                Source.Name = Name;
+                Row.Text =
+                    Name.empty() ? std::format("Entity #{}", Entity.Index) : std::format("{} [{}]", Name, Entity.Index);
+            }
+            Row.Style = Entity == SelectedEntity ? "editor_selected" : "row";
         }
     }
 
@@ -1089,21 +1112,20 @@ struct EditorSession::ImplState {
                 Instance.LiveInstanceCount == 1u ? "" : "s"
             );
         }
-        for (const core::TypeDescriptor* Component : WorldRef.GetRegisteredComponents()) {
-            const world::IComponentPool* Pool = std::as_const(WorldRef).FindPoolByName(Component->Name);
-            if (Pool == nullptr || !Pool->Contains(SelectedEntity)) {
-                continue;
-            }
-            const bool Open = !ClosedSections.contains(Component->Name);
-            InspectorRows.AddHeader(Component->Name, Open);
+        for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(SelectedEntity)) {
+            const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
+            const bool Open = !ClosedSections.contains(Component.Name);
+            InspectorRows.AddHeader(Component.Name, Open);
             if (Open) {
                 // A component another module writes shows its values but takes no edits.
                 InspectorRows
-                    .AddFields(Component->Name, *Component, Pool->GetRaw(SelectedEntity), !Pool->HasWriteOwner());
+                    .AddFields(Component.Name, Component, Pool->GetRaw(SelectedEntity), !Pool->HasWriteOwner());
             }
         }
-        AddMotionMatchingRows(WorldRef);
-        State.InspectorRows = InspectorRows.Items;
+        if (WorldRef.Has<anim::SkinnedMeshComponent>(SelectedEntity)) {
+            AddMotionMatchingRows(WorldRef);
+        }
+        State.InspectorRows = std::move(InspectorRows.Items);
     }
 
     void AddMotionMatchingRows(const world::World& WorldRef) {
@@ -1156,16 +1178,25 @@ struct EditorSession::ImplState {
     }
 
     void UpdateTuningRows() {
+        const world::World& World = RuntimePtr->GetWorld();
+        const auto Sections =
+            World.GetTunings() | std::views::transform([this](const world::TuningSlot& Slot) {
+                return TuningSection{Slot.Descriptor, Slot.Revision, !ClosedSections.contains(Slot.Name)};
+            });
+        if (std::ranges::equal(ShownTunings, Sections)) {
+            return;
+        }
+        ShownTunings.assign(Sections.begin(), Sections.end());
         TuningRows = FieldRows{};
-        for (const world::TuningSlot& Slot : RuntimePtr->GetWorld().GetTunings()) {
-            const bool Open = !ClosedSections.contains(Slot.Name);
-            TuningRows.AddHeader(Slot.Name, Open);
-            if (Open) {
-                TuningRows.AddFields(Slot.Name, *Slot.Descriptor, Slot.Find(RuntimePtr->GetWorld()), true);
+        for (usize Index = 0; Index < ShownTunings.size(); ++Index) {
+            const world::TuningSlot& Slot = World.GetTunings()[Index];
+            TuningRows.AddHeader(Slot.Name, ShownTunings[Index].Open);
+            if (ShownTunings[Index].Open) {
+                TuningRows.AddFields(Slot.Name, *Slot.Descriptor, Slot.Find(World), true);
                 TuningRows.AddButton(Slot.Name, std::format("Save {}", world::TuningConfigPath(Slot)));
             }
         }
-        Shell.GetResource().TuningRows = TuningRows.Items;
+        Shell.GetResource().TuningRows = std::move(TuningRows.Items);
     }
 
     void SaveTuning(std::string_view Name) {
@@ -1449,11 +1480,14 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
         return false;
     }
     Impl->RuntimePtr = &TargetRuntime;
+    Impl->ShownTunings.clear();
+    Impl->HierarchySources.clear();
     Impl->Config = Config;
     Impl->PlayedSinceOpen = true;
     Impl->PauseIfEditorStart();
     ShowPlayerStarts(TargetRuntime);
     Impl->BuiltFrames = 0;
+    Impl->WasShellMenuOpen = false;
     Impl->SavedOperationsCount = 0;
     Impl->FrameKeys = {};
     Impl->ShortcutRepeats = {};

@@ -566,6 +566,22 @@ std::vector<const core::TypeDescriptor*> World::GetRegisteredComponents() const 
     return Result;
 }
 
+std::vector<const IComponentPool*> World::GetEntityComponentPools(EntityId Entity) const {
+    std::vector<const IComponentPool*> Result;
+    if (!IsAlive(Entity)) {
+        return Result;
+    }
+    for (const auto& Pool : Pools) {
+        if (Pool->Contains(Entity)) {
+            Result.push_back(Pool.get());
+        }
+    }
+    std::ranges::sort(Result, {}, [](const IComponentPool* Pool) -> std::string_view {
+        return Pool->GetTypeDescriptor().Name;
+    });
+    return Result;
+}
+
 void World::CloneRegisteredComponentsTo(World& Target) const {
     if (&Target == this) {
         return;
@@ -607,15 +623,14 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
     }
 
     core::Json ComponentsObject = core::Json::MakeObject();
-    const auto SortedDescriptors = GetRegisteredComponents();
-    for (const core::TypeDescriptor* Description : SortedDescriptors) {
-        if (Description->Name == "Name" || (Description->RuntimeOnly && Filter == core::FieldFilter::Saved)) {
+    for (const IComponentPool* Pool : GetEntityComponentPools(Entity)) {
+        const core::TypeDescriptor& Description = Pool->GetTypeDescriptor();
+        if (Description.Name == "Name" || (Description.RuntimeOnly && Filter == core::FieldFilter::Saved)) {
             continue;
         }
-        const IComponentPool* Pool = FindPoolByName(Description->Name);
         core::Json ComponentJson;
-        if (Pool != nullptr && Pool->SerializeEntityJson(Entity, ComponentJson, Filter)) {
-            ComponentsObject[Description->Name] = std::move(ComponentJson);
+        if (Pool->SerializeEntityJson(Entity, ComponentJson, Filter)) {
+            ComponentsObject[Description.Name] = std::move(ComponentJson);
         }
     }
 

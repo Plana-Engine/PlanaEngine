@@ -583,6 +583,8 @@ public:
     [[nodiscard]] IComponentPool* FindPoolByName(std::string_view ComponentName) noexcept;
     [[nodiscard]] const IComponentPool* FindPoolByName(std::string_view ComponentName) const noexcept;
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRegisteredComponents() const;
+    // Only pools containing this entity, in component name order.
+    [[nodiscard]] std::vector<const IComponentPool*> GetEntityComponentPools(EntityId Entity) const;
     void CloneRegisteredComponentsTo(World& Target) const;
 
     [[nodiscard]] core::Json SerializeEntity(
