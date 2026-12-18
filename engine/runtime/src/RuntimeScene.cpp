@@ -585,6 +585,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 void Runtime::Impl::ResetAfterWorldReplacement() {
     Physics.ResetSimulationState();
     Animation.ResetState();
+    Navigation.Reset();
     if (auto* const Instances = ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         particles::ParticleSimulation::Clear(*Instances);
     }

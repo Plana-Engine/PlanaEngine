@@ -13,6 +13,16 @@
 
 namespace plana::ai {
 
+const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<NavigationSurfaceComponent>(
+            "NavigationSurface",
+            "Gives the scene a navigation mesh, built once from its static colliders when the scene starts"
+        )
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& NavigationAgentComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationAgentComponent>(
@@ -62,26 +72,29 @@ const core::TypeDescriptor& NavigationStopRequest::DescribeType() {
     return Descriptor;
 }
 
-bool NavigationService::Update(u64 GeometryVersion, std::span<const core::Vec3> Triangles) {
-    if (IsBuiltFrom(GeometryVersion)) {
-        return false;
+void NavigationService::Build(std::span<const core::Vec3> Triangles) {
+    Reset();
+    Built = true;
+    if (Triangles.empty()) {
+        PLANA_LOG_WARN("No navigation mesh: the scene has no static colliders");
+        return;
     }
-    BuiltGeometryVersion = GeometryVersion;
+    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config);
+    if (!Made) {
+        PLANA_LOG_WARN("No navigation mesh: {}", Made.error().Message);
+        return;
+    }
+    Mesh = std::move(*Made);
+}
+
+void NavigationService::Reset() noexcept {
     ++MeshVersion;
     Mesh.reset();
-    if (Triangles.empty()) {
-        return true;
-    }
-    core::Result<NavigationMesh> Built = NavigationMesh::Build(Triangles, Config);
-    if (!Built) {
-        PLANA_LOG_WARN("No navigation mesh: {}", Built.error().Message);
-        return true;
-    }
-    Mesh = std::move(*Built);
-    return true;
+    Built = false;
 }
 
 void RegisterNavigationTypes(world::World& TargetWorld) {
+    TargetWorld.RegisterComponent<NavigationSurfaceComponent>();
     TargetWorld.RegisterComponent<NavigationAgentComponent>();
     TargetWorld.RegisterComponent<NavigationAgentRuntimeComponent>();
     TargetWorld.RegisterRequest<NavigationMoveRequest>();
@@ -90,8 +103,8 @@ void RegisterNavigationTypes(world::World& TargetWorld) {
 
 namespace {
 
-using UpdateNavigationMeshWorld = world::SystemWorld<
-    world::Reads<physics::PhysicsWorld, NavigationAgentComponent>,
+using BuildNavigationMeshWorld = world::SystemWorld<
+    world::Reads<physics::PhysicsWorld, NavigationSurfaceComponent>,
     world::Writes<NavigationService>,
     world::Sends<>,
     world::Takes<>>;
@@ -102,16 +115,12 @@ using FollowPathsWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<NavigationMoveRequest, NavigationStopRequest>>;
 
-void UpdateNavigationMesh(UpdateNavigationMeshWorld& World) {
-    if (!World.Find<NavigationAgentComponent>().IsValid()) {
+void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
+    NavigationService& Navigation = World.GetResource<NavigationService>();
+    if (Navigation.IsBuilt() || !World.Find<NavigationSurfaceComponent>().IsValid()) {
         return;
     }
-    const physics::PhysicsWorld& Physics = World.GetResource<physics::PhysicsWorld>();
-    NavigationService& Navigation = World.GetResource<NavigationService>();
-    const u64 GeometryVersion = Physics.GetNavigationGeometryVersion();
-    if (!Navigation.IsBuiltFrom(GeometryVersion)) {
-        (void)Navigation.Update(GeometryVersion, Physics.CollectNavigationTriangles());
-    }
+    Navigation.Build(World.GetResource<physics::PhysicsWorld>().CollectNavigationTriangles());
 }
 
 template <typename RequestType>
@@ -233,8 +242,8 @@ core::Result<void> AddNavigationSystems(
     TargetWorld.SetService(Navigation);
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "ai.update_navmesh", .Stage = world::SystemStage::PrePhysics},
-                &UpdateNavigationMesh
+                {.Name = "ai.build_navmesh", .Stage = world::SystemStage::PrePhysics},
+                &BuildNavigationMesh
             )
         );
         !Added) {
