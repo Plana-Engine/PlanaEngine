@@ -22,7 +22,6 @@ namespace {
 
 using StackWorld = world::SystemWorld<
     world::Reads<
-        NodeComponent,
         world::ChildOfComponent,
         PanelComponent,
         ZIndexComponent,
@@ -46,7 +45,7 @@ using StackWorld = world::SystemWorld<
         UiViewport,
         UiScale,
         UiTextService>,
-    world::Writes<NodeRuntimeComponent, UiDrawOutput, UiImageService, UiVideoService>>;
+    world::Writes<UiLayoutService, NodeRuntimeComponent, UiDrawOutput, UiImageService, UiVideoService>>;
 
 struct DrawPlace {
     core::Vec2 LayoutCenter{0.0f, 0.0f};
@@ -117,29 +116,12 @@ u32 PackColor(const core::Vec4& Color) {
     return Channel(Color.r, 0u) | Channel(Color.g, 8u) | Channel(Color.b, 16u) | Channel(Color.a, 24u);
 }
 
-struct StackTree {
-    std::vector<world::EntityId> Roots;
-    std::vector<usize> RootLayers;
-    std::unordered_map<u64, std::vector<world::EntityId>> Children;
-};
+using LayoutEntry = UiLayoutService::Entry;
 
-StackTree CollectStackTree(StackWorld& World) {
-    StackTree Tree;
-    World.Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent&) {
-        const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
-        const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
-        if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
-            if (!World.Has<TextComponent>(ParentEntity)) {
-                Tree.Children[ParentEntity.Pack64()].push_back(Entity);
-            }
-        } else {
-            Tree.Roots.push_back(Entity);
-        }
-    });
-    const auto ByZIndex = [&](world::EntityId Left, world::EntityId Right) {
-        const auto* LeftZ = World.TryGet<ZIndexComponent>(Left);
-        const auto* RightZ = World.TryGet<ZIndexComponent>(Right);
-        return (LeftZ != nullptr ? LeftZ->Value : 0) < (RightZ != nullptr ? RightZ->Value : 0);
+std::vector<usize> OrderForDrawing(StackWorld& World, UiLayoutService& Layout) {
+    const auto ZIndex = [&](const LayoutEntry* Item) {
+        const auto* Z = World.TryGet<ZIndexComponent>(Item->Entity);
+        return Z != nullptr ? Z->Value : 0;
     };
     std::unordered_map<u64, usize> LayerOfRoot;
     const std::vector<UiScreenLayer>& Layers = World.GetResource<UiScreens>().Layers;
@@ -148,21 +130,24 @@ StackTree CollectStackTree(StackWorld& World) {
             LayerOfRoot.insert_or_assign(World.Resolve(Root).Pack64(), Layer);
         }
     }
-    const auto LayerOf = [&](world::EntityId Root) {
-        const auto Found = LayerOfRoot.find(Root.Pack64());
+    const auto LayerOf = [&](const LayoutEntry* Root) {
+        const auto Found = LayerOfRoot.find(Root->Entity.Pack64());
         return Found != LayerOfRoot.end() ? Found->second : usize{0};
     };
-    std::ranges::stable_sort(Tree.Roots, ByZIndex);
-    std::ranges::stable_sort(Tree.Roots, [&](world::EntityId Left, world::EntityId Right) {
-        return LayerOf(Left) < LayerOf(Right);
-    });
-    for (const world::EntityId Root : Tree.Roots) {
-        Tree.RootLayers.push_back(LayerOf(Root));
+    std::ranges::stable_sort(Layout.Roots, {}, ZIndex);
+    std::ranges::stable_sort(Layout.Roots, {}, LayerOf);
+    std::vector<usize> RootLayers;
+    RootLayers.reserve(Layout.Roots.size());
+    for (const LayoutEntry* Root : Layout.Roots) {
+        RootLayers.push_back(LayerOf(Root));
     }
-    for (auto& [Key, Siblings] : Tree.Children) {
-        std::ranges::stable_sort(Siblings, ByZIndex);
+    for (LayoutEntry* Parent : Layout.Nodes) {
+        auto& Siblings = Parent->Children;
+        if (Siblings.size() > 1 && !std::ranges::is_sorted(Siblings, {}, ZIndex)) {
+            std::ranges::stable_sort(Siblings, {}, ZIndex);
+        }
     }
-    return Tree;
+    return RootLayers;
 }
 
 std::optional<core::UiScissor> ClipScissor(const NodeRuntimeComponent& Placed) {
@@ -543,36 +528,33 @@ void DrawNode(
 
 struct StackWalk {
     struct DeferredNode {
-        world::EntityId Entity;
+        const LayoutEntry* Node;
         DrawPlace Parent;
         i32 Value = 0;
     };
 
     StackWorld& World;
-    const StackTree& Tree;
     core::UiDrawList& Out;
     std::vector<DeferredNode> Deferred;
     u32 NextIndex = 0;
 
-    void Draw(world::EntityId Root, const DrawPlace& RootParent, bool RootDeferred = false) {
+    void Draw(const LayoutEntry* Root, const DrawPlace& RootParent, bool RootDeferred = false) {
         struct PendingNode {
-            world::EntityId Entity;
+            const LayoutEntry* Node;
             DrawPlace Parent;
         };
-        std::vector<PendingNode> Pending{PendingNode{.Entity = Root, .Parent = RootParent}};
+        std::vector<PendingNode> Pending{PendingNode{.Node = Root, .Parent = RootParent}};
         while (!Pending.empty()) {
             const PendingNode Item = Pending.back();
             Pending.pop_back();
-            if (const auto* Global = World.TryGet<GlobalZIndexComponent>(Item.Entity);
-                Global != nullptr && !(RootDeferred && Item.Entity == Root)) {
-                Deferred.push_back(DeferredNode{.Entity = Item.Entity, .Parent = Item.Parent, .Value = Global->Value});
+            if (const auto* Global = World.TryGet<GlobalZIndexComponent>(Item.Node->Entity);
+                Global != nullptr && !(RootDeferred && Item.Node == Root)) {
+                Deferred.push_back(DeferredNode{.Node = Item.Node, .Parent = Item.Parent, .Value = Global->Value});
                 continue;
             }
-            const DrawPlace Place = DrawOne(Item.Entity, Item.Parent);
-            if (const auto Found = Tree.Children.find(Item.Entity.Pack64()); Found != Tree.Children.end()) {
-                for (const world::EntityId Child : std::views::reverse(Found->second)) {
-                    Pending.push_back(PendingNode{.Entity = Child, .Parent = Place});
-                }
+            const DrawPlace Place = DrawOne(Item.Node->Entity, Item.Parent);
+            for (const LayoutEntry* Child : std::views::reverse(Item.Node->Children)) {
+                Pending.push_back(PendingNode{.Node = Child, .Parent = Place});
             }
         }
     }
@@ -606,18 +588,19 @@ void StackSystem(StackWorld& World) {
     Out.DisplayWidth = Display.WidthPixels;
     Out.DisplayHeight = Display.HeightPixels;
 
-    const StackTree Tree = CollectStackTree(World);
-    StackWalk Walk{.World = World, .Tree = Tree, .Out = Out};
-    for (usize First = 0; First < Tree.Roots.size();) {
+    auto& Layout = World.GetResource<UiLayoutService>();
+    const auto RootLayers = OrderForDrawing(World, Layout);
+    StackWalk Walk{.World = World, .Out = Out};
+    for (usize First = 0; First < Layout.Roots.size();) {
         usize End = First;
-        while (End < Tree.Roots.size() && Tree.RootLayers[End] == Tree.RootLayers[First]) {
-            Walk.Draw(Tree.Roots[End++], DrawPlace{});
+        while (End < Layout.Roots.size() && RootLayers[End] == RootLayers[First]) {
+            Walk.Draw(Layout.Roots[End++], DrawPlace{});
         }
         while (!Walk.Deferred.empty()) {
             std::vector<StackWalk::DeferredNode> Round = std::exchange(Walk.Deferred, {});
             std::ranges::stable_sort(Round, {}, &StackWalk::DeferredNode::Value);
-            for (const StackWalk::DeferredNode& Node : Round) {
-                Walk.Draw(Node.Entity, Node.Parent, true);
+            for (const StackWalk::DeferredNode& Item : Round) {
+                Walk.Draw(Item.Node, Item.Parent, true);
             }
         }
         First = End;

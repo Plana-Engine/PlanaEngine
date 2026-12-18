@@ -706,11 +706,22 @@ struct EditorSession::ImplState {
         UpdateHierarchyRows();
         UpdateInspectorRows();
         UpdateTuningRows();
-        UpdateDiagnosticsRows();
-        Performance.Update(*RuntimePtr, State);
+        // Runtime keeps the frame history independently of the graph's lifetime.
+        const core::StringId Tool = Shell.GetSelectedTab("tools");
+        if (Tool == "diagnostics"_id) {
+            UpdateDiagnosticsRows();
+        } else {
+            State.DiagnosticsRows.clear();
+        }
+        if (Tool == "performance"_id) {
+            Performance.Update(*RuntimePtr, State);
+        } else {
+            State.FrameBars.clear();
+            State.PerformanceRows.clear();
+        }
         UpdateViewportHint();
         if (ContentBrowser != nullptr) {
-            ContentBrowser->Update(Shell.FindNode("page_content_browser").has_value(), Shell);
+            ContentBrowser->Update(Tool == "content_browser"_id, Shell);
         }
         if (ChatPanel != nullptr) {
             ChatPanel->Update(Shell.FindNode("page_ai_chat").has_value(), MakeChatContext(), Shell);

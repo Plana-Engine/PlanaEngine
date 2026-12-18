@@ -261,10 +261,14 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
     if (!Listed) {
         Refresh();
     }
+    // Keep prefetching thumbnails in the background. Only the active browser needs tile bindings.
     UpdateThumbnails();
     ShowingContents = Shown;
-
     EditorShellResource& State = Shell.GetResource();
+    State.ContentTiles.clear();
+    if (!Shown) {
+        return;
+    }
     State.ContentShowEngine = ShowEngineContent;
     State.ContentStatus = StatusLine;
     if (!Prefabs.empty()) {
@@ -272,7 +276,6 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
     } else {
         State.ContentNote = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
     }
-    State.ContentTiles.clear();
     State.ContentTiles.reserve(Prefabs.size());
     for (const core::PrefabPath& Prefab : Prefabs) {
         EditorContentItem Tile{.Path = Prefab.GetPath(), .Label = TileLabel(Prefab), .Mark = "?"};

@@ -85,14 +85,20 @@ public:
     UiLayoutService& operator=(const UiLayoutService&) = delete;
 
     struct Entry {
+        world::EntityId Entity{};
         YGNodeRef Node = nullptr;
+        std::vector<Entry*> Children;
         NodeComponent Style{};
         f32 StyleFactor = 0.0f;
         u64 SeenFrame = 0;
     };
 
+    // Rebuild links in ECS order each frame. ui.stack may reorder them only after Yoga has placed the nodes.
+    // Entries live in an unordered_map, so inserts preserve pointers. Clear links before pruning stale entries.
+    std::vector<Entry*> Nodes;
+    std::vector<Entry*> Roots;
+
     [[nodiscard]] Entry& Acquire(world::EntityId Entity);
-    [[nodiscard]] Entry* Find(world::EntityId Entity) noexcept;
     // Frees the Yoga nodes of entries SeenFrame did not see.
     void Prune(u64 SeenFrame);
     [[nodiscard]] usize GetNodeCount() const noexcept {
