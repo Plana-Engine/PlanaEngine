@@ -3,8 +3,7 @@
 # Usage: preset_result.sh "<job name prefix>"   (e.g. "Linux (headless-debug) ", with the trailing space)
 # Needs GH_TOKEN, GH_REPO, GITHUB_RUN_ID and MATRIX_RESULT (needs.<matrix job>.result).
 # Fails when the matrix was cancelled or skipped, when no job of the preset is found, or when any of them did not
-# succeed; prints each job of the preset with its result, and for each failed job what made it fail
-# (scripts/ci/failure_summary.py).
+# succeed; prints each job of the preset with its result, and for each failed job the log lines that name the cause.
 set -euo pipefail
 
 PREFIX="$1"
@@ -31,21 +30,29 @@ if [ -z "${JOBS}" ]; then
 fi
 echo "${JOBS}"
 if echo "${JOBS}" | grep -qv '^success '; then
-    # Name what failed in each failed job (scripts/ci/failure_summary.py): annotations on this check, its log and its
-    # job summary. Reporting only: a log that cannot be read or summarized still leaves this check failed.
+    # Reporting only: for each failed job, the lines of its log that name the cause (an error, a failed test, a
+    # sanitizer report, an uncovered changed line, a package that could not be installed), in this check's log and
+    # as annotations. A log that cannot be read still leaves this check failed.
+    CAUSE_PATTERN='(: |\) ?: )(fatal )?error|^error:|: FAILED:|^SUMMARY: [A-Za-z]+Sanitizer|Missing lines'
+    CAUSE_PATTERN+='|\((Failed|Timeout|SEGFAULT|Exception|Subprocess aborted|Child aborted)\)'
+    CAUSE_PATTERN+='|Unable to locate package|Could not resolve host|No space left on device'
     FAILED=$(gh api "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs?filter=latest&per_page=100" \
-        --jq ".jobs[] | select((.name | startswith(\"${PREFIX}\")) and .conclusion == \"failure\") | \"\\(.id)\\t\\(.html_url)\\t\\(.name)\"" \
+        --jq ".jobs[] | select((.name | startswith(\"${PREFIX}\")) and .conclusion == \"failure\") | \"\\(.id)\\t\\(.name)\"" \
         || true)
-    LOG_FILE=$(mktemp)
-    while IFS=$'\t' read -r JOB_ID JOB_URL JOB_NAME; do
+    while IFS=$'\t' read -r JOB_ID JOB_NAME; do
         [ -n "${JOB_ID}" ] || continue
-        if gh api "repos/${GH_REPO}/actions/jobs/${JOB_ID}/logs" > "${LOG_FILE}"; then
-            python3 -B scripts/ci/failure_summary.py "${LOG_FILE}" "${JOB_NAME}" "${JOB_URL}" || true
-        else
-            echo "Could not read the log of '${JOB_NAME}' (${JOB_URL})."
-        fi
+        CAUSES=$(gh api "repos/${GH_REPO}/actions/jobs/${JOB_ID}/logs" | sed -E 's/^[0-9-]+T[0-9:.]+Z ?//' \
+            | grep -E -A3 --no-group-separator "${CAUSE_PATTERN}" \
+            | grep -vE '^##\[|__run_co_compile|^\s*[0-9]+/[0-9]+ Test|\(Skipped\)' | awk '!seen[$0]++' | head -n 40 || true)
+        TITLE=$(sed -e 's/%/%25/g' -e 's/:/%3A/g' -e 's/,/%2C/g' <<< "${JOB_NAME}")
+        echo "::group::What failed in ${JOB_NAME}"
+        echo "::stop-commands::preset-result-quote"
+        echo "${CAUSES:-No line names the cause; read the job log.}"
+        echo "::preset-result-quote::"
+        echo "::endgroup::"
+        grep -E "${CAUSE_PATTERN}" <<< "${CAUSES}" | head -n 10 | sed 's/%/%25/g' \
+            | while IFS= read -r LINE; do echo "::error title=${TITLE}::${LINE}"; done || true
     done <<< "${FAILED}"
-    rm -f "${LOG_FILE}"
     echo "::error::A job of this preset did not succeed: read the failing '${PREFIX}...' job above."
     exit 1
 fi

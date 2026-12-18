@@ -975,8 +975,7 @@ jobs:
   # "Linux (<preset>)". GitHub gives a matrix job one joint result, so each check reads the results of its own
   # preset's jobs from this run (scripts/ci/preset_result.sh): a failing headless-debug job no longer marks the
   # sanitizer checks failed. The check fails if the matrix was cancelled, if no job of the preset is found, or if any
-  # of them did not succeed. For each failed job it also names what failed, read from the job's log
-  # (scripts/ci/failure_summary.py): the check's annotations, log and job summary (AGENTS.md "When CI Fails").
+  # of them did not succeed. For each failed job it also prints the log lines that name the cause, as annotations too.
   windows-result:
     name: Windows (${{ matrix.preset }})
     needs: windows
