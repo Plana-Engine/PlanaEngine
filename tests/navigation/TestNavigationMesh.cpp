@@ -233,3 +233,45 @@ TEST_CASE("A long floor makes a few polygons, and the mesh follows a ridge's hei
     const Vec3 Top = Hill->FindNearestPoint({0.0f, 1.0f, 0.0f}).value_or(Vec3{99.0f, 99.0f, 99.0f});
     CHECK(Top.y == Catch::Approx(0.5f).margin(0.15f));
 }
+
+TEST_CASE("Navigation obstacles cover more than eight tiles and restore the original mesh", "[navigation][navmesh]") {
+    using namespace plana::navigation;
+    std::vector<Vec3> Level;
+    AddBox(Level, {-10.0f, -0.2f, -10.0f}, {10.0f, 0.0f, 10.0f});
+    const auto Base = NavigationMesh::Build(Level, {});
+    REQUIRE(Base);
+    REQUIRE(Base->GetTileCount() > 8u);
+    const Vec3 From{-8.0f, 0.0f, 2.0f};
+    const Vec3 To{8.0f, 0.0f, 2.0f};
+    const auto Straight = Base->FindPath(From, To);
+    REQUIRE_FALSE(Straight.empty());
+    const auto Blocked = Base->WithObstacles({{{0.0f, 1.0f, 0.0f}, {11.0f, 1.0f, 11.0f}}});
+    REQUIRE(Blocked);
+    CHECK(Blocked->GetRebuiltTileCount() == Base->GetTileCount());
+    CHECK(Blocked->GetTileCount() == 0u);
+    CHECK(Blocked->FindPath(From, To).empty());
+    CHECK(Blocked->Cook() == Base->Cook());
+    const auto Wall = Blocked->WithObstacles({{{0.0f, 1.0f, 0.0f}, {0.1f, 1.0f, 11.0f}}});
+    REQUIRE(Wall);
+    CHECK(Wall->FindPath(From, To).empty());
+    const auto Moved = Wall->WithObstacles({{{0.0f, 1.0f, 2.0f}, {0.1f, 1.0f, 1.0f}}});
+    REQUIRE(Moved);
+    CHECK(PathLength(Moved->FindPath(From, To)) > PathLength(Straight));
+    CHECK(Moved->GetRebuiltTileCount() < Base->GetTileCount());
+    const auto Restored = Moved->WithObstacles({});
+    REQUIRE(Restored);
+    CHECK(Restored->FindPath(From, To) == Straight);
+    CHECK(Base->FindPath(From, To) == Straight);
+}
+
+TEST_CASE("Navigation obstacles leave the floor above them connected", "[navigation][navmesh]") {
+    std::vector<Vec3> Level;
+    AddBox(Level, {1.0f, -0.2f, 1.0f}, {6.0f, 0.0f, 6.0f});
+    AddBox(Level, {1.0f, 3.8f, 1.0f}, {6.0f, 4.0f, 6.0f});
+    const auto Base = plana::navigation::NavigationMesh::Build(Level, {});
+    REQUIRE(Base);
+    const auto Wall = Base->WithObstacles({{{3.5f, 1.0f, 3.5f}, {0.2f, 1.0f, 4.0f}}});
+    REQUIRE(Wall);
+    CHECK(Wall->FindPath({2.0f, 0.0f, 3.0f}, {5.0f, 0.0f, 3.0f}).empty());
+    CHECK_FALSE(Wall->FindPath({2.0f, 4.0f, 3.0f}, {5.0f, 4.0f, 3.0f}).empty());
+}

@@ -3,6 +3,7 @@
 #include <DetourNavMesh.h>
 #include <DetourNavMeshBuilder.h>
 #include <DetourNavMeshQuery.h>
+#include <DetourTileCacheBuilder.h>
 #include <Recast.h>
 
 #include <algorithm>
@@ -80,10 +81,18 @@ constexpr i32 BorderCells = RadiusCells + 3;
 // Reserve at least eight polygon bits and ten salt bits in Detour's 32-bit references.
 constexpr usize MaxTileSlots = 1u << 14;
 
-struct Tile {
-    std::vector<core::Vec3> Triangles;
+struct TileData {
     std::vector<u8> Data;
     i32 PolygonCount = 0;
+};
+struct Tile {
+    std::vector<core::Vec3> Triangles;
+    TileData Static;
+};
+struct CarvedTile {
+    std::shared_ptr<const rcHeightfieldLayerSet> Layers;
+    std::vector<NavigationObstacle> Boxes;
+    std::vector<TileData> Results;
 };
 using Tiles = std::map<TileKey, std::shared_ptr<Tile>>;
 
@@ -245,6 +254,8 @@ struct NavigationMesh::Impl {
     DetourQueryPointer Query;
     dtQueryFilter Filter;
     Tiles Grid;
+    std::vector<NavigationObstacle> Obstacles;
+    std::map<TileKey, std::shared_ptr<CarvedTile>> Carved;
     u32 TileCount = 0;
     u32 RebuiltTileCount = 0;
     u32 PolygonCount = 0;
@@ -278,6 +289,133 @@ NavigationMesh& NavigationMesh::operator=(NavigationMesh&& Other) noexcept = def
 NavigationMesh::~NavigationMesh() = default;
 
 namespace {
+core::Result<void> Encode(dtNavMeshCreateParams& Params, const NavigationMeshConfig& Config, TileData& Target) {
+    Params.walkableHeight = Config.AgentHeightM;
+    Params.walkableRadius = Config.AgentRadiusM;
+    Params.walkableClimb = Config.AgentClimbM;
+    Params.cs = CellSizeOf(Config);
+    Params.ch = Config.CellHeightM;
+    Params.buildBvTree = true;
+    u8* Data = nullptr;
+    i32 DataSize = 0;
+    if (!dtCreateNavMeshData(&Params, &Data, &DataSize)) {
+        return core::Fail(core::ErrorCode::Internal, "navigation mesh: the Detour data could not be made");
+    }
+
+    Target.PolygonCount = Params.polyCount;
+    Target.Data.assign(Data, Data + DataSize);
+    dtFree(Data);
+    return {};
+}
+
+core::Result<std::shared_ptr<const rcHeightfieldLayerSet>> MakeLayers(
+    TileKey Key,
+    const Tile& Source,
+    const NavigationMeshConfig& Config
+) {
+    if (Config.TileSizeCells > static_cast<i32>(std::numeric_limits<u8>::max())) {
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            "navigation obstacle layers require tiles of at most 255 cells"
+        );
+    }
+    rcConfig Settings{};
+    auto Compact = Rasterize(Source.Triangles, Config, Key, Settings);
+    if (!Compact) {
+        return core::Fail(Compact.error());
+    }
+    rcContext Context(false);
+    std::shared_ptr<rcHeightfieldLayerSet> Layers(rcAllocHeightfieldLayerSet(), rcFreeHeightfieldLayerSet);
+    if (!Layers ||
+        !rcBuildHeightfieldLayers(&Context, **Compact, Settings.borderSize, Settings.walkableHeight, *Layers)) {
+        return core::Fail(core::ErrorCode::Internal, "navigation height layers failed");
+    }
+    return std::shared_ptr<const rcHeightfieldLayerSet>(std::move(Layers));
+}
+
+core::Result<void> CarveLayer(TileKey Key, i32 Index, const NavigationMeshConfig& Config, CarvedTile& TileResult) {
+    const auto& Source = TileResult.Layers->layers[Index];
+    dtTileCacheLayerHeader Header{};
+    Header.width = static_cast<u8>(Source.width);
+    Header.height = static_cast<u8>(Source.height);
+    const usize Count = static_cast<usize>(Source.width) * static_cast<usize>(Source.height);
+    std::vector<u8> Areas(Source.areas, Source.areas + Count);
+    std::vector<u8> Regions(Count);
+    dtTileCacheLayer Layer{};
+    Layer.header = &Header;
+    Layer.heights = Source.heights;
+    Layer.cons = Source.cons;
+    Layer.areas = Areas.data();
+    Layer.regs = Regions.data();
+    for (const auto& Box : TileResult.Boxes) {
+        const auto Low = ToArray(Box.Center - Box.HalfExtents);
+        const auto High = ToArray(Box.Center + Box.HalfExtents);
+        if (dtStatusFailed(
+                dtMarkBoxArea(Layer, Source.bmin, Source.cs, Source.ch, Low.data(), High.data(), DT_TILECACHE_NULL_AREA)
+            )) {
+            return core::Fail(core::ErrorCode::Internal, "navigation obstacle marking failed");
+        }
+    }
+    dtTileCacheAlloc Allocator;
+    const auto FreeContours = [&](dtTileCacheContourSet* Value) {
+        dtFreeTileCacheContourSet(&Allocator, Value);
+    };
+    const auto FreeMesh = [&](dtTileCachePolyMesh* Value) {
+        dtFreeTileCachePolyMesh(&Allocator, Value);
+    };
+    std::unique_ptr<dtTileCacheContourSet, decltype(FreeContours)> Contours(
+        dtAllocTileCacheContourSet(&Allocator),
+        FreeContours
+    );
+    std::unique_ptr<dtTileCachePolyMesh, decltype(FreeMesh)> Polygons(dtAllocTileCachePolyMesh(&Allocator), FreeMesh);
+    const auto Climb = static_cast<i32>(Config.AgentClimbM / Source.ch);
+    if (!Contours || !Polygons || dtStatusFailed(dtBuildTileCacheRegions(&Allocator, Layer, Climb)) ||
+        dtStatusFailed(dtBuildTileCacheContours(&Allocator, Layer, Climb, MaxSimplificationErrorCells, *Contours)) ||
+        dtStatusFailed(dtBuildTileCachePolyMesh(&Allocator, *Contours, *Polygons))) {
+        return core::Fail(core::ErrorCode::Internal, "navigation obstacle contours failed");
+    }
+    if (Polygons->npolys == 0) {
+        return {};
+    }
+    std::fill_n(Polygons->flags, Polygons->npolys, WalkableFlag);
+    dtNavMeshCreateParams Params{};
+    Params.tileX = Key.first;
+    Params.tileY = Key.second;
+    Params.tileLayer = Index;
+    Params.verts = Polygons->verts;
+    Params.vertCount = Polygons->nverts;
+    Params.polys = Polygons->polys;
+    Params.polyAreas = Polygons->areas;
+    Params.polyFlags = Polygons->flags;
+    Params.polyCount = Polygons->npolys;
+    Params.nvp = Polygons->nvp;
+    rcVcopy(Params.bmin, Source.bmin);
+    rcVcopy(Params.bmax, Source.bmax);
+    return Encode(Params, Config, TileResult.Results.emplace_back());
+}
+
+std::vector<NavigationObstacle> BoxesAt(
+    TileKey Key,
+    const NavigationMeshConfig& Config,
+    std::span<const NavigationObstacle> Boxes
+) {
+    const f32 Width = CellSizeOf(Config) * static_cast<f32>(Config.TileSizeCells);
+    const f32 X = static_cast<f32>(Key.first) * Width;
+    const f32 Z = static_cast<f32>(Key.second) * Width;
+    std::vector<NavigationObstacle> Found;
+    for (auto Box : Boxes) {
+        const f32 HalfHeight = Config.AgentHeightM * 0.5f;
+        Box.Center.y -= HalfHeight;
+        Box.HalfExtents += core::Vec3{Config.AgentRadiusM, HalfHeight, Config.AgentRadiusM};
+        const core::Vec3 Low = Box.Center - Box.HalfExtents;
+        const core::Vec3 High = Box.Center + Box.HalfExtents;
+        if (High.x >= X && Low.x <= X + Width && High.z >= Z && Low.z <= Z + Width) {
+            Found.push_back(Box);
+        }
+    }
+    return Found;
+}
+
 core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfig& Config) {
     rcConfig Settings{};
     auto Compact = Rasterize(Target.Triangles, Config, Key, Settings);
@@ -289,7 +427,6 @@ core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfi
         return core::Fail(Built.error());
     }
     rcPolyMesh& Polygons = *Built->first;
-    Target.PolygonCount = Polygons.npolys;
     if (Polygons.npolys == 0) {
         return {};
     }
@@ -313,23 +450,9 @@ core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfi
     Params.detailVertsCount = Detail.nverts;
     Params.detailTris = Detail.tris;
     Params.detailTriCount = Detail.ntris;
-    Params.walkableHeight = Config.AgentHeightM;
-    Params.walkableRadius = Config.AgentRadiusM;
-    Params.walkableClimb = Config.AgentClimbM;
     rcVcopy(Params.bmin, Polygons.bmin);
     rcVcopy(Params.bmax, Polygons.bmax);
-    Params.cs = CellSizeOf(Config);
-    Params.ch = Config.CellHeightM;
-    Params.buildBvTree = true;
-    u8* Data = nullptr;
-    i32 DataSize = 0;
-    if (!dtCreateNavMeshData(&Params, &Data, &DataSize)) {
-        return core::Fail(core::ErrorCode::Internal, "navigation mesh: the Detour data could not be made");
-    }
-
-    Target.Data.assign(Data, Data + DataSize);
-    dtFree(Data);
-    return {};
+    return Encode(Params, Config, Target.Static);
 }
 
 // The archive is a disposable cache of native Detour tiles. Bump for changes to the rasterizer or tile layout.
@@ -364,8 +487,8 @@ bool RestoreTile(TileKey Key, Tile& Target, std::span<const u8> Data) {
             Data.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
             return false;
         }
-        Target.PolygonCount = Header->polyCount;
-        Target.Data.assign(Data.begin(), Data.end());
+        Target.Static.PolygonCount = Header->polyCount;
+        Target.Static.Data.assign(Data.begin(), Data.end());
     }
     return true;
 }
@@ -450,26 +573,37 @@ core::Result<u32> BakeChanges(
 core::Result<void> NavigationMesh::Impl::Open() {
     dtNavMeshParams Params{};
     Params.tileWidth = Params.tileHeight = CellSizeOf(Config) * static_cast<f32>(Config.TileSizeCells);
+    std::vector<const TileData*> Active;
     for (const auto& [Key, Entry] : Grid) {
-        if (Entry->PolygonCount > 0) {
-            ++Params.maxTiles;
-            Params.maxPolys = std::max(Params.maxPolys, Entry->PolygonCount);
-            PolygonCount += static_cast<u32>(Entry->PolygonCount);
+        if (const auto Found = Carved.find(Key); Found != Carved.end()) {
+            for (const auto& Result : Found->second->Results) {
+                Active.push_back(&Result);
+            }
+        } else if (Entry->Static.PolygonCount > 0) {
+            Active.push_back(&Entry->Static);
         }
     }
-    if (Params.maxTiles == 0) {
+    if (Active.empty() && Carved.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "navigation mesh: nothing among the triangles is walkable");
     }
+    if (Active.size() > MaxTileSlots) {
+        return core::Fail(core::ErrorCode::Unsupported, "navigation mesh: too many layers");
+    }
+    for (const auto* Entry : Active) {
+        ++Params.maxTiles;
+        Params.maxPolys = std::max(Params.maxPolys, Entry->PolygonCount);
+        PolygonCount += static_cast<u32>(Entry->PolygonCount);
+    }
     TileCount = static_cast<u32>(Params.maxTiles);
+    // A completely covered floor is a valid mesh with no paths. Keep its static tiles for obstacle removal.
+    Params.maxTiles = std::max(1, Params.maxTiles);
+    Params.maxPolys = std::max(1, Params.maxPolys);
     Mesh.reset(dtAllocNavMesh());
     if (dtStatusFailed(Mesh->init(&Params))) {
         return core::Fail(core::ErrorCode::Internal, "navigation mesh: Detour tile grid initialization failed");
     }
     // Detour mutates links in place. Each generation owns its copy, including for reused tiles.
-    for (const auto& [Key, Entry] : Grid) {
-        if (Entry->Data.empty()) {
-            continue;
-        }
+    for (const auto* Entry : Active) {
         const usize Size = Entry->Data.size();
         auto* Bytes = static_cast<u8*>(dtAlloc(Size, DT_ALLOC_PERM));
         if (Bytes == nullptr) {
@@ -530,6 +664,56 @@ core::Result<NavigationMesh> NavigationMesh::Build(
     return NavigationMesh(std::move(Self));
 }
 
+bool NavigationMesh::HasObstacles(std::span<const NavigationObstacle> Boxes) const {
+    return std::ranges::equal(Self->Obstacles, Boxes);
+}
+
+core::Result<NavigationMesh> NavigationMesh::WithObstacles(std::vector<NavigationObstacle> Boxes) const {
+    auto Next = std::make_unique<Impl>();
+    Next->Config = Self->Config;
+    Next->Grid = Self->Grid;
+    Next->Obstacles = std::move(Boxes);
+    for (const auto& [Key, Entry] : Next->Grid) {
+        if (Entry->Static.Data.empty()) {
+            continue;
+        }
+        auto Nearby = BoxesAt(Key, Next->Config, Next->Obstacles);
+        const auto Old = Self->Carved.find(Key);
+        if (Nearby.empty()) {
+            if (Old != Self->Carved.end()) {
+                ++Next->RebuiltTileCount;
+            }
+            continue;
+        }
+        if (Old != Self->Carved.end() && Old->second->Boxes == Nearby) {
+            Next->Carved.emplace(Key, Old->second);
+            continue;
+        }
+        auto Target = std::make_shared<CarvedTile>();
+        Target->Boxes = std::move(Nearby);
+        if (Old != Self->Carved.end()) {
+            Target->Layers = Old->second->Layers;
+        } else {
+            auto Layers = MakeLayers(Key, *Entry, Next->Config);
+            if (!Layers) {
+                return core::Fail(Layers.error());
+            }
+            Target->Layers = std::move(*Layers);
+        }
+        for (i32 Index = 0; Index < Target->Layers->nlayers; ++Index) {
+            if (auto Made = CarveLayer(Key, Index, Next->Config, *Target); !Made) {
+                return core::Fail(Made.error());
+            }
+        }
+        Next->Carved.emplace(Key, std::move(Target));
+        ++Next->RebuiltTileCount;
+    }
+    if (auto Opened = Next->Open(); !Opened) {
+        return core::Fail(Opened.error());
+    }
+    return NavigationMesh(std::move(Next));
+}
+
 std::vector<u8> NavigationMesh::Cook() const {
     std::vector<u8> Bytes(sizeof(u64));
     Append(Bytes, core::BytesOf(BakeHeader{.Config = Self->Config}));
@@ -538,10 +722,10 @@ std::vector<u8> NavigationMesh::Cook() const {
             .GeometryHash = Fingerprint(core::BytesOfArray(Entry->Triangles)),
             .X = Key.first,
             .Z = Key.second,
-            .Size = Entry->Data.size()
+            .Size = Entry->Static.Data.size()
         };
         Append(Bytes, core::BytesOf(Record));
-        Append(Bytes, Entry->Data);
+        Append(Bytes, Entry->Static.Data);
     }
     const u64 Checksum = Fingerprint(std::span<const u8>(Bytes).subspan(sizeof(u64)));
     core::WriteBytes(Bytes, 0, core::BytesOf(Checksum));

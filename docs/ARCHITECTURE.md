@@ -292,6 +292,7 @@ flowchart TD
   끝난 뒤 할 일(팝업 닫기, 다음 장면)은 `FinishedAction`이 `UiActionRequest`로 게임에 묻고, 건너뛰기는 평범한 UI 버튼입니다.
 - **내비게이션 (`plana::navigation`)**은 `physics`가 정적 콜라이더에서 수집한 삼각형으로 NavMesh를 만들고 경로를 추종합니다.
   런타임은 장면별 정적 타일 파일을 VFS로 읽고 내비게이션 모듈이 검사 후 재사용합니다.
+  동적 통행 제한은 전역 변환과 `NavigationObstacleComponent`에서 읽어 정적 타일과 분리하고 저장 파일에서 제외합니다.
   Recast/Detour는 PIMPL 뒤에 두고, 메시는 엔진 서비스에, 경로와 이동 상태는 `navigation`만 쓰는 `NavigationAgentRuntimeComponent`에 둡니다.
 - **AI (`plana::ai`)**는 시야·소리 감지 결과를 자체 런타임 컴포넌트에 쓰고 행동 전이를 판단할 때 내비게이션의 이동 상태를 읽습니다.
   엔진은 보고 들은 것과 `.behavior.json` 상태 머신의 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
