@@ -991,24 +991,27 @@ core::Json World::Inspect() const {
 }
 
 std::vector<EntityId> World::CollectIterationCandidates(std::span<const IComponentPool* const> IteratedPools) const {
-    const bool AnyMissing = std::ranges::any_of(IteratedPools, [](const IComponentPool* Pool) {
-        return Pool == nullptr;
-    });
-    if (AnyMissing) {
-        return {};
+    for (const IComponentPool* Pool : IteratedPools) {
+        if (Pool == nullptr || Pool->Size() == 0) {
+            return {};
+        }
     }
+    // Start with the fewest candidates regardless of the callback's argument order.
+    const IComponentPool* Smallest = *std::ranges::min_element(IteratedPools, {}, &IComponentPool::Size);
     std::vector<EntityId> Candidates;
-    Candidates.reserve(IteratedPools.front()->Size());
-    for (const EntityId Entity : IteratedPools.front()->GetDenseEntities()) {
+    Candidates.reserve(Smallest->Size());
+    for (const EntityId Entity : Smallest->GetDenseEntities()) {
         const bool HasAll =
-            IsAlive(Entity) && std::ranges::all_of(IteratedPools.subspan(1), [Entity](const IComponentPool* Pool) {
-                return Pool->Contains(Entity);
+            IsAlive(Entity) && std::ranges::all_of(IteratedPools, [Entity, Smallest](const IComponentPool* Pool) {
+                return Pool == Smallest || Pool->Contains(Entity);
             });
         if (HasAll) {
             Candidates.push_back(Entity);
         }
     }
-    std::ranges::sort(Candidates);
+    if (!std::ranges::is_sorted(Candidates)) {
+        std::ranges::sort(Candidates);
+    }
     return Candidates;
 }
 
