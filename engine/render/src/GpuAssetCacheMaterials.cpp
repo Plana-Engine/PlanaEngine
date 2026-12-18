@@ -31,7 +31,7 @@ core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Des
 
 void GpuAssetCache::ImplState::RetireMaterialSlot(const CachedGpuMaterial& Material) {
     const u32 SlotIndex = Material.MaterialSlotIndex;
-    if (SlotIndex >= 2u && SlotIndex < MaterialCpuTable.size()) {
+    if (SlotIndex >= BuiltinMaterialCount && SlotIndex < MaterialCpuTable.size()) {
         MaterialCpuTable[SlotIndex] = MaterialCpuTable[0];
         FreeMaterialSlots.push_back(SlotIndex);
         MaterialsDirty = true;
@@ -48,6 +48,9 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     }
     if (MaterialPath == BuiltinCheckerMaterialPath) {
         return DefaultCheckerMaterialIndex;
+    }
+    if (MaterialPath == BuiltinGridMaterialPath) {
+        return DefaultGridMaterialIndex;
     }
 
     const std::string Key(MaterialPath);

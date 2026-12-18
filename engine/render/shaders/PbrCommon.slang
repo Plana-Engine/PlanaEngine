@@ -72,6 +72,9 @@ public static const uint InstanceLodLevelMask = 3u;
 public static const uint MaterialFlagAlphaMask = 1u;
 public static const uint MaterialFlagDoubleSided = 2u;
 public static const uint MaterialFlagAlphaBlend = 4u;
+public static const uint MaterialFlagWorldGrid = 8u;
+
+public static const uint CheckerSquaresPerUv = 8u;
 
 public struct GpuMaterialData {
     public float4 BaseColorFactor;
@@ -253,6 +256,8 @@ public struct GpuSceneGlobals {
     public uint GiReserved0;
     public uint GiReserved1;
     public uint GiReserved2;
+
+    public float4 CameraWorldOrigin;       // xyz = world position of the camera-relative origin (fp32)
 };
 
 public struct GpuGiVolume {
@@ -338,6 +343,26 @@ public float LocalShadowTangentHalfFov(GpuLocalLight Light, float TileTexels) {
     }
     float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
     return sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
+}
+
+// Texture coordinates of a surface point before the instance's UV scale: the mesh UV, or for a world-grid material
+// (MaterialFlagWorldGrid) the world position on the axis plane the normal faces most, one checker square per meter,
+// so the squares keep their size whatever the object's scale. From above, the axes run like the built-in plane's own UV
+// (-x, +z), so a centered plane keeps its pattern when it moves from the checker to the grid.
+public float2 SurfaceUv(GpuSceneGlobals Globals, GpuMaterialData Material, float2 MeshUv, float3 CameraRelativePosition,
+                        float3 WorldNormal) {
+    if ((Material.MaterialFlags & MaterialFlagWorldGrid) == 0u) {
+        return MeshUv;
+    }
+    float3 WorldPosition = CameraRelativePosition + Globals.CameraWorldOrigin.xyz;
+    float3 Facing = abs(WorldNormal);
+    float2 PlaneM = float2(-WorldPosition.x, -WorldPosition.y);
+    if (Facing.y >= Facing.x && Facing.y >= Facing.z) {
+        PlaneM = float2(-WorldPosition.x, WorldPosition.z);
+    } else if (Facing.x >= Facing.z) {
+        PlaneM = float2(WorldPosition.z, -WorldPosition.y);
+    }
+    return PlaneM / float(CheckerSquaresPerUv);
 }
 
 public float3 DecodeOctahedralNormal(uint Packed) {

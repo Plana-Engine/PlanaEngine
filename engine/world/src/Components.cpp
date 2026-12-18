@@ -167,13 +167,14 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
             .Requires<MeshComponent>()
             .Field("MaterialAssetPath", &MaterialOverrideComponent::MaterialAssetPath)
             .Describe(
-                "Optional cooked material key, .passet override, or built-in engine://materials/checker (empty = mesh "
+                "Optional cooked material key, .passet override, built-in engine://materials/checker (by mesh UV) or "
+                "engine://materials/grid (checker by world position, square size kept at any scale; empty = mesh "
                 "material; solid for primitives)"
             )
             .Field("TintColor", &MaterialOverrideComponent::TintColor)
             .Describe("Linear RGBA albedo tint [r, g, b, a]")
             .Field("UvScale", &MaterialOverrideComponent::UvScale)
-            .Describe("Texture UV tiling factor [u, v]")
+            .Describe("Texture UV tiling factor [u, v]; for engine://materials/grid, checker squares per meter")
             .EnumField("ShadingModel", &MaterialOverrideComponent::ShadingModel)
             .Describe("Debug/preview shading override; keep FromMaterial for unified scene materials")
             .Build();

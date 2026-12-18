@@ -24,7 +24,6 @@ namespace plana::render {
 namespace {
 
 constexpr u32 CheckerTextureDimension = 512;
-constexpr u32 CheckerSquaresPerUv = 8;
 
 f32 SrgbToLinear(u8 Value) noexcept {
     const f32 C = static_cast<f32>(Value) / 255.0f;
@@ -38,7 +37,7 @@ u8 LinearToSrgb(f32 Linear) noexcept {
 }
 
 std::vector<std::vector<u8>> BuildCheckerMipChain() {
-    constexpr u32 SquareTexels = CheckerTextureDimension / CheckerSquaresPerUv;
+    constexpr u32 SquareTexels = CheckerTextureDimension / interop::CheckerSquaresPerUv;
     std::vector<f32> Linear(static_cast<usize>(CheckerTextureDimension) * CheckerTextureDimension);
     for (u32 Py = 0; Py < CheckerTextureDimension; ++Py) {
         for (u32 Px = 0; Px < CheckerTextureDimension; ++Px) {
@@ -281,6 +280,11 @@ bool GpuAssetCache::Initialize(
     CheckerMaterial.AlbedoBindlessIndex = Impl->CheckerBindless;
     Impl->DefaultCheckerMaterialIndex = 1;
     Impl->MaterialCpuTable.push_back(CheckerMaterial);
+
+    GpuMaterialData GridMaterial = CheckerMaterial;
+    GridMaterial.MaterialFlags = interop::MaterialFlagWorldGrid;
+    Impl->DefaultGridMaterialIndex = 2;
+    Impl->MaterialCpuTable.push_back(GridMaterial);
     Impl->MaterialsDirty = true;
 
     const ProceduralGeometryAtlas Atlas = BuildProceduralGeometryAtlas();

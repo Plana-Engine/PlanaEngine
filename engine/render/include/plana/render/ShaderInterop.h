@@ -31,6 +31,10 @@ inline constexpr u32 InstanceLodLevelMask = 3u;
 inline constexpr u32 MaterialFlagAlphaMask = 1u;
 inline constexpr u32 MaterialFlagDoubleSided = 2u;
 inline constexpr u32 MaterialFlagAlphaBlend = 4u;
+inline constexpr u32 MaterialFlagWorldGrid = 8u;
+
+// Checker squares along one texture repeat of the built-in checker texture.
+inline constexpr u32 CheckerSquaresPerUv = 8u;
 
 inline constexpr u32 PassFlagSeeThrough = 1u;
 inline constexpr u32 PassFlagNoSceneDepth = 2u;

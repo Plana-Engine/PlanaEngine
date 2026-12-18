@@ -202,10 +202,10 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         }
     }
 
+    GpuMaterialData Material =
+        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
     float OutlineDepthBias = 0.0;
     if (OutlinePass) {
-        GpuMaterialData OutlineMaterial =
-            MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
         float3 RawOutlineN =
             Cof0 * OutlineLocalN.x + Cof1 * OutlineLocalN.y + Cof2 * OutlineLocalN.z;
         float3 OutlineN = (dot(RawOutlineN, RawOutlineN) > 1e-12) ? normalize(RawOutlineN) : N;
@@ -214,7 +214,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         float OutlineViewDepth = max(-mul(Globals.CameraRelativeView, CameraRelativePosition).z, 0.01);
         float PixelWorld =
             2.0 * Globals.CameraParams.z * OutlineViewDepth / max(Globals.ViewportSizeAndInverse.y, 1.0);
-        float WidthScale = max(OutlineMaterial.ToonParams.x, 0.0);
+        float WidthScale = max(Material.ToonParams.x, 0.0);
         if ((Instance.Flags & InstanceFlagColor0) != 0u) {
             WidthScale *= VColor.a;
         }
@@ -232,8 +232,8 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     Out.CameraRelativePosition = CameraRelativePosition.xyz;
     Out.WorldNormal = N;
     Out.WorldTangent = float4(T, HandednessSign);
-    Out.Uv0 = Input.Uv0 * Instance.UvScale;
-    Out.Uv1 = Uv1 * Instance.UvScale;
+    Out.Uv0 = SurfaceUv(Globals, Material, Input.Uv0, CameraRelativePosition.xyz, N) * Instance.UvScale;
+    Out.Uv1 = SurfaceUv(Globals, Material, Uv1, CameraRelativePosition.xyz, N) * Instance.UvScale;
     Out.VertexColor = VColor * Instance.TintColor;
     Out.CurrentUnjitteredClip = mul(Globals.UnjitteredViewProj, CameraRelativePosition);
     Out.PreviousUnjitteredClip = mul(Globals.PreviousUnjitteredViewProj, PreviousCameraRelativePosition);

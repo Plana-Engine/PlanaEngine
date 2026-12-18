@@ -168,8 +168,10 @@ struct GpuSceneGlobals {
     u32 GiReserved0 = 0;
     u32 GiReserved1 = 0;
     u32 GiReserved2 = 0;
+
+    core::Vec4 CameraWorldOrigin{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuSceneGlobals) == 1184, "GpuSceneGlobals must be 1184 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1200, "GpuSceneGlobals must be 1200 bytes");
 
 struct GpuGiVolume {
     core::Vec4 Origin{0.0f, 0.0f, 0.0f, 0.0f};

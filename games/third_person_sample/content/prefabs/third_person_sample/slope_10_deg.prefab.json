@@ -13,9 +13,9 @@
           "surface": "Concrete"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
+          "material_asset_path": "engine://materials/grid",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [3.0, 8.638155724715451]
+          "uv_scale": [8.0, 8.0]
         },
         "Mesh": {
           "mesh_asset_path": "engine://primitives/ramp"
