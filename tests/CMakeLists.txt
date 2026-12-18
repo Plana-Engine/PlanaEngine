@@ -72,13 +72,10 @@ target_link_libraries(plana_tests_objects
         plana::launch
         plana::agent
         plana::cli_lib
-        plana::games::third_person_sample
-        plana::games::first_person_sample
-        plana::games::horror_sample
-        plana::games::template_3d
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::editor>
 )
+plana_link_all_game_modules(plana_tests_objects)
 
 add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe plana_cli)
 
