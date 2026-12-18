@@ -136,10 +136,17 @@ private:
     UiVideoPlayer Play;
 };
 
-struct UiGameWorld {
-    static constexpr std::string_view ResourceName = "UiGameWorld";
+struct UiBindingFrame {
+    static constexpr std::string_view ResourceName = "UiBindingFrame";
+
+    UiBindingFrame() = default;
+    UiBindingFrame(UiBindingFrame&&) = default;
+    UiBindingFrame& operator=(UiBindingFrame&&) = default;
 
     const world::World* Game = nullptr;
+    // Read each source once. Rows point into immutable field values, stable across unordered_map rehashes.
+    std::unordered_map<const core::FieldDescriptor*, core::Json> Fields;
+    std::unordered_map<u64, const core::Json*> Rows;
 };
 
 // The textures TextureNodes name, set by the UiWorld's owner (UiWorld::SetTexture).

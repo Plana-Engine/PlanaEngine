@@ -314,11 +314,20 @@ struct FieldRowItem {
 struct FieldRowsResource {
     static constexpr std::string_view ResourceName = "FieldRows";
     std::vector<FieldRowItem> Rows;
+    mutable usize Reads = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<FieldRowsResource>("FieldRows", "Test rows")
-                                                           .Field("Rows", &FieldRowsResource::Rows)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor = [] {
+            auto Type = core::TypeBuilder<FieldRowsResource>("FieldRows", "Test rows")
+                            .Field("Rows", &FieldRowsResource::Rows)
+                            .Build();
+            auto& Read = Type.Fields.front().ReadJson;
+            Read = [Original = Read](const void* Instance) {
+                ++static_cast<const FieldRowsResource*>(Instance)->Reads;
+                return Original(Instance);
+            };
+            return Type;
+        }();
         return Descriptor;
     }
 };
@@ -374,6 +383,26 @@ TEST_CASE("A list item can pick another of the list's templates by its template 
     REQUIRE(ui::RegisterUi(Ui));
     REQUIRE(Ui.LoadStyles());
     Ui.SetGameWorld(&Game);
+
+    SECTION("list sync and all item bindings share one fresh array per update") {
+        REQUIRE(Ui.LoadScreen("game://ui/rows.ui.json", Parse(FieldRowsScreen)));
+        auto& Source = *Game.TryGetResource<FieldRowsResource>();
+        Source.Rows.resize(100, FieldRowItem{.Template = "", .Label = "original"});
+        Source.Reads = 0;
+        for (const char* Label : {"first", "changed"}) {
+            Source.Rows.front().Label = Label;
+            REQUIRE(Ui.Update(ui::UiFrameOptions{.DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}));
+            CHECK(Source.Reads == 1u);
+            Source.Reads = 0;
+            const world::World& World = Ui.GetWorld();
+            const auto& List = World.Get<ui::UiListRuntimeComponent>(World.FindEntityByName("rows"));
+            REQUIRE(List.Items.size() > 1u);
+            const auto& Text = World.Get<ui::TextComponent>(World.Resolve(List.Items.front()));
+            const core::Json* Bound = Text.Args.Find("label");
+            REQUIRE(Bound != nullptr);
+            CHECK(*Bound == core::Json(Label));
+        }
+    }
 
     SECTION("each row copies its item's template, and a row whose item changes template is made again") {
         REQUIRE(Ui.LoadScreen("game://ui/rows.ui.json", Parse(FieldRowsScreen)));
