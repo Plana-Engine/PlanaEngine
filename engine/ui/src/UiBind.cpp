@@ -654,8 +654,7 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
         }
     }
     const auto Shown = static_cast<u32>(Shape.ShownItems.size());
-    const std::optional<f32> RowHeight =
-        Source.Virtual ? FindTemplateRowHeight(*ListTemplates.front()) : std::nullopt;
+    const std::optional<f32> RowHeight = Source.Virtual ? FindTemplateRowHeight(*ListTemplates.front()) : std::nullopt;
     const RowRange Wanted =
         RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Shown) : RowRange{.First = 0, .End = Shown};
     const auto WantedItems = std::span(Shape.ShownItems).subspan(Wanted.First, Wanted.End - Wanted.First);
@@ -705,11 +704,7 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
     }
     if (Tree != nullptr) {
         WriteToggles(Ui, Items, Shape, Expanded);
-        Ui.AddOrReplace<UiTreeRuntimeComponent>(
-            UiWrite,
-            List,
-            UiTreeRuntimeComponent{.Expanded = std::move(Expanded)}
-        );
+        Ui.AddOrReplace<UiTreeRuntimeComponent>(UiWrite, List, UiTreeRuntimeComponent{.Expanded = std::move(Expanded)});
     }
     Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, std::move(Items));
 }

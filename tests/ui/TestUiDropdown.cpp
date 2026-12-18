@@ -293,10 +293,9 @@ struct SettingsResource {
     std::vector<SettingRow> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<SettingsResource>("Settings", "Test settings")
-                .Field("Rows", &SettingsResource::Rows)
-                .Build();
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SettingsResource>("Settings", "Test settings")
+                                                           .Field("Rows", &SettingsResource::Rows)
+                                                           .Build();
         return Descriptor;
     }
 };
