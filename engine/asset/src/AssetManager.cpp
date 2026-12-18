@@ -486,6 +486,7 @@ core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
             Meta.Read("face_sdf_path", Material.FaceSdfTexturePath);
             Meta.Read("matcap_path", Material.MatCapTexturePath);
             Meta.Read("detail_normal_path", Material.DetailNormalTexturePath);
+            Meta.Read("custom_shader_path", Material.CustomShaderPath);
         };
         if (core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
             return core::Fail(Read.error());

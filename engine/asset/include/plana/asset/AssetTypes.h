@@ -133,6 +133,7 @@ struct MaterialAssetData {
     std::string FaceSdfTexturePath;
     std::string MatCapTexturePath;
     std::string DetailNormalTexturePath;
+    std::string CustomShaderPath;
 };
 
 struct SkeletonJointDescription {

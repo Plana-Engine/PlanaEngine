@@ -177,6 +177,8 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
             .Describe("Texture UV tiling factor [u, v]; for engine://materials/grid, checker squares per meter")
             .EnumField("ShadingModel", &MaterialOverrideComponent::ShadingModel)
             .Describe("Debug/preview shading override; keep FromMaterial for unified scene materials")
+            .Field("ShaderParams", &MaterialOverrideComponent::ShaderParams)
+            .Describe("Per-entity custom shader parameters [x, y, z, w] passed to surface shaders")
             .Build();
     return Description;
 }
