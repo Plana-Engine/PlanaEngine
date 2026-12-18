@@ -57,6 +57,8 @@ public:
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
 
+    [[nodiscard]] virtual bool IsInEntityOrder() const noexcept = 0;
+
     virtual void* EmplaceDefault(EntityId Entity) = 0;
     [[nodiscard]] virtual core::Result<void> ValidatePatchJson(
         EntityId Entity,
@@ -145,6 +147,10 @@ public:
         return DenseEntities;
     }
 
+    [[nodiscard]] bool IsInEntityOrder() const noexcept override {
+        return InEntityOrder;
+    }
+
     [[nodiscard]] std::span<ComponentType> GetDenseComponents() noexcept {
         return DenseData;
     }
@@ -169,6 +175,7 @@ public:
 
         const auto NewDenseIndex = static_cast<u32>(DenseData.size());
         SetDenseIndex(Entity.Index, NewDenseIndex);
+        InEntityOrder = InEntityOrder && (DenseEntities.empty() || DenseEntities.back() < Entity);
         DenseEntities.push_back(Entity);
         DenseData.emplace_back(std::forward<Args>(InArgs)...);
 
@@ -248,12 +255,14 @@ public:
         const auto LastIndex = static_cast<u32>(DenseData.size() - 1);
         if (DenseIndex != LastIndex) {
             const EntityId MovedEntity = DenseEntities[LastIndex];
+            InEntityOrder = InEntityOrder && DenseIndex + 1u == LastIndex;
             DenseEntities[DenseIndex] = MovedEntity;
             DenseData[DenseIndex] = std::move(DenseData[LastIndex]);
             SetDenseIndex(MovedEntity.Index, DenseIndex);
         }
 
         DenseEntities.pop_back();
+        InEntityOrder = InEntityOrder || DenseEntities.size() < 2;
         DenseData.pop_back();
         SetDenseIndex(Entity.Index, InvalidDenseIndex);
         return true;
@@ -262,6 +271,7 @@ public:
     void Clear() override {
         PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot clear a ComponentPool while iterating it in World::Each");
         DenseEntities.clear();
+        InEntityOrder = true;
         DenseData.clear();
         SparsePages.clear();
     }
@@ -304,6 +314,7 @@ private:
     std::vector<std::unique_ptr<SparsePage>> SparsePages;
     std::vector<EntityId> DenseEntities;
     std::vector<ComponentType> DenseData;
+    bool InEntityOrder = true;
     mutable u32 ActiveIterationLocks = 0;
 };
 
