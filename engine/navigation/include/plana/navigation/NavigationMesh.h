@@ -45,6 +45,7 @@ public:
         std::span<const u8> Cooked = {}
     );
 
+    [[nodiscard]] bool ReusesStaticTilesOf(const NavigationMesh& Previous) const;
     [[nodiscard]] bool HasObstacles(std::span<const NavigationObstacle> Boxes) const;
     [[nodiscard]] core::Result<NavigationMesh> WithObstacles(std::vector<NavigationObstacle> Boxes) const;
 

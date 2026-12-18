@@ -4,7 +4,9 @@
 #include <cmath>
 #include <vector>
 
+#include "plana/core/JobSystem.h"
 #include "plana/core/Math.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/navigation/NavigationMesh.h"
 
 namespace {
@@ -283,4 +285,30 @@ TEST_CASE("Navigation obstacles leave the floor above them connected", "[navigat
     REQUIRE(Wall);
     CHECK(Wall->FindPath({2.0f, 0.0f, 3.0f}, {5.0f, 0.0f, 3.0f}).empty());
     CHECK_FALSE(Wall->FindPath({2.0f, 4.0f, 3.0f}, {5.0f, 4.0f, 3.0f}).empty());
+}
+
+TEST_CASE("A covered tile cannot hide the removal of another island", "[navigation][navmesh]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(1);
+    plana::navigation::NavigationService Service;
+    std::vector<Vec3> One;
+    AddBox(One, {1.0f, -0.2f, 1.0f}, {6.0f, 0.0f, 6.0f});
+    auto Both = One;
+    AddBox(Both, {16.0f, -0.2f, 1.0f}, {21.0f, 0.0f, 6.0f});
+    Service.Build(Both);
+    REQUIRE(Service.GetMesh());
+    REQUIRE(Service.GetMesh()->GetTileCount() == 2u);
+    Service.UpdateObstacles({{.Center = {3.5f, 1.0f, 3.5f}, .HalfExtents = {3.0f, 1.0f, 3.0f}}});
+    REQUIRE(Service.GetMesh()->GetTileCount() == 1u);
+    const plana::u64 Version = Service.GetMeshVersion();
+    Service.BeginRebuild(Both, Jobs);
+    Service.FinishRebuild(Jobs);
+    CHECK(Service.GetMeshVersion() == Version);
+    const Vec3 Removed{18.0f, 0.0f, 3.5f};
+    REQUIRE(Service.GetMesh()->FindNearestPoint(Removed));
+    Service.BeginRebuild(One, Jobs);
+    Service.FinishRebuild(Jobs);
+    REQUIRE(Service.GetMesh());
+    CHECK(Service.GetMeshVersion() > Version);
+    CHECK_FALSE(Service.GetMesh()->FindNearestPoint(Removed));
 }

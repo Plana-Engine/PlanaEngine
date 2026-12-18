@@ -163,8 +163,8 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
         }
         Mesh.reset();
     } else {
-        // A removed island can change connectivity even when no remaining tile needed baking.
-        if (Mesh && Made->GetRebuiltTileCount() == 0 && Made->GetTileCount() == Mesh->GetTileCount()) {
+        // Compare the shared static tiles. Obstacles can hide whole tiles or split them into several layers.
+        if (Mesh && Made->ReusesStaticTilesOf(*Mesh)) {
             return;
         }
         Mesh = std::make_shared<NavigationMesh>(std::move(*Made));

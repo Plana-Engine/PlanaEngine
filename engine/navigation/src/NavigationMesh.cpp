@@ -733,6 +733,10 @@ core::Result<NavigationMesh> NavigationMesh::Build(
     return NavigationMesh(std::move(Self));
 }
 
+bool NavigationMesh::ReusesStaticTilesOf(const NavigationMesh& Previous) const {
+    return Self->Grid == Previous.Self->Grid;
+}
+
 bool NavigationMesh::HasObstacles(std::span<const NavigationObstacle> Boxes) const {
     return std::ranges::equal(Self->Obstacles, Boxes);
 }
