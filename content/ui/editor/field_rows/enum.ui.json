@@ -118,56 +118,57 @@
       }
     },
     {
-      "name": "previous",
+      "name": "value",
       "uuid": "ed17f007-0000-4000-8000-000000000006",
       "components": {
+        "Dropdown": {},
         "Button": {
-          "style": "editor_tool"
+          "style": "editor_field"
         },
         "ChildOf": {
           "parent": "ed17f007-0000-4000-8000-000000000001"
         },
         "Node": {
           "align_items": "Center",
-          "flex_shrink_factor": 0,
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_basis": "0px",
+          "flex_direction": "Row",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
           "height": "20px",
-          "justify_content": "Center",
           "margin_left": "2px",
-          "width": "20px"
+          "padding_left": "4px",
+          "padding_right": "4px"
         },
         "Panel": {
-          "style": "editor_tool"
+          "style": "editor_field"
         },
         "UiAction": {
-          "name": "editor.field_enum_previous"
+          "name": "editor.field_enum"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.selected",
+              "to": "Dropdown.selected"
+            }
+          ]
         }
       }
     },
     {
-      "name": "previous_icon",
+      "name": "value_text",
       "uuid": "ed17f007-0000-4000-8000-000000000007",
       "components": {
-        "Node": {},
         "ChildOf": {
           "parent": "ed17f007-0000-4000-8000-000000000006"
-        },
-        "Text": {
-          "key": "editor.icon.previous",
-          "style": "editor_body"
-        }
-      }
-    },
-    {
-      "name": "value",
-      "uuid": "ed17f007-0000-4000-8000-000000000008",
-      "components": {
-        "ChildOf": {
-          "parent": "ed17f007-0000-4000-8000-000000000001"
         },
         "Node": {
           "flex_basis": "0px",
           "flex_grow_factor": 1,
-          "margin_left": "6px",
           "overflow_x": "Clip"
         },
         "Text": {
@@ -188,42 +189,74 @@
       }
     },
     {
-      "name": "next",
-      "uuid": "ed17f007-0000-4000-8000-000000000009",
+      "name": "arrow",
+      "uuid": "ed17f007-0000-4000-8000-000000000008",
       "components": {
-        "Button": {
-          "style": "editor_tool"
-        },
         "ChildOf": {
-          "parent": "ed17f007-0000-4000-8000-000000000001"
+          "parent": "ed17f007-0000-4000-8000-000000000006"
         },
         "Node": {
-          "align_items": "Center",
           "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "margin_left": "2px",
-          "width": "20px"
-        },
-        "Panel": {
-          "style": "editor_tool"
-        },
-        "UiAction": {
-          "name": "editor.field_enum_next"
+          "margin_left": "4px"
         }
       }
     },
     {
-      "name": "next_icon",
-      "uuid": "ed17f007-0000-4000-8000-000000000010",
+      "name": "arrow_text",
+      "uuid": "ed17f007-0000-4000-8000-000000000009",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "ed17f007-0000-4000-8000-000000000009"
+          "parent": "ed17f007-0000-4000-8000-000000000008"
         },
         "Text": {
-          "key": "editor.icon.next",
-          "style": "editor_body"
+          "key": "editor.icon.dropdown",
+          "style": "editor_muted"
+        }
+      }
+    },
+    {
+      "name": "options_popup",
+      "uuid": "ed17f007-0000-4000-8000-00000000000a",
+      "components": {
+        "Popup": {},
+        "ChildOf": {
+          "parent": "ed17f007-0000-4000-8000-000000000006"
+        },
+        "GlobalZIndex": {
+          "value": 20
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_direction": "Column",
+          "left": "0px",
+          "padding_bottom": "2px",
+          "padding_top": "2px",
+          "position_type": "Absolute",
+          "top": "100%",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "options",
+      "uuid": "ed17f007-0000-4000-8000-00000000000b",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17f007-0000-4000-8000-00000000000a"
+        },
+        "Node": {
+          "flex_direction": "Column"
+        },
+        "UiList": {
+          "from": "item.options",
+          "template": "engine://ui/editor/field_rows/enum_option.ui.json"
         }
       }
     }

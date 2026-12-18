@@ -26,6 +26,8 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
             .Field("W", &EditorFieldItem::W)
             .Field("Checked", &EditorFieldItem::Checked)
             .Field("Fraction", &EditorFieldItem::Fraction)
+            .Field("Options", &EditorFieldItem::Options)
+            .Field("Selected", &EditorFieldItem::Selected)
             .Build();
     return Descriptor;
 }
@@ -188,6 +190,12 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
         case core::FieldKind::Enum:
             Item.Template = RowFile("enum");
             Item.Value = Current.IsString() ? *Current.AsString() : "";
+            for (const core::EnumEntry& Option : Field.EnumOptions) {
+                if (Option.Name == Item.Value) {
+                    Item.Selected = static_cast<u32>(Item.Options.size());
+                }
+                Item.Options.push_back(Option.Name);
+            }
             return Item;
         case core::FieldKind::String:
         case core::FieldKind::StringId:
@@ -253,19 +261,6 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
     return std::nullopt;
 }
 
-std::optional<core::Json> ReadEnumStep(const core::FieldDescriptor& Field, const core::Json& Current, i32 Step) {
-    if (Field.EnumOptions.empty()) {
-        return std::nullopt;
-    }
-    const std::string* Name = Current.AsString();
-    const auto Found = std::ranges::find_if(Field.EnumOptions, [Name](const core::EnumEntry& Option) {
-        return Name != nullptr && Option.Name == *Name;
-    });
-    const auto Count = static_cast<i64>(Field.EnumOptions.size());
-    const i64 At = Found != Field.EnumOptions.end() ? Found - Field.EnumOptions.begin() : 0;
-    return core::Json(Field.EnumOptions[static_cast<usize>((At + Step + Count) % Count)].Name);
-}
-
 }  // namespace
 
 void FieldRows::AddHeader(std::string_view Owner, bool Open) {
@@ -329,8 +324,10 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
             ? NumberValue(Field, Range->Minimum + (static_cast<f64>(Action.Input) * (Range->Maximum - Range->Minimum)))
             : std::nullopt;
     }
-    if (Action.Action == "editor.field_enum_previous"_id || Action.Action == "editor.field_enum_next"_id) {
-        return ReadEnumStep(Field, Row.Current, Action.Action == "editor.field_enum_next"_id ? 1 : -1);
+    if (Action.Action == "editor.field_enum"_id) {
+        const auto Index = static_cast<usize>(std::max(Action.Input, 0.0f));
+        return Index < Field.EnumOptions.size() ? std::optional(core::Json(Field.EnumOptions[Index].Name))
+                                                : std::nullopt;
     }
     const auto Axis = std::ranges::find(AxisActions, Action.Action);
     if (Axis == AxisActions.end() || Action.Input == 0.0f) {

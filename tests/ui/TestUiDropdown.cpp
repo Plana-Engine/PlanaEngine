@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestUiFiles.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -15,6 +16,7 @@
 #include "plana/core/StringId.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/Components.h"
 #include "plana/world/World.h"
 
 using namespace plana;
@@ -266,4 +268,214 @@ TEST_CASE("A dropdown loads only with one list child, and a list only under a dr
         )
     ));
     CHECK(Test.Ui.LoadScreen(Path, Parse(LanguageMenu)));
+}
+
+namespace {
+
+// Settings rows, each a dropdown whose options are its own row's: a list in a list row lists its item's array field.
+struct SettingRow {
+    std::string Name;
+    std::vector<std::string> Options;
+    u32 Selected = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SettingRow>("SettingRow", "Test setting row")
+                                                           .Field("Name", &SettingRow::Name)
+                                                           .Field("Options", &SettingRow::Options)
+                                                           .Field("Selected", &SettingRow::Selected)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+struct SettingsResource {
+    static constexpr std::string_view ResourceName = "Settings";
+    std::vector<SettingRow> Rows;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SettingsResource>("Settings", "Test settings")
+                                                           .Field("Rows", &SettingsResource::Rows)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+constexpr const char* SettingsScreen = R"({
+  "schema_version": 5,
+  "screen": "settings",
+  "input_mode": "menu",
+  "entities": [
+    {"uuid": "d0000000-0000-4000-8000-000000000030", "name": "rows", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "flex_direction": "Column"},
+      "UiList": {"from": "Settings.rows", "template": "game://ui/setting_row.ui.json"}}}
+  ]
+})";
+
+constexpr const char* SettingRowTemplate = R"({
+  "schema_version": 5,
+  "screen": "setting_row",
+  "entities": [
+    {"uuid": "d0000000-0000-4000-8000-000000000031", "name": "setting", "components": {
+      "Node": {"width": "400px", "height": "40px"}}},
+    {"uuid": "d0000000-0000-4000-8000-000000000032", "name": "choice", "components": {
+      "Node": {"width": "400px", "height": "40px"},
+      "Panel": {"style": "button"},
+      "Button": {"style": "button"},
+      "Dropdown": {},
+      "UiAction": {"name": "settings.pick"},
+      "UiBind": {"bindings": [{"to": "Dropdown.selected", "from": "item.selected"}]},
+      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000031"}}},
+    {"uuid": "d0000000-0000-4000-8000-000000000033", "name": "face", "components": {
+      "Node": {},
+      "Text": {"key": "{name}", "style": "body"},
+      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000032"}}},
+    {"uuid": "d0000000-0000-4000-8000-000000000034", "name": "popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "100%", "flex_direction": "Column"},
+      "Panel": {"style": "panel"},
+      "Popup": {},
+      "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000032"}}},
+    {"uuid": "d0000000-0000-4000-8000-000000000035", "name": "options", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "item.options", "template": "game://ui/setting_option.ui.json"},
+      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000034"}}}
+  ]
+})";
+
+constexpr const char* SettingOptionTemplate = R"({
+  "schema_version": 5,
+  "screen": "setting_option",
+  "entities": [
+    {"uuid": "d0000000-0000-4000-8000-000000000036", "name": "option", "components": {
+      "Node": {"height": "30px"},
+      "Button": {"style": "row"}}},
+    {"uuid": "d0000000-0000-4000-8000-000000000037", "components": {
+      "Node": {},
+      "Text": {"key": "{name}", "style": "body"},
+      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item"}]},
+      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000036"}}}
+  ]
+})";
+
+struct SettingsWorld {
+    world::World Game;
+    std::string RowTemplate = SettingRowTemplate;
+    std::string OptionTemplate = SettingOptionTemplate;
+    ui::UiWorld Ui{ui::UiWorldConfig{
+        .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
+            const std::string* Text = Path == "game://ui/setting_row.ui.json" ? &RowTemplate
+                : Path == "game://ui/setting_option.ui.json"                  ? &OptionTemplate
+                                                                              : nullptr;
+            if (Text == nullptr) {
+                return test::MakeContentFileReader()(Path);
+            }
+            return std::vector<u8>(Text->begin(), Text->end());
+        },
+    }};
+
+    SettingsWorld() {
+        Game.RegisterGameResource<SettingsResource>();
+        Game.TryGetResource<SettingsResource>()->Rows = {
+            SettingRow{.Name = "shadows", .Options = {"off", "low", "high"}},
+            SettingRow{.Name = "language", .Options = {"en", "ko"}, .Selected = 1},
+        };
+        REQUIRE(ui::RegisterUi(Ui));
+        REQUIRE(Ui.LoadStyles());
+        Ui.SetGameWorld(&Game);
+        Ui.SetActionNames({"settings.pick"_id});
+    }
+
+    void Update() {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+        ));
+    }
+
+    // The entity named Name under the Index-th row of the settings list.
+    world::EntityId InRow(u32 Index, std::string_view Name) {
+        const world::World& World = Ui.GetWorld();
+        const auto& Rows = World.Get<ui::UiListRuntimeComponent>(World.FindEntityByName("rows"));
+        REQUIRE(Index < Rows.Items.size());
+        const world::EntityId Row = World.Resolve(Rows.Items[Index]);
+        world::EntityId Found{};
+        World.Each<world::NameComponent>([&](world::EntityId Entity, const world::NameComponent& Named) {
+            world::EntityId At = Entity;
+            while (At.IsValid() && At != Row) {
+                const auto* Parent = World.TryGet<world::ChildOfComponent>(At);
+                At = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+            }
+            if (At == Row && Named.Name == Name) {
+                Found = Entity;
+            }
+        });
+        REQUIRE(Found.IsValid());
+        return Found;
+    }
+
+    usize OptionCount(u32 Row) {
+        return Ui.GetWorld().Get<ui::UiListRuntimeComponent>(InRow(Row, "options")).Items.size();
+    }
+
+    const core::Json* FaceName(u32 Row) {
+        return Ui.GetWorld().Get<ui::TextComponent>(InRow(Row, "face")).Args.Find("name");
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A dropdown in a list row lists its own row's options", "[ui][dropdown][bind]") {
+    SettingsWorld Test;
+    REQUIRE(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
+    Test.Update();
+    CHECK(Test.OptionCount(0) == 3u);
+    CHECK(Test.OptionCount(1) == 2u);
+    REQUIRE(Test.FaceName(1) != nullptr);
+    CHECK(*Test.FaceName(1) == core::Json("ko"));
+
+    (void)Test.Ui.HandleInput(
+        ui::UiInput{
+            .PointerPresent = true,
+            .PointerPixels = core::Vec2{200.0f, 20.0f},
+            .PointerPressed = true,
+            .PointerDown = false,
+            .PointerReleased = true,
+        }
+    );
+    Test.Update();
+    (void)Test.Ui.HandleInput(ui::UiInput{});
+    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    const ui::UiInputUse Chosen = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
+    CHECK(
+        Chosen.Actions ==
+        std::vector<ui::UiRequestedAction>{{.Action = "settings.pick"_id, .Input = 1.0f, .Item = 0u, .List = "rows"_id}}
+    );
+
+    Test.Game.TryGetResource<SettingsResource>()->Rows[0].Selected = 1;
+    Test.Game.TryGetResource<SettingsResource>()->Rows[1].Options.emplace_back("ja");
+    Test.Update();
+    REQUIRE(Test.FaceName(0) != nullptr);
+    CHECK(*Test.FaceName(0) == core::Json("low"));
+    CHECK(Test.OptionCount(1) == 3u);
+}
+
+TEST_CASE("A list in a list row lists an array field of its row's item, one level deep", "[ui][dropdown][bind]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    SettingsWorld Test;
+    const std::string Fine = Test.RowTemplate;
+    const auto Replaced = [&Fine](std::string_view Old, std::string_view New) {
+        std::string Text = Fine;
+        const usize At = Text.find(Old);
+        REQUIRE(At != std::string::npos);
+        Text.replace(At, Old.size(), New);
+        return Text;
+    };
+    Test.RowTemplate = Replaced(R"("from": "item.options")", R"("from": "item")");
+    CHECK_FALSE(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
+    Test.RowTemplate = Replaced(R"("from": "item.options")", R"("from": "Settings.rows")");
+    CHECK_FALSE(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
+    Test.RowTemplate = Fine;
+    Test.OptionTemplate = Fine;
+    CHECK_FALSE(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
+    Test.OptionTemplate = SettingOptionTemplate;
+    CHECK(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
 }

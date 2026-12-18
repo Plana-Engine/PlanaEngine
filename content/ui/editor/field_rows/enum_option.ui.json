@@ -1,0 +1,49 @@
+{
+  "schema_version": 5,
+  "screen": "editor_field_enum_option",
+  "entities": [
+    {
+      "name": "option",
+      "uuid": "ed17f00a-0000-4000-8000-000000000001",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "22px",
+          "padding_left": "6px",
+          "padding_right": "6px"
+        },
+        "Panel": {
+          "style": "row"
+        }
+      }
+    },
+    {
+      "name": "option_text",
+      "uuid": "ed17f00a-0000-4000-8000-000000000002",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ed17f00a-0000-4000-8000-000000000001"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

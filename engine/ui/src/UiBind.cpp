@@ -593,108 +593,137 @@ std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
     return std::nullopt;
 }
 
-void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame) {
-    PLANA_PROFILE_SCOPE("ui.list");
-    std::vector<world::EntityId> Lists;
-    Ui.Each<UiListComponent>([&](world::EntityId Entity, const UiListComponent&) {
-        Lists.push_back(Entity);
-    });
-    for (const world::EntityId List : Lists) {
-        const auto Source = Ui.Get<UiListComponent>(List);
-        std::vector<const core::Json*> ListTemplates;
-        const auto AddTemplate = [&](const std::string& Path) {
-            const auto Found = Templates.find(Path);
-            ListTemplates.push_back(Found != Templates.end() ? &Found->second : nullptr);
-        };
-        AddTemplate(Source.Template);
-        std::ranges::for_each(Source.ItemTemplates, AddTemplate);
-        const core::Json* Array = ReadGameValue(Frame, Source.From);
-        if (std::ranges::contains(ListTemplates, nullptr) || Array == nullptr || !Array->IsArray()) {
+namespace {
+
+// The array a list shows: a game resource field, or for a list in a list row, a field of that row's item.
+const core::Json* ReadListArray(
+    const world::World& Ui,
+    UiBindingFrame& Frame,
+    world::EntityId List,
+    const UiBindSource& From
+) {
+    if (From.Resource != UiListItemSource) {
+        return ReadGameValue(Frame, From);
+    }
+    world::EntityId Entity = List;
+    for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Entity.IsValid(); ++Depth) {
+        if (const auto Row = Frame.Rows.find(Entity.Pack64()); Row != Frame.Rows.end()) {
+            return Row->second->Find(From.Field);
+        }
+        const auto* Parent = Ui.TryGet<world::ChildOfComponent>(Entity);
+        Entity = Parent != nullptr ? Ui.Resolve(Parent->Parent) : world::EntityId{};
+    }
+    return nullptr;
+}
+
+void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame, world::EntityId List) {
+    const auto Source = Ui.Get<UiListComponent>(List);
+    std::vector<const core::Json*> ListTemplates;
+    const auto AddTemplate = [&](const std::string& Path) {
+        const auto Found = Templates.find(Path);
+        ListTemplates.push_back(Found != Templates.end() ? &Found->second : nullptr);
+    };
+    AddTemplate(Source.Template);
+    std::ranges::for_each(Source.ItemTemplates, AddTemplate);
+    const core::Json* Array = ReadListArray(Ui, Frame, List, Source.From);
+    if (std::ranges::contains(ListTemplates, nullptr) || Array == nullptr || !Array->IsArray()) {
+        return;
+    }
+    const auto Count = static_cast<u32>(Array->Size());
+    UiListRuntimeComponent Old = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
+        ? *Ui.TryGet<UiListRuntimeComponent>(List)
+        : UiListRuntimeComponent{};
+
+    const auto* Tree = Ui.TryGet<UiTreeComponent>(List);
+    const f32 Indent = Tree != nullptr ? Tree->IndentPixels : 0.0f;
+    std::vector<u32> Expanded;
+    TreeShape Shape;
+    if (Tree != nullptr) {
+        if (const auto* State = Ui.TryGet<UiTreeRuntimeComponent>(List); State != nullptr) {
+            Expanded = State->Expanded;
+        }
+        ReadToggles(Ui, Old, Expanded);
+        std::erase_if(Expanded, [&](u32 Item) {
+            return Item >= Count;
+        });
+        Shape = ShapeTree(*Array, Expanded);
+    } else {
+        Shape.ShownItems.resize(Count);
+        for (u32 Item = 0; Item < Count; ++Item) {
+            Shape.ShownItems[Item] = Item;
+        }
+    }
+    const auto Shown = static_cast<u32>(Shape.ShownItems.size());
+    const std::optional<f32> RowHeight = Source.Virtual ? FindTemplateRowHeight(*ListTemplates.front()) : std::nullopt;
+    const RowRange Wanted =
+        RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Shown) : RowRange{.First = 0, .End = Shown};
+    const auto WantedItems = std::span(Shape.ShownItems).subspan(Wanted.First, Wanted.End - Wanted.First);
+
+    std::unordered_map<u32, world::EntityId> Kept;
+    for (usize Row = 0; Row < Old.Items.size(); ++Row) {
+        const world::EntityId Entity = Ui.Resolve(Old.Items[Row]);
+        if (!Entity.IsValid()) {
             continue;
         }
-        const auto Count = static_cast<u32>(Array->Size());
-        UiListRuntimeComponent Old = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
-            ? *Ui.TryGet<UiListRuntimeComponent>(List)
-            : UiListRuntimeComponent{};
-
-        const auto* Tree = Ui.TryGet<UiTreeComponent>(List);
-        const f32 Indent = Tree != nullptr ? Tree->IndentPixels : 0.0f;
-        std::vector<u32> Expanded;
-        TreeShape Shape;
-        if (Tree != nullptr) {
-            if (const auto* State = Ui.TryGet<UiTreeRuntimeComponent>(List); State != nullptr) {
-                Expanded = State->Expanded;
-            }
-            ReadToggles(Ui, Old, Expanded);
-            std::erase_if(Expanded, [&](u32 Item) {
-                return Item >= Count;
-            });
-            Shape = ShapeTree(*Array, Expanded);
+        const u32 Item = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
+        const u32 OldTemplate = Row < Old.TemplateIndexes.size() ? Old.TemplateIndexes[Row] : 0u;
+        const bool SameTemplate = Item < Count && PickTemplate(Source, (*Array)[Item]) == OldTemplate;
+        if (std::ranges::binary_search(WantedItems, Item) && SameTemplate && !Kept.contains(Item)) {
+            Kept.emplace(Item, Entity);
         } else {
-            Shape.ShownItems.resize(Count);
-            for (u32 Item = 0; Item < Count; ++Item) {
-                Shape.ShownItems[Item] = Item;
-            }
+            (void)Ui.Despawn(Entity);
         }
-        const auto Shown = static_cast<u32>(Shape.ShownItems.size());
-        const std::optional<f32> RowHeight =
-            Source.Virtual ? FindTemplateRowHeight(*ListTemplates.front()) : std::nullopt;
-        const RowRange Wanted =
-            RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Shown) : RowRange{.First = 0, .End = Shown};
-        const auto WantedItems = std::span(Shape.ShownItems).subspan(Wanted.First, Wanted.End - Wanted.First);
+    }
+    UiListRuntimeComponent Items{
+        .Items = {},
+        .ItemIndexes = {},
+        .TemplateIndexes = {},
+        .ItemCount = Shown,
+        .RowHeightPixels = RowHeight.value_or(0.0f),
+    };
+    for (usize Position = Wanted.First; Position < Wanted.End; ++Position) {
+        const u32 Item = Shape.ShownItems[Position];
+        const u32 TemplateIndex = PickTemplate(Source, (*Array)[Item]);
+        world::EntityId Row{};
+        if (const auto Found = Kept.find(Item); Found != Kept.end()) {
+            Row = Found->second;
+        } else {
+            Row = SpawnTemplate(Ui, *ListTemplates[TemplateIndex], List);
+        }
+        if (!Row.IsValid()) {
+            break;
+        }
+        const f32 RowIndent = Tree != nullptr ? static_cast<f32>(Shape.Depths[Item]) * Indent : 0.0f;
+        if (RowHeight.has_value()) {
+            PlaceVirtualRow(Ui, Row, Position, *RowHeight, RowIndent);
+        }
+        Frame.Rows.emplace(Row.Pack64(), &(*Array)[Item]);
+        Items.Items.push_back(Ui.MakeRef(Row));
+        Items.ItemIndexes.push_back(Item);
+        Items.TemplateIndexes.push_back(TemplateIndex);
+    }
+    if (Tree != nullptr) {
+        WriteToggles(Ui, Items, Shape, Expanded);
+        Ui.AddOrReplace<UiTreeRuntimeComponent>(UiWrite, List, UiTreeRuntimeComponent{.Expanded = std::move(Expanded)});
+    }
+    Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, std::move(Items));
+}
 
-        std::unordered_map<u32, world::EntityId> Kept;
-        for (usize Row = 0; Row < Old.Items.size(); ++Row) {
-            const world::EntityId Entity = Ui.Resolve(Old.Items[Row]);
-            if (!Entity.IsValid()) {
-                continue;
+}  // namespace
+
+void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame) {
+    PLANA_PROFILE_SCOPE("ui.list");
+    // Lists of game fields first: a list in a list row reads its row's item, also of a row spawned this frame.
+    for (const bool OfRowItem : {false, true}) {
+        std::vector<world::EntityId> Lists;
+        Ui.Each<UiListComponent>([&](world::EntityId Entity, const UiListComponent& List) {
+            if ((List.From.Resource == UiListItemSource) == OfRowItem) {
+                Lists.push_back(Entity);
             }
-            const u32 Item = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
-            const u32 OldTemplate = Row < Old.TemplateIndexes.size() ? Old.TemplateIndexes[Row] : 0u;
-            const bool SameTemplate = Item < Count && PickTemplate(Source, (*Array)[Item]) == OldTemplate;
-            if (std::ranges::binary_search(WantedItems, Item) && SameTemplate && !Kept.contains(Item)) {
-                Kept.emplace(Item, Entity);
-            } else {
-                (void)Ui.Despawn(Entity);
-            }
+        });
+        for (const world::EntityId List : Lists) {
+            SyncList(Ui, Templates, Frame, List);
         }
-        UiListRuntimeComponent Items{
-            .Items = {},
-            .ItemIndexes = {},
-            .TemplateIndexes = {},
-            .ItemCount = Shown,
-            .RowHeightPixels = RowHeight.value_or(0.0f),
-        };
-        for (usize Position = Wanted.First; Position < Wanted.End; ++Position) {
-            const u32 Item = Shape.ShownItems[Position];
-            const u32 TemplateIndex = PickTemplate(Source, (*Array)[Item]);
-            world::EntityId Row{};
-            if (const auto Found = Kept.find(Item); Found != Kept.end()) {
-                Row = Found->second;
-            } else {
-                Row = SpawnTemplate(Ui, *ListTemplates[TemplateIndex], List);
-            }
-            if (!Row.IsValid()) {
-                break;
-            }
-            const f32 RowIndent = Tree != nullptr ? static_cast<f32>(Shape.Depths[Item]) * Indent : 0.0f;
-            if (RowHeight.has_value()) {
-                PlaceVirtualRow(Ui, Row, Position, *RowHeight, RowIndent);
-            }
-            Frame.Rows.emplace(Row.Pack64(), &(*Array)[Item]);
-            Items.Items.push_back(Ui.MakeRef(Row));
-            Items.ItemIndexes.push_back(Item);
-            Items.TemplateIndexes.push_back(TemplateIndex);
-        }
-        if (Tree != nullptr) {
-            WriteToggles(Ui, Items, Shape, Expanded);
-            Ui.AddOrReplace<UiTreeRuntimeComponent>(
-                UiWrite,
-                List,
-                UiTreeRuntimeComponent{.Expanded = std::move(Expanded)}
-            );
-        }
-        Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, std::move(Items));
     }
 }
 

@@ -18,7 +18,8 @@
 namespace plana::editor {
 
 // One row of a field list. Template names its row file, empty for a text field; Value is the shown value (a header's
-// arrow, an enum's name), X to W a vector's parts, Fraction a ranged number's place between its limits.
+// arrow, an enum's name), X to W a vector's parts, Fraction a ranged number's place between its limits, Options and
+// Selected an enum's names and the index of its value.
 struct EditorFieldItem {
     std::string Template;
     std::string Label;
@@ -30,6 +31,8 @@ struct EditorFieldItem {
     std::string W;
     bool Checked = false;
     f32 Fraction = 0.0f;
+    std::vector<std::string> Options;
+    u32 Selected = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
