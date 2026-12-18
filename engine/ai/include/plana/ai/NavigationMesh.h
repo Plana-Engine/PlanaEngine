@@ -10,6 +10,10 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
+namespace plana::core {
+class JobSystem;
+}
+
 namespace plana::ai {
 
 struct NavigationMeshConfig {
@@ -18,6 +22,8 @@ struct NavigationMeshConfig {
     f32 AgentClimbM = 0.4f;
     core::Degrees MaxSlope{45.0f};
     f32 CellHeightM = 0.1f;
+    i32 TileSizeCells = 64;
+    bool operator==(const NavigationMeshConfig&) const = default;
 };
 
 // Where a walker can go: the floor of a level shrunk by the walker's radius, as polygons (Recast/Detour). Built from
@@ -26,7 +32,9 @@ class NavigationMesh final {
 public:
     [[nodiscard]] static core::Result<NavigationMesh> Build(
         std::span<const core::Vec3> Triangles,
-        const NavigationMeshConfig& Config
+        const NavigationMeshConfig& Config,
+        core::JobSystem* Jobs = nullptr,
+        const NavigationMesh* Previous = nullptr
     );
 
     NavigationMesh(NavigationMesh&& Other) noexcept;
@@ -35,9 +43,13 @@ public:
     NavigationMesh& operator=(const NavigationMesh&) = delete;
     ~NavigationMesh();
 
+    // The shortest path's start, the corners where it turns and its end; empty when no path joins them.
     [[nodiscard]] std::vector<core::Vec3> FindPath(const core::Vec3& From, const core::Vec3& To) const;
     [[nodiscard]] std::optional<core::Vec3> FindNearestPoint(const core::Vec3& Point) const;
     [[nodiscard]] u32 GetPolygonCount() const noexcept;
+
+    [[nodiscard]] u32 GetTileCount() const noexcept;
+    [[nodiscard]] u32 GetRebuiltTileCount() const noexcept;
 
 private:
     struct Impl;

@@ -1,8 +1,10 @@
 #include "plana/ai/Navigation.h"
 
+#include <optional>
 #include <utility>
 
 #include "AiWriteKey.h"
+#include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -72,23 +74,75 @@ const core::TypeDescriptor& NavigationStopRequest::DescribeType() {
     return Descriptor;
 }
 
-void NavigationService::Build(std::span<const core::Vec3> Triangles) {
+const core::TypeDescriptor& NavigationRebuildRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<NavigationRebuildRequest>(
+            "NavigationRebuildRequest",
+            "Rebuilds changed navigation tiles from the current static colliders"
+        )
+            .Build();
+    return Descriptor;
+}
+
+struct NavigationService::PendingBuild {
+    core::JobHandle Work;
+    std::optional<core::Result<NavigationMesh>> Result;
+};
+
+void NavigationService::Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs) {
     Reset();
     Built = true;
     if (Triangles.empty()) {
         PLANA_LOG_WARN("No navigation mesh: the scene has no static colliders");
         return;
     }
-    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config);
+    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config, Jobs);
     if (!Made) {
         PLANA_LOG_WARN("No navigation mesh: {}", Made.error().Message);
         return;
     }
-    Mesh = std::move(*Made);
+    Mesh = std::make_shared<NavigationMesh>(std::move(*Made));
+}
+
+void NavigationService::BeginRebuild(std::vector<core::Vec3> Triangles, core::JobSystem& Jobs) {
+    Pending = std::make_shared<PendingBuild>();
+    // Capture only owned snapshots. Reset can abandon the result while a worker finishes.
+    Pending->Work =
+        Jobs.Dispatch([Output = Pending, Previous = Mesh, Input = std::move(Triangles), Settings = Config, &Jobs] {
+            Output->Result.emplace(NavigationMesh::Build(Input, Settings, &Jobs, Previous.get()));
+        });
+}
+
+void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
+    if (!Pending) {
+        return;
+    }
+    // Always publish on the next fixed tick, independent of worker timing.
+    const auto Completed = std::exchange(Pending, nullptr);
+    Jobs.Wait(Completed->Work);
+    if (!Completed->Result) {
+        return;
+    }
+    auto& Made = *Completed->Result;
+    if (!Made) {
+        if (Made.error().Code != core::ErrorCode::InvalidData) {
+            PLANA_LOG_WARN("Navigation rebuild failed: {}", Made.error().Message);
+            return;
+        }
+        Mesh.reset();
+    } else {
+        // A removed island can change connectivity even when no remaining tile needed baking.
+        if (Mesh && Made->GetRebuiltTileCount() == 0 && Made->GetTileCount() == Mesh->GetTileCount()) {
+            return;
+        }
+        Mesh = std::make_shared<NavigationMesh>(std::move(*Made));
+    }
+    ++MeshVersion;
 }
 
 void NavigationService::Reset() noexcept {
     ++MeshVersion;
+    Pending.reset();
     Mesh.reset();
     Built = false;
 }
@@ -97,6 +151,7 @@ void RegisterNavigationTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<NavigationSurfaceComponent>();
     TargetWorld.RegisterComponent<NavigationAgentComponent>();
     TargetWorld.RegisterComponent<NavigationAgentRuntimeComponent>();
+    TargetWorld.RegisterRequest<NavigationRebuildRequest>();
     TargetWorld.RegisterRequest<NavigationMoveRequest>();
     TargetWorld.RegisterRequest<NavigationStopRequest>();
 }
@@ -105,9 +160,9 @@ namespace {
 
 using BuildNavigationMeshWorld = world::SystemWorld<
     world::Reads<physics::PhysicsWorld, NavigationSurfaceComponent>,
-    world::Writes<NavigationService>,
+    world::Writes<NavigationService, core::JobSystem>,
     world::Sends<>,
-    world::Takes<>>;
+    world::Takes<NavigationRebuildRequest>>;
 
 using FollowPathsWorld = world::SystemWorld<
     world::Reads<NavigationAgentComponent, world::GlobalTransformComponent, NavigationService>,
@@ -117,10 +172,20 @@ using FollowPathsWorld = world::SystemWorld<
 
 void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
     NavigationService& Navigation = World.GetResource<NavigationService>();
-    if (Navigation.IsBuilt() || !World.Find<NavigationSurfaceComponent>().IsValid()) {
+    const bool Rebuild = !World.TakeRequests<NavigationRebuildRequest>().empty();
+    if (!World.Find<NavigationSurfaceComponent>().IsValid()) {
+        if (Navigation.IsBuilt()) {
+            Navigation.Reset();
+        }
         return;
     }
-    Navigation.Build(World.GetResource<physics::PhysicsWorld>().CollectNavigationTriangles());
+    auto& Jobs = World.GetResource<core::JobSystem>();
+    Navigation.FinishRebuild(Jobs);
+    if (!Navigation.IsBuilt()) {
+        Navigation.Build(World.GetResource<physics::PhysicsWorld>().CollectNavigationTriangles(), &Jobs);
+    } else if (Rebuild) {
+        Navigation.BeginRebuild(World.GetResource<physics::PhysicsWorld>().CollectNavigationTriangles(), Jobs);
+    }
 }
 
 template <typename RequestType>

@@ -47,6 +47,49 @@ const ai::NavigationAgentRuntimeComponent& AgentState(const world::World& World,
 
 }  // namespace
 
+TEST_CASE(
+    "Explicit navigation updates publish on the next build tick and cannot outlive a scene",
+    "[ai][navmesh][runtime]"
+) {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    const auto* Service = World.TryGetResource<ai::NavigationService>();
+    REQUIRE(Service != nullptr);
+    REQUIRE(Service->GetMesh() != nullptr);
+    const u64 Version = Service->GetMeshVersion();
+    const core::Vec3 From{-3.0f, 0.0f, -3.0f};
+    const core::Vec3 To{3.0f, 0.0f, -3.0f};
+    const world::EntityId Block = World.Spawn("Block");
+    World.AddOrReplace<world::TransformComponent>(Block).Position = {0.0, 1.0, 4.5};
+    World.AddOrReplace<physics::ColliderComponent>(Block).HalfExtents = {0.25f, 1.0f, 1.5f};
+    World.SendRequest(ai::NavigationRebuildRequest{});
+    World.SendRequest(ai::NavigationRebuildRequest{});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Service->GetMeshVersion() == Version);
+    REQUIRE(Service->GetMesh() != nullptr);
+    CHECK_FALSE(Service->GetMesh()->FindPath(From, To).empty());
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    REQUIRE(Service->GetMesh() != nullptr);
+    CHECK(Service->GetMeshVersion() == Version + 1);
+    CHECK(Service->GetMesh()->FindPath(From, To).empty());
+    CHECK(Service->GetMesh()->GetRebuiltTileCount() == 2u);
+    World.SendRequest(ai::NavigationRebuildRequest{});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(Service->GetMeshVersion() == Version + 1);
+    World.SendRequest(ai::NavigationRebuildRequest{});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    Engine.ClearWorldScene("new-level");
+    SpawnLevel(World, 3.0);
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    REQUIRE(Service->GetMesh() != nullptr);
+    CHECK_FALSE(Service->GetMesh()->FindPath(From, To).empty());
+    Engine.Shutdown();
+}
+
 TEST_CASE("A navigation agent walks its character around a wall to where it was sent", "[ai][navmesh][runtime]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;

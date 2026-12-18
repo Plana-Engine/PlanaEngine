@@ -47,6 +47,78 @@ plana::f32 PathLength(const std::vector<Vec3>& Path) {
 
 }  // namespace
 
+TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs", "[ai][navmesh]") {
+    using plana::ai::NavigationMesh;
+    std::vector<Vec3> Level;
+    AddBox(Level, {-18.0f, -0.2f, 1.0f}, {18.0f, 0.0f, 5.0f});
+    const Vec3 From{-16.0f, 0.0f, 3.0f};
+    const Vec3 To{16.0f, 0.0f, 3.0f};
+    const auto Initial = NavigationMesh::Build(Level, {});
+    REQUIRE(Initial.has_value());
+    CHECK(Initial->GetTileCount() == 6u);
+    CHECK(Initial->GetRebuiltTileCount() == 6u);
+    CHECK(PathLength(Initial->FindPath(From, To)) == Catch::Approx(32.0f).margin(0.1f));
+    const auto Same = NavigationMesh::Build(Level, {}, nullptr, &*Initial);
+    REQUIRE(Same.has_value());
+    CHECK(Same->GetRebuiltTileCount() == 0u);
+    CHECK(Same->FindPath(From, To) == Initial->FindPath(From, To));
+
+    // The wall touches the erosion margins of both neighbours across x=0.
+    AddBox(Level, {-0.1f, 0.0f, 1.0f}, {0.1f, 2.0f, 5.0f});
+    const auto Changed = NavigationMesh::Build(Level, {}, nullptr, &*Initial);
+    REQUIRE(Changed.has_value());
+    CHECK(Changed->GetRebuiltTileCount() == 2u);
+    CHECK(Changed->FindPath(From, To).empty());
+    CHECK_FALSE(Initial->FindPath(From, To).empty());
+    const auto Smaller = NavigationMesh::Build(Level, {.TileSizeCells = 32}, nullptr, &*Changed);
+    REQUIRE(Smaller.has_value());
+    CHECK(Smaller->GetTileCount() > Changed->GetTileCount());
+    CHECK(Smaller->FindPath(From, To).empty());
+    CHECK_FALSE(NavigationMesh::Build(Level, {.TileSizeCells = 0}).has_value());
+}
+
+TEST_CASE("A straight path keeps no corner where it crosses the corner of four tiles", "[ai][navmesh]") {
+    std::vector<Vec3> Level;
+    AddBox(Level, {-5.0f, -0.2f, -5.0f}, {5.0f, 0.0f, 5.0f});
+    const auto Mesh = plana::ai::NavigationMesh::Build(Level, {});
+    REQUIRE(Mesh.has_value());
+    REQUIRE(Mesh->GetTileCount() == 4u);
+    // The tiles meet at the origin, and each line from From to To runs through it.
+    const auto TopView = [](Vec3 Point) {
+        return plana::core::Vec2{Point.x, Point.z};
+    };
+    const auto CheckStraight = [&Mesh, &TopView](Vec3 From, Vec3 To) {
+        const std::vector<Vec3> Path = Mesh->FindPath(From, To);
+        REQUIRE(Path.size() == 2u);
+        CHECK(glm::length(TopView(Path.front()) - TopView(From)) < 0.01f);
+        CHECK(glm::length(TopView(Path.back()) - TopView(To)) < 0.01f);
+    };
+    CheckStraight({-3.0f, 0.0f, -0.01f}, {3.0f, 0.0f, 0.01f});
+    CheckStraight({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, 3.0f});
+    CheckStraight({-3.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f});
+}
+
+TEST_CASE("A single tile and distant islands share the same grid", "[ai][navmesh]") {
+    std::vector<Vec3> Level;
+    AddBox(Level, {1.0f, -0.2f, 1.0f}, {5.0f, 0.0f, 5.0f});
+    const auto SingleIsland = Level;
+    const auto One = plana::ai::NavigationMesh::Build(Level, {});
+    REQUIRE(One.has_value());
+    CHECK(One->GetTileCount() == 1u);
+    AddBox(Level, {1002.0f, -0.2f, 1.0f}, {1005.0f, 0.0f, 5.0f});
+    const auto Islands = plana::ai::NavigationMesh::Build(Level, {}, nullptr, &*One);
+    REQUIRE(Islands.has_value());
+    CHECK(Islands->GetTileCount() == 2u);
+    CHECK(Islands->GetRebuiltTileCount() == 1u);
+    const auto Removed = plana::ai::NavigationMesh::Build(SingleIsland, {}, nullptr, &*Islands);
+    REQUIRE(Removed.has_value());
+    CHECK(Removed->GetRebuiltTileCount() == 0u);
+    CHECK(Removed->GetTileCount() == 1u);
+    CHECK_FALSE(Removed->FindNearestPoint({1003.0f, 0.0f, 3.0f}).has_value());
+    CHECK(Islands->FindNearestPoint({1003.0f, 0.0f, 3.0f}).has_value());
+    CHECK(Islands->FindPath({3.0f, 0.0f, 3.0f}, {1003.0f, 0.0f, 3.0f}).empty());
+}
+
 TEST_CASE("A path goes around a wall through the gap at its end", "[ai][navmesh]") {
     const std::vector<Vec3> Level = FloorWithWall(3.0f);
     plana::core::Result<plana::ai::NavigationMesh> Mesh = plana::ai::NavigationMesh::Build(Level, {});

@@ -5,10 +5,14 @@
 #include <DetourNavMeshQuery.h>
 #include <Recast.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
-#include <format>
+#include <cstring>
+#include <map>
 #include <numeric>
+
+#include "plana/core/JobSystem.h"
 
 namespace plana::ai {
 
@@ -28,6 +32,9 @@ constexpr i32 MaxPathCorners = 512;
 constexpr i32 MaxQueryNodes = 4096;
 // Recast's advice for indoor levels: three cells per walker radius, so erosion keeps exactly the radius.
 constexpr i32 RadiusCells = 3;
+// A path corner closer than this to the line between its neighbours (seen from above) is no turn. Detour keeps the
+// tile corner a straight path passes through, on one side of a seam or the other as rounding picks.
+constexpr f32 StraightCornerToleranceM = 0.001f;
 
 template <typename T, void (*Free)(T*)>
 struct RecastDeleter {
@@ -50,6 +57,13 @@ f32 CellSizeOf(const NavigationMeshConfig& Config) {
     return Config.AgentRadiusM / static_cast<f32>(RadiusCells);
 }
 
+bool IsStraightThrough(const core::Vec3& Before, const core::Vec3& Corner, const core::Vec3& After) {
+    const core::Vec2 Span{After.x - Before.x, After.z - Before.z};
+    const core::Vec2 Offset{Corner.x - Before.x, Corner.z - Before.z};
+    const f32 ParallelogramArea = (Span.x * Offset.y) - (Span.y * Offset.x);
+    return std::abs(ParallelogramArea) <= StraightCornerToleranceM * glm::length(Span);
+}
+
 std::array<f32, 3> ToArray(const core::Vec3& Value) {
     return {Value.x, Value.y, Value.z};
 }
@@ -58,10 +72,57 @@ core::Vec3 FromArray(const f32* Value) {
     return {Value[0], Value[1], Value[2]};
 }
 
-// The polygon mesh of the walkable surfaces among the triangles (Recast's solo mesh steps).
+using TileKey = std::pair<i32, i32>;
+constexpr i32 BorderCells = RadiusCells + 3;
+// Reserve at least eight polygon bits and ten salt bits in Detour's 32-bit references.
+constexpr usize MaxTileSlots = 1u << 14;
+
+struct Tile {
+    std::vector<core::Vec3> Triangles;
+    std::vector<u8> Data;
+    i32 PolygonCount = 0;
+};
+using Tiles = std::map<TileKey, std::shared_ptr<Tile>>;
+
+core::Result<Tiles> Partition(std::span<const core::Vec3> Triangles, const NavigationMeshConfig& Config) {
+    Tiles Grid;
+    const f32 Size = CellSizeOf(Config) * static_cast<f32>(Config.TileSizeCells);
+    const f32 Border = CellSizeOf(Config) * BorderCells;
+    // Include the halo consumed by erosion and contour clipping on both sides of a seam.
+    for (usize Index = 0; Index < Triangles.size(); Index += 3) {
+        const auto Face = Triangles.subspan(Index, 3);
+        const core::Vec3 Low = glm::min(Face[0], glm::min(Face[1], Face[2])) - Border;
+        const core::Vec3 High = glm::max(Face[0], glm::max(Face[1], Face[2])) + Border;
+        constexpr f32 CoordinateLimit = 1000000.0f;
+        const auto InRange = [Size](f32 Value) {
+            return std::abs(Value / Size) < CoordinateLimit;
+        };
+        if (!InRange(Low.x) || !InRange(High.x) || !InRange(Low.z) || !InRange(High.z)) {
+            return core::Fail(core::ErrorCode::Unsupported, "navigation mesh: tile coordinate out of range");
+        }
+        const auto TileIndex = [Size](f32 Value) {
+            return static_cast<i32>(std::floor(Value / Size));
+        };
+        for (i32 Z = TileIndex(Low.z); Z <= TileIndex(High.z); ++Z) {
+            for (i32 X = TileIndex(Low.x); X <= TileIndex(High.x); ++X) {
+                auto& Entry = Grid[{X, Z}];
+                if (!Entry) {
+                    if (Grid.size() > MaxTileSlots) {
+                        return core::Fail(core::ErrorCode::Unsupported, "navigation mesh: too many tiles");
+                    }
+                    Entry = std::make_shared<Tile>();
+                }
+                Entry->Triangles.insert(Entry->Triangles.end(), Face.begin(), Face.end());
+            }
+        }
+    }
+    return Grid;
+}
+
 core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     std::span<const core::Vec3> Triangles,
-    const NavigationMeshConfig& Config
+    const NavigationMeshConfig& Config,
+    TileKey Key
 ) {
     const auto VertexCount = static_cast<i32>(Triangles.size());
     const i32 TriangleCount = VertexCount / 3;
@@ -84,7 +145,16 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     Settings.detailSampleDist = DetailSampleDistanceCells * Settings.cs;
     Settings.detailSampleMaxError = DetailSampleMaxErrorCells * Config.CellHeightM;
     rcCalcBounds(Vertices, VertexCount, Settings.bmin, Settings.bmax);
-    rcCalcGridSize(Settings.bmin, Settings.bmax, Settings.cs, &Settings.width, &Settings.height);
+    Settings.tileSize = Config.TileSizeCells;
+    Settings.borderSize = BorderCells;
+    Settings.width = Settings.height = Settings.tileSize + 2 * BorderCells;
+    Settings.bmin[1] = std::floor(Settings.bmin[1] / Settings.ch) * Settings.ch;
+    const f32 Size = Settings.cs * static_cast<f32>(Settings.tileSize);
+    const f32 Border = BorderCells * Settings.cs;
+    Settings.bmin[0] = static_cast<f32>(Key.first) * Size - Border;
+    Settings.bmin[2] = static_cast<f32>(Key.second) * Size - Border;
+    Settings.bmax[0] = static_cast<f32>(Key.first + 1) * Size + Border;
+    Settings.bmax[2] = static_cast<f32>(Key.second + 1) * Size + Border;
 
     rcContext Context(false);
     const HeightfieldPointer Heightfield(rcAllocHeightfield());
@@ -130,14 +200,17 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     if (!rcBuildCompactHeightfield(&Context, Settings.walkableHeight, Settings.walkableClimb, *Heightfield, *Compact) ||
         !rcErodeWalkableArea(&Context, Settings.walkableRadius, *Compact) ||
         !rcBuildDistanceField(&Context, *Compact) ||
-        !rcBuildRegions(&Context, *Compact, 0, Settings.minRegionArea, Settings.mergeRegionArea)) {
+        !rcBuildRegions(&Context, *Compact, Settings.borderSize, Settings.minRegionArea, Settings.mergeRegionArea)) {
         return core::Fail(core::ErrorCode::Internal, "navigation mesh: the walkable regions could not be found");
     }
     const ContourSetPointer Contours(rcAllocContourSet());
     PolyMeshPointer Polygons(rcAllocPolyMesh());
     PolyMeshDetailPointer Detail(rcAllocPolyMeshDetail());
     if (!rcBuildContours(&Context, *Compact, Settings.maxSimplificationError, Settings.maxEdgeLen, *Contours) ||
-        !rcBuildPolyMesh(&Context, *Contours, Settings.maxVertsPerPoly, *Polygons) ||
+        !rcBuildPolyMesh(&Context, *Contours, Settings.maxVertsPerPoly, *Polygons)) {
+        return core::Fail(core::ErrorCode::Internal, "navigation mesh: tile polygons could not be made");
+    }
+    if (Polygons->npolys != 0 &&
         !rcBuildPolyMeshDetail(
             &Context,
             *Polygons,
@@ -147,9 +220,6 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
             *Detail
         )) {
         return core::Fail(core::ErrorCode::Internal, "navigation mesh: the polygons could not be made");
-    }
-    if (Polygons->npolys == 0) {
-        return core::Fail(core::ErrorCode::InvalidData, "navigation mesh: nothing among the triangles is walkable");
     }
     return std::pair{std::move(Polygons), std::move(Detail)};
 }
@@ -161,6 +231,9 @@ struct NavigationMesh::Impl {
     DetourMeshPointer Mesh;
     DetourQueryPointer Query;
     dtQueryFilter Filter;
+    Tiles Grid;
+    u32 TileCount = 0;
+    u32 RebuiltTileCount = 0;
     u32 PolygonCount = 0;
 
     [[nodiscard]] std::array<f32, 3> SearchHalfExtents() const {
@@ -189,27 +262,26 @@ NavigationMesh::NavigationMesh(NavigationMesh&& Other) noexcept = default;
 NavigationMesh& NavigationMesh::operator=(NavigationMesh&& Other) noexcept = default;
 NavigationMesh::~NavigationMesh() = default;
 
-core::Result<NavigationMesh> NavigationMesh::Build(
-    std::span<const core::Vec3> Triangles,
-    const NavigationMeshConfig& Config
-) {
-    if (Triangles.size() < 3 || Triangles.size() % 3 != 0) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("navigation mesh: {} positions are not whole triangles", Triangles.size())
-        );
-    }
-    core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> Built = BuildPolygons(Triangles, Config);
+namespace {
+core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfig& Config) {
+    core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> Built =
+        BuildPolygons(Target.Triangles, Config, Key);
     if (!Built) {
         return core::Fail(Built.error());
     }
     rcPolyMesh& Polygons = *Built->first;
+    Target.PolygonCount = Polygons.npolys;
+    if (Polygons.npolys == 0) {
+        return {};
+    }
     const rcPolyMeshDetail& Detail = *Built->second;
     for (i32 Index = 0; Index < Polygons.npolys; ++Index) {
         Polygons.flags[Index] = Polygons.areas[Index] == RC_WALKABLE_AREA ? WalkableFlag : 0;
     }
 
     dtNavMeshCreateParams Params{};
+    Params.tileX = Key.first;
+    Params.tileY = Key.second;
     Params.verts = Polygons.verts;
     Params.vertCount = Polygons.nverts;
     Params.polys = Polygons.polys;
@@ -236,13 +308,114 @@ core::Result<NavigationMesh> NavigationMesh::Build(
         return core::Fail(core::ErrorCode::Internal, "navigation mesh: the Detour data could not be made");
     }
 
+    Target.Data.assign(Data, Data + DataSize);
+    dtFree(Data);
+    return {};
+}
+
+core::Result<u32> BakeChanges(
+    Tiles& Grid,
+    const Tiles* Previous,
+    const NavigationMeshConfig& Config,
+    core::JobSystem* Jobs
+) {
+    std::vector<std::pair<TileKey, Tile*>> Dirty;
+    for (auto& [Key, Entry] : Grid) {
+        if (Previous != nullptr) {
+            const auto Old = Previous->find(Key);
+            if (Old != Previous->end() && Old->second->Triangles == Entry->Triangles) {
+                Entry = Old->second;
+                continue;
+            }
+        }
+        Dirty.emplace_back(Key, Entry.get());
+    }
+    const auto Count = static_cast<u32>(Dirty.size());
+    std::vector<std::optional<core::Error>> Errors(Count);
+    const auto Bake = [&](u32 Index) {
+        const auto& [Key, Entry] = Dirty[Index];
+        if (auto Result = BakeTile(Key, *Entry, Config); !Result) {
+            Errors[Index] = Result.error();
+        }
+    };
+    if (Jobs != nullptr && Count > 1) {
+        const core::JobHandle Work = Jobs->DispatchBatch(Count, Bake);
+        if (!Work.IsValid()) {
+            return core::Fail(core::ErrorCode::Cancelled, "navigation tile jobs rejected");
+        }
+        Jobs->Wait(Work);
+    } else {
+        for (u32 Index = 0; Index < Count; ++Index) {
+            Bake(Index);
+        }
+    }
+    for (const auto& Error : Errors) {
+        if (Error) {
+            return core::Fail(*Error);
+        }
+    }
+    return Count;
+}
+}  // namespace
+
+core::Result<NavigationMesh> NavigationMesh::Build(
+    std::span<const core::Vec3> Triangles,
+    const NavigationMeshConfig& Config,
+    core::JobSystem* Jobs,
+    const NavigationMesh* Previous
+) {
+    if (Triangles.empty() || Triangles.size() % 3 != 0 || Config.TileSizeCells < 16 || Config.TileSizeCells > 1024 ||
+        !(Config.AgentRadiusM > 0) || !(Config.CellHeightM > 0)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "navigation mesh: expected whole triangles and valid grid settings"
+        );
+    }
+    auto Grid = Partition(Triangles, Config);
+    if (!Grid) {
+        return core::Fail(Grid.error());
+    }
+    const Tiles* Cache = Previous != nullptr && Previous->Self->Config == Config ? &Previous->Self->Grid : nullptr;
+    const auto Baked = BakeChanges(*Grid, Cache, Config, Jobs);
+    if (!Baked) {
+        return core::Fail(Baked.error());
+    }
     auto Self = std::make_unique<Impl>();
     Self->Config = Config;
-    Self->PolygonCount = static_cast<u32>(Polygons.npolys);
+    Self->Grid = std::move(*Grid);
+    Self->RebuiltTileCount = *Baked;
+    dtNavMeshParams Params{};
+    Params.tileWidth = Params.tileHeight = CellSizeOf(Config) * static_cast<f32>(Config.TileSizeCells);
+    for (const auto& [Key, Entry] : Self->Grid) {
+        if (Entry->PolygonCount > 0) {
+            ++Params.maxTiles;
+            Params.maxPolys = std::max(Params.maxPolys, Entry->PolygonCount);
+            Self->PolygonCount += static_cast<u32>(Entry->PolygonCount);
+        }
+    }
+    if (Params.maxTiles == 0) {
+        return core::Fail(core::ErrorCode::InvalidData, "navigation mesh: nothing among the triangles is walkable");
+    }
+    Self->TileCount = static_cast<u32>(Params.maxTiles);
     Self->Mesh.reset(dtAllocNavMesh());
-    if (dtStatusFailed(Self->Mesh->init(Data, DataSize, DT_TILE_FREE_DATA))) {
-        dtFree(Data);
-        return core::Fail(core::ErrorCode::Internal, "navigation mesh: the Detour mesh could not be made");
+    if (dtStatusFailed(Self->Mesh->init(&Params))) {
+        return core::Fail(core::ErrorCode::Internal, "navigation mesh: Detour tile grid initialization failed");
+    }
+    // Detour mutates links in place. Each generation owns its copy, including for reused tiles.
+    for (const auto& [Key, Entry] : Self->Grid) {
+        if (Entry->Data.empty()) {
+            continue;
+        }
+        const usize Size = Entry->Data.size();
+        auto* Bytes = static_cast<u8*>(dtAlloc(Size, DT_ALLOC_PERM));
+        if (Bytes == nullptr) {
+            return core::Fail(core::ErrorCode::Internal, "navigation mesh: tile allocation failed");
+        }
+        std::memcpy(Bytes, Entry->Data.data(), Size);
+        if (dtStatusFailed(Self->Mesh->addTile(Bytes, static_cast<i32>(Size), DT_TILE_FREE_DATA, 0, nullptr))) {
+            dtFree(Bytes);
+            return core::Fail(core::ErrorCode::Internal, "navigation mesh: Detour tile insertion failed");
+        }
     }
     Self->Query.reset(dtAllocNavMeshQuery());
     if (dtStatusFailed(Self->Query->init(Self->Mesh.get(), MaxQueryNodes))) {
@@ -290,7 +463,12 @@ std::vector<core::Vec3> NavigationMesh::FindPath(const core::Vec3& From, const c
     std::vector<core::Vec3> Path;
     Path.reserve(static_cast<usize>(CornerCount));
     for (i32 Corner = 0; Corner < CornerCount; ++Corner) {
-        Path.push_back(FromArray(&Corners[static_cast<usize>(Corner) * 3]));
+        const core::Vec3 Point = FromArray(&Corners[static_cast<usize>(Corner) * 3]);
+        if (Path.size() >= 2 && IsStraightThrough(Path[Path.size() - 2], Path.back(), Point)) {
+            Path.back() = Point;
+        } else {
+            Path.push_back(Point);
+        }
     }
     return Path;
 }
@@ -301,6 +479,13 @@ std::optional<core::Vec3> NavigationMesh::FindNearestPoint(const core::Vec3& Poi
         return std::nullopt;
     }
     return FromArray(Nearest->second.data());
+}
+
+u32 NavigationMesh::GetTileCount() const noexcept {
+    return Self->TileCount;
+}
+u32 NavigationMesh::GetRebuiltTileCount() const noexcept {
+    return Self->RebuiltTileCount;
 }
 
 u32 NavigationMesh::GetPolygonCount() const noexcept {

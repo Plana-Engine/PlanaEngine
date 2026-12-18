@@ -1,17 +1,15 @@
 #pragma once
 
 // Walking characters along the level's navigation mesh. A scene with a NavigationSurfaceComponent gets one mesh, built
-// by ai.build_navmesh once, on the first tick the surface exists after the scene starts, from the level's static
-// colliders (physics::PhysicsWorld::CollectNavigationTriangles: doors and other kinematic bodies stay out). Nothing
-// rebuilds it during play, so opening a door or spawning a collider costs no frame time; loading, reloading or
-// replaying the scene builds it again. Every entity with NavigationAgentComponent walks its character there when the
+// by ai.build_navmesh on the first tick. Static changes need an explicit NavigationRebuildRequest.
+// Kinematic bodies (including doors) stay out. An agent walks to the destination when the
 // game sends a NavigationMoveRequest:
 //   World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Chaser), .Destination = LastSeenAt});
 // ai.follow_paths finds the way and writes the character's CharacterMoveInputComponent each tick (its MoveInput and
 // ReferenceYawRad; the game keeps choosing MoveSpeedMps) until it arrives; NavigationAgentRuntimeComponent says how it
 // goes.
 
-#include <optional>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -62,6 +60,10 @@ struct NavigationAgentRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct NavigationRebuildRequest {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct NavigationMoveRequest {
     world::EntityRef Agent{};
     core::WorldPosition64 Destination{0.0, 0.0, 0.0};
@@ -80,7 +82,7 @@ public:
     static constexpr std::string_view ServiceName = "NavigationService";
 
     [[nodiscard]] const NavigationMesh* GetMesh() const noexcept {
-        return Mesh ? &*Mesh : nullptr;
+        return Mesh.get();
     }
     [[nodiscard]] u64 GetMeshVersion() const noexcept {
         return MeshVersion;
@@ -89,13 +91,17 @@ public:
         return Built;
     }
     // Builds the scene's mesh from the level's triangles; no triangles, or none walkable, leaves no mesh.
-    void Build(std::span<const core::Vec3> Triangles);
+    void Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs = nullptr);
+    void BeginRebuild(std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
+    void FinishRebuild(core::JobSystem& Jobs);
     // Forgets the mesh when the scene is replaced, so the next scene builds its own.
     void Reset() noexcept;
 
 private:
     NavigationMeshConfig Config{};
-    std::optional<NavigationMesh> Mesh;
+    struct PendingBuild;
+    std::shared_ptr<PendingBuild> Pending;
+    std::shared_ptr<const NavigationMesh> Mesh;
     u64 MeshVersion = 0;
     bool Built = false;
 };
