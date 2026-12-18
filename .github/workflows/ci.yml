@@ -698,7 +698,7 @@ jobs:
       # clang-format is not installed here: the required `clang-format` job already checks every file, so the
       # CTest style check skips only its clang-format part (file names and spelled-out words still run).
       - name: Install clang-tidy 22
-        if: env.RUN_BUILD == 'true'
+        if: env.RUN_BUILD == 'true' && env.TIDY_SHARD != ''
         run: python3 -m pip install clang-tidy==22.1.8
 
       # Keyed on the tools in vcpkg's ABI hashes, not the runner image (see the Windows job).
