@@ -18,12 +18,6 @@ namespace {
 
 using namespace plana;
 
-struct FloorLook {
-    std::string_view MaterialPath;
-    f32 SizeM = 24.0f;
-    f32 UvScale = 1.0f;
-};
-
 }  // namespace
 
 TEST_CASE("The grid material keeps its square size in meters whatever the floor's scale", "[render][grid]") {
@@ -51,11 +45,11 @@ TEST_CASE("The grid material keeps its square size in meters whatever the floor'
     CameraTransform.Position = core::WorldPosition64{1.3, 6.0, 0.7};
     CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-90.0f, 0.0f, 0.0f});
 
-    const auto Capture = [&](const FloorLook& Look) {
+    const auto Capture = [&](std::string_view MaterialPath, f32 SizeM, f32 UvScale) {
         auto& Material = World.Get<world::MaterialOverrideComponent>(Floor);
-        Material.MaterialAssetPath = core::MaterialPath(Look.MaterialPath);
-        Material.UvScale = core::Vec2{Look.UvScale, Look.UvScale};
-        World.Get<world::TransformComponent>(Floor).Scale = core::Vec3{Look.SizeM, 1.0f, Look.SizeM};
+        Material.MaterialAssetPath = core::MaterialPath(MaterialPath);
+        Material.UvScale = core::Vec2{UvScale, UvScale};
+        World.Get<world::TransformComponent>(Floor).Scale = core::Vec3{SizeM, 1.0f, SizeM};
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
@@ -63,12 +57,12 @@ TEST_CASE("The grid material keeps its square size in meters whatever the floor'
     };
 
     // The sandbox floor before the grid: 24 m wide, 12 checker repeats of 8 squares, so 4 squares per meter.
-    const render::ImageRgba8 Checker24 = Capture({render::BuiltinCheckerMaterialPath, 24.0f, 12.0f});
-    const render::ImageRgba8 Checker48 = Capture({render::BuiltinCheckerMaterialPath, 48.0f, 12.0f});
-    const render::ImageRgba8 Grid24 = Capture({render::BuiltinGridMaterialPath, 24.0f, 4.0f});
-    const render::ImageRgba8 Grid48 = Capture({render::BuiltinGridMaterialPath, 48.0f, 4.0f});
-    const render::ImageRgba8 Grid16 = Capture({render::BuiltinGridMaterialPath, 16.0f, 4.0f});
-    const render::ImageRgba8 GridHalfMeter = Capture({render::BuiltinGridMaterialPath, 24.0f, 2.0f});
+    const render::ImageRgba8 Checker24 = Capture(render::BuiltinCheckerMaterialPath, 24.0f, 12.0f);
+    const render::ImageRgba8 Checker48 = Capture(render::BuiltinCheckerMaterialPath, 48.0f, 12.0f);
+    const render::ImageRgba8 Grid24 = Capture(render::BuiltinGridMaterialPath, 24.0f, 4.0f);
+    const render::ImageRgba8 Grid48 = Capture(render::BuiltinGridMaterialPath, 48.0f, 4.0f);
+    const render::ImageRgba8 Grid16 = Capture(render::BuiltinGridMaterialPath, 16.0f, 4.0f);
+    const render::ImageRgba8 GridHalfMeter = Capture(render::BuiltinGridMaterialPath, 24.0f, 2.0f);
 
     const double CheckerScaled = plana::test::MeanAbsoluteDifference(Checker24, Checker48);
     const double GridScaledUp = plana::test::MeanAbsoluteDifference(Grid24, Grid48);
