@@ -64,7 +64,7 @@ TEST_CASE(
 
     test::ScopedTemporaryDirectory Temporary("material_cooker_roundtrip");
     const std::filesystem::path ContentRoot = Temporary.Path / "content";
-    const std::filesystem::path CookedDir = ContentRoot / "cooked";
+    const std::filesystem::path CookedDirectory = ContentRoot / "cooked";
     const std::filesystem::path BasePath = ContentRoot / "materials" / "neon_base.material.json";
     const std::filesystem::path CyanPath = ContentRoot / "materials" / "neon_cyan.material.json";
 
@@ -95,7 +95,7 @@ TEST_CASE(
 
     const core::Result<cooker::MaterialCookSummary> Cooked = cooker::CookMaterialFile(
         platform::PathToUtf8(CyanPath),
-        platform::PathToUtf8(CookedDir),
+        platform::PathToUtf8(CookedDirectory),
         cooker::MaterialCookOptions{.LogicalKey = "engine://materials/neon_cyan"}
     );
     REQUIRE(Cooked);
@@ -106,7 +106,7 @@ TEST_CASE(
     // Re-cooking identical input hits the content-addressed cache.
     const core::Result<cooker::MaterialCookSummary> Recooked = cooker::CookMaterialFile(
         platform::PathToUtf8(CyanPath),
-        platform::PathToUtf8(CookedDir),
+        platform::PathToUtf8(CookedDirectory),
         cooker::MaterialCookOptions{.LogicalKey = "engine://materials/neon_cyan"}
     );
     REQUIRE(Recooked);
@@ -152,12 +152,12 @@ TEST_CASE("MaterialCooker rejects unknown keys, bad paths, and circular parent c
     using namespace plana;
 
     test::ScopedTemporaryDirectory Temporary("material_cooker_errors");
-    const std::filesystem::path CookedDir = Temporary.Path / "cooked";
+    const std::filesystem::path CookedDirectory = Temporary.Path / "cooked";
 
     SECTION("unknown key") {
         const std::filesystem::path File = Temporary.Path / "bad_key.material.json";
         WriteTextFile(File, R"({"not_a_real_field": 123})");
-        const auto Result = cooker::CookMaterialFile(platform::PathToUtf8(File), platform::PathToUtf8(CookedDir));
+        const auto Result = cooker::CookMaterialFile(platform::PathToUtf8(File), platform::PathToUtf8(CookedDirectory));
         REQUIRE_FALSE(Result);
         CHECK(Result.error().Message.find("unknown key") != std::string::npos);
     }
@@ -165,7 +165,7 @@ TEST_CASE("MaterialCooker rejects unknown keys, bad paths, and circular parent c
     SECTION("invalid custom_shader extension") {
         const std::filesystem::path File = Temporary.Path / "bad_shader.material.json";
         WriteTextFile(File, R"({"custom_shader": "game://shaders/Neon.glsl"})");
-        const auto Result = cooker::CookMaterialFile(platform::PathToUtf8(File), platform::PathToUtf8(CookedDir));
+        const auto Result = cooker::CookMaterialFile(platform::PathToUtf8(File), platform::PathToUtf8(CookedDirectory));
         REQUIRE_FALSE(Result);
         CHECK(Result.error().Message.find(".slang") != std::string::npos);
     }
@@ -175,7 +175,8 @@ TEST_CASE("MaterialCooker rejects unknown keys, bad paths, and circular parent c
         const std::filesystem::path PathB = Temporary.Path / "b.material.json";
         WriteTextFile(PathA, R"({"parent": "b.material.json"})");
         WriteTextFile(PathB, R"({"parent": "a.material.json"})");
-        const auto Result = cooker::CookMaterialFile(platform::PathToUtf8(PathA), platform::PathToUtf8(CookedDir));
+        const auto Result =
+            cooker::CookMaterialFile(platform::PathToUtf8(PathA), platform::PathToUtf8(CookedDirectory));
         REQUIRE_FALSE(Result);
         CHECK(Result.error().Message.find("Circular") != std::string::npos);
     }

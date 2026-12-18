@@ -249,20 +249,21 @@ void ApplyScalarAndAlphaFields(core::JsonObjectReader& Reader, asset::MaterialBi
 
 [[nodiscard]] core::Result<std::filesystem::path> ResolveParentMaterialPath(
     const std::filesystem::path& ChildPath,
-    std::string_view ParentSpec
+    std::string_view ParentReference
 ) {
-    if (ParentSpec.empty()) {
+    if (ParentReference.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "parent must not be empty");
     }
-    if (ParentSpec.find('\\') != std::string_view::npos) {
+    if (ParentReference.find('\\') != std::string_view::npos) {
         return core::Fail(core::ErrorCode::InvalidData, "parent must use forward slashes");
     }
 
     constexpr std::string_view GamePrefix = "game://";
     constexpr std::string_view EnginePrefix = "engine://";
-    if (ParentSpec.starts_with(GamePrefix) || ParentSpec.starts_with(EnginePrefix)) {
-        const std::string_view Relative = ParentSpec.starts_with(GamePrefix) ? ParentSpec.substr(GamePrefix.size())
-                                                                             : ParentSpec.substr(EnginePrefix.size());
+    if (ParentReference.starts_with(GamePrefix) || ParentReference.starts_with(EnginePrefix)) {
+        const std::string_view Relative = ParentReference.starts_with(GamePrefix)
+            ? ParentReference.substr(GamePrefix.size())
+            : ParentReference.substr(EnginePrefix.size());
         if (Relative.find("..") != std::string_view::npos) {
             return core::Fail(core::ErrorCode::InvalidData, "parent must not contain '..'");
         }
@@ -272,7 +273,7 @@ void ApplyScalarAndAlphaFields(core::JsonObjectReader& Reader, asset::MaterialBi
                 core::ErrorCode::NotFound,
                 std::format(
                     "Cannot resolve '{}' because '{}' is not inside a content/ directory",
-                    ParentSpec,
+                    ParentReference,
                     PathToUtf8(ChildPath)
                 )
             );
@@ -284,7 +285,7 @@ void ApplyScalarAndAlphaFields(core::JsonObjectReader& Reader, asset::MaterialBi
         return Candidate;
     }
 
-    const std::filesystem::path RelativePath = Utf8ToPath(ParentSpec);
+    const std::filesystem::path RelativePath = Utf8ToPath(ParentReference);
     if (RelativePath.is_absolute()) {
         return core::Fail(core::ErrorCode::InvalidData, "parent must be a relative path or content:// path");
     }
