@@ -81,22 +81,10 @@ struct EditorSession::ImplState {
 
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
-    // Scene Hierarchy's rows and the Inspector and Tuning lists as last shown, which the shell's row actions name.
-    struct HierarchyRowSource {
-        world::EntityId Entity{};
-        std::string Name;
-    };
-    std::vector<HierarchyRowSource> HierarchySources;
     FieldRows InspectorRows;
     FieldRows TuningRows;
-    struct TuningSection {
-        const core::TypeDescriptor* Type;
-        u64 Revision;
-        bool Open;
-
-        bool operator==(const TuningSection&) const = default;
-    };
-    std::vector<TuningSection> ShownTunings;
+    // Slots are append-only within a World. A closed section shows no fields and needs no revision.
+    std::vector<std::optional<u64>> ShownTuningRevisions;
     // Components and tunings whose header a person closed; the others show their fields.
     std::set<std::string, std::less<>> ClosedSections;
     bool PlayedSinceOpen = true;
@@ -126,7 +114,7 @@ struct EditorSession::ImplState {
     // The shell's menus; each frame's rows answer the next frame's clicks.
     enum class ShellMenu : u8 { Scene, LoadScene, Simulation, Visualization, Show, Panels, Help, Count };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
-    bool WasShellMenuOpen = false;
+    bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
     // The modal dialog shown over the Editor (shell "dialog"), and the text of its path field.
     enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath };
@@ -718,8 +706,14 @@ struct EditorSession::ImplState {
 
     void UpdateShellState() {
         EditorShellResource& State = Shell.GetResource();
+        const bool WasOpen = MenuOpen;
+        MenuOpen = Shell.IsMenuOpen();
+        if (MenuOpen && !WasOpen) {
+            LoadableScenes = ListLoadableScenes();
+            OtherProjectScenes = ListOtherProjectScenes();
+        }
         // Build the rows before the first click, then refresh their labels and actions only while visible.
-        if (BuiltFrames == 0 || WasShellMenuOpen) {
+        if (BuiltFrames == 0 || MenuOpen) {
             UpdateMenus(State);
         }
         UpdateHierarchyRows();
@@ -799,14 +793,14 @@ struct EditorSession::ImplState {
             {"editor.panels_menu"_id, ShellMenu::Panels},
             {"editor.help_menu"_id, ShellMenu::Help},
         }};
+        const auto& Entities = Shell.GetResource().Entities;
         if (Action.Action == "editor.deselect"_id) {
             SelectedEntity = {};
             InitialSelectionDone = true;
         } else if (
-            Action.Action == "editor.select_entity"_id && Action.Item.has_value() &&
-            *Action.Item < HierarchySources.size()
+            Action.Action == "editor.select_entity"_id && Action.Item.has_value() && *Action.Item < Entities.size()
         ) {
-            const world::EntityId Picked = HierarchySources[*Action.Item].Entity;
+            const world::EntityId Picked = RuntimePtr->GetWorld().Resolve(Entities[*Action.Item].Target);
             SelectedEntity = Picked == SelectedEntity ? world::EntityId{} : Picked;
             InitialSelectionDone = true;
         } else if (Action.Item.has_value()) {
@@ -1046,7 +1040,7 @@ struct EditorSession::ImplState {
     }
 
     // True when the pointer is on the 3D view and no shell menu covers it.
-    [[nodiscard]] bool IsPointerOnViewport(bool MenuOpen) const {
+    [[nodiscard]] bool IsPointerOnViewport() const {
         if (Immersive) {
             return true;
         }
@@ -1068,17 +1062,15 @@ struct EditorSession::ImplState {
         }
         auto& Rows = Shell.GetResource().Entities;
         Rows.resize(Entities.size());
-        HierarchySources.resize(Entities.size());
         for (usize Index = 0; Index < Entities.size(); ++Index) {
             const world::EntityId Entity = Entities[Index];
             const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
             const std::string_view Name =
                 EntityName != nullptr ? std::string_view(EntityName->Name) : std::string_view{};
-            HierarchyRowSource& Source = HierarchySources[Index];
             EditorEntityItem& Row = Rows[Index];
-            if (Source.Entity != Entity || Source.Name != Name) {
-                Source.Entity = Entity;
-                Source.Name = Name;
+            if (Row.Target.Entity != Entity || Row.Name != Name) {
+                Row.Target = WorldRef.MakeRef(Entity);
+                Row.Name = Name;
                 Row.Text =
                     Name.empty() ? std::format("Entity #{}", Entity.Index) : std::format("{} [{}]", Name, Entity.Index);
             }
@@ -1179,22 +1171,21 @@ struct EditorSession::ImplState {
 
     void UpdateTuningRows() {
         const world::World& World = RuntimePtr->GetWorld();
-        const auto Sections = World.GetTunings() | std::views::transform([this](const world::TuningSlot& Slot) {
-                                  return TuningSection{
-                                      .Type = Slot.Descriptor,
-                                      .Revision = Slot.Revision,
-                                      .Open = !ClosedSections.contains(Slot.Name)
-                                  };
-                              });
-        if (std::ranges::equal(ShownTunings, Sections)) {
+        const auto Slots = World.GetTunings();
+        const auto Revisions =
+            Slots | std::views::transform([this](const world::TuningSlot& Slot) -> std::optional<u64> {
+                return ClosedSections.contains(Slot.Name) ? std::nullopt : std::optional{Slot.Revision};
+            });
+        if (std::ranges::equal(ShownTuningRevisions, Revisions)) {
             return;
         }
-        ShownTunings.assign(Sections.begin(), Sections.end());
+        ShownTuningRevisions.assign(Revisions.begin(), Revisions.end());
         TuningRows = FieldRows{};
-        for (usize Index = 0; Index < ShownTunings.size(); ++Index) {
-            const world::TuningSlot& Slot = World.GetTunings()[Index];
-            TuningRows.AddHeader(Slot.Name, ShownTunings[Index].Open);
-            if (ShownTunings[Index].Open) {
+        for (usize Index = 0; Index < Slots.size(); ++Index) {
+            const world::TuningSlot& Slot = Slots[Index];
+            const bool Open = ShownTuningRevisions[Index].has_value();
+            TuningRows.AddHeader(Slot.Name, Open);
+            if (Open) {
                 TuningRows.AddFields(Slot.Name, *Slot.Descriptor, Slot.Find(World), true);
                 TuningRows.AddButton(Slot.Name, std::format("Save {}", world::TuningConfigPath(Slot)));
             }
@@ -1315,13 +1306,6 @@ struct EditorSession::ImplState {
         for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
             RunShellAction(Action);
         }
-        if (const bool MenuOpen = Shell.IsMenuOpen(); MenuOpen != WasShellMenuOpen) {
-            if (MenuOpen) {
-                LoadableScenes = ListLoadableScenes();
-                OtherProjectScenes = ListOtherProjectScenes();
-            }
-            WasShellMenuOpen = MenuOpen;
-        }
         UpdateShellState();
 
         const platform::InputFrame Keys = std::exchange(FrameKeys, {});
@@ -1385,13 +1369,13 @@ struct EditorSession::ImplState {
         return Info;
     }
 
-    void UpdateViewportFocus(const platform::InputFrame& Input, bool MenuWasOpen) {
+    void UpdateViewportFocus(const platform::InputFrame& Input) {
         if (Input.Injected) {
             return;
         }
         const bool Clicked = Input.WasKeyPressed(platform::KeyCode::MouseLeft) ||
             Input.WasKeyPressed(platform::KeyCode::MouseRight) || Input.WasKeyPressed(platform::KeyCode::MouseMiddle);
-        if (Clicked && IsPointerOnViewport(MenuWasOpen)) {
+        if (Clicked && IsPointerOnViewport()) {
             ViewportFocused = true;
             return;
         }
@@ -1417,7 +1401,6 @@ struct EditorSession::ImplState {
         }
         // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
         // and shortcuts run with the frame's UI (OnBeforeRender).
-        const bool MenuWasOpen = Shell.IsMenuOpen();
         if (Dialog != EditorDialog::None) {
             // Escape cancels the dialog and Enter confirms it, unless Enter ends typing in its field (which asks for
             // the field's action itself).
@@ -1433,7 +1416,7 @@ struct EditorSession::ImplState {
         }
         FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
         FrameKeys.AddKeyTransitions(Frame.Input);
-        UpdateViewportFocus(Frame.Input, MenuWasOpen);
+        UpdateViewportFocus(Frame.Input);
         const bool SaveChordHeld = IsChordHeld(Frame.Input, FindShortcut(ShortcutCommand::SaveScene).Chord);
         const bool SuppressSimInput = !ViewportFocused || IsTyping() || SaveChordHeld;
         RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
@@ -1483,14 +1466,13 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
         return false;
     }
     Impl->RuntimePtr = &TargetRuntime;
-    Impl->ShownTunings.clear();
-    Impl->HierarchySources.clear();
+    Impl->ShownTuningRevisions.clear();
     Impl->Config = Config;
     Impl->PlayedSinceOpen = true;
     Impl->PauseIfEditorStart();
     ShowPlayerStarts(TargetRuntime);
     Impl->BuiltFrames = 0;
-    Impl->WasShellMenuOpen = false;
+    Impl->MenuOpen = false;
     Impl->SavedOperationsCount = 0;
     Impl->FrameKeys = {};
     Impl->ShortcutRepeats = {};

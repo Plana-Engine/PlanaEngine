@@ -18,6 +18,9 @@ Every rule below applies these; when a change or a new rule is unclear, decide b
   Write so an agent with no history understands it at once: one way per job, the existing pattern over a new one, names that say what a thing is.
 - **Guards Cost Too** (`guards-cost`): Guard only against mistakes that happened or are likely; every check is code to read and keep, and too many confuse.
   Drop a guard once the structure makes its mistake impossible.
+- **Structural Optimization** (`structural-optimization`): Measure before and after with the same inputs.
+  Remove work and share results before adding caches.
+  Track changes at the data owner so every write is covered, and keep results correct when caches are rebuilt.
 
 ---
 

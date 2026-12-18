@@ -152,6 +152,12 @@ struct UiBindingFrame {
     UiBindingFrame(UiBindingFrame&&) = default;
     UiBindingFrame& operator=(UiBindingFrame&&) = default;
 
+    void Begin(const world::World* InGame) {
+        Rows.clear();
+        Fields.clear();
+        Game = InGame;
+    }
+
     const world::World* Game = nullptr;
     // Read each source once. Rows point into immutable field values, stable across unordered_map rehashes.
     std::unordered_map<const core::FieldDescriptor*, core::Json> Fields;
@@ -198,7 +204,7 @@ using UiListTemplates = std::unordered_map<std::string, core::Json>;
 );
 // A list template's row height: its root Node's height when that is a length in pixels.
 [[nodiscard]] std::optional<f32> FindTemplateRowHeight(const core::Json& Template);
-void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const world::World* Game);
+void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame);
 [[nodiscard]] world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent);
 
 struct SliderTrack {

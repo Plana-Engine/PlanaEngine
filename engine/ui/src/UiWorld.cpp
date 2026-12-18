@@ -655,7 +655,12 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
         Scale->Factor = std::min(FitWidth, FitHeight) * Scale->UserScale;
     }
 
-    SyncListItems(Entities, Self->Templates, Self->Game);
+    if (auto* Frame = Entities.TryGetResource<UiBindingFrame>(); Frame != nullptr) {
+        Frame->Begin(Self->Game);
+        if (Self->Game != nullptr) {
+            SyncListItems(Entities, Self->Templates, *Frame);
+        }
+    }
     Self->Systems.RunFrameStartSyncPoint(Entities);
     for (const UiStage Stage : world::StagesOf<UiStage>) {
         if (Stage == UiStage::Focus) {

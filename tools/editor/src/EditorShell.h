@@ -20,6 +20,7 @@
 #include "plana/core/UiDrawList.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::runtime {
 class Runtime;
@@ -41,6 +42,9 @@ struct EditorMenuItem {
 
 // One row of Scene Hierarchy: the entity's name and the row's panel style (selected or not).
 struct EditorEntityItem {
+    // The click target and the label travel together when rows move.
+    world::EntityRef Target;
+    std::string Name;
     std::string Text;
     std::string Style = "row";
 
