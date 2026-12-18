@@ -257,6 +257,9 @@ struct GpuAssetCache::ImplState {
     std::array<GpuSubmeshDrawSlice, RenderMeshKindCount> ProceduralSlices{};
     u32 DefaultSolidMaterialIndex = 0;
     u32 DefaultCheckerMaterialIndex = 1;
+    u32 DefaultGridMaterialIndex = 2;
+    // Slots [0, BuiltinMaterialCount) hold the built-in materials above and are never retired.
+    static constexpr u32 BuiltinMaterialCount = 3;
 
     std::vector<GpuMaterialData> MaterialCpuTable;
     std::vector<u32> FreeMaterialSlots;

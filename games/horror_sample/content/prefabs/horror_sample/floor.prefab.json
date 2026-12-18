@@ -13,9 +13,9 @@
           "surface": "Concrete"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
+          "material_asset_path": "engine://materials/grid",
           "tint_color": [0.55, 0.54, 0.52, 1.0],
-          "uv_scale": [20.0, 10.0]
+          "uv_scale": [4.0, 4.0]
         },
         "Mesh": {
           "mesh_asset_path": "engine://primitives/plane"

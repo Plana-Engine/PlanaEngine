@@ -550,6 +550,12 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.SkyHorizonColor = core::Vec4{ActiveScene.Environment.SkyHorizonColor, 1.0f};
     Globals.SkyZenithColor = core::Vec4{ActiveScene.Environment.SkyZenithColor, 1.0f};
     Globals.GroundAlbedoColor = core::Vec4{ActiveScene.Environment.GroundColor, 1.0f};
+    Globals.CameraWorldOrigin = core::Vec4{
+        static_cast<f32>(Camera.WorldOrigin.X),
+        static_cast<f32>(Camera.WorldOrigin.Y),
+        static_cast<f32>(Camera.WorldOrigin.Z),
+        0.0f,
+    };
     Globals.IrradianceCubeBindless = Ibl.IrradianceCubeBindless;
     Globals.PrefilteredCubeBindless = Ibl.PrefilteredCubeBindless;
     Globals.SkyCubeBindless = Ibl.SkyCubeBindless;

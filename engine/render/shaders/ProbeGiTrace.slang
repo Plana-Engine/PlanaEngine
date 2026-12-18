@@ -145,9 +145,10 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
         N = -N;
     }
 
-    float2 Uv = (LoadVertexUv(Vertices.x) * Weights.x + LoadVertexUv(Vertices.y) * Weights.y +
-                 LoadVertexUv(Vertices.z) * Weights.z) *
-                Instance.UvScale;
+    float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
+    float2 MeshUv = LoadVertexUv(Vertices.x) * Weights.x + LoadVertexUv(Vertices.y) * Weights.y +
+                    LoadVertexUv(Vertices.z) * Weights.z;
+    float2 Uv = SurfaceUv(Globals, Material, MeshUv, HitP, GeomN) * Instance.UvScale;
     float3 BaseColor = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
                            .SampleLevel(Uv, GiTextureLod)
                            .rgb *
@@ -161,7 +162,6 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     }
     float3 DiffuseAlbedo = BaseColor * (1.0 - saturate(Material.PbrFactors.x));
 
-    float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
     float3 V = -RayDirection;
     float3 Direct = EvaluateDirectIrradiance(Globals, HitP, GeomN);
     float3 Indirect = SampleIndirectIrradiance(Globals, HitP, GeomN, V);

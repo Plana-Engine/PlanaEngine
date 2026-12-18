@@ -15,9 +15,9 @@
           "parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
+          "material_asset_path": "engine://materials/grid",
           "tint_color": [0.62, 0.62, 0.66, 1.0],
-          "uv_scale": [24.0, 24.0]
+          "uv_scale": [8.0, 8.0]
         },
         "Mesh": {
           "mesh_asset_path": "engine://primitives/plane"
