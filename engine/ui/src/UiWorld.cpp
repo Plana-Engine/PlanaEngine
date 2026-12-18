@@ -886,9 +886,6 @@ void UiWorld::SetActionNames(std::vector<core::StringId> Names) {
 
 void UiWorld::SetGameWorld(const world::World* Game) noexcept {
     Self->Game = Game;
-    if (auto* Linked = Self->Entities.TryGetResource<UiGameWorld>(); Linked != nullptr) {
-        Linked->Game = Game;
-    }
 }
 
 core::Result<void> UiWorld::LoadStyles() {
@@ -1158,7 +1155,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiInputUse{});
     (void)Entities.SetResource(UiStringTable{});
     (void)Entities.SetResource(UiStyles{});
-    (void)Entities.SetResource(UiGameWorld{.Game = Ui.Self->Game});
+    (void)Entities.SetResource(UiBindingFrame{});
     (void)Entities.SetResource(UiPreviewItem{});
     (void)Entities.SetResource(UiTextures{});
     (void)Entities.SetResource(UiDrag{});

@@ -51,16 +51,19 @@ std::optional<GameField> FindGameField(const world::World& Game, const UiBindSou
     return std::nullopt;
 }
 
-std::optional<core::Json> ReadGameValue(const world::World& Game, const UiBindSource& Source) {
-    const std::optional<GameField> Found = FindGameField(Game, Source);
+const core::Json* ReadGameValue(UiBindingFrame& Frame, const UiBindSource& Source) {
+    const std::optional<GameField> Found = FindGameField(*Frame.Game, Source);
     if (!Found) {
-        return std::nullopt;
+        return nullptr;
     }
-    const void* Instance = Found->Slot->Find(Game);
+    if (const auto Cached = Frame.Fields.find(Found->Field); Cached != Frame.Fields.end()) {
+        return &Cached->second;
+    }
+    const void* Instance = Found->Slot->Find(*Frame.Game);
     if (Instance == nullptr) {
-        return std::nullopt;
+        return nullptr;
     }
-    return Found->Field->ReadJson(Instance);
+    return &Frame.Fields.emplace(Found->Field, Found->Field->ReadJson(Instance)).first->second;
 }
 
 bool IsScalarKind(core::FieldKind Kind) {
@@ -159,15 +162,9 @@ std::string_view TargetComponent(UiBindTarget Target) {
 }
 
 using BindWorld = world::SystemWorld<
-    world::Reads<
-        UiBindComponent,
-        world::ChildOfComponent,
-        UiListComponent,
-        UiListRuntimeComponent,
-        TextInputRuntimeComponent,
-        UiGameWorld,
-        UiPreviewItem>,
+    world::Reads<UiBindComponent, world::ChildOfComponent, TextInputRuntimeComponent, UiPreviewItem>,
     world::Writes<
+        UiBindingFrame,
         TextComponent,
         PanelComponent,
         ImageNodeComponent,
@@ -182,52 +179,19 @@ using BindWorld = world::SystemWorld<
         DragSourceComponent,
         TextureNodeComponent>>;
 
-std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Game, world::EntityId Entity) {
-    world::EntityId Current = Entity;
-    for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Current.IsValid(); ++Depth) {
-        const auto* Parent = World.TryGet<world::ChildOfComponent>(Current);
-        const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
-        if (!ParentEntity.IsValid()) {
-            return World.GetResource<UiPreviewItem>().Value;
+const core::Json* FindItem(BindWorld& World, const UiBindingFrame& Frame, world::EntityId Entity) {
+    for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Entity.IsValid(); ++Depth) {
+        if (const auto Row = Frame.Rows.find(Entity.Pack64()); Row != Frame.Rows.end()) {
+            return Row->second;
         }
-        const auto* Items = World.TryGet<UiListRuntimeComponent>(ParentEntity);
-        const auto* List = World.TryGet<UiListComponent>(ParentEntity);
-        if (Items != nullptr && List != nullptr) {
-            const auto Found = std::ranges::find_if(Items->Items, [&](const world::EntityRef& Item) {
-                return World.Resolve(Item) == Current;
-            });
-            const auto Row = static_cast<usize>(Found - Items->Items.begin());
-            if (Found != Items->Items.end() && Row < Items->ItemIndexes.size()) {
-                const std::optional<core::Json> Array = ReadGameValue(Game, List->From);
-                const usize Index = Items->ItemIndexes[Row];
-                if (!Array || !Array->IsArray() || Index >= Array->Size()) {
-                    return std::nullopt;
-                }
-                return (*Array)[Index];
-            }
+        const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
+        Entity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+        if (!Entity.IsValid()) {
+            const auto& Preview = World.GetResource<UiPreviewItem>().Value;
+            return Preview ? &*Preview : nullptr;
         }
-        Current = ParentEntity;
     }
-    return std::nullopt;
-}
-
-std::optional<core::Json> ReadSource(
-    BindWorld& World,
-    const world::World& Game,
-    world::EntityId Entity,
-    const UiBindSource& Source
-) {
-    if (Source.Resource != UiListItemSource) {
-        return ReadGameValue(Game, Source);
-    }
-    std::optional<core::Json> Item = ReadItemValue(World, Game, Entity);
-    if (!Item || Source.Field.empty()) {
-        return Item;
-    }
-    if (!Item->IsObject() || !Item->Contains(Source.Field)) {
-        return std::nullopt;
-    }
-    return (*Item)[Source.Field];
+    return nullptr;
 }
 
 void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Binding, const core::Json& Value) {
@@ -331,13 +295,24 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
 
 void BindSystem(BindWorld& World) {
     PLANA_PROFILE_SCOPE("ui.bind");
-    const world::World* Game = World.GetResource<UiGameWorld>().Game;
-    if (Game == nullptr) {
+    auto& Frame = World.GetResource<UiBindingFrame>();
+    if (Frame.Game == nullptr) {
         return;
     }
     World.Each<UiBindComponent>([&](world::EntityId Entity, const UiBindComponent& Bind) {
+        const core::Json* Item = nullptr;
         for (const UiBinding& Binding : Bind.Bindings) {
-            if (const std::optional<core::Json> Value = ReadSource(World, *Game, Entity, Binding.From)) {
+            const UiBindSource& Source = Binding.From;
+            const core::Json* Value = nullptr;
+            if (Source.Resource == UiListItemSource) {
+                if (Item == nullptr) {
+                    Item = FindItem(World, Frame, Entity);
+                }
+                Value = Item != nullptr && !Source.Field.empty() ? Item->Find(Source.Field) : Item;
+            } else {
+                Value = ReadGameValue(Frame, Source);
+            }
+            if (Value != nullptr) {
                 ApplyBinding(World, Entity, Binding, *Value);
             }
         }
@@ -620,6 +595,14 @@ std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
 
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const world::World* Game) {
     PLANA_PROFILE_SCOPE("ui.list");
+    auto* const BindingFrame = Ui.TryGetResource<UiBindingFrame>();
+    if (BindingFrame == nullptr) {
+        return;
+    }
+    UiBindingFrame& Frame = *BindingFrame;
+    Frame.Rows.clear();
+    Frame.Fields.clear();
+    Frame.Game = Game;
     if (Game == nullptr) {
         return;
     }
@@ -636,8 +619,8 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         };
         AddTemplate(Source.Template);
         std::ranges::for_each(Source.ItemTemplates, AddTemplate);
-        const std::optional<core::Json> Array = ReadGameValue(*Game, Source.From);
-        if (std::ranges::contains(ListTemplates, nullptr) || !Array || !Array->IsArray()) {
+        const core::Json* Array = ReadGameValue(Frame, Source.From);
+        if (std::ranges::contains(ListTemplates, nullptr) || Array == nullptr || !Array->IsArray()) {
             continue;
         }
         const auto Count = static_cast<u32>(Array->Size());
@@ -709,6 +692,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
             if (RowHeight.has_value()) {
                 PlaceVirtualRow(Ui, Row, Position, *RowHeight, RowIndent);
             }
+            Frame.Rows.emplace(Row.Pack64(), &(*Array)[Item]);
             Items.Items.push_back(Ui.MakeRef(Row));
             Items.ItemIndexes.push_back(Item);
             Items.TemplateIndexes.push_back(TemplateIndex);
