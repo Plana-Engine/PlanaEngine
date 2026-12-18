@@ -535,10 +535,10 @@ std::vector<u8> NavigationMesh::Cook() const {
     Append(Bytes, core::BytesOf(BakeHeader{.Config = Self->Config}));
     for (const auto& [Key, Entry] : Self->Grid) {
         const TileDescription Record{
-            Fingerprint(core::BytesOfArray(Entry->Triangles)),
-            Key.first,
-            Key.second,
-            Entry->Data.size()
+            .GeometryHash = Fingerprint(core::BytesOfArray(Entry->Triangles)),
+            .X = Key.first,
+            .Z = Key.second,
+            .Size = Entry->Data.size()
         };
         Append(Bytes, core::BytesOf(Record));
         Append(Bytes, Entry->Data);

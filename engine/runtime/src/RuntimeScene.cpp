@@ -55,7 +55,7 @@ namespace plana::runtime {
 namespace {
 
 std::string NavigationPath(std::string_view Scene, const gameplay::IGameModule* Game) {
-    const std::string_view Project = Game ? Game->GetName() : std::string_view{};
+    const std::string_view Project = Game != nullptr ? Game->GetName() : std::string_view{};
     return std::format(
         "cooked://navigation/{:016x}/{:016x}.navmesh",
         core::HashString64(Project),
@@ -211,7 +211,7 @@ core::Result<std::string> Runtime::CookNavigation() {
             "navigation_bake needs a walkable NavigationSurface after sim_step"
         );
     }
-    const auto Path = NavigationPath(Scene, GetGameModule());
+    auto Path = NavigationPath(Scene, GetGameModule());
     if (auto Written = Self->Vfs.WriteBytesAtomic(Path, Mesh->Cook()); !Written) {
         return core::Fail(Written.error());
     }
