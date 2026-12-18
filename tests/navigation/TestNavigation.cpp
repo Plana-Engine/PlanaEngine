@@ -243,7 +243,7 @@ TEST_CASE("Moving a navigation obstacle changes routes only on affected ticks", 
     SpawnLevel(World, 3.0);
     const auto Box = World.Spawn("Obstacle");
     World.AddOrReplace<world::TransformComponent>(Box).Position = {0.0, 1.0, 4.5};
-    World.AddOrReplace<navigation::NavigationObstacleComponent>(Box).HalfExtents = {0.25f, 1.0f, 1.6f};
+    World.AddOrReplace<navigation::NavigationObstacleComponent>(Box).HalfExtentsM = {0.25f, 1.0f, 1.6f};
     REQUIRE(Engine.StepFrames(1) == 1u);
     const auto* Service = World.TryGetResource<navigation::NavigationService>();
     REQUIRE(Service);

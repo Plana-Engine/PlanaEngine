@@ -30,7 +30,7 @@ const core::TypeDescriptor& NavigationObstacleComponent::DescribeType() {
                                        "NavigationObstacle",
                                        "Blocks walking inside a world-axis box centered at the entity's global position"
     )
-                                       .Field("HalfExtents", &NavigationObstacleComponent::HalfExtents)
+                                       .Field("HalfExtentsM", &NavigationObstacleComponent::HalfExtentsM)
                                        .Describe("World half-extents in meters, independent of rotation and scale")
                                        .AtLeast(0.0)
                                        .Build();
@@ -229,7 +229,7 @@ void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
         [&](world::EntityId,
             const NavigationObstacleComponent& Obstacle,
             const world::GlobalTransformComponent& Place) {
-            Boxes.push_back({.Center = core::Vec3{Place.Position.ToDVec3()}, .HalfExtents = Obstacle.HalfExtents});
+            Boxes.push_back({.Center = core::Vec3{Place.Position.ToDVec3()}, .HalfExtents = Obstacle.HalfExtentsM});
         }
     );
     Navigation.UpdateObstacles(std::move(Boxes));

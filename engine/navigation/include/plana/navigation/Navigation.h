@@ -35,7 +35,7 @@ struct NavigationSurfaceComponent {
 };
 
 struct NavigationObstacleComponent {
-    core::Vec3 HalfExtents{0.5f};
+    core::Vec3 HalfExtentsM{0.5f};
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
