@@ -89,7 +89,7 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     const core::Json Json = Engine.Inspect();
     const core::Json& Audio = Json["audio"];
     CHECK(Audio["initialized"].AsBool().value_or(false));
-    CHECK_FALSE(Audio["device_open"].AsBool().value_or(false));
+    CHECK(Audio["device_open"] == false);
     CHECK(Audio["clock"]["frames"] == ClockFrames(Engine));
     CHECK(Audio["clock"]["sample_rate"] == 48000u);
     REQUIRE(Audio["streams"].Size() == 1u);

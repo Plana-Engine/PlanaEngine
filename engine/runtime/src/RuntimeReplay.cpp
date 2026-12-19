@@ -1,4 +1,4 @@
-// Input recording and replay (ARCHITECTURE 3.6, Input Replay): the runtime records the input every fixed tick
+// Input recording and replay (ARCHITECTURE 3.7, Input Replay): the runtime records the input every fixed tick
 // resolved since the scene started, writes it as a .replay.json document on request, and replays such a document by
 // feeding its ticks instead of live input.
 

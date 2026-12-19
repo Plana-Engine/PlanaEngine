@@ -206,6 +206,8 @@ struct ToonShadingParams {
 
     core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
     f32 SssStrength = 0.22f;
+    core::Vec3 ShadowCoolTint{0.78f, 0.84f, 1.0f};
+    f32 ShadowCoolBlend = 0.0f;
 
     bool RimEnabled = true;
     core::Vec3 RimColor{1.0f, 0.97f, 0.92f};
@@ -214,11 +216,14 @@ struct ToonShadingParams {
     f32 RimDepthThresholdM = 0.06f;
     f32 RimShadowSideScale = 0.35f;
     f32 RimLightFacing = 1.0f;
+    f32 RimFresnelExponent = 2.0f;
+    f32 RimDarkStrength = 0.12f;
 
     f32 FaceSdfSoftness = 0.04f;
     f32 FaceSphericalNormalBlend = 0.80f;
     f32 FaceCenterHeightM = 0.085f;
     f32 FaceRadiusM = 0.13f;
+    f32 FaceNoseLineStrength = 0.45f;
     bool HairShadowEnabled = true;
     f32 HairShadowOffsetPixels = 7.0f;
     f32 HairShadowStrength = 0.55f;
@@ -227,20 +232,30 @@ struct ToonShadingParams {
     f32 HairSpecularStrength = 0.20f;
     f32 HairSpecularExponent = 220.0f;
     f32 HairSpecularShift = 0.12f;
+    f32 HairSphericalBlend = 0.65f;
     f32 HairSecondaryStrength = 0.06f;
     f32 HairSecondaryExponent = 40.0f;
     f32 HairSecondaryShift = -0.18f;
+    f32 HairViewLockBlend = 0.30f;
 
     f32 EyeParallaxDepth = 0.012f;
     f32 EyeHighlightStrength = 1.4f;
     f32 EyeHighlightExponent = 180.0f;
+    f32 EyeAlwaysLitRatio = 0.72f;
     bool SeeThroughEnabled = true;
     f32 SeeThroughOpacity = 0.55f;
+    f32 SeeThroughMaxDepthM = 0.18f;
+    f32 SeeThroughHorizontalAngleDeg = 70.0f;
+    f32 SeeThroughVerticalAngleDeg = 45.0f;
 
     f32 SpecularStrength = 0.85f;
     f32 MatCapStrength = 0.65f;
+    f32 MatCapShadowScale = 0.55f;
+    f32 FabricSheenStrength = 0.35f;
+    f32 FabricRimDarkeningStrength = 0.25f;
 
     f32 ScreenAoStrength = 0.5f;
+    f32 LocalLightValuePreserveBlend = 0.80f;
 
     bool OutlineEnabled = true;
     f32 OutlineWidthPixels = 1.6f;
@@ -248,6 +263,7 @@ struct ToonShadingParams {
     f32 OutlineFadeStartM = 14.0f;
     f32 OutlineFadeLengthM = 24.0f;
     f32 OutlineDepthBias = 0.0006f;
+    f32 OutlineFlattenViewZBlend = 0.60f;
     core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
 };
 

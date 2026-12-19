@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -127,7 +128,8 @@ public:
             Call("world_query", {{"with_components", {"Projectile", "Transform"}}})["result"]["entities"];
         for (const Json& Entity : ProjectileEntities.Elements()) {
             const Json& Projectile = Entity["components"]["Projectile"];
-            if (Projectile["remaining_lifetime_sec"].AsF64().value_or(0.0) <= 0.0) {
+            if (Projectile["remaining_lifetime_sec"].AsF64().value_or(std::numeric_limits<plana::f64>::infinity()) <=
+                0.0) {
                 continue;
             }
             Projectiles.PushBack({

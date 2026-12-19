@@ -112,6 +112,7 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     Entry.FaceSdfPath = CpuMaterial->FaceSdfTexturePath;
     Entry.MatCapPath = CpuMaterial->MatCapTexturePath;
     Entry.DetailNormalPath = CpuMaterial->DetailNormalTexturePath;
+    Entry.ToonControlPath = CpuMaterial->ToonControlTexturePath;
     Entry.CustomShaderPath = CpuMaterial->CustomShaderPath;
     if (Entry.MaterialSlotIndex < MaterialCustomShaderPaths.size()) {
         MaterialCustomShaderPaths[Entry.MaterialSlotIndex] = Entry.CustomShaderPath;
@@ -131,6 +132,7 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     const u32 FaceSdfIndex = ResolveOptional(Entry.FaceSdfPath);
     const u32 MatCapIndex = ResolveOptional(Entry.MatCapPath);
     const u32 DetailNormalIndex = ResolveOptional(Entry.DetailNormalPath);
+    const u32 ToonControlIndex = ResolveOptional(Entry.ToonControlPath);
 
     const asset::MaterialBinaryDescription* Override = nullptr;
     if (MaterialOverrides) {
@@ -190,6 +192,7 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     Updated.DetailNormalBindlessIndex = DetailNormalIndex;
     Updated.DetailUvScale = Description.DetailUvScale;
     Updated.DetailNormalScale = Description.DetailNormalScale;
+    Updated.ToonControlBindlessIndex = ToonControlIndex;
 
     GpuMaterialData& Destination = MaterialCpuTable[Entry.MaterialSlotIndex];
     if (Destination != Updated) {

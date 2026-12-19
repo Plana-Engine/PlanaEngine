@@ -55,7 +55,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
     CHECK(LightJson["light_count"].AsU32().value_or(0) == 4u);
     CHECK(LightJson["toon_key_light_index"].AsI64().value_or(0) == -1);
-    CHECK(LightJson["dropped_cluster_entries"].AsU32().value_or(0) == 0u);
+    CHECK(LightJson["dropped_cluster_entries"] == 0u);
     CHECK(TargetRenderer->Inspect()["exposure"]["camera_ev100"].AsF32().value_or(0.0f) == Catch::Approx(5.0f));
 
     render::ImageRgba8 Lit{};
@@ -66,7 +66,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     SetLocalLightsEnabled(Engine.GetWorld(), false);
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().LocalLights == 0u);
-    CHECK(TargetRenderer->Inspect()["local_lights"]["light_count"].AsU32().value_or(0) == 0u);
+    CHECK(TargetRenderer->Inspect()["local_lights"]["light_count"] == 0u);
     render::ImageRgba8 Unlit{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unlit, true));
 

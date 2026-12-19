@@ -647,7 +647,7 @@ if(EXTRACT_OWNER_ERRORS)
     message(FATAL_ERROR
         "render_extract reads only the feature modules' data headers (*Component.h, *Components.h); compute the value "
         "in its owner module's system and keep it on a component or resource (AGENTS.md rule `write-owner`, the owner "
-        "test in ARCHITECTURE 3.5):\n${EXTRACT_OWNER_TEXT}")
+        "test in ARCHITECTURE 3.6):\n${EXTRACT_OWNER_TEXT}")
 endif()
 
 set(TEMP_PATH_ERRORS "")

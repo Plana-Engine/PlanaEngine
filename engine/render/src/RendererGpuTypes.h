@@ -141,14 +141,17 @@ struct GpuSceneGlobals {
     f32 LocalShadowAtlasTexel = 0.0f;
 
     core::Vec4 ToonIndirectParams{0.35f, 1.0f, 0.45f, 0.6f};
-    core::Vec4 ToonIndirectRangeAndSelfShadow{0.6f, 1.25f, 0.5f, 0.0f};
+    core::Vec4 ToonIndirectRangeAndSelfShadow{0.6f, 1.25f, 0.5f, 0.6f};
 
-    core::Vec4 ToonLightLimitParams{1.0f, 1.0f, 0.0f, 0.0f};
+    core::Vec4 ToonLightLimitParams{1.0f, 1.0f, 2.0f, 0.12f};
+    core::Vec4 ToonCoolTintAndBlend{0.78f, 0.84f, 1.0f, 0.0f};
+    core::Vec4 ToonSeeThroughParams{0.18f, 0.658f, 0.293f, 0.80f};
+    core::Vec4 ToonFabricParams{0.35f, 0.25f, 0.0f, 0.0f};
 
     u32 ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ReflectionProbeCount = 0;
     u32 ScreenReflectionBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ReflectionProbeReserved1 = 0;
+    u32 ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
     core::Vec4 ShadingEyePosition{0.0f, 0.0f, 0.0f, 0.0f};
 
     u32 FogParamsBindless = rhi::Device::InvalidBindlessIndex;
@@ -172,7 +175,7 @@ struct GpuSceneGlobals {
 
     core::Vec4 CameraWorldOrigin{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuSceneGlobals) == 1200, "GpuSceneGlobals must be 1200 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1248, "GpuSceneGlobals must be 1248 bytes");
 
 struct GpuGiVolume {
     core::Vec4 Origin{0.0f, 0.0f, 0.0f, 0.0f};

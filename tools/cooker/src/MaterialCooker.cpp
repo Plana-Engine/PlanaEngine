@@ -32,7 +32,7 @@ inline constexpr std::string_view MaterialFileSuffix = ".material.json";
 inline constexpr u32 MaterialInstanceSchemaVersion = 1u;
 inline constexpr usize MaxParentDepth = 16u;
 
-inline constexpr std::array<std::string_view, 22> MaterialInstanceOwnKeys = {
+inline constexpr std::array<std::string_view, 23> MaterialInstanceOwnKeys = {
     "schema_version",
     "parent",
     "base_color",
@@ -54,6 +54,7 @@ inline constexpr std::array<std::string_view, 22> MaterialInstanceOwnKeys = {
     "face_sdf_texture",
     "matcap_texture",
     "detail_normal_texture",
+    "toon_control_texture",
     "source_name",
 };
 
@@ -218,6 +219,7 @@ void ApplyScalarAndAlphaFields(core::JsonObjectReader& Reader, asset::MaterialBi
     ReadTexturePathField(Reader, "face_sdf_texture", InOutMaterial.FaceSdfTexturePath);
     ReadTexturePathField(Reader, "matcap_texture", InOutMaterial.MatCapTexturePath);
     ReadTexturePathField(Reader, "detail_normal_texture", InOutMaterial.DetailNormalTexturePath);
+    ReadTexturePathField(Reader, "toon_control_texture", InOutMaterial.ToonControlTexturePath);
 
     if (core::Result<void> Status = Reader.Finish(); !Status) {
         return Status;
