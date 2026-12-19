@@ -1,5 +1,5 @@
 // Agent playtest_run: plays a .playtest.json scenario through the agent tools and reports whether it reached its goal
-// (ARCHITECTURE 3.6, AI Playtest).
+// (ARCHITECTURE 3.7, AI Playtest).
 
 #include <algorithm>
 #include <array>

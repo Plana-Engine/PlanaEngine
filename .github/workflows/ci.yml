@@ -97,7 +97,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           code=true
-          # Review movies (tests tagged [review_movie], ARCHITECTURE 3.6 Offline Movie Output) take minutes on
+          # Review movies (tests tagged [review_movie], ARCHITECTURE 3.7 Offline Movie Output) take minutes on
           # Lavapipe: render them for pull requests that touch animation or the movie output, and on manual runs.
           # Merge queue entries skip them: the pull request run already rendered them for review.
           review_movies=false

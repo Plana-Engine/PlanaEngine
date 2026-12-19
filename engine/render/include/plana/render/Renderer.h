@@ -48,6 +48,7 @@ struct RenderFrameStats {
     u32 BloomMipsRendered = 0;
     u32 BloomDiffusionMipsRendered = 0;
     bool DepthPrepassRendered = false;
+    bool HairDepthRendered = false;
     bool ScreenOcclusionRendered = false;
     bool ScreenReflectionsRendered = false;
     bool DepthOfFieldRendered = false;

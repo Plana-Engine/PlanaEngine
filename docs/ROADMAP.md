@@ -51,7 +51,7 @@ flowchart TB
   엔진 기능은 다음 Stage에서의 두 번째 쓰임새가 있어야 합니다(AGENTS.md 규칙 `tuning-not-constants`).
 - **주 작업 방식은 플레이하며 개발하기**: 게임을 플레이하다가 Editor의 AI 채팅에서 AI와 대화하며 그 자리에서 고칩니다.
   편집·재시작 기능(M21, M22)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
-- **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 AI(MCP)는 두 입구입니다(ARCHITECTURE 3.6).
+- **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 AI(MCP)는 두 입구입니다(ARCHITECTURE 3.7).
   에디터 명령 층(M21)과 사람 편집 UI(M22)는 Stage 3 뒤에 넣고, Stage 3 레벨은 AI 채팅으로 배치합니다.
 - **Stage 종료 시 재계획**: Stage가 끝나면 그 결과(엔진 결함·누락, 제작 속도, 성능 실측)로 다음 묶음의 범위와 순서를 다시 정합니다.
 - **표시**: 파일 형식·ID 규칙·컴포넌트 구조와 사용자가 정한 방향만 **(확정)**이고, 나머지와 M21 이후 전체는 착수 때 다시 보는 초안입니다.
@@ -94,9 +94,9 @@ flowchart TB
 - **M15 NPC AI**: Recast/Detour 타일 NavMesh(오프라인 `navigation_bake`·동적 `NavigationObstacle`), 시야·소리 감지(`Perception`·`NoiseRequest`), `.behavior.json` 선언적 상태 머신, `AiControllerComponent::Controlled` 조종 관계.
   ECS 규모 기준선(`scripts/benchmark.ps1 -Benchmark World`): 무변경 틱 엔티티당 약 0.7 µs(1천 0.7 ms, 1만 7.3 ms, 10만 74 ms)로 공포 샘플 규모에서는 변경 감지가 불필요하며 10만 엔티티를 다루는 M26에서 블록 단위 변경 버전을 넣습니다([BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md)).
   후보: 행동 트리는 상태 머신으로 모자란 NPC가 생길 때.
-- **M16 Runtime UI**: **(확정)** 외부 UI 라이브러리 없이 별도 `ui::UiWorld`와 `.ui.json`·이름 붙은 스타일·문자열 표 키만 쓰고, 게임과는 `UiBind`/`UiList` 복사 및 `UiActionRequest` 두 길로만 잇습니다([RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)).
-  Yoga 배치, FreeType SDF + HarfBuzz(한글 IME `TextInput` 포함), 화면 스택, `UiWorldAnchor`, 가상 목록·트리·드롭다운·슬라이더·체크박스, 에이전트 UI 조회·포인터 클릭.
-  후보: DPI·터치, 패드 아이콘·진동, UI 클립·3D 패널·머티리얼·파티클·오프스크린 3D·시퀀스 연동(전투 HUD는 M24).
+- **M16 Runtime UI**: **(확정)** 외부 UI 라이브러리 없이 별도 `ui::UiWorld`와 `.ui.json`·이름 붙은 스타일(키프레임 `UiClip` 색 키만 예외)·문자열 표 키만 쓰고, 게임과는 `UiBind`/`UiList` 복사 및 `UiActionRequest` 두 길로만 잇습니다([RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)).
+  Yoga 배치, FreeType SDF + HarfBuzz(한글 IME `TextInput` 포함), 화면 스택, `UiWorldAnchor`, 키프레임 UI 클립(`UiClip`), 가상 목록·트리·드롭다운·슬라이더·체크박스, 에이전트 UI 조회·포인터 클릭.
+  후보: DPI·터치, 패드 아이콘·진동, 3D 패널·머티리얼·파티클·오프스크린 3D·시퀀스 연동(전투 HUD는 M24).
 - **M17 Save System**: **(확정)** 게임이 등록한 `GameResource` 전체와 `SavedComponent` 엔티티(및 자식)만 `save://<slot>.save.json`에 저장하고 깨진 파일은 실행 중 게임을 건드리기 전에 거절하며, 세이브·플레이어 설정(`save://settings.json`)·튜닝(`config/input_bindings.json`)은 모두 `core::UpgradeSchemaVersion`으로 옛 버전을 올려 읽습니다.
   델타 저장·범용 직렬화는 M28입니다.
 - **M18 Realtime GI & Post Process**: **(확정)** 하드웨어 레이 쿼리 프로브 GI(`GiVolumeComponent`, DDGI) 단일 경로만 두고 레이 트레이싱이 없는 장치는 GI 없이 IBL만 그리며, 기본 안티에일리어싱은 TAA입니다.
@@ -162,7 +162,7 @@ flowchart TB
 - **`plana::net`**: `INetTransport`(실제 UDP + 지연·손실을 넣는 인메모리 루프백), 안정 `NetId`, 리플렉션 기반 상태 복제.
 - **복제 엔티티 `Uuid`**: 서버 엔티티는 서버 `Uuid`를 쓰고, 클라이언트가 예측으로 만드는 엔티티는 피어 번호 네임스페이스로 겹치지 않게 만든 뒤 서버 확인 때 맞춥니다.
 - **예측과 보간**: 입력 스트림 전송, 보행 캐릭터 예측/보정(M21 스냅샷 재사용), 원격 엔티티 보간.
-- **접속한 플레이어의 참가**: 한 명일 때와 같은 `AddOnPlayerJoined` 시스템으로 캐릭터를 만듭니다(ARCHITECTURE 3.5).
+- **접속한 플레이어의 참가**: 한 명일 때와 같은 `AddOnPlayerJoined` 시스템으로 캐릭터를 만듭니다(ARCHITECTURE 3.6).
 - **완료 조건**
   - 리슨 서버 1 + 클라이언트 3이 테스트 장소를 보행·상호작용하며 예측/보정과 보간 검증 통과
   - 인위적 지연·손실에서도 크래시·상태 발산 없이 복구

@@ -332,6 +332,7 @@ struct Renderer::ImplState {
     static constexpr u32 MaxShadowCascades = 4;
     static constexpr u32 MaxBloomMips = 6;
     static constexpr u32 ToonRampAtlasWidth = 256;
+    static constexpr u32 ToonRampAtlasHeight = ToonRampRowCount * 2u;
     static constexpr u32 ToonMatCapDimension = 128;
     static constexpr usize InitialMaxDebugLineVertices = 16384;
     static constexpr usize InitialMaxInstances = 4096;
@@ -591,6 +592,9 @@ struct Renderer::ImplState {
             rhi::Device::InvalidBindlessIndex,
         };
         u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::TextureHandle ToonHairDepth{};
+        rhi::ResourceState ToonHairDepthState = rhi::ResourceState::Undefined;
+        u32 ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
         rhi::TextureHandle PrepassNormalRoughness{};
         rhi::ResourceState PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
         u32 PrepassNormalRoughnessBindless = rhi::Device::InvalidBindlessIndex;
@@ -619,6 +623,8 @@ struct Renderer::ImplState {
         u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
         u32 ColorLutBindless = rhi::Device::InvalidBindlessIndex;
         std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
+        core::Vec3 BakedToonCoolTint{0.78f, 0.84f, 1.0f};
+        f32 BakedToonCoolBlend = 0.0f;
         u64 ToonRampBakeCount = 0;
         u64 UploadedLutRevision = 0;
         u32 UploadedLutSize = 0;
@@ -973,6 +979,8 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 
+    void DestroyViewportTargets();
+    void CreateViewportPrepassTargets(u32 NewViewW, u32 NewViewH);
     [[nodiscard]] bool RecreateViewportTargets(u32 NewViewW, u32 NewViewH);
 
     [[nodiscard]] bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight);
@@ -1025,6 +1033,7 @@ struct Renderer::ImplState {
         u32 OutlineInstanceCount{0};
         u32 HairStencilInstanceCount{0};
         bool RunDepthPrepass{false};
+        bool RunHairDepth{false};
         bool RunOcclusionCulling{false};
         bool RunSeeThrough{false};
         bool RunScreenOcclusion{false};
@@ -1070,6 +1079,7 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphParticleRefractionShift{};
         RenderGraphTextureHandle RenderGraphRefractedHdr{};
         RenderGraphTextureHandle RenderGraphPrepassDepth{};
+        RenderGraphTextureHandle RenderGraphToonHairDepth{};
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
         RenderGraphTextureHandle RenderGraphPrepassNormalRoughness{};
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenReflection{};
@@ -1131,6 +1141,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool PrepareDebugLinesAndOverlay(FrameState& F);
     void UploadDebugLinesAndOverlay(FrameState& F);
     void UploadInstanceBuffers(const FrameState& F);
+    void PopulateToonSceneGlobals(const FrameState& F, f32 PixelScale, GpuSceneGlobals& Globals) const;
     [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
     void ImportPbrResources(FrameState& F);
     void AddCullPasses(FrameState& F);
@@ -1147,6 +1158,7 @@ struct Renderer::ImplState {
     void AddOcclusionCullEarlyPass(FrameState& F);
 
     void AddOcclusionCullLatePasses(FrameState& F);
+    void AddToonHairDepthPass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
     struct PrepassPipelineSet {
         rhi::GraphicsPipelineHandle SingleSided{};
