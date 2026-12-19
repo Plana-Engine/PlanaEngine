@@ -485,10 +485,32 @@ bool HasChildren(const TreeShape& Shape, u32 Item) {
     return Item + 1 < Shape.Depths.size() && Shape.Depths[Item + 1] > Shape.Depths[Item];
 }
 
+// Element-by-element view of a list's source array so a virtual UiList converts only its visible rows to JSON.
+struct ListArrayView {
+    UiBindingFrame* Frame = nullptr;
+    const core::FieldDescriptor* Field = nullptr;
+    const void* Instance = nullptr;
+    const core::Json* InlineArray = nullptr;
+    u32 Count = 0;
+
+    [[nodiscard]] const core::Json& At(u32 Index) const {
+        if (InlineArray != nullptr) {
+            return (*InlineArray)[Index];
+        }
+        auto& Elements = Frame->ArrayElements[Field];
+        if (const auto Cached = Elements.find(Index); Cached != Elements.end()) {
+            return Cached->second;
+        }
+        return Elements.emplace(Index, Field->ReadArrayElementJson(Instance, Index)).first->second;
+    }
+};
+
 // The items whose ancestors are all expanded, in array order.
-TreeShape ShapeTree(const core::Json& Array, const std::vector<u32>& Expanded) {
+TreeShape ShapeTree(const ListArrayView& Array, const std::vector<u32>& Expanded) {
     TreeShape Shape;
-    for (const core::Json& Item : Array.Elements()) {
+    Shape.Depths.reserve(Array.Count);
+    for (u32 Index = 0; Index < Array.Count; ++Index) {
+        const core::Json& Item = Array.At(Index);
         const core::Json& Depth = Item.IsObject() ? Item["depth"] : core::Json();
         Shape.Depths.push_back(static_cast<u32>(std::max(Depth.AsF64().value_or(0.0), 0.0)));
     }
@@ -595,28 +617,94 @@ std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
 
 namespace {
 
+// True when List sits under an unselected TabPage, a closed Menu Popup (Dropdown Popups stay live so the closed
+// Dropdown button shows its chosen option's text), or a Display::None Node.
+bool IsListInHiddenSubtree(const world::World& Ui, world::EntityId List) {
+    world::EntityId At = List;
+    for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && At.IsValid(); ++Depth) {
+        if (const auto* Node = Ui.TryGet<NodeComponent>(At); Node != nullptr && Node->Display == UiDisplay::None) {
+            return true;
+        }
+        const auto* Parent = Ui.TryGet<world::ChildOfComponent>(At);
+        const world::EntityId ParentEntity = Parent != nullptr ? Ui.Resolve(Parent->Parent) : world::EntityId{};
+        if (const auto* Page = Ui.TryGet<TabPageComponent>(At); Page != nullptr && ParentEntity.IsValid()) {
+            if (const auto* Tabs = Ui.TryGet<TabsComponent>(ParentEntity);
+                Tabs != nullptr && Tabs->Selected != Page->Name) {
+                return true;
+            }
+        }
+        if (Ui.Has<PopupComponent>(At) && ParentEntity.IsValid()) {
+            if (const auto* Menu = Ui.TryGet<MenuRuntimeComponent>(ParentEntity); Menu != nullptr && !Menu->Open) {
+                return true;
+            }
+        }
+        At = ParentEntity;
+    }
+    return false;
+}
+
 // The array a list shows: a game resource field, or for a list in a list row, a field of that row's item.
-const core::Json* ReadListArray(
+std::optional<ListArrayView> ReadListArray(
     const world::World& Ui,
     UiBindingFrame& Frame,
     world::EntityId List,
     const UiBindSource& From
 ) {
     if (From.Resource != UiListItemSource) {
-        return ReadGameValue(Frame, From);
+        const std::optional<GameField> Found = FindGameField(*Frame.Game, From);
+        if (!Found || Found->Field->Kind != core::FieldKind::Array) {
+            return std::nullopt;
+        }
+        if (const auto Cached = Frame.Fields.find(Found->Field); Cached != Frame.Fields.end()) {
+            return Cached->second.IsArray()
+                ? std::optional(
+                      ListArrayView{.InlineArray = &Cached->second, .Count = static_cast<u32>(Cached->second.Size())}
+                  )
+                : std::nullopt;
+        }
+        const void* Instance = Found->Slot->Find(*Frame.Game);
+        if (Instance == nullptr) {
+            return std::nullopt;
+        }
+        if (Found->Field->GetArraySize && Found->Field->ReadArrayElementJson) {
+            return ListArrayView{
+                .Frame = &Frame,
+                .Field = Found->Field,
+                .Instance = Instance,
+                .Count = static_cast<u32>(Found->Field->GetArraySize(Instance)),
+            };
+        }
+        const core::Json* Array = ReadGameValue(Frame, From);
+        return Array != nullptr && Array->IsArray()
+            ? std::optional(ListArrayView{.InlineArray = Array, .Count = static_cast<u32>(Array->Size())})
+            : std::nullopt;
     }
     world::EntityId Entity = List;
     for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Entity.IsValid(); ++Depth) {
         if (const auto Row = Frame.Rows.find(Entity.Pack64()); Row != Frame.Rows.end()) {
-            return Row->second->Find(From.Field);
+            const core::Json* Array = Row->second->Find(From.Field);
+            return Array != nullptr && Array->IsArray()
+                ? std::optional(ListArrayView{.InlineArray = Array, .Count = static_cast<u32>(Array->Size())})
+                : std::nullopt;
         }
         const auto* Parent = Ui.TryGet<world::ChildOfComponent>(Entity);
         Entity = Parent != nullptr ? Ui.Resolve(Parent->Parent) : world::EntityId{};
     }
-    return nullptr;
+    return std::nullopt;
 }
 
 void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame, world::EntityId List) {
+    if (IsListInHiddenSubtree(Ui, List)) {
+        if (const auto* Old = Ui.TryGet<UiListRuntimeComponent>(List); Old != nullptr && !Old->Items.empty()) {
+            for (const world::EntityRef& Item : Old->Items) {
+                if (const world::EntityId Entity = Ui.Resolve(Item); Entity.IsValid()) {
+                    (void)Ui.Despawn(Entity);
+                }
+            }
+            Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, UiListRuntimeComponent{});
+        }
+        return;
+    }
     const auto Source = Ui.Get<UiListComponent>(List);
     std::vector<const core::Json*> ListTemplates;
     const auto AddTemplate = [&](const std::string& Path) {
@@ -625,11 +713,14 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
     };
     AddTemplate(Source.Template);
     std::ranges::for_each(Source.ItemTemplates, AddTemplate);
-    const core::Json* Array = ReadListArray(Ui, Frame, List, Source.From);
-    if (std::ranges::contains(ListTemplates, nullptr) || Array == nullptr || !Array->IsArray()) {
+    if (std::ranges::contains(ListTemplates, nullptr)) {
         return;
     }
-    const auto Count = static_cast<u32>(Array->Size());
+    const std::optional<ListArrayView> Array = ReadListArray(Ui, Frame, List, Source.From);
+    if (!Array.has_value()) {
+        return;
+    }
+    const u32 Count = Array->Count;
     UiListRuntimeComponent Old = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
         ? *Ui.TryGet<UiListRuntimeComponent>(List)
         : UiListRuntimeComponent{};
@@ -647,17 +738,18 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
             return Item >= Count;
         });
         Shape = ShapeTree(*Array, Expanded);
-    } else {
-        Shape.ShownItems.resize(Count);
-        for (u32 Item = 0; Item < Count; ++Item) {
-            Shape.ShownItems[Item] = Item;
-        }
     }
-    const auto Shown = static_cast<u32>(Shape.ShownItems.size());
+    const u32 Shown = Tree != nullptr ? static_cast<u32>(Shape.ShownItems.size()) : Count;
     const std::optional<f32> RowHeight = Source.Virtual ? FindTemplateRowHeight(*ListTemplates.front()) : std::nullopt;
     const RowRange Wanted =
         RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Shown) : RowRange{.First = 0, .End = Shown};
-    const auto WantedItems = std::span(Shape.ShownItems).subspan(Wanted.First, Wanted.End - Wanted.First);
+    const auto IsWantedItem = [&](u32 Item) {
+        if (Tree != nullptr) {
+            const auto WantedItems = std::span(Shape.ShownItems).subspan(Wanted.First, Wanted.End - Wanted.First);
+            return std::ranges::binary_search(WantedItems, Item);
+        }
+        return Item >= Wanted.First && Item < Wanted.End;
+    };
 
     std::unordered_map<u32, world::EntityId> Kept;
     for (usize Row = 0; Row < Old.Items.size(); ++Row) {
@@ -667,8 +759,8 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
         }
         const u32 Item = Row < Old.ItemIndexes.size() ? Old.ItemIndexes[Row] : static_cast<u32>(Row);
         const u32 OldTemplate = Row < Old.TemplateIndexes.size() ? Old.TemplateIndexes[Row] : 0u;
-        const bool SameTemplate = Item < Count && PickTemplate(Source, (*Array)[Item]) == OldTemplate;
-        if (std::ranges::binary_search(WantedItems, Item) && SameTemplate && !Kept.contains(Item)) {
+        if (Item < Count && IsWantedItem(Item) && !Kept.contains(Item) &&
+            PickTemplate(Source, Array->At(Item)) == OldTemplate) {
             Kept.emplace(Item, Entity);
         } else {
             (void)Ui.Despawn(Entity);
@@ -682,8 +774,9 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
         .RowHeightPixels = RowHeight.value_or(0.0f),
     };
     for (usize Position = Wanted.First; Position < Wanted.End; ++Position) {
-        const u32 Item = Shape.ShownItems[Position];
-        const u32 TemplateIndex = PickTemplate(Source, (*Array)[Item]);
+        const u32 Item = Tree != nullptr ? Shape.ShownItems[Position] : static_cast<u32>(Position);
+        const core::Json& Element = Array->At(Item);
+        const u32 TemplateIndex = PickTemplate(Source, Element);
         world::EntityId Row{};
         if (const auto Found = Kept.find(Item); Found != Kept.end()) {
             Row = Found->second;
@@ -697,7 +790,7 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
         if (RowHeight.has_value()) {
             PlaceVirtualRow(Ui, Row, Position, *RowHeight, RowIndent);
         }
-        Frame.Rows.emplace(Row.Pack64(), &(*Array)[Item]);
+        Frame.Rows.emplace(Row.Pack64(), &Element);
         Items.Items.push_back(Ui.MakeRef(Row));
         Items.ItemIndexes.push_back(Item);
         Items.TemplateIndexes.push_back(TemplateIndex);
@@ -740,18 +833,23 @@ world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, worl
     world::EntityId Root{};
     const std::string_view ChildOfName = world::ChildOfComponent::DescribeType().Name;
     for (const auto& [Entity, Entry] : Pending) {
-        core::Json Components = (*Entry)["components"];
-        world::EntityId ParentEntity = Parent;
-        if (Components.Contains(ChildOfName)) {
+        const core::Json& RawComponents = (*Entry)["components"];
+        if (RawComponents.Contains(ChildOfName)) {
+            core::Json Components = RawComponents;
             const std::string* ParentUuid = Components[ChildOfName]["parent"].AsString();
             const auto Found = ParentUuid != nullptr ? Spawned.find(*ParentUuid) : Spawned.end();
-            ParentEntity = Found != Spawned.end() ? Found->second : Parent;
+            const world::EntityId ParentEntity = Found != Spawned.end() ? Found->second : Parent;
             (void)Components.Erase(ChildOfName);
+            (void)Ui.ApplyEntityComponentsJson(Entity, Components);
+            Ui.AddOrReplace<world::ChildOfComponent>(
+                Entity,
+                world::ChildOfComponent{.Parent = Ui.MakeRef(ParentEntity)}
+            );
         } else {
             Root = Entity;
+            (void)Ui.ApplyEntityComponentsJson(Entity, RawComponents);
+            Ui.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Ui.MakeRef(Parent)});
         }
-        (void)Ui.ApplyEntityComponentsJson(Entity, Components);
-        Ui.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Ui.MakeRef(ParentEntity)});
     }
     return Root;
 }

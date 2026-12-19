@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <span>
 
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetManager.h"
@@ -237,9 +238,10 @@ bool IsBehindWall(
             .Origin = Listener,
             .Direction = Offset / static_cast<f32>(Distance),
             .MaxDistance = Distance - OcclusionEmitterClearanceM,
-            .LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
-                physics::LayerBit(physics::PhysicsLayer::DynamicProp),
-            .IgnoreEntity1 = EmitterEntity,
+            .Filter = {
+                .LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer),
+                .IgnoreEntities = std::span<const world::EntityId>(&EmitterEntity, 1u),
+            },
         }
     );
     return Hit.Hit;

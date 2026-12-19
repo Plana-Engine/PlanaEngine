@@ -204,14 +204,14 @@ core::Result<std::string> Runtime::CookNavigation() {
         !(Scene.starts_with("engine://") || Scene.starts_with("game://"))) {
         return core::Fail(core::ErrorCode::Refused, "navigation_bake needs a non-local engine or game scene");
     }
-    const auto* Mesh = Self->Navigation.GetMesh();
+    const auto* Mesh = Self->Navigation.TryGetMesh();
     if (Mesh == nullptr) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             "navigation_bake needs a walkable NavigationSurface after sim_step"
         );
     }
-    auto Path = NavigationPath(Scene, GetGameModule());
+    auto Path = NavigationPath(Scene, TryGetGameModule());
     if (auto Written = Self->Vfs.WriteBytesAtomic(Path, Mesh->Cook()); !Written) {
         return core::Fail(Written.error());
     }
@@ -268,7 +268,7 @@ core::Result<void> Runtime::LoadSceneJson(
     }
     Self->WatchedSceneLogicalPath = std::string(LogicalPath);
     Self->LastLoadedSceneText = std::move(Text);
-    const auto Cooked = NavigationPath(LogicalPath, GetGameModule());
+    const auto Cooked = NavigationPath(LogicalPath, TryGetGameModule());
     if (Self->Vfs.Exists(Cooked)) {
         if (auto Bytes = Self->Vfs.ReadBytes(Cooked)) {
             Self->Navigation.SetCookedTiles(std::move(*Bytes));

@@ -275,16 +275,15 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.AddOrReplace<world::TransformComponent>(HitboxEntity).Position = core::WorldPosition64{-8.0, 2.0, 0.0};
     auto& HitboxRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(HitboxEntity);
     HitboxRigidBody.MotionKind = physics::BodyMotionKind::Kinematic;
-    HitboxRigidBody.Layer = physics::PhysicsLayer::Hitbox;
     auto& HitboxCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(HitboxEntity);
     HitboxCollider.Shape = physics::ColliderShapeKind::Sphere;
+    HitboxCollider.Layer = physics::HitboxPhysicsLayer;
     HitboxCollider.Radius = 0.35f;
 
     const world::EntityId FallingProp = WorldRef.Spawn("FallingPropThroughHitbox");
     WorldRef.AddOrReplace<world::TransformComponent>(FallingProp).Position = core::WorldPosition64{-8.0, 3.0, 0.0};
     auto& PropRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(FallingProp);
     PropRigidBody.MotionKind = physics::BodyMotionKind::Dynamic;
-    PropRigidBody.Layer = physics::PhysicsLayer::DynamicProp;
     auto& PropCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(FallingProp);
     PropCollider.Shape = physics::ColliderShapeKind::Sphere;
     PropCollider.Radius = 0.25f;
@@ -295,12 +294,11 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     DefaultRay.Origin = core::WorldPosition64{-8.0, 2.0, 2.0};
     DefaultRay.Direction = core::Vec3{0.0f, 0.0f, -1.0f};
     DefaultRay.MaxDistance = 5.0;
-    DefaultRay.LayerMask =
-        physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::Character);
+    DefaultRay.Filter.LayerMask = Physics.LayerMask({physics::DefaultPhysicsLayer, physics::CharacterPhysicsLayer});
     CHECK_FALSE(Physics.RaycastClosest(DefaultRay).Hit);
 
     physics::RaycastQuery HitboxRay = DefaultRay;
-    HitboxRay.LayerMask = physics::LayerBit(physics::PhysicsLayer::Hitbox);
+    HitboxRay.Filter.LayerMask = Physics.LayerBit(physics::HitboxPhysicsLayer);
     const physics::RaycastHit HitboxResult = Physics.RaycastClosest(HitboxRay);
     CHECK(HitboxResult.Hit);
     CHECK(HitboxResult.Entity == HitboxEntity);

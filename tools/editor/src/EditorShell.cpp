@@ -233,7 +233,7 @@ EditorShell::~EditorShell() {
 }
 
 core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
-    render::Renderer* Renderer = Engine.GetRenderer();
+    render::Renderer* Renderer = Engine.TryGetRenderer();
     if (Renderer == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "the Editor shell needs the renderer");
     }
@@ -288,7 +288,7 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
 
 void EditorShell::Shutdown() {
     if (Self->Engine != nullptr && Self->GlyphAtlasTexture != core::UiNoTexture) {
-        if (render::Renderer* Renderer = Self->Engine->GetRenderer(); Renderer != nullptr) {
+        if (render::Renderer* Renderer = Self->Engine->TryGetRenderer(); Renderer != nullptr) {
             Renderer->DestroyUiTexture(Self->GlyphAtlasTexture);
         }
     }
@@ -306,7 +306,7 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
         return {};
     }
     platform::Platform& Window = Self->Engine->GetPlatform();
-    const render::Renderer& Renderer = *Self->Engine->GetRenderer();
+    const render::Renderer& Renderer = *Self->Engine->TryGetRenderer();
     // The pointer comes in window points; the shell lays out in the render target's pixels.
     const f32 ScaleX = Window.GetWindowWidth() > 0
         ? static_cast<f32>(Renderer.GetTargetWidth()) / static_cast<f32>(Window.GetWindowWidth())
@@ -361,7 +361,7 @@ void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
         return;
     }
     if (const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas(); Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
-        if (!Self->Engine->GetRenderer()->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
+        if (!Self->Engine->TryGetRenderer()->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
             PLANA_LOG_WARN("Editor shell glyph atlas upload failed: new glyphs draw blank this frame");
         }
         Self->UploadedGlyphAtlasRevision = Atlas.Revision;

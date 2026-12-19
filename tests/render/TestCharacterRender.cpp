@@ -55,7 +55,7 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
     }
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
@@ -84,9 +84,7 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
     REQUIRE(RendererInspect.Contains("toon"));
     CHECK(RendererInspect["toon"]["prepass_target_valid"].AsBool().value_or(false));
     CHECK(RendererInspect["toon"]["hair_depth_target_valid"].AsBool().value_or(false));
-    CHECK(
-        RendererInspect["toon"]["color_lut_size"].AsU32().value_or(0) == 0u
-    );  // character profiles grade without a LUT
+    CHECK(RendererInspect["toon"]["color_lut_size"] == 0u);  // character profiles grade without a LUT
 
     // 2. Vulkan Validation Layers: zero errors / warnings (stencil prepass, feedback-free reads).
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
@@ -107,7 +105,7 @@ TEST_CASE(
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Toon visualization mode test");
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     const auto PixelShare = [](const render::ImageRgba8& Image, const auto& Pick) {
@@ -276,7 +274,7 @@ TEST_CASE(
     REQUIRE(Engine.GetWorld().Remove<world::DepthOfFieldComponent>(ShowcaseCamera));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
     CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
@@ -785,7 +783,7 @@ TEST_CASE(
     // hair keeps ToonHairDepthPass active, verifying that non-hair geometry casts zero bangs shadow onto the face.
     REQUIRE(agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_2", {{"role", "Cloth"}}).has_value());
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    CHECK(Engine.GetRenderer()->GetLastFrameStats().HairDepthRendered);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().HairDepthRendered);
     render::ImageRgba8 WithClothOccluder{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(WithClothOccluder, true));
     CHECK(CountBangsPixels(WithClothOccluder) == 0u);
@@ -819,7 +817,7 @@ TEST_CASE(
     CHECK(ShiftedPrimaryPixels >= 8u);
     CHECK(MaxSecondaryDelta <= 1);
 
-    const rhi::ValidationStats Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
     Engine.Shutdown();
@@ -977,7 +975,7 @@ TEST_CASE(
     CHECK(PreservedCenter > 0.05);
     CHECK(PreservedCenter < AdditiveCenter * 0.88);
 
-    const rhi::ValidationStats Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
     Engine.Shutdown();

@@ -197,9 +197,9 @@ TEST_CASE(
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen hot reload test");
     }
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"engine://ui/pause_menu.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"engine://ui/pause_menu.ui.json"});
     CHECK_FALSE(Engine.LoadUiScreen("engine://ui/missing.ui.json"));
-    ui::UiWorld& Ui = *Engine.GetUi();
+    ui::UiWorld& Ui = *Engine.TryGetUi();
     core::Uuid TitleId{};
     REQUIRE(core::Uuid::TryParse(TitleUuid, TitleId));
     const world::EntityId Title = Ui.GetWorld().FindEntityByUuid(TitleId);

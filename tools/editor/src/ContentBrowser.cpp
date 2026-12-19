@@ -207,7 +207,7 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
 }
 
 bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
-    render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
+    render::Renderer* const TargetRenderer = RuntimePtr->TryGetRenderer();
     if (TargetRenderer == nullptr || !ThumbnailSampler.IsValid()) {
         return false;
     }
@@ -242,7 +242,7 @@ bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
 }
 
 void ContentBrowserPanel::ReleaseThumbnail(Thumbnail& Entry) {
-    render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
+    render::Renderer* const TargetRenderer = RuntimePtr->TryGetRenderer();
     if (TargetRenderer == nullptr) {
         return;
     }
@@ -264,11 +264,11 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
     // Keep prefetching thumbnails in the background. Only the active browser needs tile bindings.
     UpdateThumbnails();
     ShowingContents = Shown;
-    EditorShellResource& State = Shell.GetResource();
-    State.ContentTiles.clear();
     if (!Shown) {
         return;
     }
+    EditorShellResource& State = Shell.GetResource();
+    State.ContentTiles.clear();
     State.ContentShowEngine = ShowEngineContent;
     State.ContentStatus = StatusLine;
     if (!Prefabs.empty()) {
@@ -319,7 +319,7 @@ usize ContentBrowserPanel::CountShownThumbnails() const noexcept {
 }
 
 void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY) {
-    const render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
+    const render::Renderer* const TargetRenderer = RuntimePtr->TryGetRenderer();
     if (TargetRenderer == nullptr) {
         return;
     }

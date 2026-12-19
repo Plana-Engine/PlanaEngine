@@ -296,7 +296,7 @@ public:
     void SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept;
     [[nodiscard]] std::shared_ptr<const render::MaterialOverrideMap> GetMaterialOverrides() const noexcept;
 
-    [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
+    [[nodiscard]] gameplay::IGameModule* TryGetGameModule() const noexcept;
     [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept;
 
     [[nodiscard]] const platform::InputActionMap& GetInputActionMap() const noexcept;
@@ -313,10 +313,10 @@ public:
     [[nodiscard]] world::SystemScheduler& GetSystemScheduler() noexcept;
     [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
 
-    [[nodiscard]] render::Renderer* GetRenderer() noexcept;
-    [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
-    [[nodiscard]] ui::UiWorld* GetUi() noexcept;
-    [[nodiscard]] const world::World* GetUiWorld() const noexcept;
+    [[nodiscard]] render::Renderer* TryGetRenderer() noexcept;
+    [[nodiscard]] const render::Renderer* TryGetRenderer() const noexcept;
+    [[nodiscard]] ui::UiWorld* TryGetUi() noexcept;
+    [[nodiscard]] const world::World* TryGetUiWorld() const noexcept;
     [[nodiscard]] core::Result<void> LoadUiScreen(std::string_view Path);
 
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;

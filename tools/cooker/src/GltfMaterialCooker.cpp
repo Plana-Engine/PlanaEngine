@@ -189,7 +189,7 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
     return Result;
 }
 
-const DecodedImageRgba* GltfCookJob::GetDecodedGltfTextureImage(usize GltfTextureIndex) {
+const DecodedImageRgba* GltfCookJob::TryGetDecodedGltfTextureImage(usize GltfTextureIndex) {
     if (GltfTextureIndex >= Gltf.textures.size() || !Gltf.textures[GltfTextureIndex].imageIndex.has_value()) {
         return nullptr;
     }
@@ -224,7 +224,7 @@ bool GltfCookJob::CookSingleTextureSlot(
         return true;
     }
 
-    const DecodedImageRgba* Decoded = GetDecodedGltfTextureImage(GltfTextureIndex);
+    const DecodedImageRgba* Decoded = TryGetDecodedGltfTextureImage(GltfTextureIndex);
     if (Decoded == nullptr) {
         return false;
     }
@@ -547,10 +547,12 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
         MaterialData.Description.OcclusionStrength = SourceMaterial.occlusionTexture->strength;
     }
     if (HasMr || HasOcclusion) {
-        const DecodedImageRgba* MrImage =
-            HasMr ? GetDecodedGltfTextureImage(SourceMaterial.pbrData.metallicRoughnessTexture->textureIndex) : nullptr;
+        const DecodedImageRgba* MrImage = nullptr;
+        if (HasMr) {
+            MrImage = TryGetDecodedGltfTextureImage(SourceMaterial.pbrData.metallicRoughnessTexture->textureIndex);
+        }
         const DecodedImageRgba* OcclusionImage =
-            HasOcclusion ? GetDecodedGltfTextureImage(SourceMaterial.occlusionTexture->textureIndex) : nullptr;
+            HasOcclusion ? TryGetDecodedGltfTextureImage(SourceMaterial.occlusionTexture->textureIndex) : nullptr;
         if (MrImage != nullptr || OcclusionImage != nullptr) {
             const DecodedImageRgba CombinedOrm = CombineOrmImages(OcclusionImage, MrImage);
             const std::string OrmLogical = std::format("{}/orm_mat_{}", Prefix, MaterialIndex);

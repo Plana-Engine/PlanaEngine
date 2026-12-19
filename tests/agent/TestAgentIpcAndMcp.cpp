@@ -638,7 +638,7 @@ TEST_CASE(
     const auto ViewpointDiff = plana::render::CompareGoldenImage(ImageBefore, ImageAfter);
     REQUIRE_FALSE(ViewpointDiff.Passed);
 
-    const bool SoftwareRasterizer = EngineRuntime.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
+    const bool SoftwareRasterizer = EngineRuntime.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     plana::test::CheckGoldenImage("agent_scene_320x240.png", ImageAfter, SoftwareRasterizer);
 
     const plana::render::GoldenDiffThresholds Thresholds = plana::test::GetGoldenThresholds(SoftwareRasterizer);
@@ -671,7 +671,7 @@ TEST_CASE(
     REQUIRE(Performance["validation"]["error_count"] == 0);
     REQUIRE(Performance["validation"]["warning_count"] == 0);
 
-    const auto ValidationStats = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
+    const auto ValidationStats = EngineRuntime.TryGetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(ValidationStats.ErrorCount == 0);
     REQUIRE(ValidationStats.WarningCount == 0);
 
@@ -1573,12 +1573,12 @@ TEST_CASE("navigation_bake saves the static scene for the next load", "[agent][n
     REQUIRE(Result.Contains("path"));
     const auto* Service = Fixture.Engine.GetWorld().TryGetResource<plana::navigation::NavigationService>();
     REQUIRE(Service);
-    REQUIRE(Service->GetMesh());
-    CHECK(Service->GetMesh()->GetRebuiltTileCount() > 0u);
+    REQUIRE(Service->TryGetMesh());
+    CHECK(Service->TryGetMesh()->GetRebuiltTileCount() > 0u);
     REQUIRE(Fixture.Engine.LoadScene("engine://scenes/agent.scene.json"));
     REQUIRE(Fixture.Engine.StepFrames(1) == 1u);
-    REQUIRE(Service->GetMesh());
-    CHECK(Service->GetMesh()->GetRebuiltTileCount() == 0u);
+    REQUIRE(Service->TryGetMesh());
+    CHECK(Service->TryGetMesh()->GetRebuiltTileCount() == 0u);
 }
 
 TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene]") {
@@ -1921,6 +1921,7 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
         CHECK(Result["lines"][0]["message"] == "log read marker 42");
         CHECK_FALSE(Result["lines"][0].Contains("system"));  // logged outside any scheduled system
         CHECK(Result["lines"][0]["source"].AsString()->starts_with("TestAgentIpcAndMcp.cpp:"));
+        REQUIRE(Result["last_sequence"].IsNumber());
         const std::uint64_t Last = Result["last_sequence"].AsU64().value_or(0);
 
         PLANA_LOG_INFO("log read info marker");

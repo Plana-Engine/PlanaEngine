@@ -58,11 +58,11 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
 
     plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Engine));
-    REQUIRE(Engine.GetRenderer()->IsViewportCompositionMode());
+    REQUIRE(Engine.TryGetRenderer()->IsViewportCompositionMode());
 
     REQUIRE(Engine.StepFrames(3) == 3);
     REQUIRE(Session.GetBuiltFrames() == 3);
-    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    REQUIRE(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
     const plana::world::EntityId MeshEntity = Engine.GetWorld().Find<plana::world::MeshComponent>();
     REQUIRE(MeshEntity.IsValid());
@@ -72,9 +72,9 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
     REQUIRE(Engine.RenderAndCaptureOffscreen(EditorCapture, true));
     REQUIRE(EditorCapture.Width == 960);
     REQUIRE(EditorCapture.Height == 540);
-    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    REQUIRE(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
-    const auto GraphJson = Engine.GetRenderer()->GetLastRenderGraph().Inspect();
+    const auto GraphJson = Engine.TryGetRenderer()->GetLastRenderGraph().Inspect();
     bool FoundSelectionOutlinePass = false;
     for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
         if (PassEntry.StringOr("name") == "SelectionOutlinePass") {
@@ -84,10 +84,10 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
     }
     REQUIRE(FoundSelectionOutlinePass);
 
-    const plana::u32 InitialViewBindless = Engine.GetRenderer()->GetViewportBindlessTextureIndex();
-    Engine.GetRenderer()->SetViewportSize(640, 360);
+    const plana::u32 InitialViewBindless = Engine.TryGetRenderer()->GetViewportBindlessTextureIndex();
+    Engine.TryGetRenderer()->SetViewportSize(640, 360);
     REQUIRE(Engine.StepFrames(2) == 2);
-    REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
+    REQUIRE(Engine.TryGetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
     Engine.SetPlaySpeed(1.25);
     Engine.SetSimulationPaused(true);
@@ -115,11 +115,11 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
                 .BindlessTextureIndex = plana::core::UiNoTexture,
             }
         );
-        Engine.GetRenderer()->SetUiDrawList(plana::render::UiDrawLayer::Tools, std::move(HeavyOverlay));
-        REQUIRE(Engine.GetRenderer()->RenderFrame(false));
+        Engine.TryGetRenderer()->SetUiDrawList(plana::render::UiDrawLayer::Tools, std::move(HeavyOverlay));
+        REQUIRE(Engine.TryGetRenderer()->RenderFrame(false));
     }
 
-    const auto Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const auto Value = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(Value.ErrorCount == 0);
     REQUIRE(Value.WarningCount == 0);
 
@@ -232,14 +232,14 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
     REQUIRE(Session.IsShortcutsWindowOpen());
     plana::render::ImageRgba8 Capture{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    REQUIRE(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
     (void)plana::test::SaveTestImage("editor_shortcuts_window", Capture);
 
     plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F1);
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsShortcutsWindowOpen());
 
-    const auto Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const auto Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(Validation.ErrorCount == 0);
     REQUIRE(Validation.WarningCount == 0);
 
@@ -306,7 +306,7 @@ TEST_CASE(
     REQUIRE(Session.Initialize(Engine));
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsImmersive());
-    const plana::render::Renderer& TargetRenderer = *Engine.GetRenderer();
+    const plana::render::Renderer& TargetRenderer = *Engine.TryGetRenderer();
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
     REQUIRE(TargetRenderer.GetViewportHeight() < Config.Window.Height);
 
@@ -324,7 +324,7 @@ TEST_CASE(
     REQUIRE_FALSE(Session.IsImmersive());
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
 
-    const auto Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const auto Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(Validation.ErrorCount == 0);
     REQUIRE(Validation.WarningCount == 0);
 

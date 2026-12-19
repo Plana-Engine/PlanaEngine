@@ -138,10 +138,12 @@ flowchart TB
   오프라인 베이킹은 게임의 헤드리스 실행에서 `navigation_bake`로 정적 타일을 저장합니다.
   첫 틱에는 정적 콜라이더를 수집하고 설정과 입력이 일치하는 타일을 재사용합니다.
   `NavigationObstacleComponent`는 전역 위치의 축 정렬 상자로 통행을 막으며 변경된 타일 레이어만 DetourTileCacheBuilder로 다시 만듭니다.
-  베이킹 시 장애물이 닿은 타일의 원래 높이 레이어도 저장하며 장애물 자체는 저장하지 않습니다.\n  M26 타일 스트리밍은 아직 구현하지 않았습니다.
+  베이킹 시 장애물이 닿은 타일의 원래 높이 레이어도 저장하며 장애물 자체는 저장하지 않습니다.
+  M26 타일 스트리밍은 아직 구현하지 않았습니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
+  들어감: `ColliderComponent::Layer`(`StringId`, 기본 `"default"`)와 `PhysicsLayersTuningParams`(`config/physics_layers.json`, 최대 32개 대칭 충돌 행렬, Jolt `NonMoving`/`Moving` Broadphase는 `MotionKind`로 분리), `SensorComponent::DetectLayers`(콜라이더 레이어를 덮어쓰지 않음), 공통 `PhysicsQueryFilter`와 `OverlapSphere`/`OverlapBox`/`OverlapCapsule`·`SweepSphereAll`/`SweepCapsuleAll`(엔티티 중복 병합과 결정적 정렬).
 - **행동**: 선언적 상태 머신.
   들어감: `.behavior.json` 상태 머신(시작 상태와 전이: 보임·놓침·들림·도착·도달 불가·상태 시간·게임 이벤트), AI 컨트롤러의 `ai::BehaviorComponent`가 파일을 가리키고 `ai.run_behaviors`가 조종 대상이 감지한 것으로 `BehaviorRuntimeComponent`의 상태를 옮김.
   들어감: 공포 샘플 추적자(순찰·추적·수색 상태, 내비 메시 이동, 길을 막은 문 열기, 뛰는 소리·문소리 듣기).
@@ -486,4 +488,6 @@ flowchart TB
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
 - **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나눕니다(`EditorApp.cpp`).
+- **머지 큐 안정화**: ThreadSanitizer 작업이 검증 레이어의 펜스 스레드 경합과 테스트 멈춤으로 실패하지 않게 합니다.
+- **테스트의 `value_or` 검사 정리**: 테스트에 남은 `CHECK`/`REQUIRE` 속 `value_or`를 `has_value()` 확인으로 바꾸고, 새로 생기지 않게 검사를 붙입니다(AGENTS.md 규칙 `absence-in-type`).
 - 이어서 Stage 3 진행 순서 4(M15 NPC AI와 M16 Runtime UI)를 이어 갑니다.

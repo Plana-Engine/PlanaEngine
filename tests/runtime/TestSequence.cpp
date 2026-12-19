@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -436,10 +437,11 @@ TEST_CASE("Sequence seek that pauses also pauses the music", "[runtime][sequence
     S.Play(0.0f, true);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK(MusicState()["playing"] == false);
-    const u64 HeldCursor = MusicState()["cursor_frames"].AsU64().value_or(0);
+    const core::Json HeldCursor = MusicState()["cursor_frames"];
+    REQUIRE(HeldCursor.IsNumber());
     REQUIRE(S.Engine.StepFrames(30) == 30ULL);
     CHECK(MusicState()["playing"] == false);
-    CHECK(MusicState()["cursor_frames"].AsU64().value_or(0) == HeldCursor);
+    CHECK(MusicState()["cursor_frames"] == HeldCursor);
     CHECK(S.GetRun().TimeSec == 0.0f);
 
     S.Play(0.0f);
@@ -510,7 +512,7 @@ TEST_CASE("Sequence music with a negative offset starts that much later", "[runt
     const auto Cursor = [&S]() {
         const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
         REQUIRE(Streams.Size() == 1u);
-        return Streams[0]["cursor_frames"].AsU64().value_or(0);
+        return Streams[0]["cursor_frames"].AsU64().value_or(std::numeric_limits<u64>::max());
     };
 
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
@@ -741,9 +743,9 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
             const core::Json& Bindings = Player["bindings"];
             Sequences.PushBack({
                 {"uuid", Entity["uuid"]},
-                {"playing", Run["playing"].AsBool().value_or(false)},
-                {"time_sec", Run["time_sec"].AsF64().value_or(0.0)},
-                {"clips_ready", Run["clips_ready"].AsBool().value_or(false)},
+                {"playing", Run["playing"]},
+                {"time_sec", Run["time_sec"]},
+                {"clips_ready", Run["clips_ready"]},
                 {"camera", Names.NameOf(Bindings["Camera"])},
                 {"sun_resolved", Names.Resolves(Bindings["Sun"])},
                 {"performer_bound", Bindings.Contains("Performer")},
@@ -757,7 +759,7 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
 
     const core::Json First = InspectSequences()["sequences"][usize{0}];
     CHECK(First["uuid"] == PlayerUuid);
-    CHECK(First["time_sec"].AsF32().value_or(-1.0f) == 0.0f);
+    CHECK(First["time_sec"] == 0.0);
     CHECK(First["camera"] == "TimelineCamera");
     CHECK(First["sun_resolved"].AsBool().value_or(false));
     CHECK_FALSE(First["performer_bound"].AsBool().value_or(true));
@@ -778,7 +780,7 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     REQUIRE(S.Engine.StepFrames(5) == 5ULL);
     CHECK(S.GetRun().TimeSec == 3.0f);
     CHECK(S.GetRun().SeekCount == 1u);
-    CHECK_FALSE(InspectSequences()["sequences"][usize{0}]["playing"].AsBool().value_or(true));
+    CHECK(InspectSequences()["sequences"][usize{0}]["playing"] == false);
 
     REQUIRE(SendPlay(std::nullopt, false).Contains("result"));
     REQUIRE(S.Engine.StepFrames(6) == 6ULL);
