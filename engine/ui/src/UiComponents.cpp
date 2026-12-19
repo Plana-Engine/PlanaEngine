@@ -197,8 +197,17 @@ Result<void> ReadClipKeyField(const Json& Key, std::string_view Name, ValueType&
 }  // namespace
 
 Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
-    constexpr std::array<std::string_view, 6>
-        Known{"time_sec", "translation_pixels", "scale", "rotation", "opacity", "easing"};
+    constexpr std::array<std::string_view, 9> Known{
+        "time_sec",
+        "translation_pixels",
+        "scale",
+        "rotation",
+        "opacity",
+        "fill_color",
+        "border_color",
+        "text_color",
+        "easing"
+    };
     if (!Value.IsObject()) {
         return Fail(
             ErrorCode::InvalidData,
