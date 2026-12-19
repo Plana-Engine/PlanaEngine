@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks that Python names spell words out (AGENTS.md rule `names`), with the same banned list the C++ and Slang check
-uses: `BANNED_ABBREVIATIONS` and `EXTERNAL_NAMES` in cmake/CheckStyle.cmake are read from that file, so the list has
-one home. Run by scripts/format.sh --check and scripts/format.ps1 -Check; standard library only.
+uses: `BANNED_ABBREVIATIONS` and `EXTERNAL_NAMES` live in scripts/check_style.py, so the list has one home. Run by
+scripts/format.sh --check and scripts/format.ps1 -Check; standard library only.
 
     python3 -B scripts/check_python_names.py               # every tracked .py file
     python3 -B scripts/check_python_names.py -- <files...>  # only these files
@@ -20,33 +20,22 @@ import re
 import subprocess
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-STYLE_CHECK = os.path.join(ROOT, "cmake", "CheckStyle.cmake")
+sys.dont_write_bytecode = True  # importing a sibling script must leave no __pycache__
+
+SCRIPTS_ROOT = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS_ROOT not in sys.path:
+    sys.path.insert(0, SCRIPTS_ROOT)
+
+import check_style  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(SCRIPTS_ROOT, ".."))
 WORD_PATTERN = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
 WHOLE_WORD_PATTERN = re.compile(r"(?i)(vec|mat)[2-4]+|rec(709|2020)")
 
 
-def read_cmake_list(text, list_name):
-    """Returns the quoted entries of `set(<list_name> ...)` in a CMake file, comments removed."""
-    match = re.search(r"set\(" + list_name + r"\b(.*?)\n\)", text, re.DOTALL)
-    if match is None:
-        raise SystemExit(f"error: set({list_name} ...) not found in {STYLE_CHECK}")
-    body = "\n".join(line.split("#", 1)[0] for line in match.group(1).splitlines())
-    return re.findall(r'"([^"]*)"', body)
-
-
-def load_rules(style_check_path=STYLE_CHECK):
-    """Returns ({banned word lower case: (word, guidance_or_none)}, external names) from cmake/CheckStyle.cmake."""
-    with open(style_check_path, encoding="utf-8") as handle:
-        text = handle.read()
-    banned = {}
-    for entry in read_cmake_list(text, "BANNED_ABBREVIATIONS"):
-        if "|" in entry:
-            word, replacement = entry.split("|", 1)
-        else:
-            word, replacement = entry, None
-        banned[word.lower()] = (word, replacement)
-    return banned, set(read_cmake_list(text, "EXTERNAL_NAMES"))
+def load_rules():
+    """Returns ({banned word lower case: (word, guidance_or_none)}, external names) from scripts/check_style.py."""
+    return check_style.parse_banned_abbreviations(), set(check_style.EXTERNAL_NAMES)
 
 
 def split_words(name):
@@ -157,7 +146,7 @@ def main(argv):
             "Words are matched per snake_case or PascalCase part. Spell out the full word that fits the variable's "
             "actual meaning and type; do not respell the short form (`indx`). A name a third-party API forces on you "
             "(an override's name, a bpy property) keeps its spelling: add it to EXTERNAL_NAMES in "
-            "cmake/CheckStyle.cmake.",
+            "scripts/check_style.py.",
             file=sys.stderr,
         )
         return 1
