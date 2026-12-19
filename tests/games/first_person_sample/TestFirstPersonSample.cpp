@@ -417,21 +417,21 @@ TEST_CASE(
     CHECK(std::abs(Center.x - 320.0f) < 0.5f);
     CHECK(std::abs(Center.y - 180.0f) < 0.5f);
     CHECK(Crosshair->SizePixels.x > 0.0f);
-    CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
     Engine.SetViewerCameraEnabled(true);
     REQUIRE(Engine.StepFrame());
-    CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls == 0u);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls == 0u);
     Engine.SetViewerCameraEnabled(false);
     REQUIRE(Engine.StepFrame());
-    CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
     Engine.GetWorld().SendRequest(gameplay::SceneLoadRequest{});
     REQUIRE(Engine.StepFrames(3) == 3u);
-    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
 
     REQUIRE(Engine.LoadScene(ScenePath));
-    CHECK(Engine.GetUi()->GetOpenScreens().empty());
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
@@ -459,7 +459,8 @@ TEST_CASE(
     REQUIRE(Session.Initialize(Engine, editor::EditorConfig{.StartPaused = true}));
 
     const auto HasScheduledPass = [&Engine](std::string_view PassName) {
-        for (const core::Json& Pass : Engine.GetRenderer()->Inspect()["render_graph"]["scheduled_passes"].Elements()) {
+        for (const core::Json& Pass :
+             Engine.TryGetRenderer()->Inspect()["render_graph"]["scheduled_passes"].Elements()) {
             if (Pass["name"] == PassName) {
                 return true;
             }
@@ -470,7 +471,7 @@ TEST_CASE(
 
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK(Session.GetPlayState() == editor::EditorPlayState::Editing);
-    CHECK(Engine.GetUi()->GetOpenScreens().empty());
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
     CHECK(HasScheduledPass("Overlay2DPass"));
     CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
 
@@ -478,14 +479,14 @@ TEST_CASE(
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::F9);
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK(Session.GetPlayState() == editor::EditorPlayState::Paused);
-    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
     CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
 
     // Play (F8) shows the runtime crosshair in the 3D viewport.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8);
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK(Session.GetPlayState() == editor::EditorPlayState::Playing);
-    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
     CHECK(HasScheduledPass("GameUi2DPass"));
 
     // Pause (F8) returns to the Editor viewer camera and hides the runtime crosshair.
@@ -498,7 +499,7 @@ TEST_CASE(
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::Escape);
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK(Session.GetPlayState() == editor::EditorPlayState::Editing);
-    CHECK(Engine.GetUi()->GetOpenScreens().empty());
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
     CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
 
     Session.Shutdown();
