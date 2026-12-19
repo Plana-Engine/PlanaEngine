@@ -173,7 +173,7 @@ public:
     ComponentPool<ComponentType>& RegisterComponent(
         const core::TypeDescriptor& Descriptor = ComponentType::DescribeType()
     ) {
-        const std::type_index Key(typeid(ComponentType));
+        const auto* Key = ComponentTypeKey::For<ComponentType>();
         if (const auto Found = PoolsByType.find(Key); Found != PoolsByType.end()) {
             return *static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
         }
@@ -203,7 +203,7 @@ public:
         if constexpr (RuntimeComponent<ComponentType>) {
             using InputType = typename ComponentType::RuntimeOf;
             (void)RegisterComponent<InputType>();
-            InputPool = PoolsByType.at(std::type_index(typeid(InputType)));
+            InputPool = PoolsByType.at(ComponentTypeKey::For<InputType>());
         }
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
@@ -220,7 +220,7 @@ public:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentPool<ComponentType>* FindPool() noexcept {
-        const auto Found = PoolsByType.find(std::type_index(typeid(ComponentType)));
+        const auto Found = PoolsByType.find(ComponentTypeKey::For<ComponentType>());
         if (Found == PoolsByType.end()) {
             return nullptr;
         }
@@ -229,7 +229,7 @@ public:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] const ComponentPool<ComponentType>* FindPool() const noexcept {
-        const auto Found = PoolsByType.find(std::type_index(typeid(ComponentType)));
+        const auto Found = PoolsByType.find(ComponentTypeKey::For<ComponentType>());
         if (Found == PoolsByType.end()) {
             return nullptr;
         }
@@ -756,7 +756,7 @@ private:
             MatchGlobalTransform(Entity);
         }
         if (!WasThere) {
-            MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(ComponentType))), Entity);
+            MatchRuntimeFollowers(PoolsByType.at(ComponentTypeKey::For<ComponentType>()), Entity);
         }
         return Added;
     }
@@ -783,7 +783,7 @@ private:
             MatchGlobalTransform(Entity);
         }
         if (Removed) {
-            MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(ComponentType))), Entity);
+            MatchRuntimeFollowers(PoolsByType.at(ComponentTypeKey::For<ComponentType>()), Entity);
         }
         return Removed;
     }
@@ -811,7 +811,7 @@ private:
     std::unordered_map<core::Uuid, EntityId, core::UuidHasher> UuidToEntity;
 
     std::vector<std::unique_ptr<IComponentPool>> Pools;
-    std::unordered_map<std::type_index, usize> PoolsByType;
+    std::unordered_map<const ComponentTypeKey*, usize> PoolsByType;
     std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;

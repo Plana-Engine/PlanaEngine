@@ -161,6 +161,9 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
         {"matcap_path", Material.MatCapTexturePath},
         {"detail_normal_path", Material.DetailNormalTexturePath},
     };
+    if (!Material.CustomShaderPath.empty()) {
+        MetaJson["custom_shader_path"] = Material.CustomShaderPath;
+    }
     const std::string MetaText = core::ToCompactJsonText(MetaJson);
 
     const std::array<asset::AssetChunkWriteInput, 2> Chunks = {{

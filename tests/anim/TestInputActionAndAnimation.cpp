@@ -20,6 +20,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
+#include "plana/core/ScopeExit.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/world/Components.h"
@@ -543,12 +544,15 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     CHECK(Assets.CollectUnreferenced() >= 2u);
 }
 
-TEST_CASE("Reading an input action or axis no context defines fails an assert", "[platform][input][guardrails]") {
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+TEST_CASE("Reading an input action or axis no context defines fails an assert", "[platform][input][guardrails]") {
     std::vector<std::string> Messages;
     plana::core::SetAssertionHandler([&Messages](const plana::core::AssertionInfo& Info) {
         Messages.emplace_back(Info.Message);
         return plana::core::AssertionAction::Ignore;
+    });
+    const plana::core::ScopeExit RestoreHandler([] {
+        plana::core::ResetAssertionHandler();
     });
 
     plana::platform::InputBindingsParams Bindings{};
@@ -572,12 +576,8 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
     REQUIRE(Messages.size() == 2u);
     CHECK(Messages[0].find("bost") != std::string::npos);
     CHECK(Messages[1].find("throtle") != std::string::npos);
-
-    plana::core::ResetAssertionHandler();
-#else
-    SUCCEED("asserts are compiled out in this build");
-#endif
 }
+#endif
 
 namespace {
 

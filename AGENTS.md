@@ -40,7 +40,6 @@ powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
 ```bash
 # Linux / Developer Shell / Claude cloud
 cmake --workflow --preset <preset>   # headless-{debug,release,sanitize-address,sanitize-thread}, windows-{debug,release}
-scripts/build.sh [preset]            # Linux shortcut; defaults to headless-debug
 scripts/cloud/vcpkg.sh cmake --preset headless-debug   # Claude cloud session: prebuilt vcpkg ports (needs PLANA_PACKAGES_TOKEN)
 
 # Formatting (clang-format 22.1.3; Windows: scripts/format.ps1)
