@@ -7,6 +7,40 @@
 
 namespace plana::physics {
 
+const core::TypeDescriptor& PhysicsLayerParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PhysicsLayerParams>(
+            "PhysicsLayerParams",
+            "Collision partners of one named physics layer (symmetric: listing a pair on either side enables it)"
+        )
+            .Field("CollidesWith", &PhysicsLayerParams::CollidesWith)
+            .Describe("Layers bodies on this layer collide with")
+            .Build();
+    return Descriptor;
+}
+
+PhysicsLayerMap<PhysicsLayerParams> PhysicsLayersTuningParams::MakeEnginePhysicsLayers() {
+    PhysicsLayerMap<PhysicsLayerParams> Builtin;
+    Builtin[DefaultPhysicsLayer] = {.CollidesWith = {DefaultPhysicsLayer}};
+    Builtin[CharacterPhysicsLayer] = {.CollidesWith = {}};
+    Builtin[DebrisPhysicsLayer] = {.CollidesWith = {DefaultPhysicsLayer, DebrisPhysicsLayer}};
+    Builtin[RagdollPhysicsLayer] = {.CollidesWith = {DefaultPhysicsLayer, RagdollPhysicsLayer}};
+    Builtin[HitboxPhysicsLayer] = {.CollidesWith = {}};
+    return Builtin;
+}
+
+const core::TypeDescriptor& PhysicsLayersTuningParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PhysicsLayersTuningParams>(
+            "PhysicsLayersTuningParams",
+            "Named physics collision layers (up to 32) and their symmetric collision matrix"
+        )
+            .Field("Layers", &PhysicsLayersTuningParams::Layers)
+            .Describe("Named collision layers and the layers each collides with")
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RigidBodyComponent>("RigidBody", "Jolt double-precision rigid body simulation component")
@@ -14,8 +48,6 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
             .MarkRootOnly()
             .EnumField("MotionKind", &RigidBodyComponent::MotionKind)
             .Describe("Static, Kinematic, or Dynamic simulation behavior")
-            .EnumField("Layer", &RigidBodyComponent::Layer)
-            .Describe("Collision filtering layer")
             .Field("MassKg", &RigidBodyComponent::MassKg)
             .Describe("Body mass in kilograms")
             .AtLeast(0.05)
@@ -37,8 +69,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
             .Field("InitialLinearVelocityMps", &RigidBodyComponent::InitialLinearVelocityMps)
             .Describe(
                 "World-space linear velocity [vx, vy, vz] in m/s a dynamic body starts with (its velocity after that "
-                "is "
-                "RigidBodyRuntime; change it with SetVelocityRequest)"
+                "is RigidBodyRuntime; change it with SetVelocityRequest)"
             )
             .Field("InitialAngularVelocityRadPerSec", &RigidBodyComponent::InitialAngularVelocityRadPerSec)
             .Describe("World-space angular velocity [wx, wy, wz] in rad/s a dynamic body starts with")
@@ -90,14 +121,13 @@ const core::TypeDescriptor& RigidBodyRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& ColliderComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ColliderComponent>(
-            "Collider",
-            "Collision shape, SurfaceType material tag, and trigger sensor settings"
-        )
+        core::TypeBuilder<ColliderComponent>("Collider", "Collision shape, physics layer, and SurfaceType material tag")
             .Requires<world::TransformComponent>()
             .MarkRootOnly()
             .EnumField("Shape", &ColliderComponent::Shape)
             .Describe("Geometric collision shape")
+            .Field("Layer", &ColliderComponent::Layer)
+            .Describe("Named collision layer from physics_layers tuning")
             .Field("HalfExtents", &ColliderComponent::HalfExtents)
             .Describe("Box unscaled half-extents [hx, hy, hz] (multiplied by Transform.Scale)")
             .AtLeast(0.0)
@@ -164,6 +194,12 @@ const core::TypeDescriptor& SensorComponent::DescribeType() {
             "Sensor",
             "Makes the collider a trigger volume: blocks nothing, reports what comes in and goes out"
         )
+            .Requires<ColliderComponent>()
+            .Field("DetectLayers", &SensorComponent::DetectLayers)
+            .Describe(
+                "Physics layers this sensor reports (empty = characters and moving non-sensor bodies on collidable "
+                "layers)"
+            )
             .Build();
     return Descriptor;
 }

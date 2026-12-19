@@ -22,7 +22,8 @@ using SyncFromWorldSystemWorld = world::SystemWorld<
         CharacterControllerComponent,
         CharacterExternalControlComponent,
         RagdollComponent,
-        SurfaceMaterialsTuningParams>,
+        SurfaceMaterialsTuningParams,
+        PhysicsLayersTuningParams>,
     world::Writes<
         PhysicsWorld,
         world::TransformComponent,

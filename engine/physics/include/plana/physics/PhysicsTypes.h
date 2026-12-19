@@ -1,10 +1,16 @@
 #pragma once
 
 #include <array>
+#include <initializer_list>
+#include <span>
+#include <string_view>
 #include <type_traits>
+#include <unordered_map>
+#include <vector>
 
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/world/Entity.h"
@@ -12,28 +18,49 @@
 
 namespace plana::physics {
 
-enum class PhysicsLayer : u8 {
-    StaticWorld = 0,
-    DynamicProp = 1,
-    Character = 2,
-    TriggerSensor = 3,
-    Debris = 4,
-    Ragdoll = 5,
-    Hitbox = 6,
-    Count = 7,
+inline constexpr core::StringId DefaultPhysicsLayer = "default"_id;
+inline constexpr core::StringId CharacterPhysicsLayer = "character"_id;
+inline constexpr core::StringId DebrisPhysicsLayer = "debris"_id;
+inline constexpr core::StringId RagdollPhysicsLayer = "ragdoll"_id;
+inline constexpr core::StringId HitboxPhysicsLayer = "hitbox"_id;
+
+inline constexpr usize MaxPhysicsLayers = 32;
+inline constexpr u32 AllPhysicsLayersMask = 0xFFFFFFFFu;
+
+template <typename ValueType>
+using PhysicsLayerMap = std::unordered_map<core::StringId, ValueType, core::StringIdHasher>;
+
+struct PhysicsLayerParams {
+    std::vector<core::StringId> CollidesWith;
+
+    [[nodiscard]] bool operator==(const PhysicsLayerParams&) const = default;
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-[[nodiscard]] constexpr u32 LayerBit(PhysicsLayer Layer) noexcept {
-    return 1u << static_cast<u8>(Layer);
-}
+struct PhysicsLayersTuningParams {
+    static constexpr std::string_view TuningName = "physics_layers";
 
-inline constexpr u32 AllPhysicsLayersMask = 0xFFFFFFFFu;
+    PhysicsLayerMap<PhysicsLayerParams> Layers = MakeEnginePhysicsLayers();
+
+    [[nodiscard]] static PhysicsLayerMap<PhysicsLayerParams> MakeEnginePhysicsLayers();
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 enum class BodyMotionKind : u8 {
     Static = 0,
     Kinematic = 1,
     Dynamic = 2,
 };
+
+[[nodiscard]] constexpr u8 MotionBit(BodyMotionKind Motion) noexcept {
+    return static_cast<u8>(1u << static_cast<u8>(Motion));
+}
+
+inline constexpr u8 StaticBodyMotionMask = MotionBit(BodyMotionKind::Static);
+inline constexpr u8 KinematicBodyMotionMask = MotionBit(BodyMotionKind::Kinematic);
+inline constexpr u8 DynamicBodyMotionMask = MotionBit(BodyMotionKind::Dynamic);
+inline constexpr u8 StaticAndKinematicMotionMask = StaticBodyMotionMask | KinematicBodyMotionMask;
+inline constexpr u8 AllBodyMotionsMask = StaticBodyMotionMask | KinematicBodyMotionMask | DynamicBodyMotionMask;
 
 enum class ColliderShapeKind : u8 {
     Box = 0,
@@ -44,14 +71,18 @@ enum class ColliderShapeKind : u8 {
     StaticTriangleMesh = 5,
 };
 
+struct PhysicsQueryFilter {
+    u32 LayerMask = AllPhysicsLayersMask;
+    u8 MotionMask = AllBodyMotionsMask;
+    bool IgnoreSensors = true;
+    std::span<const world::EntityId> IgnoreEntities{};
+};
+
 struct RaycastQuery {
     core::WorldPosition64 Origin{};
     core::Vec3 Direction{0.0f, -1.0f, 0.0f};
     f64 MaxDistance = 1000.0;
-    u32 LayerMask = AllPhysicsLayersMask;
-    bool IgnoreTriggers = true;
-    world::EntityId IgnoreEntity1{};
-    world::EntityId IgnoreEntity2{};
+    PhysicsQueryFilter Filter{};
 };
 
 struct RaycastHit {
@@ -62,18 +93,15 @@ struct RaycastHit {
     f64 Fraction = 1.0;
     world::EntityId Entity{};
     SurfaceType Surface = SurfaceType::Default;
-    PhysicsLayer Layer = PhysicsLayer::StaticWorld;
-    bool IsTrigger = false;
+    core::StringId Layer = DefaultPhysicsLayer;
+    bool IsSensor = false;
 };
 
 struct SphereSweepQuery {
     core::WorldPosition64 Start{};
     core::WorldPosition64 End{};
     f32 Radius = 0.25f;
-    u32 LayerMask = AllPhysicsLayersMask;
-    bool IgnoreTriggers = true;
-    world::EntityId IgnoreEntity1{};
-    world::EntityId IgnoreEntity2{};
+    PhysicsQueryFilter Filter{};
 };
 
 struct CapsuleSweepQuery {
@@ -82,10 +110,7 @@ struct CapsuleSweepQuery {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     f32 HalfHeight = 0.55f;
     f32 Radius = 0.35f;
-    u32 LayerMask = AllPhysicsLayersMask;
-    bool IgnoreTriggers = true;
-    world::EntityId IgnoreEntity1{};
-    world::EntityId IgnoreEntity2{};
+    PhysicsQueryFilter Filter{};
 };
 
 struct SweepHit {
@@ -96,7 +121,39 @@ struct SweepHit {
     f64 Fraction = 1.0;
     world::EntityId Entity{};
     SurfaceType Surface = SurfaceType::Default;
-    PhysicsLayer Layer = PhysicsLayer::StaticWorld;
+    core::StringId Layer = DefaultPhysicsLayer;
+    bool IsSensor = false;
+};
+
+struct SphereOverlapQuery {
+    core::WorldPosition64 Center{};
+    f32 Radius = 0.5f;
+    PhysicsQueryFilter Filter{};
+};
+
+struct BoxOverlapQuery {
+    core::WorldPosition64 Center{};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
+    PhysicsQueryFilter Filter{};
+};
+
+struct CapsuleOverlapQuery {
+    core::WorldPosition64 Center{};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    f32 HalfHeight = 0.55f;
+    f32 Radius = 0.35f;
+    PhysicsQueryFilter Filter{};
+};
+
+struct OverlapHit {
+    world::EntityId Entity{};
+    core::WorldPosition64 ContactPoint{};
+    core::Vec3 PenetrationNormal{0.0f, 1.0f, 0.0f};
+    f32 PenetrationDepthM = 0.0f;
+    SurfaceType Surface = SurfaceType::Default;
+    core::StringId Layer = DefaultPhysicsLayer;
+    bool IsSensor = false;
 };
 
 struct CollisionMessage {

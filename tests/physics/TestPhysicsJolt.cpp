@@ -94,7 +94,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     CHECK(HitCrate.Surface == plana::physics::SurfaceType::Metal);
     CHECK(HitCrate.Position.Y == Catch::Approx(BaseAnchor.Y + 1.0).margin(0.03));
 
-    RayQ.IgnoreEntity1 = Crate;
+    RayQ.Filter.IgnoreEntities = std::span<const plana::world::EntityId>(&Crate, 1u);
     const plana::physics::RaycastHit HitFloor = Physics.RaycastClosest(RayQ);
     REQUIRE(HitFloor.Hit);
     CHECK(HitFloor.Entity == Ground);
@@ -854,16 +854,16 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
 
-    const auto SpawnBall = [&](const char* Name, const core::WorldPosition64& Position, physics::PhysicsLayer Layer) {
+    const auto SpawnBall = [&](const char* Name, const core::WorldPosition64& Position, core::StringId Layer) {
         const world::EntityId Ball = SimWorld.Spawn(Name);
         SimWorld.AddOrReplace<world::TransformComponent>(Ball).Position = Position;
         auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Ball);
-        RigidBody.Layer = Layer;
         RigidBody.LinearDamping = 0.4f;
         RigidBody.AngularDamping = 0.3f;
         RigidBody.AllowSleeping = false;
         auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Ball);
         Collider.Shape = physics::ColliderShapeKind::Sphere;
+        Collider.Layer = Layer;
         Collider.Radius = 0.25f;
         auto& Axes = SimWorld.AddOrReplace<physics::LockedAxesComponent>(Ball);
         Axes.LockTranslationY = true;
@@ -886,7 +886,7 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     };
 
     const world::EntityId Rebuilt =
-        SpawnBall("Rebuilt", core::WorldPosition64{0.0, 10.0, 0.0}, physics::PhysicsLayer::DynamicProp);
+        SpawnBall("Rebuilt", core::WorldPosition64{0.0, 10.0, 0.0}, physics::DefaultPhysicsLayer);
     SimWorld.TryGet<physics::RigidBodyComponent>(Rebuilt)->InitialLinearVelocityMps = core::Vec3{0.0f, 0.0f, 2.0f};
     StepTicks(1);
     CHECK(RuntimeOf(Rebuilt).LinearVelocityMps.z > 1.9f);
@@ -902,11 +902,11 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     const u64 BodyIdBefore = BodyIdOf(Rebuilt);
     const physics::RigidBodyRuntimeComponent VelocityBefore = RuntimeOf(Rebuilt);
     REQUIRE(VelocityBefore.LinearVelocityMps.z < -2.5f);
-    SimWorld.TryGet<physics::RigidBodyComponent>(Rebuilt)->Layer = physics::PhysicsLayer::Debris;
+    SimWorld.TryGet<physics::ColliderComponent>(Rebuilt)->Layer = physics::DebrisPhysicsLayer;
 
     const core::WorldPosition64 RebuiltStart = SimWorld.TryGet<world::TransformComponent>(Rebuilt)->Position;
     const core::WorldPosition64 FreshStart{RebuiltStart.X + 5.0, RebuiltStart.Y, RebuiltStart.Z};
-    const world::EntityId Fresh = SpawnBall("Fresh", FreshStart, physics::PhysicsLayer::Debris);
+    const world::EntityId Fresh = SpawnBall("Fresh", FreshStart, physics::DebrisPhysicsLayer);
     auto& FreshBody = *SimWorld.TryGet<physics::RigidBodyComponent>(Fresh);
     FreshBody.InitialLinearVelocityMps = VelocityBefore.LinearVelocityMps;
     FreshBody.InitialAngularVelocityRadPerSec = VelocityBefore.AngularVelocityRadPerSec;

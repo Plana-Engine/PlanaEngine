@@ -1,5 +1,6 @@
 #include "plana/ai/Perception.h"
 
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -104,12 +105,12 @@ bool IsClear(
     if (Distance <= 0.0) {
         return true;
     }
+    const std::array Ignore{Observer, Target};
     const physics::RaycastHit Hit = Physics.RaycastClosest({
         .Origin = From,
         .Direction = core::Vec3{Offset / Distance},
         .MaxDistance = Distance,
-        .IgnoreEntity1 = Observer,
-        .IgnoreEntity2 = Target,
+        .Filter = {.IgnoreEntities = Ignore},
     });
     return !Hit.Hit;
 }
@@ -126,13 +127,13 @@ u32 CountWalls(
     if (Distance <= 0.0) {
         return 0;
     }
+    const std::array Ignore{Listener, Source};
     std::vector<world::EntityId> Walls;
     for (const physics::RaycastHit& Hit : Physics.RaycastAll({
              .Origin = From,
              .Direction = core::Vec3{Offset / Distance},
              .MaxDistance = Distance,
-             .IgnoreEntity1 = Listener,
-             .IgnoreEntity2 = Source,
+             .Filter = {.IgnoreEntities = Ignore},
          })) {
         if (std::ranges::find(Walls, Hit.Entity) == Walls.end()) {
             Walls.push_back(Hit.Entity);

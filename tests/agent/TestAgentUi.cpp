@@ -152,6 +152,18 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     );
     REQUIRE(Click.Contains("result"));
     CHECK(Engine.GetWorld().TryGetResource<ResumeCountResource>()->Resumed == 1u);
+    const core::Json AfterClick = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
+    CHECK(AfterClick["result"]["focus"].IsNull());
+
+    const core::Json Navigate = Call(
+        Dispatcher,
+        "sim_step",
+        {
+            {"frames", 2},
+            {"inputs", core::Json::MakeArray({core::Json{{"actions", core::Json::MakeArray({"ui_down"})}}})},
+        }
+    );
+    REQUIRE(Navigate.Contains("result"));
     const core::Json Focused = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
     CHECK(Focused["result"]["focus"]["name"] == "resume");
     Engine.Shutdown();

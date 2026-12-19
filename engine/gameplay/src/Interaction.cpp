@@ -1,9 +1,11 @@
 #include "plana/gameplay/Interaction.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -153,14 +155,13 @@ using InteractionWorld = world::SystemWorld<
         return true;
     }
     const core::Vec3 Direction{Delta / LengthM};
+    const std::array<world::EntityId, 2> IgnoredEntities{InteractorEntity, TargetEntity};
     const physics::RaycastHit Hit = Physics.RaycastClosest(
         physics::RaycastQuery{
             .Origin = ProbeOrigin,
             .Direction = Direction,
             .MaxDistance = LengthM - RayTargetClearanceM,
-            .IgnoreTriggers = true,
-            .IgnoreEntity1 = InteractorEntity,
-            .IgnoreEntity2 = TargetEntity,
+            .Filter = {.IgnoreSensors = true, .IgnoreEntities = IgnoredEntities},
         }
     );
     return !Hit.Hit;
@@ -312,8 +313,8 @@ template <typename ViewType>
             .Start = SweepStart,
             .End = SweepStart.Translated(core::DVec3{SweepDirection} * SweepLengthM),
             .Radius = Interactor.ProbeRadiusM,
-            .IgnoreTriggers = true,
-            .IgnoreEntity1 = InteractorEntity,
+            .Filter =
+                {.IgnoreSensors = true, .IgnoreEntities = std::span<const world::EntityId>(&InteractorEntity, 1u)},
         }
     );
     if (!Hit.Hit) {
