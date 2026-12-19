@@ -175,3 +175,55 @@ TEST_CASE("A looping UiClip starts over after its last key", "[ui][clip]") {
     Test.Update(1.25);
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{175.0f, 150.0f}));
 }
+
+TEST_CASE("A UiClip eases a Node's colors in place of its style's", "[ui][clip]") {
+    ClipTestWorld Test;
+    const world::EntityId Node = Test.SpawnBox();
+    const core::StringId Red = test::AddPanelStyle(Test.Ui, "red", core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
+    Test.Entities().AddOrReplace<ui::PanelComponent>(Node, ui::PanelComponent{.Style = Red});
+    Test.AddClip(
+        Node,
+        R"({"UiClip": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1], "border_color": [0, 0, 0, 1],
+                                 "text_color": [1, 1, 1, 1]},
+                                {"time_sec": 1, "fill_color": [0, 0, 1, 1], "border_color": [1, 1, 1, 1],
+                                 "text_color": [0, 0, 0, 1], "easing": "Linear"}]}})"
+    );
+    Test.Update(0.0);
+    Test.Update(0.5);
+    const auto* Shown = Test.Entities().TryGet<ui::UiClipRuntimeComponent>(Node);
+    REQUIRE(Shown != nullptr);
+    REQUIRE(Shown->FillColor.has_value());
+    REQUIRE(Shown->BorderColor.has_value());
+    REQUIRE(Shown->TextColor.has_value());
+    CHECK(Near(Shown->FillColor->r, 0.5f));
+    CHECK(Near(Shown->FillColor->b, 0.5f));
+    CHECK(Near(Shown->BorderColor->g, 0.5f));
+    CHECK(Near(Shown->TextColor->g, 0.5f));
+    const core::UiDrawList& Drawn = Test.Ui.GetDrawList();
+    REQUIRE(Drawn.Commands.size() == 1u);
+    const u32 Color = Drawn.Vertices[static_cast<u32>(Drawn.Commands[0].VertexOffset)].ColorRgba8;
+    CHECK((Color & 0xFFu) == 128u);
+    CHECK(((Color >> 16u) & 0xFFu) == 128u);
+}
+
+TEST_CASE("A UiClip key that leaves a color out keeps the color of the key before it", "[ui][clip]") {
+    ClipTestWorld Test;
+    const world::EntityId Node = Test.SpawnBox();
+    Test.AddClip(
+        Node,
+        R"({"UiClip": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1]},
+                                {"time_sec": 1, "scale": [2, 2], "easing": "Linear"},
+                                {"time_sec": 2, "fill_color": [0, 0, 1, 1], "easing": "Linear"}]}})"
+    );
+    Test.Update(0.0);
+    Test.Update(1.0);
+    const auto* Shown = Test.Entities().TryGet<ui::UiClipRuntimeComponent>(Node);
+    REQUIRE(Shown != nullptr);
+    REQUIRE(Shown->FillColor.has_value());
+    CHECK(Near(Shown->FillColor->r, 1.0f));
+    Test.Update(0.5);
+    CHECK(Near(Shown->FillColor->r, 0.5f));
+    CHECK(Near(Shown->FillColor->b, 0.5f));
+    CHECK_FALSE(Shown->TextColor.has_value());
+    CHECK(Test.Ui.GetDrawList().Commands.size() == 1u);
+}
