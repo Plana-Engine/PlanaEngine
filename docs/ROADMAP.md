@@ -134,7 +134,10 @@ flowchart TB
   들어감: 경로 추종(`navigation::NavigationAgentComponent`, `NavigationMoveRequest`/`NavigationStopRequest`, `navigation.follow_paths`가 `CharacterMoveInputComponent`에 씀).
   `navigation::NavigationSurfaceComponent`가 있는 장면은 첫 틱에 정적 콜라이더에서 한 변이 기본 64셀인 타일을 병렬로 만듭니다.
   플레이 중에는 `navigation::NavigationRebuildRequest`를 보낸 경우에만 정적 지오메트리를 다시 수집하고 입력이 바뀐 타일을 비동기로 구워 다음 고정 틱에 반영합니다.
-  문을 열 때는 갱신하지 않으며 오프라인 베이킹과 M26 타일 스트리밍은 아직 구현하지 않았습니다.
+  문을 열 때는 갱신하지 않습니다.
+  오프라인 베이킹은 게임의 헤드리스 실행에서 `navigation_bake`로 정적 타일을 저장합니다.
+  첫 틱에는 정적 콜라이더를 수집하고 설정과 입력이 일치하는 타일을 재사용합니다.
+  M26 타일 스트리밍은 아직 구현하지 않았습니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
