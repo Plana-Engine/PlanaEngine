@@ -33,14 +33,14 @@ namespace plana::test {
             continue;
         }
         const Json& Movement = Entity["components"]["CharacterControllerRuntime"];
-        const bool Finished = Runner["finished"].AsBool().value_or(false);
+        const bool Finished = Runner["finished"] == true;
         Runners.PushBack({
             {"name", Entity["name"]},
             {"player_controlled", std::ranges::contains(Controlled, *Entity["uuid"].AsString())},
             {"position", Entity["components"]["Transform"]["position"]},
             {"movement_state", Movement["state"]},
             {"grounded", Movement["is_grounded"]},
-            {"finished", Finished},
+            {"finished", Runner["finished"]},
             {"finished_sim_tick", Finished ? Runner["finished_sim_tick"] : Json()},
             {"finished_goal", Names.NameOf(Runner["finished_goal"])},
         });

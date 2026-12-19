@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -329,8 +330,11 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         const std::string StageName(plana::core::EnumName(Stage));
         REQUIRE(StageMs.Contains(StageName));
         const plana::core::Json& Entry = StageMs[StageName];
-        REQUIRE(Entry["avg_ms"].AsF64().value_or(0.0) >= 0.0);
-        REQUIRE(Entry["max_ms"].AsF64().value_or(0.0) >= Entry["last_ms"].AsF64().value_or(0.0));
+        REQUIRE(Entry["avg_ms"].AsF64().value_or(-1.0) >= 0.0);
+        REQUIRE(
+            Entry["max_ms"].AsF64().value_or(-1.0) >=
+            Entry["last_ms"].AsF64().value_or(std::numeric_limits<plana::f64>::infinity())
+        );
     }
     REQUIRE(StageMs["Physics"]["max_ms"].AsF64().value_or(0.0) > 0.0);
 
@@ -996,7 +1000,10 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(Snapshot["frames_executed"] == 6);
         REQUIRE(Snapshot["frame_wall_time_ms"]["warmup_frames"] == 1);
         REQUIRE(Snapshot["frame_wall_time_ms"]["timed_frames"] == 5);
-        REQUIRE(Snapshot["frame_wall_time_ms"]["max_ms"].AsF64().value_or(0.0) < StallMs);
+        REQUIRE(
+            Snapshot["frame_wall_time_ms"]["max_ms"].AsF64().value_or(std::numeric_limits<plana::f64>::infinity()) <
+            StallMs
+        );
     }
 
     SECTION("Warm-up covering the whole run leaves the aggregates empty but keeps the last frame") {

@@ -77,6 +77,8 @@ struct CompileRun {
     REQUIRE(Compiler.Initialize(ShaderCompilerConfig{.CacheDirectory = CacheDirectory}));
     CompileRun Run{.Blob = Compiler.Compile(Request)};
     const plana::core::Json Info = Compiler.Inspect();
+    REQUIRE(Info["compiled_count"].IsNumber());
+    REQUIRE(Info["cache_hit_count"].IsNumber());
     Run.Compiled = Info["compiled_count"].AsU64().value_or(0);
     Run.CacheHits = Info["cache_hit_count"].AsU64().value_or(0);
     return Run;

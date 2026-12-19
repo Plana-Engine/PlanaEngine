@@ -1921,6 +1921,7 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
         CHECK(Result["lines"][0]["message"] == "log read marker 42");
         CHECK_FALSE(Result["lines"][0].Contains("system"));  // logged outside any scheduled system
         CHECK(Result["lines"][0]["source"].AsString()->starts_with("TestAgentIpcAndMcp.cpp:"));
+        REQUIRE(Result["last_sequence"].IsNumber());
         const std::uint64_t Last = Result["last_sequence"].AsU64().value_or(0);
 
         PLANA_LOG_INFO("log read info marker");

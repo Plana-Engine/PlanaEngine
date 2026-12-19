@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -307,7 +308,7 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);
-    CHECK_FALSE(TargetRenderer->Inspect()["volumetrics"]["enabled"].AsBool().value_or(false));
+    CHECK(TargetRenderer->Inspect()["volumetrics"]["enabled"] == false);
     render::ImageRgba8 Clear{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
@@ -478,7 +479,7 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
         REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
         const render::Renderer* TargetRenderer = Engine.GetRenderer();
         REQUIRE(TargetRenderer != nullptr);
-        OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(0);
+        OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(std::numeric_limits<u64>::max());
         Engine.Shutdown();
         return true;
     };
