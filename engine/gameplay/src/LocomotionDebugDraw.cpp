@@ -5,7 +5,7 @@
 
 #include "plana/core/Math.h"
 
-namespace plana::character {
+namespace plana::gameplay {
 
 void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld) {
     if (!ActiveWorld.GetResource<world::DebugDrawParams>().Locomotion) {
@@ -83,4 +83,4 @@ void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld) {
     );
 }
 
-}  // namespace plana::character
+}  // namespace plana::gameplay

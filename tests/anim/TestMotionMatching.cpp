@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
@@ -884,7 +884,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
-        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
@@ -1124,7 +1124,7 @@ TEST_CASE(
         const f32 HeightM = InAir ? AirTimeSec * (JumpUpMps - 0.5f * GravityMps2 * AirTimeSec) : 0.0f;
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{0.0, HeightM, -Distance};
-        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
         Motion.LocomotionSpeedMps = Speed;

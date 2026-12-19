@@ -7,7 +7,7 @@
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SystemWorld.h"
 
-namespace plana::character {
+namespace plana::gameplay {
 
 using LocomotionDebugDrawWorld = world::SystemWorld<
     world::Reads<
@@ -21,4 +21,4 @@ using LocomotionDebugDrawWorld = world::SystemWorld<
 
 void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld);
 
-}  // namespace plana::character
+}  // namespace plana::gameplay

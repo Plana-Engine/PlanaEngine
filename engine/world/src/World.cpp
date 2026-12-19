@@ -13,6 +13,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/world/Particles.h"
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
 
@@ -48,6 +49,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<FootstepSoundComponent>();
     RegisterComponent<ReverbZoneComponent>();
     RegisterComponent<AmbientSoundComponent>();
+    RegisterComponent<ParticleEffectComponent>();
+    RegisterComponent<ParticleEffectRuntimeComponent>();
     RegisterComponent<SequencePlayerRuntimeComponent>();
     RegisterComponent<ReflectionProbeComponent>();
     RegisterComponent<GiVolumeComponent>();
@@ -55,6 +58,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<RuntimeSpawnedComponent>();
     RegisterRequest<SequencePlayRequest>();
     RegisterRequest<SoundPlayRequest>();
+    RegisterRequest<ParticleBurstRequest>();
 }
 
 World::~World() noexcept = default;
