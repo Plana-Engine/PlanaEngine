@@ -27,7 +27,7 @@ TEST_CASE("One tick per frame keeps up: no simulation time is dropped", "[runtim
     CHECK(Stats.FramesWithDroppedSimTime == 0u);
     const core::Json Ticks = Engine.CapturePerformanceSnapshot()["ticks"];
     CHECK(Ticks["tick_budget_ms"].AsF64().value_or(0.0) == Catch::Approx(TickSec * 1000.0));
-    CHECK(Ticks["dropped_sim_time_sec"].AsF64().value_or(0.0) == 0.0);
+    CHECK(Ticks["dropped_sim_time_sec"] == 0.0);
     Engine.Shutdown();
 }
 
