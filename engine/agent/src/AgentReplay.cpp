@@ -1,4 +1,4 @@
-// Agent replay_save / replay_play / replay_inspect / replay_stop (ARCHITECTURE 3.6, Input Replay).
+// Agent replay_save / replay_play / replay_inspect / replay_stop (ARCHITECTURE 3.7, Input Replay).
 
 #include <chrono>
 #include <ctime>
