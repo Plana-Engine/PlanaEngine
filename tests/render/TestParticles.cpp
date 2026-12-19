@@ -1086,10 +1086,10 @@ template <typename ModuleType>
             render::ImageRgba8& Target = WithParticles ? Frames[Index].first : Frames[Index].second;
             REQUIRE(Session.Engine.RenderAndCaptureOffscreen(Target, true));
         }
-        const rhi::ValidationStats Validation = Session.Engine.GetRenderer()->GetDevice().GetValidationStats();
+        const rhi::ValidationStats Validation = Session.Engine.TryGetRenderer()->GetDevice().GetValidationStats();
         CHECK(Validation.ErrorCount == 0u);
         if (WithParticles) {
-            CHECK(Session.Engine.GetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32().value_or(0) > 0u);
+            CHECK(Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32().value_or(0) > 0u);
             REQUIRE(Session.Step(3).Contains("result"));
             CHECK(Session.Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
         }
@@ -1519,7 +1519,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
         INFO(*Instance["effect_path"].AsString());
         CHECK(Instance["live_particles"].AsU64().value_or(0) > 0u);
     }
-    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 
 namespace {
@@ -1660,7 +1660,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         render::ImageRgba8& Image = Frames.emplace_back();
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         CHECK(Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
-        CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+        CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         Engine.Shutdown();
     }
     (void)test::SaveTestImage("particles_depth_collision_without", Frames[0]);
@@ -1826,7 +1826,7 @@ namespace {
         REQUIRE(Engine.StepFrame());
     }
     REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
     return true;
 }

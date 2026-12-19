@@ -418,7 +418,7 @@ TEST_CASE("The UI clock advances every frame and Inspect reports the UI", "[ui]"
 TEST_CASE("A runtime without graphics has no UI", "[ui][runtime]") {
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-ui-headless")));
-    CHECK(Engine.GetUi() == nullptr);
+    CHECK(Engine.TryGetUi() == nullptr);
     CHECK_FALSE(Engine.Inspect().Contains("ui"));
     Engine.Shutdown();
 }

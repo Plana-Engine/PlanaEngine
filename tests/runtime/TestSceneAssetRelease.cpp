@@ -31,7 +31,7 @@ struct ResidentAssets {
 
 ResidentAssets CountResidentAssets(runtime::Runtime& Engine) {
     const core::Json Cpu = Engine.GetAssetManager().Inspect();
-    const core::Json Gpu = Engine.GetRenderer()->GetGpuAssetCache().Inspect();
+    const core::Json Gpu = Engine.TryGetRenderer()->GetGpuAssetCache().Inspect();
     REQUIRE(Cpu["alive_meshes"].IsNumber());
     REQUIRE(Cpu["alive_textures"].IsNumber());
     REQUIRE(Gpu["cached_meshes"].IsNumber());

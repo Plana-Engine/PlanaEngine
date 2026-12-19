@@ -35,7 +35,7 @@ constexpr std::array<std::string_view, 3> PerEntityOwned{TransformName, "Project
 }
 
 [[nodiscard]] bool IsGameSystem(const runtime::Runtime& Engine, std::string_view Name) {
-    const gameplay::IGameModule* Game = Engine.GetGameModule();
+    const gameplay::IGameModule* Game = Engine.TryGetGameModule();
     return Game != nullptr && Name.starts_with(std::string(Game->GetName()) + '.');
 }
 

@@ -29,8 +29,7 @@
       "Edit(/.claude/hooks/**)",
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/settings.local.json)",
-      "Edit(/scripts/check.sh)",
-      "Edit(/tests/ui/TestUiClip.cpp)"
+      "Edit(/scripts/check.sh)"
     ],
     "additionalDirectories": [
       "../PlanaEngine.worktrees"
