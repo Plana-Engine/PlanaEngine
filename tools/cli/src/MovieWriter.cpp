@@ -146,7 +146,7 @@ void MovieRecorder::StopAudio() {
 
 core::Result<void> MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem::path& TargetDirectory) {
     const runtime::RuntimeConfig& Config = EngineRuntime.GetConfig();
-    if (!EngineRuntime.IsGraphicsActive() || EngineRuntime.GetRenderer() == nullptr) {
+    if (!EngineRuntime.IsGraphicsActive() || EngineRuntime.TryGetRenderer() == nullptr) {
         return Stop(
             {.Code = core::ErrorCode::Unsupported, .Message = "--write-movie needs GPU rendering, which is unavailable"}
         );
@@ -224,7 +224,7 @@ core::Result<void> MovieRecorder::CaptureNewFrames() {
     }
 
     render::ImageRgba8 Image{};
-    if (!Engine->GetRenderer()->CaptureOffscreenImage(Image)) {
+    if (!Engine->TryGetRenderer()->CaptureOffscreenImage(Image)) {
         return Stop(
             {.Code = core::ErrorCode::DeviceLost,
              .Message = std::format("Reading back frame {} failed", FramesExecuted)}

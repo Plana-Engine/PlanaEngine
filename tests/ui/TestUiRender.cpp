@@ -173,7 +173,7 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping UI HUD goldens");
     }
     test::TurnOffAntiAliasingForGolden(Engine);
-    ui::UiWorld* Ui = Engine.GetUi();
+    ui::UiWorld* Ui = Engine.TryGetUi();
     REQUIRE(Ui != nullptr);
     const std::vector<ColoredNode> Colored = BuildHud(Ui->GetWorld());
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -181,7 +181,7 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
     render::ImageRgba8 Frame{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Frame, true));
     REQUIRE(Frame.Width == Case.Width);
-    CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls == 7u);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls == 7u);
 
     for (const ColoredNode& Node : Colored) {
         const auto* Placed = Ui->GetWorld().TryGet<ui::NodeRuntimeComponent>(Node.Entity);
@@ -200,7 +200,7 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
     test::CheckGoldenImage(
         "ui_hud_" + std::string(Case.Name) + ".png",
         Frame,
-        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
     );
     Engine.Shutdown();
 }
@@ -213,7 +213,7 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI text golden");
     }
     test::TurnOffAntiAliasingForGolden(Engine);
-    ui::UiWorld* Ui = Engine.GetUi();
+    ui::UiWorld* Ui = Engine.TryGetUi();
     REQUIRE(Ui != nullptr);
     world::World& Entities = Ui->GetWorld();
     ui::UiStringTable Table;
@@ -252,14 +252,14 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
 
     render::ImageRgba8 Frame{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Frame, true));
-    CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls == 4u);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls == 4u);
     const auto* StoryText = Entities.TryGet<ui::TextRuntimeComponent>(Story);
     REQUIRE(StoryText != nullptr);
     CHECK(StoryText->LineCount >= 2u);
     test::CheckGoldenImage(
         "ui_text_mixed.png",
         Frame,
-        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
     );
     Engine.Shutdown();
 }
@@ -305,7 +305,7 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
         return ((X / 4u) + (Y / 4u)) % 2u == 0u ? std::array<u8, 4>{40, 200, 220, 255}
                                                 : std::array<u8, 4>{20, 40, 90, 255};
     });
-    ui::UiWorld* Ui = Engine.GetUi();
+    ui::UiWorld* Ui = Engine.TryGetUi();
     REQUIRE(Ui != nullptr);
     world::World& Entities = Ui->GetWorld();
     auto& Panels = Entities.TryGetResource<ui::UiStyles>()->PanelStyles;
@@ -386,7 +386,7 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
     test::CheckGoldenImage(
         "ui_image_slices.png",
         Captured,
-        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
     );
     Engine.Shutdown();
 }
@@ -402,7 +402,7 @@ TEST_CASE(
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI transform golden");
     }
     test::TurnOffAntiAliasingForGolden(Engine);
-    ui::UiWorld* Ui = Engine.GetUi();
+    ui::UiWorld* Ui = Engine.TryGetUi();
     REQUIRE(Ui != nullptr);
     world::World& Entities = Ui->GetWorld();
     ui::UiStringTable Table;
@@ -467,7 +467,7 @@ TEST_CASE(
     test::CheckGoldenImage(
         "ui_transform_fade.png",
         Captured,
-        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
     );
     Engine.Shutdown();
 }

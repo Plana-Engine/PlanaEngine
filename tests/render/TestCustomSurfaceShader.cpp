@@ -145,7 +145,7 @@ public struct CustomSurface : ISurfaceMaterial {
     CHECK(BrightBrightness > DarkBrightness + 0.25);
     CHECK(Difference > 0.05);
 
-    const rhi::ValidationStats Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     Engine.Shutdown();
 }
