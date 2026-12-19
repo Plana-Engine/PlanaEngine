@@ -43,7 +43,10 @@ bool Renderer::ImplState::ReplaceLutTexture(
 }
 
 void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
-    if (LookTextures.ToonRampAtlasTexture.IsValid() && LookTextures.BakedToonRampRows == Toon.RampRows) {
+    const core::Vec3 CoolTint = glm::max(Toon.Shading.ShadowCoolTint, core::Vec3{0.0f, 0.0f, 0.0f});
+    const f32 CoolBlend = std::clamp(Toon.Shading.ShadowCoolBlend, 0.0f, 1.0f);
+    if (LookTextures.ToonRampAtlasTexture.IsValid() && LookTextures.BakedToonRampRows == Toon.RampRows &&
+        LookTextures.BakedToonCoolTint == CoolTint && LookTextures.BakedToonCoolBlend == CoolBlend) {
         return;
     }
     const auto SmoothStep = [](f32 Edge0, f32 Edge1, f32 Value) {
@@ -54,34 +57,49 @@ void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
     const auto ToByte = [](f32 Value) {
         return static_cast<u8>(std::lround(std::clamp(Value, 0.0f, 1.0f) * 255.0f));
     };
-    std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampRowCount * 4ULL, 255u);
+    // Rows [0, 8): primary shade band (RGB = ShadowTint -> White, A = primary lit weight).
+    // Rows [8, 16): secondary core-shadow band (RGB = DeepShadowTint -> ShadowTint, A = deep->primary weight),
+    // sampled independently of bangs hair shadow so bangs trigger primary shade without crushing core shadow.
+    std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampAtlasHeight * 4ULL, 255u);
     for (u32 Row = 0; Row < ToonRampRowCount; ++Row) {
         const RenderToonRampRow& RampRow = Toon.RampRows[Row];
         const f32 Soft = std::max(RampRow.ShadowSoftness, 1e-3f);
         const f32 DeepSoft = std::max(RampRow.DeepShadowSoftness, 1e-3f);
+        const core::Vec3 ShadowTint = glm::mix(RampRow.ShadowTint, RampRow.ShadowTint * CoolTint, CoolBlend);
+        const core::Vec3 DeepShadowTint =
+            glm::mix(RampRow.DeepShadowTint, RampRow.DeepShadowTint * CoolTint, CoolBlend);
         for (u32 Px = 0; Px < ToonRampAtlasWidth; ++Px) {
             const f32 U = (static_cast<f32>(Px) + 0.5f) / static_cast<f32>(ToonRampAtlasWidth);
             const f32 Lit = SmoothStep(RampRow.ShadowThreshold - Soft, RampRow.ShadowThreshold + Soft, U);
             const f32 Deep =
                 SmoothStep(RampRow.DeepShadowThreshold - DeepSoft, RampRow.DeepShadowThreshold + DeepSoft, U);
-            const core::Vec3 ShadowMix = glm::mix(RampRow.DeepShadowTint, RampRow.ShadowTint, Deep);
-            const core::Vec3 Tint = glm::mix(ShadowMix, core::Vec3{1.0f, 1.0f, 1.0f}, Lit);
-            const usize Base = (static_cast<usize>(Row) * ToonRampAtlasWidth + Px) * 4ULL;
-            Pixels[Base + 0] = ToByte(Tint.x);
-            Pixels[Base + 1] = ToByte(Tint.y);
-            Pixels[Base + 2] = ToByte(Tint.z);
-            Pixels[Base + 3] = ToByte(Lit);
+            const core::Vec3 PrimaryTint = glm::mix(ShadowTint, core::Vec3{1.0f, 1.0f, 1.0f}, Lit);
+            const core::Vec3 ShadowBandTint = glm::mix(DeepShadowTint, ShadowTint, Deep);
+
+            const usize PrimaryBase = (static_cast<usize>(Row) * ToonRampAtlasWidth + Px) * 4ULL;
+            Pixels[PrimaryBase + 0] = ToByte(PrimaryTint.x);
+            Pixels[PrimaryBase + 1] = ToByte(PrimaryTint.y);
+            Pixels[PrimaryBase + 2] = ToByte(PrimaryTint.z);
+            Pixels[PrimaryBase + 3] = ToByte(Lit);
+
+            const usize SecondaryBase = (static_cast<usize>(Row + ToonRampRowCount) * ToonRampAtlasWidth + Px) * 4ULL;
+            Pixels[SecondaryBase + 0] = ToByte(ShadowBandTint.x);
+            Pixels[SecondaryBase + 1] = ToByte(ShadowBandTint.y);
+            Pixels[SecondaryBase + 2] = ToByte(ShadowBandTint.z);
+            Pixels[SecondaryBase + 3] = ToByte(Deep);
         }
     }
     if (ReplaceLutTexture(
             LookTextures.ToonRampAtlasTexture,
             LookTextures.ToonRampAtlasBindless,
             ToonRampAtlasWidth,
-            ToonRampRowCount,
+            ToonRampAtlasHeight,
             Pixels,
             "ToonRampLutAtlas"
         )) {
         LookTextures.BakedToonRampRows = Toon.RampRows;
+        LookTextures.BakedToonCoolTint = CoolTint;
+        LookTextures.BakedToonCoolBlend = CoolBlend;
         ++LookTextures.ToonRampBakeCount;
     }
 }
@@ -398,15 +416,7 @@ bool Renderer::ImplState::EnsureActiveMorphCapacity(usize NeededChannels) {
     return true;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
-    NewViewW = std::max(1u, NewViewW);
-    NewViewH = std::max(1u, NewViewH);
-    if (Targets.HdrSceneColor.IsValid() && ViewportWidth == NewViewW && ViewportHeight == NewViewH) {
-        return true;
-    }
-    PLANA_PROFILE_SCOPE("Renderer::RecreateViewportTargets");
-
+void Renderer::ImplState::DestroyViewportTargets() {
     if (Targets.ViewportColor.IsValid() || Targets.HdrSceneColor.IsValid()) {
         RhiDevice.WaitIdle();
     }
@@ -430,6 +440,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         Targets.TaaHistoryStates[Index] = rhi::ResourceState::Undefined;
     }
     UnregisterAndDestroyTexture(Targets.PrepassDepth, Targets.PrepassDepthBindless);
+    UnregisterAndDestroyTexture(Targets.ToonHairDepth, Targets.ToonHairDepthBindless);
     UnregisterAndDestroyTexture(Targets.PrepassNormalRoughness, Targets.PrepassNormalRoughnessBindless);
     Targets.PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
     DestroyScreenReflectionTargets();
@@ -442,6 +453,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     DestroyBloomChain(Targets.BloomChain);
     DestroyBloomChain(Targets.DiffusionChain);
     Targets.PrepassDepthState = rhi::ResourceState::Undefined;
+    Targets.ToonHairDepthState = rhi::ResourceState::Undefined;
     Targets.DofColorState = rhi::ResourceState::Undefined;
     Targets.MotionBlurColorState = rhi::ResourceState::Undefined;
     Targets.ViewportColorState = rhi::ResourceState::Undefined;
@@ -455,32 +467,9 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     Targets.RefractedHdrColorState = rhi::ResourceState::Undefined;
     Targets.TaaHistoryValid = false;
     CameraHistory.HasPreviousCamera = false;
+}
 
-    Targets.ViewportColor = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RGBA8Unorm,
-            .Usage =
-                rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferSource,
-            .DebugName = "ViewportColorTarget",
-        }
-    );
-    Targets.ViewportDepth = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::D32Float,
-            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "ViewportDepthTarget",
-        }
-    );
-    if (Targets.ViewportDepthBindless == rhi::Device::InvalidBindlessIndex) {
-        Targets.ViewportDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.ViewportDepth, NearestClampSampler);
-    } else {
-        RhiDevice.UpdateBindlessTexture(Targets.ViewportDepthBindless, Targets.ViewportDepth, NearestClampSampler);
-    }
-
+void Renderer::ImplState::CreateViewportPrepassTargets(u32 NewViewW, u32 NewViewH) {
     Targets.PrepassDepth = RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = NewViewW,
@@ -492,6 +481,18 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     );
     if (Targets.PrepassDepth.IsValid()) {
         Targets.PrepassDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.PrepassDepth, NearestClampSampler);
+    }
+    Targets.ToonHairDepth = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::D32Float,
+            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "ToonHairDepthTarget",
+        }
+    );
+    if (Targets.ToonHairDepth.IsValid()) {
+        Targets.ToonHairDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.ToonHairDepth, NearestClampSampler);
     }
     Targets.PrepassNormalRoughness = RhiDevice.CreateTexture(
         rhi::TextureDescription{
@@ -521,6 +522,43 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
                 RhiDevice.RegisterBindlessTexture(Targets.ScreenOcclusion[Index], NearestClampSampler);
         }
     }
+}
+
+bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
+    NewViewW = std::max(1u, NewViewW);
+    NewViewH = std::max(1u, NewViewH);
+    if (Targets.HdrSceneColor.IsValid() && ViewportWidth == NewViewW && ViewportHeight == NewViewH) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::RecreateViewportTargets");
+    DestroyViewportTargets();
+
+    Targets.ViewportColor = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RGBA8Unorm,
+            .Usage =
+                rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferSource,
+            .DebugName = "ViewportColorTarget",
+        }
+    );
+    Targets.ViewportDepth = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::D32Float,
+            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "ViewportDepthTarget",
+        }
+    );
+    if (Targets.ViewportDepthBindless == rhi::Device::InvalidBindlessIndex) {
+        Targets.ViewportDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.ViewportDepth, NearestClampSampler);
+    } else {
+        RhiDevice.UpdateBindlessTexture(Targets.ViewportDepthBindless, Targets.ViewportDepth, NearestClampSampler);
+    }
+
+    CreateViewportPrepassTargets(NewViewW, NewViewH);
     Targets.DofColor = RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = NewViewW,

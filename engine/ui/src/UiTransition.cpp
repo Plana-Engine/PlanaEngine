@@ -10,6 +10,20 @@
 
 namespace plana::ui {
 
+f32 Ease(UiEasing Easing, f32 T) {
+    switch (Easing) {
+        case UiEasing::Linear:
+            return T;
+        case UiEasing::EaseIn:
+            return T * T;
+        case UiEasing::EaseOut:
+            return 1.0f - ((1.0f - T) * (1.0f - T));
+        case UiEasing::EaseInOut:
+            return T < 0.5f ? 2.0f * T * T : 1.0f - (2.0f * (1.0f - T) * (1.0f - T));
+    }
+    return T;
+}
+
 namespace {
 
 using TransitionWorld = world::SystemWorld<
@@ -27,20 +41,6 @@ void MatchMissingColor(core::Vec4& Color, const core::Vec4& Other, bool Has) {
     if (!Has) {
         Color = core::Vec4(core::Vec3(Other), 0.0f);
     }
-}
-
-f32 Ease(UiEasing Easing, f32 T) {
-    switch (Easing) {
-        case UiEasing::Linear:
-            return T;
-        case UiEasing::EaseIn:
-            return T * T;
-        case UiEasing::EaseOut:
-            return 1.0f - ((1.0f - T) * (1.0f - T));
-        case UiEasing::EaseInOut:
-            return T < 0.5f ? 2.0f * T * T : 1.0f - (2.0f * (1.0f - T) * (1.0f - T));
-    }
-    return T;
 }
 
 UiTransitionValues Blend(const UiTransitionValues& From, const UiTransitionValues& To, f32 T) {

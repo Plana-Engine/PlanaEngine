@@ -213,6 +213,19 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
             Cof0 * OutlineLocalN.x + Cof1 * OutlineLocalN.y + Cof2 * OutlineLocalN.z;
         float3 OutlineN = (dot(RawOutlineN, RawOutlineN) > 1e-12) ? normalize(RawOutlineN) : N;
 
+        float FlattenViewZ = saturate(Globals.ToonIndirectRangeAndSelfShadow.w);
+        if (FlattenViewZ > 1e-3) {
+            float3 ViewRight = Globals.CameraRelativeView[0].xyz;
+            float3 ViewUp = Globals.CameraRelativeView[1].xyz;
+            float3 ViewBack = Globals.CameraRelativeView[2].xyz;
+            float3 ViewOutlineN = float3(dot(ViewRight, OutlineN), dot(ViewUp, OutlineN), dot(ViewBack, OutlineN));
+            ViewOutlineN.z = lerp(ViewOutlineN.z, -0.1, FlattenViewZ);
+            if (dot(ViewOutlineN, ViewOutlineN) > 1e-8) {
+                ViewOutlineN = normalize(ViewOutlineN);
+                OutlineN = normalize(ViewRight * ViewOutlineN.x + ViewUp * ViewOutlineN.y + ViewBack * ViewOutlineN.z);
+            }
+        }
+
         float4 OutlineParams = Globals.ToonOutlineParams;
         float OutlineViewDepth = max(-mul(Globals.CameraRelativeView, CameraRelativePosition).z, 0.01);
         float PixelWorld =
@@ -826,14 +839,13 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
     PbrFragmentOutput Output = EvaluatePbrFragmentWithSurface<TSurface>(Input, IsFrontFace, SurfaceShader);
     float Alpha = saturate(Output.HdrColor.a);
     if ((Push.PassFlags & PassFlagSeeThrough) != 0u) {
+        GpuSceneGlobals SeeThroughGlobals =
+            SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
         GpuInstanceData Instance =
             InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
-        float FacingFade = 1.0;
-        if (Instance.FaceCenterAndRadius.w > 0.0) {
-            float3 ToCamera = normalize(-Instance.FaceCenterAndRadius.xyz);
-            FacingFade = smoothstep(0.05, 0.40, dot(normalize(Instance.FaceForward.xyz), ToCamera));
-        }
-        Alpha *= Push.PassAlphaScale * FacingFade;
+        float SeeThroughFade = EvaluateToonSeeThroughFade(SeeThroughGlobals, Instance, Input.Position.xy,
+                                                          Input.CameraRelativePosition);
+        Alpha *= Push.PassAlphaScale * SeeThroughFade;
     }
     float3 Color = Output.HdrColor.rgb;
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -926,7 +938,18 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.PbrFactors.w) {
         discard;
     }
+    if (Material.ToonControlBindlessIndex != 0xFFFFFFFFu) {
+        float OutlineMask =
+            BindlessTextures[NonUniformResourceIndex(Material.ToonControlBindlessIndex)].Sample(Input.Uv0).a;
+        if (OutlineMask < 0.02) {
+            discard;
+        }
+    }
 
+    float3 Emissive =
+        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
+        Material.EmissiveAndNormalScale.xyz;
+    float3 RichBase = lerp(BaseColor.rgb, BaseColor.rgb * BaseColor.rgb, 0.40);
     float3 Tint = lerp(Globals.ToonOutlineColorAndBias.rgb, Material.OutlineColor.rgb,
                        saturate(Material.OutlineColor.a));
     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
@@ -952,7 +975,7 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     }
 
     PbrFragmentOutput Out;
-    Out.HdrColor = float4(max(BaseColor.rgb * Tint * Light, float3(0.0, 0.0, 0.0)), 1.0);
+    Out.HdrColor = float4(max(RichBase * Tint * Light + Emissive * 0.35, float3(0.0, 0.0, 0.0)), 1.0);
     Out.Velocity = Velocity;
     return Out;
 }

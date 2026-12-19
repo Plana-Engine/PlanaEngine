@@ -68,10 +68,10 @@ static_assert(offsetof(ProfileSourceLocation, File) == offsetof(___tracy_source_
 static_assert(offsetof(ProfileSourceLocation, Line) == offsetof(___tracy_source_location_data, line));
 static_assert(offsetof(ProfileSourceLocation, Color) == offsetof(___tracy_source_location_data, color));
 
-ProfileScopeGuard::ProfileScopeGuard(const ProfileSourceLocation* Location) noexcept {
+ProfileScopeGuard::ProfileScopeGuard(const ProfileSourceLocation& Location) noexcept {
     // Layout-compatible static source location (see static_asserts above): Tracy registers the
     // pointer once, so entering a scope allocates no dynamic source location.
-    const auto* TracyLocation = reinterpret_cast<const ___tracy_source_location_data*>(Location);
+    const auto* TracyLocation = reinterpret_cast<const ___tracy_source_location_data*>(&Location);
     const TracyCZoneCtx Zone = ___tracy_emit_zone_begin(TracyLocation, 1);
     Context.Id = Zone.id;
     Context.Active = Zone.active;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -270,6 +271,48 @@ struct UiTransitionRuntimeComponent {
     UiTransitionValues Shown;
     f64 StartSec = 0.0;
     bool Started = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// One pose of a UiClip at TimeSec: what it adds to the Node's UiTransform, how much it multiplies its UiOpacity and,
+// for each color it names, the color the Node draws in place of its style's. A key that leaves a color out keeps the
+// one of the nearest key that names it. Easing shapes the way from the key before this one.
+struct UiClipKey {
+    f32 TimeSec = 0.0f;
+    core::Vec2 TranslationPixels{0.0f, 0.0f};
+    core::Vec2 Scale{1.0f, 1.0f};
+    core::Degrees Rotation{};
+    f32 Opacity = 1.0f;
+    std::optional<core::Vec4> FillColor;
+    std::optional<core::Vec4> BorderColor;
+    std::optional<core::Vec4> TextColor;
+    UiEasing Easing = UiEasing::Linear;
+};
+
+// Keyframes played on the UI clock from when the Node first updates, on top of its UiTransform and UiOpacity (moves
+// add, scales and opacity multiply). Without Loop the clip holds its last key; with Loop it starts over after it.
+struct UiClipComponent {
+    std::vector<UiClipKey> Keys;
+    bool Loop = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct UiClipRuntimeComponent {
+    using RuntimeOf = UiClipComponent;
+    using WriteKey = UiWriteKey;
+
+    f64 StartSec = 0.0;
+    bool Started = false;
+    core::Vec2 TranslationPixels{0.0f, 0.0f};
+    core::Vec2 Scale{1.0f, 1.0f};
+    core::Degrees Rotation{};
+    f32 Opacity = 1.0f;
+    // Set only for the colors a key of the clip names; the others draw from the style.
+    std::optional<core::Vec4> FillColor;
+    std::optional<core::Vec4> BorderColor;
+    std::optional<core::Vec4> TextColor;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -645,6 +688,16 @@ struct FieldCodec<ui::UiBinding> {
 
     [[nodiscard]] static Json ToJson(const ui::UiBinding& Value);
     [[nodiscard]] static Result<ui::UiBinding> FromJson(const Json& Value);
+};
+
+// A UiClip key in .ui.json: {"time_sec": 1, "translation_pixels": [100, 0], "fill_color": [1, 0, 0, 1], "easing":
+// "EaseIn"}; a field left out keeps the key's default (no move, scale 1, rotation 0, opacity 1, no color, Linear).
+template <>
+struct FieldCodec<ui::UiClipKey> {
+    static constexpr FieldKind Kind = FieldKind::Object;
+
+    [[nodiscard]] static Json ToJson(const ui::UiClipKey& Value);
+    [[nodiscard]] static Result<ui::UiClipKey> FromJson(const Json& Value);
 };
 
 template <>

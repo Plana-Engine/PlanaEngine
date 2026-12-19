@@ -57,7 +57,7 @@ class IComponentPool {
 public:
     virtual ~IComponentPool() = default;
 
-    [[nodiscard]] virtual const ComponentTypeKey* GetTypeKey() const noexcept = 0;
+    [[nodiscard]] virtual const ComponentTypeKey& GetTypeKey() const noexcept = 0;
     [[nodiscard]] virtual const core::TypeDescriptor& GetTypeDescriptor() const noexcept = 0;
     [[nodiscard]] virtual usize Size() const noexcept = 0;
     [[nodiscard]] virtual bool Contains(EntityId Entity) const noexcept = 0;
@@ -99,8 +99,8 @@ public:
     explicit ComponentPool(core::TypeDescriptor InDescriptor)
         : Descriptor(std::move(InDescriptor)) {}
 
-    [[nodiscard]] const ComponentTypeKey* GetTypeKey() const noexcept override {
-        return ComponentTypeKey::For<ComponentType>();
+    [[nodiscard]] const ComponentTypeKey& GetTypeKey() const noexcept override {
+        return *ComponentTypeKey::For<ComponentType>();
     }
 
     [[nodiscard]] const core::TypeDescriptor& GetTypeDescriptor() const noexcept override {

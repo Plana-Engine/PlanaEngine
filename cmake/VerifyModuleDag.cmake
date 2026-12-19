@@ -4,7 +4,8 @@
 #      refuses an #include from a module the target does not link (the header is not on its include path).
 #   2. Each engine/tools target must link exactly the modules listed here (existing targets only; planned ones
 #      such as plana::net are skipped until they exist), so this list is the real dependency graph.
-#   3. The 2.1 table must list the same dependencies for every target here.
+#   3. The 2.1 table must list the same dependencies for every target here, and the section 2 Mermaid diagram must
+#      include a node for every module in the 2.1 table (core is omitted there by design).
 # Content-layer targets (games/*) may link a subset of their list; see the end of this file.
 
 # "<target>|<dependency> <dependency> ..." in layer order: a target lists only entries above it (checked), so the
@@ -159,6 +160,30 @@ endforeach()
 foreach(_target IN LISTS _plana_module_table_targets)
     if(TARGET "${_target}" AND NOT _target IN_LIST _plana_documented_targets)
         message(FATAL_ERROR "docs/ARCHITECTURE.md 2.1 has no row for '${_target}'.")
+    endif()
+endforeach()
+
+file(STRINGS "${_plana_architecture_doc}" _plana_mermaid_nodes REGEX "^[ \t]+[A-Za-z0-9_]+\\[\"[a-z0-9_]+\"\\]$")
+set(_plana_diagram_modules "core")
+foreach(_node_line IN LISTS _plana_mermaid_nodes)
+    string(REGEX REPLACE "^.*\\[\"([a-z0-9_]+)\"\\].*$" "\\1" _diagram_module "${_node_line}")
+    list(APPEND _plana_diagram_modules "${_diagram_module}")
+endforeach()
+foreach(_target IN LISTS _plana_documented_targets)
+    string(REGEX REPLACE "^plana::|_lib$" "" _diagram_module "${_target}")
+    if(NOT _diagram_module IN_LIST _plana_diagram_modules)
+        message(FATAL_ERROR
+            "docs/ARCHITECTURE.md section 2 Mermaid diagram has no node [\"${_diagram_module}\"] for '${_target}'.")
+    endif()
+endforeach()
+foreach(_diagram_module IN LISTS _plana_diagram_modules)
+    if(_diagram_module STREQUAL "core")
+        continue()
+    endif()
+    if(NOT "plana::${_diagram_module}" IN_LIST _plana_documented_targets
+       AND NOT "plana::${_diagram_module}_lib" IN_LIST _plana_documented_targets)
+        message(FATAL_ERROR
+            "docs/ARCHITECTURE.md section 2 Mermaid diagram lists [\"${_diagram_module}\"], which is not in the 2.1 table.")
     endif()
 endforeach()
 

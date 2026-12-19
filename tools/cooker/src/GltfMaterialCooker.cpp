@@ -160,6 +160,7 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
         {"face_sdf_path", Material.FaceSdfTexturePath},
         {"matcap_path", Material.MatCapTexturePath},
         {"detail_normal_path", Material.DetailNormalTexturePath},
+        {"toon_control_path", Material.ToonControlTexturePath},
     };
     if (!Material.CustomShaderPath.empty()) {
         MetaJson["custom_shader_path"] = Material.CustomShaderPath;
@@ -188,7 +189,7 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
     return Result;
 }
 
-const DecodedImageRgba* GltfCookJob::GetDecodedGltfTextureImage(usize GltfTextureIndex) {
+const DecodedImageRgba* GltfCookJob::TryGetDecodedGltfTextureImage(usize GltfTextureIndex) {
     if (GltfTextureIndex >= Gltf.textures.size() || !Gltf.textures[GltfTextureIndex].imageIndex.has_value()) {
         return nullptr;
     }
@@ -223,7 +224,7 @@ bool GltfCookJob::CookSingleTextureSlot(
         return true;
     }
 
-    const DecodedImageRgba* Decoded = GetDecodedGltfTextureImage(GltfTextureIndex);
+    const DecodedImageRgba* Decoded = TryGetDecodedGltfTextureImage(GltfTextureIndex);
     if (Decoded == nullptr) {
         return false;
     }
@@ -277,6 +278,7 @@ core::Result<void> GltfCookJob::LoadCookSidecar() {
 bool GltfCookJob::CookSidecarTexture(
     const std::string& RelativeFile,
     TextureSemantic Semantic,
+    bool AllowMipmaps,
     std::string& OutLogicalPath,
     std::array<u64, 2>& OutHash
 ) {
@@ -299,9 +301,9 @@ bool GltfCookJob::CookSidecarTexture(
         }
     }
     const std::string LogicalTexture = std::format("{}/tex_side_{}_{}", Prefix, Sanitized, static_cast<u32>(Semantic));
-    // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only; a detail normal map tiles
-    // over the surface and needs mips like any material texture.
-    const bool GenerateMips = Options.GenerateMipmaps && Semantic == TextureSemantic::NormalMapLinear;
+    // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only; surface-mapped textures (detail
+    // normals, Toon control maps) use mips when mipmaps are enabled.
+    const bool GenerateMips = Options.GenerateMipmaps && AllowMipmaps;
     const core::Result<CookedTexture> TextureResult = CookDecodedTexture(
         *Decoded,
         Semantic,
@@ -354,6 +356,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
             (void)CookSidecarTexture(
                 Rule.FaceSdf,
                 TextureSemantic::LinearData,
+                false,
                 MaterialData.FaceSdfTexturePath,
                 MaterialData.Description.FaceSdfTextureHash
             );
@@ -362,6 +365,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
             (void)CookSidecarTexture(
                 Rule.Ramp,
                 TextureSemantic::BaseColorSrgb,
+                false,
                 MaterialData.RampTexturePath,
                 MaterialData.Description.RampTextureHash
             );
@@ -370,6 +374,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
             (void)CookSidecarTexture(
                 Rule.MatCap,
                 TextureSemantic::BaseColorSrgb,
+                false,
                 MaterialData.MatCapTexturePath,
                 MaterialData.Description.MatCapTextureHash
             );
@@ -378,8 +383,18 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
             (void)CookSidecarTexture(
                 Rule.DetailNormal,
                 TextureSemantic::NormalMapLinear,
+                true,
                 MaterialData.DetailNormalTexturePath,
                 MaterialData.Description.DetailNormalTextureHash
+            );
+        }
+        if (!Rule.ToonControl.empty()) {
+            (void)CookSidecarTexture(
+                Rule.ToonControl,
+                TextureSemantic::LinearData,
+                true,
+                MaterialData.ToonControlTexturePath,
+                MaterialData.Description.ToonControlTextureHash
             );
         }
     }
@@ -532,10 +547,12 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
         MaterialData.Description.OcclusionStrength = SourceMaterial.occlusionTexture->strength;
     }
     if (HasMr || HasOcclusion) {
-        const DecodedImageRgba* MrImage =
-            HasMr ? GetDecodedGltfTextureImage(SourceMaterial.pbrData.metallicRoughnessTexture->textureIndex) : nullptr;
+        const DecodedImageRgba* MrImage = nullptr;
+        if (HasMr) {
+            MrImage = TryGetDecodedGltfTextureImage(SourceMaterial.pbrData.metallicRoughnessTexture->textureIndex);
+        }
         const DecodedImageRgba* OcclusionImage =
-            HasOcclusion ? GetDecodedGltfTextureImage(SourceMaterial.occlusionTexture->textureIndex) : nullptr;
+            HasOcclusion ? TryGetDecodedGltfTextureImage(SourceMaterial.occlusionTexture->textureIndex) : nullptr;
         if (MrImage != nullptr || OcclusionImage != nullptr) {
             const DecodedImageRgba CombinedOrm = CombineOrmImages(OcclusionImage, MrImage);
             const std::string OrmLogical = std::format("{}/orm_mat_{}", Prefix, MaterialIndex);

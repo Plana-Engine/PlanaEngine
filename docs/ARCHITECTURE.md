@@ -24,7 +24,7 @@
 2. **Headless-First & 결정적 시뮬레이션**: 모든 코어 기능은 창 없이 돌고, 이것이 그대로 전용 서버의 기반입니다.
    고정 틱, 명시적 시드, 프레임 단위 스텝, EntityId 순 커밋으로 같은 빌드·같은 플랫폼에서 결정적이라, AI가 버그를 그대로 재현하고 자동 검증합니다.
 3. **네이티브 에이전트 제어 평면**: CLI, 로컬 IPC, MCP 브리지가 일급 모듈(`plana::agent`)이고, AI는 실행 중인 엔진의 월드를 조회·수정하고, 캡처하고, 프로파일하고, 입력을 넣어 검증합니다.
-   주 작업 방식은 플레이하며 개발하기입니다: 사람은 실행 중인 게임의 Editor AI 채팅에서 AI와 대화하고, AI는 이 제어 평면으로 게임을 보고 고치며 필요하면 C++를 고쳐 재빌드한 뒤 같은 대화로 이어 갑니다(3.6).
+   주 작업 방식은 플레이하며 개발하기입니다: 사람은 실행 중인 게임의 Editor AI 채팅에서 AI와 대화하고, AI는 이 제어 평면으로 게임을 보고 고치며 필요하면 C++를 고쳐 재빌드한 뒤 같은 대화로 이어 갑니다(3.7).
 4. **폐쇄 루프 자동 검증**: AI가 빌드 → 유닛 테스트 → Headless 골든 이미지 비교 → 성능 점검을 스스로 끝낼 수 있게 테스트 하네스를 엔진과 함께 키웁니다.
 
 ---
@@ -46,21 +46,25 @@ flowchart TD
         Runtime["runtime"]
     end
 
-    subgraph GameApi["Game API, Character & Extract"]
+    subgraph GameApi["Game API & Extract"]
         Gameplay["gameplay"]
         RenderExtract["render_extract"]
-        Character["character"]
     end
 
-    subgraph Features["Engine Features"]
+    subgraph Simulation["World Simulation (Fixed Tick)"]
+        AI["ai"]
+        Navigation["navigation"]
+        Character["character"]
         Physics["physics"]
         Anim["anim"]
         Particles["particles"]
-        AI["ai"]
+    end
+
+    subgraph Presentation["Presentation & Media"]
+        Render["render"]
         UI["ui"]
         Audio["audio"]
         Video["video"]
-        Render["render"]
     end
 
     subgraph Base["Data & Base"]
@@ -86,14 +90,16 @@ flowchart TD
     Runtime --> Audio
     Runtime --> Video
 
-    Gameplay --> Physics
+    Gameplay --> AI
     Gameplay --> Anim
     Gameplay --> Particles
-    Gameplay --> AI
     RenderExtract --> Render
     RenderExtract --> Physics
     RenderExtract --> Anim
     RenderExtract --> Particles
+
+    AI --> Navigation
+    Navigation --> Physics
     Character --> Physics
     Character --> Anim
 
@@ -102,7 +108,6 @@ flowchart TD
     Anim --> World
     Anim --> Asset
     Particles --> World
-    AI --> Physics
     UI --> World
     Audio --> Asset
     Video --> Asset
@@ -116,6 +121,7 @@ flowchart TD
 
 화살표 A → B는 "A에서 B에 닿을 수 있다"이고, 다른 경로로 이미 닿는 간선은 빼고 그렸습니다(`core`는 생략, 모두 `platform` → `core`).
 정확한 직접 링크는 CMake가 검사하는 2.1 표가 기준이며, 예를 들어 `agent`와 `editor`는 `runtime` 아래의 `render`, `world` 등도 직접 씁니다.
+모듈 묶음은 서드파티 라이브러리 사용 여부가 아니라 데이터 경계로 나눕니다(외부 라이브러리는 모두 `.cpp` 뒤에 숨김): `World Simulation`은 게임 `World`의 엔티티 컴포넌트를 읽고 고정 틱에서 도는 모듈(`gameplay`와 `render_extract`가 접근)이고, `Presentation & Media`는 게임 `World` 밖에서 스냅샷·별도 `UiWorld`·스트림만 다루는 출력 모듈(`gameplay`에서 링크 금지)입니다.
 
 ### 2.1 모듈 의존성 표
 
@@ -192,7 +198,7 @@ flowchart TD
   모든 씬이 함께 쓰는 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 예산, 디버그 보기)은 World 튜닝 `"render"`에 있습니다(기본값은 코드, 바꾼 값만 `engine://config/render.json`).
   씬마다 다른 룩은 엔티티에 있습니다: Toon 룩과 안개는 환경 엔티티의 `Toon`·`Fog`, 후처리와 노출 보정은 카메라 엔티티의 `PostProcess`, 렌즈는 카메라의 `Projection`·`Exposure`·`DepthOfField`입니다.
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
-- **파티클**: 이펙트는 `.particle.json`이고 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
+- **파티클 (`plana::particles`)**: 이펙트는 `.particle.json`이고, 엔티티 수명(`Once` 디스폰)과 버스트 요청은 고정 틱 `World` 시스템이 맡되 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
   이펙트는 언제나 엔티티이고, 한 번 터지는 효과도 스폰한 엔티티라 생명주기가 하나입니다.
   이펙트를 만들고 미리보기로 고치는 순서: [PARTICLE_EFFECTS.md](PARTICLE_EFFECTS.md).
 
@@ -200,7 +206,7 @@ flowchart TD
 - **실용적 하이브리드 ECS**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체는 ECS입니다.
   Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시처럼 본래 그래프·서비스인 것은 각 서브시스템의 자료구조입니다.
 - **`plana::world`가 담는 것**: ECS, `SystemScheduler`, 씬 직렬화와 변경 세트, 튜닝 리소스, 그리고 월드를 모르는 모듈(`render`, `audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다.
-  월드를 직접 읽는 모듈(`physics`, `anim`, `particles`)의 컴포넌트는 그 모듈에 있습니다.
+  월드를 직접 읽는 모듈(`physics`, `anim`, `particles`, `navigation`, `ai`)의 컴포넌트는 그 모듈에 있습니다.
 - **고정 단계와 시스템 스케줄러 (`SystemScheduler`)**: 단계는 고정(`world::SystemStage`)이고, 새 기능은 단계를 더하지 않고 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 렌더 프레임마다 돕니다.
   느린 프레임 뒤에는 밀린 틱을 `RuntimeConfig::MaxTicksPerFrame`까지만 따라잡고 나머지는 버려, 따라잡느라 더 느려지는 악순환을 막습니다.
@@ -260,7 +266,7 @@ flowchart TD
   GPU 업로드는 `plana::render`의 GPU 리소스 캐시가 로드 결과를 받아 합니다.
   그래서 GPU 없는 서버와 Headless에서도 같은 경로로 충돌 메시·메타데이터·오디오를 읽습니다.
 
-### 3.4 `plana::physics`, `plana::anim`, `plana::character`, `plana::audio`, `plana::ui`, `plana::video`, `plana::navigation`, `plana::ai`
+### 3.4 `plana::physics`, `plana::anim`, `plana::character`, `plana::navigation` & `plana::ai` (월드 시뮬레이션)
 - **물리 (`plana::physics`)**: Jolt를 PIMPL로 감추고 `JPH_DOUBLE_PRECISION`과 엔진 잡 시스템 위에서 돌립니다.
   장르 규칙(충돌 시 래그돌 전환 판정)은 게임에 두고, 엔진은 컴포넌트 입력과 요청만 받아 결과를 `*RuntimeComponent`에 씁니다.
   캐릭터는 Unreal `AddMovementInput`처럼 입력 시스템이나 AI가 `CharacterMoveInputComponent`(방향·속도·웅크리기)를 쓰고 물리는 읽기만 하므로, 플레이어·AI·네트워크가 같은 입구로 캐릭터를 움직입니다.
@@ -274,30 +280,32 @@ flowchart TD
   사람이 하나라 비교 영상과 수치가 늘 같은 몸으로 나옵니다(검사: `[standard-humanoid]` 테스트).
 - **캐릭터 (`plana::character`)**: 애니메이션과 물리를 잇는 휴머노이드 연결(루트 모션 넘기기, 래그돌 전환, 물리 뒤 자세 맞추기)은 이 모듈이 맡습니다.
   `anim`과 `physics`는 서로 모르는 채로 남고, 조율 계층 `plana::runtime`은 기능을 갖지 않는 Composition Root로 남습니다.
-- **오디오 (`plana::audio`)**: miniaudio를 PIMPL로 감추고 장치 없이 호출 스레드에서 믹싱하며, 월드를 모르고 스냅샷만 받습니다.
-  믹싱한 프레임 수만큼 `world::AudioClock`이 진행해 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력을 듣기만 합니다.
-  게임은 소리를 요청(`world::SoundPlayRequest`)으로 내고 위치·차폐·잔향 계산은 `audio.play_sounds` 하나가 합니다.
-  소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
+- **내비게이션 (`plana::navigation`)**: `physics`가 정적 콜라이더에서 수집한 삼각형으로 NavMesh를 만들고 경로를 추종합니다.
+  런타임은 장면별 정적 타일 파일을 VFS로 읽고 내비게이션 모듈이 검사 후 재사용합니다.
+  동적 통행 제한은 전역 변환과 `NavigationObstacleComponent`에서 읽어 정적 타일과 분리하고 저장 파일에서 제외합니다.
+  Recast/Detour는 PIMPL 뒤에 두고, 메시는 엔진 서비스에, 경로와 이동 상태는 `navigation`만 쓰는 `NavigationAgentRuntimeComponent`에 둡니다.
+- **AI (`plana::ai`)**: 시야·소리 감지 결과를 자체 런타임 컴포넌트에 쓰고 행동 전이를 판단할 때 내비게이션의 이동 상태를 읽습니다.
+  엔진은 보고 들은 것과 `.behavior.json` 상태 머신의 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
+
+### 3.5 `plana::ui`, `plana::audio` & `plana::video` (UI · 오디오 · 비디오)
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.
   에이전트도 버튼은 사람과 같은 입력 경로(`sim_step`)로 누릅니다.
   배치(Yoga)와 글자(FreeType SDF, HarfBuzz)만 라이브러리를 쓰고 UI 라이브러리는 쓰지 않습니다.
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.
   게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 누른 버튼은 `UiActionRequest`로 다음 틱에 게임 시스템에 갑니다.
   입력은 UI가 틱보다 먼저 보고, UI가 쓴 입력은 게임으로 가지 않습니다.
-  화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고릅니다.
+  화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고르고, 키프레임 `UiClip`이 색을 움직이는 것만 예외입니다.
   UI는 Editor와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
+- **오디오 (`plana::audio`)**: miniaudio를 PIMPL로 감추고 장치 없이 호출 스레드에서 믹싱하며, 월드를 모르고 스냅샷만 받습니다.
+  믹싱한 프레임 수만큼 `world::AudioClock`이 진행해 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력을 듣기만 합니다.
+  게임은 소리를 요청(`world::SoundPlayRequest`)으로 내고 위치·차폐·잔향 계산은 `audio.play_sounds` 하나가 합니다.
+  소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
 - **게임 안 영상 (`plana::video`, `VideoNode`)**: 영상은 UI 노드(`VideoNode`)가 그려지는 동안 재생되고, 노드가 사라지면(화면 닫힘, 숨김) 멈춥니다.
   쿠커가 ffmpeg으로 AV1(8비트 4:2:0, BT.709)과 Opus 소리로 바꾸므로 게임에는 dav1d 디코더만 들어갑니다.
   그림은 소리 스트림의 커서를 따라가고 소리는 고정 틱 믹스로 진행하므로, 영상과 소리가 어긋나지 않고 게임이 멈추면 함께 멈춥니다(소리 없는 영상은 쿠커가 무음을 넣어 길이 하나로 갑니다).
   끝난 뒤 할 일(팝업 닫기, 다음 장면)은 `FinishedAction`이 `UiActionRequest`로 게임에 묻고, 건너뛰기는 평범한 UI 버튼입니다.
-- **내비게이션 (`plana::navigation`)**은 `physics`가 정적 콜라이더에서 수집한 삼각형으로 NavMesh를 만들고 경로를 추종합니다.
-  런타임은 장면별 정적 타일 파일을 VFS로 읽고 내비게이션 모듈이 검사 후 재사용합니다.
-  동적 통행 제한은 전역 변환과 `NavigationObstacleComponent`에서 읽어 정적 타일과 분리하고 저장 파일에서 제외합니다.
-  Recast/Detour는 PIMPL 뒤에 두고, 메시는 엔진 서비스에, 경로와 이동 상태는 `navigation`만 쓰는 `NavigationAgentRuntimeComponent`에 둡니다.
-- **AI (`plana::ai`)**는 시야·소리 감지 결과를 자체 런타임 컴포넌트에 쓰고 행동 전이를 판단할 때 내비게이션의 이동 상태를 읽습니다.
-  엔진은 보고 들은 것과 `.behavior.json` 상태 머신의 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
-### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
+### 3.6 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.
   게임 실행 파일은 `plana_project.json`(게임 프로젝트 디스크립터) 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다.
   DLL 동적 로드를 쓰지 않는 것은 ABI 문제를 없애고 AI가 한 언어·한 바이너리로 디버깅하게 하려는 것입니다.
@@ -363,12 +371,12 @@ flowchart TD
      플레이어는 Unreal PlayerController처럼 `Player` 엔티티(입력 슬롯 + 조종 대상)이고, 슬롯 0만 이 기기의 입력입니다.
      NPC도 같은 관계로 AIController처럼 `AiController` 엔티티(결정 + 조종 대상)가 몸을 조종합니다.
 
-### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
+### 3.7 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령 프로토콜**: JSON-RPC 2.0 명령을 도구의 입력 스키마로 먼저 검사하고 `Runtime` 메인 스레드의 프레임 경계에서 트랜잭션으로 실행합니다.
   도구 종류는 query(읽기), edit(변경 세트에 기록), control(실행 중인 엔진을 움직이고 저장되지 않음)이고, MCP 도구 이름은 JSON-RPC 메서드와 같은 snake_case 하나입니다.
   World(엔티티·컴포넌트·리소스)를 읽는 길은 `world_query` 하나이고, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 엔진 내부는 `entity_inspect`, 측정값은 `perf_inspect`가 읽어 같은 값이 두 도구에 나오지 않습니다.
   AI 직접 플레이는 `sim_step` 한 번이 입력(액션·축 이름) → 진행 → 관찰을 닫고, 게임 상태는 게임의 컴포넌트와 리소스라 `world_query`(관찰의 `query`)로 봅니다.
-  엔티티를 가리키는 도구는 `uuid`만 받습니다(3.5 원칙 2).
+  엔티티를 가리키는 도구는 `uuid`만 받습니다(3.6 원칙 2).
 - **실행 옵션과 진입점 (`plana::launch`)**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다.
   `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하고 `agent`·`editor`·`cli_lib`를 만들지 않아, 게임 코드가 도구에 기대면 링크 오류입니다.
 - **MCP 연결**: 개발 빌드의 창 실행은 늘 에이전트 서버를 열고, 에이전트 세션과 Editor AI 채팅은 파이썬 중계 `scripts/plana_mcp.py`로 붙습니다.
@@ -401,7 +409,7 @@ flowchart TD
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에, 사람이 여는 씬만 `content/scenes/`에 둡니다.
 - **시각 검증**: 테스트 씬을 Headless로 그려 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)**: 엔진이 저장하는 모든 PNG에 그 화면을 다시 띄우는 정보(빌드, 씬, 틱, 카메라, World 튜닝)를 넣어, 사람이 보낸 스크린숏 한 장으로 AI가 `capture_restore`해 같은 화면을 봅니다.
-- **입력 리플레이 (Input Replay)**: 시작 상태와 틱마다 풀린 입력 액션, 밖에서 들어온 튜닝 변경·요청(`Runtime::SendRequestJson`)만 기록해(3.5 원칙 3) 같은 장면을 다시 돌리고 끝 상태 해시로 같은지 확인합니다.
+- **입력 리플레이 (Input Replay)**: 시작 상태와 틱마다 풀린 입력 액션, 밖에서 들어온 튜닝 변경·요청(`Runtime::SendRequestJson`)만 기록해(3.6 원칙 3) 같은 장면을 다시 돌리고 끝 상태 해시로 같은지 확인합니다.
   다시 하지 못하는 월드 편집·핫 리로드·0번 밖 슬롯 입력은 `unrepeated_changes`로 알립니다.
 - **AI 플레이테스트 (`playtest_run`)**: 시나리오 파일(`game://playtests/*.playtest.json`)의 단계를 `sim_step` 입력과 다른 에이전트 도구로만 플레이하고, 목표 검사가 모두 맞는지와 단계별 결과·시간·`perf_inspect`를 리포트로 돌려줍니다.
   에이전트가 MCP로 하는 것과 같은 길이라 시나리오가 통과하면 AI도 같은 입력으로 끝까지 갈 수 있고, 실행기는 게임 규칙을 모르고 도구 결과의 값만 비교합니다.

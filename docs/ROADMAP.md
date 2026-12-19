@@ -51,7 +51,7 @@ flowchart TB
   엔진 기능은 다음 Stage에서의 두 번째 쓰임새가 있어야 합니다(AGENTS.md 규칙 `tuning-not-constants`).
 - **주 작업 방식은 플레이하며 개발하기**: 게임을 플레이하다가 Editor의 AI 채팅에서 AI와 대화하며 그 자리에서 고칩니다.
   편집·재시작 기능(M21, M22)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
-- **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 AI(MCP)는 두 입구입니다(ARCHITECTURE 3.6).
+- **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 AI(MCP)는 두 입구입니다(ARCHITECTURE 3.7).
   에디터 명령 층(M21)과 사람 편집 UI(M22)는 Stage 3 뒤에 넣고, Stage 3 레벨은 AI 채팅으로 배치합니다.
 - **Stage 종료 시 재계획**: Stage가 끝나면 그 결과(엔진 결함·누락, 제작 속도, 성능 실측)로 다음 묶음의 범위와 순서를 다시 정합니다.
 - **표시**: 파일 형식·ID 규칙·컴포넌트 구조와 사용자가 정한 방향만 **(확정)**이고, 나머지와 M21 이후 전체는 착수 때 다시 보는 초안입니다.
@@ -138,7 +138,8 @@ flowchart TB
   오프라인 베이킹은 게임의 헤드리스 실행에서 `navigation_bake`로 정적 타일을 저장합니다.
   첫 틱에는 정적 콜라이더를 수집하고 설정과 입력이 일치하는 타일을 재사용합니다.
   `NavigationObstacleComponent`는 전역 위치의 축 정렬 상자로 통행을 막으며 변경된 타일 레이어만 DetourTileCacheBuilder로 다시 만듭니다.
-  베이킹 시 장애물이 닿은 타일의 원래 높이 레이어도 저장하며 장애물 자체는 저장하지 않습니다.\n  M26 타일 스트리밍은 아직 구현하지 않았습니다.
+  베이킹 시 장애물이 닿은 타일의 원래 높이 레이어도 저장하며 장애물 자체는 저장하지 않습니다.
+  M26 타일 스트리밍은 아직 구현하지 않았습니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
@@ -164,7 +165,7 @@ flowchart TB
 ## M16: Runtime UI (`plana::ui`)
 **목표**: 게임의 메뉴·HUD·안내 화면을 자체 ECS UI로 만듭니다.
 같은 UI가 M22에서 Editor도 그리므로, 게임과 편집 도구가 UI 코드 하나를 씁니다.
-설계는 ARCHITECTURE 3.4, 근거는 [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)입니다.
+설계는 ARCHITECTURE 3.5, 근거는 [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)입니다.
 
 - **(확정) 결정**
   - UI 노드는 엔티티이고 화면은 씬 형식의 `.ui.json`이며, 외부 UI 라이브러리(`RmlUi`, Noesis, HTML 엔진)는 쓰지 않습니다.
@@ -172,12 +173,12 @@ flowchart TB
   - 게임과 잇는 길은 둘: 게임 → UI는 화면 모델 `GameResource`를 `UiBind`/`UiList`가 복사, UI → 게임은 `UiActionRequest`.
     게임은 `gameplay`만 링크하므로 게임이 쓰는 UI 타입은 게임 월드 쪽에 둡니다.
   - 이름은 Bevy UI를 따르고, 다른 점은 별도 UI 월드, 스타일 이름으로만 고르는 모양, `UiBind`/`UiList`, 옵저버 대신 요청입니다.
-  - 모양은 이름 붙은 스타일로만 고르고(`game://ui/styles.json`이 `engine://ui/default_styles.json`을 이름으로 덮어씀), 노드에 색·글꼴 필드는 없습니다.
+  - 모양은 이름 붙은 스타일로만 고르고(`game://ui/styles.json`이 `engine://ui/default_styles.json`을 이름으로 덮어씀), 노드에 색·글꼴 필드는 없습니다(키프레임 `UiClip`의 색 키만 예외).
   - 화면 문자열은 모두 문자열 표 키이고, 게임은 `plana_project.json`에 지원 언어와 기본 언어를 반드시 적습니다.
-- **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 버튼 클릭 소리(버튼 스타일 `click_sound`, 2D 효과음), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`), 월드 위치를 따라가는 화면 UI(`UiWorldAnchor`, 위치는 `UiBind`로 받음, 공포 샘플 상호작용 안내가 씀), 값을 가진 버튼 `Checkbox`·`Slider`(값은 `UiBind`로 받고 바뀐 값은 `UiActionRequest::Input`로 보냄, 설정 메뉴와 M22 Inspector가 씀), 드롭다운(`Dropdown`, 목록은 `Popup` 자식으로 `GlobalZIndex`를 달아 화면 위에 열림, 고른 번호를 `UiActionRequest::Input`로 보냄), 마우스 휠 스크롤과 포커스를 따라가는 스크롤, 보이는 줄만 만드는 가상 목록(`UiList` `virtual`, 줄 높이는 템플릿 뿌리의 고정 px, M22 Content Browser가 씀), 펼치고 접는 트리(`UiTree`, 깊이 우선 항목의 `depth`, 줄 안 `TreeToggle` 체크박스, M22 Hierarchy가 씀), 한 줄 글자 입력칸(`TextInput`, 한글 IME 조합·커서·선택·복사·붙여넣기, 바뀐 글자는 `UiActionRequest::Text`로 보내고 Enter로 마치면 `Input` 1, 포커스 이동으로 마치면 `Input` 2로 한 번 더 보냄, 프로그램이 `UiWorld::EditText`로 입력을 시작시킬 수 있음, 이름 입력과 M22 Inspector·AI 채팅이 씀), 항목마다 고르는 줄 템플릿(`UiList` `item_templates`, 항목 객체의 `template`, M22 Inspector가 씀), 목록 줄 안 컨트롤이 보내는 요청의 줄 정보(`UiActionRequest::Item`·`List`), 목록 줄 안 목록 한 단계(`UiList` `from`이 줄 항목의 배열 필드, 예 `item.options`, M22 Inspector enum 드롭다운이 씀), `UiBind` 대상 `Node.width`·`Node.height`·`Button.disabled`·`DragSource.payload`·`TextureNode.texture`(M22 성능 그래프·AI 채팅·Content Browser가 씀), First Person Sample 조준점.
+- **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`·키프레임 UI 클립(`UiClip`), 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 버튼 클릭 소리(버튼 스타일 `click_sound`, 2D 효과음), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`), 월드 위치를 따라가는 화면 UI(`UiWorldAnchor`, 위치는 `UiBind`로 받음, 공포 샘플 상호작용 안내가 씀), 값을 가진 버튼 `Checkbox`·`Slider`(값은 `UiBind`로 받고 바뀐 값은 `UiActionRequest::Input`로 보냄, 설정 메뉴와 M22 Inspector가 씀), 드롭다운(`Dropdown`, 목록은 `Popup` 자식으로 `GlobalZIndex`를 달아 화면 위에 열림, 고른 번호를 `UiActionRequest::Input`로 보냄), 마우스 휠 스크롤과 포커스를 따라가는 스크롤, 보이는 줄만 만드는 가상 목록(`UiList` `virtual`, 줄 높이는 템플릿 뿌리의 고정 px, M22 Content Browser가 씀), 펼치고 접는 트리(`UiTree`, 깊이 우선 항목의 `depth`, 줄 안 `TreeToggle` 체크박스, M22 Hierarchy가 씀), 한 줄 글자 입력칸(`TextInput`, 한글 IME 조합·커서·선택·복사·붙여넣기, 바뀐 글자는 `UiActionRequest::Text`로 보내고 Enter로 마치면 `Input` 1, 포커스 이동으로 마치면 `Input` 2로 한 번 더 보냄, 프로그램이 `UiWorld::EditText`로 입력을 시작시킬 수 있음, 이름 입력과 M22 Inspector·AI 채팅이 씀), 항목마다 고르는 줄 템플릿(`UiList` `item_templates`, 항목 객체의 `template`, M22 Inspector가 씀), 목록 줄 안 컨트롤이 보내는 요청의 줄 정보(`UiActionRequest::Item`·`List`), 목록 줄 안 목록 한 단계(`UiList` `from`이 줄 항목의 배열 필드, 예 `item.options`, M22 Inspector enum 드롭다운이 씀), `UiBind` 대상 `Node.width`·`Node.height`·`Button.disabled`·`DragSource.payload`·`TextureNode.texture`(M22 성능 그래프·AI 채팅·Content Browser가 씀), First Person Sample 조준점.
 - **공포 샘플 화면 (들어감)**: 상태마다 화면 하나(타이틀, HUD, 잡힘, 탈출)를 그 상태의 `OnEnter`/`OnExit`에서 열고 닫으며, HUD는 바라보는 물건 위 상호작용 안내(`UiWorldAnchor`), 읽은 메모의 글, 가진 열쇠 목록(`UiList`)을 게임 리소스 `HorrorHud`에서 받습니다.
   도킹은 M22에서 처음 쓰는 위젯과 함께 받습니다.
-- **완료 조건 밖 후보**: DPI·터치, 게임패드 버튼 아이콘·진동, 키프레임 UI 클립, 3D 공간에 놓인 UI 패널(원근·가림), UI 머티리얼 효과, UI 파티클, UI 안의 오프스크린 3D, 시퀀스가 움직이는 UI.
+- **완료 조건 밖 후보**: DPI·터치, 게임패드 버튼 아이콘·진동, 3D 공간에 놓인 UI 패널(원근·가림), UI 머티리얼 효과, UI 파티클, UI 안의 오프스크린 3D, 시퀀스가 움직이는 UI.
   전투 HUD는 M24입니다.
 - **완료 조건**
   - 공포 샘플의 안내·메모·인벤토리·메뉴와 First Person Sample 조준점이 `plana::ui`로 동작
@@ -339,7 +340,7 @@ flowchart TB
 - **`plana::net`**: `INetTransport`(실제 UDP + 지연·손실을 넣는 인메모리 루프백), 안정 `NetId`, 리플렉션 기반 상태 복제.
 - **복제 엔티티 `Uuid`**: 서버 엔티티는 서버 `Uuid`를 쓰고, 클라이언트가 예측으로 만드는 엔티티는 피어 번호 네임스페이스로 겹치지 않게 만든 뒤 서버 확인 때 맞춥니다.
 - **예측과 보간**: 입력 스트림 전송, 보행 캐릭터 예측/보정(M21 스냅샷 재사용), 원격 엔티티 보간.
-- **접속한 플레이어의 참가**: 한 명일 때와 같은 `AddOnPlayerJoined` 시스템으로 캐릭터를 만듭니다(ARCHITECTURE 3.5).
+- **접속한 플레이어의 참가**: 한 명일 때와 같은 `AddOnPlayerJoined` 시스템으로 캐릭터를 만듭니다(ARCHITECTURE 3.6).
 - **완료 조건**
   - 리슨 서버 1 + 클라이언트 3이 테스트 장소를 보행·상호작용하며 예측/보정과 보간 검증 통과
   - 인위적 지연·손실에서도 크래시·상태 발산 없이 복구
@@ -486,4 +487,6 @@ flowchart TB
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
 - **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나눕니다(`EditorApp.cpp`).
+- **머지 큐 안정화**: ThreadSanitizer 작업이 검증 레이어의 펜스 스레드 경합과 테스트 멈춤으로 실패하지 않게 합니다.
+- **테스트의 `value_or` 검사 정리**: 테스트에 남은 `CHECK`/`REQUIRE` 속 `value_or`를 `has_value()` 확인으로 바꾸고, 새로 생기지 않게 검사를 붙입니다(AGENTS.md 규칙 `absence-in-type`).
 - 이어서 Stage 3 진행 순서 4(M15 NPC AI와 M16 Runtime UI)를 이어 갑니다.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints the reproduction info inside an engine capture PNG (ARCHITECTURE 3.6, Capture Metadata).
+"""Prints the reproduction info inside an engine capture PNG (ARCHITECTURE 3.7, Capture Metadata).
 
     python scripts/capture_info.py scratch/captures/screenshot_20261203_183000.png
 

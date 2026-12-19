@@ -36,7 +36,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
 
     REQUIRE(Engine.StepFrames(4) == 4);
 
-    plana::render::Renderer* TargetRenderer = Engine.GetRenderer();
+    plana::render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     const plana::core::Json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
     REQUIRE(GraphJson.Contains("scheduled_passes"));

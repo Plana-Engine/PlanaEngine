@@ -108,6 +108,8 @@ void Renderer::Shutdown() {
     Impl->Targets.RefractedHdrColor = {};
     Impl->Targets.TaaHistory = {};
     Impl->Targets.PrepassDepth = {};
+    Impl->Targets.ToonHairDepth = {};
+    Impl->Targets.ToonHairDepthState = rhi::ResourceState::Undefined;
     Impl->Targets.ScreenOcclusion = {};
     Impl->Targets.ScreenOcclusionBindless.fill(rhi::Device::InvalidBindlessIndex);
     Impl->Targets.PrepassNormalRoughness = {};
@@ -127,6 +129,7 @@ void Renderer::Shutdown() {
     Impl->LookTextures.TonyLutBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.TonyLutAttempted = false;
     Impl->Targets.PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Targets.DofColorBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Targets.MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Targets.SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
@@ -211,10 +214,6 @@ void Renderer::Shutdown() {
 
 bool Renderer::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
-}
-
-asset::AssetManager* Renderer::GetAssetManager() const noexcept {
-    return Impl ? Impl->Assets : nullptr;
 }
 
 GpuAssetCache& Renderer::GetGpuAssetCache() noexcept {
@@ -660,6 +659,7 @@ core::Json Renderer::Inspect() const {
              {"bloom_mips_rendered", Impl->LastStats.BloomMipsRendered},
              {"bloom_diffusion_mips_rendered", Impl->LastStats.BloomDiffusionMipsRendered},
              {"depth_prepass_rendered", Impl->LastStats.DepthPrepassRendered},
+             {"hair_depth_rendered", Impl->LastStats.HairDepthRendered},
              {"screen_occlusion_rendered", Impl->LastStats.ScreenOcclusionRendered},
              {"screen_reflections_rendered", Impl->LastStats.ScreenReflectionsRendered},
              {"depth_of_field_rendered", Impl->LastStats.DepthOfFieldRendered},
@@ -684,6 +684,7 @@ core::Json Renderer::Inspect() const {
              {"ramp_atlas_bindless", Impl->LookTextures.ToonRampAtlasBindless},
              {"matcap_bindless", Impl->LookTextures.ToonMatCapBindless},
              {"prepass_target_valid", Impl->Targets.PrepassDepth.IsValid()},
+             {"hair_depth_target_valid", Impl->Targets.ToonHairDepth.IsValid()},
              {"color_lut_size", Impl->LookTextures.UploadedLutSize},
              {"bloom_mip_capacity", Impl->Targets.BloomChain.MipCount},
          }},

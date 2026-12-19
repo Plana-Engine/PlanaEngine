@@ -42,7 +42,7 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(8) == 8ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     const render::RenderFrameStats& Stats = TargetRenderer->GetLastFrameStats();
     CHECK(Stats.LocalLights >= 100u);
@@ -53,7 +53,7 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     CHECK(Stats.ToonInstances >= 1u);
     const core::Json Inspect = TargetRenderer->Inspect();
     CHECK(Inspect["local_lights"]["light_count"].AsU32().value_or(0) >= 100u);
-    CHECK(Inspect["local_lights"]["toon_key_light_index"].AsI64().value_or(0) >= 0);
+    CHECK(Inspect["local_lights"]["toon_key_light_index"].AsI64().value_or(-1) >= 0);
     CHECK(Inspect["volumetrics"]["enabled"].AsBool().value_or(false));
     CHECK(*Inspect["volumetrics"]["beam_method"].AsString() == "analytic");
     render::ImageRgba8 Hazy{};

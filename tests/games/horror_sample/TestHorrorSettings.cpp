@@ -118,8 +118,8 @@ TEST_CASE(
     }
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    REQUIRE(Engine.GetUi() != nullptr);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
+    REQUIRE(Engine.TryGetUi() != nullptr);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
 
     platform::InputFrame Escape{};
     Escape.SetKeyDown(platform::KeyCode::Escape, true);
@@ -127,10 +127,10 @@ TEST_CASE(
     Engine.GetPlatform().InjectInput(platform::InputFrame{});
     REQUIRE(Engine.StepFrames(3) == 3u);
     CHECK(
-        Engine.GetUi()->GetOpenScreens() ==
+        Engine.TryGetUi()->GetOpenScreens() ==
         std::vector<std::string>{"game://ui/title.ui.json", "game://ui/settings.ui.json"}
     );
-    world::World& UiEntities = Engine.GetUi()->GetWorld();
+    world::World& UiEntities = Engine.TryGetUi()->GetWorld();
     const auto ShownText = [&](const char* Name) {
         const auto* Text = UiEntities.TryGet<ui::TextRuntimeComponent>(UiEntities.FindEntityByName(Name));
         REQUIRE(Text != nullptr);
@@ -146,6 +146,6 @@ TEST_CASE(
 
     Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "horror.close_settings"_id});
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
     Engine.Shutdown();
 }

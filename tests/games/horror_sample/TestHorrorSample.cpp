@@ -250,7 +250,8 @@ void PressInteract(SampleSession& Session) {
 
 [[nodiscard]] std::vector<std::string> SoundsPlaying(SampleSession& Session) {
     std::vector<std::string> Names;
-    for (const plana::core::Json& Stream : Session.Engine.GetAudioEngine().Inspect()["streams"].Elements()) {
+    const plana::core::Json Inspected = Session.Engine.GetAudioEngine().Inspect();
+    for (const plana::core::Json& Stream : Inspected["streams"].Elements()) {
         if (Stream["playing"] != true) {
             continue;  // Opened ahead and paused, such as a cutscene's sound before the cutscene plays.
         }
@@ -1256,14 +1257,14 @@ TEST_CASE(
     }
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    REQUIRE(Engine.GetUi() != nullptr);
-    world::World& UiEntities = Engine.GetUi()->GetWorld();
+    REQUIRE(Engine.TryGetUi() != nullptr);
+    world::World& UiEntities = Engine.TryGetUi()->GetWorld();
     const auto ShownText = [&](const char* Name) {
         const auto* Text = UiEntities.TryGet<ui::TextRuntimeComponent>(UiEntities.FindEntityByName(Name));
         REQUIRE(Text != nullptr);
         return Text->String;
     };
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
     CHECK(ShownText("title_heading") == "불 꺼진 호텔");
     CHECK(ShownText("howto_heading") == "조작법");
 
@@ -1272,17 +1273,17 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(2) == 2u);
     };
     Enter(HorrorState::Playing);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/hud.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/hud.ui.json"});
     CHECK(ShownText("keys_heading") == "가진 것");
     const auto* Prompt = UiEntities.TryGet<ui::NodeRuntimeComponent>(UiEntities.FindEntityByName("prompt"));
     REQUIRE(Prompt != nullptr);
     CHECK_FALSE(Prompt->Shown);
 
     Enter(HorrorState::Caught);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/caught.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/caught.ui.json"});
     CHECK(ShownText("caught_heading") == "잡혔습니다");
     Enter(HorrorState::Escaped);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/escaped.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/escaped.ui.json"});
     CHECK(ShownText("ending_skip") == "Esc 건너뛰기");
 
     // The ending video's end (or Esc) sends horror.ending_done, which loads the scene again at the title.
@@ -1291,7 +1292,7 @@ TEST_CASE(
     const auto* State = std::as_const(Engine.GetWorld()).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
     CHECK(State->IsIn(HorrorState::Title));
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
     Engine.Shutdown();
 }
 
@@ -1397,7 +1398,7 @@ TEST_CASE(
     );
     REQUIRE(Engine.StepFrames(30) == 30u);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     render::ImageRgba8 Captured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));

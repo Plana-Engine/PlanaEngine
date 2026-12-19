@@ -237,5 +237,5 @@ TEST_CASE(
     Session.Step(60, true);
     Capture("steep_50deg");
 
-    CHECK(Session.Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    CHECK(Session.Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }

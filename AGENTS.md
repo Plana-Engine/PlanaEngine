@@ -29,7 +29,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug -SkipTests
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debug
 
-# Before opening or pushing a pull request on a PC (CI runs the rest)
+# After formatting and committing on a PC, before pushing or opening a pull request (CI runs the rest)
 powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
 
 # Specific Catch2 tests
@@ -75,7 +75,7 @@ Cite rules by slug (AGENTS.md rule `header-isolation`), never by number.
   To drop a rule, delete it and fix every citation of its slug.
   `docs/research/` is reference only, never the source of a decision.
 - **People and Agents Share Editor Commands** (`shared-editor-commands`): Every engine command (world edits, data-file values, run control, captures, replays) is one registered command reachable by both Editor and agents (`plana::agent`/MCP).
-  New Editor actions call the agent tools; current exceptions and UI scope cap live in ARCHITECTURE 3.6.
+  New Editor actions call the agent tools; current exceptions and UI scope cap live in ARCHITECTURE 3.7.
 - **No Singletons for Simulation/Runtime** (`no-singletons`): `Runtime`, `World`, `AssetManager`, `PhysicsWorld`, `EditorSession`, `AgentDispatcher`, `AgentIpcServer` (and planned `plana::net` objects) are instance-owned; inject ports/IDs through `RuntimeConfig`.
   Only process-global infrastructure (`Logger`, `Assert`, crash handler, `volk`, ref-counted `SDL_Init`) may be global.
 - **Tuning, Not Constants; Engine/Game Split** (`tuning-not-constants`): Never hardcode gameplay/physics tuning or balance constants in `.cpp` (see `tuning-single-source`).
@@ -95,16 +95,19 @@ Cite rules by slug (AGENTS.md rule `header-isolation`), never by number.
   - Conventions: namespaces/directories are `lower_case` matching the CMake target; shadowing constructor parameters take `In` prefix (`Skeleton(InSkeleton)`); angular velocities stay `f32`.
 - **Names Are StringIds** (`string-ids`): Compared/looked-up names (input actions, tuning, animation states, systems, component/request/message types) are `core::StringId` (`"jump"_id` in code, `core::StringId::FromText` from data).
   Content paths kept in components, requests, tuning or parsed data are typed `core::AssetPath` (`core::MeshPath`, `core::PrefabPath`); other paths, logs and UI text stay `std::string`; closed engine-known sets are enums.
+- **Absence Is in the Type** (`absence-in-type`): A value that may be missing is `std::optional<T>` (handle types keep `IsValid()`), an object that is always there is `T&`, and `T*` means "may be null".
+  A `T*` parameter accepts `nullptr`; a never-null member is a pointer only when its object must be reassigned, and is set from a `T&`.
+  A function returning a pointer to an object is named `Find*`/`TryGet*`, never `Get*` (`custom-pointer-getter-name`); tests check `has_value()` before reading an optional, never `value_or(<expected value>)`.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and everything derived from them live only in gitignored paths (`content/local/<kind>/<asset>/`, `content/cooked/`, `build/`, `downloads/`, `scratch/`); never commit, upload or reference them from committed files, and keep each asset's readme/license in its folder.
   Tests/scripts needing them `SKIP` when missing; `scripts/smoke_scenes.ps1` checks local scenes after Windows builds (ARCHITECTURE 4.1).
 - **Workflow** (`workflow`):
-  - Pull requests: every change targets `main` ready for review (merge queue tests and merges it); use draft only when unfinished or waiting on another pull request; stack dependent changes (`scripts/check_pr_stack.py`); on a PC run `scripts/pre_pr_check.ps1` from the change's worktree before opening/pushing; add `Fixes-regression-from: #N` on regression fixes and put pure reformatting commits in `.git-blame-ignore-revs`.
+  - Pull requests: every change targets `main` ready for review (merge queue tests and merges it); use draft only when unfinished or waiting on another pull request; stack dependent changes (`scripts/check_pr_stack.py`); on a PC format (`scripts/format.ps1`), commit, then run `scripts/pre_pr_check.ps1` from the change's worktree before opening/pushing; add `Fixes-regression-from: #N` on regression fixes and put pure reformatting commits in `.git-blame-ignore-revs`.
   - Workspace: put worktrees in `../PlanaEngine.worktrees/<name>/`, outputs in `scratch/`, builds only in `build/`; delete leftovers (`scripts/clean_build.py`; keep `.claude`, `.codex` and `.gemini` session-start hooks identical), never hide them in `.gitignore`; on a PC run git from the repo root in `.claude/settings.json`-allowed forms, not `git -C <path>`.
   - Reports: distinguish measured claims from guesses, and compare runs only with identical inputs (build, scene, content).
 
 ### 3.2 Checked: Know These Before Designing
 
-- **Multiplayer-Ready Basics** (`multiplayer-ready`): Follow ARCHITECTURE 3.5: mutate simulation state only in fixed-tick systems, identify entities outside the process by `Uuid`, read gameplay input only as named actions, and get time/randomness/physics only from the game view (`world::FixedTime`, `MakeTickRandom`, `gameplay::GamePhysics`).
+- **Multiplayer-Ready Basics** (`multiplayer-ready`): Follow ARCHITECTURE 3.6: mutate simulation state only in fixed-tick systems, identify entities outside the process by `Uuid`, read gameplay input only as named actions, and get time/randomness/physics only from the game view (`world::FixedTime`, `MakeTickRandom`, `gameplay::GamePhysics`).
 - **Tick Rate Is a Setting** (`tick-rate-from-time`): Read the step from `world::FixedTime` (each game's `fixed_tick_hz`, or `core::DefaultFixedTickHz`) and express limits per second, never per tick; fixed 60 Hz reference rates use a named `...Hz` constant.
 - **All Per-Tick Logic Is a Scheduled System** (`scheduled-systems`): Run all engine and game logic as named systems on `world::SystemScheduler` (`<module>.<system>`, games `<project_name>.<system>`), each a free function taking one declared view (`world::SystemWorld<Reads, Writes, Sends, Takes>` or `gameplay::GameWorld`); never add calls to `Runtime::StepFrame`.
   Engine systems declare a stage only (ordered by the runtime's stage table); game systems order with `After`/`Before` (ARCHITECTURE 3.3).
@@ -118,7 +121,7 @@ Cite rules by slug (AGENTS.md rule `header-isolation`), never by number.
 - **Tuning Values Have One Source** (`tuning-single-source`): Shared game values live in a read-only `world::TuningResource` with defaults in code and overrides only in `config/<name>.json` (`world::SaveTuningFile`); per-entity-kind values belong on components in prefabs, never tuning profiles (ARCHITECTURE 3.3).
 - **JSON Keys Come From C++ Names** (`json-keys-from-names`): Register reflected fields as `.Field("Member", &Type::Member)` (deriving snake_case keys), write enums by enumerator name (`core::EnumName`), and omit default-valued fields; also enforce snake_case keys and omitted defaults in hand-written JSON (`*.animgraph.json`, `*.particle.json`), and add renamed/removed keys to `scripts/migrate_scenes.py`.
 - **Foreign Conventions in One File** (`source-conventions`): Keep all MMD (PMX/VMD), Unity (VRM 0.x) and +Z glTF axis/handedness/unit conversions in `tools/cooker/include/plana/cooker/SourceConventions.h` (with known-answer tests, and keep Python converters consistent).
-- **Game Projects & Content Roots** (`game-projects`): Add games or samples under `games/<name>/` via `plana_project.json` + `plana_add_game_project()` without editing engine, root CMake or launcher files; prefix content/cooked paths with `engine://` or `game://`, and keep game-rule scenes in that game's `content/scenes/` (ARCHITECTURE 3.5, 3.6).
+- **Game Projects & Content Roots** (`game-projects`): Add games or samples under `games/<name>/` via `plana_project.json` + `plana_add_game_project()` without editing engine, root CMake or launcher files; prefix content/cooked paths with `engine://` or `game://`, and keep game-rule scenes in that game's `content/scenes/` (ARCHITECTURE 3.6, 3.7).
 - **Tests With Every Change** (`tests-with-every-change`): Add Catch2 tests in `tests/<module>/` (games in `tests/games/<name>/`; shared helpers only in `tests/support/`) verifying actual behavior; call `PLANA_TEST_GPU_UNAVAILABLE(Reason)` when GPU/`Runtime` cannot start (never `SUCCEED`/`WARN` + `return`).
 
 ### 3.3 Left to the Style Tools
