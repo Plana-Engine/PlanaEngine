@@ -388,7 +388,7 @@ flowchart TD
   시뮬레이션이 움직인 값은 저장하지 않고, 에이전트는 요청받았을 때만 저장합니다.
 - **오프라인 쿠커 (`tools/cooker`)**: 임포터·압축·인코딩은 쿠커에 두고 바이너리 형식만 `plana::asset`과 공유하며, 런타임은 쿠킹된 바이너리만 읽습니다.
   외부 형식(MMD, VRM 0.x, glTF)의 축·단위 변환은 `SourceConventions.h` 한 파일에 있습니다(AGENTS.md 규칙 `source-conventions`).
-  게임의 머티리얼 인스턴스(`content/materials/*.material.json`)는 쿠커가 `.passet`으로 굽고, 커스텀 표면 셰이더(`content/shaders/*.slang`, `ISurfaceMaterial` 구현)는 개발 빌드에서 Slang으로 컴파일하고 배포 빌드에서 `--cook-shaders`가 사전 쿠킹한 SPIR-V를 읽습니다.
+  게임의 머티리얼 인스턴스(`games/<game>/content/materials/*.material.json`)는 쿠커가 `.passet`으로 굽고, 커스텀 표면 셰이더(`games/<game>/content/shaders/*.slang`, `ISurfaceMaterial` 구현)는 개발 빌드에서 Slang으로 컴파일하고 배포 빌드에서 `--cook-shaders`가 사전 쿠킹한 SPIR-V를 읽습니다.
 - **VFS와 배포 패키징**: 콘텐츠는 논리 경로로만 읽고 씁니다.
   경로는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이고, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
   마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆 `Data/` 폴더(`platform::PackageDataFolderName`)의 `*.pak`은 자동으로 마운트됩니다.
