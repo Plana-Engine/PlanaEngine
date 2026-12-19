@@ -92,8 +92,8 @@ flowchart TB
 ## M13: Interaction & Game Flow (`plana::gameplay`) — 완료
 **목표**: 바라보는 물건을 이름 있는 액션 하나로 다루고, 메뉴 → 플레이 → 끝 → 다시 하기를 게임 흐름 상태 하나로 관리하며, 게임 규칙 사건을 메시지로 주고받습니다.
 
-- **들어간 것**: 상호작용 대상 찾기, 키네마틱 이동(문·승강기), 게임 흐름 상태(Bevy `States`·`DespawnOnExit` 구조), `SceneLoadRequest`로 다시 하기.
-  대상 찾기는 엔진에, 열쇠가 맞는지 같은 규칙은 게임에 둡니다.
+- **들어간 것**: 어포던스 기반 상호작용 프레임워크(다중 행동·선택지 순환·보조 입력, 플레이어별 카메라 시선과 근접 센서·가림·히스테리시스·UUID 동점 처리, 주체별 `InteractorAffordances` 오버라이드, NPC 공통 `InteractRequest`, Hold/Toggle 지속 작업과 취소 사유, 단발 중복 방지와 `Free → Claimed → Occupied` 슬롯 예약; [GAME_INTERACTION_SYSTEM_SURVEY.md](research/GAME_INTERACTION_SYSTEM_SURVEY.md)), 키네마틱 이동(문·승강기), 게임 흐름 상태(Bevy `States`·`DespawnOnExit` 구조), `SceneLoadRequest`로 다시 하기.
+  후보 탐색·지속 진행·슬롯 중재는 엔진에 두고(Stage 4 코옵 동시 상호작용, M25 차량 좌석 승하차, Stage 5 오픈월드 활동이 재사용), 열쇠가 맞는지 같은 규칙은 게임에 둡니다.
 - **게임 메시지**: 게임은 자기 메시지(`IsMessage = world::GameMessageTag`)를 `RegisterGameMessage<T>`로 등록하고, 게임 시스템이 `Writes<>`로 쓰고 `Reads<>`로 읽습니다.
   "열쇠 주움·잡힘·탈출" 같은 사건 하나를 효과음·UI·세이브 시스템이 각자 읽고, 보내는 쪽은 받는 쪽을 모릅니다.
   엔진 메시지는 그 모듈만 쓰고 게임은 읽기만 합니다.

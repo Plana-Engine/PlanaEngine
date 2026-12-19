@@ -51,15 +51,6 @@ struct PlayerEscapedMessage {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct DoorBlocksChaserMessage {
-    using IsMessage = world::GameMessageTag;
-
-    world::EntityRef Chaser{};
-    world::EntityRef Door{};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 void RegisterMessages(gameplay::GameComponentRegistrar& Components);
 
 }  // namespace plana::games::horror_sample

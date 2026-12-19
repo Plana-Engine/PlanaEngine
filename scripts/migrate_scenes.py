@@ -96,6 +96,17 @@ def rename_values(scene: dict) -> None:
                     fields[key] = values[fields[key]]
 
 
+def migrate_interactable_actions(scene: dict) -> None:
+    """Interactable moved its single 'prompt' field into 'actions' affordance entries."""
+    for entity in scene.get("entities", []):
+        interactable = entity.get("components", {}).get("Interactable")
+        if not isinstance(interactable, dict) or "prompt" not in interactable:
+            continue
+        prompt = interactable.pop("prompt")
+        if "actions" not in interactable and isinstance(prompt, str) and prompt:
+            interactable["actions"] = [{"action": "interact", "prompt": prompt}]
+
+
 CURRENT_SCHEMA_VERSION = 5  # world::SceneSerializer::CurrentSchemaVersion
 
 
@@ -112,6 +123,7 @@ STEPS = [
     check_schema_version,
     rename_fields,
     rename_values,
+    migrate_interactable_actions,
 ]
 
 

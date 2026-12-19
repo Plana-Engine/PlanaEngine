@@ -5,7 +5,8 @@
 // never touches UI entities: horror_sample.update_hud writes HorrorHudResource each tick, and the screens' bindings
 // (content/ui/*.ui.json) copy its fields. Every string players read is a string-table key
 // (content/localization/ko.json).
-//   prompt   the focused object's InteractableComponent::Prompt, over the object (UiWorldAnchor)
+//   prompt   the selected option's prompt (or disabled reason) from InteractorRuntimeComponent, over the object
+//            (UiWorldAnchor)
 //   memo     what a memo says (MemoTextKey), while the player keeps looking at a memo they read
 //   keys     the keys the player carries (KeyTextKey), in pickup order
 
@@ -32,6 +33,7 @@ struct HorrorHudResource {
     // The focused object's prompt key and where it shows; PromptShown is false when nothing is focused or a memo
     // shows.
     bool PromptShown = false;
+    bool PromptDisabled = false;
     std::string Prompt;
     core::WorldPosition64 PromptPosition{};
     // The text key of the memo the player looks at, once read.

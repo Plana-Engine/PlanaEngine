@@ -1,9 +1,8 @@
 #pragma once
 
-// Memos: notes lying in the level that the player reads by looking at them and pressing "interact". Reading one
-// writes MemoReadMessage and puts it on the reader's MemoLog; the memo stays where it lies and can be read again. What
-// a memo says is the string-table entry MemoTextKey(Memo) (content/localization/<language>.json); the HUD (Hud.h)
-// shows it.
+// Memos: notes lying in the level that the player reads through their "read" affordance. Reading one writes
+// MemoReadMessage and puts it on the reader's MemoLog; the memo stays where it lies and can be read again. What a memo
+// says is the string-table entry MemoTextKey(Memo) (content/localization/<language>.json); the HUD (Hud.h) shows it.
 
 #include <string>
 #include <vector>
@@ -18,6 +17,8 @@ class GameSystemRegistrar;
 }  // namespace plana::gameplay
 
 namespace plana::games::horror_sample {
+
+inline constexpr core::StringId ReadMemoAction = "read"_id;
 
 struct MemoComponent {
     core::StringId Memo;

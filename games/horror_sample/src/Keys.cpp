@@ -20,6 +20,9 @@ using PickUpWorld = gameplay::GameWorld<
 
 void PickUpKeys(PickUpWorld& World) {
     for (const gameplay::InteractionMessage& Interaction : World.ReadMessages<gameplay::InteractionMessage>()) {
+        if (Interaction.Action != TakeKeyAction) {
+            continue;
+        }
         const world::EntityId Item = World.Resolve(Interaction.Target);
         const auto* Pickup = World.TryGet<KeyPickupComponent>(Item);
         auto* Ring = World.TryGet<KeyRingComponent>(Interaction.Interactor);
@@ -38,14 +41,14 @@ void PickUpKeys(PickUpWorld& World) {
 }  // namespace
 
 const core::TypeDescriptor& KeyPickupComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<KeyPickupComponent>(
-            "KeyPickup",
-            "Horror sample item that gives its key to the character that uses it (interact), then disappears."
-        )
-            .Field("Key", &KeyPickupComponent::Key)
-            .Field("PickUpSound", &KeyPickupComponent::PickUpSound)
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<KeyPickupComponent>(
+                                                       "KeyPickup",
+                                                       "Horror sample item that gives its key to the character that "
+                                                       "completes its take affordance, then disappears."
+    )
+                                                       .Field("Key", &KeyPickupComponent::Key)
+                                                       .Field("PickUpSound", &KeyPickupComponent::PickUpSound)
+                                                       .Build();
     return Descriptor;
 }
 

@@ -106,6 +106,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "anim.ragdoll_pose",
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
+        "gameplay.interaction_candidates",
         "gameplay.interaction",
         "ai.perceive",
         "ai.run_behaviors",

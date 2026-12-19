@@ -19,7 +19,17 @@
         },
         "Interactable": {
           "max_distance_m": 2.5,
-          "prompt": "prompt.drawer"
+          "actions": [
+            {
+              "action": "open",
+              "prompt": "prompt.open_drawer"
+            },
+            {
+              "action": "close",
+              "availability": "Hidden",
+              "prompt": "prompt.close_drawer"
+            }
+          ]
         },
         "KinematicMover": {
           "move_duration_sec": 0.5

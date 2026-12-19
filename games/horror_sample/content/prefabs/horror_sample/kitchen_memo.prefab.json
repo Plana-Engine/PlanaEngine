@@ -13,7 +13,12 @@
           "surface": "Wood"
         },
         "Interactable": {
-          "prompt": "prompt.read_memo"
+          "actions": [
+            {
+              "action": "read",
+              "prompt": "prompt.read_memo"
+            }
+          ]
         },
         "Memo": {
           "memo": "kitchen_note",

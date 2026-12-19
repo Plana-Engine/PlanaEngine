@@ -71,8 +71,11 @@ void UpdateHud(UpdateHudWorld& World) {
         Hud.MemoText = MemoTextKey(Memo->Memo);
         return;
     }
-    Hud.PromptShown = !Focus->Prompt.empty();
-    Hud.Prompt = Focus->Prompt;
+    const bool Disabled = Focus->SelectedAvailability == gameplay::InteractionAvailability::Disabled;
+    const std::string& ShownKey = (Disabled && !Focus->DisabledReason.empty()) ? Focus->DisabledReason : Focus->Prompt;
+    Hud.PromptShown = !ShownKey.empty();
+    Hud.PromptDisabled = Disabled;
+    Hud.Prompt = ShownKey;
     Hud.PromptPosition = PromptPositionOf(World, Focused);
 }
 
@@ -104,6 +107,8 @@ const core::TypeDescriptor& HorrorHudResource::DescribeType() {
             "the screens bind."
         )
             .Field("PromptShown", &HorrorHudResource::PromptShown)
+            .ReadOnly()
+            .Field("PromptDisabled", &HorrorHudResource::PromptDisabled)
             .ReadOnly()
             .Field("Prompt", &HorrorHudResource::Prompt)
             .ReadOnly()
@@ -147,7 +152,11 @@ void RegisterHudSystems(gameplay::GameSystemRegistrar& Systems) {
         HorrorState::Playing,
         {.Name = "horror_sample.update_hud",
          .Stage = world::SystemStage::PostPhysics,
-         .After = {"horror_sample.pick_up_keys", "horror_sample.read_memos"}},
+         .After =
+             {"horror_sample.pick_up_keys",
+              "horror_sample.read_memos",
+              "horror_sample.use_doors",
+              "horror_sample.use_drawers"}},
         UpdateHud
     );
     AddScreenSystems<HorrorState::Title>(Systems);
