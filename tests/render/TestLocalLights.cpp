@@ -46,7 +46,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     const render::RenderFrameStats& Stats = TargetRenderer->GetLastFrameStats();
     CHECK(Stats.LocalLights == 4u);
@@ -138,7 +138,7 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
         Catch::Approx(plana::test::MeanLuma(Plain, 160, 110, 312, 200)).margin(0.01)
     );
 
-    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
 
@@ -194,6 +194,6 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
         Catch::Approx(plana::test::MeanLuma(Plain, 160, 110, 312, 200)).margin(0.01)
     );
 
-    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }

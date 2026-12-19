@@ -95,6 +95,9 @@ Cite rules by slug (AGENTS.md rule `header-isolation`), never by number.
   - Conventions: namespaces/directories are `lower_case` matching the CMake target; shadowing constructor parameters take `In` prefix (`Skeleton(InSkeleton)`); angular velocities stay `f32`.
 - **Names Are StringIds** (`string-ids`): Compared/looked-up names (input actions, tuning, animation states, systems, component/request/message types) are `core::StringId` (`"jump"_id` in code, `core::StringId::FromText` from data).
   Content paths kept in components, requests, tuning or parsed data are typed `core::AssetPath` (`core::MeshPath`, `core::PrefabPath`); other paths, logs and UI text stay `std::string`; closed engine-known sets are enums.
+- **Absence Is in the Type** (`absence-in-type`): A value that may be missing is `std::optional<T>` (handle types keep `IsValid()`), an object that is always there is `T&`, and `T*` means "may be null".
+  A `T*` parameter accepts `nullptr`; a never-null member is a pointer only when its object must be reassigned, and is set from a `T&`.
+  A function returning a pointer to an object is named `Find*`/`TryGet*`, never `Get*` (`custom-pointer-getter-name`); tests check `has_value()` before reading an optional, never `value_or(<expected value>)`.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and everything derived from them live only in gitignored paths (`content/local/<kind>/<asset>/`, `content/cooked/`, `build/`, `downloads/`, `scratch/`); never commit, upload or reference them from committed files, and keep each asset's readme/license in its folder.
   Tests/scripts needing them `SKIP` when missing; `scripts/smoke_scenes.ps1` checks local scenes after Windows builds (ARCHITECTURE 4.1).
 - **Workflow** (`workflow`):

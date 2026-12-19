@@ -401,10 +401,10 @@ TEST_CASE(
     const std::vector<std::string> CrosshairOnly{"game://ui/crosshair.ui.json"};
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    REQUIRE(Engine.GetUi() != nullptr);
-    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+    REQUIRE(Engine.TryGetUi() != nullptr);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
 
-    world::World& UiEntities = Engine.GetUi()->GetWorld();
+    world::World& UiEntities = Engine.TryGetUi()->GetWorld();
     const auto* Crosshair = UiEntities.TryGet<ui::NodeRuntimeComponent>(UiEntities.FindEntityByName("crosshair"));
     REQUIRE(Crosshair != nullptr);
     const core::Vec2 Center = Crosshair->PositionPixels + Crosshair->SizePixels * 0.5f;
@@ -415,6 +415,6 @@ TEST_CASE(
     REQUIRE(Engine.LoadScene(ScenePath));
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
     Engine.Shutdown();
 }

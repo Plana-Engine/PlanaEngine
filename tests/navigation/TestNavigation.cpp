@@ -77,7 +77,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const auto* Service = World.TryGetResource<navigation::NavigationService>();
     REQUIRE(Service != nullptr);
-    REQUIRE(Service->GetMesh() != nullptr);
+    REQUIRE(Service->TryGetMesh() != nullptr);
     const u64 Version = Service->GetMeshVersion();
     const core::Vec3 From{-3.0f, 0.0f, -3.0f};
     const core::Vec3 To{3.0f, 0.0f, -3.0f};
@@ -88,13 +88,13 @@ TEST_CASE(
     World.SendRequest(navigation::NavigationRebuildRequest{});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Service->GetMeshVersion() == Version);
-    REQUIRE(Service->GetMesh() != nullptr);
-    CHECK_FALSE(Service->GetMesh()->FindPath(From, To).empty());
+    REQUIRE(Service->TryGetMesh() != nullptr);
+    CHECK_FALSE(Service->TryGetMesh()->FindPath(From, To).empty());
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    REQUIRE(Service->GetMesh() != nullptr);
+    REQUIRE(Service->TryGetMesh() != nullptr);
     CHECK(Service->GetMeshVersion() == Version + 1);
-    CHECK(Service->GetMesh()->FindPath(From, To).empty());
-    CHECK(Service->GetMesh()->GetRebuiltTileCount() == 2u);
+    CHECK(Service->TryGetMesh()->FindPath(From, To).empty());
+    CHECK(Service->TryGetMesh()->GetRebuiltTileCount() == 2u);
     World.SendRequest(navigation::NavigationRebuildRequest{});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Service->GetMeshVersion() == Version + 1);
@@ -103,8 +103,8 @@ TEST_CASE(
     Engine.ClearWorldScene("new-level");
     SpawnLevel(World, 3.0);
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    REQUIRE(Service->GetMesh() != nullptr);
-    CHECK_FALSE(Service->GetMesh()->FindPath(From, To).empty());
+    REQUIRE(Service->TryGetMesh() != nullptr);
+    CHECK_FALSE(Service->TryGetMesh()->FindPath(From, To).empty());
     Engine.Shutdown();
 }
 
@@ -173,11 +173,11 @@ TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "
     const test::ScopedConsoleSilence Quiet;
     navigation::NavigationService Navigation;
     CHECK_FALSE(Navigation.IsBuilt());
-    CHECK(Navigation.GetMesh() == nullptr);
+    CHECK(Navigation.TryGetMesh() == nullptr);
     CHECK(Navigation.GetMeshVersion() == 0u);
     Navigation.Build({});
     CHECK(Navigation.IsBuilt());
-    CHECK(Navigation.GetMesh() == nullptr);
+    CHECK(Navigation.TryGetMesh() == nullptr);
     const std::vector<core::Vec3> Floor{
         {-4.0f, 0.0f, -4.0f},
         {-4.0f, 0.0f, 4.0f},
@@ -190,10 +190,10 @@ TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "
     CHECK_FALSE(Navigation.IsBuilt());
     Navigation.Build(Floor);
     CHECK(Navigation.IsBuilt());
-    REQUIRE(Navigation.GetMesh() != nullptr);
+    REQUIRE(Navigation.TryGetMesh() != nullptr);
     const u64 BuiltVersion = Navigation.GetMeshVersion();
     Navigation.Reset();
-    CHECK(Navigation.GetMesh() == nullptr);
+    CHECK(Navigation.TryGetMesh() == nullptr);
     CHECK(Navigation.GetMeshVersion() > BuiltVersion);
 }
 
@@ -214,7 +214,7 @@ TEST_CASE(
     World.AddOrReplace<physics::ColliderComponent>(Door).HalfExtents = {0.03f, 1.0f, 1.0f};
     World.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    REQUIRE(Navigation.GetMesh() != nullptr);
+    REQUIRE(Navigation.TryGetMesh() != nullptr);
     const u64 BuiltVersion = Navigation.GetMeshVersion();
 
     World.Get<world::TransformComponent>(Door).Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
@@ -225,12 +225,12 @@ TEST_CASE(
     CHECK(Navigation.GetMeshVersion() == BuiltVersion);
 
     Engine.ClearWorldScene("navigation-next");
-    CHECK(Navigation.GetMesh() == nullptr);
+    CHECK(Navigation.TryGetMesh() == nullptr);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(Navigation.GetMesh() == nullptr);
+    CHECK(Navigation.TryGetMesh() == nullptr);
     SpawnLevel(World, 3.0);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(Navigation.GetMesh() != nullptr);
+    CHECK(Navigation.TryGetMesh() != nullptr);
     CHECK(Navigation.GetMeshVersion() > BuiltVersion);
     Engine.Shutdown();
 }
@@ -247,16 +247,16 @@ TEST_CASE("Moving a navigation obstacle changes routes only on affected ticks", 
     REQUIRE(Engine.StepFrames(1) == 1u);
     const auto* Service = World.TryGetResource<navigation::NavigationService>();
     REQUIRE(Service);
-    REQUIRE(Service->GetMesh());
+    REQUIRE(Service->TryGetMesh());
     const core::Vec3 From{-3.0f, 0.0f, -3.0f};
     const core::Vec3 To{3.0f, 0.0f, -3.0f};
-    CHECK(Service->GetMesh()->FindPath(From, To).empty());
+    CHECK(Service->TryGetMesh()->FindPath(From, To).empty());
     const u64 Version = Service->GetMeshVersion();
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK(Service->GetMeshVersion() == Version);
     World.Get<world::TransformComponent>(Box).Position = {20.0, 1.0, 4.5};
     REQUIRE(Engine.StepFrames(1) == 1u);
     CHECK(Service->GetMeshVersion() == Version + 1);
-    REQUIRE(Service->GetMesh());
-    CHECK_FALSE(Service->GetMesh()->FindPath(From, To).empty());
+    REQUIRE(Service->TryGetMesh());
+    CHECK_FALSE(Service->TryGetMesh()->FindPath(From, To).empty());
 }

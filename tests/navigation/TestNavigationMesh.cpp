@@ -296,19 +296,19 @@ TEST_CASE("A covered tile cannot hide the removal of another island", "[navigati
     auto Both = One;
     AddBox(Both, {16.0f, -0.2f, 1.0f}, {21.0f, 0.0f, 6.0f});
     Service.Build(Both);
-    REQUIRE(Service.GetMesh());
-    REQUIRE(Service.GetMesh()->GetTileCount() == 2u);
+    REQUIRE(Service.TryGetMesh());
+    REQUIRE(Service.TryGetMesh()->GetTileCount() == 2u);
     Service.UpdateObstacles({{.Center = {3.5f, 1.0f, 3.5f}, .HalfExtents = {3.0f, 1.0f, 3.0f}}});
-    REQUIRE(Service.GetMesh()->GetTileCount() == 1u);
+    REQUIRE(Service.TryGetMesh()->GetTileCount() == 1u);
     const plana::u64 Version = Service.GetMeshVersion();
     Service.BeginRebuild(Both, Jobs);
     Service.FinishRebuild(Jobs);
     CHECK(Service.GetMeshVersion() == Version);
     const Vec3 Removed{18.0f, 0.0f, 3.5f};
-    REQUIRE(Service.GetMesh()->FindNearestPoint(Removed));
+    REQUIRE(Service.TryGetMesh()->FindNearestPoint(Removed));
     Service.BeginRebuild(One, Jobs);
     Service.FinishRebuild(Jobs);
-    REQUIRE(Service.GetMesh());
+    REQUIRE(Service.TryGetMesh());
     CHECK(Service.GetMeshVersion() > Version);
-    CHECK_FALSE(Service.GetMesh()->FindNearestPoint(Removed));
+    CHECK_FALSE(Service.TryGetMesh()->FindNearestPoint(Removed));
 }
