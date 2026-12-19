@@ -250,7 +250,8 @@ void PressInteract(SampleSession& Session) {
 
 [[nodiscard]] std::vector<std::string> SoundsPlaying(SampleSession& Session) {
     std::vector<std::string> Names;
-    for (const plana::core::Json& Stream : Session.Engine.GetAudioEngine().Inspect()["streams"].Elements()) {
+    const plana::core::Json Inspected = Session.Engine.GetAudioEngine().Inspect();
+    for (const plana::core::Json& Stream : Inspected["streams"].Elements()) {
         if (Stream["playing"] != true) {
             continue;  // Opened ahead and paused, such as a cutscene's sound before the cutscene plays.
         }
