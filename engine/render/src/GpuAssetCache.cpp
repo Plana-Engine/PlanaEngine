@@ -265,6 +265,7 @@ bool GpuAssetCache::Initialize(
     Impl->CheckerBindless = InDevice.RegisterBindlessTexture(Impl->CheckerTexture, MaterialSampler);
 
     Impl->MaterialCpuTable.clear();
+    Impl->MaterialCustomShaderPaths.clear();
     Impl->FreeMaterialSlots.clear();
     GpuMaterialData SolidMaterial{};
     SolidMaterial.PbrFactors = core::Vec4{0.05f, 0.55f, 1.0f, 0.5f};
@@ -275,16 +276,19 @@ bool GpuAssetCache::Initialize(
     SolidMaterial.CustomBindlessIndex = Impl->DefaultWhiteBindless;
     Impl->DefaultSolidMaterialIndex = 0;
     Impl->MaterialCpuTable.push_back(SolidMaterial);
+    Impl->MaterialCustomShaderPaths.emplace_back();
 
     GpuMaterialData CheckerMaterial = SolidMaterial;
     CheckerMaterial.AlbedoBindlessIndex = Impl->CheckerBindless;
     Impl->DefaultCheckerMaterialIndex = 1;
     Impl->MaterialCpuTable.push_back(CheckerMaterial);
+    Impl->MaterialCustomShaderPaths.emplace_back();
 
     GpuMaterialData GridMaterial = CheckerMaterial;
     GridMaterial.MaterialFlags = interop::MaterialFlagWorldGrid;
     Impl->DefaultGridMaterialIndex = 2;
     Impl->MaterialCpuTable.push_back(GridMaterial);
+    Impl->MaterialCustomShaderPaths.emplace_back();
     Impl->MaterialsDirty = true;
 
     const ProceduralGeometryAtlas Atlas = BuildProceduralGeometryAtlas();
@@ -592,6 +596,13 @@ u32 GpuAssetCache::GetMaterialBindlessIndex() const noexcept {
 
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {
     return Impl ? Impl->DefaultWhiteBindless : rhi::Device::InvalidBindlessIndex;
+}
+
+std::string_view GpuAssetCache::GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept {
+    if (Impl && MaterialIndex < Impl->MaterialCustomShaderPaths.size()) {
+        return Impl->MaterialCustomShaderPaths[MaterialIndex];
+    }
+    return {};
 }
 
 usize GpuAssetCache::GetLastFrameUploadedBytes() const noexcept {

@@ -138,6 +138,7 @@ public:
     [[nodiscard]] u32 GetMorphDeltaBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetMaterialBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
+    [[nodiscard]] std::string_view GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept;
 
     [[nodiscard]] usize GetLastFrameUploadedBytes() const noexcept;
     [[nodiscard]] core::Json Inspect() const;

@@ -27,6 +27,23 @@ namespace plana::render {
     return std::format("{}.{}.{}.spv", Recipe.ModuleName, Recipe.EntryPoint, core::EnumName(Recipe.Stage));
 }
 
+[[nodiscard]] inline std::string CookedCustomShaderFileName(
+    std::string_view CustomShaderPath,
+    std::string_view EntryPoint
+) {
+    std::string Sanitized;
+    Sanitized.reserve(CustomShaderPath.size());
+    for (const char Character : CustomShaderPath) {
+        if ((Character >= 'a' && Character <= 'z') || (Character >= 'A' && Character <= 'Z') ||
+            (Character >= '0' && Character <= '9') || Character == '_' || Character == '-') {
+            Sanitized.push_back(Character);
+        } else {
+            Sanitized.push_back('_');
+        }
+    }
+    return std::format("custom/{}.{}.Fragment.spv", Sanitized, EntryPoint);
+}
+
 class ShaderLoader {
 public:
     ShaderLoader();
@@ -47,6 +64,14 @@ public:
     // The SPIR-V of one recipe, whose entry point is named Recipe.EntryPoint; empty (and OutDiagnostics says why) when
     // it cannot be had.
     [[nodiscard]] std::vector<u32> Load(const ShaderRecipe& Recipe, std::string& OutDiagnostics);
+
+    // Compiles (development) or loads from shader://cooked/ (shipping) a custom ISurfaceMaterial fragment shader.
+    // EntryPoint must be "FragmentMain" or "FragmentMainTransparent".
+    [[nodiscard]] std::vector<u32> LoadCustomSurface(
+        std::string_view CustomShaderPath,
+        std::string_view EntryPoint,
+        std::string& OutDiagnostics
+    );
 
     // A shader data file that sits beside the shaders (TonyMcMapface.dds); empty when it cannot be read.
     [[nodiscard]] std::vector<u8> ReadDataFile(std::string_view FileName) const;

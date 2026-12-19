@@ -68,6 +68,7 @@ public static const uint InstanceFlagOutline = 8192u;
 public static const uint InstanceFlagOutlineNormal = 16384u;
 public static const uint InstanceLodLevelShift = 15u;
 public static const uint InstanceLodLevelMask = 3u;
+public static const uint InstanceFlagCustomShader = 131072u;
 
 public static const uint MaterialFlagAlphaMask = 1u;
 public static const uint MaterialFlagDoubleSided = 2u;

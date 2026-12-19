@@ -127,14 +127,13 @@ add_test(
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckAppIcon.cmake"
 )
 
-if(PLANA_ENFORCE_STYLE)
+if(PLANA_ENFORCE_STYLE AND Python3_Interpreter_FOUND)
     add_test(
         NAME plana_coding_style_check
-        COMMAND "${CMAKE_COMMAND}"
-            "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}"
-            "-DCLANG_FORMAT_EXE=${PLANA_CLANG_FORMAT_EXE}"
-            "-DCLANG_FORMAT_REQUIRED_MAJOR=${PLANA_CLANG_FORMAT_REQUIRED_MAJOR}"
-            -P "${CMAKE_SOURCE_DIR}/cmake/CheckStyle.cmake"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check_style.py"
+            --source-root "${CMAKE_SOURCE_DIR}"
+            --clang-format "${PLANA_CLANG_FORMAT_EXE}"
+            --clang-format-major "${PLANA_CLANG_FORMAT_REQUIRED_MAJOR}"
     )
 endif()
 

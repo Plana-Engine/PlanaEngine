@@ -253,6 +253,11 @@ void Renderer::ImplState::AppendObjectInstances(
             }
         }
 
+        const std::string_view CustomShaderPath = AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex);
+        if (!Slice.AlphaBlend && !CustomShaderPath.empty()) {
+            InstanceFlags |= interop::InstanceFlagCustomShader;
+        }
+
         const auto CurrentInstanceIndex = static_cast<u32>(CpuInstances.size());
         GpuInstanceData Instance{};
         Instance.CameraRelativeModel = CameraRelativeModel;
@@ -310,6 +315,21 @@ void Renderer::ImplState::AppendObjectInstances(
                         .DoubleSided = Slice.DoubleSided,
                         .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
                         .TieKey = (static_cast<u64>(ObjectIndex) << 16u) | (static_cast<u64>(SubIndex) & 0xFFFFULL),
+                        .CustomShaderPath = std::string(CustomShaderPath),
+                    }
+                );
+            }
+        } else if (!CustomShaderPath.empty()) {
+            if (!ActiveScene.PostProcess.GpuCullingEnabled ||
+                IsSphereInCpuFrustum(PreparedFrustumPlanes, Instance.BoundingSphere)) {
+                F.CustomOpaqueDraws.push_back(
+                    CustomOpaqueDrawItem{
+                        .InstanceIndex = CurrentInstanceIndex,
+                        .FirstIndex = LodFirstIndex,
+                        .IndexCount = LodIndexCount,
+                        .BaseVertex = Slice.BaseVertex,
+                        .DoubleSided = Slice.DoubleSided,
+                        .CustomShaderPath = std::string(CustomShaderPath),
                     }
                 );
             }
@@ -555,7 +575,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         static_cast<f32>(Camera.WorldOrigin.X),
         static_cast<f32>(Camera.WorldOrigin.Y),
         static_cast<f32>(Camera.WorldOrigin.Z),
-        0.0f,
+        ActiveScene.ElapsedSec,
     };
     Globals.IrradianceCubeBindless = Ibl.IrradianceCubeBindless;
     Globals.PrefilteredCubeBindless = Ibl.PrefilteredCubeBindless;

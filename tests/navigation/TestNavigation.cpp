@@ -234,3 +234,29 @@ TEST_CASE(
     CHECK(Navigation.GetMeshVersion() > BuiltVersion);
     Engine.Shutdown();
 }
+
+TEST_CASE("Moving a navigation obstacle changes routes only on affected ticks", "[navigation][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-obstacle")));
+    auto& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    const auto Box = World.Spawn("Obstacle");
+    World.AddOrReplace<world::TransformComponent>(Box).Position = {0.0, 1.0, 4.5};
+    World.AddOrReplace<navigation::NavigationObstacleComponent>(Box).HalfExtentsM = {0.25f, 1.0f, 1.6f};
+    REQUIRE(Engine.StepFrames(1) == 1u);
+    const auto* Service = World.TryGetResource<navigation::NavigationService>();
+    REQUIRE(Service);
+    REQUIRE(Service->GetMesh());
+    const core::Vec3 From{-3.0f, 0.0f, -3.0f};
+    const core::Vec3 To{3.0f, 0.0f, -3.0f};
+    CHECK(Service->GetMesh()->FindPath(From, To).empty());
+    const u64 Version = Service->GetMeshVersion();
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CHECK(Service->GetMeshVersion() == Version);
+    World.Get<world::TransformComponent>(Box).Position = {20.0, 1.0, 4.5};
+    REQUIRE(Engine.StepFrames(1) == 1u);
+    CHECK(Service->GetMeshVersion() == Version + 1);
+    REQUIRE(Service->GetMesh());
+    CHECK_FALSE(Service->GetMesh()->FindPath(From, To).empty());
+}

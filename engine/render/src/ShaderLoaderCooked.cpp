@@ -64,6 +64,22 @@ std::vector<u32> ShaderLoader::Load(const ShaderRecipe& Recipe, std::string& Out
     return Spirv;
 }
 
+std::vector<u32> ShaderLoader::LoadCustomSurface(
+    std::string_view CustomShaderPath,
+    std::string_view EntryPoint,
+    std::string& OutDiagnostics
+) {
+    const std::string LogicalPath = "shader://cooked/" + CookedCustomShaderFileName(CustomShaderPath, EntryPoint);
+    const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(LogicalPath);
+    std::vector<u32> Spirv;
+    if (!Bytes || Bytes->empty() || !core::ReadPodArray(*Bytes, Spirv)) {
+        OutDiagnostics = std::format("'{}' is missing or not SPIR-V", LogicalPath);
+        return {};
+    }
+    ++Impl->LoadedCount;
+    return Spirv;
+}
+
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
     core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(std::format("shader://{}", FileName));
     return Bytes ? std::move(*Bytes) : std::vector<u8>{};

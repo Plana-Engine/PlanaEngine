@@ -12,6 +12,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Types.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/render/ShaderCooking.h"
 
 TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", "[render][shaders][slow]") {
@@ -41,4 +42,38 @@ TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", 
     );
 
     std::filesystem::remove_all(Output, Ec);
+}
+
+TEST_CASE("A custom surface shader that is missing or does not compile says why", "[render][shaders]") {
+    const plana::test::ScopedTemporaryDirectory GameContent("plana_custom_surface_errors");
+    std::error_code Ec;
+    std::filesystem::create_directories(GameContent.Path / "shaders", Ec);
+    {
+        std::ofstream Broken(GameContent.Path / "shaders" / "Broken.slang", std::ios::binary);
+        Broken << "this is not Slang";
+    }
+
+    std::string Diagnostics;
+    plana::render::ShaderLoader WithoutFiles;
+    REQUIRE(WithoutFiles.Initialize({}, nullptr));
+    CHECK(WithoutFiles.LoadCustomSurface("game://shaders/Broken.slang", "FragmentMain", Diagnostics).empty());
+    CHECK(Diagnostics.contains("without a VirtualFileSystem"));
+    WithoutFiles.Shutdown();
+
+    plana::platform::VirtualFileSystem Files;
+    REQUIRE(Files.Initialize(
+        plana::platform::VfsConfig{
+            .CustomContentRoot = PLANA_TEST_CONTENT_DIR,
+            .GameContentRoot = GameContent.Path.string()
+        }
+    ));
+    plana::render::ShaderLoader Loader;
+    REQUIRE(Loader.Initialize({}, &Files));
+    Diagnostics.clear();
+    CHECK(Loader.LoadCustomSurface("game://shaders/Missing.slang", "FragmentMain", Diagnostics).empty());
+    CHECK(Diagnostics.contains("was not found"));
+    Diagnostics.clear();
+    CHECK(Loader.LoadCustomSurface("game://shaders/Broken.slang", "FragmentMain", Diagnostics).empty());
+    CHECK_FALSE(Diagnostics.empty());
+    Loader.Shutdown();
 }
