@@ -225,7 +225,7 @@
     {
       "name": "headless-sanitize-thread",
       "configurePreset": "headless-sanitize-thread",
-      "description": "Skips image-only repeats of code paths other tests already run under the sanitizer: capture determinism keeps the third person sample scene; the look-dev and volumetric beam golden images run in the debug and release jobs.",
+      "description": "Skips image-only repeats of code paths other tests already run under the sanitizer: capture determinism keeps the third person sample scene; the look-dev and volumetric beam golden images run in the debug and release jobs. A test that times out runs once more: ThreadSanitizer's own deadlock detector can stop on a CHECK failure and hang when Lavapipe frees a mutex it still holds, while a real deadlock times out again.",
       "filter": {
         "exclude": {
           "name": "^(Offscreen capture leaves the simulation bit-identical: (stage timeline|look-dev day|humanoid showcase)|Look-dev lighting and shading golden images|Volumetric beam golden image)$"
@@ -239,7 +239,11 @@
         "outputOnFailure": true
       },
       "execution": {
-        "timeout": 1200
+        "timeout": 1200,
+        "repeat": {
+          "mode": "after-timeout",
+          "count": 2
+        }
       }
     },
     {

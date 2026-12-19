@@ -175,7 +175,7 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     REQUIRE(Engine.PatchTuning(

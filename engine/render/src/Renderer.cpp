@@ -216,10 +216,6 @@ bool Renderer::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
-asset::AssetManager* Renderer::GetAssetManager() const noexcept {
-    return Impl ? Impl->Assets : nullptr;
-}
-
 GpuAssetCache& Renderer::GetGpuAssetCache() noexcept {
     return Impl->AssetCache;
 }
