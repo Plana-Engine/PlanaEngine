@@ -91,6 +91,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
     bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
     u32& OutlineInstanceCount = F.OutlineInstanceCount;
     bool& RunSeeThrough = F.RunSeeThrough;
+    const bool RunHairDepth = F.RunHairDepth;
     u32& RingSlot = F.RingSlot;
     u32& ActiveCascadeCount = F.ActiveCascadeCount;
     std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
@@ -149,6 +150,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
          HasDoubleSidedInstances,
          OutlineInstanceCount,
          RunSeeThrough,
+         RunHairDepth,
          FrameLocalShadowViews,
          ProbeCapture = Probes.Capture,
          RunOcclusionCulling](rhi::CommandList& PassCommand) {
@@ -237,7 +239,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
 
-            if (RunSeeThrough) {
+            if (RunSeeThrough || RunHairDepth) {
                 MainPush.CountElementIndex = interop::IndirectViewHairStencil;
                 MainPush.IndirectBaseOffset = interop::IndirectViewHairStencil * IndirectSliceCapacity;
                 MainPush.FilterFlags = interop::CullFilterHairStencil;
@@ -503,6 +505,8 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         }
     }
 
+    AddToonHairDepthPass(F);
+
     if (RunScreenOcclusion) {
         const RenderAmbientOcclusionSettings& AoConfig = ActiveScene.PostProcess.AmbientOcclusion;
         const f32 ContactLengthM = ActiveScene.Environment.ContactShadowLengthM;
@@ -572,6 +576,54 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
             }
         );
     }
+}
+
+void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
+    if (!F.RunHairDepth) {
+        return;
+    }
+    F.RenderGraphToonHairDepth =
+        Graph.ImportTexture("ToonHairDepth", Targets.ToonHairDepth, Targets.ToonHairDepthState);
+    LastStats.HairDepthRendered = true;
+    const u32 RingSlot = F.RingSlot;
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    const u32 PbrInstanceCount = F.PbrInstanceCount;
+    const u32 IndirectSliceCapacity = F.IndirectSliceCapacity;
+    Graph.AddPass(
+        "ToonHairDepthPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteDepth(F.RenderGraphToonHairDepth, true, 1.0f);
+            DeclarePbrGeometryReads(F, Builder);
+            Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
+            Builder.ReadBuffer(F.RenderGraphCounts, rhi::ResourceState::IndirectArgument);
+        },
+        [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity](rhi::CommandList& PassCommand) {
+            if (PbrInstanceCount == 0u) {
+                return;
+            }
+            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
+            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+            PbrPushConstants Push{};
+            Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+            Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            PassCommand.BindGraphicsPipeline(Pipelines.HairDepthOnlyPipeline);
+            PassCommand.PushConstants(Pipelines.HairDepthOnlyPipeline, &Push, sizeof(Push), 0);
+            PassCommand.DrawIndexedIndirectCount(
+                FrameBuffers.IndirectBuffers[RingSlot],
+                static_cast<u64>(interop::IndirectViewHairStencil) * IndirectSliceCapacity *
+                    sizeof(rhi::DrawIndexedIndirectCommand),
+                FrameBuffers.DrawCountBuffers[RingSlot],
+                interop::IndirectViewHairStencil * sizeof(u32),
+                PbrInstanceCount
+            );
+            ++LastStats.DrawCalls;
+            LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+        }
+    );
 }
 
 }  // namespace plana::render

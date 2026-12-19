@@ -155,12 +155,26 @@ float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate
     return Sum;
 }
 
+float3 CombineToonLocalLight(float3 Accumulated, float3 Contribution, float ValuePreserve) {
+    float3 LinearSum = Accumulated + Contribution;
+    if (ValuePreserve <= 1e-4) {
+        return LinearSum;
+    }
+    float PeakAccumulated = max(Accumulated.r, max(Accumulated.g, Accumulated.b));
+    float PeakContribution = max(Contribution.r, max(Contribution.g, Contribution.b));
+    float PeakMax = max(PeakAccumulated, PeakContribution);
+    float3 SumHsv = ToonRgbToHsv(LinearSum);
+    SumHsv.z = lerp(SumHsv.z, PeakMax, ValuePreserve);
+    return ToonHsvToRgb(SumHsv);
+}
+
 float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 N, float3 GeomN,
                                float3 V, float3 BaseColor, uint SkipLightIndex) {
-    float3 Sum = float3(0.0, 0.0, 0.0);
+    float3 Accumulated = float3(0.0, 0.0, 0.0);
     float NdotV = saturate(dot(N, V));
     float RimShape = pow(1.0 - NdotV, 4.0);
     float DiffuseScale = Globals.ToonLightParams.x / Pi;
+    float ValuePreserve = saturate(Globals.ToonSeeThroughParams.w);
     uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
         uint LightIndex = LoadClusterLightIndex(Globals, OffsetCount.x + Item);
@@ -183,8 +197,9 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
         float Wrap = lerp(0.15, 1.0, Band) * saturate(HalfLambert * 2.0);
         float BackLight = saturate(dot(L, -V) * 0.5 + 0.5);
         float Rim = RimShape * BackLight;
-        Sum += Radiance * (BaseColor * (Wrap * DiffuseScale) +
-                           lerp(BaseColor, float3(1.0, 1.0, 1.0), 0.5) * (Rim * 0.35));
+        float3 Contribution = Radiance * (BaseColor * (Wrap * DiffuseScale) +
+                                          lerp(BaseColor, float3(1.0, 1.0, 1.0), 0.5) * (Rim * 0.35));
+        Accumulated = CombineToonLocalLight(Accumulated, Contribution, ValuePreserve);
     }
-    return Sum;
+    return Accumulated;
 }

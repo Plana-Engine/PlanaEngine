@@ -67,6 +67,22 @@ struct ToonComponent {
         .ShadowTint = {0.62f, 0.56f, 0.70f},
         .DeepShadowTint = {0.42f, 0.38f, 0.54f},
     };
+    render::RenderToonRampRow RampCloth{
+        .ShadowThreshold = 0.50f,
+        .ShadowSoftness = 0.045f,
+        .DeepShadowThreshold = 0.18f,
+        .DeepShadowSoftness = 0.10f,
+        .ShadowTint = {0.60f, 0.58f, 0.72f},
+        .DeepShadowTint = {0.40f, 0.38f, 0.55f},
+    };
+    render::RenderToonRampRow RampMetal{
+        .ShadowThreshold = 0.48f,
+        .ShadowSoftness = 0.025f,
+        .DeepShadowThreshold = 0.18f,
+        .DeepShadowSoftness = 0.06f,
+        .ShadowTint = {0.56f, 0.56f, 0.68f},
+        .DeepShadowTint = {0.36f, 0.36f, 0.50f},
+    };
 
     render::ToonShadingParams Shading{};
 

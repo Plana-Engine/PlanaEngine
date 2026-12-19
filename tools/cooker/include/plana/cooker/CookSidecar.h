@@ -17,6 +17,7 @@ struct CookSidecarMaterialRule {
     std::string Ramp;
     std::string MatCap;
     std::string DetailNormal;
+    std::string ToonControl;
     core::Json LookFields = core::Json::MakeObject();
 };
 
