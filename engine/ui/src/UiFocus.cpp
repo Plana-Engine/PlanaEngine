@@ -326,8 +326,8 @@ world::EntityId FindPointed(FocusWorld& World, const InputTargets& Targets, cons
     }
     World.Each<ButtonComponent, NodeRuntimeComponent>(
         [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
-            if (Targets.Buttons.contains(Entity.Pack64()) && Placed.Shown && Contains(Placed, Input.PointerPixels) &&
-                (!Pointed.IsValid() || Placed.StackIndex > TopIndex)) {
+            if (Placed.Shown && Contains(Placed, Input.PointerPixels) &&
+                (!Pointed.IsValid() || Placed.StackIndex > TopIndex) && Targets.Buttons.contains(Entity.Pack64())) {
                 Pointed = Entity;
                 TopIndex = Placed.StackIndex;
             }
@@ -695,6 +695,7 @@ void FocusSystem(FocusWorld& World) {
     InputFocus& Focus = World.GetResource<InputFocus>();
     UiInputUse& Use = World.GetResource<UiInputUse>();
     InputTargets Targets = FindInputTargets(World);
+    const std::vector<world::EntityId> OpenBeforePointer = Targets.Open;
     Use.AllInputUsed = Targets.Menu != nullptr;
 
     world::EntityId Held{};
@@ -735,7 +736,9 @@ void FocusSystem(FocusWorld& World) {
         Use.PointerUsed = true;
     }
 
-    Targets = FindInputTargets(World);
+    if (Targets.Open != OpenBeforePointer) {
+        Targets = FindInputTargets(World);
+    }
     Navigate(World, Targets, Input, Focus, Use);
 
     World.Each<ButtonComponent, InteractionRuntimeComponent>(
@@ -803,6 +806,33 @@ core::StringId PlaceholderStyle(ButtonLookWorld& World, world::EntityId Field) {
     return Style != nullptr ? Style->Placeholder : core::StringId{};
 }
 
+// Maps each Dropdown's chosen option Button (EntityId::Pack64) to that Dropdown in one pass over the UI's Buttons.
+std::unordered_map<u64, world::EntityId> FindChosenDropdownOptions(ButtonLookWorld& World) {
+    struct DropdownSelection {
+        world::EntityId Dropdown{};
+        u32 Selected = 0;
+        u32 Seen = 0;
+    };
+    std::unordered_map<u64, DropdownSelection> Dropdowns;
+    World.Each<DropdownComponent>([&](world::EntityId Entity, const DropdownComponent& Dropdown) {
+        Dropdowns.emplace(Entity.Pack64(), DropdownSelection{.Dropdown = Entity, .Selected = Dropdown.Selected});
+    });
+    std::unordered_map<u64, world::EntityId> Chosen;
+    if (Dropdowns.empty()) {
+        return Chosen;
+    }
+    World.Each<ButtonComponent>([&](world::EntityId Entity, const ButtonComponent&) {
+        const world::EntityId Owner = FindPopupOwner(World, Entity);
+        if (const auto Found = Owner.IsValid() ? Dropdowns.find(Owner.Pack64()) : Dropdowns.end();
+            Found != Dropdowns.end()) {
+            if (Found->second.Seen++ == Found->second.Selected) {
+                Chosen.insert_or_assign(Entity.Pack64(), Found->second.Dropdown);
+            }
+        }
+    });
+    return Chosen;
+}
+
 void ButtonLookSystem(ButtonLookWorld& World) {
     PLANA_PROFILE_SCOPE("ui.button_look");
     const UiStyles& Styles = World.GetResource<UiStyles>();
@@ -816,22 +846,18 @@ void ButtonLookSystem(ButtonLookWorld& World) {
             Panel->Style = Look.Panel;
         }
     });
-    std::unordered_map<u64, world::EntityId> DropdownOfChosen;
-    World.Each<DropdownComponent>([&](world::EntityId Entity, const DropdownComponent& Dropdown) {
-        const std::vector<world::EntityId> Options = FindPopupOptions(World, Entity);
-        if (Dropdown.Selected < Options.size()) {
-            DropdownOfChosen.insert_or_assign(Options[Dropdown.Selected].Pack64(), Entity);
-        }
-    });
+    const std::unordered_map<u64, world::EntityId> DropdownOfChosen = FindChosenDropdownOptions(World);
     std::unordered_map<u64, const TextComponent*> ChosenText;
-    World.Each<TextComponent, world::ChildOfComponent>(
-        [&](world::EntityId, const TextComponent& Text, const world::ChildOfComponent& Parent) {
-            const auto Found = DropdownOfChosen.find(World.Resolve(Parent.Parent).Pack64());
-            if (Found != DropdownOfChosen.end()) {
-                ChosenText.try_emplace(Found->second.Pack64(), &Text);
+    if (!DropdownOfChosen.empty()) {
+        World.Each<TextComponent, world::ChildOfComponent>(
+            [&](world::EntityId, const TextComponent& Text, const world::ChildOfComponent& Parent) {
+                const auto Found = DropdownOfChosen.find(World.Resolve(Parent.Parent).Pack64());
+                if (Found != DropdownOfChosen.end()) {
+                    ChosenText.try_emplace(Found->second.Pack64(), &Text);
+                }
             }
-        }
-    );
+        );
+    }
     World.Each<TextComponent, world::ChildOfComponent>(
         [&](world::EntityId, TextComponent& Text, const world::ChildOfComponent& Parent) {
             const world::EntityId ParentEntity = World.Resolve(Parent.Parent);

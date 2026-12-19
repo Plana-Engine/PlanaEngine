@@ -339,6 +339,14 @@ struct FieldCodec<std::vector<ElementType>> {
     static constexpr FieldKind ElementKind = FieldCodec<ElementType>::Kind;
     static_assert(ElementKind != FieldKind::Array, "a list field holds single values, not lists");
 
+    [[nodiscard]] static usize Size(const std::vector<ElementType>& Value) noexcept {
+        return Value.size();
+    }
+
+    [[nodiscard]] static Json ElementToJson(const std::vector<ElementType>& Value, usize Index) {
+        return FieldCodec<ElementType>::ToJson(Value[Index]);
+    }
+
     [[nodiscard]] static Json ToJson(const std::vector<ElementType>& Value) {
         Json Elements = Json::MakeArray();
         for (const ElementType& Element : Value) {
@@ -376,6 +384,12 @@ struct FieldCodec<std::vector<ElementType>> {
 template <typename ValueType>
 concept HasFieldSchema = requires {
     { FieldCodec<ValueType>::Schema() } -> std::same_as<Json>;
+};
+
+template <typename ValueType>
+concept HasFieldArrayAccess = requires(const ValueType& Value) {
+    { FieldCodec<ValueType>::Size(Value) } -> std::same_as<usize>;
+    { FieldCodec<ValueType>::ElementToJson(Value, usize{0}) } -> std::same_as<Json>;
 };
 
 template <typename ValueType>
@@ -488,6 +502,8 @@ struct FieldDescriptor {
     f64 Step = 0.0;
     std::function<Json()> ValueSchema;
     std::function<Json(const void*)> ReadJson;
+    std::function<usize(const void*)> GetArraySize;
+    std::function<Json(const void*, usize)> ReadArrayElementJson;
     std::function<Result<void>(void*, const Json&)> WriteJson;
 
     [[nodiscard]] bool PassesFilter(FieldFilter Filter) const noexcept;
@@ -589,16 +605,9 @@ public:
 
     template <typename MemberType>
     TypeBuilder& Field(std::string_view CppName, MemberType ClassType::* MemberPtr) {
-        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName);
-        NewField.ReadJson = [MemberPtr](const void* RawInstance) -> Json {
-            const auto* Typed = static_cast<const ClassType*>(RawInstance);
-            return FieldCodec<MemberType>::ToJson(Typed->*MemberPtr);
-        };
-        NewField.WriteJson = [MemberPtr](void* RawInstance, const Json& Value) -> Result<void> {
-            return WriteFieldJson(static_cast<ClassType*>(RawInstance)->*MemberPtr, Value);
-        };
-        Descriptor.Fields.push_back(std::move(NewField));
-        return *this;
+        return AddField<MemberType>(CppName, [MemberPtr](auto& Instance) -> auto& {
+            return Instance.*MemberPtr;
+        });
     }
 
     template <typename NestedType, typename MemberType>
@@ -607,16 +616,9 @@ public:
         NestedType ClassType::* NestedPtr,
         MemberType NestedType::* MemberPtr
     ) {
-        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName);
-        NewField.ReadJson = [NestedPtr, MemberPtr](const void* RawInstance) -> Json {
-            const auto* Typed = static_cast<const ClassType*>(RawInstance);
-            return FieldCodec<MemberType>::ToJson((Typed->*NestedPtr).*MemberPtr);
-        };
-        NewField.WriteJson = [NestedPtr, MemberPtr](void* RawInstance, const Json& Value) -> Result<void> {
-            return WriteFieldJson((static_cast<ClassType*>(RawInstance)->*NestedPtr).*MemberPtr, Value);
-        };
-        Descriptor.Fields.push_back(std::move(NewField));
-        return *this;
+        return AddField<MemberType>(CppName, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
+            return (Instance.*NestedPtr).*MemberPtr;
+        });
     }
 
     template <typename EnumType>
@@ -727,6 +729,30 @@ public:
     }
 
 private:
+    template <typename MemberType, typename AccessFunction>
+    TypeBuilder& AddField(std::string_view CppName, AccessFunction Access) {
+        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName);
+        NewField.ReadJson = [Access](const void* RawInstance) -> Json {
+            return FieldCodec<MemberType>::ToJson(Access(*static_cast<const ClassType*>(RawInstance)));
+        };
+        if constexpr (HasFieldArrayAccess<MemberType>) {
+            NewField.GetArraySize = [Access](const void* RawInstance) -> usize {
+                return FieldCodec<MemberType>::Size(Access(*static_cast<const ClassType*>(RawInstance)));
+            };
+            NewField.ReadArrayElementJson = [Access](const void* RawInstance, usize Index) -> Json {
+                return FieldCodec<MemberType>::ElementToJson(
+                    Access(*static_cast<const ClassType*>(RawInstance)),
+                    Index
+                );
+            };
+        }
+        NewField.WriteJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
+            return WriteFieldJson(Access(*static_cast<ClassType*>(RawInstance)), Value);
+        };
+        Descriptor.Fields.push_back(std::move(NewField));
+        return *this;
+    }
+
     // Access(Instance) returns a reference to the enum member, for a const or a mutable instance.
     template <typename EnumType, typename AccessFunction>
     TypeBuilder& AddEnumField(std::string_view CppName, AccessFunction Access) {
