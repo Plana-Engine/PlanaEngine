@@ -42,7 +42,7 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(8) == 8ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     const render::RenderFrameStats& Stats = TargetRenderer->GetLastFrameStats();
     CHECK(Stats.LocalLights >= 100u);

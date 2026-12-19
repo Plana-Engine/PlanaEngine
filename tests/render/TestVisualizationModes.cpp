@@ -99,7 +99,7 @@ TEST_CASE(
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     render::ImageRgba8 Lit{};

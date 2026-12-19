@@ -81,7 +81,7 @@ TEST_CASE("The grid material keeps its square size in meters whatever the floor'
     // The UV scale still sets the squares per meter.
     CHECK(GridDensity > 0.02);
 
-    const rhi::ValidationStats Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     Engine.Shutdown();
 }

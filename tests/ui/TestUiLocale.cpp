@@ -264,7 +264,7 @@ TEST_CASE("The runtime starts the UI in a project language, never one the game l
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI start language check");
     }
-    ui::UiWorld* Ui = Engine.GetUi();
+    ui::UiWorld* Ui = Engine.TryGetUi();
     REQUIRE(Ui != nullptr);
     const auto* Locale = Ui->GetWorld().TryGetResource<ui::UiLocale>();
     REQUIRE(Locale != nullptr);

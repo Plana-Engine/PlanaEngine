@@ -286,7 +286,7 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetrics test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     REQUIRE(Engine.StepFrames(8) == 8ULL);
@@ -374,7 +374,7 @@ TEST_CASE("Volumetric beam golden image", "[render][volumetrics][golden]") {
     test::CheckGoldenImage(
         "volumetric_beams_320x240.png",
         Captured,
-        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
     );
 
     Engine.Shutdown();
@@ -477,7 +477,7 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
         }
         PlaceCamera(Engine, CutView, Cut);
         REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
-        const render::Renderer* TargetRenderer = Engine.GetRenderer();
+        const render::Renderer* TargetRenderer = Engine.TryGetRenderer();
         REQUIRE(TargetRenderer != nullptr);
         OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(std::numeric_limits<u64>::max());
         Engine.Shutdown();
@@ -515,7 +515,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping analytic beam shadow test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     world::World& World = Engine.GetWorld();
@@ -578,7 +578,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     world::World& World = Engine.GetWorld();
@@ -614,7 +614,7 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam method test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     SetFogProfile(Engine, "");

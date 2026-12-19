@@ -211,7 +211,7 @@ const core::TypeDescriptor& EntityPatchParams::DescribeType() {
 
 core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const WorldQueryParams& Params) {
     const bool UiWorld = Params.World == "ui";
-    const world::World* Target = UiWorld ? TargetRuntime.GetUiWorld() : &TargetRuntime.GetWorld();
+    const world::World* Target = UiWorld ? TargetRuntime.TryGetUiWorld() : &TargetRuntime.GetWorld();
     if (Target == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
     }

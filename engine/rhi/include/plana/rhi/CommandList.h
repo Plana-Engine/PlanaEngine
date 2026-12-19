@@ -15,7 +15,7 @@ class Device;
 class CommandList {
 public:
     CommandList() noexcept = default;
-    CommandList(Device* InDevice, void* InCommandBuffer) noexcept;
+    CommandList(Device& InDevice, void* InCommandBuffer) noexcept;
 
     [[nodiscard]] bool IsValid() const noexcept {
         return OwnerDevice != nullptr && NativeCommand != nullptr;

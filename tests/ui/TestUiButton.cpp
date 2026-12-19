@@ -371,7 +371,7 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
             )
         );
     }
-    Engine.GetUi()->GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound =
+    Engine.TryGetUi()->GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound =
         core::SoundCuePath("engine://audio/blip.soundcue.json");
     const auto Log = [&Engine]() -> const MenuLogResource& {
         return *std::as_const(Engine.GetWorld()).TryGetResource<MenuLogResource>();
@@ -425,11 +425,11 @@ TEST_CASE("The game opens a menu screen with a request and closes it when the me
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic(MenuPath, Menu));
     REQUIRE(Engine.StepFrames(2) == 2);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
 
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Escape));
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(std::as_const(Engine.GetWorld()).TryGetResource<ScreenFlowResource>()->Resumed == 1u);
-    CHECK(Engine.GetUi()->GetOpenScreens().empty());
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
     Engine.Shutdown();
 }
