@@ -1,8 +1,9 @@
 // ui.clip: plays each UiClip's keyframes on the UI clock into its UiClipRuntime, which ui.stack draws on top of the
-// Node's UiTransform and UiOpacity.
+// Node's UiTransform and UiOpacity, and in place of its style's colors where the clip names them.
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <span>
 
 #include "UiSystems.h"
@@ -25,6 +26,41 @@ f64 ClipTime(const UiClipComponent& Clip, f64 Elapsed) {
     return Elapsed;
 }
 
+using ClipColor = std::optional<core::Vec4> UiClipKey::*;
+
+// The color of Keys[Index] for one color field: its own, else the nearest key before that names it, else the first
+// after; nullopt when no key names it.
+std::optional<core::Vec4> KeyColor(std::span<const UiClipKey> Keys, usize Index, ClipColor Color) {
+    if (Index >= Keys.size()) {
+        return std::nullopt;
+    }
+    for (usize Before = Index + 1; Before-- > 0;) {
+        if ((Keys[Before].*Color).has_value()) {
+            return Keys[Before].*Color;
+        }
+    }
+    for (usize After = Index + 1; After < Keys.size(); ++After) {
+        if ((Keys[After].*Color).has_value()) {
+            return Keys[After].*Color;
+        }
+    }
+    return std::nullopt;
+}
+
+void PoseColors(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, usize From, usize To, f32 T) {
+    const auto Blend = [&](ClipColor Color) -> std::optional<core::Vec4> {
+        const std::optional<core::Vec4> Start = KeyColor(Keys, From, Color);
+        const std::optional<core::Vec4> End = KeyColor(Keys, To, Color);
+        if (!Start.has_value() || !End.has_value()) {
+            return std::nullopt;
+        }
+        return glm::mix(*Start, *End, T);
+    };
+    State.FillColor = Blend(&UiClipKey::FillColor);
+    State.BorderColor = Blend(&UiClipKey::BorderColor);
+    State.TextColor = Blend(&UiClipKey::TextColor);
+}
+
 void Pose(UiClipRuntimeComponent& State, const UiClipKey& Key) {
     State.TranslationPixels = Key.TranslationPixels;
     State.Scale = Key.Scale;
@@ -35,10 +71,12 @@ void Pose(UiClipRuntimeComponent& State, const UiClipKey& Key) {
 void Evaluate(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, f64 Time) {
     if (Keys.empty()) {
         Pose(State, UiClipKey{});
+        PoseColors(State, Keys, 0, 0, 0.0f);
         return;
     }
     if (Time <= static_cast<f64>(Keys.front().TimeSec)) {
         Pose(State, Keys.front());
+        PoseColors(State, Keys, 0, 0, 0.0f);
         return;
     }
     for (usize Index = 1; Index < Keys.size(); ++Index) {
@@ -56,9 +94,11 @@ void Evaluate(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, f6
         State.Scale = glm::mix(From.Scale, To.Scale, T);
         State.Rotation = core::Lerp(From.Rotation, To.Rotation, T);
         State.Opacity = glm::mix(From.Opacity, To.Opacity, T);
+        PoseColors(State, Keys, Index - 1, Index, T);
         return;
     }
     Pose(State, Keys.back());
+    PoseColors(State, Keys, Keys.size() - 1, Keys.size() - 1, 0.0f);
 }
 
 void ClipSystem(ClipWorld& World) {

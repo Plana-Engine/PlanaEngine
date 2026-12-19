@@ -437,6 +437,11 @@ void DrawNode(
         Background = Shown->FillColor.a > 0.0f ? std::optional(Shown->FillColor) : std::nullopt;
         BorderColor = Shown->BorderColor.a > 0.0f ? std::optional(Shown->BorderColor) : std::nullopt;
     }
+    const auto* Clip = World.TryGet<UiClipRuntimeComponent>(Entity);
+    if (Clip != nullptr && Clip->Started) {
+        Background = Clip->FillColor.has_value() ? Clip->FillColor : Background;
+        BorderColor = Clip->BorderColor.has_value() ? Clip->BorderColor : BorderColor;
+    }
     const f32 BorderWidth = BorderColor.has_value()
         ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
             std::min(Place.Scale.x, Place.Scale.y)
@@ -512,7 +517,10 @@ void DrawNode(
         DrawEditMarks(World, *Marks, Placed, Place, Scissor, false, Out);
     }
     if (Text != nullptr && !Text->Glyphs.empty() && TextStyle != nullptr) {
-        const core::Vec4 TextColor = Shown != nullptr ? Shown->TextColor : TextStyle->Color;
+        core::Vec4 TextColor = Shown != nullptr ? Shown->TextColor : TextStyle->Color;
+        if (Clip != nullptr && Clip->Started && Clip->TextColor.has_value()) {
+            TextColor = *Clip->TextColor;
+        }
         Out.AddSdfText(
             core::UiSdfTextDrawOptions{
                 .Quads = Text->Glyphs,

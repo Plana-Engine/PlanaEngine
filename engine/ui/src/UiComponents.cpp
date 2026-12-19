@@ -166,6 +166,15 @@ Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
     Out["scale"] = FieldCodec<Vec2>::ToJson(Value.Scale);
     Out["rotation"] = FieldCodec<Degrees>::ToJson(Value.Rotation);
     Out["opacity"] = FieldCodec<f32>::ToJson(Value.Opacity);
+    for (const auto& [Name, Color] : {
+             std::pair{"fill_color", &Value.FillColor},
+             std::pair{"border_color", &Value.BorderColor},
+             std::pair{"text_color", &Value.TextColor},
+         }) {
+        if (Color->has_value()) {
+            Out[Name] = FieldCodec<Vec4>::ToJson(**Color);
+        }
+    }
     Out["easing"] = FieldCodec<ui::UiEasing>::ToJson(Value.Easing);
     return Out;
 }
@@ -202,7 +211,7 @@ Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
                 ErrorCode::InvalidData,
                 std::format(
                     "UiClip key has no field '{}' (known: time_sec, translation_pixels, scale, rotation, opacity, "
-                    "easing)",
+                    "fill_color, border_color, text_color, easing)",
                     Name
                 )
             );
@@ -215,6 +224,9 @@ Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
              ReadClipKeyField(Value, "scale", Parsed.Scale),
              ReadClipKeyField(Value, "rotation", Parsed.Rotation),
              ReadClipKeyField(Value, "opacity", Parsed.Opacity),
+             ReadClipKeyField(Value, "fill_color", Parsed.FillColor),
+             ReadClipKeyField(Value, "border_color", Parsed.BorderColor),
+             ReadClipKeyField(Value, "text_color", Parsed.TextColor),
              ReadClipKeyField(Value, "easing", Parsed.Easing),
          }) {
         if (!Read) {
