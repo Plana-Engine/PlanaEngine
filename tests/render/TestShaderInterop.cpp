@@ -96,6 +96,8 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"ToonFlagHasShadeColor", plana::asset::MaterialToonFlags::HasShadeColor},
         {"ToonFlagDisableSeeThrough", plana::asset::MaterialToonFlags::DisableSeeThrough},
         {"ToonFlagEyeParallax", plana::asset::MaterialToonFlags::EyeParallax},
+        {"ToonFlagFabricSheen", plana::asset::MaterialToonFlags::FabricSheen},
+        {"ToonFlagFaceFeatureMap", plana::asset::MaterialToonFlags::FaceFeatureMap},
         {"ShadingModelLitPbr", static_cast<plana::u32>(plana::asset::ShadingModelId::LitPbr)},
         {"ShadingModelUnlit", static_cast<plana::u32>(plana::asset::ShadingModelId::Unlit)},
         {"ShadingModelToon", static_cast<plana::u32>(plana::asset::ShadingModelId::Toon)},

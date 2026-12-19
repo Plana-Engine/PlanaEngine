@@ -144,7 +144,7 @@ void PerformancePanel::Update(const runtime::Runtime& Engine, EditorShellResourc
         );
     }
 
-    if (const render::Renderer* const Renderer = Engine.GetRenderer(); Renderer != nullptr) {
+    if (const render::Renderer* const Renderer = Engine.TryGetRenderer(); Renderer != nullptr) {
         const rhi::Device& Device = Renderer->GetDevice();
         Rows.push_back(Line(
             std::format("GPU frame {:.2f} ms (last measured frame)", Device.GetLastGpuFrameTimeMs()),

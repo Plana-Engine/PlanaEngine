@@ -1,6 +1,6 @@
 #pragma once
 
-// Where an entity is drawn this frame, between the fixed ticks (render interpolation, ARCHITECTURE 3.5): the systems
+// Where an entity is drawn this frame, between the fixed ticks (render interpolation, ARCHITECTURE 3.6): the systems
 // of the Extract stage that place things for drawing share these, so every drawn pose blends the same way.
 
 #include <algorithm>

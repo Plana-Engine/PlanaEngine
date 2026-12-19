@@ -87,7 +87,7 @@ private:
         std::span<const u8> ContainerBytes
     );
     // Decodes a glTF texture's image on first use and caches the RGBA8 pixels.
-    const DecodedImageRgba* GetDecodedGltfTextureImage(usize GltfTextureIndex);
+    const DecodedImageRgba* TryGetDecodedGltfTextureImage(usize GltfTextureIndex);
     [[nodiscard]] bool CookSingleTextureSlot(
         usize GltfTextureIndex,
         TextureSemantic Semantic,
@@ -101,6 +101,7 @@ private:
     [[nodiscard]] bool CookSidecarTexture(
         const std::string& RelativeFile,
         TextureSemantic Semantic,
+        bool AllowMipmaps,
         std::string& OutLogicalPath,
         std::array<u64, 2>& OutHash
     );

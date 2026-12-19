@@ -129,7 +129,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == render::LocalShadowPointFaceCount);
 
@@ -188,7 +188,7 @@ TEST_CASE("Point light shadows keep a wall that reaches past the light", "[rende
     LightTransform->Position = core::WorldPosition64{1.8, 2.2, 0.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     render::ImageRgba8 Shadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Shadowed, true));
@@ -221,7 +221,7 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping render quality tier test");
     }
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     const auto AtlasResolution = [TargetRenderer]() {
         return TargetRenderer->Inspect()["local_lights"]["shadow_atlas_resolution"].AsU32().value_or(0);
@@ -269,7 +269,7 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];

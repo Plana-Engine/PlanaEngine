@@ -104,3 +104,27 @@ CustomChecks:
     Diagnostic:
       - BindName: Type
         Message: "spell the integer width: i8/i16/i32/i64, u8/u16/u32/u64 or usize from plana/core/Types.h, not int/unsigned/short/long (AGENTS.md rule `names`)"
+  # custom-pointer-getter-name (AGENTS.md rule `absence-in-type`): a `Get*` name reads as "always there", so a function
+  # returning a pointer is named `Find*`/`TryGet*` and its caller checks for null; one that is never null returns `T&`.
+  # Matched on in-class and free declarations (an out-of-line member definition and an override repeat the declared
+  # name), for pointers to objects; `char*`, `void*` (miniaudio's `ma_data_source*` included) and function pointers
+  # are strings or foreign handles. Smart pointers own what they point to and are not matched.
+  - Name: pointer-getter-name
+    Query: |
+      match functionDecl(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games|tests)[/\\\\]"),
+          unless(isImplicit()),
+          unless(isInstantiated()),
+          unless(cxxMethodDecl(isOverride())),
+          unless(cxxMethodDecl(unless(anyOf(
+              hasParent(cxxRecordDecl()), hasParent(functionTemplateDecl(hasParent(cxxRecordDecl())))
+          )))),
+          matchesName("::Get[A-Z][^:]*$"),
+          returns(pointerType(unless(pointee(anyOf(
+              qualType(voidType()), qualType(isAnyCharacter()), qualType(ignoringParens(functionType()))
+          )))))
+      ).bind("Function")
+    Diagnostic:
+      - BindName: Function
+        Message: "a Get* function returns a pointer, which reads as always present; return T& if it is never null, or name it TryGet*/Find* so callers check for null (AGENTS.md rule `absence-in-type`)"
+        Level: Warning

@@ -128,7 +128,7 @@ struct EditorSession::ImplState {
     PerformancePanel Performance;
 
     [[nodiscard]] std::string_view GetActiveGameName() const noexcept {
-        const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
+        const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->TryGetGameModule() : nullptr;
         return (Module != nullptr) ? Module->GetName() : std::string_view{};
     }
 
@@ -994,7 +994,7 @@ struct EditorSession::ImplState {
     // shell its texture.
     void PlaceViewport() {
         const std::optional<ui::UiNodeRect> Image = Shell.FindNode(Immersive ? "immersive_image" : "viewport_image");
-        render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
+        render::Renderer* const TargetRenderer = RuntimePtr->TryGetRenderer();
         if (!Image.has_value() || TargetRenderer == nullptr) {
             ViewportRect.reset();
             ViewportFocused = false;
@@ -1251,7 +1251,7 @@ struct EditorSession::ImplState {
             Rows.push_back(EditorReportItem{.Label = std::move(Text)});
         };
         Line(std::format("Hot-Reloads: {}", RuntimePtr->GetStats().HotReloadEventsApplied));
-        const render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
+        const render::Renderer& TargetRenderer = *RuntimePtr->TryGetRenderer();
         const render::RenderFrameStats& FStats = TargetRenderer.GetLastFrameStats();
         const rhi::Device& Device = TargetRenderer.GetDevice();
         Line(
@@ -1299,7 +1299,7 @@ struct EditorSession::ImplState {
 
     void OnBeforeRender(const runtime::FrameContext& FrameContext) {
         PLANA_PROFILE_SCOPE("EditorSession::OnBeforeRender");
-        if (!Initialized || RuntimePtr == nullptr || RuntimePtr->GetRenderer() == nullptr) {
+        if (!Initialized || RuntimePtr == nullptr || RuntimePtr->TryGetRenderer() == nullptr) {
             return;
         }
 
@@ -1336,10 +1336,10 @@ struct EditorSession::ImplState {
 
         world::World& WorldRef = RuntimePtr->GetWorld();
         const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
-        RuntimePtr->GetRenderer()->SetSelectedEntityId(SelectedPacked);
+        RuntimePtr->TryGetRenderer()->SetSelectedEntityId(SelectedPacked);
 
         // Immersive, the shell shows only the 3D view.
-        const render::Renderer& Renderer = *RuntimePtr->GetRenderer();
+        const render::Renderer& Renderer = *RuntimePtr->TryGetRenderer();
         Shell.GetResource().Immersive = Immersive;
         // The conversation follows new rows while it is scrolled to its end.
         const bool ChatAtEnd = Shell.IsScrolledToEnd("chat_rows");
@@ -1348,7 +1348,7 @@ struct EditorSession::ImplState {
             Shell.ScrollToEnd("chat_rows");
         }
         PlaceViewport();
-        RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, Shell.GetDrawList());
+        RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, Shell.GetDrawList());
         ++BuiltFrames;
     }
 
@@ -1455,7 +1455,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     if (Impl->Initialized) {
         return true;
     }
-    if (!TargetRuntime.IsInitialized() || TargetRuntime.GetRenderer() == nullptr) {
+    if (!TargetRuntime.IsInitialized() || TargetRuntime.TryGetRenderer() == nullptr) {
         PLANA_LOG_ERROR("EditorSession requires an initialized Runtime with GPU Renderer");
         return false;
     }
@@ -1491,7 +1491,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
     Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);
 
-    rhi::Device& Device = TargetRuntime.GetRenderer()->GetDevice();
+    rhi::Device& Device = TargetRuntime.TryGetRenderer()->GetDevice();
     Impl->UiLinearSampler = Device.CreateSampler(
         rhi::SamplerDescription{
             .LinearFilter = true,
@@ -1508,7 +1508,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
         Config.ThumbnailRendererPath
     );
 
-    TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
+    TargetRuntime.TryGetRenderer()->SetViewportCompositionMode(true);
     Impl->Immersive = false;
     TargetRuntime.GetPlatform().SetFullScreenKeyEnabled(false);
     Impl->InputCallbackId = TargetRuntime.RegisterFrameHook(
@@ -1553,11 +1553,11 @@ void EditorSession::Shutdown() {
         Impl->RuntimePtr->SetViewerCameraEnabled(false);
         Impl->RuntimePtr->SetSimulationInputSuppressed(false);
         Impl->RuntimePtr->SetSimulationPaused(false);
-        if (Impl->RuntimePtr->GetRenderer() != nullptr && Impl->RuntimePtr->GetRenderer()->IsInitialized()) {
-            Impl->RuntimePtr->GetRenderer()->SetSelectedEntityId(0ULL);
-            Impl->RuntimePtr->GetRenderer()->SetViewportCompositionMode(false);
+        if (Impl->RuntimePtr->TryGetRenderer() != nullptr && Impl->RuntimePtr->TryGetRenderer()->IsInitialized()) {
+            Impl->RuntimePtr->TryGetRenderer()->SetSelectedEntityId(0ULL);
+            Impl->RuntimePtr->TryGetRenderer()->SetViewportCompositionMode(false);
             if (Impl->UiLinearSampler.IsValid()) {
-                Impl->RuntimePtr->GetRenderer()->GetDevice().DestroySampler(Impl->UiLinearSampler);
+                Impl->RuntimePtr->TryGetRenderer()->GetDevice().DestroySampler(Impl->UiLinearSampler);
                 Impl->UiLinearSampler = {};
             }
         }

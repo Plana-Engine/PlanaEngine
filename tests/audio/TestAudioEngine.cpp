@@ -123,7 +123,7 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
 
     const core::Json Json = Engine.Inspect();
     CHECK(Json["initialized"].AsBool().value_or(false));
-    CHECK_FALSE(Json["device_open"].AsBool().value_or(false));
+    CHECK(Json["device_open"] == false);
     CHECK(Json["output"] == "offline");
     CHECK(Json["sample_rate"] == SampleRate);
     REQUIRE(Json["streams"].Size() == 1u);

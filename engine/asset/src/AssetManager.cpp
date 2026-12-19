@@ -473,6 +473,7 @@ core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
     Material.FaceSdfTexturePath = HashToStringIfValid(Material.Description.FaceSdfTextureHash);
     Material.MatCapTexturePath = HashToStringIfValid(Material.Description.MatCapTextureHash);
     Material.DetailNormalTexturePath = HashToStringIfValid(Material.Description.DetailNormalTextureHash);
+    Material.ToonControlTexturePath = HashToStringIfValid(Material.Description.ToonControlTextureHash);
 
     if (!MetaBytes.empty()) {
         const auto ReadFields = [&Material](core::JsonObjectReader& Meta) {
@@ -486,6 +487,7 @@ core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
             Meta.Read("face_sdf_path", Material.FaceSdfTexturePath);
             Meta.Read("matcap_path", Material.MatCapTexturePath);
             Meta.Read("detail_normal_path", Material.DetailNormalTexturePath);
+            Meta.Read("toon_control_path", Material.ToonControlTexturePath);
             Meta.Read("custom_shader_path", Material.CustomShaderPath);
         };
         if (core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {

@@ -259,7 +259,7 @@ const world::World& Runtime::GetWorld() const noexcept {
     return Self->ActiveWorld;
 }
 
-gameplay::IGameModule* Runtime::GetGameModule() const noexcept {
+gameplay::IGameModule* Runtime::TryGetGameModule() const noexcept {
     return Self->Config.GameModule;
 }
 
@@ -303,19 +303,19 @@ const world::SystemScheduler& Runtime::GetSystemScheduler() const noexcept {
     return Self->Systems;
 }
 
-render::Renderer* Runtime::GetRenderer() noexcept {
+render::Renderer* Runtime::TryGetRenderer() noexcept {
     return Self->RendererLayer.get();
 }
 
-const world::World* Runtime::GetUiWorld() const noexcept {
+const world::World* Runtime::TryGetUiWorld() const noexcept {
     return Self->Ui != nullptr ? &std::as_const(*Self->Ui).GetWorld() : nullptr;
 }
 
-ui::UiWorld* Runtime::GetUi() noexcept {
+ui::UiWorld* Runtime::TryGetUi() noexcept {
     return Self->Ui.get();
 }
 
-const render::Renderer* Runtime::GetRenderer() const noexcept {
+const render::Renderer* Runtime::TryGetRenderer() const noexcept {
     return Self->RendererLayer.get();
 }
 

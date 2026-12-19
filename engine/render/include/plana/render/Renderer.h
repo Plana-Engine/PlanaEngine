@@ -48,6 +48,7 @@ struct RenderFrameStats {
     u32 BloomMipsRendered = 0;
     u32 BloomDiffusionMipsRendered = 0;
     bool DepthPrepassRendered = false;
+    bool HairDepthRendered = false;
     bool ScreenOcclusionRendered = false;
     bool ScreenReflectionsRendered = false;
     bool DepthOfFieldRendered = false;
@@ -118,8 +119,6 @@ public:
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
-
-    [[nodiscard]] asset::AssetManager* GetAssetManager() const noexcept;
 
     [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
     [[nodiscard]] const GpuAssetCache& GetGpuAssetCache() const noexcept;

@@ -224,6 +224,17 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
         },
         false
     ));
+    Out.push_back(Graphics(
+        "ToonHairDepthOnlyPipeline",
+        &Pipes::HairDepthOnlyPipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description =
+                PrepassDescription(S, CullMode::None, false, false, "ToonHairDepthOnlyPipeline");
+            Description.DepthAttachmentFormat = rhi::Format::D32Float;
+            return Description;
+        },
+        false
+    ));
     struct NormalRoughnessPrepass {
         std::string_view Name;
         rhi::GraphicsPipelineHandle Pipes::* Slot;

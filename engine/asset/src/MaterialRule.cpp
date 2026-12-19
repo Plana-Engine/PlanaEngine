@@ -33,12 +33,14 @@ constexpr std::array<std::pair<std::string_view, ShadingModelId>, 3> ShadingMode
     {"Toon", ShadingModelId::Toon},
 }};
 
-constexpr std::array<std::string_view, 15> RuleFieldKeys = {
+constexpr std::array<std::string_view, 17> RuleFieldKeys = {
     "shading_model",
     "role",
     "outline",
     "see_through",
     "eye_parallax",
+    "fabric_sheen",
+    "face_feature_map",
     "custom_params",
     "toon_params",
     "shade_color",
@@ -152,6 +154,8 @@ core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     ReadFlag("outline", MaterialToonFlags::DisableOutline, false);
     ReadFlag("see_through", MaterialToonFlags::DisableSeeThrough, false);
     ReadFlag("eye_parallax", MaterialToonFlags::EyeParallax, true);
+    ReadFlag("fabric_sheen", MaterialToonFlags::FabricSheen, true);
+    ReadFlag("face_feature_map", MaterialToonFlags::FaceFeatureMap, true);
 
     ReadNumbers(Reader, "custom_params", Next.CustomParams);
     ReadNumbers(Reader, "toon_params", Next.ToonParams);
@@ -208,6 +212,8 @@ core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Descripti
         {"outline", !HasFlag(MaterialToonFlags::DisableOutline)},
         {"see_through", !HasFlag(MaterialToonFlags::DisableSeeThrough)},
         {"eye_parallax", HasFlag(MaterialToonFlags::EyeParallax)},
+        {"fabric_sheen", HasFlag(MaterialToonFlags::FabricSheen)},
+        {"face_feature_map", HasFlag(MaterialToonFlags::FaceFeatureMap)},
         {"custom_params", Description.CustomParams},
         {"toon_params", Description.ToonParams},
         {"outline_color", Description.OutlineColor},

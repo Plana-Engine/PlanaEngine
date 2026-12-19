@@ -334,7 +334,7 @@ void FollowPaths(FollowPathsWorld& World) {
             if (Agent.Status != NavigationAgentStatus::Moving) {
                 return;
             }
-            const NavigationMesh* Mesh = Navigation.GetMesh();
+            const NavigationMesh* Mesh = Navigation.TryGetMesh();
             if (Mesh == nullptr) {
                 Halt(MoveInput);
                 return;

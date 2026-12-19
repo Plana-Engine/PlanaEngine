@@ -8,8 +8,8 @@
 
 namespace plana::rhi {
 
-CommandList::CommandList(Device* InDevice, void* InCommandBuffer) noexcept
-    : OwnerDevice(InDevice)
+CommandList::CommandList(Device& InDevice, void* InCommandBuffer) noexcept
+    : OwnerDevice(&InDevice)
     , NativeCommand(InCommandBuffer) {}
 
 void CommandList::PipelineBarriers(

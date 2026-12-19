@@ -50,6 +50,8 @@ public static const uint ToonFlagDisableOutline = 1u;
 public static const uint ToonFlagHasShadeColor = 2u;
 public static const uint ToonFlagDisableSeeThrough = 4u;
 public static const uint ToonFlagEyeParallax = 8u;
+public static const uint ToonFlagFabricSheen = 16u;
+public static const uint ToonFlagFaceFeatureMap = 32u;
 
 public static const uint InstanceFlagCastShadow = 1u;
 public static const uint InstanceFlagHasExtra = 2u;
@@ -102,7 +104,7 @@ public struct GpuMaterialData {
     public uint DetailNormalBindlessIndex; // Lit PBR: 0xFFFFFFFF = no detail normal map
     public float DetailUvScale;
     public float DetailNormalScale;
-    public uint Reserved0;
+    public uint ToonControlBindlessIndex;  // Toon: 0xFFFFFFFF = neutral per-pixel NPR control
 };
 
 public struct GpuInstanceData {
@@ -231,14 +233,17 @@ public struct GpuSceneGlobals {
     public float LocalShadowAtlasTexel;    // 1 / atlas resolution
 
     public float4 ToonIndirectParams;      // x=CameraPull, y=HeadSpherical, z=MaxSaturation, w=SkinSaturation
-    public float4 ToonIndirectRangeAndSelfShadow;
+    public float4 ToonIndirectRangeAndSelfShadow; // x=MinRatio, y=MaxRatio, z=SelfShadowSkipM, w=OutlineFlattenViewZ
 
-    public float4 ToonLightLimitParams;    // x=LightMax (exposed key+fill, and per local light), y=RimLightFacing
+    public float4 ToonLightLimitParams;    // x=LightMax, y=RimLightFacing, z=RimFresnelPower, w=RimDarkStrength
+    public float4 ToonCoolTintAndBlend;    // rgb=ShadowCoolTint, w=ShadowCoolBlend
+    public float4 ToonSeeThroughParams;    // x=MaxDepthM, y=HorizontalCosSpan, z=VerticalCosSpan, w=LocalValueKeep
+    public float4 ToonFabricParams;        // x=FabricSheenStrength, y=FabricRimDarkening
 
     public uint ReflectionProbeBufferBindless;
     public uint ReflectionProbeCount;
     public uint ScreenReflectionBindless;
-    public uint ReflectionProbeReserved1;
+    public uint ToonHairDepthBindless;
     public float4 ShadingEyePosition;
 
     public uint FogParamsBindless;
@@ -379,6 +384,30 @@ public float3 DecodeOctahedralNormal(uint Packed) {
 // Converts a Vulkan [0, 1] perspective depth sample into positive view-space distance.
 public float LinearizeViewDepth(float DeviceDepth, float NearPlane, float FarPlane) {
     return (NearPlane * FarPlane) / max(FarPlane - DeviceDepth * (FarPlane - NearPlane), 1e-6);
+}
+
+public float3 ToonRgbToHsv(float3 C) {
+    float MaxC = max(C.r, max(C.g, C.b));
+    float MinC = min(C.r, min(C.g, C.b));
+    float Delta = MaxC - MinC;
+    float Hue = 0.0;
+    if (Delta > 1e-6) {
+        if (MaxC == C.r) {
+            Hue = (C.g - C.b) / Delta;
+        } else if (MaxC == C.g) {
+            Hue = 2.0 + (C.b - C.r) / Delta;
+        } else {
+            Hue = 4.0 + (C.r - C.g) / Delta;
+        }
+        Hue = frac(Hue / 6.0);
+    }
+    float Saturation = MaxC > 1e-6 ? Delta / MaxC : 0.0;
+    return float3(Hue, Saturation, MaxC);
+}
+
+public float3 ToonHsvToRgb(float3 Hsv) {
+    float3 K = saturate(abs(frac(Hsv.x + float3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0);
+    return Hsv.z * lerp(float3(1.0, 1.0, 1.0), K, Hsv.y);
 }
 
 public void UnpackSkinVertex(GpuSkinVertex Raw, out uint4 OutJoints, out float4 OutWeights) {

@@ -12,7 +12,7 @@
 // `material_patch` agent tool, so both speak one vocabulary and a live tweak can be pasted into the sidecar as is:
 //   shading_model  "LitPbr" | "Unlit" | "Toon"
 //   role           "None" | "Face" | "Skin" | "Hair" | "Eye" | "Brow" | "Cloth" | "Metal"
-//   outline, see_through, eye_parallax   bool
+//   outline, see_through, eye_parallax, fabric_sheen, face_feature_map   bool
 //   custom_params  up to 4 numbers: ShadingShift, ShadingToony, ShadeColor luminance, (reserved)
 //   toon_params    up to 4 numbers: OutlineWidthScale, RimScale, SpecularScale, ShadowScale
 //   shade_color    up to 3 numbers (also turns the MToon shade color on)
@@ -22,7 +22,7 @@
 //   clearcoat      up to 2 numbers: factor, roughness (glTF KHR_materials_clearcoat)
 //   detail_uv_scale, detail_normal_scale   numbers for the detail normal map (UV tiling > 0, strength)
 // Number arrays may be shorter than the field; missing entries keep their value. Texture keys (face_sdf, ramp,
-// matcap, detail_normal) need cooking and are handled only by the cooker.
+// matcap, detail_normal, toon_control) need cooking and are handled only by the cooker.
 namespace plana::asset {
 
 [[nodiscard]] std::span<const std::string_view> MaterialRuleFieldKeys() noexcept;
