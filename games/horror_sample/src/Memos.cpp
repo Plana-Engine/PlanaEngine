@@ -22,6 +22,9 @@ using ReadMemosWorld = gameplay::GameWorld<
 
 void ReadMemos(ReadMemosWorld& World) {
     for (const gameplay::InteractionMessage& Interaction : World.ReadMessages<gameplay::InteractionMessage>()) {
+        if (Interaction.Action != ReadMemoAction) {
+            continue;
+        }
         const auto* Memo = World.TryGet<MemoComponent>(Interaction.Target);
         auto* Log = World.TryGet<MemoLogComponent>(Interaction.Interactor);
         if (Memo == nullptr || Log == nullptr) {
@@ -41,7 +44,10 @@ void ReadMemos(ReadMemosWorld& World) {
 
 const core::TypeDescriptor& MemoComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<MemoComponent>("Memo", "Horror sample note that the character using it (interact) reads.")
+        core::TypeBuilder<MemoComponent>(
+            "Memo",
+            "Horror sample note that the character using its read affordance reads."
+        )
             .Field("Memo", &MemoComponent::Memo)
             .Field("ReadSound", &MemoComponent::ReadSound)
             .Build();

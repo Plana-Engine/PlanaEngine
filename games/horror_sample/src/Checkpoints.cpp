@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/games/horror_sample/Doors.h"
@@ -18,7 +19,7 @@ namespace {
 
 using RestoreWorld = gameplay::GameWorld<
     world::Reads<world::TransformComponent>,
-    world::Writes<CheckpointResource, DoorComponent, DrawerComponent>,
+    world::Writes<CheckpointResource, DoorComponent, DrawerComponent, gameplay::InteractableComponent>,
     world::Sends<gameplay::MoverMoveRequest>>;
 using SaveWorld = gameplay::GameWorld<
     world::Reads<KeyPickedUpMessage, DoorComponent, DrawerComponent>,
@@ -39,6 +40,9 @@ void RestoreCheckpoint(RestoreWorld& World) {
         const world::EntityRef Ref = World.MakeRef(Entity);
         Door.Unlocked = Holds(Checkpoint.UnlockedDoors, Ref);
         Door.Open = Holds(Checkpoint.OpenDoors, Ref);
+        if (auto* Interactable = World.TryGet<gameplay::InteractableComponent>(Entity)) {
+            SyncDoorAffordances(*Interactable, Door);
+        }
         if (Door.Open) {
             World.SendRequest(DoorMove(Ref, Door));
         }
@@ -48,6 +52,9 @@ void RestoreCheckpoint(RestoreWorld& World) {
             const world::EntityRef Ref = World.MakeRef(Entity);
             Drawer.Emptied = Holds(Checkpoint.EmptiedDrawers, Ref);
             Drawer.Open = Holds(Checkpoint.OpenDrawers, Ref);
+            if (auto* Interactable = World.TryGet<gameplay::InteractableComponent>(Entity)) {
+                SyncDrawerAffordances(*Interactable, Drawer);
+            }
             if (Drawer.Open) {
                 World.SendRequest(DrawerMove(Ref, Drawer, Rest.Rotation));
             }
@@ -109,7 +116,7 @@ void RegisterCheckpointSystems(gameplay::GameSystemRegistrar& Systems) {
         HorrorState::Playing,
         {.Name = "horror_sample.restore_checkpoint",
          .Stage = world::SystemStage::PostPhysics,
-         .Before = {"horror_sample.use_doors", "horror_sample.use_drawers"}},
+         .Before = {"gameplay.interaction_candidates", "horror_sample.use_doors", "horror_sample.use_drawers"}},
         RestoreCheckpoint
     );
     Systems.AddInState(

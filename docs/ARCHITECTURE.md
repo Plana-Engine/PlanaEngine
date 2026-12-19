@@ -325,6 +325,8 @@ flowchart TD
   카메라 리그는 `Target`이 비어 있으면 자기 `FollowPlayerSlot` 플레이어가 지금 조종하는 캐릭터를 따라가므로, 스폰·리스폰 때 게임이 카메라를 다시 잇지 않습니다(`Target`은 컷신·관전용).
   `PlayerStart`가 없는 씬(무대, 룩데브)은 정상이고 캐릭터를 대신 놓지 않습니다.
   실행 중 만든 엔티티(`RuntimeSpawned`)는 씬 저장에서 빠집니다.
+- **상호작용 (`plana/gameplay/Interaction.h`)**: 후보 탐색(`gameplay.interaction_candidates`)과 어포던스 선택·진행·예약 중재(`gameplay.interaction`)를 두 시스템으로 나눠, 그 사이에 게임 시스템이 주체별 조건·안내(`InteractorAffordances`)를 덮어씁니다.
+  플레이어는 자기 카메라 리그·근접 센서에서 후보를 얻고 NPC와 스크립트는 `InteractRequest`를 보내며, 엔진이 거리·가림·단발 소진·슬롯 점유(`Free → Claimed → Occupied`)와 지속 시간(Hold/Toggle)을 한 곳에서 검증해 같은 `InteractionMessage`로 게임 규칙에 넘깁니다.
 - **상태·명령·조회와 쓰기 주인**: 계속 유지되는 상태는 컴포넌트 필드, 한 번 내리는 명령은 요청(받는 시스템 하나), 이번 틱에 일어난 일은 메시지(읽는 시스템 여럿), 값을 묻는 일은 함수입니다.
   엔진 시스템이 계산한 값은 주인 모듈의 `*RuntimeComponent`에만 있고 그 모듈의 쓰기 열쇠로만 씁니다(AGENTS.md 규칙 `write-owner`).
   값 하나에 쓰는 쪽이 하나여야 되감기·리플레이·복제가 "누가 이 값을 바꿨나"를 따지지 않습니다.

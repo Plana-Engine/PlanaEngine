@@ -13,6 +13,7 @@ add_library(plana_gameplay STATIC
     src/PlayerStartDebugDraw.cpp
     src/PlayerCharacterInput.cpp
     src/SaveGame.cpp
+    src/InteractionTypes.cpp
 )
 add_library(plana::gameplay ALIAS plana_gameplay)
 plana_precompile_world_header(plana_gameplay)

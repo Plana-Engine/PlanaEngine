@@ -354,23 +354,27 @@ TEST_CASE("Horror Sample: a key goes on the ring once and opens only its own loc
 
     DoorComponent Plain{};
     const KeyRingComponent NoKeys{};
-    CHECK(OperateDoor(Plain, NoKeys));
+    CHECK(ApplyDoorAction(Plain, OpenDoorAction, NoKeys) == DoorActionResult::Opened);
     CHECK(Plain.Open);
-    CHECK(OperateDoor(Plain, NoKeys));
+    // A second open intent on an already-open door is ignored and never closes it.
+    CHECK(ApplyDoorAction(Plain, OpenDoorAction, NoKeys) == DoorActionResult::Ignored);
+    CHECK(Plain.Open);
+    CHECK(ApplyDoorAction(Plain, CloseDoorAction, NoKeys) == DoorActionResult::Closed);
     CHECK_FALSE(Plain.Open);
     CHECK_FALSE(Plain.Unlocked);
+    CHECK(ApplyDoorAction(Plain, CloseDoorAction, NoKeys) == DoorActionResult::Ignored);
 
     DoorComponent Kitchen{.RequiredKey = "access_card"_id};
     CHECK_FALSE(CanOperateDoor(Kitchen, NoKeys));
-    CHECK_FALSE(OperateDoor(Kitchen, Ring));
+    CHECK(ApplyDoorAction(Kitchen, OpenDoorAction, Ring) == DoorActionResult::Locked);
     CHECK_FALSE(Kitchen.Open);
     CHECK_FALSE(Kitchen.Unlocked);
 
     DoorComponent Office{.RequiredKey = "office_key"_id};
-    CHECK(OperateDoor(Office, Ring));
+    CHECK(ApplyDoorAction(Office, OpenDoorAction, Ring) == DoorActionResult::Opened);
     CHECK(Office.Open);
     CHECK(Office.Unlocked);
-    CHECK(OperateDoor(Office, NoKeys));
+    CHECK(ApplyDoorAction(Office, CloseDoorAction, NoKeys) == DoorActionResult::Closed);
     CHECK_FALSE(Office.Open);
 }
 
@@ -447,7 +451,8 @@ TEST_CASE(
                           << NameOf(World, World.Resolve(Focus->Focused)) << "'"
     );
     REQUIRE(World.Resolve(Focus->Focused) == Door);
-    CHECK(Focus->Prompt == "prompt.door");
+    CHECK(Focus->SelectedAction == "open"_id);
+    CHECK(Focus->Prompt == "prompt.open_door");
     Session.Step(1, {{"actions", {"interact"}}});
     CHECK(SoundsPlaying(Session) == std::vector<std::string>{"game://audio/door_open.wav"});
     Session.Step(60);
@@ -458,6 +463,10 @@ TEST_CASE(
     CHECK((*Opened)["open"] == true);
     const core::Quat OpenRotation = World.Get<world::TransformComponent>(Door).Rotation;
     CHECK(std::abs(glm::dot(OpenRotation, ClosedRotation)) < 0.9f);
+    if (World.Resolve(Focus->Focused) == Door) {
+        CHECK(Focus->SelectedAction == "close"_id);
+        CHECK(Focus->Prompt == "prompt.close_door");
+    }
 }
 
 TEST_CASE(
@@ -477,7 +486,10 @@ TEST_CASE(
     REQUIRE(KeyItem.IsValid());
 
     REQUIRE(StandAndAimAt(Session, Character, -9.0, -4.9, OfficeDoor));
-    PressInteract(Session);
+    CHECK(World.Get<gameplay::InteractorRuntimeComponent>(Character).Prompt == "prompt.open_door");
+    Session.Step(1, {{"actions", {"interact"}}});
+    CHECK(SoundsPlaying(Session) == std::vector<std::string>{"game://audio/door_locked.wav"});
+    Session.Step(60);
     CHECK_FALSE(World.Get<DoorComponent>(OfficeDoor).Open);
 
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
@@ -488,6 +500,7 @@ TEST_CASE(
     CHECK(games::horror_sample::HasKey(*Ring, "office_key"_id));
 
     REQUIRE(StandAndAimAt(Session, Character, -9.0, -4.9, OfficeDoor));
+    CHECK(World.Get<gameplay::InteractorRuntimeComponent>(Character).Prompt == "prompt.unlock_door");
     PressInteract(Session);
     const auto* Door = World.TryGet<DoorComponent>(OfficeDoor);
     CHECK(Door->Open);
@@ -502,12 +515,13 @@ TEST_CASE(
     using namespace plana::games::horror_sample;
 
     DrawerComponent Drawer{};
-    CHECK(OperateDrawer(Drawer));
+    CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::OpenedFirstTime);
     CHECK(Drawer.Open);
     CHECK(Drawer.Emptied);
-    CHECK_FALSE(OperateDrawer(Drawer));
+    CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::Ignored);
+    CHECK(ApplyDrawerAction(Drawer, CloseDrawerAction) == DrawerActionResult::Closed);
     CHECK_FALSE(Drawer.Open);
-    CHECK_FALSE(OperateDrawer(Drawer));
+    CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::Opened);
     CHECK(Drawer.Open);
 
     MemoLogComponent Log{};

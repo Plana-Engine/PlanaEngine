@@ -14,7 +14,13 @@
           "surface": "Metal"
         },
         "Interactable": {
-          "prompt": "prompt.take_office_key"
+          "actions": [
+            {
+              "action": "take",
+              "prompt": "prompt.take_office_key",
+              "single_use": true
+            }
+          ]
         },
         "KeyPickup": {
           "key": "office_key",

@@ -14,7 +14,13 @@
           "surface": "Metal"
         },
         "Interactable": {
-          "prompt": "prompt.take_access_card"
+          "actions": [
+            {
+              "action": "take",
+              "prompt": "prompt.take_access_card",
+              "single_use": true
+            }
+          ]
         },
         "KeyPickup": {
           "key": "access_card",

@@ -63,7 +63,7 @@
           "parent": "7a400000-0000-4000-8000-000000000002"
         },
         "Text": {
-          "key": "prompt.door",
+          "key": "prompt.open_door",
           "style": "horror_prompt"
         },
         "UiBind": {

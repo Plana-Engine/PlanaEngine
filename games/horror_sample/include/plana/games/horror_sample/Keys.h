@@ -1,8 +1,8 @@
 #pragma once
 
-// Keys: items the player picks up (the office key, the access card) and the key ring that holds them. Looking at a
-// KeyPickup and pressing "interact" (gameplay::InteractionMessage) moves its key onto the interactor's KeyRing and
-// removes the item; doors (Doors.h) read the ring.
+// Keys: items the player picks up (the office key, the access card) and the key ring that holds them. Completing the
+// single-use "take" affordance on a KeyPickup (gameplay::InteractionMessage) moves its key onto the interactor's
+// KeyRing and removes the item; doors (Doors.h) read the ring.
 
 #include <vector>
 
@@ -16,6 +16,8 @@ class GameSystemRegistrar;
 }  // namespace plana::gameplay
 
 namespace plana::games::horror_sample {
+
+inline constexpr core::StringId TakeKeyAction = "take"_id;
 
 struct KeyPickupComponent {
     core::StringId Key;
