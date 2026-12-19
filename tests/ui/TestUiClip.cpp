@@ -1,6 +1,6 @@
 // UiClip: keyframes that move, scale, turn and fade a Node on the UI clock, on top of its UiTransform and UiOpacity.
-// Acceptance tests for the first cloud task (M16 keyframe UI clips), reviewed by the owner before any engine change;
-// the task is done when these pass unchanged.
+// Acceptance tests for keyframe UI clips, reviewed by the owner before any engine change; the task is done when
+// these pass unchanged.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
