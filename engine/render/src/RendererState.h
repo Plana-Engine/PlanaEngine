@@ -112,6 +112,26 @@ struct TransparentDrawItem {
     bool DoubleSided = false;
     f32 CameraDepthSquared = 0.0f;
     u64 TieKey = 0;
+    std::string CustomShaderPath;
+};
+
+struct CustomOpaqueDrawItem {
+    u32 InstanceIndex = 0;
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    i32 BaseVertex = 0;
+    bool DoubleSided = false;
+    std::string CustomShaderPath;
+};
+
+struct CustomSurfacePipelineSet {
+    rhi::ShaderHandle OpaqueFs{};
+    rhi::ShaderHandle TransparentFs{};
+    rhi::GraphicsPipelineHandle OpaqueSingleSided{};
+    rhi::GraphicsPipelineHandle OpaqueDoubleSided{};
+    rhi::GraphicsPipelineHandle TransparentSingleSided{};
+    rhi::GraphicsPipelineHandle TransparentDoubleSided{};
+    bool Failed = false;
 };
 
 [[nodiscard]] inline bool IsSphereInCpuFrustum(
@@ -331,6 +351,7 @@ struct Renderer::ImplState {
     PipelineRegistry PipelineRecipes;
     RendererShaders Shaders;
     RendererPipelines Pipelines;
+    std::map<std::string, CustomSurfacePipelineSet, std::less<>> CustomSurfacePipelines;
     u64 ShaderReloadAttempts = 0;
     u64 ShaderReloadsApplied = 0;
     bool LastShaderReloadOk = true;
@@ -890,6 +911,9 @@ struct Renderer::ImplState {
 
     void EnsureTonyLut();
 
+    [[nodiscard]] const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view CustomShaderPath);
+    void DestroyCustomSurfacePipelines();
+
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
     [[nodiscard]] bool EnsureDebugLineBufferCapacity(usize NeededVertices);
@@ -993,6 +1017,7 @@ struct Renderer::ImplState {
         std::vector<GpuInstanceData> CpuInstances{};
         std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
         std::vector<TransparentDrawItem> TransparentDraws{};
+        std::vector<CustomOpaqueDrawItem> CustomOpaqueDraws{};
         std::vector<TransparentRun> TransparentRuns{};
         std::vector<TransparentDrawItem> SeeThroughDraws{};
         std::vector<SelectedOutlineDrawItem> SelectedDraws{};

@@ -230,6 +230,7 @@ struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
     f32 DeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
+    f32 ElapsedSec = 0.0f;
     CameraData Camera{};
     u64 CameraCutKey = 0;
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});

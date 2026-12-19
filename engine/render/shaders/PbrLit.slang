@@ -1,4 +1,7 @@
+module PbrLit;
+
 import PbrCommon;
+import SurfaceMaterial;
 
 struct PbrPushConstants {
     uint GlobalsBufferBindless;
@@ -52,22 +55,22 @@ struct PbrVertexInput {
     [[vk::location(3)]] float2 Uv0 : TEXCOORD0;
 };
 
-struct PbrVertexOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float3 CameraRelativePosition : TEXCOORD0;
-    [[vk::location(1)]] float3 WorldNormal : NORMAL0;
-    [[vk::location(2)]] float4 WorldTangent : TANGENT0;
-    [[vk::location(3)]] float2 Uv0 : TEXCOORD1;
-    [[vk::location(4)]] float2 Uv1 : TEXCOORD2;
-    [[vk::location(5)]] float4 VertexColor : COLOR0;
-    [[vk::location(6)]] float4 CurrentUnjitteredClip : TEXCOORD3;
-    [[vk::location(7)]] float4 PreviousUnjitteredClip : TEXCOORD4;
-    [[vk::location(8)]] nointerpolation uint InstanceIndex : TEXCOORD5;
+public struct PbrVertexOutput {
+    public float4 Position : SV_Position;
+    [[vk::location(0)]] public float3 CameraRelativePosition : TEXCOORD0;
+    [[vk::location(1)]] public float3 WorldNormal : NORMAL0;
+    [[vk::location(2)]] public float4 WorldTangent : TANGENT0;
+    [[vk::location(3)]] public float2 Uv0 : TEXCOORD1;
+    [[vk::location(4)]] public float2 Uv1 : TEXCOORD2;
+    [[vk::location(5)]] public float4 VertexColor : COLOR0;
+    [[vk::location(6)]] public float4 CurrentUnjitteredClip : TEXCOORD3;
+    [[vk::location(7)]] public float4 PreviousUnjitteredClip : TEXCOORD4;
+    [[vk::location(8)]] public nointerpolation uint InstanceIndex : TEXCOORD5;
 };
 
-struct PbrFragmentOutput {
-    float4 HdrColor : SV_Target0;
-    float2 Velocity : SV_Target1;
+public struct PbrFragmentOutput {
+    public float4 HdrColor : SV_Target0;
+    public float2 Velocity : SV_Target1;
 };
 
 PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint InstanceIndex, bool OutlinePass) {
@@ -487,7 +490,11 @@ uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
     return Material.ShadingModel;
 }
 
-PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFace) {
+public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial>(
+    PbrVertexOutput Input,
+    bool IsFrontFace,
+    TSurface SurfaceShader
+) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     GpuInstanceData Instance =
@@ -508,10 +515,6 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(AlbedoUv);
     float4 BaseColor = AlbedoSample * Material.BaseColorFactor * Input.VertexColor;
 
-    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.PbrFactors.w) {
-        discard;
-    }
-
     float3 N = SampleShadingNormal(Material, Frame, Input.Uv0);
 
     float3 OrmSample =
@@ -519,6 +522,42 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     float Ao = lerp(1.0, OrmSample.r, saturate(Material.PbrFactors.z));
     float Roughness = SampleRoughness(Material, Input.Uv0);
     float Metallic = saturate(OrmSample.b * Material.PbrFactors.x);
+
+    float3 Emissive =
+        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
+        Material.EmissiveAndNormalScale.xyz;
+
+    float3 V = normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
+
+    SurfaceEvaluationInput EvaluationInput;
+    EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
+    EvaluationInput.WorldPosition = Input.CameraRelativePosition + Globals.CameraWorldOrigin.xyz;
+    EvaluationInput.GeomNormal = GeomN;
+    EvaluationInput.ShadingNormal = N;
+    EvaluationInput.ViewDirection = V;
+    EvaluationInput.Uv0 = Input.Uv0;
+    EvaluationInput.Uv1 = Input.Uv1;
+    EvaluationInput.VertexColor = Input.VertexColor;
+    EvaluationInput.ShaderParams = Instance.ShaderParams;
+    EvaluationInput.BaseColor = BaseColor;
+    EvaluationInput.Emissive = Emissive;
+    EvaluationInput.Metallic = Metallic;
+    EvaluationInput.Roughness = Roughness;
+    EvaluationInput.Ao = Ao;
+    EvaluationInput.TimeSec = Globals.CameraWorldOrigin.w;
+    EvaluationInput.Material = Material;
+
+    SurfaceEvaluationOutput EvaluationOutput = SurfaceShader.EvaluateSurface(EvaluationInput);
+    BaseColor = EvaluationOutput.BaseColor;
+    Emissive = EvaluationOutput.Emissive;
+    N = EvaluationOutput.ShadingNormal;
+    Metallic = saturate(EvaluationOutput.Metallic);
+    Roughness = clamp(EvaluationOutput.Roughness, 0.045, 1.0);
+    Ao = saturate(EvaluationOutput.Ao);
+
+    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.PbrFactors.w) {
+        discard;
+    }
 
     float3 PositionDx = ddx(Input.CameraRelativePosition);
     float3 PositionDy = ddy(Input.CameraRelativePosition);
@@ -530,10 +569,6 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         BaseColor.rgb = lerp(BaseColor.rgb, Decals.Color, Decals.Coverage);
         Roughness = lerp(Roughness, Decals.Roughness, Decals.RoughnessWeight);
     }
-
-    float3 Emissive =
-        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
-        Material.EmissiveAndNormalScale.xyz;
 
     bool NeutralMaterial = Globals.VisualizationMode == VisualizationModeLightingOnly ||
                            Globals.VisualizationMode == VisualizationModeDetailLighting;
@@ -549,7 +584,6 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
 
     uint ShadingModel = ResolveShadingModel(Instance, Material);
 
-    float3 V = normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
     float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunIntensity = Globals.SunDirectionAndIntensity.w;
     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunIntensity;
@@ -784,15 +818,12 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     return Out;
 }
 
-[shader("fragment")]
-PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
-    return EvaluatePbrFragmentImpl(Input, IsFrontFace);
-}
-
-[shader("fragment")]
-float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)
-    : SV_Target0 {
-    PbrFragmentOutput Output = EvaluatePbrFragmentImpl(Input, IsFrontFace);
+public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
+    PbrVertexOutput Input,
+    bool IsFrontFace,
+    TSurface SurfaceShader
+) {
+    PbrFragmentOutput Output = EvaluatePbrFragmentWithSurface<TSurface>(Input, IsFrontFace, SurfaceShader);
     float Alpha = saturate(Output.HdrColor.a);
     if ((Push.PassFlags & PassFlagSeeThrough) != 0u) {
         GpuInstanceData Instance =
@@ -813,6 +844,17 @@ float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFr
         Color = Color * saturate(Volume.a) + max(Volume.rgb, float3(0.0, 0.0, 0.0));
     }
     return float4(Color, Alpha);
+}
+
+[shader("fragment")]
+PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
+}
+
+[shader("fragment")]
+float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)
+    : SV_Target0 {
+    return EvaluatePbrTransparentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 
 [shader("fragment")]

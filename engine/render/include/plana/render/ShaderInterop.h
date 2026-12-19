@@ -27,6 +27,7 @@ inline constexpr u32 InstanceFlagOutline = 8192u;
 inline constexpr u32 InstanceFlagOutlineNormal = 16384u;
 inline constexpr u32 InstanceLodLevelShift = 15u;
 inline constexpr u32 InstanceLodLevelMask = 3u;
+inline constexpr u32 InstanceFlagCustomShader = 131072u;
 
 inline constexpr u32 MaterialFlagAlphaMask = 1u;
 inline constexpr u32 MaterialFlagDoubleSided = 2u;

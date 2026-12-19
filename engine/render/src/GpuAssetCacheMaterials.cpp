@@ -33,6 +33,9 @@ void GpuAssetCache::ImplState::RetireMaterialSlot(const CachedGpuMaterial& Mater
     const u32 SlotIndex = Material.MaterialSlotIndex;
     if (SlotIndex >= BuiltinMaterialCount && SlotIndex < MaterialCpuTable.size()) {
         MaterialCpuTable[SlotIndex] = MaterialCpuTable[0];
+        if (SlotIndex < MaterialCustomShaderPaths.size()) {
+            MaterialCustomShaderPaths[SlotIndex].clear();
+        }
         FreeMaterialSlots.push_back(SlotIndex);
         MaterialsDirty = true;
     }
@@ -73,9 +76,13 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
             NewMaterial.MaterialSlotIndex = FreeMaterialSlots.back();
             FreeMaterialSlots.pop_back();
             MaterialCpuTable[NewMaterial.MaterialSlotIndex] = Placeholder;
+            if (NewMaterial.MaterialSlotIndex < MaterialCustomShaderPaths.size()) {
+                MaterialCustomShaderPaths[NewMaterial.MaterialSlotIndex].clear();
+            }
         } else {
             NewMaterial.MaterialSlotIndex = static_cast<u32>(MaterialCpuTable.size());
             MaterialCpuTable.push_back(Placeholder);
+            MaterialCustomShaderPaths.emplace_back();
         }
         MaterialsDirty = true;
 
@@ -105,6 +112,10 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     Entry.FaceSdfPath = CpuMaterial->FaceSdfTexturePath;
     Entry.MatCapPath = CpuMaterial->MatCapTexturePath;
     Entry.DetailNormalPath = CpuMaterial->DetailNormalTexturePath;
+    Entry.CustomShaderPath = CpuMaterial->CustomShaderPath;
+    if (Entry.MaterialSlotIndex < MaterialCustomShaderPaths.size()) {
+        MaterialCustomShaderPaths[Entry.MaterialSlotIndex] = Entry.CustomShaderPath;
+    }
 
     const u32 AlbedoIndex = ResolveTextureBindless(Assets, Entry.AlbedoPath, DefaultWhiteBindless, WaitIfLoading);
     const u32 NormalIndex = ResolveTextureBindless(Assets, Entry.NormalPath, DefaultFlatNormalBindless, WaitIfLoading);

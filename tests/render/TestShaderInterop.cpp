@@ -75,6 +75,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"InstanceFlagOutlineNormal", interop::InstanceFlagOutlineNormal},
         {"InstanceLodLevelShift", interop::InstanceLodLevelShift},
         {"InstanceLodLevelMask", interop::InstanceLodLevelMask},
+        {"InstanceFlagCustomShader", interop::InstanceFlagCustomShader},
         {"MaterialFlagAlphaMask", interop::MaterialFlagAlphaMask},
         {"MaterialFlagDoubleSided", interop::MaterialFlagDoubleSided},
         {"MaterialFlagAlphaBlend", interop::MaterialFlagAlphaBlend},
