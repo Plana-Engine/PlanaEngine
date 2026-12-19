@@ -291,6 +291,7 @@ flowchart TD
   그림은 소리 스트림의 커서를 따라가고 소리는 고정 틱 믹스로 진행하므로, 영상과 소리가 어긋나지 않고 게임이 멈추면 함께 멈춥니다(소리 없는 영상은 쿠커가 무음을 넣어 길이 하나로 갑니다).
   끝난 뒤 할 일(팝업 닫기, 다음 장면)은 `FinishedAction`이 `UiActionRequest`로 게임에 묻고, 건너뛰기는 평범한 UI 버튼입니다.
 - **내비게이션 (`plana::navigation`)**은 `physics`가 정적 콜라이더에서 수집한 삼각형으로 NavMesh를 만들고 경로를 추종합니다.
+  런타임은 장면별 정적 타일 파일을 VFS로 읽고 내비게이션 모듈이 검사 후 재사용합니다.
   Recast/Detour는 PIMPL 뒤에 두고, 메시는 엔진 서비스에, 경로와 이동 상태는 `navigation`만 쓰는 `NavigationAgentRuntimeComponent`에 둡니다.
 - **AI (`plana::ai`)**는 시야·소리 감지 결과를 자체 런타임 컴포넌트에 쓰고 행동 전이를 판단할 때 내비게이션의 이동 상태를 읽습니다.
   엔진은 보고 들은 것과 `.behavior.json` 상태 머신의 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
@@ -450,6 +451,8 @@ python scripts/new_game.py my_game --display-name "내 게임"
 python scripts/encode_movie.py scratch/video/stage_clip
 
 # AI playtest: plays a scenario headless and prints its report; exit code 5 when it did not pass
+# 게임 모듈과 프리팹을 불러와 첫 물리 동기화 후 정적 타일을 cooked 마운트에 씁니다.
+.\build\windows-debug\bin\plana_horror_sample.exe --rpc '{"jsonrpc":"2.0","id":1,"method":"sim_step","params":{"frames":1}}' --rpc '{"jsonrpc":"2.0","id":2,"method":"navigation_bake","params":{}}'
 .\build\windows-debug\bin\plana_third_person_sample.exe --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/course_run.playtest.json"}}'
 # Every sample's playtests with reports and 15 s end videos (what the nightly CI run does; needs ffmpeg)
 python scripts/ci/playtests.py --bin build/windows-debug/bin --output scratch/playtests --video-sec 15

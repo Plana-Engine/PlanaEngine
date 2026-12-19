@@ -11,6 +11,7 @@ import sys
 import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import author_gait_clips as gaits  # noqa: E402
 import author_jump_clips as jumps  # noqa: E402

@@ -54,8 +54,9 @@ struct GpuInstanceData {
     core::Vec4 FaceCenterAndRadius{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 FaceForward{0.0f, 0.0f, -1.0f, 0.0f};
     core::Vec4 FaceRight{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 ShaderParams{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuInstanceData) == 272, "GpuInstanceData must be 272 bytes");
+static_assert(sizeof(GpuInstanceData) == 288, "GpuInstanceData must be 288 bytes");
 
 static_assert(
     (asset::MeshVertexFlags::HasExtraStream << interop::InstanceVertexFlagsShift) == interop::InstanceFlagHasExtra

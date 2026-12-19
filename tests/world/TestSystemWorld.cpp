@@ -13,6 +13,7 @@
 #include "TestResult.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/ScopeExit.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
@@ -256,6 +257,9 @@ TEST_CASE("Commands edits that break the component rules change nothing and fail
         Messages.emplace_back(Info.Message);
         return core::AssertionAction::Ignore;
     });
+    const core::ScopeExit RestoreHandler([] {
+        core::ResetAssertionHandler();
+    });
 #endif
     const test::ScopedConsoleSilence Silence;
     world::World Target;
@@ -266,7 +270,6 @@ TEST_CASE("Commands edits that break the component rules change nothing and fail
     CHECK_FALSE(Target.Has<world::DepthOfFieldComponent>(Lonely));
     CHECK_FALSE(Target.Has<world::TransformComponent>(Lonely));
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
-    core::ResetAssertionHandler();
     REQUIRE(Messages.size() == 1);
     CHECK(Messages[0].find("DepthOfField needs Camera") != std::string::npos);
 #endif

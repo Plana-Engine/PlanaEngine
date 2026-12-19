@@ -127,6 +127,7 @@ public struct GpuInstanceData {
     public float4 FaceCenterAndRadius; // xyz = camera-relative head center, w = radius (0 = no frame)
     public float4 FaceForward;         // xyz = world-space face forward
     public float4 FaceRight;           // xyz = world-space face right
+    public float4 ShaderParams;        // per-entity custom shader parameters
 };
 
 public struct GpuExtraVertex {

@@ -35,6 +35,10 @@ struct SceneSaveParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct NavigationBakeParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct SceneReloadParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
