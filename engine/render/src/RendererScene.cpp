@@ -259,6 +259,7 @@ void Renderer::ImplState::AppendObjectInstances(
         Instance.PreviousCameraRelativeModel = PreviousCameraRelativeModel;
         Instance.BoundingSphere = core::Vec4{WorldCenter, WorldRadius};
         Instance.TintColor = Object.TintColor;
+        Instance.ShaderParams = Object.ShaderParams;
         Instance.FirstIndex = LodFirstIndex;
         Instance.IndexCount = LodIndexCount;
         Instance.BaseVertex = Slice.BaseVertex;

@@ -200,6 +200,7 @@ struct MaterialOverrideComponent {
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
     ShadingModelOverride ShadingModel = ShadingModelOverride::FromMaterial;
+    core::Vec4 ShaderParams{0.0f, 0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

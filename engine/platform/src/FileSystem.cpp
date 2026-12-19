@@ -451,14 +451,19 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         if (IsSourceRepoRoot && SourceRepoRoot.empty() && std::filesystem::exists(Probe / "content", Ec)) {
             SourceRepoRoot = Probe;
         }
-        const i32 DevicePriority = IsSourceRepoRoot ? 60 : 20;
+        const i32 SourceRootPriority = IsSourceRepoRoot ? 60 : 20;
         if (std::filesystem::exists(Probe / "content", Ec)) {
-            MountEngineContent(Probe / "content", DevicePriority);
-            MountGameContent(Probe, DevicePriority);
-            Impl->MountUnlocked("cooked", PathToUtf8(Probe / "content" / "cooked"), DevicePriority, true);
+            MountEngineContent(Probe / "content", SourceRootPriority);
+            MountGameContent(Probe, SourceRootPriority);
+            Impl->MountUnlocked("cooked", PathToUtf8(Probe / "content" / "cooked"), SourceRootPriority, true);
         }
         if (std::filesystem::exists(Probe / "engine" / "render" / "shaders", Ec)) {
-            Impl->MountUnlocked("shader", PathToUtf8(Probe / "engine" / "render" / "shaders"), DevicePriority, false);
+            Impl->MountUnlocked(
+                "shader",
+                PathToUtf8(Probe / "engine" / "render" / "shaders"),
+                SourceRootPriority,
+                false
+            );
         }
         const std::filesystem::path Parent = Probe.parent_path();
         if (Parent == Probe) {

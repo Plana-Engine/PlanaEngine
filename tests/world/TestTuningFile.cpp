@@ -54,9 +54,9 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"schema_version", 1}}));
         CHECK(Distance() == Approx(28.0f));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
-        Revision = Target.GetResourceRevision<AnimationTuningParams>();
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 50.0}}));
-        (void)Target.ReplaceTuning(Name, Json::MakeObject());
+        Revision = Target.GetResourceRevision<AnimationTuningParams>();
+        REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
         CHECK(Distance() == Approx(28.0f));
 

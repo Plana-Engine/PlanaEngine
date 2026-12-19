@@ -1,24 +1,24 @@
 #pragma once
 
 // Walking characters along the level's navigation mesh. A scene with a NavigationSurfaceComponent gets one mesh, built
-// by ai.build_navmesh on the first tick. Static changes need an explicit NavigationRebuildRequest.
+// by navigation.build_navmesh on the first tick. Static changes need an explicit NavigationRebuildRequest.
 // Kinematic bodies (including doors) stay out. An agent walks to the destination when the
 // game sends a NavigationMoveRequest:
-//   World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Chaser), .Destination = LastSeenAt});
-// ai.follow_paths finds the way and writes the character's CharacterMoveInputComponent each tick (its MoveInput and
-// ReferenceYawRad; the game keeps choosing MoveSpeedMps) until it arrives; NavigationAgentRuntimeComponent says how it
-// goes.
+//   World.SendRequest(navigation::NavigationMoveRequest{.Agent = World.MakeRef(Chaser), .Destination = LastSeenAt});
+// navigation.follow_paths finds the way and writes the character's CharacterMoveInputComponent each tick (its MoveInput
+// and ReferenceYawRad; the game keeps choosing MoveSpeedMps) until it arrives; NavigationAgentRuntimeComponent says how
+// it goes.
 
 #include <memory>
 #include <span>
 #include <string_view>
 #include <vector>
 
-#include "plana/ai/NavigationMesh.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/navigation/NavigationMesh.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
@@ -26,9 +26,9 @@ namespace plana::world {
 class World;
 }  // namespace plana::world
 
-namespace plana::ai {
+namespace plana::navigation {
 
-struct AiWriteKey;
+struct NavigationWriteKey;
 
 struct NavigationSurfaceComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -48,7 +48,7 @@ enum class NavigationAgentStatus : u8 {
 };
 
 struct NavigationAgentRuntimeComponent {
-    using WriteKey = AiWriteKey;
+    using WriteKey = NavigationWriteKey;
     using RuntimeOf = NavigationAgentComponent;
 
     NavigationAgentStatus Status = NavigationAgentStatus::Idle;
@@ -92,12 +92,14 @@ public:
     }
     // Builds the scene's mesh from the level's triangles; no triangles, or none walkable, leaves no mesh.
     void Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs = nullptr);
+    void SetCookedTiles(std::vector<u8> Bytes);
     void BeginRebuild(std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
     void FinishRebuild(core::JobSystem& Jobs);
     // Forgets the mesh when the scene is replaced, so the next scene builds its own.
     void Reset() noexcept;
 
 private:
+    std::vector<u8> CookedTiles;
     NavigationMeshConfig Config{};
     struct PendingBuild;
     std::shared_ptr<PendingBuild> Pending;
@@ -114,4 +116,4 @@ void RegisterNavigationTypes(world::World& TargetWorld);
     NavigationService& Navigation
 );
 
-}  // namespace plana::ai
+}  // namespace plana::navigation

@@ -14,6 +14,7 @@
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GamePackager.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/MaterialCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VideoCooker.h"
 #include "plana/cooker/VmdCooker.h"
@@ -33,6 +34,7 @@ std::string GetCookerUsageText() {
            "                             or one .vmd motion (baked at 60 keys a second onto --model)\n"
            "                             or one .png/.jpg/.tga image (cooked to an sRGB color texture)\n"
            "                             or one .ies light profile (cooked to a linear lookup texture)\n"
+           "                             or one .material.json material instance (cooked to a Material .passet)\n"
            "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
@@ -286,6 +288,35 @@ i32 RunVideoCook(const CookerCliOptions& Options, const std::filesystem::path& I
     return 0;
 }
 
+i32 RunMaterialCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
+    const core::Result<MaterialCookSummary> Cooked = CookMaterialFile(
+        PathToUtf8(InPath),
+        Options.OutputCookedDirectory,
+        MaterialCookOptions{.ForceRecook = Options.ForceRecook, .LogicalKey = Options.LogicalPrefix}
+    );
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    const MaterialCookSummary& Material = *Cooked;
+    if (Options.PrintJson) {
+        const core::Json Report{
+            {"ok", true},
+            {"material_key", Material.LogicalKey},
+            {"cooked_path", Material.CookedRelativePath},
+            {"custom_shader_path", Material.CustomShaderPath},
+            {"skipped_up_to_date", Material.SkippedUpToDate},
+            {"manifest_path", Material.ManifestPath},
+        };
+        std::cout << core::ToCanonicalJsonText(Report);
+    } else if (Material.SkippedUpToDate) {
+        PLANA_LOG_INFO("Material '{}' is already cooked from this source", Material.LogicalKey);
+    } else {
+        PLANA_LOG_INFO("Cooked material '{}' -> {}", Material.LogicalKey, Material.CookedRelativePath);
+    }
+    return 0;
+}
+
 }  // namespace
 
 i32 RunCookerCli(std::span<const std::string_view> Args) {
@@ -342,6 +373,9 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     }
     if (!IsInputDirectory && IsVmdExtension(PathToUtf8(InPath.extension()))) {
         return RunVmdCook(Options, InPath);
+    }
+    if (!IsInputDirectory && IsMaterialInstanceFileName(PathToUtf8(InPath.filename()))) {
+        return RunMaterialCook(Options, InPath);
     }
     std::vector<std::filesystem::path> GltfFiles;
     if (IsInputDirectory) {

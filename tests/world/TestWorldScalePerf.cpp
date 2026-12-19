@@ -38,6 +38,7 @@ struct ScaleTimes {
 // best of Runs for each step.
 ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
     world::World& World = Engine.GetWorld();
+    constexpr u32 GridWidth = 316u;
     ScaleTimes Best{};
     std::vector<world::EntityId> Entities;
     Entities.reserve(Count);
@@ -46,10 +47,10 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
         Best.SpawnMs = std::min(Best.SpawnMs, MeasureMs([&] {
                                     for (u32 Index = 0; Index < Count; ++Index) {
                                         const world::EntityId Entity = World.Spawn();
-                                        // A grid 316 entities wide (about square at 100k).
-                                        const u32 Row = Index / 316u;
+                                        // The grid is about square at 100k.
+                                        const u32 Row = Index / GridWidth;
                                         World.AddOrReplace<world::TransformComponent>(Entity).Position = {
-                                            static_cast<f64>(Index - Row * 316u),
+                                            static_cast<f64>(Index - Row * GridWidth),
                                             0.0,
                                             static_cast<f64>(Row)
                                         };
@@ -59,15 +60,22 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
         // The first tick after the spawns sets the engine's own state up; it is not timed.
         REQUIRE(Engine.StepFrames(1) == 1ULL);
 
+        u32 Visits = 0;
         f64 SumX = 0.0;
         Best.EachMs =
             std::min(Best.EachMs, MeasureMs([&] {
                          World.Each<world::TransformComponent>([&](world::EntityId /*Entity*/,
                                                                    const world::TransformComponent& Transform) {
+                             ++Visits;
                              SumX += Transform.Position.X;
                          });
                      }));
-        CHECK(SumX > 0.0);
+        CHECK(Visits == Count);
+        f64 ExpectedSumX = 0.0;
+        for (u32 Index = 0; Index < Count; ++Index) {
+            ExpectedSumX += static_cast<f64>(Index % GridWidth);
+        }
+        CHECK(SumX == ExpectedSumX);
 
         // A tick where nothing changed: what change detection would let the engine's systems skip.
         Best.StillTickMs = std::min(Best.StillTickMs, MeasureMs([&] {
@@ -129,7 +137,14 @@ TEST_CASE("World scale timing with a sparse component in either query position",
     );
 }
 
-TEST_CASE("World scale timing with 1k, 10k and 100k entities", "[world][perf]") {
+TEST_CASE("A grid of entities survives still and moving ticks and despawns cleanly", "[world][ecs]") {
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-world-grid")));
+    (void)MeasureScale(Engine, 1'000u, 1u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("World scale timing with 1k, 10k and 100k entities", "[world][perf][.benchmark]") {
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-world-scale-perf")));
     // The empty world's tick, for the cost per entity on top of it.

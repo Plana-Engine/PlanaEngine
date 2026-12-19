@@ -22,6 +22,7 @@ struct ParticleEffectComponent {
     bool Enabled = true;
     core::ParticleEffectPath EffectPath;
     bool Once = false;
+    bool Repeat = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

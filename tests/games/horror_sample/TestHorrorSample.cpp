@@ -591,14 +591,17 @@ TEST_CASE("Horror Sample: a search goes on to the next spot only once the walk t
     CHECK(NextSearchSpot(ChaserState::Patrol, 2u, false) == 0u);
 
     const core::WorldPosition64 Spot{8.0, 0.0, 4.0};
-    ai::NavigationAgentRuntimeComponent Walk{.Status = ai::NavigationAgentStatus::Arrived, .Destination = Spot};
+    navigation::NavigationAgentRuntimeComponent Walk{
+        .Status = navigation::NavigationAgentStatus::Arrived,
+        .Destination = Spot
+    };
     CHECK(HasArrivedAt(&Walk, Spot));
     CHECK_FALSE(HasArrivedAt(&Walk, {8.0, 0.0, 5.0}));
-    Walk.Status = ai::NavigationAgentStatus::Unreachable;
+    Walk.Status = navigation::NavigationAgentStatus::Unreachable;
     CHECK(HasArrivedAt(&Walk, Spot));
-    Walk.Status = ai::NavigationAgentStatus::Moving;
+    Walk.Status = navigation::NavigationAgentStatus::Moving;
     CHECK_FALSE(HasArrivedAt(&Walk, Spot));
-    Walk.Status = ai::NavigationAgentStatus::Idle;
+    Walk.Status = navigation::NavigationAgentStatus::Idle;
     CHECK_FALSE(HasArrivedAt(&Walk, Spot));
     CHECK_FALSE(HasArrivedAt(nullptr, Spot));
 }

@@ -33,6 +33,9 @@ TEST_CASE("Launching a process names why it could not start", "[platform][proces
     REQUIRE_FALSE(NotThere);
     CHECK(NotThere.error().Code == core::ErrorCode::IoFailed);
     CHECK(NotThere.error().Message.find(Missing) != std::string::npos);
+#if defined(_WIN32)
+    CHECK(NotThere.error().Message.find("CreateProcessW failed") != std::string::npos);
+#endif
 }
 
 TEST_CASE("A child process that cannot start says why", "[platform][process]") {

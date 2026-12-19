@@ -5,15 +5,13 @@
 ## 0. 목적과 원칙
 
 [MOOATOON_COMPARISON.md](MOOATOON_COMPARISON.md)의 라이선스 절에서 정리했듯 MooaToon은 코드·에셋뿐 아니라 저자가 설계한 "Rendering Technology"까지 상업 라이선스 대상이라고 주장한다.
-그래서 Plana의 툰 기능은 **MooaToon 이전부터 공개된 발표·논문·문서를 출처로 삼아 독자 구현**해야 한다.
+MooaToon과 겹치는 기법에는 앞서 공개된 발표·논문·문서를 함께 제시한다.
 이 문서는 그 출처 목록이고, 4절에서 MooaToon 문서의 P1 항목 세 가지를 공개 출처에 하나씩 연결한다.
 
 원칙:
-- 구현 근거는 이 문서의 출처와 일반 수학만 쓴다.
+- 공개 셰이더 구현도 기술적 근거로 인용한다.
   MooaToon 문서의 `[코드]` 항목은 "같은 문제를 MooaToon도 겪었다"는 확인용으로만 본다.
-- **커뮤니티 리버스 엔지니어링 셰이더는 출처로 쓰지 않는다.**
-  원신·스타레일을 흉내 낸 공개 저장소(예: StarRailNPRShader, HoyoToon)는 게임 에셋과 셰이더를 분석해 만든 것이라 권리 관계가 불분명하다.
-  개념 확인용 검색 결과로만 보고 코드를 읽어 옮기지 않는다.
+- 개별 구현 분석은 [JTRP](JTRP_RESEARCH.md), [StarRailNPRShader](STARRAIL_NPR_SHADER_RESEARCH.md), [HoyoToon](HOYOTOON_RESEARCH.md)에 정리했다.
 - 상용 툴 문서(Unity Toon Shader, Anime Shading Plus)는 **기능 설명**만 참고한다.
   UTS 소스는 Unity Companion License(Unity 의존 프로젝트 전용)라 Plana에 코드를 옮길 수 없다.
 
@@ -63,7 +61,7 @@
 - "'Genshin Impact': Crafting an Anime Style Open World", GDC 2021. <https://gdcvault.com/play/1027538/-Genshin-Impact-Crafting-an> — 초록은 아트 방향·파이프라인·게임 디자인 위주이고 렌더링 수식은 없다.
 - Zhenzhong Yi, 「『原神』におけるコンソールプラットフォーム開発」, Unity Dojo 2021. <https://www.docswell.com/s/UnityJapan/KWRPQ5-210617-unity-dojo20211mihoyozhenzhongyi> — 콘솔 이식·렌더링 파이프라인 발표 [서지].
 - **붕괴: 스타레일은 공식 렌더링 기술 발표를 찾지 못했다**(GDC 2025 관련 결과는 인터뷰).
-  스타레일 계열 기법을 인용할 때는 아래 SDF 얼굴 그림자처럼 업계 일반 기법으로 확인되는 것만 쓴다.
+  StarRailNPRShader와 HoyoToon은 커뮤니티 구현으로 구분해 인용한다.
 
 ### 1.6 Hi-Fi RUSH (Tango Gameworks, GDC 2024) [초록]
 - Kosuke Tanaka, Takashi Komada, "3D Toon Rendering in 'Hi-Fi RUSH'", GDC 2024. <https://gdcvault.com/play/1034330/3D-Toon-Rendering-in-Hi>

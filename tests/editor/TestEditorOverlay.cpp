@@ -825,11 +825,4 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     }
     Engine.Shutdown();
 }
-
-#else
-
-TEST_CASE("plana::editor excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[editor]") {
-    SUCCEED("PLANA_HEADLESS_ONLY=ON excludes plana::editor as required");
-}
-
 #endif

@@ -1,9 +1,9 @@
-#include "plana/ai/Navigation.h"
+#include "plana/navigation/Navigation.h"
 
 #include <optional>
 #include <utility>
 
-#include "AiWriteKey.h"
+#include "NavigationWriteKey.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
@@ -13,7 +13,7 @@
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
-namespace plana::ai {
+namespace plana::navigation {
 
 const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -89,14 +89,19 @@ struct NavigationService::PendingBuild {
     std::optional<core::Result<NavigationMesh>> Result;
 };
 
+void NavigationService::SetCookedTiles(std::vector<u8> Bytes) {
+    CookedTiles = std::move(Bytes);
+}
+
 void NavigationService::Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs) {
+    const auto Cooked = std::exchange(CookedTiles, {});
     Reset();
     Built = true;
     if (Triangles.empty()) {
         PLANA_LOG_WARN("No navigation mesh: the scene has no static colliders");
         return;
     }
-    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config, Jobs);
+    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config, Jobs, nullptr, Cooked);
     if (!Made) {
         PLANA_LOG_WARN("No navigation mesh: {}", Made.error().Message);
         return;
@@ -142,6 +147,7 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
 
 void NavigationService::Reset() noexcept {
     ++MeshVersion;
+    CookedTiles.clear();
     Pending.reset();
     Mesh.reset();
     Built = false;
@@ -307,7 +313,7 @@ core::Result<void> AddNavigationSystems(
     TargetWorld.SetService(Navigation);
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "ai.build_navmesh", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "navigation.build_navmesh", .Stage = world::SystemStage::PrePhysics},
                 &BuildNavigationMesh
             )
         );
@@ -315,8 +321,12 @@ core::Result<void> AddNavigationSystems(
         return Added;
     }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "ai.follow_paths", .Stage = world::SystemStage::PrePhysics}, &FollowPaths, AiWrite)
+        world::MakeSystem(
+            {.Name = "navigation.follow_paths", .Stage = world::SystemStage::PrePhysics},
+            &FollowPaths,
+            NavigationWrite
+        )
     );
 }
 
-}  // namespace plana::ai
+}  // namespace plana::navigation

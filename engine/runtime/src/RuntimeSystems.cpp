@@ -15,7 +15,6 @@
 #include "RuntimeImpl.h"
 #include "SequenceSystems.h"
 #include "plana/ai/Behavior.h"
-#include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystems.h"
@@ -33,6 +32,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/UiAction.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -76,7 +76,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(gameplay::AddInteractionSystems(Self->Systems));
     AddModule(gameplay::AddUiActionSystems(Self->Systems));
     AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
-    AddModule(ai::AddNavigationSystems(Self->Systems, Self->ActiveWorld, Self->Navigation));
+    AddModule(navigation::AddNavigationSystems(Self->Systems, Self->ActiveWorld, Self->Navigation));
     AddModule(ai::AddPerceptionSystems(Self->Systems));
     AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
@@ -96,9 +96,9 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "character.ragdoll_activation",
         "gameplay.kinematic_mover",
         "world.apply_commands",
-        "ai.follow_paths",
+        "navigation.follow_paths",
         "physics.sync_from_world",
-        "ai.build_navmesh",
+        "navigation.build_navmesh",
         "physics.step",
         "physics.sync_to_world",
         "world.sync_transforms",

@@ -14,7 +14,7 @@ namespace plana::core {
 class JobSystem;
 }
 
-namespace plana::ai {
+namespace plana::navigation {
 
 struct NavigationMeshConfig {
     f32 AgentRadiusM = 0.35f;
@@ -34,8 +34,12 @@ public:
         std::span<const core::Vec3> Triangles,
         const NavigationMeshConfig& Config,
         core::JobSystem* Jobs = nullptr,
-        const NavigationMesh* Previous = nullptr
+        const NavigationMesh* Previous = nullptr,
+        std::span<const u8> Cooked = {}
     );
+
+    // Static tiles only. A mismatched tile is baked from the current collider input on Build.
+    [[nodiscard]] std::vector<u8> Cook() const;
 
     NavigationMesh(NavigationMesh&& Other) noexcept;
     NavigationMesh& operator=(NavigationMesh&& Other) noexcept;
@@ -58,4 +62,4 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
-}  // namespace plana::ai
+}  // namespace plana::navigation

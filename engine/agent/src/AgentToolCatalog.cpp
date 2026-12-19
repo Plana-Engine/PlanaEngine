@@ -399,6 +399,16 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
+            .Name = "navigation_bake",
+            .Run = &CallTyped<NavigationBakeParams, &AgentDispatcher::HandleNavigationBake>,
+            .Description = "Write the current static navigation mesh to cooked content for reuse on scene load. "
+                           "Run sim_step first after loading a scene with NavigationSurface.",
+            .InputSchema = NavigationBakeParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
             .Name = "scene_reload",
             .Run =
                 [](AgentDispatcher& Dispatcher, const core::Json& Params) {

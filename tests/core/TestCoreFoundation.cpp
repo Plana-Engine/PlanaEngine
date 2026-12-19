@@ -18,6 +18,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Math.h"
 #include "plana/core/Random.h"
+#include "plana/core/ScopeExit.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Timer.h"
 #include "plana/gameplay/GameLog.h"
@@ -71,11 +72,12 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
         Messages.emplace_back(Record.Message);
     });
 
+    const plana::core::ScopeExit RemoveSink([SinkId] {
+        plana::core::Logger::RemoveSink(SinkId);
+    });
     PLANA_LOG_INFO("Hello log {}", 42);
     REQUIRE(Messages.size() == 1);
     REQUIRE(Messages[0] == "Hello log 42");
-
-    plana::core::Logger::RemoveSink(SinkId);
 
     bool AssertionCaught = false;
     std::string CaughtExpression;
@@ -84,12 +86,13 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
         CaughtExpression = std::string(Info.Expression);
         return plana::core::AssertionAction::Ignore;
     });
+    const plana::core::ScopeExit RestoreHandler([] {
+        plana::core::ResetAssertionHandler();
+    });
 
     PLANA_VERIFY(2 + 2 == 5, "Math broken: {}", 4);
     REQUIRE(AssertionCaught);
     REQUIRE(CaughtExpression == "2 + 2 == 5");
-
-    plana::core::ResetAssertionHandler();
 }
 
 TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][random][guardrails]") {

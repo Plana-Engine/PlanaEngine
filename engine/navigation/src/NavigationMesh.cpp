@@ -1,4 +1,4 @@
-#include "plana/ai/NavigationMesh.h"
+#include "plana/navigation/NavigationMesh.h"
 
 #include <DetourNavMesh.h>
 #include <DetourNavMeshBuilder.h>
@@ -9,12 +9,15 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <numeric>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Uuid.h"
 
-namespace plana::ai {
+namespace plana::navigation {
 
 namespace {
 
@@ -119,10 +122,11 @@ core::Result<Tiles> Partition(std::span<const core::Vec3> Triangles, const Navig
     return Grid;
 }
 
-core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
+core::Result<CompactHeightfieldPointer> Rasterize(
     std::span<const core::Vec3> Triangles,
     const NavigationMeshConfig& Config,
-    TileKey Key
+    TileKey Key,
+    rcConfig& Settings
 ) {
     const auto VertexCount = static_cast<i32>(Triangles.size());
     const i32 TriangleCount = VertexCount / 3;
@@ -130,7 +134,6 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     std::vector<i32> Indices(Triangles.size());
     std::ranges::iota(Indices, 0);
 
-    rcConfig Settings{};
     Settings.cs = CellSizeOf(Config);
     Settings.ch = Config.CellHeightM;
     Settings.walkableSlopeAngle = Config.MaxSlope.Value;
@@ -196,10 +199,20 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     rcFilterLedgeSpans(&Context, Settings.walkableHeight, Settings.walkableClimb, *Heightfield);
     rcFilterWalkableLowHeightSpans(&Context, Settings.walkableHeight, *Heightfield);
 
-    const CompactHeightfieldPointer Compact(rcAllocCompactHeightfield());
+    CompactHeightfieldPointer Compact(rcAllocCompactHeightfield());
     if (!rcBuildCompactHeightfield(&Context, Settings.walkableHeight, Settings.walkableClimb, *Heightfield, *Compact) ||
-        !rcErodeWalkableArea(&Context, Settings.walkableRadius, *Compact) ||
-        !rcBuildDistanceField(&Context, *Compact) ||
+        !rcErodeWalkableArea(&Context, Settings.walkableRadius, *Compact)) {
+        return core::Fail(core::ErrorCode::Internal, "navigation mesh: compact heightfield failed");
+    }
+    return Compact;
+}
+
+core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
+    const CompactHeightfieldPointer& Compact,
+    const rcConfig& Settings
+) {
+    rcContext Context(false);
+    if (!rcBuildDistanceField(&Context, *Compact) ||
         !rcBuildRegions(&Context, *Compact, Settings.borderSize, Settings.minRegionArea, Settings.mergeRegionArea)) {
         return core::Fail(core::ErrorCode::Internal, "navigation mesh: the walkable regions could not be found");
     }
@@ -236,6 +249,8 @@ struct NavigationMesh::Impl {
     u32 RebuiltTileCount = 0;
     u32 PolygonCount = 0;
 
+    [[nodiscard]] core::Result<void> Open();
+
     [[nodiscard]] std::array<f32, 3> SearchHalfExtents() const {
         return {Config.AgentRadiusM * 2.0f, Config.AgentHeightM, Config.AgentRadiusM * 2.0f};
     }
@@ -264,8 +279,12 @@ NavigationMesh::~NavigationMesh() = default;
 
 namespace {
 core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfig& Config) {
-    core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> Built =
-        BuildPolygons(Target.Triangles, Config, Key);
+    rcConfig Settings{};
+    auto Compact = Rasterize(Target.Triangles, Config, Key, Settings);
+    if (!Compact) {
+        return core::Fail(Compact.error());
+    }
+    auto Built = BuildPolygons(*Compact, Settings);
     if (!Built) {
         return core::Fail(Built.error());
     }
@@ -313,6 +332,76 @@ core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfi
     return {};
 }
 
+// The archive is a disposable cache of native Detour tiles. Bump for changes to the rasterizer or tile layout.
+constexpr u32 BakeVersion = 1;
+struct BakeHeader {
+    u32 Magic = 0x56414e50;
+    u32 Version = BakeVersion;
+    i32 DetourVersion = DT_NAVMESH_VERSION;
+    NavigationMeshConfig Config;
+    bool operator==(const BakeHeader&) const = default;
+};
+struct TileDescription {
+    u64 GeometryHash;
+    i32 X;
+    i32 Z;
+    u64 Size;
+};
+
+u64 Fingerprint(std::span<const u8> Bytes) {
+    return core::HashString64(core::AsText(Bytes));
+}
+
+void Append(std::vector<u8>& Out, std::span<const u8> Bytes) {
+    Out.insert(Out.end(), Bytes.begin(), Bytes.end());
+}
+
+bool RestoreTile(TileKey Key, Tile& Target, std::span<const u8> Data) {
+    if (!Data.empty()) {
+        const auto Header = core::ReadPod<dtMeshHeader>(Data);
+        if (!Header || Header->magic != DT_NAVMESH_MAGIC || Header->version != DT_NAVMESH_VERSION ||
+            Header->x != Key.first || Header->y != Key.second || Header->layer != 0 || Header->polyCount <= 0 ||
+            Data.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
+            return false;
+        }
+        Target.PolygonCount = Header->polyCount;
+        Target.Data.assign(Data.begin(), Data.end());
+    }
+    return true;
+}
+
+Tiles Restore(std::span<const u8> Bytes, const NavigationMeshConfig& Config, const Tiles& Grid) {
+    const auto Checksum = core::ReadPod<u64>(Bytes);
+    if (!Checksum) {
+        return {};
+    }
+    Bytes = Bytes.subspan(sizeof(u64));
+    const auto Header = core::ReadPod<BakeHeader>(Bytes);
+    if (!Header || *Header != BakeHeader{.Config = Config} || Fingerprint(Bytes) != *Checksum) {
+        return {};
+    }
+    Bytes = Bytes.subspan(sizeof(BakeHeader));
+    Tiles Saved;
+    while (!Bytes.empty()) {
+        const auto Record = core::ReadPod<TileDescription>(Bytes);
+        if (!Record || Record->Size > Bytes.size() - sizeof(TileDescription)) {
+            return {};
+        }
+        Bytes = Bytes.subspan(sizeof(TileDescription));
+        const TileKey Key{Record->X, Record->Z};
+        const auto Found = Grid.find(Key);
+        if (Found != Grid.end() && Fingerprint(core::BytesOfArray(Found->second->Triangles)) == Record->GeometryHash) {
+            auto Entry = std::make_shared<Tile>();
+            if (!RestoreTile(Key, *Entry, Bytes.first(Record->Size))) {
+                return {};
+            }
+            Saved.emplace(Key, std::move(Entry));
+        }
+        Bytes = Bytes.subspan(Record->Size);
+    }
+    return Saved;
+}
+
 core::Result<u32> BakeChanges(
     Tiles& Grid,
     const Tiles* Previous,
@@ -323,7 +412,7 @@ core::Result<u32> BakeChanges(
     for (auto& [Key, Entry] : Grid) {
         if (Previous != nullptr) {
             const auto Old = Previous->find(Key);
-            if (Old != Previous->end() && Old->second->Triangles == Entry->Triangles) {
+            if (Old != Previous->end() && (Old->second == Entry || Old->second->Triangles == Entry->Triangles)) {
                 Entry = Old->second;
                 continue;
             }
@@ -358,11 +447,53 @@ core::Result<u32> BakeChanges(
 }
 }  // namespace
 
+core::Result<void> NavigationMesh::Impl::Open() {
+    dtNavMeshParams Params{};
+    Params.tileWidth = Params.tileHeight = CellSizeOf(Config) * static_cast<f32>(Config.TileSizeCells);
+    for (const auto& [Key, Entry] : Grid) {
+        if (Entry->PolygonCount > 0) {
+            ++Params.maxTiles;
+            Params.maxPolys = std::max(Params.maxPolys, Entry->PolygonCount);
+            PolygonCount += static_cast<u32>(Entry->PolygonCount);
+        }
+    }
+    if (Params.maxTiles == 0) {
+        return core::Fail(core::ErrorCode::InvalidData, "navigation mesh: nothing among the triangles is walkable");
+    }
+    TileCount = static_cast<u32>(Params.maxTiles);
+    Mesh.reset(dtAllocNavMesh());
+    if (dtStatusFailed(Mesh->init(&Params))) {
+        return core::Fail(core::ErrorCode::Internal, "navigation mesh: Detour tile grid initialization failed");
+    }
+    // Detour mutates links in place. Each generation owns its copy, including for reused tiles.
+    for (const auto& [Key, Entry] : Grid) {
+        if (Entry->Data.empty()) {
+            continue;
+        }
+        const usize Size = Entry->Data.size();
+        auto* Bytes = static_cast<u8*>(dtAlloc(Size, DT_ALLOC_PERM));
+        if (Bytes == nullptr) {
+            return core::Fail(core::ErrorCode::Internal, "navigation mesh: tile allocation failed");
+        }
+        std::memcpy(Bytes, Entry->Data.data(), Size);
+        if (dtStatusFailed(Mesh->addTile(Bytes, static_cast<i32>(Size), DT_TILE_FREE_DATA, 0, nullptr))) {
+            dtFree(Bytes);
+            return core::Fail(core::ErrorCode::Internal, "navigation mesh: Detour tile insertion failed");
+        }
+    }
+    Query.reset(dtAllocNavMeshQuery());
+    if (dtStatusFailed(Query->init(Mesh.get(), MaxQueryNodes))) {
+        return core::Fail(core::ErrorCode::Internal, "navigation mesh: the Detour query could not be made");
+    }
+    return {};
+}
+
 core::Result<NavigationMesh> NavigationMesh::Build(
     std::span<const core::Vec3> Triangles,
     const NavigationMeshConfig& Config,
     core::JobSystem* Jobs,
-    const NavigationMesh* Previous
+    const NavigationMesh* Previous,
+    std::span<const u8> Cooked
 ) {
     if (Triangles.empty() || Triangles.size() % 3 != 0 || Config.TileSizeCells < 16 || Config.TileSizeCells > 1024 ||
         !(Config.AgentRadiusM > 0) || !(Config.CellHeightM > 0)) {
@@ -376,6 +507,15 @@ core::Result<NavigationMesh> NavigationMesh::Build(
         return core::Fail(Grid.error());
     }
     const Tiles* Cache = Previous != nullptr && Previous->Self->Config == Config ? &Previous->Self->Grid : nullptr;
+    Tiles Saved;
+    if (Cache == nullptr && !Cooked.empty()) {
+        Saved = Restore(Cooked, Config, *Grid);
+        for (auto& [Key, Entry] : Saved) {
+            Entry->Triangles = std::move(Grid->at(Key)->Triangles);
+            Grid->at(Key) = Entry;
+        }
+        Cache = &Saved;
+    }
     const auto Baked = BakeChanges(*Grid, Cache, Config, Jobs);
     if (!Baked) {
         return core::Fail(Baked.error());
@@ -384,44 +524,28 @@ core::Result<NavigationMesh> NavigationMesh::Build(
     Self->Config = Config;
     Self->Grid = std::move(*Grid);
     Self->RebuiltTileCount = *Baked;
-    dtNavMeshParams Params{};
-    Params.tileWidth = Params.tileHeight = CellSizeOf(Config) * static_cast<f32>(Config.TileSizeCells);
-    for (const auto& [Key, Entry] : Self->Grid) {
-        if (Entry->PolygonCount > 0) {
-            ++Params.maxTiles;
-            Params.maxPolys = std::max(Params.maxPolys, Entry->PolygonCount);
-            Self->PolygonCount += static_cast<u32>(Entry->PolygonCount);
-        }
-    }
-    if (Params.maxTiles == 0) {
-        return core::Fail(core::ErrorCode::InvalidData, "navigation mesh: nothing among the triangles is walkable");
-    }
-    Self->TileCount = static_cast<u32>(Params.maxTiles);
-    Self->Mesh.reset(dtAllocNavMesh());
-    if (dtStatusFailed(Self->Mesh->init(&Params))) {
-        return core::Fail(core::ErrorCode::Internal, "navigation mesh: Detour tile grid initialization failed");
-    }
-    // Detour mutates links in place. Each generation owns its copy, including for reused tiles.
-    for (const auto& [Key, Entry] : Self->Grid) {
-        if (Entry->Data.empty()) {
-            continue;
-        }
-        const usize Size = Entry->Data.size();
-        auto* Bytes = static_cast<u8*>(dtAlloc(Size, DT_ALLOC_PERM));
-        if (Bytes == nullptr) {
-            return core::Fail(core::ErrorCode::Internal, "navigation mesh: tile allocation failed");
-        }
-        std::memcpy(Bytes, Entry->Data.data(), Size);
-        if (dtStatusFailed(Self->Mesh->addTile(Bytes, static_cast<i32>(Size), DT_TILE_FREE_DATA, 0, nullptr))) {
-            dtFree(Bytes);
-            return core::Fail(core::ErrorCode::Internal, "navigation mesh: Detour tile insertion failed");
-        }
-    }
-    Self->Query.reset(dtAllocNavMeshQuery());
-    if (dtStatusFailed(Self->Query->init(Self->Mesh.get(), MaxQueryNodes))) {
-        return core::Fail(core::ErrorCode::Internal, "navigation mesh: the Detour query could not be made");
+    if (auto Opened = Self->Open(); !Opened) {
+        return core::Fail(Opened.error());
     }
     return NavigationMesh(std::move(Self));
+}
+
+std::vector<u8> NavigationMesh::Cook() const {
+    std::vector<u8> Bytes(sizeof(u64));
+    Append(Bytes, core::BytesOf(BakeHeader{.Config = Self->Config}));
+    for (const auto& [Key, Entry] : Self->Grid) {
+        const TileDescription Record{
+            .GeometryHash = Fingerprint(core::BytesOfArray(Entry->Triangles)),
+            .X = Key.first,
+            .Z = Key.second,
+            .Size = Entry->Data.size()
+        };
+        Append(Bytes, core::BytesOf(Record));
+        Append(Bytes, Entry->Data);
+    }
+    const u64 Checksum = Fingerprint(std::span<const u8>(Bytes).subspan(sizeof(u64)));
+    core::WriteBytes(Bytes, 0, core::BytesOf(Checksum));
+    return Bytes;
 }
 
 std::vector<core::Vec3> NavigationMesh::FindPath(const core::Vec3& From, const core::Vec3& To) const {
@@ -492,4 +616,4 @@ u32 NavigationMesh::GetPolygonCount() const noexcept {
     return Self->PolygonCount;
 }
 
-}  // namespace plana::ai
+}  // namespace plana::navigation

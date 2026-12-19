@@ -279,9 +279,9 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     if (Disc <= 0.0) {
         return float3(0.0, 0.0, 0.0);
     }
-    float Squared = sqrt(Disc);
-    float T0 = max(B - Squared, Fog.DepthParams.x);
-    float T1 = min(B + Squared, MaxT);
+    float SqrtDiscriminant = sqrt(Disc);
+    float T0 = max(B - SqrtDiscriminant, Fog.DepthParams.x);
+    float T1 = min(B + SqrtDiscriminant, MaxT);
     if (T1 <= T0) {
         return float3(0.0, 0.0, 0.0);
     }
@@ -374,9 +374,9 @@ bool SpotConeChord(GpuLocalLight Light, float3 Direction, out float T0, out floa
                 return false;
             }
         } else {
-            float Squared = sqrt(Disc);
-            float R0 = (-Qb - Squared) / (2.0 * Qa);
-            float R1 = (-Qb + Squared) / (2.0 * Qa);
+            float SqrtDiscriminant = sqrt(Disc);
+            float R0 = (-Qb - SqrtDiscriminant) / (2.0 * Qa);
+            float R1 = (-Qb + SqrtDiscriminant) / (2.0 * Qa);
             float RLow = min(R0, R1);
             float RHigh = max(R0, R1);
             if (Qa < 0.0) {
