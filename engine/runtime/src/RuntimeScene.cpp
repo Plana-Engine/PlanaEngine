@@ -351,7 +351,7 @@ void Runtime::LoadPlayerSettings() {
         return;
     }
     Self->SettingsFileQuality = Settings->Graphics.Quality;
-    Self->ActiveWorld.SetResource(std::move(Settings->Graphics));
+    Self->ActiveWorld.SetResource(Settings->Graphics);
 }
 
 void Runtime::WritePlayerSettingsIfChanged() {

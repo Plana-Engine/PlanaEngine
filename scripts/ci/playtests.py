@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plays every sample game's AI playtests (games/<game>/content/playtests/*.playtest.json) and leaves a report.
 
-    python3 scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests [--runs 3] [--video-sec 15]
+    python3 scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests [--runs 3]
 
 For each scenario: runs `plana_<game> --rpc playtest_run` headless (with `runs > 1` for back-to-back soak runs in one
 process), saves its input as a replay (replay_save) and the report (including frame_budget and soak stability) as
@@ -100,10 +100,13 @@ def line(entry: dict) -> str:
 
 
 def markdown(entries: list[dict]) -> str:
+    header = (
+        "| Game | Scenario | Runs | Result | Played (s) | Wall (s) | Frame avg / p95 / max (ms) | Long frames | Video |"
+    )
     lines = [
         "### AI playtests & soak frame budget",
         "",
-        "| Game | Scenario | Runs | Result | Played (s) | Wall (s) | Frame avg / p95 / max (ms) | Long frames | Video |",
+        header,
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for entry in entries:
