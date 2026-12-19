@@ -35,6 +35,7 @@ using StackWorld = world::SystemWorld<
         UiTransformComponent,
         UiOpacityComponent,
         UiTransitionRuntimeComponent,
+        UiClipRuntimeComponent,
         CheckboxComponent,
         SliderComponent,
         TextInputComponent,
@@ -97,6 +98,12 @@ DrawPlace PlaceNode(
         if (const auto* Own = World.TryGet<UiOpacityComponent>(Entity); Own != nullptr) {
             Opacity = Own->Value;
         }
+    }
+    if (const auto* Clip = World.TryGet<UiClipRuntimeComponent>(Entity); Clip != nullptr && Clip->Started) {
+        TranslationPixels += Clip->TranslationPixels;
+        Scale *= Clip->Scale;
+        Rotation = Rotation + Clip->Rotation;
+        Opacity *= Clip->Opacity;
     }
     const core::Vec2 LayoutCenter = Placed.PositionPixels + (Placed.SizePixels * 0.5f);
     const core::Vec2 Moved = LayoutCenter + (TranslationPixels * World.GetResource<UiScale>().Factor);

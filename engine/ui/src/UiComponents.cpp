@@ -159,6 +159,74 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
     return Parsed;
 }
 
+Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
+    Json Out = Json::MakeObject();
+    Out["time_sec"] = FieldCodec<f32>::ToJson(Value.TimeSec);
+    Out["translation_pixels"] = FieldCodec<Vec2>::ToJson(Value.TranslationPixels);
+    Out["scale"] = FieldCodec<Vec2>::ToJson(Value.Scale);
+    Out["rotation"] = FieldCodec<Degrees>::ToJson(Value.Rotation);
+    Out["opacity"] = FieldCodec<f32>::ToJson(Value.Opacity);
+    Out["easing"] = FieldCodec<ui::UiEasing>::ToJson(Value.Easing);
+    return Out;
+}
+
+namespace {
+
+template <typename ValueType>
+Result<void> ReadClipKeyField(const Json& Key, std::string_view Name, ValueType& Out) {
+    if (!Key.Contains(Name)) {
+        return {};
+    }
+    Result<ValueType> Read = FieldCodec<ValueType>::FromJson(Key[Name]);
+    if (!Read) {
+        return Fail(std::move(Read).error().WithContext(std::format("UiClip key '{}'", Name)));
+    }
+    Out = *std::move(Read);
+    return {};
+}
+
+}  // namespace
+
+Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
+    constexpr std::array<std::string_view, 6>
+        Known{"time_sec", "translation_pixels", "scale", "rotation", "opacity", "easing"};
+    if (!Value.IsObject()) {
+        return Fail(
+            ErrorCode::InvalidData,
+            R"(expected a key such as {"time_sec": 1, "translation_pixels": [100, 0]})"
+        );
+    }
+    for (const auto& [Name, Field] : Value.Members()) {
+        if (std::ranges::find(Known, std::string_view(Name)) == Known.end()) {
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format(
+                    "UiClip key has no field '{}' (known: time_sec, translation_pixels, scale, rotation, opacity, "
+                    "easing)",
+                    Name
+                )
+            );
+        }
+    }
+    ui::UiClipKey Parsed;
+    for (const Result<void>& Read : {
+             ReadClipKeyField(Value, "time_sec", Parsed.TimeSec),
+             ReadClipKeyField(Value, "translation_pixels", Parsed.TranslationPixels),
+             ReadClipKeyField(Value, "scale", Parsed.Scale),
+             ReadClipKeyField(Value, "rotation", Parsed.Rotation),
+             ReadClipKeyField(Value, "opacity", Parsed.Opacity),
+             ReadClipKeyField(Value, "easing", Parsed.Easing),
+         }) {
+        if (!Read) {
+            return Fail(Read.error());
+        }
+    }
+    if (Parsed.TimeSec < 0.0f || Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
+        return Fail(ErrorCode::InvalidData, "UiClip key: time_sec is at least 0 and opacity is from 0 to 1");
+    }
+    return Parsed;
+}
+
 Json FieldCodec<ui::UiTextArgs>::ToJson(const ui::UiTextArgs& Value) {
     Json Out = Json::MakeObject();
     for (const auto& [Name, Argument] : Value.Values) {
@@ -524,6 +592,27 @@ const core::TypeDescriptor& UiTransitionRuntimeComponent::DescribeType() {
         core::TypeBuilder<UiTransitionRuntimeComponent>("UiTransitionRuntime", "Where a UiTransition is")
             .MarkRuntimeOnly()
             .Field("StartSec", &UiTransitionRuntimeComponent::StartSec)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiClipComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiClipComponent>("UiClip", "Keyframes that move, scale, turn and fade a Node on the UI clock")
+            .Requires<NodeComponent>()
+            .Field("Keys", &UiClipComponent::Keys)
+            .Describe("In time order")
+            .Field("Loop", &UiClipComponent::Loop)
+            .Describe("Start over after the last key; otherwise hold it")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiClipRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiClipRuntimeComponent>("UiClipRuntime", "Where a UiClip is")
+            .MarkRuntimeOnly()
+            .Field("StartSec", &UiClipRuntimeComponent::StartSec)
             .Build();
     return Description;
 }
