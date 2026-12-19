@@ -823,15 +823,15 @@ jobs:
             "$package/$game" --frames 2 --no-hot-reload --render
           done
 
-      # Every sample game's AI playtests (games/<game>/content/playtests) from start to goal, unattended, with a
-      # report (result, times, frame times) in the run summary and a 15 s video of each run's end. Nightly and manual
-      # runs only: rendering the videos on Lavapipe takes minutes.
+      # Every sample game's AI playtests (games/<game>/content/playtests) from start to goal, unattended, soaked over
+      # consecutive runs in one process with a report (result, soak stability, frame budget) in the run summary and a
+      # 15 s video of each run's end. Nightly and manual runs only: rendering the videos on Lavapipe takes minutes.
       - name: AI playtests
         id: playtests
         if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
           python3 -B scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests \
-            --video-sec 15 --summary "$GITHUB_STEP_SUMMARY"
+            --runs 3 --video-sec 15 --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload AI playtest reports
         if: ${{ !cancelled() && steps.playtests.conclusion != 'skipped' }}

@@ -1,6 +1,6 @@
 #pragma once
 
-// Player files (saves, and later settings and input bindings) outlive the build that wrote them, so each carries a
+// Versioned user and config files (saves, save://settings.json, and config/*.json such as input_bindings.json) carry a
 // "schema_version" and the engine brings an old one up to date in C++ when it reads it: players cannot run
 // scripts/migrate_*.py. A format lists one step per change; step i turns version i+1 into version i+2, so the
 // current version is always Steps.size() + 1 and adding a step is the only way to change it.

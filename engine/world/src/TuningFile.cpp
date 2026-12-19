@@ -1,5 +1,6 @@
 #include "plana/world/TuningFile.h"
 
+#include <array>
 #include <format>
 #include <optional>
 #include <string>
@@ -15,9 +16,17 @@ namespace plana::world {
 
 namespace {
 
-constexpr i64 TuningFileSchemaVersion = 1;
+constexpr std::array<core::SchemaUpgradeStep, 0> TuningFileUpgradeSteps{};
 
 }  // namespace
+
+std::span<const core::SchemaUpgradeStep> GetTuningFileUpgradeSteps() noexcept {
+    return TuningFileUpgradeSteps;
+}
+
+i32 GetTuningFileSchemaVersion() noexcept {
+    return core::CurrentSchemaVersion(TuningFileUpgradeSteps);
+}
 
 std::string TuningConfigPath(const TuningSlot& Slot) {
     return std::format("{}://config/{}.json", Slot.GameOwned ? "game" : "engine", Slot.Name);
@@ -46,18 +55,23 @@ core::Json TuningFileJson(const World& Source, std::string_view Name) {
         }
     }
     return core::Json{
-        {"schema_version", TuningFileSchemaVersion},
+        {"schema_version", GetTuningFileSchemaVersion()},
         {"values", std::move(Values)},
     };
 }
 
-core::Result<void> ReplaceTuningFromFileJson(World& Target, std::string_view Name, const core::Json& FileJson) {
-    core::JsonObjectReader Reader(FileJson, std::format("{} tuning", Name));
-    i64 SchemaVersion = TuningFileSchemaVersion;
-    Reader.Read("schema_version", SchemaVersion);
-    if (SchemaVersion != TuningFileSchemaVersion) {
-        Reader.Fail("schema_version", std::format("must be {}", TuningFileSchemaVersion));
+core::Result<void> ReplaceTuningFromFileJson(
+    World& Target,
+    std::string_view Name,
+    core::Json FileJson,
+    std::span<const core::SchemaUpgradeStep> UpgradeSteps
+) {
+    if (core::Result<void> Upgraded = core::UpgradeSchemaVersion(FileJson, UpgradeSteps); !Upgraded) {
+        return core::Fail(std::move(Upgraded).error().WithContext(std::format("{} tuning", Name)));
     }
+    core::JsonObjectReader Reader(FileJson, std::format("{} tuning", Name));
+    i32 SchemaVersion = 0;
+    Reader.Read("schema_version", SchemaVersion);
     const core::Json* Values = Reader.Find("values");
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
@@ -67,6 +81,10 @@ core::Result<void> ReplaceTuningFromFileJson(World& Target, std::string_view Nam
         return core::Fail(std::move(Written).error().WithContext(std::format("{} tuning 'values'", Name)));
     }
     return {};
+}
+
+core::Result<void> ReplaceTuningFromFileJson(World& Target, std::string_view Name, core::Json FileJson) {
+    return ReplaceTuningFromFileJson(Target, Name, std::move(FileJson), GetTuningFileUpgradeSteps());
 }
 
 core::Result<void> LoadTuningFile(

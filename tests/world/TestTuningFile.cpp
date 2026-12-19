@@ -1,12 +1,16 @@
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "TestTemporaryPath.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/core/Json.h"
+#include "plana/core/StringId.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
@@ -35,8 +39,18 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         CHECK(Distance() == Approx(10.0f));
         CHECK_FALSE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json::MakeArray()));
         CHECK_FALSE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"schema_version", 2}}));
-        const plana::core::Result<void> Custom =
-            plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"custom", Json::MakeObject()}});
+        CHECK_FALSE(
+            plana::world::ReplaceTuningFromFileJson(
+                Target,
+                Name,
+                Json{{"values", {{"lod_half_rate_distance_m", 10.0}}}}
+            )
+        );
+        const plana::core::Result<void> Custom = plana::world::ReplaceTuningFromFileJson(
+            Target,
+            Name,
+            Json{{"schema_version", 1}, {"custom", Json::MakeObject()}}
+        );
         REQUIRE_FALSE(Custom);
         CHECK(Custom.error().Message.find("custom") != std::string::npos);
         CHECK_FALSE(Target.PatchTuning(Name, Json::MakeArray()));
@@ -81,5 +95,43 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         Target.RegisterTuning<AnimationTuningParams>();
         CHECK(Distance() == Approx(60.0f));
         CHECK(Target.GetTunings().size() == 1u);
+    }
+
+    SECTION("old input_bindings schema version upgrades before applying") {
+        using plana::operator""_id;
+        plana::world::World Target;
+        Target.RegisterGameTuning<plana::platform::InputBindingsParams>();
+
+        constexpr plana::core::SchemaUpgradeStep WrapDefaultActionsV1ToV2 =
+            [](Json& Root) -> plana::core::Result<void> {
+            const Json* const Actions = Root.Find("actions");
+            if (Actions == nullptr || !Actions->IsObject()) {
+                return plana::core::Fail(plana::core::ErrorCode::InvalidData, "actions: missing");
+            }
+            Root["values"] = Json{{"contexts", {{"Default", {{"actions", *Actions}}}}}};
+            (void)Root.Erase("actions");
+            return {};
+        };
+        constexpr std::array<plana::core::SchemaUpgradeStep, 1> Steps = {WrapDefaultActionsV1ToV2};
+
+        const Json OldBindingsFile{
+            {"schema_version", 1},
+            {"actions", {{"flashlight", Json::MakeArray({"KeyF"})}}},
+        };
+        REQUIRE(
+            plana::world::ReplaceTuningFromFileJson(
+                Target,
+                plana::platform::InputBindingsParams::TuningName,
+                OldBindingsFile,
+                Steps
+            )
+        );
+        const auto& Bindings = Target.GetTuning<plana::platform::InputBindingsParams>();
+        const plana::platform::InputContextBindings* Default =
+            Bindings.FindContext(plana::platform::DefaultInputContext);
+        REQUIRE(Default != nullptr);
+        const auto Flashlight = Default->Actions.find("flashlight"_id);
+        REQUIRE(Flashlight != Default->Actions.end());
+        CHECK(Flashlight->second.Keys == std::vector<plana::platform::KeyCode>{plana::platform::KeyCode::KeyF});
     }
 }

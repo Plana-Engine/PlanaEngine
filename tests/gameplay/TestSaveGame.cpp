@@ -2,6 +2,7 @@
 // come back; a broken, newer or foreign save is refused before the running game is touched.
 
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
@@ -380,4 +381,45 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     CHECK(CountErrors(Engine, Start, "LoadGameRequest for slot") == 1u);
     CHECK(PositionOf(LiveWorld, "Door") == core::WorldPosition64{0.0, 5.0, 0.0});
+}
+
+TEST_CASE("SaveGameFromJson upgrades an old save schema version before checking and restoring it", "[gameplay]") {
+    world::World TargetWorld;
+    TargetWorld.RegisterGameResource<ProgressResource>();
+    REQUIRE(gameplay::SetGameStates(TargetWorld, {"Title"_id, "Playing"_id}, "Title"_id));
+
+    constexpr core::SchemaUpgradeStep RenameSaveKeysV1ToV2 = [](core::Json& Root) -> core::Result<void> {
+        const core::Json* const Level = Root.Find("level");
+        if (Level == nullptr) {
+            return core::Fail(core::ErrorCode::InvalidData, "level: missing");
+        }
+        Root["scene"] = *Level;
+        (void)Root.Erase("level");
+        if (core::Json* const Resources = Root.Find("game_resources"); Resources != nullptr && Resources->IsObject()) {
+            if (core::Json* const Progress = Resources->Find("Progress"); Progress != nullptr && Progress->IsObject()) {
+                if (const core::Json* const OldKeys = Progress->Find("keys"); OldKeys != nullptr) {
+                    (*Progress)["keys_found"] = *OldKeys;
+                    (void)Progress->Erase("keys");
+                }
+            }
+        }
+        return {};
+    };
+    constexpr std::array<core::SchemaUpgradeStep, 1> Steps = {RenameSaveKeysV1ToV2};
+
+    const core::Json OldSave{
+        {"schema_version", 1},
+        {"level", "engine://scenes/default_sandbox.scene.json"},
+        {"game_state", "Playing"},
+        {"game_resources", {{"Progress", {{"keys", 3}, {"cellar_door_open", true}}}}},
+    };
+    core::Result<gameplay::SaveGameContents> Upgraded =
+        gameplay::SaveGameFromJson(OldSave, TargetWorld, gameplay::SaveScope::Game, Steps);
+    REQUIRE(Upgraded);
+    CHECK(Upgraded->Scene.GetPath() == "engine://scenes/default_sandbox.scene.json");
+    CHECK(Upgraded->GameState == "Playing"_id);
+    REQUIRE(Upgraded->GameResources.size() == 1u);
+    Upgraded->GameResources.front()(TargetWorld);
+    CHECK(TargetWorld.TryGetResource<ProgressResource>()->KeysFound == 3u);
+    CHECK(TargetWorld.TryGetResource<ProgressResource>()->CellarDoorOpen);
 }

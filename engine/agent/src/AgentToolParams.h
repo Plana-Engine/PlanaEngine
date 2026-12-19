@@ -317,6 +317,7 @@ struct TuningPatchParams {
 
 struct PlaytestRunParams {
     std::string Path;
+    u32 Runs = 1;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
