@@ -136,6 +136,7 @@ void Renderer::ImplState::StoreFinalResourceStates(const FrameState& F) {
     StoreIfUsed(F.RenderGraphParticleRefractionShift, Targets.ParticleRefractionShiftState);
     StoreIfUsed(F.RenderGraphRefractedHdr, Targets.RefractedHdrColorState);
     StoreIfUsed(F.RenderGraphPrepassDepth, Targets.PrepassDepthState);
+    StoreIfUsed(F.RenderGraphToonHairDepth, Targets.ToonHairDepthState);
     for (u32 Index = 0; Index < 2u; ++Index) {
         StoreIfUsed(F.RenderGraphScreenOcclusion[Index], Targets.ScreenOcclusionStates[Index]);
         StoreIfUsed(F.RenderGraphScreenReflection[Index], Targets.ScreenReflectionStates[Index]);

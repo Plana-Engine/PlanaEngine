@@ -3,9 +3,10 @@
 
 Outputs (deterministic, re-runnable):
   content/models/toon_test_kit/toon_test_kit.gltf + .bin   stylized bust: face / hair / eyes / brows / cloth / metal
-  content/models/toon_test_kit/toon_test_kit.cook.json     cooker sidecar: Toon part roles + LUT textures
-  content/models/toon_test_kit/face_sdf.png                face shadow threshold map (ToonFace SDF)
+  content/models/toon_test_kit/toon_test_kit.cook.json     cooker sidecar: Toon part roles + LUT / control textures
+  content/models/toon_test_kit/face_sdf.png                face map (R = SDF threshold, G = nose line, B = cheek blush)
   content/models/toon_test_kit/ramp_cloth.png              3-band material ramp (multi-layer Ramp LUT)
+  content/models/toon_test_kit/toon_control_cloth.png      per-pixel NPR control map (specular/shadow/threshold/sheen)
   content/models/toon_test_kit/matcap_gold.png             metal MatCap
   content/models/toon_test_kit/iris.png                    parallax iris albedo
 
@@ -88,9 +89,34 @@ def build_face_sdf(size=256):
             nose = math.exp(-(((x + 0.11) / 0.07) ** 2 + ((y + 0.06) / 0.15) ** 2))
             value = value + 0.16 * cheek - 0.13 * nose
             value = 0.82 * value + 0.18 * (0.5 + 0.5 * x)
-            byte = to_byte(max(0.0, min(1.0, value)))
+            sdf_byte = to_byte(max(0.0, min(1.0, value)))
+            nose_line = math.exp(-((x / 0.016) ** 2 + ((y + 0.03) / 0.075) ** 2))
+            blush = math.exp(-((((abs(x) - 0.34) / 0.15) ** 2) + (((y + 0.13) / 0.11) ** 2)))
             base = (py * size + px) * 4
-            pixels[base : base + 4] = bytes((byte, byte, byte, 255))
+            pixels[base : base + 4] = bytes((sdf_byte, to_byte(nose_line * 0.85), to_byte(blush * 0.75), 255))
+    return size, size, bytes(pixels)
+
+
+def build_toon_control_cloth(size=64):
+    """Per-pixel NPR control map (R = specular/rim mask, G = shadow bias, B = specular threshold, A = sheen/outline)."""
+    pixels = bytearray(size * size * 4)
+    for py in range(size):
+        v = (py + 0.5) / size
+        collar_shadow = 1.0 - smoothstep(0.04, 0.18, v)
+        hem_highlight = smoothstep(0.84, 0.96, v)
+        trim_band = math.exp(-(((v - 0.32) / 0.06) ** 2))
+        for px in range(size):
+            u = (px + 0.5) / size
+            seam = 0.5 + 0.5 * math.cos(2.0 * math.pi * u * 4.0)
+            specular_rim = min(1.0, 0.55 + 0.45 * trim_band)
+            shadow_bias = 0.5 * (1.0 - collar_shadow) + 0.02 * collar_shadow
+            shadow_bias = shadow_bias * (1.0 - hem_highlight) + 0.98 * hem_highlight
+            specular_threshold = min(1.0, 0.45 + 0.45 * trim_band + 0.08 * seam)
+            sheen_mask = max(0.25, 0.85 - 0.30 * collar_shadow)
+            base = (py * size + px) * 4
+            pixels[base : base + 4] = bytes(
+                (to_byte(specular_rim), to_byte(shadow_bias), to_byte(specular_threshold), to_byte(sheen_mask))
+            )
     return size, size, bytes(pixels)
 
 
@@ -464,7 +490,7 @@ COOK_SIDECAR = {
     "outline_normals": True,
     "materials": [
         {"match": "*", "shading_model": "Toon"},
-        {"match": "Kit_Face_SKIN", "role": "Face", "face_sdf": "face_sdf.png"},
+        {"match": "Kit_Face_SKIN", "role": "Face", "face_sdf": "face_sdf.png", "face_feature_map": True},
         {"match": "Kit_Body_SKIN", "role": "Skin"},
         {"match": "Kit_Hair_HAIR", "role": "Hair"},
         {"match": "Kit_EyeIris_EYE", "role": "Eye", "eye_parallax": True},
@@ -473,6 +499,8 @@ COOK_SIDECAR = {
             "match": "Kit_Tops_CLOTH",
             "role": "Cloth",
             "ramp": "ramp_cloth.png",
+            "toon_control": "toon_control_cloth.png",
+            "fabric_sheen": True,
             "outline_color": [0.20, 0.22, 0.45, 1.0],
         },
         {
@@ -489,6 +517,7 @@ def main():
     os.makedirs(MODEL_DIRECTORY, exist_ok=True)
     write_png(os.path.join(MODEL_DIRECTORY, "face_sdf.png"), *build_face_sdf())
     write_png(os.path.join(MODEL_DIRECTORY, "ramp_cloth.png"), *build_ramp_cloth())
+    write_png(os.path.join(MODEL_DIRECTORY, "toon_control_cloth.png"), *build_toon_control_cloth())
     write_png(os.path.join(MODEL_DIRECTORY, "matcap_gold.png"), *build_matcap_gold())
     write_png(os.path.join(MODEL_DIRECTORY, "iris.png"), *build_iris())
     write_gltf(build_parts())

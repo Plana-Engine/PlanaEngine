@@ -6,6 +6,7 @@
       "shading_model": "Toon"
     },
     {
+      "face_feature_map": true,
       "face_sdf": "face_sdf.png",
       "match": "Kit_Face_SKIN",
       "role": "Face"
@@ -28,10 +29,12 @@
       "role": "Brow"
     },
     {
+      "fabric_sheen": true,
       "match": "Kit_Tops_CLOTH",
       "outline_color": [0.2, 0.22, 0.45, 1.0],
       "ramp": "ramp_cloth.png",
-      "role": "Cloth"
+      "role": "Cloth",
+      "toon_control": "toon_control_cloth.png"
     },
     {
       "matcap": "matcap_gold.png",
