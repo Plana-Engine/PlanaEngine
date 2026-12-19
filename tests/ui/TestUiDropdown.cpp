@@ -182,9 +182,7 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Test.Open());
     Test.Update();
     CHECK(Test.Placed("popup").Shown);
-    CHECK(Test.Focused() == Test.Find("language"));
-    (void)Test.Keys(ui::UiInput{});
-    CHECK(Test.Focused() == Test.Find("english"));
+    CHECK_FALSE(Test.Focused().IsValid());
     CHECK(Test.Placed("korean").PositionPixels == core::Vec2{100.0f, 220.0f});
     CHECK(Test.Placed("popup").ClipMaxPixels == core::Vec2{1920.0f, 1080.0f});
     CHECK(Test.Placed("korean").StackIndex > Test.Placed("apply").StackIndex);
@@ -193,7 +191,7 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Chosen.Actions == Actions{{.Action = "settings.language"_id, .Input = 1.0f}});
     CHECK_FALSE(Test.Open());
     CHECK(Test.Selected() == 1u);
-    CHECK(Test.Focused() == Test.Find("language"));
+    CHECK_FALSE(Test.Focused().IsValid());
     Test.Update();
     CHECK_FALSE(Test.Placed("popup").Shown);
     CHECK(Test.Face().Key == "lang.ko"_id);
@@ -206,11 +204,16 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     LanguageWorld Test;
 
     (void)Test.Click(OnDropdown);
+    Test.Update();
+    (void)Test.Keys(ui::UiInput{.DownPressed = true});
+    CHECK(Test.Focused() == Test.Find("english"));
     const ui::UiInputUse Outside = Test.Click(OnApplyUncovered);
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
     CHECK_FALSE(Test.Open());
+    CHECK_FALSE(Test.Focused().IsValid());
 
+    (void)Test.Keys(ui::UiInput{.DownPressed = true});
     REQUIRE(Test.Focused() == Test.Find("language"));
     (void)Test.Keys(ui::UiInput{.ConfirmPressed = true});
     Test.Update();
@@ -226,6 +229,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     CHECK(Cancelled.Actions.empty());
     CHECK_FALSE(Test.Open());
     CHECK(Test.Selected() == 0u);
+    CHECK(Test.Focused() == Test.Find("language"));
     CHECK(Test.Keys(ui::UiInput{.CancelPressed = true}).Actions == Actions{{.Action = "settings.close"_id}});
 
     (void)Test.Keys(ui::UiInput{.ConfirmPressed = true});
@@ -236,6 +240,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
         Actions{{.Action = "settings.language"_id, .Input = 1.0f}}
     );
     CHECK_FALSE(Test.Open());
+    CHECK(Test.Focused() == Test.Find("language"));
 }
 
 TEST_CASE("A bound dropdown shows the game's choice", "[ui][dropdown][bind]") {
@@ -442,7 +447,7 @@ TEST_CASE("A dropdown in a list row lists its own row's options", "[ui][dropdown
         }
     );
     Test.Update();
-    (void)Test.Ui.HandleInput(ui::UiInput{});
+    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     const ui::UiInputUse Chosen = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(

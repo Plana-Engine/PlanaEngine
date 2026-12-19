@@ -148,6 +148,7 @@ TEST_CASE("A checkbox flips on a click or confirm and asks for its action with 1
     CHECK(Clicked.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 1.0f}});
     CHECK(Test.Checked());
 
+    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     const ui::UiInputUse Confirmed = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(Confirmed.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 0.0f}});
     CHECK_FALSE(Test.Checked());
@@ -316,6 +317,8 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
         }
     );
     CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Input = 35.0f}});
+    (void)Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    (void)Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Ui.HandleInput(ui::UiInput{.RightPressed = true}).Actions == Actions{{"settings.volume"_id, 45.0f}});
 
     Ui.GetWorld().Get<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume")).Value = 60.0f;

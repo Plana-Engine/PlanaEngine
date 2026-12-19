@@ -257,6 +257,10 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Release.PointerUsed);
     CHECK(Release.Actions == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
+    CHECK_FALSE(Test.Focused().IsValid());
+    (void)Test.Pointer(OnNothing, false, false, false);
+    Test.Update();
+    CHECK(Test.PanelStyleOf("resume") == "button"_id);
 
     CHECK(Release.Sounds.empty());
 
@@ -312,8 +316,18 @@ TEST_CASE(
     (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(Test.Focused() == Test.Find("resume"));
 
+    (void)Test.Pointer(OnNothing, false, false, false);
+    CHECK(Test.Focused() == Test.Find("resume"));
+    (void)Test.Pointer(OnQuit, false, false, false);
+    CHECK_FALSE(Test.Focused().IsValid());
+    Test.Update();
+    CHECK(Test.PanelStyleOf("resume") == "button"_id);
+    CHECK(Test.PanelStyleOf("quit") == "button_hovered"_id);
+
+    (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
+    CHECK(Test.Focused() == Test.Find("resume"));
     (void)Test.Pointer(OnQuit, true, true, false);
-    CHECK(Test.Focused() == Test.Find("quit"));
+    CHECK_FALSE(Test.Focused().IsValid());
 
     CHECK(
         Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
