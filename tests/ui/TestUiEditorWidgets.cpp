@@ -12,6 +12,7 @@
 #include "TestUiFiles.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/ui/UiComponents.h"
@@ -415,4 +416,199 @@ TEST_CASE("Editor widgets load only where they belong", "[ui][menu][tabs][splitt
         R"("target": "e0000000-0000-4000-8000-000000000050")"
     ));
     CHECK_FALSE(Loads(R"("action": "editor.drop")", R"("action": "editor.unknown")"));
+}
+
+namespace {
+
+struct CountedWidgetItem {
+    std::string Label;
+    mutable u32 Reads = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = [] {
+            auto Type = core::TypeBuilder<CountedWidgetItem>("CountedWidgetItem", "Counted widget row")
+                            .Field("Label", &CountedWidgetItem::Label)
+                            .Build();
+            auto& Read = Type.Fields.front().ReadJson;
+            Read = [Original = Read](const void* Instance) {
+                ++static_cast<const CountedWidgetItem*>(Instance)->Reads;
+                return Original(Instance);
+            };
+            return Type;
+        }();
+        return Descriptor;
+    }
+};
+
+struct HiddenListsResource {
+    static constexpr std::string_view ResourceName = "HiddenLists";
+    std::vector<CountedWidgetItem> TabItems;
+    std::vector<CountedWidgetItem> MenuItems;
+    std::vector<CountedWidgetItem> NoneItems;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<HiddenListsResource>("HiddenLists", "Lists inside inactive subtrees")
+                .Field("TabItems", &HiddenListsResource::TabItems)
+                .Field("MenuItems", &HiddenListsResource::MenuItems)
+                .Field("NoneItems", &HiddenListsResource::NoneItems)
+                .Build();
+        return Descriptor;
+    }
+};
+
+constexpr const char* HiddenListsScreen = R"({
+  "schema_version": 5,
+  "screen": "hidden_lists",
+  "entities": [
+    {"uuid": "e2000000-0000-4000-8000-000000000001", "name": "bar", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "height": "40px"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000002", "name": "scene_menu", "components": {
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Menu": {}, "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000001"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000003", "name": "scene_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000002"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000004", "name": "menu_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.menu_items", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000003"}}},
+
+    {"uuid": "e2000000-0000-4000-8000-000000000010", "name": "tabs", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "200px", "width": "400px", "height": "300px",
+               "flex_direction": "Column"},
+      "Tabs": {"selected": "hierarchy"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000011", "name": "tab_row", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000010"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000012", "name": "tab_hierarchy", "components": {
+      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000011"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000013", "name": "tab_inspector", "components": {
+      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "TabButton": {"page": "inspector"}, "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000011"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000014", "name": "page_hierarchy", "components": {
+      "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "hierarchy"},
+      "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000010"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000015", "name": "page_inspector", "components": {
+      "Node": {"flex_grow_factor": 1, "flex_direction": "Column"}, "TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000010"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000016", "name": "inspector_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.tab_items", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000015"}}},
+
+    {"uuid": "e2000000-0000-4000-8000-000000000020", "name": "none_box", "components": {
+      "Node": {"display": "None", "flex_direction": "Column"}}},
+    {"uuid": "e2000000-0000-4000-8000-000000000021", "name": "none_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.none_items", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "e2000000-0000-4000-8000-000000000020"}}}
+  ]
+})";
+
+constexpr std::string_view WidgetRowTemplate = R"({
+  "schema_version": 5,
+  "screen": "widget_row",
+  "entities": [
+    {"uuid": "e2000000-0000-4000-8000-0000000000a1", "name": "row", "components": {
+      "Node": {"height": "24px"},
+      "Text": {"key": "file", "style": "body"},
+      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item.label"}]}}}
+  ]
+})";
+
+[[nodiscard]] u32 SumReads(const std::vector<CountedWidgetItem>& Items) {
+    u32 Sum = 0;
+    for (const CountedWidgetItem& Item : Items) {
+        Sum += Item.Reads;
+    }
+    return Sum;
+}
+
+void ClearReads(std::vector<CountedWidgetItem>& Items) {
+    for (CountedWidgetItem& Item : Items) {
+        Item.Reads = 0;
+    }
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Lists inside unselected tab pages, closed menus or hidden nodes skip reading and spawning rows",
+    "[ui][menu][tabs][list]"
+) {
+    world::World Game;
+    Game.RegisterGameResource<HiddenListsResource>();
+    auto& State = *Game.TryGetResource<HiddenListsResource>();
+    State.TabItems = {{.Label = "a"}, {.Label = "b"}, {.Label = "c"}};
+    State.MenuItems = {{.Label = "save"}, {.Label = "load"}};
+    State.NoneItems = {{.Label = "hidden"}};
+
+    ui::UiWorld Ui{ui::UiWorldConfig{
+        .ReadFile = [](std::string_view Path) -> core::Result<std::vector<u8>> {
+            if (Path == "game://ui/widget_row.ui.json") {
+                return std::vector<u8>(WidgetRowTemplate.begin(), WidgetRowTemplate.end());
+            }
+            return test::MakeContentFileReader()(Path);
+        },
+    }};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+    REQUIRE(Ui.LoadScreen("game://ui/hidden_lists.ui.json", Parse(HiddenListsScreen)));
+
+    const auto Update = [&] {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+        ));
+    };
+    const auto Click = [&](core::Vec2 At) {
+        (void)Ui.HandleInput(
+            ui::UiInput{
+                .PointerPresent = true,
+                .PointerPixels = At,
+                .PointerPressed = true,
+                .PointerDown = false,
+                .PointerReleased = true,
+            }
+        );
+        Update();
+    };
+    const auto SpawnedCount = [&](std::string_view ListName) -> usize {
+        const auto* Runtime =
+            Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Ui.GetWorld().FindEntityByName(ListName));
+        return Runtime != nullptr ? Runtime->Items.size() : 0u;
+    };
+
+    Update();
+    CHECK(SpawnedCount("inspector_list") == 0u);
+    CHECK(SpawnedCount("menu_list") == 0u);
+    CHECK(SpawnedCount("none_list") == 0u);
+    CHECK(SumReads(State.TabItems) == 0u);
+    CHECK(SumReads(State.MenuItems) == 0u);
+    CHECK(SumReads(State.NoneItems) == 0u);
+
+    Click({150.0f, 220.0f});
+    CHECK(SpawnedCount("inspector_list") == 3u);
+    CHECK(SumReads(State.TabItems) == 3u);
+    CHECK(SumReads(State.MenuItems) == 0u);
+    CHECK(SumReads(State.NoneItems) == 0u);
+
+    Click({50.0f, 220.0f});
+    CHECK(SpawnedCount("inspector_list") == 0u);
+    ClearReads(State.TabItems);
+    Update();
+    CHECK(SumReads(State.TabItems) == 0u);
+
+    Click(OnSceneMenu);
+    CHECK(SpawnedCount("menu_list") == 2u);
+    CHECK(SumReads(State.MenuItems) == 2u);
+
+    Click(OnSceneMenu);
+    CHECK(SpawnedCount("menu_list") == 0u);
+    ClearReads(State.MenuItems);
+    Update();
+    CHECK(SumReads(State.MenuItems) == 0u);
 }

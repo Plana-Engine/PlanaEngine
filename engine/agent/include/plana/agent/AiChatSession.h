@@ -103,6 +103,7 @@ public:
     void SetHoldQueuedTurns(bool Hold);
     [[nodiscard]] std::vector<std::string> GetQueuedPersonMessages() const;
     [[nodiscard]] const std::vector<AiChatEntry>& GetEntries() const noexcept;
+    [[nodiscard]] u64 GetEntriesRevision() const noexcept;
     [[nodiscard]] const std::string& GetSessionId() const noexcept;
     [[nodiscard]] const std::string& GetAgentTitle() const noexcept;
     [[nodiscard]] const std::vector<AiChatMode>& GetModes() const noexcept;

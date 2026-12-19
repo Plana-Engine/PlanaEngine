@@ -144,6 +144,17 @@ void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat
     return Text.substr(First, Last - First + 1u);
 }
 
+[[nodiscard]] std::optional<std::size_t> EntryIndexOfRow(std::size_t RowIndex, std::size_t EntryCount) noexcept {
+    if (EntryCount <= AiChatPanel::MaxShownEntries) {
+        return RowIndex < EntryCount ? std::optional<std::size_t>(RowIndex) : std::nullopt;
+    }
+    if (RowIndex == 0u) {
+        return std::nullopt;
+    }
+    const std::size_t EntryIndex = (EntryCount - AiChatPanel::MaxShownEntries) + (RowIndex - 1u);
+    return EntryIndex < EntryCount ? std::optional<std::size_t>(EntryIndex) : std::nullopt;
+}
+
 }  // namespace
 
 std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
@@ -534,6 +545,7 @@ void AiChatPanel::StartNewChat() {
         WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
     }
     OpenDetails.clear();
+    ShownEntriesRevision.reset();
     AutoConnectDone = false;  // the window stays connected: the new chat starts right away
 }
 
@@ -690,12 +702,27 @@ void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
     UpdateTurnRecording();
 }
 
-void AiChatPanel::UpdateRows(EditorShellResource& State) const {
+void AiChatPanel::UpdateRows(EditorShellResource& State) {
+    const u64 Revision = Chat.GetEntriesRevision();
+    if (ShownEntriesRevision == Revision) {
+        return;
+    }
+    ShownEntriesRevision = Revision;
+
     const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
+    const std::size_t FirstEntry = Entries.size() > MaxShownEntries ? Entries.size() - MaxShownEntries : 0u;
     std::vector<EditorChatItem>& Rows = State.ChatRows;
     Rows.clear();
-    Rows.reserve(Entries.size());
-    for (std::size_t Index = 0; Index < Entries.size(); ++Index) {
+    Rows.reserve((Entries.size() - FirstEntry) + (FirstEntry > 0u ? 1u : 0u));
+    if (FirstEntry > 0u) {
+        Rows.push_back(
+            EditorChatItem{
+                .Text = std::format("... {} earlier entries omitted ...", FirstEntry),
+                .Style = "editor_muted",
+            }
+        );
+    }
+    for (std::size_t Index = FirstEntry; Index < Entries.size(); ++Index) {
         const agent::AiChatEntry& Entry = Entries[Index];
         EditorChatItem Row;
         const auto Detail = [&](std::string Title, std::string_view Style) {
@@ -830,7 +857,9 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info, EditorShell&
     ConnectIfWanted();
     EditorShellResource& State = Shell.GetResource();
     UpdateToolbar(State);
-    UpdateRows(State);
+    if (Shown) {
+        UpdateRows(State);
+    }
     if (Shown && FocusInput) {
         Shell.EditText(InputField, {});
         FocusInput = false;
@@ -868,16 +897,20 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
         // Enter sends and keeps typing in an emptied field; a message that did not go out stays to edit.
         Shell.EditText(InputField, SendInput(Info, Action.Text) ? std::string() : Action.Text);
     } else if (Action.Action == "editor.chat_toggle"_id && Action.Item.has_value()) {
-        if (OpenDetails.erase(*Action.Item) == 0u) {
-            OpenDetails.insert(*Action.Item);
+        if (const std::optional<std::size_t> EntryIndex = EntryIndexOfRow(*Action.Item, Chat.GetEntries().size())) {
+            if (OpenDetails.erase(*EntryIndex) == 0u) {
+                OpenDetails.insert(*EntryIndex);
+            }
+            ShownEntriesRevision.reset();
         }
     } else if (Action.Item.has_value()) {
         const auto Choice = std::ranges::find(ChoiceActions, Action.Action);
         const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
+        const std::optional<std::size_t> EntryIndex = EntryIndexOfRow(*Action.Item, Entries.size());
         const auto ChoiceIndex = static_cast<std::size_t>(std::distance(ChoiceActions.begin(), Choice));
-        if (Choice != ChoiceActions.end() && *Action.Item < Entries.size() &&
-            ChoiceIndex < Entries[*Action.Item].Choices.size()) {
-            Chat.AnswerPermission(*Action.Item, Entries[*Action.Item].Choices[ChoiceIndex].Id);
+        if (Choice != ChoiceActions.end() && EntryIndex.has_value() &&
+            ChoiceIndex < Entries[*EntryIndex].Choices.size()) {
+            Chat.AnswerPermission(*EntryIndex, Entries[*EntryIndex].Choices[ChoiceIndex].Id);
         }
     }
 }

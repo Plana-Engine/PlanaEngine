@@ -264,11 +264,11 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
     // Keep prefetching thumbnails in the background. Only the active browser needs tile bindings.
     UpdateThumbnails();
     ShowingContents = Shown;
-    EditorShellResource& State = Shell.GetResource();
-    State.ContentTiles.clear();
     if (!Shown) {
         return;
     }
+    EditorShellResource& State = Shell.GetResource();
+    State.ContentTiles.clear();
     State.ContentShowEngine = ShowEngineContent;
     State.ContentStatus = StatusLine;
     if (!Prefabs.empty()) {

@@ -18,8 +18,12 @@ struct EditorShellResource;
 // agent tool perf_inspect (runtime::FrameHistory, the system timings), so a person and an agent see the same numbers.
 class PerformancePanel {
 public:
-    // Rewrites the page's graph bars and rows in State.
-    void Update(const runtime::Runtime& Engine, EditorShellResource& State);
+    static constexpr f32 MinBarPitchPixels = 4.0f;
+    static constexpr usize MaxBarCount = 120;
+
+    // Rewrites the page's graph bars (at most what GraphWidthPixels fits, or MaxBarCount before layout) and rows in
+    // State.
+    void Update(const runtime::Runtime& Engine, f32 GraphWidthPixels, EditorShellResource& State);
     // A clicked bar picks its frame; the page's button shows the slowest frame again.
     void RunAction(const ui::UiRequestedAction& Action);
 

@@ -42,6 +42,8 @@ struct AiChatContextInfo {
 
 class AiChatPanel {
 public:
+    static constexpr std::size_t MaxShownEntries = 120;
+
     AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path ChatStateDirectory, bool ConnectAtStart);
     ~AiChatPanel();
 
@@ -72,7 +74,7 @@ private:
     void SelectAgent(std::size_t Index);
     void SaveSessionIdIfChanged();
     void UpdateToolbar(EditorShellResource& State);
-    void UpdateRows(EditorShellResource& State) const;
+    void UpdateRows(EditorShellResource& State);
     void UpdateRebuildRestart();
     [[nodiscard]] bool StartRebuildRestart(agent::RebuildRestartOptions Options);
     void LoadRestartedGame(agent::AiChatRestartInfo& Info);
@@ -116,6 +118,7 @@ private:
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     // Rows (entry indexes) whose tool details are opened.
     std::set<std::size_t> OpenDetails;
+    std::optional<u64> ShownEntriesRevision;
 };
 
 }  // namespace plana::editor
