@@ -37,6 +37,7 @@ BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
 # {component: {old JSON key: new key, or None when the field was removed}}
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
+    "NavigationObstacle": {"half_extents": "half_extents_m"},
     # The horror sample's escaped screen returns to the title when the ending video ends, not after a timer.
     "ExitZone": {"title_timer": None},
     # Fog and PostProcess hold the renderer's settings structs; their keys follow the nested C++ names.

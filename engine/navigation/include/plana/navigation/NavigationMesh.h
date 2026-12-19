@@ -16,6 +16,13 @@ class JobSystem;
 
 namespace plana::navigation {
 
+// World-axis box. Navigation expands it by the walker's radius and headroom.
+struct NavigationObstacle {
+    core::Vec3 Center{};
+    core::Vec3 HalfExtents{};
+    bool operator==(const NavigationObstacle&) const = default;
+};
+
 struct NavigationMeshConfig {
     f32 AgentRadiusM = 0.35f;
     f32 AgentHeightM = 1.8f;
@@ -37,6 +44,10 @@ public:
         const NavigationMesh* Previous = nullptr,
         std::span<const u8> Cooked = {}
     );
+
+    [[nodiscard]] bool ReusesStaticTilesOf(const NavigationMesh& Previous) const;
+    [[nodiscard]] bool HasObstacles(std::span<const NavigationObstacle> Boxes) const;
+    [[nodiscard]] core::Result<NavigationMesh> WithObstacles(std::vector<NavigationObstacle> Boxes) const;
 
     // Static tiles only. A mismatched tile is baked from the current collider input on Build.
     [[nodiscard]] std::vector<u8> Cook() const;

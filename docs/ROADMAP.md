@@ -137,7 +137,8 @@ flowchart TB
   문을 열 때는 갱신하지 않습니다.
   오프라인 베이킹은 게임의 헤드리스 실행에서 `navigation_bake`로 정적 타일을 저장합니다.
   첫 틱에는 정적 콜라이더를 수집하고 설정과 입력이 일치하는 타일을 재사용합니다.
-  M26 타일 스트리밍은 아직 구현하지 않았습니다.
+  `NavigationObstacleComponent`는 전역 위치의 축 정렬 상자로 통행을 막으며 변경된 타일 레이어만 DetourTileCacheBuilder로 다시 만듭니다.
+  베이킹 시 장애물이 닿은 타일의 원래 높이 레이어도 저장하며 장애물 자체는 저장하지 않습니다.\n  M26 타일 스트리밍은 아직 구현하지 않았습니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
