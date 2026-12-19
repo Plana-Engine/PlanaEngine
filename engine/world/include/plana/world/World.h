@@ -721,7 +721,7 @@ private:
     }
 
     template <typename PredicateType, typename... ComponentTypes>
-    static bool Matches(PredicateType& Predicate, EntityId Entity, ComponentTypes*... Components) {
+    [[nodiscard]] static bool Matches(PredicateType& Predicate, EntityId Entity, ComponentTypes*... Components) {
         return ((Components != nullptr) && ...) && Predicate(Entity, *Components...);
     }
 

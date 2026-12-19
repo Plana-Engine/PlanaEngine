@@ -129,7 +129,10 @@ public:
         };
         const auto First = std::ranges::lower_bound(Targets, -RangeM, {}, Offset);
         const auto Last = std::ranges::upper_bound(First, Targets.end(), RangeM, {}, Offset);
-        return {First, Last};
+        return std::span{Targets}.subspan(
+            static_cast<usize>(First - Targets.begin()),
+            static_cast<usize>(Last - First)
+        );
     }
 
 private:
