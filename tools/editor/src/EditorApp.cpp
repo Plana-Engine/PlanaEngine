@@ -1330,6 +1330,7 @@ struct EditorSession::ImplState {
             InitialSelectionDone = true;
         }
         WasRunning = Running;
+        RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != EditorPlayState::Playing);
         if (!Typing) {
             HandleViewHotkeys(*RuntimePtr, Keys);
         }
@@ -1488,6 +1489,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     if (Impl->ChatPanel->IsContinuingGame()) {
         Impl->PlayedSinceOpen = true;
     }
+    TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() != EditorPlayState::Playing);
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
     Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);
 

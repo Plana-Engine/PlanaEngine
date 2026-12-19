@@ -29,7 +29,16 @@ TEST_CASE("A content path names its content root", "[core][asset_path]") {
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://behaviors/chaser.behavior.json").empty());
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://behaviors/chaser.json").empty());
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.ui.json").empty());
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://ui/pause_menu.ui.json").empty());
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.json").empty());
+    CHECK_THAT(
+        core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://ui/editor/shell.ui.json"),
+        ContainsSubstring("Editor UI")
+    );
+    CHECK_THAT(
+        core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/editor/tool.ui.json"),
+        ContainsSubstring("Editor UI")
+    );
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::Sequence, "game://sequences/intro.sequence.json").empty());
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Sequence, "game://sequences/intro.json").empty());
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::AnimationGraph, "game://graphs/walk.animgraph.json").empty());

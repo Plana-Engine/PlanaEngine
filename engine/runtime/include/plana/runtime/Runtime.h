@@ -417,6 +417,7 @@ private:
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
+    void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadUiScreenFile(std::string_view Path);
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
     void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);

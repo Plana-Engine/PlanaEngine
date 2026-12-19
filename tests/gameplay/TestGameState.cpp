@@ -327,7 +327,16 @@ TEST_CASE(
     CHECK_FALSE(LiveWorld.IsAlive(Kept));
     CHECK(State->Current == "Menu"_id);
 
+    LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "Playing"_id);
+    REQUIRE(Engine.LoadScene(ScenePath));
+    CHECK(State->Current.IsEmpty());
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "Menu"_id);
+
     Engine.ClearWorldScene();
+    CHECK(State->Current.IsEmpty());
     const world::EntityId Lone = LiveWorld.Spawn("Lone");
     LiveWorld.SendRequest(gameplay::SceneLoadRequest{});
     REQUIRE(Engine.StepFrame());

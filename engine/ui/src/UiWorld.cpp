@@ -13,6 +13,7 @@
 #include "UiSystems.h"
 #include "UiText.h"
 #include "UiWriteKey.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiComponents.h"
@@ -87,12 +88,14 @@ struct ScreenFile {
 
 struct UiWorld::Impl {
     explicit Impl(UiWorldConfig Config)
-        : ReadFile(Config.ReadFile)
+        : Purpose(Config.Purpose)
+        , ReadFile(Config.ReadFile)
         , DefaultLanguage(std::move(Config.DefaultLanguage))
         , Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels)
         , Images(std::move(Config.ResolveImage))
         , Videos(std::move(Config.PlayVideo)) {}
 
+    UiPurpose Purpose = UiPurpose::Runtime;
     UiFileReader ReadFile;
     std::string DefaultLanguage;
 
@@ -525,10 +528,38 @@ core::Result<core::FieldKind> FindRowListElementKind(const UiBindSource& Source,
     return core::FieldKind::Object;
 }
 
+core::Result<void> CheckScreenPurpose(UiPurpose Purpose, std::string_view Path, std::string_view Kind) {
+    switch (Purpose) {
+        case UiPurpose::Runtime:
+            if (core::IsEditorUiPath(Path)) {
+                return core::Fail(
+                    core::ErrorCode::Refused,
+                    std::format("{} '{}' is for Editor UI (engine://ui/editor/...), not runtime UI", Kind, Path)
+                );
+            }
+            return {};
+        case UiPurpose::Editor:
+            if (!Path.starts_with(core::EditorUiPathPrefix)) {
+                return core::Fail(
+                    core::ErrorCode::Refused,
+                    std::format(
+                        "{} '{}' is for runtime UI; Editor UI lives under {}",
+                        Kind,
+                        Path,
+                        core::EditorUiPathPrefix
+                    )
+                );
+            }
+            return {};
+    }
+    return {};
+}
+
 // Reads the templates of the UiList in Components, and of each list in their rows. Row is the item kind of the list
 // whose template holds this one, or nothing for a list on the screen.
 core::Result<void> ReadList(
     const core::Json& Components,
+    UiPurpose Purpose,
     const world::World* Game,
     const UiFileReader& ReadFile,
     const std::set<std::string, std::less<>>& Allowed,
@@ -566,6 +597,9 @@ core::Result<void> ReadList(
     const UiListItemKind Item{.ElementKind = *ElementKind};
     std::optional<f32> RowHeight;
     for (const std::string& TemplatePath : Paths) {
+        if (core::Result<void> PurposeOk = CheckScreenPurpose(Purpose, TemplatePath, "template"); !PurposeOk) {
+            return PurposeOk;
+        }
         core::Result<core::Json> Template = ReadListTemplate(ReadFile, TemplatePath, Game, Item, Row == nullptr);
         if (!Template) {
             return core::Fail(std::move(Template).error());
@@ -594,7 +628,8 @@ core::Result<void> ReadList(
             if (!RowComponents.Contains(UiListComponent::DescribeType().Name)) {
                 continue;
             }
-            core::Result<void> Nested = ReadList(RowComponents, Game, ReadFile, Allowed, Styles, &Item, Templates);
+            core::Result<void> Nested =
+                ReadList(RowComponents, Purpose, Game, ReadFile, Allowed, Styles, &Item, Templates);
             if (!Nested) {
                 return core::Fail(
                     Nested.error().Code,
@@ -609,6 +644,7 @@ core::Result<void> ReadList(
 
 core::Result<UiListTemplates> ReadListTemplates(
     const core::Json& Screen,
+    UiPurpose Purpose,
     const world::World* Game,
     const UiFileReader& ReadFile,
     const std::set<std::string, std::less<>>& Allowed,
@@ -624,7 +660,8 @@ core::Result<UiListTemplates> ReadListTemplates(
         if (!Components.Contains(UiListComponent::DescribeType().Name)) {
             continue;
         }
-        if (core::Result<void> Read = ReadList(Components, Game, ReadFile, Allowed, Styles, nullptr, Templates);
+        if (core::Result<void> Read =
+                ReadList(Components, Purpose, Game, ReadFile, Allowed, Styles, nullptr, Templates);
             !Read) {
             return core::Fail(std::move(Read).error());
         }
@@ -638,6 +675,10 @@ UiWorld::UiWorld(UiWorldConfig Config)
     : Self(std::make_unique<Impl>(std::move(Config))) {}
 
 UiWorld::~UiWorld() = default;
+
+UiPurpose UiWorld::GetPurpose() const noexcept {
+    return Self->Purpose;
+}
 
 world::World& UiWorld::GetWorld() noexcept {
     return Self->Entities;
@@ -759,6 +800,16 @@ core::Result<void> UiWorld::ReloadScreen(std::string_view Path, const core::Json
     return Self->ShowScreens(std::move(Next));
 }
 
+void UiWorld::ClearScreens() {
+    if (auto* Output = Self->Entities.TryGetResource<UiDrawOutput>(); Output != nullptr) {
+        Output->DrawList.Clear();
+    }
+    if (Self->Screens.empty() && Self->StackScene.IsNull()) {
+        return;
+    }
+    (void)Self->ShowScreens({});
+}
+
 std::vector<std::string> UiWorld::GetOpenScreens() const {
     std::vector<std::string> Paths;
     for (const ScreenFile& Open : Self->Screens) {
@@ -774,6 +825,9 @@ bool UiWorld::IsScreenOpen(std::string_view Path) const {
 core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const core::Json& Screen) const {
     if (ScreenComponents.empty()) {
         return core::Fail(core::ErrorCode::Refused, "the UI world has no UI (RegisterUi)");
+    }
+    if (core::Result<void> PurposeOk = CheckScreenPurpose(Purpose, Path, "screen"); !PurposeOk) {
+        return core::Fail(std::move(PurposeOk).error());
     }
     const auto Failed = [&](const core::Error& Error) {
         return core::Fail(Error.Code, std::format("screen '{}': {}", Path, Error.Message));
@@ -814,6 +868,7 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
     }
     core::Result<UiListTemplates> ListTemplates = ReadListTemplates(
         Screen,
+        Purpose,
         Game,
         ReadFile,
         ScreenComponents,
@@ -1071,6 +1126,7 @@ void UiWorld::SetGlyphAtlasTexture(u32 BindlessTextureIndex) noexcept {
 
 core::Json UiWorld::Inspect() const {
     core::Json Result = core::Json::MakeObject();
+    Result["purpose"] = Self->Purpose == UiPurpose::Editor ? "editor" : "runtime";
     Result["entities"] = static_cast<u64>(Self->Entities.GetAliveEntityCount());
     Result["layout_nodes"] = static_cast<u64>(Self->Layout.GetNodeCount());
     Result["fonts"] = static_cast<u64>(Self->Text.GetFontCount());
