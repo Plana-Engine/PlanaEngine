@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Encodes an offline movie folder (`plana --write-movie <DIR>`, ARCHITECTURE 3.6 Offline Movie Output) into an MP4.
+"""Encodes an offline movie folder (`plana --write-movie <DIR>`, ARCHITECTURE 3.7 Offline Movie Output) into an MP4.
 
     python scripts/encode_movie.py scratch/video/stage_clip
     python scripts/encode_movie.py scratch/video/stage_clip --output scratch/video/stage_clip.mp4 --crf 20

@@ -51,7 +51,7 @@ flowchart TB
   엔진 기능은 다음 Stage에서의 두 번째 쓰임새가 있어야 합니다(AGENTS.md 규칙 `tuning-not-constants`).
 - **주 작업 방식은 플레이하며 개발하기**: 게임을 플레이하다가 Editor의 AI 채팅에서 AI와 대화하며 그 자리에서 고칩니다.
   편집·재시작 기능(M21, M22)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
-- **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 AI(MCP)는 두 입구입니다(ARCHITECTURE 3.6).
+- **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 AI(MCP)는 두 입구입니다(ARCHITECTURE 3.7).
   에디터 명령 층(M21)과 사람 편집 UI(M22)는 Stage 3 뒤에 넣고, Stage 3 레벨은 AI 채팅으로 배치합니다.
 - **Stage 종료 시 재계획**: Stage가 끝나면 그 결과(엔진 결함·누락, 제작 속도, 성능 실측)로 다음 묶음의 범위와 순서를 다시 정합니다.
 - **표시**: 파일 형식·ID 규칙·컴포넌트 구조와 사용자가 정한 방향만 **(확정)**이고, 나머지와 M21 이후 전체는 착수 때 다시 보는 초안입니다.
@@ -164,7 +164,7 @@ flowchart TB
 ## M16: Runtime UI (`plana::ui`)
 **목표**: 게임의 메뉴·HUD·안내 화면을 자체 ECS UI로 만듭니다.
 같은 UI가 M22에서 Editor도 그리므로, 게임과 편집 도구가 UI 코드 하나를 씁니다.
-설계는 ARCHITECTURE 3.4, 근거는 [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)입니다.
+설계는 ARCHITECTURE 3.5, 근거는 [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)입니다.
 
 - **(확정) 결정**
   - UI 노드는 엔티티이고 화면은 씬 형식의 `.ui.json`이며, 외부 UI 라이브러리(`RmlUi`, Noesis, HTML 엔진)는 쓰지 않습니다.
@@ -339,7 +339,7 @@ flowchart TB
 - **`plana::net`**: `INetTransport`(실제 UDP + 지연·손실을 넣는 인메모리 루프백), 안정 `NetId`, 리플렉션 기반 상태 복제.
 - **복제 엔티티 `Uuid`**: 서버 엔티티는 서버 `Uuid`를 쓰고, 클라이언트가 예측으로 만드는 엔티티는 피어 번호 네임스페이스로 겹치지 않게 만든 뒤 서버 확인 때 맞춥니다.
 - **예측과 보간**: 입력 스트림 전송, 보행 캐릭터 예측/보정(M21 스냅샷 재사용), 원격 엔티티 보간.
-- **접속한 플레이어의 참가**: 한 명일 때와 같은 `AddOnPlayerJoined` 시스템으로 캐릭터를 만듭니다(ARCHITECTURE 3.5).
+- **접속한 플레이어의 참가**: 한 명일 때와 같은 `AddOnPlayerJoined` 시스템으로 캐릭터를 만듭니다(ARCHITECTURE 3.6).
 - **완료 조건**
   - 리슨 서버 1 + 클라이언트 3이 테스트 장소를 보행·상호작용하며 예측/보정과 보간 검증 통과
   - 인위적 지연·손실에서도 크래시·상태 발산 없이 복구
