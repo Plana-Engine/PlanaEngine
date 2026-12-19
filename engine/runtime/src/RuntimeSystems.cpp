@@ -19,12 +19,12 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystems.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
-#include "plana/character/CharacterSystems.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/CameraRigSystems.h"
+#include "plana/gameplay/CharacterSystems.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
@@ -33,11 +33,11 @@
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/navigation/Navigation.h"
-#include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsSystems.h"
 #include "plana/physics/RagdollComponents.h"
+#include "plana/render_extract/ParticleSystems.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
@@ -80,10 +80,10 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(ai::AddPerceptionSystems(Self->Systems));
     AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
-    AddModule(character::AddCharacterSystems(Self->Systems));
+    AddModule(gameplay::AddCharacterSystems(Self->Systems));
     AddModule(AddInterpolationSystems(Self->Systems));
     AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
-    AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
+    AddModule(render_extract::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
     std::vector<std::string> EngineOrder = {
         "audio.update",
@@ -92,8 +92,8 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "gameplay.end_player_joins",
         "gameplay.ui_actions",
         "runtime.sequences",
-        "character.root_motion_handoff",
-        "character.ragdoll_activation",
+        "gameplay.root_motion_handoff",
+        "gameplay.ragdoll_activation",
         "gameplay.kinematic_mover",
         "world.apply_commands",
         "navigation.follow_paths",
@@ -102,7 +102,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "physics.step",
         "physics.sync_to_world",
         "world.sync_transforms",
-        "character.humanoid_post_physics",
+        "gameplay.humanoid_post_physics",
         "anim.ragdoll_pose",
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
@@ -116,7 +116,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     EngineOrder.emplace_back("world.sync_animated_transforms");
     EngineOrder.insert(
         EngineOrder.end(),
-        {"particles.step",
+        {"render_extract.particles_step",
          "audio.footsteps",
          "audio.play_sounds",
          "gameplay.state_transition",
@@ -126,12 +126,12 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "render_extract.camera_focus",
-         "particles.frame",
+         "render_extract.particles_frame",
          "gameplay.drawn_camera",
          "render_extract.view",
          "physics.debug_draw",
          "anim.skeleton_debug_draw",
-         "character.locomotion_debug_draw",
+         "gameplay.locomotion_debug_draw",
          "gameplay.player_start_debug_draw",
          "render_extract.extract"}
     );

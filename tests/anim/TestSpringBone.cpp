@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "PlayerInputGameModule.h"
 #include "TestAnimationGraphs.h"
 #include "TestConsoleSilence.h"
@@ -1721,7 +1721,7 @@ TEST_CASE(
                 Entity,
                 anim::MakeAnimatorRuntime(&Animator)
             );
-            auto& Motion = W.AddOrReplace<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+            auto& Motion = W.AddOrReplace<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
             Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -(1.2f + 0.6f * static_cast<f32>(Index))};  // Forward is -Z.
             Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
             auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);

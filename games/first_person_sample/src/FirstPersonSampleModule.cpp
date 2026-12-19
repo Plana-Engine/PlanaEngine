@@ -14,11 +14,11 @@
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/UiScreen.h"
 #include "plana/games/first_person_sample/Prefabs.h"
-#include "plana/particles/ParticleComponents.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
+#include "plana/world/Particles.h"
 #include "plana/world/World.h"
 
 namespace plana::games::first_person_sample {
@@ -51,7 +51,7 @@ using FireWorld = gameplay::GameWorld<
         world::ChildOfComponent,
         world::TransformComponent>,
     world::Writes<ProjectileLauncherComponent, ProjectileComponent>,
-    world::Sends<particles::ParticleBurstRequest>>;
+    world::Sends<world::ParticleBurstRequest>>;
 using HitsWorld = gameplay::GameWorld<
     world::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
     world::Writes<ProjectileComponent>,
@@ -157,7 +157,7 @@ void FireProjectiles(FireWorld& World) {
 
         ++Launcher.ShotsFired;
         Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
-        World.SendRequest(particles::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
+        World.SendRequest(world::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
         SpawnBall(World, LauncherEntity, Launcher, *CameraTransform);
     });
 }

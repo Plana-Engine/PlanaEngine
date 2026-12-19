@@ -27,8 +27,6 @@ target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/agent/src"
     "${CMAKE_SOURCE_DIR}/engine/anim/src"
     "${CMAKE_SOURCE_DIR}/engine/physics/src"
-    "${CMAKE_SOURCE_DIR}/engine/particles/src"
-    "${CMAKE_SOURCE_DIR}/engine/character/src"
     "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
     "${CMAKE_SOURCE_DIR}/engine/render_extract/src"
     "${CMAKE_SOURCE_DIR}/engine/runtime/src"
@@ -64,7 +62,6 @@ target_link_libraries(plana_tests_objects
         plana::ui
         plana::gameplay
         plana::render_extract
-        plana::character
         plana::navigation
         plana::ai
         plana::runtime

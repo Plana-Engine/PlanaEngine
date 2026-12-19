@@ -15,9 +15,9 @@
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 
-namespace plana::character {
-struct CharacterWriteKey;
-}  // namespace plana::character
+namespace plana::gameplay {
+struct GameplayWriteKey;
+}  // namespace plana::gameplay
 
 namespace plana::anim {
 
@@ -129,7 +129,7 @@ struct FootPlacementComponent {
 };
 
 struct FootPlacementRuntimeComponent {
-    using WriteKey = character::CharacterWriteKey;
+    using WriteKey = gameplay::GameplayWriteKey;
     using RuntimeOf = FootPlacementComponent;
 
     bool Active = false;
@@ -144,7 +144,7 @@ struct FootPlacementRuntimeComponent {
 };
 
 struct LocomotionInputRuntimeComponent {
-    using WriteKey = character::CharacterWriteKey;
+    using WriteKey = gameplay::GameplayWriteKey;
     using RuntimeOf = AnimatorComponent;
 
     LocomotionAnimationState Posture = LocomotionAnimationState::Grounded;

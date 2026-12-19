@@ -554,14 +554,14 @@ public:
         Systems.Add(
             {.Name = "stage_order_probe.pre_physics",
              .Stage = plana::world::SystemStage::PrePhysics,
-             .After = {"character.root_motion_handoff"},
-             .Before = {"character.ragdoll_activation"}},
+             .After = {"gameplay.root_motion_handoff"},
+             .Before = {"gameplay.ragdoll_activation"}},
             ProbePrePhysics
         );
         Systems.Add(
             {.Name = "stage_order_probe.post_physics",
              .Stage = plana::world::SystemStage::PostPhysics,
-             .Before = {"character.humanoid_post_physics"}},
+             .Before = {"gameplay.humanoid_post_physics"}},
             ProbePostPhysics
         );
     }
@@ -672,9 +672,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
         Names{
-            "character.root_motion_handoff",
+            "gameplay.root_motion_handoff",
             "stage_order_probe.pre_physics",
-            "character.ragdoll_activation",
+            "gameplay.ragdoll_activation",
             "gameplay.kinematic_mover",
             "world.apply_commands",
             "navigation.follow_paths",
@@ -688,7 +688,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Systems.GetStageOrder(SystemStage::PostPhysics) ==
         Names{
             "stage_order_probe.post_physics",
-            "character.humanoid_post_physics",
+            "gameplay.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
@@ -709,7 +709,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.spring_bone",
             "anim.finish",
             "world.sync_animated_transforms",
-            "particles.step",
+            "render_extract.particles_step",
             "audio.footsteps",
             "audio.play_sounds"
         }
@@ -729,7 +729,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_frame_transforms",
             "world.select_active_camera",
             "render_extract.camera_focus",
-            "particles.frame",
+            "render_extract.particles_frame",
         }
     );
     CHECK(
@@ -739,7 +739,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "render_extract.view",
             "physics.debug_draw",
             "anim.skeleton_debug_draw",
-            "character.locomotion_debug_draw",
+            "gameplay.locomotion_debug_draw",
             "gameplay.player_start_debug_draw",
             "render_extract.extract",
         }
@@ -769,7 +769,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     (void)EngineRuntime.BuildWorldRenderScene();
     const plana::core::Json AfterCapture = EngineRuntime.Inspect()["systems"]["stages"];
     CHECK(AfterCapture["Extract"][0]["run_count"].AsU64().value_or(0) == 2);
-    CHECK(AfterCapture["FrameUpdate"][3]["name"] == "particles.frame");
+    CHECK(AfterCapture["FrameUpdate"][3]["name"] == "render_extract.particles_frame");
     CHECK(AfterCapture["FrameUpdate"][3]["run_count"].AsU64().value_or(0) == 1);
 
     const plana::usize RanBeforePause = Seen->Ran.size();
@@ -803,7 +803,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==
         Names{
-            "character.humanoid_post_physics",
+            "gameplay.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",

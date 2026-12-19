@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "plana/world/Particles.h"
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
 
@@ -691,6 +692,53 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
             .Field("ClipsReady", &SequencePlayerRuntimeComponent::ClipsReady)
             .Field("AudioReady", &SequencePlayerRuntimeComponent::AudioReady)
             .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticleEffectComponent>(
+            "ParticleEffect",
+            "Particle effect file played along the entity's forward (local -Z): continuous emission while enabled and "
+            "bursts requested by game code. Particles are visual only and are not entities"
+        )
+            .Requires<TransformComponent>()
+            .Field("Enabled", &ParticleEffectComponent::Enabled)
+            .Describe("Effect is emitting")
+            .Field("EffectPath", &ParticleEffectComponent::EffectPath)
+            .Describe("Content path of the .particle.json effect file")
+            .Field("Once", &ParticleEffectComponent::Once)
+            .Describe("Plays the effect once (a burst, then each emitter's duration) and despawns the entity")
+            .Field("Repeat", &ParticleEffectComponent::Repeat)
+            .Describe(
+                "With Once: plays the effect again, the same way, once its last particle has died, instead of "
+                "despawning the entity (previews)"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ParticleEffectRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticleEffectRuntimeComponent>(
+            "ParticleEffectRuntime",
+            "Fixed-tick time a Once particle effect has played (written by render_extract.particles_step)"
+        )
+            .MarkRuntimeOnly()
+            .Field("PlayedSec", &ParticleEffectRuntimeComponent::PlayedSec)
+            .Describe("Seconds the Once effect has played")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
+    static const core::TypeDescriptor Description = core::TypeBuilder<ParticleBurstRequest>(
+                                                        "ParticleBurstRequest",
+                                                        "One burst of every emitter of the ParticleEffect on an entity"
+    )
+                                                        .Field("Effect", &ParticleBurstRequest::Effect)
+                                                        .Describe("Entity with a ParticleEffect")
+                                                        .Build();
     return Description;
 }
 

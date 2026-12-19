@@ -131,7 +131,7 @@ public:
     // system is rebuilt, so the next scene simulates exactly as it would in a freshly initialized world.
     void ResetSimulationState();
 
-    // Humanoid Jolt Ragdoll activation (character.ragdoll_activation, from the animated pose), recovery transition, and
+    // Humanoid Jolt Ragdoll activation (gameplay.ragdoll_activation, from the animated pose), recovery transition, and
     // live world-space limb query. A character's CharacterControllerRuntime follows the activation in the next
     // physics.sync_from_world (state Ragdoll, the inherited velocity).
     [[nodiscard]] bool ActivateRagdoll(
