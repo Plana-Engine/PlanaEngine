@@ -463,6 +463,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.Rotation = Transform.Rotation;
             Object.Scale = Transform.Scale;
             Object.TintColor = Material.TintColor;
+            Object.ShaderParams = Material.ShaderParams;
             Object.UvScale = Material.UvScale;
             Object.CastShadows = Mesh.CastShadows;
             Object.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
@@ -860,6 +861,7 @@ void AppendSkinnedMeshObjects(
         Object.Rotation = EffectiveTransform->Rotation;
         Object.Scale = EffectiveTransform->Scale;
         Object.TintColor = Material.TintColor;
+        Object.ShaderParams = Material.ShaderParams;
         Object.UvScale = Material.UvScale;
         Object.CastShadows = Mesh.CastShadows;
         Object.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);

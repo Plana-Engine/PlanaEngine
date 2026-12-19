@@ -435,42 +435,42 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
 
         meshopt_remapIndexBuffer(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), FetchRemap.data());
 
-        std::vector<asset::PbrStaticVertex> OptionalVertices(FinalVertexCount);
+        std::vector<asset::PbrStaticVertex> OptimizedVertices(FinalVertexCount);
         meshopt_remapVertexBuffer(
-            OptionalVertices.data(),
+            OptimizedVertices.data(),
             UniqueVertices.data(),
             UniqueVertexCount,
             sizeof(asset::PbrStaticVertex),
             FetchRemap.data()
         );
 
-        std::vector<asset::ExtraMeshVertex> OptionalExtra;
+        std::vector<asset::ExtraMeshVertex> OptimizedExtra;
         if (HasExtra) {
-            OptionalExtra.resize(FinalVertexCount);
+            OptimizedExtra.resize(FinalVertexCount);
             meshopt_remapVertexBuffer(
-                OptionalExtra.data(),
+                OptimizedExtra.data(),
                 UniqueExtra.data(),
                 UniqueVertexCount,
                 sizeof(asset::ExtraMeshVertex),
                 FetchRemap.data()
             );
         }
-        std::vector<asset::SkinnedVertexBinary> OptionalSkin;
+        std::vector<asset::SkinnedVertexBinary> OptimizedSkin;
         if (HasSkin) {
-            OptionalSkin.resize(FinalVertexCount);
+            OptimizedSkin.resize(FinalVertexCount);
             meshopt_remapVertexBuffer(
-                OptionalSkin.data(),
+                OptimizedSkin.data(),
                 UniqueSkin.data(),
                 UniqueVertexCount,
                 sizeof(asset::SkinnedVertexBinary),
                 FetchRemap.data()
             );
         }
-        std::vector<u32> OptionalOriginalIndex;
+        std::vector<u32> OptimizedOriginalIndices;
         if (HasMorph) {
-            OptionalOriginalIndex.resize(FinalVertexCount);
+            OptimizedOriginalIndices.resize(FinalVertexCount);
             meshopt_remapVertexBuffer(
-                OptionalOriginalIndex.data(),
+                OptimizedOriginalIndices.data(),
                 UniqueOriginalIndex.data(),
                 UniqueVertexCount,
                 sizeof(u32),
@@ -485,7 +485,7 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
         SubDescription.LodCount = 1;
 
         ComputeBoundsForIndices(
-            OptionalVertices,
+            OptimizedVertices,
             Lod0Indices,
             SubDescription.BoundsMin,
             SubDescription.BoundsMax,
@@ -514,7 +514,7 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
                     Simplified.data(),
                     Lod0Indices.data(),
                     Lod0Indices.size(),
-                    OptionalVertices[0].Position.data(),
+                    OptimizedVertices[0].Position.data(),
                     FinalVertexCount,
                     sizeof(asset::PbrStaticVertex),
                     TargetIndices,
@@ -540,16 +540,19 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
             }
         }
 
-        MergedVertices.insert(MergedVertices.end(), OptionalVertices.begin(), OptionalVertices.end());
+        MergedVertices.insert(MergedVertices.end(), OptimizedVertices.begin(), OptimizedVertices.end());
         if (HasExtra) {
-            MergedExtra.insert(MergedExtra.end(), OptionalExtra.begin(), OptionalExtra.end());
+            MergedExtra.insert(MergedExtra.end(), OptimizedExtra.begin(), OptimizedExtra.end());
         }
         if (HasSkin) {
-            MergedSkin.insert(MergedSkin.end(), OptionalSkin.begin(), OptionalSkin.end());
+            MergedSkin.insert(MergedSkin.end(), OptimizedSkin.begin(), OptimizedSkin.end());
         }
         if (HasMorph) {
-            MergedOriginalVertexIndices
-                .insert(MergedOriginalVertexIndices.end(), OptionalOriginalIndex.begin(), OptionalOriginalIndex.end());
+            MergedOriginalVertexIndices.insert(
+                MergedOriginalVertexIndices.end(),
+                OptimizedOriginalIndices.begin(),
+                OptimizedOriginalIndices.end()
+            );
         }
         CookedSubmeshes.push_back(SubDescription);
     }

@@ -410,8 +410,9 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
         Self->WatchedManifestLogicalPaths.push_back(Manifest);
         if (Self->Config.EnableHotReload) {
-            if (const std::string ManifestPhysics = Self->Vfs.ResolveReadPath(Manifest); !ManifestPhysics.empty()) {
-                WatchForHotReload(Self->Watcher, Manifest, ManifestPhysics);
+            if (const std::string ManifestPhysicalPath = Self->Vfs.ResolveReadPath(Manifest);
+                !ManifestPhysicalPath.empty()) {
+                WatchForHotReload(Self->Watcher, Manifest, ManifestPhysicalPath);
             }
         }
     }

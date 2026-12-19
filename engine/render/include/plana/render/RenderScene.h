@@ -57,6 +57,7 @@ struct RenderObject {
     core::Quat PreviousRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 PreviousScale{1.0f, 1.0f, 1.0f};
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 ShaderParams{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
     bool UseBindlessChecker = true;
     bool CastShadows = true;

@@ -40,7 +40,6 @@ target_compile_definitions(plana_tests_objects
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
         PLANA_TEST_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
         PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
-        PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
         PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
         PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
         PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
@@ -84,7 +83,7 @@ if(TARGET plana_cook_default_assets)
 endif()
 
 catch_discover_tests(plana_tests TEST_SPEC "~[perf]" ADD_TAGS_AS_LABELS)
-catch_discover_tests(plana_tests TEST_SPEC "[perf]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)
+catch_discover_tests(plana_tests TEST_SPEC "[perf]~[benchmark]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)
 
 add_test(
     NAME plana_cli_headless_10_frames

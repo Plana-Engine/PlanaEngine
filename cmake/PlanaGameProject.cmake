@@ -12,7 +12,7 @@
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
-set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config localization models motions music particles playtests prefabs scenes sequences ui videos local cooked)
+set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 
 function(_plana_game_project_get OUT_VAR JSON_TEXT DESCRIPTOR KEY)
@@ -99,6 +99,7 @@ function(_plana_mirror_game_content SRC_DIR DST_DIR)
         PATTERN "*.gltf" EXCLUDE
         PATTERN "*.glb" EXCLUDE
         PATTERN "*.bin" EXCLUDE
+        PATTERN "*.material.json" EXCLUDE
         PATTERN "*.mp4" EXCLUDE
         PATTERN "*.mov" EXCLUDE
         PATTERN "*.webm" EXCLUDE
@@ -197,13 +198,15 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-# Cooks a game's images (.png), models (.gltf/.glb) and videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on
-# PATH) under content/ (minus local/ and cooked/) to the keys game://<path without extension>.
+# Cooks a game's images (.png), models (.gltf/.glb), material instances (.material.json) and videos
+# (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/) to the keys
+# game://<path without extension>.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
         "${CONTENT_DIR}/*.gltf"
         "${CONTENT_DIR}/*.glb"
+        "${CONTENT_DIR}/*.material.json"
         "${CONTENT_DIR}/*.mp4"
         "${CONTENT_DIR}/*.mov"
         "${CONTENT_DIR}/*.webm"
@@ -234,7 +237,11 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     set(_sources "")
     set(_commands "")
     foreach(_rel IN LISTS _sources_rel)
-        string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _key "${_rel}")
+        if(_rel MATCHES "\\.material\\.json$")
+            string(REGEX REPLACE "\\.material\\.json$" "" _key "${_rel}")
+        else()
+            string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _key "${_rel}")
+        endif()
         list(APPEND _sources "${CONTENT_DIR}/${_rel}")
         list(APPEND _commands
             COMMAND $<TARGET_FILE:plana_cooker>
