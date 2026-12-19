@@ -349,7 +349,7 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
         DestroyTrackedCharacter(Sim, Entity);
     }
 
-    const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
+    const u32 CharacterCollideMask = (1u << CompiledPhysicsLayers::DefaultIndex);
     const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
 
     TargetWorld.Each<world::TransformComponent, CharacterControllerComponent, CharacterControllerRuntimeComponent>(
@@ -397,7 +397,8 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
                     (CharacterRun.State != CharacterMovementState::ExternalControl) &&
                     (CharacterRun.State != CharacterMovementState::Ragdoll);
                 CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
-                CharacterSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
+                CharacterSettings.mInnerBodyLayer =
+                    EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, /*IsMoving=*/true);
                 CharacterSettings.mMass = Character.CharacterMassKg;
                 CharacterSettings.mMaxStrength = Character.MaxPushStrengthN;
                 CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Character);
@@ -430,7 +431,8 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
                         .Entity = Entity,
                         .BodyId = InnerId,
                         .MotionKind = BodyMotionKind::Kinematic,
-                        .Layer = PhysicsLayer::Character,
+                        .Layer = CharacterPhysicsLayer,
+                        .LayerIndex = CompiledPhysicsLayers::CharacterIndex,
                         .Surface = SurfaceType::Character,
                         .Owner = BodyOwnerKind::CharacterInner,
                         .LastPosition = Transform.Position,
@@ -470,10 +472,8 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
                     const JPH::Shape* TargetShape =
                         Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
                     const QueryBodyExclusionFilter BodyFilter(
-                        Record.Character->GetInnerBodyID(),
-                        JPH::BodyID{},
-                        true,
-                        &Sim.JoltSystem.GetBodyLockInterface()
+                        PhysicsQueryFilter{.IgnoreSensors = true},
+                        Record.Character->GetInnerBodyID()
                     );
                     (void)Record.Character->SetShape(
                         TargetShape,
@@ -517,7 +517,7 @@ void StepCharacters(
         return;
     }
 
-    const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
+    const u32 CharacterCollideMask = (1u << CompiledPhysicsLayers::DefaultIndex);
     const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
 
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
@@ -590,8 +590,10 @@ void StepCharacters(
         }
 
         SyncCharacterPresence(Sim, Record, true);
-        const QueryBodyExclusionFilter
-            BodyFilter(Record.Character->GetInnerBodyID(), JPH::BodyID{}, true, &Sim.JoltSystem.GetBodyLockInterface());
+        const QueryBodyExclusionFilter BodyFilter(
+            PhysicsQueryFilter{.IgnoreSensors = true},
+            Record.Character->GetInnerBodyID()
+        );
 
         static const CharacterMoveInputComponent NoMoveInput{};
         const auto* AskedMoveInput = TargetWorld.TryGet<CharacterMoveInputComponent>(Record.Entity);

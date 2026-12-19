@@ -576,7 +576,7 @@ bool PhysicsWorld::ActivateRagdoll(
         Part.mRotation = ToJoltQuat(Frame.WorldRotation);
         Part.mMotionType = JPH::EMotionType::Dynamic;
         Part.mMotionQuality = JPH::EMotionQuality::LinearCast;
-        Part.mObjectLayer = ToObjectLayer(PhysicsLayer::Ragdoll);
+        Part.mObjectLayer = EncodeObjectLayer(CompiledPhysicsLayers::RagdollIndex, /*IsMoving=*/true);
         Part.mUserData = EntityKey;
         Part.mFriction = Tuning.Friction;
         Part.mRestitution = Tuning.Restitution;
@@ -724,8 +724,8 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld,
     FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.85f, 0.0f});
     FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
     FloorRay.MaxDistance = 2.60;
-    FloorRay.LayerMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
-    FloorRay.IgnoreEntity1 = Entity;
+    FloorRay.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
+    FloorRay.Filter.IgnoreEntities = std::span<const world::EntityId>(&Entity, 1u);
     const RaycastHit FloorHit = RaycastClosest(FloorRay);
     if (FloorHit.Hit) {
         GroundOrigin = FloorHit.Position;
@@ -954,8 +954,8 @@ void SyncRagdollsToWorld(
         FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.75f, 0.0f});
         FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
         FloorRay.MaxDistance = 2.00;
-        FloorRay.LayerMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
-        FloorRay.IgnoreEntity1 = Record.Entity;
+        FloorRay.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
+        FloorRay.Filter.IgnoreEntities = std::span<const world::EntityId>(&Record.Entity, 1u);
         const RaycastHit FloorHit = Physics.RaycastClosest(FloorRay);
         if (FloorHit.Hit) {
             GroundedOrigin = FloorHit.Position;

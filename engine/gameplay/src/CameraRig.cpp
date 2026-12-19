@@ -1,6 +1,7 @@
 #include "plana/gameplay/CameraRig.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -59,13 +60,14 @@ template <typename SourceType>
     if (!Physics.IsInitialized()) {
         return DesiredArmM;
     }
+    const std::array Ignore{TargetEntity, SecondaryIgnoreEntity};
     physics::SphereSweepQuery Probe{};
     Probe.Start = PivotWorld;
     Probe.End = PivotWorld.Translated(-LookDirection * DesiredArmM);
     Probe.Radius = Rig.ProbeSphereRadiusM;
-    Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
-    Probe.IgnoreEntity1 = TargetEntity;
-    Probe.IgnoreEntity2 = SecondaryIgnoreEntity;
+    Probe.Filter.LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer);
+    Probe.Filter.MotionMask = physics::StaticAndKinematicMotionMask;
+    Probe.Filter.IgnoreEntities = Ignore;
     const physics::SweepHit Hit = Physics.SweepSphereClosest(Probe);
     if (!Hit.Hit) {
         return DesiredArmM;

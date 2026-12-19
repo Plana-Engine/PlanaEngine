@@ -142,6 +142,7 @@ flowchart TB
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
+  들어감: `ColliderComponent::Layer`(`StringId`, 기본 `"default"`)와 `PhysicsLayersTuningParams`(`config/physics_layers.json`, 최대 32개 대칭 충돌 행렬, Jolt `NonMoving`/`Moving` Broadphase는 `MotionKind`로 분리), `SensorComponent::DetectLayers`(콜라이더 레이어를 덮어쓰지 않음), 공통 `PhysicsQueryFilter`와 `OverlapSphere`/`OverlapBox`/`OverlapCapsule`·`SweepSphereAll`/`SweepCapsuleAll`(엔티티 중복 병합과 결정적 정렬).
 - **행동**: 선언적 상태 머신.
   들어감: `.behavior.json` 상태 머신(시작 상태와 전이: 보임·놓침·들림·도착·도달 불가·상태 시간·게임 이벤트), AI 컨트롤러의 `ai::BehaviorComponent`가 파일을 가리키고 `ai.run_behaviors`가 조종 대상이 감지한 것으로 `BehaviorRuntimeComponent`의 상태를 옮김.
   들어감: 공포 샘플 추적자(순찰·추적·수색 상태, 내비 메시 이동, 길을 막은 문 열기, 뛰는 소리·문소리 듣기).

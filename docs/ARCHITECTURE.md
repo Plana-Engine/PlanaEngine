@@ -263,6 +263,7 @@ flowchart TD
 ### 3.4 `plana::physics`, `plana::anim`, `plana::character`, `plana::audio`, `plana::ui`, `plana::video`, `plana::navigation`, `plana::ai`
 - **물리 (`plana::physics`)**: Jolt를 PIMPL로 감추고 `JPH_DOUBLE_PRECISION`과 엔진 잡 시스템 위에서 돌립니다.
   장르 규칙(충돌 시 래그돌 전환 판정)은 게임에 두고, 엔진은 컴포넌트 입력과 요청만 받아 결과를 `*RuntimeComponent`에 씁니다.
+  충돌 레이어는 `ColliderComponent::Layer`(`StringId`, 기본 `"default"`) 한 곳에만 두고 `PhysicsLayersTuningParams`(`physics_layers.json`, 최대 32개 대칭 행렬)로 충돌 쌍을 정하며, `SensorComponent`는 반발력만 끌 뿐 레이어를 덮어쓰지 않고, Jolt `NonMoving`/`Moving` Broadphase는 레이어 이름과 독립으로 `MotionKind`가 정합니다.
   캐릭터는 Unreal `AddMovementInput`처럼 입력 시스템이나 AI가 `CharacterMoveInputComponent`(방향·속도·웅크리기)를 쓰고 물리는 읽기만 하므로, 플레이어·AI·네트워크가 같은 입구로 캐릭터를 움직입니다.
 - **애니메이션 & 2차 물리 (`plana::anim`)**: GPU·물리와 무관한 CPU 전용 계층이라 서버에서도 같은 결과를 냅니다.
   `Extract`는 본 팔레트와 모프 가중치만 넘기고 스키닝은 GPU가 합니다.

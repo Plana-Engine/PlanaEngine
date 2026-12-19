@@ -47,6 +47,16 @@ public:
         return World != nullptr;
     }
 
+    [[nodiscard]] u32 LayerBit(core::StringId Layer) const {
+        return World->LayerBit(Layer);
+    }
+    [[nodiscard]] u32 LayerMask(std::initializer_list<core::StringId> Layers) const {
+        return World->LayerMask(Layers);
+    }
+    [[nodiscard]] u32 LayerMask(std::span<const core::StringId> Layers) const {
+        return World->LayerMask(Layers);
+    }
+
     [[nodiscard]] physics::RaycastHit RaycastClosest(const physics::RaycastQuery& Query) const {
         return World->RaycastClosest(Query);
     }
@@ -56,8 +66,23 @@ public:
     [[nodiscard]] physics::SweepHit SweepSphereClosest(const physics::SphereSweepQuery& Query) const {
         return World->SweepSphereClosest(Query);
     }
+    [[nodiscard]] std::vector<physics::SweepHit> SweepSphereAll(const physics::SphereSweepQuery& Query) const {
+        return World->SweepSphereAll(Query);
+    }
     [[nodiscard]] physics::SweepHit SweepCapsuleClosest(const physics::CapsuleSweepQuery& Query) const {
         return World->SweepCapsuleClosest(Query);
+    }
+    [[nodiscard]] std::vector<physics::SweepHit> SweepCapsuleAll(const physics::CapsuleSweepQuery& Query) const {
+        return World->SweepCapsuleAll(Query);
+    }
+    [[nodiscard]] std::vector<physics::OverlapHit> OverlapSphere(const physics::SphereOverlapQuery& Query) const {
+        return World->OverlapSphere(Query);
+    }
+    [[nodiscard]] std::vector<physics::OverlapHit> OverlapBox(const physics::BoxOverlapQuery& Query) const {
+        return World->OverlapBox(Query);
+    }
+    [[nodiscard]] std::vector<physics::OverlapHit> OverlapCapsule(const physics::CapsuleOverlapQuery& Query) const {
+        return World->OverlapCapsule(Query);
     }
 
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const {
