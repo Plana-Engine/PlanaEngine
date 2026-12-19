@@ -406,4 +406,38 @@ TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its but
     CHECK_FALSE(Test.Session.FindShellNode("shortcuts_window").has_value());
 }
 
+TEST_CASE("plana::editor Performance graph fits recent bars to its width and picks recent frames", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    REQUIRE(Test.Engine.StepFrames(580) == 580);
+    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
+    const ui::UiNodeRect Graph = Test.Node("frame_graph");
+    CHECK(Graph.SizePixels.x > 200.0f);
+    CHECK(Test.Node("bar").SizePixels.x >= 3.0f);
+
+    // The leftmost bar is the oldest shown bar, not the oldest in FrameHistory: it stays in the 600-frame ring buffer
+    // while 30 new frames push the earliest history samples out.
+    Test.Click(Graph.MinPixels + core::Vec2{2.0f, Graph.SizePixels.y * 0.5f});
+    REQUIRE(Test.Session.FindShellNode("report_button").has_value());
+    REQUIRE(Test.Engine.StepFrames(30) == 30);
+    CHECK(Test.Session.FindShellNode("report_button").has_value());
+
+    const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_chat"));
+    Test.Pointer(Grip, true, true);
+    Test.Pointer(Grip + core::Vec2{120.0f, 0.0f}, true, false);
+    Test.Pointer(Grip + core::Vec2{120.0f, 0.0f}, false, true);
+    CHECK(Test.Node("frame_graph").SizePixels.x == Graph.SizePixels.x + 120.0f);
+    CHECK(Test.Node("bar").SizePixels.x >= 3.0f);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("report_button")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
+}
+
 #endif

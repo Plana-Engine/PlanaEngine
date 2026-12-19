@@ -187,6 +187,59 @@ TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
     CHECK(Session.GetEntries().size() == Count);
 }
 
+TEST_CASE("AI chat entries revision advances only when entries change", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    CHECK(Session.GetEntriesRevision() == 0u);
+    Session.ClearEntries();
+    CHECK(Session.GetEntriesRevision() == 0u);
+    Session.ApplyOutputLine("not json");
+    CHECK(Session.GetEntriesRevision() == 0u);
+
+    Session.AddNote(AiChatEntryKind::Status, "Connected");
+    const plana::u64 AfterNote = Session.GetEntriesRevision();
+    CHECK(AfterNote > 0u);
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+        R"("sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}})"
+    );
+    const plana::u64 AfterFirstChunk = Session.GetEntriesRevision();
+    CHECK(AfterFirstChunk > AfterNote);
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+        R"("sessionUpdate":"agent_message_chunk","content":{"type":"text","text":""}}}})"
+    );
+    CHECK(Session.GetEntriesRevision() == AfterFirstChunk);
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+        R"("sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" world"}}}})"
+    );
+    const plana::u64 AfterSecondChunk = Session.GetEntriesRevision();
+    CHECK(AfterSecondChunk > AfterFirstChunk);
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","id":7,"method":"session/request_permission","params":{"sessionId":"s",)"
+        R"("toolCall":{"toolCallId":"t1","title":"edit"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}})"
+    );
+    const plana::u64 AfterPermission = Session.GetEntriesRevision();
+    CHECK(AfterPermission > AfterSecondChunk);
+
+    const std::size_t PermissionIndex = IndexOfLastPermissionRequest(Session);
+    Session.AnswerPermission(PermissionIndex, "no_such_option");
+    CHECK(Session.GetEntriesRevision() == AfterPermission);
+    Session.AnswerPermission(PermissionIndex, "allow");
+    const plana::u64 AfterAnswer = Session.GetEntriesRevision();
+    CHECK(AfterAnswer > AfterPermission);
+
+    Session.ClearEntries();
+    const plana::u64 AfterClear = Session.GetEntriesRevision();
+    CHECK(AfterClear > AfterAnswer);
+    Session.ClearEntries();
+    CHECK(Session.GetEntriesRevision() == AfterClear);
+}
+
 TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
     plana::agent::AiChatConfig Config = MakeFakeConfig();

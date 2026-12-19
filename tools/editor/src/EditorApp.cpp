@@ -712,8 +712,9 @@ struct EditorSession::ImplState {
             LoadableScenes = ListLoadableScenes();
             OtherProjectScenes = ListOtherProjectScenes();
         }
-        // Build the rows before the first click, then refresh their labels and actions only while visible.
-        if (BuiltFrames == 0 || MenuOpen) {
+        // Refresh menu labels and actions only while a menu is open; UiList skips closed menu popups and unselected
+        // tab pages automatically.
+        if (MenuOpen) {
             UpdateMenus(State);
         }
         UpdateHierarchyRows();
@@ -723,14 +724,14 @@ struct EditorSession::ImplState {
         const core::StringId Tool = Shell.GetSelectedTab("tools");
         if (Tool == "diagnostics"_id) {
             UpdateDiagnosticsRows();
-        } else {
-            State.DiagnosticsRows.clear();
-        }
-        if (Tool == "performance"_id) {
-            Performance.Update(*RuntimePtr, State);
-        } else {
-            State.FrameBars.clear();
-            State.PerformanceRows.clear();
+        } else if (Tool == "performance"_id) {
+            constexpr f32 PagePaddingPixels = 12.0f;
+            const std::optional<ui::UiNodeRect> Graph = Shell.FindNode("frame_graph");
+            const std::optional<ui::UiNodeRect> Region = Graph.has_value() ? Graph : Shell.FindNode("tools");
+            const f32 GraphWidthPixels = Graph.has_value() ? Graph->SizePixels.x
+                : Region.has_value()                       ? std::max(0.0f, Region->SizePixels.x - PagePaddingPixels)
+                                                           : 0.0f;
+            Performance.Update(*RuntimePtr, GraphWidthPixels, State);
         }
         UpdateViewportHint();
         if (ContentBrowser != nullptr) {
