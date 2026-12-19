@@ -45,7 +45,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     const core::Json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
@@ -262,7 +262,7 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
     REQUIRE(Engine.PatchTuning("render", core::Json{{"force_mesh_lod", -1}}));
 
     REQUIRE(Engine.StepFrames(6) == 6ULL);
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     REQUIRE(Engine.StepFrames(12) == 12ULL);

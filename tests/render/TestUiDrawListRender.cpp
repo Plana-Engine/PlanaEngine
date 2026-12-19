@@ -104,12 +104,12 @@ TEST_CASE("UI draw list Rect shapes: rounded corners, border, gradient, scissor"
 
     render::ImageRgba8 Background{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Background, true));
-    Engine.GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, MakeShapes());
+    Engine.TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, MakeShapes());
     render::ImageRgba8 Shapes{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Shapes, true));
     REQUIRE(Shapes.Width == Width);
     REQUIRE(Shapes.Height == Height);
-    CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls == 4u);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls == 4u);
 
     CHECK(IsNear(PixelAt(Shapes, 64, 48), Red));
     CHECK(IsSame(PixelAt(Shapes, 18, 18), PixelAt(Background, 18, 18)));
@@ -128,7 +128,7 @@ TEST_CASE("UI draw list Rect shapes: rounded corners, border, gradient, scissor"
     test::CheckGoldenImage(
         "ui_draw_list_shapes_320x240.png",
         Shapes,
-        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
     );
 
     Engine.Shutdown();

@@ -148,6 +148,6 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     CHECK(SimWorld.Despawn(Red));
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
 
-    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }

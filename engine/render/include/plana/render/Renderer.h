@@ -120,8 +120,6 @@ public:
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    [[nodiscard]] asset::AssetManager* GetAssetManager() const noexcept;
-
     [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
     [[nodiscard]] const GpuAssetCache& GetGpuAssetCache() const noexcept;
 

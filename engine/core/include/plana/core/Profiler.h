@@ -28,7 +28,7 @@ struct ProfileSourceLocation {
 
 class ProfileScopeGuard {
 public:
-    explicit ProfileScopeGuard(const ProfileSourceLocation* Location) noexcept;
+    explicit ProfileScopeGuard(const ProfileSourceLocation& Location) noexcept;
     // A zone named at run time (a system's name): Tracy copies the name, so it costs an allocation per entry.
     ProfileScopeGuard(std::string_view Name, const char* Function, const char* File, u32 Line) noexcept;
     ~ProfileScopeGuard() noexcept;
@@ -57,7 +57,7 @@ private:
         static_cast<::plana::u32>(ColorHex) \
     }; \
     ::plana::core::ProfileScopeGuard PLANA_PROFILE_CONCAT(ProfileGuard, __LINE__)( \
-        &PLANA_PROFILE_CONCAT(ProfileLocation, __LINE__) \
+        PLANA_PROFILE_CONCAT(ProfileLocation, __LINE__) \
     )
 #define PLANA_PROFILE_SCOPE(ZoneNameLiteral) PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, 0u)
 #define PLANA_PROFILE_SCOPE_TEXT(ZoneNameText) \

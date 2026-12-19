@@ -76,7 +76,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader Hot Reload test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
-    render::Renderer* Renderer = Engine.GetRenderer();
+    render::Renderer* Renderer = Engine.TryGetRenderer();
     REQUIRE(Renderer != nullptr);
     REQUIRE(std::filesystem::equivalent(Renderer->GetShaderDirectory(), ShaderDirectory));
     REQUIRE(Engine.Inspect()["stats"]["shader_files_watched"].AsU64().value_or(0) > 0u);

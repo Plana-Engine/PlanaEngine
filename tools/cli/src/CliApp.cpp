@@ -309,7 +309,7 @@ i32 RunCli(
     }
 
     if (EngineRuntime.IsGraphicsActive() && Parsed->EnableValidation) {
-        const rhi::ValidationStats Value = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
+        const rhi::ValidationStats Value = EngineRuntime.TryGetRenderer()->GetDevice().GetValidationStats();
         if (Value.ErrorCount > 0 || Value.WarningCount > 0) {
             PLANA_LOG_ERROR(
                 "Vulkan Validation Layers reported {} errors, {} warnings",

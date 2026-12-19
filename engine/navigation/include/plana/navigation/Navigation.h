@@ -86,7 +86,7 @@ class NavigationService {
 public:
     static constexpr std::string_view ServiceName = "NavigationService";
 
-    [[nodiscard]] const NavigationMesh* GetMesh() const noexcept {
+    [[nodiscard]] const NavigationMesh* TryGetMesh() const noexcept {
         return Mesh.get();
     }
     [[nodiscard]] u64 GetMeshVersion() const noexcept {
