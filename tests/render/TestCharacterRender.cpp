@@ -81,9 +81,7 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
     const core::Json RendererInspect = TargetRenderer->Inspect();
     REQUIRE(RendererInspect.Contains("toon"));
     CHECK(RendererInspect["toon"]["prepass_target_valid"].AsBool().value_or(false));
-    CHECK(
-        RendererInspect["toon"]["color_lut_size"].AsU32().value_or(0) == 0u
-    );  // character profiles grade without a LUT
+    CHECK(RendererInspect["toon"]["color_lut_size"] == 0u);  // character profiles grade without a LUT
 
     // 2. Vulkan Validation Layers: zero errors / warnings (stencil prepass, feedback-free reads).
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();

@@ -159,7 +159,7 @@ TEST_CASE("Suspended output queues nothing and resumes at the target latency", "
     Engine.SetOutputSuspended(false, 2400);
     CHECK(Engine.GetOutputRefillFrames() == 2400u);
     const core::Json Json = Engine.Inspect();
-    CHECK_FALSE(Json["output_ring"]["suspended"].AsBool().value_or(false));
+    CHECK(Json["output_ring"]["suspended"] == false);
     CHECK(Json["output_ring"]["refill_frames"] == 2400u);
 }
 

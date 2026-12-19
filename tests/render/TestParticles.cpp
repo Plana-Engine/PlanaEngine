@@ -965,6 +965,7 @@ public:
         const core::Json Inspect = Engine.Inspect();
         for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
             if (Instance.StringOr("entity_uuid") == Uuid) {
+                REQUIRE(Instance["spawned_total"].IsNumber());
                 Count += Instance["spawned_total"].AsU64().value_or(0);
             }
         }
@@ -976,6 +977,7 @@ public:
         const core::Json Inspect = Engine.Inspect();
         for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
             if (Instance.StringOr("effect_path") == EffectPath) {
+                REQUIRE(Instance["spawned_total"].IsNumber());
                 Count += Instance["spawned_total"].AsU64().value_or(0);
             }
         }
