@@ -140,15 +140,16 @@ struct AnimationEngine::ImplState {
             return Out;
         }
 
-        if (Slot.Path != LogicalPath || !Slot.Lease.IsValid() ||
-            Assets.GetAnimationState(Slot.Lease) == asset::AssetLoadState::Unloaded) {
+        const asset::AssetLoadState ClipState =
+            Slot.Lease.IsValid() ? Assets.GetAnimationState(Slot.Lease) : asset::AssetLoadState::Unloaded;
+        if (Slot.Path != LogicalPath || ClipState == asset::AssetLoadState::Unloaded) {
             Slot.Path = std::string(LogicalPath);
             Slot.Lease = WaitIfLoading ? Assets.LoadAnimationSync(LogicalPath) : Assets.LoadAnimationAsync(LogicalPath);
             Slot.CachedSourceAvatarPath.clear();
             Slot.CachedSourceAvatar.reset();
             Slot.CachedRigPair.reset();
-        } else if (WaitIfLoading && Assets.GetAnimationState(Slot.Lease) == asset::AssetLoadState::Loading) {
-            Assets.WaitAllPending();
+        } else if (WaitIfLoading && ClipState == asset::AssetLoadState::Loading) {
+            Assets.Wait(Slot.Lease);
         }
 
         if (!Slot.Lease.IsValid()) {
@@ -182,16 +183,17 @@ struct AnimationEngine::ImplState {
             return Out;
         }
 
-        if (Slot.SourceSkeletonPath != SourceAvatar->SkeletonLogicalPath || !Slot.SourceSkeletonLease.IsValid() ||
-            Assets.GetSkeletonState(Slot.SourceSkeletonLease) == asset::AssetLoadState::Unloaded) {
+        const asset::AssetLoadState SourceSkeletonState = Slot.SourceSkeletonLease.IsValid()
+            ? Assets.GetSkeletonState(Slot.SourceSkeletonLease)
+            : asset::AssetLoadState::Unloaded;
+        if (Slot.SourceSkeletonPath != SourceAvatar->SkeletonLogicalPath ||
+            SourceSkeletonState == asset::AssetLoadState::Unloaded) {
             Slot.SourceSkeletonPath = SourceAvatar->SkeletonLogicalPath;
             Slot.SourceSkeletonLease = WaitIfLoading ? Assets.LoadSkeletonSync(SourceAvatar->SkeletonLogicalPath)
                                                      : Assets.LoadSkeletonAsync(SourceAvatar->SkeletonLogicalPath);
             Slot.CachedRigPair.reset();
-        } else if (
-            WaitIfLoading && Assets.GetSkeletonState(Slot.SourceSkeletonLease) == asset::AssetLoadState::Loading
-        ) {
-            Assets.WaitAllPending();
+        } else if (WaitIfLoading && SourceSkeletonState == asset::AssetLoadState::Loading) {
+            Assets.Wait(Slot.SourceSkeletonLease);
         }
 
         if (Slot.SourceSkeletonLease.IsValid()) {
@@ -923,15 +925,18 @@ void AnimationEngine::Prepare(
             return;
         }
 
-        if (State.CachedSkeletonPath != SkeletonMesh.SkeletonAssetPath || !State.SkeletonLease.IsValid() ||
-            Assets.GetSkeletonState(State.SkeletonLease) == asset::AssetLoadState::Unloaded) {
+        const asset::AssetLoadState SkeletonState = State.SkeletonLease.IsValid()
+            ? Assets.GetSkeletonState(State.SkeletonLease)
+            : asset::AssetLoadState::Unloaded;
+        if (State.CachedSkeletonPath != SkeletonMesh.SkeletonAssetPath ||
+            SkeletonState == asset::AssetLoadState::Unloaded) {
             State.CachedSkeletonPath = SkeletonMesh.SkeletonAssetPath;
             State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh.SkeletonAssetPath.GetPath())
                                                 : Assets.LoadSkeletonAsync(SkeletonMesh.SkeletonAssetPath.GetPath());
             State.Joints.Resolved = false;
             State.Avatar.reset();
-        } else if (WaitForAssets && Assets.GetSkeletonState(State.SkeletonLease) == asset::AssetLoadState::Loading) {
-            Assets.WaitAllPending();
+        } else if (WaitForAssets && SkeletonState == asset::AssetLoadState::Loading) {
+            Assets.Wait(State.SkeletonLease);
         }
 
         if (!State.SkeletonLease.IsValid()) {
@@ -1108,10 +1113,15 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     }
     AnimatorRuntimeComponent& Run = *RunPtr;
     SkinnedMeshRuntimeComponent& MeshRun = *MeshRunPtr;
-    if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
+    const asset::AssetLoadState SkeletonState =
+        State.SkeletonLease.IsValid() ? Assets.GetSkeletonState(State.SkeletonLease) : asset::AssetLoadState::Unloaded;
+    if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath ||
+        SkeletonState == asset::AssetLoadState::Unloaded) {
         State.CachedSkeletonPath = SkeletonMesh->SkeletonAssetPath;
         State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh->SkeletonAssetPath.GetPath())
                                             : Assets.LoadSkeletonAsync(SkeletonMesh->SkeletonAssetPath.GetPath());
+    } else if (WaitForAssets && SkeletonState == asset::AssetLoadState::Loading) {
+        Assets.Wait(State.SkeletonLease);
     }
     if (!State.SkeletonLease.IsValid()) {
         return;

@@ -242,8 +242,12 @@ struct PlayerTick {
     if (!Path.IsSet()) {
         return nullptr;
     }
-    if (!Lease.IsValid()) {
+    const asset::AssetLoadState State =
+        Lease.IsValid() ? Assets.GetAnimationState(Lease) : asset::AssetLoadState::Unloaded;
+    if (State == asset::AssetLoadState::Unloaded) {
         Lease = SyncAssets ? Assets.LoadAnimationSync(Path.GetPath()) : Assets.LoadAnimationAsync(Path.GetPath());
+    } else if (SyncAssets && State == asset::AssetLoadState::Loading) {
+        Assets.Wait(Lease);
     }
     if (Assets.GetAnimationState(Lease) != asset::AssetLoadState::Ready) {
         return nullptr;

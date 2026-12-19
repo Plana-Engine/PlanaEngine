@@ -73,10 +73,12 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     const std::string Key(LogicalPath);
     auto& Entry = TexturesByPath[Key];
     Entry.LastUseMark = UseMark;
-    if (!Entry.CpuLease.IsValid() || Assets.GetTextureState(Entry.CpuLease) == asset::AssetLoadState::Unloaded) {
+    const asset::AssetLoadState State =
+        Entry.CpuLease.IsValid() ? Assets.GetTextureState(Entry.CpuLease) : asset::AssetLoadState::Unloaded;
+    if (State == asset::AssetLoadState::Unloaded) {
         Entry.CpuLease = WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.LoadTextureAsync(Key);
-    } else if (WaitIfLoading && Assets.GetTextureState(Entry.CpuLease) == asset::AssetLoadState::Loading) {
-        Assets.WaitAllPending();
+    } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {
+        Assets.Wait(Entry.CpuLease);
     }
 
     if (Entry.Uploaded && Entry.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
