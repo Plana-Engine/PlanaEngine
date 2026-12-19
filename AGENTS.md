@@ -29,7 +29,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug -SkipTests
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debug
 
-# Before opening or pushing a pull request on a PC (CI runs the rest)
+# After formatting and committing on a PC, before pushing or opening a pull request (CI runs the rest)
 powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
 
 # Specific Catch2 tests
@@ -98,7 +98,7 @@ Cite rules by slug (AGENTS.md rule `header-isolation`), never by number.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and everything derived from them live only in gitignored paths (`content/local/<kind>/<asset>/`, `content/cooked/`, `build/`, `downloads/`, `scratch/`); never commit, upload or reference them from committed files, and keep each asset's readme/license in its folder.
   Tests/scripts needing them `SKIP` when missing; `scripts/smoke_scenes.ps1` checks local scenes after Windows builds (ARCHITECTURE 4.1).
 - **Workflow** (`workflow`):
-  - Pull requests: every change targets `main` ready for review (merge queue tests and merges it); use draft only when unfinished or waiting on another pull request; stack dependent changes (`scripts/check_pr_stack.py`); on a PC run `scripts/pre_pr_check.ps1` from the change's worktree before opening/pushing; add `Fixes-regression-from: #N` on regression fixes and put pure reformatting commits in `.git-blame-ignore-revs`.
+  - Pull requests: every change targets `main` ready for review (merge queue tests and merges it); use draft only when unfinished or waiting on another pull request; stack dependent changes (`scripts/check_pr_stack.py`); on a PC format (`scripts/format.ps1`), commit, then run `scripts/pre_pr_check.ps1` from the change's worktree before opening/pushing; add `Fixes-regression-from: #N` on regression fixes and put pure reformatting commits in `.git-blame-ignore-revs`.
   - Workspace: put worktrees in `../PlanaEngine.worktrees/<name>/`, outputs in `scratch/`, builds only in `build/`; delete leftovers (`scripts/clean_build.py`; keep `.claude`, `.codex` and `.gemini` session-start hooks identical), never hide them in `.gitignore`; on a PC run git from the repo root in `.claude/settings.json`-allowed forms, not `git -C <path>`.
   - Reports: distinguish measured claims from guesses, and compare runs only with identical inputs (build, scene, content).
 

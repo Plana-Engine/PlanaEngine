@@ -1,16 +1,18 @@
 <#
 .SYNOPSIS
-    Check before opening or pushing a pull request on a PC (AGENTS.md rule `workflow`). Run it from the worktree of the
-    change:
+    Check a committed branch before opening or pushing a pull request on a PC (AGENTS.md rule `workflow`). Format and
+    commit all changes first, then run it from the worktree of the change:
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -FullTests   # the whole suite in step 7
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Linux       # steps 9 and 10 too
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Mutation    # step 11 too
-    By default it checks only what breaks fast on a PC (steps 1 to 8, step 7 on the changed modules); CI runs every
+    By default it checks only what breaks fast on a PC (steps 0 to 8, step 7 on the changed modules); CI runs every
     step on every pull request, so the switches only bring a CI result forward.
 .DESCRIPTION
     Steps, in order; each prints one PASS/FAIL/SKIP line with its time in the summary, and the script exits 1 when any
     step fails:
+      0. committed  working tree has no uncommitted or untracked files (`git status --porcelain`), so every later step
+                    checks the exact commit that will be pushed
       1. stack   the branch's stacked pull requests: base main, no commits of an already merged pull request (rebase
                  first, the command is printed), upper pull requests of a stack are drafts (scripts/check_pr_stack.py,
                  which also lists the stacking steps; SKIP without gh)
@@ -53,7 +55,6 @@ $Preset = "windows-debug"
 $BuildDirectory = Join-Path $RepoRoot "build\$Preset"
 
 . (Join-Path $PSScriptRoot "build_helpers.ps1")
-Enter-VsDevShellIfNeeded
 
 $Script:Results = [System.Collections.Generic.List[object]]::new()
 $Script:SkippedTests = @()
@@ -109,6 +110,21 @@ function Write-Summary {
 
 Push-Location $RepoRoot
 try {
+    Write-Host "pre_pr_check: --- committed ---"
+    $Timer = [Diagnostics.Stopwatch]::StartNew()
+    $DirtyFiles = @(git status --porcelain)
+    if ($LASTEXITCODE -ne 0 -or $DirtyFiles.Count -gt 0) {
+        foreach ($Line in $DirtyFiles) {
+            Write-Host "  $Line"
+        }
+        Write-Host "pre_pr_check: working tree has uncommitted or untracked files. Run scripts/format.ps1, commit all changes (or delete leftovers), and run scripts/pre_pr_check.ps1 again."
+        Add-StepResult "committed" "FAIL" $Timer.Elapsed "$($DirtyFiles.Count) uncommitted/untracked"
+        exit (Write-Summary)
+    }
+    Add-StepResult "committed" "PASS" $Timer.Elapsed
+
+    Enter-VsDevShellIfNeeded
+
     Write-Host "pre_pr_check: --- stack ---"
     $Timer = [Diagnostics.Stopwatch]::StartNew()
     python -B scripts/check_pr_stack.py | Out-Host
@@ -184,7 +200,6 @@ try {
     $GitDirectory = ConvertTo-WslPath (git rev-parse --path-format=absolute --git-common-dir)
     $Head = git rev-parse HEAD
     $Base = git rev-parse origin/main
-    $Uncommitted = if (git status --porcelain --untracked-files=no) { "uncommitted changes not checked" } else { "" }
     $SetupHint = "run scripts/setup_wsl_checks.ps1 once"
 
     $LinuxSkip = "CI's Linux build job runs it; -Linux runs it here"
@@ -210,7 +225,7 @@ try {
         $Timer = [Diagnostics.Stopwatch]::StartNew()
         wsl.exe -d $PlanaWslDistros.coverage.Name -u root -- bash $WslScript tidy $GitDirectory $Head $Base | Out-Host
         $Status = if ($LASTEXITCODE -eq 0) { "PASS" } else { "FAIL" }
-        $Detail = if ($LASTEXITCODE -eq 3) { "Linux build failed" } else { $Uncommitted }
+        $Detail = if ($LASTEXITCODE -eq 3) { "Linux build failed" } else { "" }
         Add-StepResult "linux-tidy" $Status $Timer.Elapsed $Detail
     } else {
         Add-StepResult "linux-tidy" "SKIP" ([TimeSpan]::Zero) "no WSL distro $($PlanaWslDistros.coverage.Name); $SetupHint"
@@ -226,11 +241,11 @@ try {
         wsl.exe -d $PlanaWslDistros.coverage.Name -u root -- bash $WslScript coverage $GitDirectory $Head $Base | Out-Host
         $CoverageExit = $LASTEXITCODE
         if ($CoverageExit -eq 3) {
-            Add-StepResult "linux" "FAIL" $Timer.Elapsed $Uncommitted
+            Add-StepResult "linux" "FAIL" $Timer.Elapsed
             Add-StepResult "coverage" "SKIP" ([TimeSpan]::Zero) "Linux build or tests failed"
         } else {
-            Add-StepResult "linux" "PASS" $Timer.Elapsed $Uncommitted
-            Add-StepResult "coverage" $(if ($CoverageExit -eq 0) { "PASS" } else { "FAIL" }) ([TimeSpan]::Zero) $Uncommitted
+            Add-StepResult "linux" "PASS" $Timer.Elapsed
+            Add-StepResult "coverage" $(if ($CoverageExit -eq 0) { "PASS" } else { "FAIL" }) ([TimeSpan]::Zero)
         }
     } else {
         foreach ($Step in @("linux", "coverage")) {
@@ -243,7 +258,7 @@ try {
         $MutationProcess.WaitForExit()
         Get-Content $MutationLog, "$MutationLog.err" | Out-Host
         $Status = if ($MutationProcess.ExitCode -eq 0) { "PASS" } else { "FAIL" }
-        Add-StepResult "mutation" $Status $MutationTimer.Elapsed $Uncommitted
+        Add-StepResult "mutation" $Status $MutationTimer.Elapsed
     } else {
         Add-StepResult "mutation" "SKIP" ([TimeSpan]::Zero) $MutationSkip
     }
