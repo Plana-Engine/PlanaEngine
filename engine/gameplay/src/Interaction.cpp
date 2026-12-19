@@ -1,6 +1,7 @@
 #include "plana/gameplay/Interaction.h"
 
 #include <algorithm>
+#include <span>
 #include <string>
 
 #include "GameplayWriteKey.h"
@@ -106,7 +107,7 @@ world::EntityId FindFocus(
             .Start = Camera.Position,
             .End = Camera.Position.Translated(core::DVec3(Forward) * LookLengthM),
             .Radius = Interactor.ProbeRadiusM,
-            .IgnoreEntity1 = InteractorEntity,
+            .Filter = {.IgnoreEntities = std::span<const world::EntityId>(&InteractorEntity, 1u)},
         }
     );
     if (!Hit.Hit) {

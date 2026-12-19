@@ -39,6 +39,39 @@ class MigrateScenesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 migrate_scenes.check_schema_version({"schema_version": version, "entities": [crate]})
 
+    def test_moves_rigid_body_layer_to_collider_layer(self):
+        scene = {
+            "schema_version": 5,
+            "entities": [
+                {
+                    "name": "Prop",
+                    "components": {
+                        "Collider": {"shape": "Box"},
+                        "RigidBody": {"layer": "DynamicProp", "mass_kg": 10.0},
+                    },
+                },
+                {
+                    "name": "WeakPoint",
+                    "components": {
+                        "Collider": {"shape": "Sphere"},
+                        "RigidBody": {"layer": "Hitbox", "motion_kind": "Kinematic"},
+                    },
+                },
+            ],
+        }
+        migrate_scenes.migrate_collider_layers(scene)
+        self.assertEqual(
+            scene["entities"][0]["components"],
+            {"Collider": {"shape": "Box"}, "RigidBody": {"mass_kg": 10.0}},
+        )
+        self.assertEqual(
+            scene["entities"][1]["components"],
+            {
+                "Collider": {"shape": "Sphere", "layer": "hitbox"},
+                "RigidBody": {"motion_kind": "Kinematic"},
+            },
+        )
+
     def test_timeline_becomes_a_sequence_player_and_file(self):
         timeline = {
             "audio_offset_sec": -0.5,

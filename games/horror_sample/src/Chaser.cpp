@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <span>
 
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
@@ -245,7 +246,7 @@ void OpenDoorsForChaser(OpenDoorsWorld& World) {
             .Origin = {Transform->Position.X, Transform->Position.Y + DoorHandleHeightM, Transform->Position.Z},
             .Direction = glm::normalize(Toward),
             .MaxDistance = DoorReachM,
-            .IgnoreEntity1 = Body,
+            .Filter = {.IgnoreEntities = std::span<const world::EntityId>(&Body, 1u)},
         });
         const auto* Door = Hit.Hit ? World.TryGet<DoorComponent>(Hit.Entity) : nullptr;
         if (Door != nullptr && !Door->Open && CanOperateDoor(*Door, NoKeys) && !ShutsHidingSpot(World, Hit.Entity)) {
