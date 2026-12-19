@@ -36,12 +36,15 @@ def read_cmake_list(text, list_name):
 
 
 def load_rules(style_check_path=STYLE_CHECK):
-    """Returns ({banned word lower case: replacement}, set of external names) from cmake/CheckStyle.cmake."""
+    """Returns ({banned word lower case: (word, guidance_or_none)}, external names) from cmake/CheckStyle.cmake."""
     with open(style_check_path, encoding="utf-8") as handle:
         text = handle.read()
     banned = {}
     for entry in read_cmake_list(text, "BANNED_ABBREVIATIONS"):
-        word, replacement = entry.split("|", 1)
+        if "|" in entry:
+            word, replacement = entry.split("|", 1)
+        else:
+            word, replacement = entry, None
         banned[word.lower()] = (word, replacement)
     return banned, set(read_cmake_list(text, "EXTERNAL_NAMES"))
 
@@ -123,7 +126,13 @@ def check_source(path, source, banned, external_names):
             continue
         for word, replacement in banned_words_in(name, banned, external_names):
             seen.add(name)
-            errors.append(f"  - {path}:{line}: {name} (write {replacement} instead of {word})")
+            if replacement is not None:
+                errors.append(f"  - {path}:{line}: {name} (write {replacement} instead of {word})")
+            else:
+                errors.append(
+                    f"  - {path}:{line}: {name} (banned abbreviation {word}; "
+                    "spell out the full word matching its meaning)"
+                )
     return errors
 
 
@@ -145,9 +154,10 @@ def main(argv):
         print("Python names use an abbreviation (AGENTS.md rule `names`). Spell the word out:", file=sys.stderr)
         print("\n".join(errors), file=sys.stderr)
         print(
-            "Words are matched per snake_case or PascalCase part. Where the hint lists several words, pick the one "
-            "the name means; do not respell the short form (`indx`). A name a third-party API forces on you (an "
-            "override's name, a bpy property) keeps its spelling: add it to EXTERNAL_NAMES in cmake/CheckStyle.cmake.",
+            "Words are matched per snake_case or PascalCase part. Spell out the full word that fits the variable's "
+            "actual meaning and type; do not respell the short form (`indx`). A name a third-party API forces on you "
+            "(an override's name, a bpy property) keeps its spelling: add it to EXTERNAL_NAMES in "
+            "cmake/CheckStyle.cmake.",
             file=sys.stderr,
         )
         return 1

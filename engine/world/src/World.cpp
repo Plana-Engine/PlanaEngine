@@ -588,7 +588,7 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     }
     for (const auto& Pool : Pools) {
         const std::string& Name = Pool->GetTypeDescriptor().Name;
-        const std::type_index TypeKey = Pool->GetTypeIndex();
+        const auto* TypeKey = Pool->GetTypeKey();
         if (Target.PoolsByType.contains(TypeKey) || Target.FindPoolByName(Name) != nullptr) {
             continue;
         }
@@ -603,9 +603,9 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
         Target.RuntimeFollowers.emplace_back();
     }
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
-        const auto TargetInput = Target.PoolsByType.find(Pools[InputPool]->GetTypeIndex());
+        const auto TargetInput = Target.PoolsByType.find(Pools[InputPool]->GetTypeKey());
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
-            const auto TargetRuntime = Target.PoolsByType.find(Pools[RuntimePool]->GetTypeIndex());
+            const auto TargetRuntime = Target.PoolsByType.find(Pools[RuntimePool]->GetTypeKey());
             if (TargetInput == Target.PoolsByType.end() || TargetRuntime == Target.PoolsByType.end()) {
                 continue;  // The target has another type under that name.
             }
@@ -793,7 +793,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
     } else if (Transform == nullptr && HasGlobalVisibility) {
         (void)FindPool<GlobalVisibilityComponent>()->Remove(Entity);
     }
-    MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(GlobalTransformComponent))), Entity);
+    MatchRuntimeFollowers(PoolsByType.at(ComponentTypeKey::For<GlobalTransformComponent>()), Entity);
 }
 
 void World::SyncTransforms() {

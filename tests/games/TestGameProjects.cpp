@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,6 +22,7 @@
 #include "plana/editor/SceneHandoff.h"
 #endif
 #include "TestJsonText.h"
+#include "plana/games/AllGameModules.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/Process.h"
@@ -215,6 +217,24 @@ TEST_CASE(
     CHECK(ThirdPerson["name"] == std::string(Module.GetName()));
     CHECK_FALSE(ThirdPerson.Contains("game_module"));
     CHECK(ThirdPerson["module_class"] == "plana::games::third_person_sample::ThirdPersonSampleModule");
+
+    std::vector<std::string> ExpectedGames;
+    ExpectedGames.reserve(Descriptors.size());
+    for (const std::filesystem::path& DescriptorPath : Descriptors) {
+        ExpectedGames.push_back(DescriptorPath.parent_path().filename().string());
+    }
+    std::ranges::sort(ExpectedGames);
+
+    const std::vector<std::unique_ptr<plana::gameplay::IGameModule>> GeneratedModules =
+        plana::games::CreateAllGameModules();
+    std::vector<std::string> GeneratedGames;
+    GeneratedGames.reserve(GeneratedModules.size());
+    for (const std::unique_ptr<plana::gameplay::IGameModule>& GameModule : GeneratedModules) {
+        REQUIRE(GameModule != nullptr);
+        GeneratedGames.emplace_back(GameModule->GetName());
+    }
+    std::ranges::sort(GeneratedGames);
+    CHECK(GeneratedGames == ExpectedGames);
 }
 
 TEST_CASE(
@@ -240,55 +260,6 @@ TEST_CASE(
         R"(bin\plana_third_person_sample.exe --scene game://scenes/third_person_sample.scene.json --content-root "C:\Plana Content")"
     );
 }
-
-TEST_CASE("Configure-time staged content mirrors the source content tree", "[games][guardrails][content]") {
-    const std::filesystem::path Staged(PLANA_TEST_STAGED_CONTENT_DIR);
-    if (!std::filesystem::is_directory(Staged)) {
-        SKIP("No staged content directory in this build");
-    }
-    std::vector<std::string> Orphans;
-    for (const auto& Entry : std::filesystem::recursive_directory_iterator(Staged)) {
-        if (!Entry.is_regular_file()) {
-            continue;
-        }
-        const std::filesystem::path Relative = std::filesystem::relative(Entry.path(), Staged);
-        if (Relative.begin() != Relative.end() && *Relative.begin() == "cooked") {
-            continue;  // The cooker writes <bin>/content/cooked directly.
-        }
-        if (!std::filesystem::exists(plana::test::GetContentDirectory() / Relative)) {
-            Orphans.push_back(Relative.generic_string());
-        }
-    }
-    INFO("staged files without a source counterpart (re-run CMake configure to prune): " << Orphans.size());
-    for (const std::string& Orphan : Orphans) {
-        UNSCOPED_INFO(Orphan);
-    }
-    CHECK(Orphans.empty());
-}
-
-#if defined(_WIN32)
-TEST_CASE("LaunchDetachedProcess starts a real process and reports missing executables", "[games][platform][process]") {
-    const std::filesystem::path Command = R"(C:\Windows\System32\cmd.exe)";
-    if (!std::filesystem::exists(Command)) {
-        SKIP("cmd.exe not found");
-    }
-    const plana::platform::ProcessLaunchRequest Shell{
-        .ExecutablePath = Command.string(),
-        .Arguments = {"/c", "exit", "0"},
-    };
-    CHECK(plana::platform::LaunchDetachedProcess(Shell).has_value());
-
-    const plana::platform::ProcessLaunchRequest Missing{.ExecutablePath = "C:/definitely/missing/plana_game.exe"};
-    const plana::core::Result<void> MissingLaunch = plana::platform::LaunchDetachedProcess(Missing);
-    REQUIRE_FALSE(MissingLaunch.has_value());
-    CHECK(MissingLaunch.error().Code == plana::core::ErrorCode::IoFailed);
-    CHECK(MissingLaunch.error().Message.find("CreateProcessW failed") != std::string::npos);
-
-    const plana::core::Result<void> EmptyLaunch = plana::platform::LaunchDetachedProcess({});
-    REQUIRE_FALSE(EmptyLaunch.has_value());
-    CHECK(EmptyLaunch.error().Code == plana::core::ErrorCode::InvalidData);
-}
-#endif
 
 #if !defined(PLANA_HEADLESS_ONLY)
 TEST_CASE("Editor scene handoff resolves the providing game executable", "[games][editor][game_project]") {

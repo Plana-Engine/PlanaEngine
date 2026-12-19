@@ -28,11 +28,13 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/gameplay/UiScreen.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/JsonFileLibrary.h"
@@ -51,6 +53,15 @@
 namespace plana::runtime {
 
 namespace {
+
+std::string NavigationPath(std::string_view Scene, const gameplay::IGameModule* Game) {
+    const std::string_view Project = Game != nullptr ? Game->GetName() : std::string_view{};
+    return std::format(
+        "cooked://navigation/{:016x}/{:016x}.navmesh",
+        core::HashString64(Project),
+        core::HashString64(Scene)
+    );
+}
 
 // A content library whose files are watched once read: an edit to one of them reloads that file.
 struct HotReloadLibrary {
@@ -187,6 +198,26 @@ void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalP
     }
 }
 
+core::Result<std::string> Runtime::CookNavigation() {
+    const auto& Scene = GetLoadedScenePath();
+    if (Scene.empty() || Scene.contains("://local/") ||
+        !(Scene.starts_with("engine://") || Scene.starts_with("game://"))) {
+        return core::Fail(core::ErrorCode::Refused, "navigation_bake needs a non-local engine or game scene");
+    }
+    const auto* Mesh = Self->Navigation.GetMesh();
+    if (Mesh == nullptr) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "navigation_bake needs a walkable NavigationSurface after sim_step"
+        );
+    }
+    auto Path = NavigationPath(Scene, GetGameModule());
+    if (auto Written = Self->Vfs.WriteBytesAtomic(Path, Mesh->Cook()); !Written) {
+        return core::Fail(Written.error());
+    }
+    return Path;
+}
+
 core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
     return LoadSceneFile(LogicalOrPhysicalPath, nullptr);
 }
@@ -233,6 +264,12 @@ core::Result<void> Runtime::LoadSceneJson(
     }
     Self->WatchedSceneLogicalPath = std::string(LogicalPath);
     Self->LastLoadedSceneText = std::move(Text);
+    const auto Cooked = NavigationPath(LogicalPath, GetGameModule());
+    if (Self->Vfs.Exists(Cooked)) {
+        if (auto Bytes = Self->Vfs.ReadBytes(Cooked)) {
+            Self->Navigation.SetCookedTiles(std::move(*Bytes));
+        }
+    }
     if (Self->Config.EnableHotReload && !LogicalPath.empty()) {
         const std::string Physical = Self->Vfs.ResolveReadPath(LogicalPath);
         if (!Physical.empty()) {

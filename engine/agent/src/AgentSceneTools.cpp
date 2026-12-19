@@ -36,6 +36,20 @@ const core::TypeDescriptor& SceneSaveParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& NavigationBakeParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<NavigationBakeParams>("NavigationBakeParams").Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> AgentDispatcher::HandleNavigationBake(const NavigationBakeParams&) {
+    const auto Path = TargetRuntime.CookNavigation();
+    if (!Path) {
+        return core::Fail(Path.error());
+    }
+    return core::Json{{"path", *Path}};
+}
+
 const core::TypeDescriptor& SceneReloadParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneReloadParams>("SceneReloadParams").Build();
     return Descriptor;

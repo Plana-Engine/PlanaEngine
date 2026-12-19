@@ -5,8 +5,8 @@ PlayerStart) to games/<name> and renames it.
     python3 -B scripts/new_game.py my_game                        # display name "my_game"
     python3 -B scripts/new_game.py my_game --display-name "내 게임"
 
-The copy builds on the next CMake configure like every games/*/plana_project.json, and CI builds, packages and
-runs it; the one hand-kept list is the content audit's GameModules in tests/world/TestWorldEcsAndScene.cpp.
+The copy builds on the next CMake configure like every games/*/plana_project.json, and CI builds, packages, tests
+and runs it with no manual lists to edit.
 Every file of the copy says the new name instead of template_3d (folders, file names, C++ namespace and class, module
 target, executable, system names, required_game_module); its plana_project.json description is left empty.
 """
@@ -65,7 +65,6 @@ def main() -> int:
         print(f"new_game.py: {error}", file=sys.stderr)
         return 1
     print(f"created {target.relative_to(REPO_ROOT).as_posix()}; configure CMake again to build plana_{arguments.name}")
-    print("then add its module to the content audit in tests/world/TestWorldEcsAndScene.cpp (GameModules)")
     return 0
 
 

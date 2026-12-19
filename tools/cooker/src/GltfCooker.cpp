@@ -43,11 +43,11 @@ core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
         return glm::translate(core::Mat4{1.0f}, Translation) * glm::mat4_cast(Rotation) *
             glm::scale(core::Mat4{1.0f}, Scale);
     }
-    if (const auto* MaterialPtr = std::get_if<fastgltf::math::nmat4x4>(&Node.transform)) {
+    if (const auto* MatrixPtr = std::get_if<fastgltf::math::nmat4x4>(&Node.transform)) {
         core::Mat4 Result{1.0f};
         for (i32 Column = 0; Column < 4; ++Column) {
             for (i32 Row = 0; Row < 4; ++Row) {
-                Result[Column][Row] = (*MaterialPtr)[static_cast<usize>(Column)][static_cast<usize>(Row)];
+                Result[Column][Row] = (*MatrixPtr)[static_cast<usize>(Column)][static_cast<usize>(Row)];
             }
         }
         return Result;
@@ -201,16 +201,16 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
 
     core::Json NodesJson = core::Json::MakeArray();
     for (const asset::CookedModelNodeDescription& Node : Summary.ModelPrefab.Nodes) {
-        core::Json MaterialJsonArray = core::Json::MakeArray();
+        core::Json MatrixJsonArray = core::Json::MakeArray();
         for (i32 Column = 0; Column < 4; ++Column) {
             for (i32 Row = 0; Row < 4; ++Row) {
-                MaterialJsonArray.PushBack(Node.LocalToModel[Column][Row]);
+                MatrixJsonArray.PushBack(Node.LocalToModel[Column][Row]);
             }
         }
         core::Json NodeObject{
             {"name", Node.Name},
             {"mesh", Node.MeshLogicalPath},
-            {"matrix", std::move(MaterialJsonArray)},
+            {"matrix", std::move(MatrixJsonArray)},
         };
         if (!Node.SkeletonLogicalPath.empty()) {
             NodeObject["skeleton"] = Node.SkeletonLogicalPath;

@@ -58,6 +58,20 @@ TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs
     CHECK(Initial->GetTileCount() == 6u);
     CHECK(Initial->GetRebuiltTileCount() == 6u);
     CHECK(PathLength(Initial->FindPath(From, To)) == Catch::Approx(32.0f).margin(0.1f));
+    const auto Cooked = Initial->Cook();
+    const auto Loaded = NavigationMesh::Build(Level, {}, nullptr, nullptr, Cooked);
+    REQUIRE(Loaded);
+    CHECK(Loaded->GetRebuiltTileCount() == 0u);
+    CHECK(Loaded->FindPath(From, To) == Initial->FindPath(From, To));
+    CHECK(Loaded->Cook() == Cooked);
+    auto Damaged = Cooked;
+    Damaged.back() ^= 1u;
+    const auto Recovered = NavigationMesh::Build(Level, {}, nullptr, nullptr, Damaged);
+    REQUIRE(Recovered);
+    CHECK(Recovered->GetRebuiltTileCount() == 6u);
+    const auto Resized = NavigationMesh::Build(Level, {.TileSizeCells = 32}, nullptr, nullptr, Cooked);
+    REQUIRE(Resized);
+    CHECK(Resized->GetRebuiltTileCount() > 6u);
     const auto Same = NavigationMesh::Build(Level, {}, nullptr, &*Initial);
     REQUIRE(Same.has_value());
     CHECK(Same->GetRebuiltTileCount() == 0u);
@@ -65,6 +79,10 @@ TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs
 
     // The wall touches the erosion margins of both neighbours across x=0.
     AddBox(Level, {-0.1f, 0.0f, 1.0f}, {0.1f, 2.0f, 5.0f});
+    const auto Reloaded = NavigationMesh::Build(Level, {}, nullptr, nullptr, Cooked);
+    REQUIRE(Reloaded);
+    CHECK(Reloaded->GetRebuiltTileCount() == 2u);
+    CHECK(Reloaded->FindPath(From, To).empty());
     const auto Changed = NavigationMesh::Build(Level, {}, nullptr, &*Initial);
     REQUIRE(Changed.has_value());
     CHECK(Changed->GetRebuiltTileCount() == 2u);

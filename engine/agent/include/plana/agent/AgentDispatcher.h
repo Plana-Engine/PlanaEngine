@@ -26,6 +26,7 @@ class AgentDispatcher;
 class AgentUndoJournal;
 struct SceneLoadParams;
 struct SceneSaveParams;
+struct NavigationBakeParams;
 struct SceneReloadParams;
 struct SceneClearParams;
 struct SimStepParams;
@@ -176,6 +177,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const PerformanceInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const SceneLoadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneSave(const SceneSaveParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleNavigationBake(const NavigationBakeParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const TuningPatchParams& Params);

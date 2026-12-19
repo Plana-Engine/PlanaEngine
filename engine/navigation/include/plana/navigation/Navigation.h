@@ -92,12 +92,14 @@ public:
     }
     // Builds the scene's mesh from the level's triangles; no triangles, or none walkable, leaves no mesh.
     void Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs = nullptr);
+    void SetCookedTiles(std::vector<u8> Bytes);
     void BeginRebuild(std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
     void FinishRebuild(core::JobSystem& Jobs);
     // Forgets the mesh when the scene is replaced, so the next scene builds its own.
     void Reset() noexcept;
 
 private:
+    std::vector<u8> CookedTiles;
     NavigationMeshConfig Config{};
     struct PendingBuild;
     std::shared_ptr<PendingBuild> Pending;
