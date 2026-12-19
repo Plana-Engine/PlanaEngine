@@ -169,6 +169,7 @@ struct CachedGpuMaterial {
     std::string FaceSdfPath;
     std::string MatCapPath;
     std::string DetailNormalPath;
+    std::string ToonControlPath;
     std::string CustomShaderPath;
     bool FullyResolved = false;
     u64 LastUseMark = 0;

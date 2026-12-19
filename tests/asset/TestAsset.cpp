@@ -138,6 +138,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
     Cooked.ShadingModel = plana::asset::ShadingModelId::Toon;
     Cooked.PartRole = plana::asset::MaterialPartRole::Hair;
     Cooked.MatCapTextureHash = {0x1234u, 0x5678u};
+    Cooked.ToonControlTextureHash = {0x9ABCu, 0xDEF0u};
     Cooked.Ior = 1.33f;
     Cooked.ClearcoatFactor = 0.8f;
     std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDescription));
@@ -149,6 +150,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
         CHECK(Decoded.ShadingModel == Cooked.ShadingModel);
         CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
+        CHECK(Decoded.ToonControlTextureHash == Cooked.ToonControlTextureHash);
         CHECK(Decoded.Ior == Cooked.Ior);
         CHECK(Decoded.ClearcoatFactor == Cooked.ClearcoatFactor);
     }
@@ -174,6 +176,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         CHECK(Decoded.ClearcoatRoughnessFactor == Defaults.ClearcoatRoughnessFactor);
         CHECK(Decoded.DetailNormalTextureHash == Defaults.DetailNormalTextureHash);
         CHECK(Decoded.DetailUvScale == Defaults.DetailUvScale);
+        CHECK(Decoded.ToonControlTextureHash == Defaults.ToonControlTextureHash);
     }
 
     SECTION("too short or larger than this build's layout is rejected") {

@@ -228,7 +228,11 @@ struct SliderTrack {
 [[nodiscard]] core::Result<void> AddTextInputSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
+// Progress T (0..1) shaped by Easing, for UiTransition and UiClip.
+[[nodiscard]] f32 Ease(UiEasing Easing, f32 T);
+
 [[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddTransitionSystems(UiScheduler& Systems);
+[[nodiscard]] core::Result<void> AddClipSystems(UiScheduler& Systems);
 
 }  // namespace plana::ui
