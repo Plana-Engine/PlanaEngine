@@ -210,6 +210,35 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
         CHECK_FALSE(Test.Type("x").TextEditing);
         CHECK(Test.Text() == "Mina");
     }
+
+    SECTION("moving the pointer away keeps editing, and clicking empty space ends editing as left") {
+        Test.Game.TryGetResource<ProfileResource>()->Name = "Mina";
+        (void)Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = {900.0f, 500.0f}});
+        Test.Update();
+        CHECK(Test.State().Editing);
+        CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Test.NameField()).Style == "text_input_hovered"_id);
+
+        Test.Click({900.0f, 500.0f});
+        Test.Update();
+        CHECK_FALSE(Test.State().Editing);
+        CHECK_FALSE(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused).IsValid());
+        CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Test.NameField()).Style == "text_input"_id);
+        CHECK(std::ranges::any_of(Test.Actions, [](const ui::UiRequestedAction& Action) {
+            return Action.Action == "profile.name"_id && Action.Input == 2.0f;
+        }));
+    }
+
+    SECTION("ending editing on a game screen clears the input focus") {
+        REQUIRE(Test.Ui.LoadScreen("game://ui/name_entry.ui.json", Edited(R"("input_mode": "menu",)", "")));
+        Test.Update();
+        Test.Click(Test.Center("name"));
+        CHECK(Test.State().Editing);
+        (void)Test.Press(ui::UiEditKey::Cancel);
+        Test.Update();
+        CHECK_FALSE(Test.State().Editing);
+        CHECK_FALSE(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused).IsValid());
+        CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Test.NameField()).Style == "text_input"_id);
+    }
 }
 
 TEST_CASE("EditText focuses a text input, sets its text and starts editing at the end", "[ui][text_input]") {

@@ -90,9 +90,8 @@ bool LooksGrounded(
     Ray.Origin = Transform.Position.Translated(core::Vec3{0.0f, UpMarginM, 0.0f});
     Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
     Ray.MaxDistance = static_cast<f64>(UpMarginM + StepBelowM);
-    Ray.LayerMask =
-        physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::DynamicProp);
-    Ray.IgnoreEntity1 = Entity;
+    Ray.Filter.LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer);
+    Ray.Filter.IgnoreEntities = std::span<const world::EntityId>(&Entity, 1u);
     return Physics.RaycastClosest(Ray).Hit;
 }
 
@@ -232,8 +231,7 @@ void SolveFootPlacement(
     f32 StepDeltaSec,
     bool DrawHumanoidDebug
 ) {
-    const u32 IkGroundMask =
-        physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::DynamicProp);
+    const u32 IkGroundMask = Physics.LayerBit(physics::DefaultPhysicsLayer);
     world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
 
     ActiveWorld.Each<world::TransformComponent, anim::FootPlacementComponent>(
@@ -284,8 +282,8 @@ void SolveFootPlacement(
                     Ray.Origin = BaseWorld.Translated(core::Vec3{0.0f, UpMargin, 0.0f});
                     Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
                     Ray.MaxDistance = static_cast<f64>(UpMargin + DownMargin);
-                    Ray.LayerMask = IkGroundMask;
-                    Ray.IgnoreEntity1 = Entity;
+                    Ray.Filter.LayerMask = IkGroundMask;
+                    Ray.Filter.IgnoreEntities = std::span<const world::EntityId>(&Entity, 1u);
                     const physics::RaycastHit Hit = Physics.RaycastClosest(Ray);
                     if (DrawHumanoidDebug) {
                         const core::WorldPosition64 RayEnd = Hit.Hit
