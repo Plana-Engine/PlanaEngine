@@ -692,6 +692,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",
             "ai.run_behaviors",
@@ -807,6 +808,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",
             "ai.run_behaviors"
