@@ -1,20 +1,20 @@
 #pragma once
 
 #include "plana/core/Result.h"
-#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemSchedulerFwd.h"
 
-namespace plana::character {
+namespace plana::gameplay {
 
 // The humanoid bridge between animation and physics (AGENTS.md rule `scheduled-systems`):
-// - character.root_motion_handoff (PrePhysics): sends the animation's root motion and turn of the last tick to the
+// - gameplay.root_motion_handoff (PrePhysics): sends the animation's root motion and turn of the last tick to the
 //   character (CharacterRootMotionRequest / CharacterAnimationTurnRequest), or moves an entity without a character.
-// - character.ragdoll_activation (PrePhysics): takes RagdollActivateRequest (from game systems, Editor or agent RPC)
+// - gameplay.ragdoll_activation (PrePhysics): takes RagdollActivateRequest (from game systems, Editor or agent RPC)
 //   and activates the 11-limb Jolt Ragdoll from the animated pose with the impulse, or pushes one already active.
 //   Deciding when a hit should knock a character down is game logic (e.g. a car hitting a pedestrian), not the
 //   engine's.
-// - character.humanoid_post_physics (PostPhysics): sends character movement and posture, and the limb poses of active
+// - gameplay.humanoid_post_physics (PostPhysics): sends character movement and posture, and the limb poses of active
 //   ragdolls, to the animation, and solves physics-raycast Foot Placement IK (FootPlacementRuntimeComponent).
-// - character.locomotion_debug_draw (Extract): the locomotion debug lines (LocomotionDebugDraw.h).
+// - gameplay.locomotion_debug_draw (Extract): the locomotion debug lines (LocomotionDebugDraw.h).
 [[nodiscard]] core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems);
 
-}  // namespace plana::character
+}  // namespace plana::gameplay

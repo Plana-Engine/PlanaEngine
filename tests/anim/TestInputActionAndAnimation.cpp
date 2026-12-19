@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "plana/anim/AnimationComponents.h"
@@ -376,14 +376,14 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Player);
     GraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
-    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Player).LocomotionSpeedMps = 0.0f;
+    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Player).LocomotionSpeedMps = 0.0f;
 
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.1f);
     const auto IdlePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(IdlePalette.size() == JointCount);
     const plana::core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
-    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Player).LocomotionSpeedMps =
+    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Player).LocomotionSpeedMps =
         5.5f;  // Run blend region
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.25f);
     const auto RunPalette = plana::anim::FindSkinningPalette(World, Player);

@@ -5,12 +5,13 @@
 
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
-#include "plana/character/CharacterSystems.h"
 #include "plana/core/Result.h"
+#include "plana/gameplay/CharacterSystems.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsSystems.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/render_extract/ParticleSystems.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
@@ -81,9 +82,9 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
     particles::ParticleSimulation Particles;
     CheckEveryNameTaken(
         [&](world::SystemScheduler& Systems) {
-            return particles::AddParticleSystems(Systems, TargetWorld, Particles);
+            return render_extract::AddParticleSystems(Systems, TargetWorld, Particles);
         },
-        {"particles.step", "particles.frame"}
+        {"render_extract.particles_step", "render_extract.particles_frame"}
     );
 
     CheckEveryNameTaken(
@@ -91,10 +92,10 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
         {"render_extract.camera_focus", "render_extract.view", "render_extract.extract"}
     );
     CheckEveryNameTaken(
-        &character::AddCharacterSystems,
-        {"character.root_motion_handoff",
-         "character.ragdoll_activation",
-         "character.humanoid_post_physics",
-         "character.locomotion_debug_draw"}
+        &gameplay::AddCharacterSystems,
+        {"gameplay.root_motion_handoff",
+         "gameplay.ragdoll_activation",
+         "gameplay.humanoid_post_physics",
+         "gameplay.locomotion_debug_draw"}
     );
 }

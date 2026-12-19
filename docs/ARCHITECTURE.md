@@ -54,14 +54,13 @@ flowchart TD
     subgraph Simulation["World Simulation (Fixed Tick)"]
         AI["ai"]
         Navigation["navigation"]
-        Character["character"]
         Physics["physics"]
         Anim["anim"]
-        Particles["particles"]
     end
 
     subgraph Presentation["Presentation & Media"]
         Render["render"]
+        Particles["particles"]
         UI["ui"]
         Audio["audio"]
         Video["video"]
@@ -85,14 +84,12 @@ flowchart TD
 
     Runtime --> Gameplay
     Runtime --> RenderExtract
-    Runtime --> Character
     Runtime --> UI
     Runtime --> Audio
     Runtime --> Video
 
     Gameplay --> AI
     Gameplay --> Anim
-    Gameplay --> Particles
     RenderExtract --> Render
     RenderExtract --> Physics
     RenderExtract --> Anim
@@ -100,14 +97,12 @@ flowchart TD
 
     AI --> Navigation
     Navigation --> Physics
-    Character --> Physics
-    Character --> Anim
 
     Physics --> World
     Physics --> Asset
     Anim --> World
     Anim --> Asset
-    Particles --> World
+    Particles --> Platform
     UI --> World
     Audio --> Asset
     Video --> Asset
@@ -137,19 +132,18 @@ flowchart TD
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang (Slang: development builds only) |
 | `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon; draws a `RenderScene` and reads no world component |
-| `plana::world` | `engine/world` | `core`, `platform` | ECS, `SystemScheduler`, scenes, tuning, components that `render`/`audio` see through snapshots |
-| `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects (GPU-simulated) |
+| `plana::particles` | `engine/particles` | `core`, `platform` | `.particle.json` effects and emitter state; reads no world component (GPU-simulated) |
+| `plana::world` | `engine/world` | `core`, `platform` | ECS, `SystemScheduler`, scenes, tuning, components that `render`/`particles`/`audio` see through snapshots |
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision, character controller, ragdoll |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid animation, IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
 | `plana::video` | `engine/video` | `core`, `asset` | Cooked AV1 video reading, dav1d decoding to Y/U/V planes |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text |
-| `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Humanoid glue between animation and physics (root motion, ragdoll, foot placement) |
 | `plana::navigation` | `engine/navigation` | `core`, `world`, `physics` | NavMesh (Recast/Detour), path queries and following |
 | `plana::ai` | `engine/ai` | `core`, `platform`, `world`, `physics`, `navigation` | Sight and hearing, behavior state machines |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `navigation`, `ai` | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
-| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract`: world -> the frame's `RenderScene` |
-| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`editor`) |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai` | `IGameModule` boundary for `games/*`, humanoid animation-physics bridge, camera rigs, game state; its `PUBLIC` links are what game code can include |
+| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim` | `Extract`: world -> the frame's `RenderScene` |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`editor`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table, shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge, AI chat |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio`, video -> AV1 + Opus (ffmpeg at cook time) |
@@ -181,7 +175,7 @@ flowchart TD
   실패는 `core::Fail`로만 만들고, 호출마다 `WithContext`로 맥락을 앞에 붙여 맨 위 로그 한 줄이 실패 경로 전체를 말합니다.
 - **수학**: SIMD 친화적 `float32` 타입과 오픈월드 좌표용 `double`(`WorldPosition64`)을 나눕니다.
 
-### 3.2 `plana::rhi` & `plana::render` (그래픽스)
+### 3.2 `plana::rhi`, `plana::render` & `plana::particles` (그래픽스)
 - **얇은 Vulkan 1.3 백엔드**: 멀티 백엔드 추상화 없이 Vulkan 1.3 하나(Dynamic Rendering, Synchronization2, Bindless, Buffer Device Address)만 써서 추상화 비용과 분기를 없앱니다.
   Vulkan 타입은 `engine/rhi/src` 밖으로 나가지 않아(AGENTS.md 규칙 `vulkan-in-rhi`) 나중에 다른 API를 더해도 바뀌는 곳이 한 폴더입니다.
   스왑체인 없는 Headless 모드로 Linux CI(Lavapipe)에서도 렌더 회귀 테스트를 돌립니다.
@@ -198,15 +192,16 @@ flowchart TD
   모든 씬이 함께 쓰는 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 예산, 디버그 보기)은 World 튜닝 `"render"`에 있습니다(기본값은 코드, 바꾼 값만 `engine://config/render.json`).
   씬마다 다른 룩은 엔티티에 있습니다: Toon 룩과 안개는 환경 엔티티의 `Toon`·`Fog`, 후처리와 노출 보정은 카메라 엔티티의 `PostProcess`, 렌즈는 카메라의 `Projection`·`Exposure`·`DepthOfField`입니다.
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
-- **파티클 (`plana::particles`)**: 이펙트는 `.particle.json`이고, 엔티티 수명(`Once` 디스폰)과 버스트 요청은 고정 틱 `World` 시스템이 맡되 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
+- **파티클 (`plana::particles`)**: 이펙트는 `.particle.json`이고, 저작 컴포넌트(`ParticleEffect`)와 버스트 요청(`ParticleBurstRequest`)은 `plana::world`에 두어 `plana::particles`는 월드를 모르고 `gameplay`도 링크하지 않습니다.
+  엔티티 수명(`Once` 디스폰)과 이미터 스폰 진행은 `plana::render_extract`가 맡고, 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
   이펙트는 언제나 엔티티이고, 한 번 터지는 효과도 스폰한 엔티티라 생명주기가 하나입니다.
   이펙트를 만들고 미리보기로 고치는 순서: [PARTICLE_EFFECTS.md](PARTICLE_EFFECTS.md).
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
 - **실용적 하이브리드 ECS**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체는 ECS입니다.
   Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시처럼 본래 그래프·서비스인 것은 각 서브시스템의 자료구조입니다.
-- **`plana::world`가 담는 것**: ECS, `SystemScheduler`, 씬 직렬화와 변경 세트, 튜닝 리소스, 그리고 월드를 모르는 모듈(`render`, `audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다.
-  월드를 직접 읽는 모듈(`physics`, `anim`, `particles`, `navigation`, `ai`)의 컴포넌트는 그 모듈에 있습니다.
+- **`plana::world`가 담는 것**: ECS, `SystemScheduler`, 씬 직렬화와 변경 세트, 튜닝 리소스, 그리고 월드를 모르는 모듈(`render`, `particles`, `audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다.
+  월드를 직접 읽는 모듈(`physics`, `anim`, `navigation`, `ai`)의 컴포넌트는 그 모듈에 있습니다.
 - **고정 단계와 시스템 스케줄러 (`SystemScheduler`)**: 단계는 고정(`world::SystemStage`)이고, 새 기능은 단계를 더하지 않고 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 렌더 프레임마다 돕니다.
   느린 프레임 뒤에는 밀린 틱을 `RuntimeConfig::MaxTicksPerFrame`까지만 따라잡고 나머지는 버려, 따라잡느라 더 느려지는 악순환을 막습니다.
@@ -266,7 +261,7 @@ flowchart TD
   GPU 업로드는 `plana::render`의 GPU 리소스 캐시가 로드 결과를 받아 합니다.
   그래서 GPU 없는 서버와 Headless에서도 같은 경로로 충돌 메시·메타데이터·오디오를 읽습니다.
 
-### 3.4 `plana::physics`, `plana::anim`, `plana::character`, `plana::navigation` & `plana::ai` (월드 시뮬레이션)
+### 3.4 `plana::physics`, `plana::anim`, `plana::navigation` & `plana::ai` (월드 시뮬레이션)
 - **물리 (`plana::physics`)**: Jolt를 PIMPL로 감추고 `JPH_DOUBLE_PRECISION`과 엔진 잡 시스템 위에서 돌립니다.
   장르 규칙(충돌 시 래그돌 전환 판정)은 게임에 두고, 엔진은 컴포넌트 입력과 요청만 받아 결과를 `*RuntimeComponent`에 씁니다.
   충돌 레이어는 `ColliderComponent::Layer`(`StringId`, 기본 `"default"`) 한 곳에만 두고 `PhysicsLayersTuningParams`(`physics_layers.json`, 최대 32개 대칭 행렬)로 충돌 쌍을 정하며, `SensorComponent`는 반발력만 끌 뿐 레이어를 덮어쓰지 않고, Jolt `NonMoving`/`Moving` Broadphase는 레이어 이름과 독립으로 `MotionKind`가 정합니다.
@@ -279,8 +274,6 @@ flowchart TD
 - **표준 휴머노이드**: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본(`HumanoidBoneId`, T-포즈 기준)이고, 쿠커가 VRM·MMD·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다.
   샘플·영상·테스트의 사람은 표준 마네킹 `ual_mannequin` 하나이고, 휴머노이드 클립은 모두 표준 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다.
   사람이 하나라 비교 영상과 수치가 늘 같은 몸으로 나옵니다(검사: `[standard-humanoid]` 테스트).
-- **캐릭터 (`plana::character`)**: 애니메이션과 물리를 잇는 휴머노이드 연결(루트 모션 넘기기, 래그돌 전환, 물리 뒤 자세 맞추기)은 이 모듈이 맡습니다.
-  `anim`과 `physics`는 서로 모르는 채로 남고, 조율 계층 `plana::runtime`은 기능을 갖지 않는 Composition Root로 남습니다.
 - **내비게이션 (`plana::navigation`)**: `physics`가 정적 콜라이더에서 수집한 삼각형으로 NavMesh를 만들고 경로를 추종합니다.
   런타임은 장면별 정적 타일 파일을 VFS로 읽고 내비게이션 모듈이 검사 후 재사용합니다.
   동적 통행 제한은 전역 변환과 `NavigationObstacleComponent`에서 읽어 정적 타일과 분리하고 저장 파일에서 제외합니다.
@@ -352,7 +345,7 @@ flowchart TD
 - **런타임 조율 계층 (`plana::runtime`)**: 초기화·프레임 루프·종료 순서를 소유하는 Composition Root입니다.
   시뮬레이션 객체는 전역 싱글턴 없이 인스턴스가 소유해(AGENTS.md 규칙 `no-singletons`), 한 프로세스에서 Runtime 여럿을 돌려 멀티플레이를 디버깅할 수 있습니다.
   CLI, Editor, 에이전트, 게임, 서버가 모두 같은 `Runtime`을 `RuntimeConfig`만 바꿔 돌리고, 서버는 렌더링·오디오·UI 초기화를 건너뜁니다.
-  `plana::runtime`이 직접 등록하는 시스템은 모든 엔티티에 걸치는 것(시퀀스 재생, 씬 불러오기, 틱 시작 자세 기록)뿐이고, 애니메이션과 물리를 잇는 휴머노이드 연결은 `plana::character`가 맡습니다(3.4).
+  `plana::runtime`이 직접 등록하는 시스템은 모든 엔티티에 걸치는 것(시퀀스 재생, 씬 불러오기, 틱 시작 자세 기록)뿐이고, 애니메이션과 물리를 잇는 휴머노이드 연결(루트 모션 넘기기, 래그돌 전환, 물리 뒤 발 접지와 자세 맞추기)은 둘을 함께 보는 `plana::gameplay`가 맡아 `anim`과 `physics`는 서로 모르는 채로 남습니다.
   **모듈 등록 함수 (확정, 예정)**: 한 모듈 안에서 끝나는 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
   `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `ui`·`render`·`audio`뿐이고, DLL 플러그인은 쓰지 않습니다.
 - **카메라 리그**: 장르 중립 리그(`ThirdPersonCamera`, `FirstPersonCamera`)의 값은 리그 컴포넌트 필드라 카메라마다 다르게 두고 프리팹으로 고칩니다.

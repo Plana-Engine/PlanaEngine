@@ -1,4 +1,4 @@
-#include "plana/character/CharacterSystems.h"
+#include "plana/gameplay/CharacterSystems.h"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "LocomotionDebugDraw.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -24,11 +24,12 @@
 #include "plana/physics/RagdollComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
-namespace plana::character {
+namespace plana::gameplay {
 
 namespace {
 
@@ -455,7 +456,7 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
         return;
     }
-    PLANA_PROFILE_SCOPE("Character::SyncPostPhysicsHumanoidState");
+    PLANA_PROFILE_SCOPE("Gameplay::SyncPostPhysicsHumanoidState");
     const physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     WriteLocomotionInput(ActiveWorld, Physics);
     SendRagdollPoses(ActiveWorld, Physics);
@@ -472,7 +473,7 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
 core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "character.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "gameplay.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
                 &HandOffRootMotionToPhysics
             )
         );
@@ -481,7 +482,7 @@ core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "character.ragdoll_activation", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "gameplay.ragdoll_activation", .Stage = world::SystemStage::PrePhysics},
                 &ActivateRequestedRagdolls
             )
         );
@@ -490,9 +491,9 @@ core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "character.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
+                {.Name = "gameplay.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
                 &SyncPostPhysicsHumanoidState,
-                CharacterWrite
+                GameplayWrite
             )
         );
         !Added) {
@@ -500,10 +501,10 @@ core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "character.locomotion_debug_draw", .Stage = world::SystemStage::Extract},
+            {.Name = "gameplay.locomotion_debug_draw", .Stage = world::SystemStage::Extract},
             &EmitLocomotionDebugDraw
         )
     );
 }
 
-}  // namespace plana::character
+}  // namespace plana::gameplay
