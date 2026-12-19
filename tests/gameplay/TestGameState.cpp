@@ -542,7 +542,10 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     PauseSession Session("plana-game-pause-replay");
     runtime::Runtime& Engine = Session.Engine;
-    REQUIRE(Engine.LoadScene("engine://scenes/default_sandbox.scene.json"));
+    Engine.GetWorld().SendRequest(
+        gameplay::SceneLoadRequest{.Path = core::ScenePath("engine://scenes/default_sandbox.scene.json")}
+    );
+    REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.StepFrames(5) == 5);
     Session.Press(platform::KeyCode::Space);
     REQUIRE(Engine.StepFrames(7) == 7);
@@ -569,6 +572,23 @@ TEST_CASE(
     CHECK_FALSE(Engine.IsGamePaused());
     CHECK(Session.Log().PlayTicks == RecordedPlayTicks);
     CHECK(Session.Log().MenuTicks == RecordedMenuTicks);
+
+    Engine.SetSimulationPaused(false);
+    Session.Press(platform::KeyCode::Space);
+    REQUIRE(Engine.IsGamePaused());
+    REQUIRE(Engine.LoadScene("engine://scenes/default_sandbox.scene.json"));
+    CHECK_FALSE(Engine.IsGamePaused());
+    REQUIRE(Engine.StepFrames(4) == 4);
+    const core::Result<core::Json> FreshRecording = Engine.BuildInputRecording();
+    REQUIRE(FreshRecording);
+    CHECK((*FreshRecording)["start_game_state"] == "");
+    const u64 FreshTicks = (*FreshRecording)["tick_count"].AsU64().value_or(0);
+    Session.Press(platform::KeyCode::Space);
+    REQUIRE(Engine.IsGamePaused());
+    REQUIRE(Engine.StartReplay(*FreshRecording, -1.0));
+    REQUIRE(Engine.StepFrames(FreshTicks) == FreshTicks);
+    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK_FALSE(Engine.IsGamePaused());
     Engine.Shutdown();
 }
 

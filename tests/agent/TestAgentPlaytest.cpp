@@ -15,11 +15,14 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
+#include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
 
 namespace {
 
@@ -272,6 +275,8 @@ TEST_CASE("playtest_run: LookAt then interact opens only the entity the player l
     };
 
     SECTION("the door the player aims at opens") {
+        Session.Engine.GetWorld().SendRequest(gameplay::ChangeGameState(games::horror_sample::HorrorState::Caught));
+        REQUIRE(Session.Engine.StepFrame());
         Json Steps = Start;
         LookAndInteract(Steps, Json::MakeArray({0.0, 1.2, 6.0}));
         Steps.PushBack({{"do", "Check"}, {"check", LobbyDoorOpen(true)}});

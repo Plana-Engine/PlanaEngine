@@ -282,6 +282,8 @@ public:
         if (!Scenario.Scene.empty()) {
             if (core::Result<core::Json> Loaded = Call("scene_load", {{"path", Scenario.Scene}}); !Loaded) {
                 Failure = std::format("scene_load: {}", Loaded.error().Message);
+            } else if (core::Result<core::Json> Joined = Call("sim_step", {{"frames", 1}}); !Joined) {
+                Failure = std::format("scene_load: {}", Joined.error().Message);
             }
         }
         FailIf = &Scenario.FailIf;
