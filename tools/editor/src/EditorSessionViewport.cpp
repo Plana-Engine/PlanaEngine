@@ -1,0 +1,103 @@
+#include <algorithm>
+#include <optional>
+
+#include "EditorSessionState.h"
+#include "plana/render/Renderer.h"
+
+namespace plana::editor {
+
+void EditorSession::ImplState::DropPrefabOnViewport(const core::PrefabPath& Prefab) {
+    const std::optional<core::Vec2> Pointer = Shell.GetPointer();
+    if (!Pointer.has_value() || !ViewportRect.has_value() || ViewportRect->SizePixels.x <= 0.0f ||
+        ViewportRect->SizePixels.y <= 0.0f) {
+        return;
+    }
+    const core::Vec2 Uv = (*Pointer - ViewportRect->MinPixels) / ViewportRect->SizePixels;
+    ContentBrowser->SpawnAtViewportPoint(Prefab, (Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
+}
+
+void EditorSession::ImplState::PlaceViewport() {
+    const std::optional<ui::UiNodeRect> Image = Shell.FindNode(Immersive ? "immersive_image" : "viewport_image");
+    render::Renderer* const TargetRenderer = RuntimePtr->TryGetRenderer();
+    if (!Image.has_value() || TargetRenderer == nullptr) {
+        ViewportRect.reset();
+        ViewportFocused = false;
+    } else {
+        ViewportRect = Image;
+        const u32 Width = static_cast<u32>(std::max(64.0f, Image->SizePixels.x));
+        const u32 Height = static_cast<u32>(std::max(64.0f, Image->SizePixels.y));
+        TargetRenderer->SetViewportSize(Width, Height);
+        Shell.SetTexture(
+            "viewport"_id,
+            ui::UiImageInfo{
+                .BindlessTextureIndex = TargetRenderer->GetViewportBindlessTextureIndex(),
+                .SizePixels = Image->SizePixels,
+            }
+        );
+    }
+}
+
+void EditorSession::ImplState::UpdateViewportHint() {
+    EditorShellResource& State = Shell.GetResource();
+    const EditorPlayState Play = CurrentPlayState();
+    if (Play == EditorPlayState::Playing) {
+        State.ViewportHint = ViewportFocused ? "editor.viewport.game_focused" : "editor.viewport.game";
+    } else {
+        State.ViewportHint = ViewportFocused ? "editor.viewport.viewer_focused" : "editor.viewport.viewer";
+    }
+    State.ViewportHintStyle = ViewportFocused ? "editor_body" : "editor_muted";
+    switch (Play) {
+        case EditorPlayState::Playing:
+            State.ViewportFrame = "editor_view_playing";
+            break;
+        case EditorPlayState::Paused:
+            State.ViewportFrame = "editor_view_paused";
+            break;
+        case EditorPlayState::Editing:
+            State.ViewportFrame = ViewportFocused ? "editor_view_focused" : "editor_view_editing";
+            break;
+    }
+    State.HelpKeys = ShortcutLabel(ShortcutCommand::ShowShortcuts);
+    State.ReleaseKeys = ShortcutLabel(ShortcutCommand::ReleaseViewportFocus);
+    State.ImmersiveKeys = ShortcutLabel(ShortcutCommand::ToggleImmersive);
+}
+
+bool EditorSession::ImplState::IsPointerOnViewport() const {
+    if (Immersive) {
+        return true;
+    }
+    const std::optional<core::Vec2> Pointer = Shell.GetPointer();
+    if (MenuOpen || !Pointer.has_value() || !ViewportRect.has_value()) {
+        return false;
+    }
+    const core::Vec2 Local = *Pointer - ViewportRect->MinPixels;
+    return Local.x >= 0.0f && Local.y >= 0.0f && Local.x < ViewportRect->SizePixels.x &&
+        Local.y < ViewportRect->SizePixels.y;
+}
+
+void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& Input) {
+    if (Input.Injected) {
+        return;
+    }
+    const bool Clicked = Input.WasKeyPressed(platform::KeyCode::MouseLeft) ||
+        Input.WasKeyPressed(platform::KeyCode::MouseRight) || Input.WasKeyPressed(platform::KeyCode::MouseMiddle);
+    if (Clicked && IsPointerOnViewport()) {
+        ViewportFocused = true;
+        return;
+    }
+    if (Input.WasKeyPressed(platform::KeyCode::Escape)) {
+        ViewportFocused = false;
+    }
+    if (Clicked && !RuntimePtr->GetPlatform().IsMouseLocked()) {
+        ViewportFocused = false;
+    }
+    if (!RuntimePtr->GetPlatform().HasWindowFocus() || IsTyping()) {
+        ViewportFocused = false;
+    }
+}
+
+bool EditorSession::ImplState::IsTyping() const noexcept {
+    return Shell.IsEditingText();
+}
+
+}  // namespace plana::editor

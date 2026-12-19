@@ -1,0 +1,195 @@
+#pragma once
+
+// Private state of plana::editor::EditorSession (PIMPL), shared by the files that implement it, one per job:
+// EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
+// another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
+// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Scene Hierarchy, Inspector,
+// Tuning and Diagnostics rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources include
+// this.
+
+#include <array>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
+
+#include "AiChatPanel.h"
+#include "ContentBrowser.h"
+#include "EditorShell.h"
+#include "FieldRows.h"
+#include "PerformancePanel.h"
+#include "Shortcuts.h"
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/core/AssetPath.h"
+#include "plana/core/Json.h"
+#include "plana/core/Result.h"
+#include "plana/core/Types.h"
+#include "plana/editor/EditorApp.h"
+#include "plana/editor/SceneHandoff.h"
+#include "plana/platform/InputFrame.h"
+#include "plana/platform/Process.h"
+#include "plana/rhi/RhiTypes.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/ui/UiWorld.h"
+#include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/World.h"
+
+namespace plana::editor {
+
+struct EditorSession::ImplState {
+    runtime::Runtime* RuntimePtr = nullptr;
+    EditorConfig Config{};
+    bool Initialized = false;
+    u64 InputCallbackId = 0;
+    u64 BeforeRenderCallbackId = 0;
+
+    rhi::SamplerHandle UiLinearSampler{};
+
+    world::EntityId SelectedEntity{};
+    bool InitialSelectionDone = false;
+    FieldRows InspectorRows;
+    FieldRows TuningRows;
+    // Slots are append-only within a World. A closed section shows no fields and needs no revision.
+    std::vector<std::optional<u64>> ShownTuningRevisions;
+    // Components and tunings whose header a person closed; the others show their fields.
+    std::set<std::string, std::less<>> ClosedSections;
+    bool PlayedSinceOpen = true;
+    bool WasRunning = true;
+    world::DebugDrawParams HiddenDebugDraw;
+    std::array<char, 256> ScenePathBuffer{};
+    std::string StatusBanner = "Ready";
+    u64 BuiltFrames = 0;
+    u64 SavedOperationsCount = 0;
+    // The frame's keys, taken before the ticks and run as shortcuts with the frame's UI (OnBeforeRender).
+    platform::InputFrame FrameKeys;
+    std::array<ChordRepeat, EditorShortcuts.size()> ShortcutRepeats{};
+    bool ShowShortcuts = false;
+    bool ViewportFocused = false;
+    bool Immersive = false;
+    bool WindowFullScreenBeforeImmersive = false;
+    // Where the 3D view was laid out in the shell; nothing while it is not shown.
+    std::optional<ui::UiNodeRect> ViewportRect;
+
+    std::unordered_set<std::string> DirtyTuningDomains;
+    std::vector<std::string> LoadableScenes;
+    std::vector<GameProjectScene> OtherProjectScenes;
+    std::string HandoffCandidateScene;
+    std::string HandoffCandidateModule;
+    std::optional<platform::ProcessLaunchRequest> PendingHandoff;
+    EditorShell Shell;
+    // The shell's menus; each frame's rows answer the next frame's clicks.
+    enum class ShellMenu : u8 { Scene, LoadScene, Simulation, Visualization, Show, Panels, Help, Count };
+    std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
+    bool MenuOpen = false;
+    std::vector<ui::UiRequestedAction> PendingShellActions;
+    // The modal dialog shown over the Editor (shell "dialog"), and the text of its path field.
+    enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath };
+    EditorDialog Dialog = EditorDialog::None;
+    std::string DialogPath;
+    std::unique_ptr<AiChatPanel> ChatPanel;
+    // The Editor entrance to the agent edit commands (entity_patch, prefab_spawn). It has no undo journal, so a
+    // person's edit never joins the AI chat's undo turn (one undo stack for both is planned).
+    std::unique_ptr<agent::AgentDispatcher> EditCommands;
+    std::unique_ptr<ContentBrowserPanel> ContentBrowser;
+    PerformancePanel Performance;
+
+    static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
+
+    struct ShellPage {
+        const char* Label;
+        const char* Page;
+    };
+    static constexpr std::array<ShellPage, 8> ShellPages = {{
+        {.Label = "editor.panel.viewport", .Page = "page_viewport"},
+        {.Label = "editor.panel.hierarchy", .Page = "page_hierarchy"},
+        {.Label = "editor.panel.inspector", .Page = "page_inspector"},
+        {.Label = "editor.panel.tuning", .Page = "page_tuning"},
+        {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
+        {.Label = "editor.panel.performance", .Page = "page_performance"},
+        {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
+        {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
+    }};
+
+    // Frame hooks (EditorApp.cpp).
+    void OnBeforeRender(const runtime::FrameContext& FrameContext);
+    [[nodiscard]] AiChatContextInfo MakeChatContext() const;
+    void OnInputStage(const runtime::FrameContext& Frame);
+
+    // Scene files and reopening in another game (EditorSessionScenes.cpp).
+    [[nodiscard]] std::string_view GetActiveGameName() const noexcept;
+    [[nodiscard]] std::string ReadSceneRequiredModule(std::string_view ScenePath) const;
+    [[nodiscard]] std::filesystem::path ResolveProjectRegistryPath() const;
+    [[nodiscard]] core::Result<core::Json> ReadProjectRegistry() const;
+    [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const;
+    [[nodiscard]] core::Result<std::filesystem::path> FindHandoffExecutable(std::string_view GameModule) const;
+    core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
+    core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module);
+    void PickSceneFromMenu(const std::string& ScenePath);
+    void SetScenePathText(std::string_view PathText) noexcept;
+    [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
+    core::Result<void> LoadSceneAndResetSelection(std::string_view Path);
+    [[nodiscard]] core::Result<void> SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText);
+    [[nodiscard]] bool SaveSceneAndModifiedTuning();
+
+    // Play control and shortcut commands (EditorSessionCommands.cpp).
+    void StopPlay();
+    void ReopenSceneStopped();
+    void ChangePlaySpeed(bool Faster);
+    void PauseIfEditorStart();
+    [[nodiscard]] EditorPlayState CurrentPlayState() const;
+    void StepOneTick();
+    void RunCommand(ShortcutCommand Command);
+    void FocusSelection();
+    void SetImmersive(bool On);
+
+    // Shell menus and buttons (EditorSessionMenus.cpp).
+    [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
+    [[nodiscard]] std::vector<ShellMenuRow> ListSceneRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListLoadSceneRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListSimulationRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListPanelsRows();
+    void UpdateMenus(EditorShellResource& State);
+    void UpdateShellState();
+    void RunShellAction(const ui::UiRequestedAction& Action);
+    void UpdateShortcutRows();
+
+    // The modal dialog (EditorSessionDialogs.cpp).
+    void OpenDialog(EditorDialog Kind);
+    void UpdateDialog();
+    void ConfirmDialog();
+    void RunDialogAction(const ui::UiRequestedAction& Action);
+
+    // Scene Hierarchy, Inspector, Tuning and Diagnostics rows (EditorSessionPanels.cpp).
+    // Sends the fields the person changed in the Inspector through entity_patch, the edit command agents use, so
+    // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
+    void EditSelectedComponent(const std::string& ComponentName, core::Json Changed);
+    void UpdateHierarchyRows();
+    void UpdateInspectorRows();
+    void AddMotionMatchingRows(const world::World& WorldRef);
+    void UpdateTuningRows();
+    void SaveTuning(std::string_view Name);
+    // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
+    // field through the same command an agent uses.
+    void RunFieldRowAction(const ui::UiRequestedAction& Action);
+    void UpdateDiagnosticsRows();
+
+    // The 3D view (EditorSessionViewport.cpp).
+    // Spawns the prefab dropped on the 3D view where the pointer let go of it.
+    void DropPrefabOnViewport(const core::PrefabPath& Prefab);
+    // Sizes the 3D view to the shell's viewport node as just laid out (the whole window while immersive) and hands the
+    // shell its texture.
+    void PlaceViewport();
+    // The hint and frame over the 3D view: who has the input, and the play state.
+    void UpdateViewportHint();
+    // True when the pointer is on the 3D view and no shell menu covers it.
+    [[nodiscard]] bool IsPointerOnViewport() const;
+    void UpdateViewportFocus(const platform::InputFrame& Input);
+    // Keys type into a text field, so they are not shortcuts or game input.
+    [[nodiscard]] bool IsTyping() const noexcept;
+};
+
+}  // namespace plana::editor

@@ -5,6 +5,12 @@ add_library(plana_editor_lib STATIC
     src/FieldRows.cpp
     src/ContentBrowser.cpp
     src/EditorApp.cpp
+    src/EditorSessionCommands.cpp
+    src/EditorSessionDialogs.cpp
+    src/EditorSessionMenus.cpp
+    src/EditorSessionPanels.cpp
+    src/EditorSessionScenes.cpp
+    src/EditorSessionViewport.cpp
     src/FocusSelection.cpp
     src/PerformancePanel.cpp
     src/Shortcuts.cpp
