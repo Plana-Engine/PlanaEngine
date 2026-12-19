@@ -129,6 +129,8 @@ struct MaterialToonFlags {
     static constexpr u32 HasShadeColor = 1u << 1u;
     static constexpr u32 DisableSeeThrough = 1u << 2u;
     static constexpr u32 EyeParallax = 1u << 3u;
+    static constexpr u32 FabricSheen = 1u << 4u;
+    static constexpr u32 FaceFeatureMap = 1u << 5u;
 };
 
 struct MeshVertexFlags {
@@ -293,8 +295,10 @@ struct MaterialBinaryDescription {
     std::array<u64, 2> DetailNormalTextureHash{0, 0};
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
+    // Toon per-pixel NPR control map (R = specular/rim mask, G = shadow/AO bias, B = specular threshold, A = sheen/ID).
+    std::array<u64, 2> ToonControlTextureHash{0, 0};
 };
-static_assert(sizeof(MaterialBinaryDescription) == 304, "MaterialBinaryDescription must be 304 bytes");
+static_assert(sizeof(MaterialBinaryDescription) == 320, "MaterialBinaryDescription must be 320 bytes");
 
 inline constexpr u32 MaterialBinaryDescriptionMinBytes = 248u;
 static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionMinBytes);

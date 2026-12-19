@@ -101,6 +101,7 @@ private:
     [[nodiscard]] bool CookSidecarTexture(
         const std::string& RelativeFile,
         TextureSemantic Semantic,
+        bool AllowMipmaps,
         std::string& OutLogicalPath,
         std::array<u64, 2>& OutHash
     );

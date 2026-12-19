@@ -163,6 +163,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (RenderGraphPrepassDepth.IsValid()) {
                 Builder.ReadTexture(RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
             }
+            if (F.RenderGraphToonHairDepth.IsValid()) {
+                Builder.ReadTexture(F.RenderGraphToonHairDepth, rhi::ResourceState::ShaderRead);
+            }
             if (RenderGraphScreenOcclusion[1].IsValid()) {
                 Builder.ReadTexture(RenderGraphScreenOcclusion[1], rhi::ResourceState::ShaderRead);
             }
@@ -394,6 +397,9 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteColor(RenderGraphHdrColor, false);
                 Builder.WriteDepth(RenderGraphPrepassDepth, false);
+                if (F.RenderGraphToonHairDepth.IsValid()) {
+                    Builder.ReadTexture(F.RenderGraphToonHairDepth, rhi::ResourceState::ShaderRead);
+                }
                 Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
                 if (RenderGraphLocalShadowAtlas.IsValid()) {
                     Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
@@ -526,6 +532,9 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             Builder.WriteDepth(F.RenderGraphViewportDepth, false);
             if (F.RenderGraphPrepassDepth.IsValid()) {
                 Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
+            }
+            if (F.RenderGraphToonHairDepth.IsValid()) {
+                Builder.ReadTexture(F.RenderGraphToonHairDepth, rhi::ResourceState::ShaderRead);
             }
             Builder.ReadTexture(F.RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
             if (F.RenderGraphLocalShadowAtlas.IsValid()) {

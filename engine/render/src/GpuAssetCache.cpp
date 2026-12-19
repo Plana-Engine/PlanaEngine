@@ -515,7 +515,8 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
                   &Material.RampPath,
                   &Material.FaceSdfPath,
                   &Material.MatCapPath,
-                  &Material.DetailNormalPath}) {
+                  &Material.DetailNormalPath,
+                  &Material.ToonControlPath}) {
                 KeepTexture(*Path);
             }
         }
