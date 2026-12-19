@@ -128,3 +128,21 @@ CustomChecks:
       - BindName: Function
         Message: "a Get* function returns a pointer, which reads as always present; return T& if it is never null, or name it TryGet*/Find* so callers check for null (AGENTS.md rule `absence-in-type`)"
         Level: Warning
+  # custom-assertion-value-or (AGENTS.md rule `absence-in-type`): a Catch2 check never reads an optional or core::Result
+  # with `value_or`: when the value is missing, a fallback that satisfies the check (`value_or(0) == 0`) lets the test
+  # pass. Matched on any `value_or` call inside the expression of a check (CHECK, REQUIRE, their _FALSE and _THAT forms).
+  # Compare an exact JSON value through the field itself (`CHECK(Json["count"] == 3u)`), or read the value with
+  # test::ValueOf (tests/support/TestValueOf.h), which fails the check when there is none.
+  - Name: assertion-value-or
+    Query: |
+      match cxxMemberCallExpr(
+          isExpansionInFileMatching("(^|[/\\\\])tests[/\\\\]"),
+          callee(cxxMethodDecl(hasName("value_or"))),
+          hasAncestor(cxxMemberCallExpr(callee(cxxMethodDecl(
+              hasName("handleExpr"), ofClass(hasName("::Catch::AssertionHandler"))
+          ))))
+      ).bind("Call")
+    Diagnostic:
+      - BindName: Call
+        Message: "a check reads a value with value_or, so a missing value can pass; compare the JSON field itself or read it with test::ValueOf (tests/support/TestValueOf.h), which fails when there is none (AGENTS.md rule `absence-in-type`)"
+        Level: Warning

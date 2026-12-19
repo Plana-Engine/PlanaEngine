@@ -11,6 +11,7 @@
 #include "TestJsonText.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/CanonicalJson.h"
@@ -247,8 +248,8 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     );
     REQUIRE(Response.Contains("result"));
     const plana::core::Json& Result = Response["result"];
-    CHECK(Result["bounds_min"][1].AsF64().value_or(0.0) == Catch::Approx(-0.5));
-    CHECK(Result["bounds_max"][1].AsF64().value_or(0.0) == Catch::Approx(1.5));
+    CHECK(test::ValueOf(Result["bounds_min"][1].AsF64()) == Catch::Approx(-0.5));
+    CHECK(test::ValueOf(Result["bounds_max"][1].AsF64()) == Catch::Approx(1.5));
 
     const plana::core::Result<plana::render::ImageRgba8> ImageLoaded =
         plana::render::LoadPng(*Result["output_path"].AsString());
@@ -273,7 +274,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
             {{"prefab", "game://prefabs/bare.prefab.json"}, {"output_path", "capture/thumbnails/bare.png"}}
         );
         REQUIRE(Bare.Contains("result"));
-        CHECK(Bare["result"]["bounds_max"][1].AsF64().value_or(0.0) == Catch::Approx(0.5));
+        CHECK(test::ValueOf(Bare["result"]["bounds_max"][1].AsF64()) == Catch::Approx(0.5));
     }
     SECTION("a mesh that cannot be read counts as a 1 m box") {
         const plana::core::Json Unread = CallThumbnail(
@@ -281,7 +282,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
             {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"output_path", "capture/thumbnails/unread.png"}}
         );
         REQUIRE(Unread.Contains("result"));
-        CHECK(Unread["result"]["bounds_min"][1].AsF64().value_or(0.0) == Catch::Approx(-0.5));
+        CHECK(test::ValueOf(Unread["result"]["bounds_min"][1].AsF64()) == Catch::Approx(-0.5));
     }
     SECTION("bad requests are refused and change nothing") {
         std::filesystem::create_directories(GameRoot.Path / "captures" / "taken.png");

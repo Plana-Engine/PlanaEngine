@@ -5,6 +5,7 @@
 #include <thread>
 #include <vector>
 
+#include "TestValueOf.h"
 #include "plana/core/Assert.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
@@ -35,7 +36,7 @@ TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[c
     }
 
     const plana::core::Json State = Jobs.Inspect();
-    REQUIRE(State["initialized"].AsBool().value_or(false));
+    REQUIRE(State["initialized"] == true);
     REQUIRE(State["in_flight_jobs"] == 0u);
     REQUIRE(State["queued_jobs"] == 0u);
     REQUIRE(State["total_dispatched"].IsNumber());
@@ -267,7 +268,7 @@ TEST_CASE("JobSystem Dispatch during Shutdown's wait is refused and leaves no jo
         std::this_thread::yield();
     }
     CHECK(Reports.load() >= 2u);
-    CHECK(Jobs.Inspect()["in_flight_jobs"].AsU64().value_or(0) >= 1u);
+    CHECK(plana::test::ValueOf(Jobs.Inspect()["in_flight_jobs"].AsU64()) >= 1u);
 
     ReleaseBlocker.store(true, std::memory_order_release);
     ShutdownThread.join();

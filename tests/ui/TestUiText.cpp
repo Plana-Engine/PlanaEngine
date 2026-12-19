@@ -254,7 +254,7 @@ TEST_CASE("Glyphs a Text's font lacks or cannot load come from the default font"
     Test.Update();
     CHECK(Test.Laid(Label).LineCount == 1u);
     CHECK(Test.Laid(Label).Glyphs.size() == 11u);
-    CHECK(Test.Ui.Inspect()["fonts"].AsU64().value_or(0) == 2u);
+    CHECK(Test.Ui.Inspect()["fonts"] == 2u);
 }
 
 TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][text]") {

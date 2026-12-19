@@ -7,6 +7,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -53,10 +54,10 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     CHECK(Stats.LightClustersNonEmpty > 0u);
     CHECK(Stats.MaxLightsPerCluster >= 2u);
     const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
-    CHECK(LightJson["light_count"].AsU32().value_or(0) == 4u);
-    CHECK(LightJson["toon_key_light_index"].AsI64().value_or(0) == -1);
+    CHECK(LightJson["light_count"] == 4u);
+    CHECK(LightJson["toon_key_light_index"] == -1);
     CHECK(LightJson["dropped_cluster_entries"] == 0u);
-    CHECK(TargetRenderer->Inspect()["exposure"]["camera_ev100"].AsF32().value_or(0.0f) == Catch::Approx(5.0f));
+    CHECK(test::ValueOf(TargetRenderer->Inspect()["exposure"]["camera_ev100"].AsF32()) == Catch::Approx(5.0f));
 
     render::ImageRgba8 Lit{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Lit, true));

@@ -9,6 +9,7 @@
 
 #include "LocomotionDebugDraw.h"
 #include "MotionVariant.h"
+#include "TestValueOf.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/world/DebugDrawBuffer.h"
 
@@ -62,7 +63,7 @@ TEST_CASE(
     );
     INFO(Error);
     REQUIRE(Variant.has_value());
-    REQUIRE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant.value_or(test::MotionVariant{}), Error));
+    REQUIRE(test::ApplyMotionVariant(Session.Engine, Session.Player, test::ValueOf(Variant), Error));
 
     Session.Step(30);
     CHECK(DrawLocomotion(Session).empty());

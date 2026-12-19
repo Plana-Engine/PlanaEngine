@@ -14,6 +14,7 @@
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
@@ -406,7 +407,7 @@ TEST_CASE(
     Session.Step(30);
     const core::Json Reverb = Session.Engine.GetAudioEngine().Inspect()["effects_reverb"];
     CHECK(Reverb["decay_sec"].AsF32() == 0.6f);
-    CHECK(Reverb["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.158489f));
+    CHECK(test::ValueOf(Reverb["wet_gain"].AsF32()) == Catch::Approx(0.158489f));
     CHECK(State["state"] == "Title");
 
     world::World& World = Session.Engine.GetWorld();

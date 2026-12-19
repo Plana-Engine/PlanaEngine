@@ -17,6 +17,7 @@
 #include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -1089,9 +1090,11 @@ template <typename ModuleType>
         const rhi::ValidationStats Validation = Session.Engine.TryGetRenderer()->GetDevice().GetValidationStats();
         CHECK(Validation.ErrorCount == 0u);
         if (WithParticles) {
-            CHECK(Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32().value_or(0) > 0u);
+            CHECK(
+                test::ValueOf(Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32()) > 0u
+            );
             REQUIRE(Session.Step(3).Contains("result"));
-            CHECK(Session.Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
+            CHECK(test::ValueOf(Session.Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
         }
     }
     return Frames;
@@ -1517,7 +1520,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
     CHECK(Particles["instances"].Size() == 16u);
     for (const core::Json& Instance : Particles["instances"].Elements()) {
         INFO(*Instance["effect_path"].AsString());
-        CHECK(Instance["live_particles"].AsU64().value_or(0) > 0u);
+        CHECK(test::ValueOf(Instance["live_particles"].AsU64()) > 0u);
     }
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
@@ -1659,7 +1662,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         }
         render::ImageRgba8& Image = Frames.emplace_back();
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-        CHECK(Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
+        CHECK(test::ValueOf(Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
         CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         Engine.Shutdown();
     }

@@ -6,6 +6,7 @@
 
 #include "TestRuntimeConfig.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
@@ -345,12 +346,12 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     const world::EntityId Panel = Test.Spawn(Side, Root);
     Test.Update(1920, 1080);
     CHECK(Test.Placed(Second).PositionPixels.y == Approx(100.0f));
-    CHECK(Test.Ui.Inspect()["layout_nodes"].AsU64().value_or(0) == 4u);
+    CHECK(Test.Ui.Inspect()["layout_nodes"] == 4u);
 
     REQUIRE(Entities.Despawn(First));
     Test.Update(1920, 1080);
     CHECK(Test.Placed(Second).PositionPixels.y == Approx(0.0f));
-    CHECK(Test.Ui.Inspect()["layout_nodes"].AsU64().value_or(0) == 3u);
+    CHECK(Test.Ui.Inspect()["layout_nodes"] == 3u);
 
     Entities.AddOrReplace<world::ChildOfComponent>(Second, world::ChildOfComponent{.Parent = Entities.MakeRef(Panel)});
     Test.Update(1920, 1080);
@@ -362,7 +363,7 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
 
     REQUIRE(Entities.Despawn(Root));
     Test.Update(1920, 1080);
-    CHECK(Test.Ui.Inspect()["layout_nodes"].AsU64().value_or(0) == 1u);
+    CHECK(Test.Ui.Inspect()["layout_nodes"] == 1u);
 }
 
 TEST_CASE("UI components need a Node", "[ui]") {
@@ -410,8 +411,8 @@ TEST_CASE("The UI clock advances every frame and Inspect reports the UI", "[ui]"
     CHECK(Time->Frame == 2u);
     CHECK(Time->ElapsedSec == Approx(2.0 / 60.0));
     const core::Json Report = Test.Ui.Inspect();
-    CHECK(Report["frame"].AsU64().value_or(0) == 2u);
-    CHECK(Report["scale_factor"].AsF64().value_or(0.0) == Approx(1.0));
+    CHECK(Report["frame"] == 2u);
+    CHECK(test::ValueOf(Report["scale_factor"].AsF64()) == Approx(1.0));
     CHECK(Report["systems"].IsObject());
 }
 

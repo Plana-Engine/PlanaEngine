@@ -270,7 +270,7 @@ TEST_CASE(
     REQUIRE(World.Despawn(ZoneTrigger));
 
     const core::Json PhysicsInspect = Physics.Inspect();
-    REQUIRE(PhysicsInspect["tracked_characters"].AsU64().value_or(0) == 1u);
+    REQUIRE(PhysicsInspect["tracked_characters"] == 1u);
     REQUIRE(PhysicsInspect["characters"].Size() == 1u);
     CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");
 
