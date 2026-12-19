@@ -7,6 +7,10 @@ race:libvulkan_lvp.so
 race:libLLVM
 # Lavapipe sometimes destroys a mutex its own worker thread still holds while a device is torn down.
 mutex:libvulkan_lvp.so
+# The Vulkan validation layer (vcpkg port vulkan-validationlayers) tracks each queue's submissions on a thread of
+# its own and releases a fence's lock there after the fence signals, so a fence destroyed after vkDeviceWaitIdle
+# looks like a race with that thread.
+race:libVkLayer_khronos_validation.so
 # Jolt is a vcpkg library built without -fsanitize=thread: its job reference count (Ref<Job>::Release) synchronizes
 # the worker that ran a job with the thread that frees it, but TSan cannot see that, so freeing a finished job looks
 # like a race with its Execute().
