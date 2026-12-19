@@ -143,9 +143,9 @@ using TextInputWorld = world::SystemWorld<
         UiListRuntimeComponent,
         world::NameComponent,
         UiInput,
-        InputFocus,
+        UiScreens,
         UiTime>,
-    world::Writes<TextInputComponent, TextInputRuntimeComponent, UiInputUse>>;
+    world::Writes<TextInputComponent, TextInputRuntimeComponent, InputFocus, UiInputUse>>;
 
 template <typename WorldType>
 world::EntityId FindValueText(WorldType& World, world::EntityId Field) {
@@ -277,9 +277,13 @@ void AskAction(TextInputWorld& World, world::EntityId Field, f32 Value, UiInputU
 void TextInputSystem(TextInputWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_input");
     const UiInput& Input = World.GetResource<UiInput>();
+    InputFocus& Focus = World.GetResource<InputFocus>();
     UiInputUse& Use = World.GetResource<UiInputUse>();
     const f64 Now = World.GetResource<UiTime>().ElapsedSec;
-    const world::EntityId Focused = World.Resolve(World.GetResource<InputFocus>().Focused);
+    const world::EntityId Focused = World.Resolve(Focus.Focused);
+    const bool InMenu = std::ranges::any_of(World.GetResource<UiScreens>().Layers, [](const UiScreenLayer& Layer) {
+        return Layer.InputMode == UiInputMode::Menu;
+    });
     World.Each<TextInputComponent, TextInputRuntimeComponent>(
         [&](world::EntityId Entity, TextInputComponent& Field, TextInputRuntimeComponent& State) {
             const auto* Button = World.TryGet<ButtonComponent>(Entity);
@@ -291,9 +295,10 @@ void TextInputSystem(TextInputWorld& World) {
                 return;
             }
             const auto* Interaction = World.TryGet<InteractionRuntimeComponent>(Entity);
+            const bool Pointed = Interaction != nullptr && Interaction->Value != UiInteraction::None;
             const bool Held = Interaction != nullptr && Interaction->Value == UiInteraction::Pressed;
             const bool WasEditing = State.Editing;
-            if (Held && Input.PointerPressed) {
+            if (Pointed && Input.PointerPressed) {
                 StartEditing(State, CaretByteAt(World, Entity, Field, Input.PointerPixels.x), Now);
             } else if (Held && Input.PointerDown && State.Editing) {
                 State.CaretByte = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
@@ -320,6 +325,9 @@ void TextInputSystem(TextInputWorld& World) {
                 }
             }
             if (!State.Editing) {
+                if (!InMenu) {
+                    Focus.Focused = {};
+                }
                 return;
             }
             Use.TextEditing = true;

@@ -1202,6 +1202,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiPreviewItem{});
     (void)Entities.SetResource(UiTextures{});
     (void)Entities.SetResource(UiDrag{});
+    (void)Entities.SetResource(UiPointer{});
     (void)Entities.SetResource(UiScreens{});
     (void)Entities.SetResource(
         UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false}

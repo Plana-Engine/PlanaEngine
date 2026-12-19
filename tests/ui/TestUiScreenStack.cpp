@@ -132,13 +132,15 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     CHECK_FALSE(HudKeys.NavigationUsed);
     CHECK_FALSE(HudKeys.AllInputUsed);
     CHECK(HudKeys.Actions.empty());
-    CHECK(Test.Focused() == Test.Find("hud_map"));
+    CHECK_FALSE(Test.Focused().IsValid());
 
     Test.Open(PausePath, Pause);
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{std::string(HudPath), std::string(PausePath)});
     CHECK_FALSE(Test.Focused().IsValid());
     CHECK(Test.StackIndexOf("pause_resume") > Test.StackIndexOf("hud_map"));
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"pause.resume"_id});
+    CHECK_FALSE(Test.Focused().IsValid());
+    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("pause_resume"));
     const ui::UiInputUse MenuKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(MenuKeys.NavigationUsed);
@@ -157,7 +159,7 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     Test.Update();
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{std::string(HudPath)});
     CHECK_FALSE(Test.Find("pause_resume").IsValid());
-    CHECK(Test.Focused() == Test.Find("hud_map"));
+    CHECK_FALSE(Test.Focused().IsValid());
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"hud.map"_id});
     CHECK_FALSE(Test.Ui.CloseScreen(PausePath));
 }

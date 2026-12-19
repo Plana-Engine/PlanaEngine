@@ -58,7 +58,8 @@ using FocusWorld = world::SystemWorld<
         ScrollPositionComponent,
         InputFocus,
         UiInputUse,
-        UiDrag>>;
+        UiDrag,
+        UiPointer>>;
 
 // How far, in display pixels, a press on a DragSource moves before it is a drag rather than a click.
 constexpr f32 DragStartPixels = 4.0f;
@@ -447,7 +448,14 @@ world::EntityId TakeFocusToChosenOption(FocusWorld& World, const InputTargets& T
     return Targets.Options[Selected];
 }
 
-void Activate(FocusWorld& World, InputTargets& Targets, world::EntityId Button, InputFocus& Focus, UiInputUse& Use) {
+void Activate(
+    FocusWorld& World,
+    InputTargets& Targets,
+    world::EntityId Button,
+    InputFocus& Focus,
+    UiInputUse& Use,
+    bool KeepFocus
+) {
     if (World.Has<SliderComponent>(Button) || World.Has<TextInputComponent>(Button) ||
         World.Has<SplitterComponent>(Button)) {
         return;
@@ -460,17 +468,17 @@ void Activate(FocusWorld& World, InputTargets& Targets, world::EntityId Button, 
         World.Get<DropdownComponent>(Dropdown).Selected = Index;
         AskAction(World, Dropdown, static_cast<f32>(Index), Use);
         CloseOwner(World, Targets, Dropdown);
-        Focus.Focused = World.MakeRef(Dropdown);
+        if (KeepFocus) {
+            Focus.Focused = World.MakeRef(Dropdown);
+        }
     } else if (World.Has<DropdownComponent>(Button)) {
         OpenOwner(World, Targets, Button);
-        Focus.Focused = World.MakeRef(Button);
     } else if (World.Has<MenuComponent>(Button)) {
         if (IsOpen(World, Button)) {
             CloseOwner(World, Targets, Button);
         } else {
             OpenOwner(World, Targets, Button);
         }
-        Focus.Focused = World.MakeRef(Button);
     } else if (World.Has<TabButtonComponent>(Button)) {
         SelectTab(World, Button, Use);
     } else if (auto* Checkbox = World.TryGet<CheckboxComponent>(Button); Checkbox != nullptr) {
@@ -480,7 +488,11 @@ void Activate(FocusWorld& World, InputTargets& Targets, world::EntityId Button, 
         AskAction(World, Button, 0.0f, Use);
     }
     if (InMenu) {
+        const world::EntityId Outer = Targets.Open.front();
         CloseFrom(World, Targets, 0u);
+        if (KeepFocus) {
+            Focus.Focused = World.MakeRef(Outer);
+        }
     }
     PlayClick(World, Button, Use);
 }
@@ -549,14 +561,22 @@ void Navigate(FocusWorld& World, InputTargets& Targets, const UiInput& Input, In
         Focus.Focused = {};
     }
     const auto* Editing = Focused.IsValid() ? World.TryGet<TextInputRuntimeComponent>(Focused) : nullptr;
-    if (Targets.Menu == nullptr || (Editing != nullptr && Editing->Editing)) {
+    if (Targets.Menu == nullptr) {
+        if (Focused.IsValid() && !World.Has<TextInputComponent>(Focused)) {
+            Focus.Focused = {};
+        }
+        return;
+    }
+    if (Editing != nullptr && Editing->Editing) {
         return;
     }
     if (Focused.IsValid() && StepSlider(World, Focused, Input, Use)) {
         Use.NavigationUsed = true;
     } else if (const std::optional<core::Vec2> Direction = NavigationDirection(Input); Direction.has_value()) {
-        const world::EntityId Next =
-            Focused.IsValid() ? FindNeighbor(World, Targets, Focused, *Direction) : FindFirst(World, Targets);
+        const world::EntityId Next = Focused.IsValid()
+            ? FindNeighbor(World, Targets, Focused, *Direction)
+            : (Targets.OpenDropdown.IsValid() ? TakeFocusToChosenOption(World, Targets, Focus)
+                                              : FindFirst(World, Targets));
         if (Next.IsValid()) {
             Focused = Next;
             Focus.Focused = World.MakeRef(Next);
@@ -565,7 +585,7 @@ void Navigate(FocusWorld& World, InputTargets& Targets, const UiInput& Input, In
         Use.NavigationUsed = Use.NavigationUsed || Focused.IsValid();
     }
     if (Input.ConfirmPressed && Focused.IsValid()) {
-        Activate(World, Targets, Focused, Focus, Use);
+        Activate(World, Targets, Focused, Focus, Use, true);
         Use.NavigationUsed = true;
     }
     if (Input.CancelPressed && !Targets.Open.empty()) {
@@ -697,6 +717,18 @@ void FocusSystem(FocusWorld& World) {
     InputTargets Targets = FindInputTargets(World);
     Use.AllInputUsed = Targets.Menu != nullptr;
 
+    UiPointer& Pointer = World.GetResource<UiPointer>();
+    const bool PointerMoved =
+        Input.PointerPresent && Pointer.LastPixels.has_value() && *Pointer.LastPixels != Input.PointerPixels;
+    Pointer.LastPixels = Input.PointerPresent ? std::optional<core::Vec2>(Input.PointerPixels) : std::nullopt;
+    if (PointerMoved) {
+        const world::EntityId Focused = World.Resolve(Focus.Focused);
+        const auto* Editing = Focused.IsValid() ? World.TryGet<TextInputRuntimeComponent>(Focused) : nullptr;
+        if (Editing == nullptr || !Editing->Editing) {
+            Focus.Focused = {};
+        }
+    }
+
     world::EntityId Held{};
     World.Each<InteractionRuntimeComponent>([&](world::EntityId Entity, const InteractionRuntimeComponent& State) {
         if (State.Value == UiInteraction::Pressed) {
@@ -712,14 +744,18 @@ void FocusSystem(FocusWorld& World) {
     }
     if (Input.PointerPressed && !Targets.Open.empty() && !Pointed.IsValid()) {
         Use.PointerUsed = true;
+        Focus.Focused = {};
         CloseFrom(World, Targets, 0u);
     } else if (Input.PointerPressed && Pointed.IsValid()) {
         Use.PointerUsed = true;
         Held = CanFocus(World, Targets, Pointed) ? Pointed : world::EntityId{};
+        Focus.Focused =
+            (Held.IsValid() && World.Has<TextInputComponent>(Held)) ? World.MakeRef(Held) : world::EntityRef{};
         if (Held.IsValid()) {
-            Focus.Focused = World.MakeRef(Held);
             StartHold(World, Held, Input, Use);
         }
+    } else if (Input.PointerPressed) {
+        Focus.Focused = {};
     }
     if (Held.IsValid() && Input.PointerPresent) {
         FollowHold(World, Held, Input, Use);
@@ -728,7 +764,7 @@ void FocusSystem(FocusWorld& World) {
         Use.PointerUsed = true;
         const bool Dropped = Input.PointerReleased && EndHold(World, Targets, Held, Input, Use);
         if (Input.PointerReleased && Held == Pointed && !Dropped) {
-            Activate(World, Targets, Held, Focus, Use);
+            Activate(World, Targets, Held, Focus, Use, false);
         }
         Held = {};
     } else if (Held.IsValid()) {

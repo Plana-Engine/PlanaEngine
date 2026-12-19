@@ -180,6 +180,13 @@ struct UiDrag {
     bool Dragging = false;
 };
 
+// Where the pointer stood on the last frame that had one, so only real pointer motion clears keyboard focus.
+struct UiPointer {
+    static constexpr std::string_view ResourceName = "UiPointer";
+
+    std::optional<core::Vec2> LastPixels;
+};
+
 struct UiPreviewItem {
     static constexpr std::string_view ResourceName = "UiPreviewItem";
 

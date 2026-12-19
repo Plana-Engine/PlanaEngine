@@ -247,13 +247,19 @@ TEST_CASE("A menu bar opens a menu on click and another on pointing at it", "[ui
     CHECK(Test.Open("view_menu"));
     CHECK(Test.Placed("view_popup").Shown);
     CHECK_FALSE(Test.Placed("scene_popup").Shown);
+    CHECK(Test.PanelStyle("scene_menu") == "button"_id);
+    CHECK(Test.PanelStyle("view_menu") == "button_pressed"_id);
 
     (void)Test.Point(OnSceneMenu);
     CHECK(Test.Open("scene_menu"));
     CHECK_FALSE(Test.Open("view_menu"));
+    CHECK(Test.PanelStyle("scene_menu") == "button_pressed"_id);
+    CHECK(Test.PanelStyle("view_menu") == "button"_id);
 
     CHECK(Test.Click(OnSceneMenu).Actions.empty());
     CHECK_FALSE(Test.Open("scene_menu"));
+    (void)Test.Point(OnNothing);
+    CHECK(Test.PanelStyle("scene_menu") == "button"_id);
     (void)Test.Point(OnViewMenu);
     CHECK_FALSE(Test.Open("view_menu"));
 }
@@ -270,6 +276,7 @@ TEST_CASE("A menu item asks for its action and closes every open menu", "[ui][me
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
     CHECK_FALSE(Test.Open("scene_menu"));
+    CHECK(Test.PanelStyle("scene_menu") == "button"_id);
 }
 
 TEST_CASE("A menu item wrapped in a row node (a list item) asks for its action too", "[ui][menu]") {
@@ -319,13 +326,21 @@ TEST_CASE("Tabs show the selected page, which takes the room of the others", "[u
     CHECK(Test.PanelStyle("tab_hierarchy") == "button_pressed"_id);
     CHECK(Test.PanelStyle("tab_inspector") == "button"_id);
 
+    (void)Test.Click({50.0f, 220.0f});
     const ui::UiInputUse Chosen = Test.Click({150.0f, 220.0f});
     CHECK(Chosen.Actions == Actions{{.Action = "editor.tab"_id, .Input = 0.0f, .Text = "inspector"}});
     CHECK(Test.Ui.GetWorld().Get<ui::TabsComponent>(Test.Find("tabs")).Selected == "inspector"_id);
     CHECK_FALSE(Test.Placed("page_hierarchy").Shown);
     CHECK(Test.Placed("page_inspector").Shown);
     CHECK(Test.Placed("page_inspector").PositionPixels == core::Vec2{0.0f, 240.0f});
+    (void)Test.Point(OnNothing);
+    CHECK(Test.PanelStyle("tab_hierarchy") == "button"_id);
     CHECK(Test.PanelStyle("tab_inspector") == "button_pressed"_id);
+
+    Test.Ui.GetWorld().Get<ui::TabsComponent>(Test.Find("tabs")).Selected = "hierarchy"_id;
+    Test.Update();
+    CHECK(Test.PanelStyle("tab_hierarchy") == "button_pressed"_id);
+    CHECK(Test.PanelStyle("tab_inspector") == "button"_id);
 }
 
 TEST_CASE("Dragging a splitter resizes its target, kept at least its smallest size", "[ui][splitter]") {
