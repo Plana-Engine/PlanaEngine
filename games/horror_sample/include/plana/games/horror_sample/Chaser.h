@@ -46,6 +46,10 @@ struct ChaserComponent {
     f32 ChaseSpeedMps = 1.9f;
     f32 CatchDistanceM = 1.2f;
     f32 SearchSpotDistanceM = 2.0f;
+    f64 ChaseRetargetM = 0.5;
+    f64 RetargetM = 0.05;
+    f64 DoorReachM = 1.0;
+    f64 DoorHandleHeightM = 1.0;
     core::GameTimer RestartTimer{.DurationSec = 2.0f};
     world::EntityRef PatrolStop{};
     core::WorldPosition64 LastKnownPosition{0.0, 0.0, 0.0};
@@ -73,8 +77,9 @@ enum class ChaserState : u8 {
 // The search spot to walk to after this tick: 0 outside a search, the next spot once the walk to Spot arrived.
 [[nodiscard]] u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot);
 
-// True once a walk to Place has stopped there (arrived or found no way on).
+// True once a walk to Place has stopped within Chaser.RetargetM of it (arrived or found no way on).
 [[nodiscard]] bool HasArrivedAt(
+    const ChaserComponent& Chaser,
     const navigation::NavigationAgentRuntimeComponent* Walk,
     const core::WorldPosition64& Place
 );
