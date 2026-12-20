@@ -22,6 +22,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 CAPTURE_DIRECTORY = os.path.join(ROOT, "scripts", "capture")
 sys.path.insert(0, os.path.join(ROOT, "scripts", "content"))
 sys.path.insert(0, CAPTURE_DIRECTORY)
+import fetch_material_samples  # noqa: E402
 import generate_lookdev_kit  # noqa: E402
 import lookdev_capture  # noqa: E402
 
@@ -97,6 +98,35 @@ class LookDevCaptureTest(unittest.TestCase):
         )
         active = [c["params"]["uuid"] for c in patches if c["params"]["components"]["Camera"]["is_active"]]
         self.assertEqual(active, [cameras["kit"]])
+
+
+class MaterialSamplesTest(unittest.TestCase):
+    def test_mesh_triangles_face_outward(self):
+        positions, normals, uvs, indices = fetch_material_samples.sample_mesh(2)
+        self.assertEqual(len(positions), len(uvs))
+        self.assertAlmostEqual(min(p[1] for p in positions), 0.0)
+        for first in range(0, len(indices), 3):
+            a, b, c = (positions[index] for index in indices[first : first + 3])
+            ab = [b[i] - a[i] for i in range(3)]
+            ac = [c[i] - a[i] for i in range(3)]
+            cross = [ab[(i + 1) % 3] * ac[(i + 2) % 3] - ab[(i + 2) % 3] * ac[(i + 1) % 3] for i in range(3)]
+            self.assertGreaterEqual(sum(cross[i] * normals[indices[first]][i] for i in range(3)), -1e-9)
+
+    def test_scene_shows_every_material_and_is_captured(self):
+        scene = fetch_material_samples.build_scene()
+        shown = [entity["components"].get("Mesh", {}).get("mesh_asset_path") for entity in scene["entities"]]
+        for material in fetch_material_samples.MATERIALS:
+            self.assertEqual(shown.count(f"engine://materials/{material.name}"), 1)
+        with tempfile.TemporaryDirectory() as content_root:
+            logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", "material_samples")
+            self.assertEqual(
+                os.path.join(ROOT, "content", logical.removeprefix("engine://")).replace("\\", "/"),
+                fetch_material_samples.SCENE_PATH.as_posix(),
+            )
+            os.makedirs(os.path.dirname(physical))
+            with open(physical, "w", encoding="utf-8") as handle:
+                json.dump(scene, handle)
+            self.assertEqual(len(lookdev_capture.shot_cameras(physical, content_root)), 8)
 
 
 class LookDevCompareTest(unittest.TestCase):
