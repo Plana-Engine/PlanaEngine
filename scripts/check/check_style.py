@@ -249,6 +249,7 @@ EXTERNAL_NAMES: frozenset[str] = frozenset(
         "WideCharToMultiByte",
         "InitializeProcThreadAttributeList",
         "UpdateProcThreadAttribute",
+        "GetProcAddress",
         "DeleteProcThreadAttributeList",
         "WinSock2",  # Win32
         "DbgHelp",

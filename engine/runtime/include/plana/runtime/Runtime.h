@@ -263,6 +263,9 @@ public:
     // them again (engine and game module types, resources, tunings, systems) and loads the save back. Window, GPU and
     // assets stay. Returns what the save held that the new types no longer have. Call it between frames.
     [[nodiscard]] core::Result<std::vector<std::string>> RebuildWorld();
+    // RebuildWorld with Module's code from here on. On success nothing of the old module is in use any more. After an
+    // error TryGetGameModule says which module runs: the old one when the running game could not be saved.
+    [[nodiscard]] core::Result<std::vector<std::string>> SwapGameModule(gameplay::IGameModule* Module);
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     u32 PollHotReload();
