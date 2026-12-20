@@ -33,6 +33,7 @@
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
 #if !defined(PLANA_HEADLESS_ONLY)
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/editor/EditorApp.h"
 #endif
 #include "plana/world/Components.h"
@@ -456,8 +457,9 @@ TEST_CASE(
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping First Person Sample Editor UI test");
     }
 
+    agent::EditorCommandRegistry Commands(Engine);
     editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Session.Initialize(Commands, editor::EditorConfig{.StartPaused = true}));
 
     const auto HasScheduledPass = [&Engine](std::string_view PassName) {
         for (const core::Json& Pass :
