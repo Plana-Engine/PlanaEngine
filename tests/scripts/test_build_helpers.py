@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/build_helpers.ps1 (CTest `plana_build_helpers_test`): Remove-StaleCompilerCache removes a build
+"""Test for scripts/dev/build_helpers.ps1 (CTest `plana_build_helpers_test`): Remove-StaleCompilerCache removes a build
 folder's CMake cache only when the compiler it names no longer exists, as after a Visual Studio update replaces its
 MSVC folder. Windows only."""
 
@@ -13,7 +13,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 
 
 def remove_stale_compiler_cache(build_directory):
-    helpers = os.path.join(ROOT, "scripts", "build_helpers.ps1")
+    helpers = os.path.join(ROOT, "scripts", "dev", "build_helpers.ps1")
     script = f". '{helpers}'\nRemove-StaleCompilerCache -BuildDirectory '{build_directory}'"
     result = subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True, check=True

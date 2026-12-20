@@ -79,7 +79,7 @@ plana::agent::AiChatConfig MakeFakeConfig(std::vector<std::string> ExtraArgument
     };
     Config.WorkingDirectory = std::filesystem::current_path().string();
     Config.McpServers = {
-        plana::agent::MakeEngineMcpServer("C:/Python/python.exe", "C:/Plana/scripts/plana_mcp.py", 45123)
+        plana::agent::MakeEngineMcpServer("C:/Python/python.exe", "C:/Plana/scripts/dev/plana_mcp.py", 45123)
     };
     return Config;
 }
@@ -283,7 +283,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     CHECK(Setup["mcpServers"][0]["command"] == "C:/Python/python.exe");
     CHECK(
         Setup["mcpServers"][0]["args"] ==
-        plana::core::Json::MakeArray({"-B", "C:/Plana/scripts/plana_mcp.py", "--port", "45123"})
+        plana::core::Json::MakeArray({"-B", "C:/Plana/scripts/dev/plana_mcp.py", "--port", "45123"})
     );
     CHECK(Setup["mcpServers"][0]["env"] == plana::core::Json::MakeArray());
 

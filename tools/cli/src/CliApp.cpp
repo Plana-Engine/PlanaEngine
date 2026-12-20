@@ -106,7 +106,7 @@ i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& 
         return 1;
     }
     PLANA_LOG_INFO(
-        "Wrote {} frames and {} audio frames to '{}' (MP4: python scripts/encode_movie.py {})",
+        "Wrote {} frames and {} audio frames to '{}' (MP4: python scripts/capture/encode_movie.py {})",
         Movie->FramesWritten,
         Movie->AudioFramesWritten,
         Options.MovieDirectory,

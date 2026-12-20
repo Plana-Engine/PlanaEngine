@@ -1,6 +1,6 @@
 // ECS scale baseline: what spawning, despawning, going over and ticking 1k, 10k and 100k entities costs,
 // so the change-detection question (docs/research/BEVY_ECS_COMPARISON.md 2.4) is answered with numbers. Times are only
-// logged: scripts/benchmark.ps1 -Benchmark World runs these in a Release build on the reference PC, since hosted CI
+// logged: scripts/capture/benchmark.ps1 -Benchmark World runs these in a Release build on the reference PC, since hosted CI
 // runners differ too much in speed.
 
 #include <algorithm>

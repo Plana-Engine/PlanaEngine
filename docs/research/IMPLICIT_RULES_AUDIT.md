@@ -129,7 +129,7 @@ k개를 읽으면 워드의 하위 4k비트가 원래 워드의 상위 4k비트�
 
 ## 5. 이름을 UUID로 만드는 두 구현과 적용 조건
 
-engine/core/src/Uuid.cpp의 FromName과 scripts/entity_uuid.py의 uuid_from_name은 같은 UTF-8 바이트열을 받는 경우 길이와 초기값이 같다.
+engine/core/src/Uuid.cpp의 FromName과 scripts/content/entity_uuid.py의 uuid_from_name은 같은 UTF-8 바이트열을 받는 경우 길이와 초기값이 같다.
 FNV-1a는 각 바이트마다 같은 XOR과 곱셈을 한다.
 보조 워드도 같은 덧셈, XOR, 시프트, 곱셈을 하며 Python의 마스크가 C++ 부호 없는 64비트 연산과 같다.
 바이트 인덱스에 대한 귀납으로 두 워드는 항상 같다.
@@ -218,7 +218,7 @@ tests/world/TestWorldEcsAndScene.cpp 915–938의 게임 탐색 단계가 통과
 
 ## 12. 테스트 프로세스가 상속한 PowerShell 실행 정책
 
-tests/scripts/test_build_helpers.py 18행은 Windows PowerShell 자식 프로세스에서 scripts/build_helpers.ps1을 불러온다.
+tests/scripts/test_build_helpers.py 18행은 Windows PowerShell 자식 프로세스에서 scripts/dev/build_helpers.ps1을 불러온다.
 현재 기본 정책에서는 스크립트 로딩 시 PSSecurityException이 발생했다.
 해당 테스트 1008번을 저장소의 Windows 빌드 명령에 명시된 -ExecutionPolicy Bypass 옵션으로 시작한 프로세스에서 다시 실행하니 하위 테스트 3개가 통과했다.
 사용자와 시스템 실행 정책은 변경하지 않았다.

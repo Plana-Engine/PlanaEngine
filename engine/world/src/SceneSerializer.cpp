@@ -37,7 +37,7 @@ core::Result<SceneHeader> ValidateSceneHeader(const core::Json& RootJson) {
             core::ErrorCode::InvalidData,
             std::format(
                 "scene schema_version must be {} (found {}); convert an older scene with python "
-                "scripts/migrate_scenes.py",
+                "scripts/content/migrate_scenes.py",
                 SceneSerializer::CurrentSchemaVersion,
                 RootJson.Contains("schema_version") ? core::ToCompactJsonText(RootJson["schema_version"])
                                                     : std::string("none")
@@ -88,7 +88,7 @@ core::Result<SceneEntry> ParseEntityEntry(const core::Json& EntryJson) {
     if (EntryJson.Contains("tag")) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "entity 'tag' is now the Tag component; run scripts/migrate_scenes.py on the scene"
+            "entity 'tag' is now the Tag component; run scripts/content/migrate_scenes.py on the scene"
         );
     }
     Entry.Name = EntryJson.Contains("name") ? *EntryJson["name"].AsString() : std::string{};
@@ -155,7 +155,7 @@ void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& Runt
                 core::ErrorCode::InvalidData,
                 std::format(
                     "entity {} holds the runtime-only component {}, which the engine makes while the game runs and "
-                    "a scene never holds; run scripts/migrate_scenes.py on the scene",
+                    "a scene never holds; run scripts/content/migrate_scenes.py on the scene",
                     Id.ToString(),
                     Description->Name
                 )

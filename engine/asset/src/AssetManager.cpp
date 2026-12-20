@@ -48,7 +48,7 @@ std::string CheckAssetKey(std::string_view Key) {
         if (Warned.size() < 256u && Warned.emplace(Key).second) {
             PLANA_LOG_ERROR(
                 "Asset key '{}' does not name its content root; write it as 'engine://models/<model>/...' "
-                "or 'game://...' (python scripts/migrate_scenes.py converts old scenes)",
+                "or 'game://...' (python scripts/content/migrate_scenes.py converts old scenes)",
                 Key
             );
         }

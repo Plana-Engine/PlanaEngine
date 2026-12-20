@@ -327,7 +327,7 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
             }
         }
 
-        // PMX conversions (scripts/convert_pmx_to_gltf.py) carry the MMD rig in the root extras.mmd.
+        // PMX conversions (scripts/content/convert_pmx_to_gltf.py) carry the MMD rig in the root extras.mmd.
         core::Result<asset::MmdRigData> MmdRig = BuildMmdRigFromGltfExtras(RawGltfJson, UnifiedNodeToJointIndex);
         if (!MmdRig) {
             return core::Fail(std::move(MmdRig).error().WithContext(PathToUtf8(GltfPath)));

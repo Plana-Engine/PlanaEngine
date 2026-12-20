@@ -286,7 +286,7 @@ bool AiChatPanel::StartChat() {
     Config.WorkingDirectory =
         RepositoryRoot.empty() ? std::filesystem::current_path().string() : RepositoryRoot.string();
     const std::filesystem::path RelayScript =
-        std::filesystem::path(Config.WorkingDirectory) / "scripts" / "plana_mcp.py";
+        std::filesystem::path(Config.WorkingDirectory) / "scripts" / "dev" / "plana_mcp.py";
     std::string Python = platform::FindExecutableOnPath("python");
     if (Python.empty()) {
         Python = platform::FindExecutableOnPath("python3");

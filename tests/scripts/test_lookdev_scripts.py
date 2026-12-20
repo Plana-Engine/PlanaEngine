@@ -19,8 +19,9 @@ import unittest
 import zlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SCRIPTS_DIRECTORY = os.path.join(ROOT, "scripts")
-sys.path.insert(0, SCRIPTS_DIRECTORY)
+CAPTURE_DIRECTORY = os.path.join(ROOT, "scripts", "capture")
+sys.path.insert(0, os.path.join(ROOT, "scripts", "content"))
+sys.path.insert(0, CAPTURE_DIRECTORY)
 import generate_lookdev_kit  # noqa: E402
 import lookdev_capture  # noqa: E402
 
@@ -52,7 +53,7 @@ class LookDevGeneratorsTest(unittest.TestCase):
             for name in ("lookdev_kit.gltf", "lookdev_kit.bin"):
                 self.assertTrue(
                     filecmp.cmp(os.path.join(temporary_directory, name), os.path.join(original, name), shallow=False),
-                    f"{name} differs; rerun scripts/generate_lookdev_kit.py",
+                    f"{name} differs; rerun scripts/content/generate_lookdev_kit.py",
                 )
 
     def test_kit_has_color_chart_and_balls(self):
@@ -122,7 +123,7 @@ class LookDevCompareTest(unittest.TestCase):
                 [
                     sys.executable,
                     "-B",
-                    os.path.join(SCRIPTS_DIRECTORY, "lookdev_compare.py"),
+                    os.path.join(CAPTURE_DIRECTORY, "lookdev_compare.py"),
                     "--before",
                     os.path.join(temporary_directory, "before"),
                     "--after",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Test for scripts/pre_pr_check.ps1 (CTest `plana_pre_pr_check_test`): step 0 (`committed`) rejects modified, staged,
-and untracked files immediately before any merge, build, or WSL check runs, while ignoring `.gitignore` paths. Windows
-only."""
+"""Test for scripts/check/pre_pr_check.ps1 (CTest `plana_pre_pr_check_test`): step 0 (`committed`) rejects modified,
+staged, and untracked files immediately before any merge, build, or WSL check runs, while ignoring `.gitignore` paths.
+Windows only."""
 
 import os
 import shutil
@@ -18,10 +18,9 @@ def run_git(repository: str, *arguments: str) -> None:
 
 
 def make_test_repository(temporary: str) -> str:
-    scripts_directory = os.path.join(temporary, "scripts")
-    os.makedirs(scripts_directory, exist_ok=True)
-    for name in ("pre_pr_check.ps1", "build_helpers.ps1", "clean_build.py"):
-        shutil.copy2(os.path.join(ROOT, "scripts", name), os.path.join(scripts_directory, name))
+    for group, name in (("check", "pre_pr_check.ps1"), ("dev", "build_helpers.ps1"), ("dev", "clean_build.py")):
+        os.makedirs(os.path.join(temporary, "scripts", group), exist_ok=True)
+        shutil.copy2(os.path.join(ROOT, "scripts", group, name), os.path.join(temporary, "scripts", group, name))
     with open(os.path.join(temporary, ".gitignore"), "w", encoding="utf-8") as handle:
         handle.write("/scratch/\n")
     with open(os.path.join(temporary, "tracked.txt"), "w", encoding="utf-8") as handle:
@@ -31,7 +30,7 @@ def make_test_repository(temporary: str) -> str:
     run_git(temporary, "config", "user.name", "Test")
     run_git(temporary, "add", ".gitignore", "tracked.txt", "scripts")
     run_git(temporary, "commit", "--quiet", "-m", "initial")
-    return os.path.join(scripts_directory, "pre_pr_check.ps1")
+    return os.path.join(temporary, "scripts", "check", "pre_pr_check.ps1")
 
 
 def run_pre_pr_check(script_path: str) -> subprocess.CompletedProcess[str]:
@@ -54,7 +53,7 @@ class PrePrCheckCommittedGateTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("FAIL committed", result.stdout)
             self.assertIn("tracked.txt", result.stdout)
-            self.assertIn("scripts/format.ps1", result.stdout)
+            self.assertIn("scripts/check/format.ps1", result.stdout)
             self.assertNotIn("--- stack ---", result.stdout)
 
     def test_staged_uncommitted_file_fails_immediately(self) -> None:
@@ -86,9 +85,11 @@ class PrePrCheckCommittedGateTest(unittest.TestCase):
             self.assertIn("leftover.txt", dirty_result.stdout)
 
             os.remove(untracked)
-            with open(os.path.join(temporary, "scripts", "check_pr_stack.py"), "w", encoding="utf-8") as handle:
+            with open(
+                os.path.join(temporary, "scripts", "check", "check_pr_stack.py"), "w", encoding="utf-8"
+            ) as handle:
                 handle.write("import sys\nsys.exit(1)\n")
-            run_git(temporary, "add", "scripts/check_pr_stack.py")
+            run_git(temporary, "add", "scripts/check/check_pr_stack.py")
             run_git(temporary, "commit", "--quiet", "-m", "add stub stack check")
 
             clean_result = run_pre_pr_check(script_path)

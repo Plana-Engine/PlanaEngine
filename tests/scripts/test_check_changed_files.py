@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Test for scripts/check_changed_files.py (CTest `plana_check_changed_files_test`): the flags clang-tidy gets for the
-compile commands of each compiler and the source files a changed header reaches. Standard library only.
+"""Test for scripts/check/check_changed_files.py (CTest `plana_check_changed_files_test`): the flags clang-tidy gets for
+the compile commands of each compiler and the source files a changed header reaches. Standard library only.
 """
 
 import pathlib
@@ -8,7 +8,7 @@ import sys
 import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "check"))
 import check_changed_files  # noqa: E402
 
 

@@ -1,6 +1,6 @@
 # Python tool settings for scripts/ and tests/scripts/ (no package is built from this repository).
 
-# `ruff format` lays the code out and `ruff check` lints it (AGENTS.md rule `mechanical-formatting`). scripts/format.sh
+# `ruff format` lays the code out and `ruff check` lints it (AGENTS.md rule `mechanical-formatting`). scripts/check/format.sh
 # runs both with --no-cache (no .ruff_cache folder); CI pins the same ruff version.
 [tool.ruff]
 line-length = 120

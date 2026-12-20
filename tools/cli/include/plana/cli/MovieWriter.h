@@ -19,7 +19,7 @@ namespace plana::cli {
 // Offline movie output (`plana --write-movie <DIR>`): the runtime steps on its deterministic clock (one fixed tick per
 // frame, or a virtual display rate with --frame-rate whose frames blend between ticks; never real time), every rendered
 // frame is read back and saved as a PNG, and the audio the ticks mix is saved beside it, so picture and sound line up
-// exactly whatever the machine's speed. scripts/encode_movie.py turns the folder into an MP4 with ffmpeg. Details:
+// exactly whatever the machine's speed. scripts/capture/encode_movie.py turns the folder into an MP4 with ffmpeg. Details:
 // ARCHITECTURE 3.7 (Offline Movie Output).
 //
 // Folder contents: frame_000000.png ... (one per written frame, capture metadata in the first), audio.wav (16-bit PCM,

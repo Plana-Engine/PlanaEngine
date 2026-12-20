@@ -122,7 +122,7 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
             core::ErrorCode::InvalidData,
             std::format(
                 "schema_version must be {} (prefabs use the scene file format; convert with python "
-                "scripts/migrate_scenes.py)",
+                "scripts/content/migrate_scenes.py)",
                 SceneSerializer::CurrentSchemaVersion
             )
         );
