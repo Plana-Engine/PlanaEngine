@@ -12,6 +12,13 @@ option(PLANA_SHIPPING "Build shipping game executables without agent, Editor, CL
 if(PLANA_SHIPPING AND PLANA_BUILD_TESTS)
     message(FATAL_ERROR "PLANA_SHIPPING builds no tests (they link the development tools); set PLANA_BUILD_TESTS=OFF")
 endif()
+# Development builds (the debug presets): each game module is a DLL the running engine can swap (runtime::GameLibrary).
+# The engine stays one executable, which exports what game code uses (cmake/PlanaGameProject.cmake); plana_tests links
+# every game statically either way.
+option(PLANA_GAME_MODULE_DLL "Build each game module as a DLL its executable loads" OFF)
+if(PLANA_SHIPPING AND PLANA_GAME_MODULE_DLL)
+    message(FATAL_ERROR "PLANA_SHIPPING links the game into one executable; set PLANA_GAME_MODULE_DLL=OFF")
+endif()
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
 # OFF in CI's build jobs, whose separate clang-tidy jobs build the same objects with it in parallel

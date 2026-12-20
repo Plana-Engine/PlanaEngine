@@ -477,6 +477,10 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
 }
 
 core::Result<std::vector<std::string>> Runtime::RebuildWorld() {
+    return SwapGameModule(Self->Config.GameModule);
+}
+
+core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameModule* Module) {
     core::Result<core::Json> Saved = SaveFastRestart();
     if (!Saved) {
         return core::Fail(std::move(Saved).error().WithContext("rebuild world"));
@@ -487,6 +491,7 @@ core::Result<std::vector<std::string>> Runtime::RebuildWorld() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     std::destroy_at(&Self->ActiveWorld);
     std::construct_at(&Self->ActiveWorld);
+    Self->Config.GameModule = Module;
     RegisterEngineComponents(Self->ActiveWorld);
     if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
         return core::Fail(std::move(Prepared).error().WithContext("rebuild world"));
