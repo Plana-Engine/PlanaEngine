@@ -162,3 +162,55 @@ TEST_CASE("A FreeFlyCamera's own speed sets how far the free-fly keys move it", 
     CHECK(SceneCameraHeight(Engine) > 2.0 + 1e-4);
     Engine.Shutdown();
 }
+
+TEST_CASE("Scene cameras emit a non-shadowing Camera preview mesh while editing", "[runtime][camera][render]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana_camera_preview_mesh");
+    std::filesystem::create_directories(Content.Path / "scenes");
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-camera-preview-mesh");
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    WriteCameraScene(Engine.GetVfs(), "engine://scenes/camera.scene.json", 2.0);
+    REQUIRE(Engine.LoadScene("engine://scenes/camera.scene.json"));
+    Engine.SetSimulationPaused(true);
+    Engine.SetViewerCameraEnabled(true);
+    REQUIRE(Engine.StepFrame());
+
+    const auto CountCameraPreviews = [](const render::RenderScene& Scene) {
+        usize Count = 0u;
+        for (const render::RenderObject& Object : Scene.Objects) {
+            if (Object.CookedMeshPath.starts_with("engine://models/editor_camera")) {
+                ++Count;
+            }
+        }
+        return Count;
+    };
+
+    // Off by default so headless captures and gameplay stay unchanged.
+    CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
+
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"cameras", true}}));
+    const render::RenderScene Editing = Engine.BuildWorldRenderScene();
+    REQUIRE(CountCameraPreviews(Editing) == 1u);
+    const world::EntityId Camera = world::ActiveCameraOf(std::as_const(Engine.GetWorld()));
+    const render::RenderObject& Preview = Editing.Objects.front();
+    CHECK(Preview.EntityId == Camera.Pack64());
+    CHECK_FALSE(Preview.CastShadows);
+    CHECK_FALSE(Preview.UseBindlessChecker);
+    CHECK(Preview.WorldPosition.Y == Catch::Approx(2.0));
+
+    // Hide camera previews during live play when viewing through the game camera.
+    Engine.SetViewerCameraEnabled(false);
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrame());
+    CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
+
+    // Entities that already own a MeshComponent keep their own mesh instead of adding a preview.
+    Engine.SetViewerCameraEnabled(true);
+    Engine.GetWorld().AddOrReplace<world::MeshComponent>(Camera).MeshAssetPath =
+        core::MeshPath("engine://primitives/box");
+    CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
+    Engine.Shutdown();
+}
