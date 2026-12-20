@@ -6,7 +6,6 @@
   "entities": [
     {
       "name": "settings_root",
-      "uuid": "7a500000-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "align_items": "Center",
@@ -26,11 +25,10 @@
     },
     {
       "name": "settings_heading",
-      "uuid": "7a500000-0000-4000-8000-000000000002",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000001"
+          "parent": "settings_root"
         },
         "Text": {
           "key": "settings.title",
@@ -40,10 +38,9 @@
     },
     {
       "name": "quality_row",
-      "uuid": "7a500000-0000-4000-8000-000000000003",
       "components": {
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000001"
+          "parent": "settings_root"
         },
         "Node": {
           "align_items": "Center",
@@ -54,10 +51,9 @@
     },
     {
       "name": "quality_label",
-      "uuid": "7a500000-0000-4000-8000-000000000004",
       "components": {
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000003"
+          "parent": "quality_row"
         },
         "Node": {
           "width": "280px"
@@ -70,14 +66,13 @@
     },
     {
       "name": "quality",
-      "uuid": "7a500000-0000-4000-8000-000000000005",
       "components": {
         "Dropdown": {},
         "Button": {
           "style": "button"
         },
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000003"
+          "parent": "quality_row"
         },
         "Node": {
           "align_items": "Center",
@@ -103,11 +98,10 @@
     },
     {
       "name": "quality_face",
-      "uuid": "7a500000-0000-4000-8000-000000000006",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000005"
+          "parent": "quality"
         },
         "Text": {
           "key": "settings.quality_high",
@@ -117,11 +111,10 @@
     },
     {
       "name": "quality_popup",
-      "uuid": "7a500000-0000-4000-8000-000000000007",
       "components": {
         "Popup": {},
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000005"
+          "parent": "quality"
         },
         "GlobalZIndex": {
           "value": 1
@@ -140,13 +133,12 @@
     },
     {
       "name": "quality_high",
-      "uuid": "7a500000-0000-4000-8000-000000000008",
       "components": {
         "Button": {
           "style": "row"
         },
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000007"
+          "parent": "quality_popup"
         },
         "Node": {
           "align_items": "Center",
@@ -157,11 +149,10 @@
     },
     {
       "name": "quality_high_text",
-      "uuid": "7a500000-0000-4000-8000-000000000009",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000008"
+          "parent": "quality_high"
         },
         "Text": {
           "key": "settings.quality_high",
@@ -171,13 +162,12 @@
     },
     {
       "name": "quality_medium",
-      "uuid": "7a500000-0000-4000-8000-000000000010",
       "components": {
         "Button": {
           "style": "row"
         },
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000007"
+          "parent": "quality_popup"
         },
         "Node": {
           "align_items": "Center",
@@ -188,11 +178,10 @@
     },
     {
       "name": "quality_medium_text",
-      "uuid": "7a500000-0000-4000-8000-000000000011",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000010"
+          "parent": "quality_medium"
         },
         "Text": {
           "key": "settings.quality_medium",
@@ -202,13 +191,12 @@
     },
     {
       "name": "quality_low",
-      "uuid": "7a500000-0000-4000-8000-000000000012",
       "components": {
         "Button": {
           "style": "row"
         },
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000007"
+          "parent": "quality_popup"
         },
         "Node": {
           "align_items": "Center",
@@ -219,11 +207,10 @@
     },
     {
       "name": "quality_low_text",
-      "uuid": "7a500000-0000-4000-8000-000000000013",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000012"
+          "parent": "quality_low"
         },
         "Text": {
           "key": "settings.quality_low",
@@ -233,13 +220,12 @@
     },
     {
       "name": "close",
-      "uuid": "7a500000-0000-4000-8000-000000000014",
       "components": {
         "Button": {
           "style": "button"
         },
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000001"
+          "parent": "settings_root"
         },
         "Node": {
           "align_items": "Center",
@@ -257,11 +243,10 @@
     },
     {
       "name": "close_text",
-      "uuid": "7a500000-0000-4000-8000-000000000015",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a500000-0000-4000-8000-000000000014"
+          "parent": "close"
         },
         "Text": {
           "key": "settings.close",

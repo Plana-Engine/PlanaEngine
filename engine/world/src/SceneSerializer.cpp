@@ -377,9 +377,14 @@ void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFun
     return core::Uuid::TryParse(Text, Parsed);
 }
 
+[[nodiscard]] core::Uuid ScopedEntityUuid(std::string_view NamePrefix, std::string_view Name) {
+    return NamePrefix.empty() ? core::Uuid::FromName(Name)
+                              : core::Uuid::FromName(std::format("{}{}", NamePrefix, Name));
+}
+
 }  // namespace
 
-void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document) {
+void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix) {
     core::Json* const Entities = Document.Find("entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return;
@@ -395,7 +400,7 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
             continue;
         }
         NameOfUuid.emplace(UuidText, Name);
-        if (UuidText == core::Uuid::FromName(Name).ToString()) {
+        if (UuidText == ScopedEntityUuid(NamePrefix, Name).ToString()) {
             (void)Entry.Erase("uuid");
         }
     }
@@ -410,7 +415,11 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
     }
 }
 
-core::Result<void> SceneSerializer::ResolveFileNames(const World& ComponentSource, core::Json& Document) {
+core::Result<void> SceneSerializer::ResolveFileNames(
+    const World& ComponentSource,
+    core::Json& Document,
+    std::string_view NamePrefix
+) {
     core::Json* const Entities = Document.Find("entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return {};
@@ -426,7 +435,7 @@ core::Result<void> SceneSerializer::ResolveFileNames(const World& ComponentSourc
             continue;
         }
         if (!Entry.Contains("uuid")) {
-            Entry["uuid"] = core::Uuid::FromName(Name).ToString();
+            Entry["uuid"] = ScopedEntityUuid(NamePrefix, Name).ToString();
         }
         if (const std::string* UuidText = Entry["uuid"].AsString(); UuidText != nullptr) {
             UuidOfName.emplace(Name, *UuidText);

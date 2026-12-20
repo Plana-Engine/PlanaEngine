@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "row",
-      "uuid": "ed17c000-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "align_items": "Center",
@@ -15,10 +14,9 @@
     },
     {
       "name": "text",
-      "uuid": "ed17c000-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed17c000-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_shrink_factor": 0

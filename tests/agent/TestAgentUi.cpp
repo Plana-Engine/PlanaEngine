@@ -27,7 +27,7 @@ constexpr const char* Menu = R"({
   "screen": "menu",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "7b000000-0000-4000-8000-000000000001", "name": "resume", "components": {
+    {"name": "resume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},

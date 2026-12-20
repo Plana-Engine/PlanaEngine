@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "bar",
-      "uuid": "ed17b000-0000-4000-8000-000000000001",
       "components": {
         "Button": {
           "style": "editor_item"
@@ -27,10 +26,9 @@
     },
     {
       "name": "fill",
-      "uuid": "ed17b000-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed17b000-0000-4000-8000-000000000001"
+          "parent": "bar"
         },
         "Node": {
           "height": "0px",

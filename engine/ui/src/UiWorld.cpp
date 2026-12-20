@@ -220,7 +220,19 @@ core::Result<void> CheckWidgetParents(const core::Json& Screen) {
         const auto Parent = ByUuid.find(ParentUuid(Entity));
         return Parent != ByUuid.end() && (*Parent->second)["components"].Contains(Component);
     };
+    const std::string_view ChildOf = world::ChildOfComponent::DescribeType().Name;
     for (const core::Json& Entity : Screen["entities"].Elements()) {
+        const core::Json* Current = &Entity;
+        for (u32 Depth = 0; (*Current)["components"].Contains(ChildOf); ++Depth) {
+            const auto Found = ByUuid.find(ParentUuid(*Current));
+            if (Found == ByUuid.end() || Depth >= world::World::MaxTransformParentDepth) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    "a 'ChildOf' parent is another entity of the same screen, with no cycle"
+                );
+            }
+            Current = Found->second;
+        }
         const core::Json& Components = Entity["components"];
         if (Components.Contains(Popup)) {
             const auto Found = PopupsOfOwner.find(ParentUuid(Entity));
@@ -243,7 +255,10 @@ core::Result<void> CheckWidgetParents(const core::Json& Screen) {
             if (Found == ByUuid.end() || ParentUuid(*Found->second) != ParentUuid(Entity) || Found->second == &Entity) {
                 return core::Fail(
                     core::ErrorCode::InvalidData,
-                    std::format("'Splitter' {} resizes a sibling Node: its target is that Node's UUID", OwnUuid(Entity))
+                    std::format(
+                        "'Splitter' '{}' resizes a sibling Node: its target names another Node with the same parent",
+                        Entity.StringOr("name").empty() ? OwnUuid(Entity) : Entity.StringOr("name")
+                    )
                 );
             }
         }
@@ -315,6 +330,59 @@ core::Result<void> CheckTextInputs(const core::Json& Screen) {
     return {};
 }
 
+core::Result<void> ResolveScreenEntities(
+    const world::World& ComponentSource,
+    core::Json& Screen,
+    std::string_view Path
+) {
+    if (!Screen.Contains("entities") || !Screen["entities"].IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, "a screen file needs an 'entities' array");
+    }
+    if (core::Result<void> Resolved =
+            world::SceneSerializer::ResolveFileNames(ComponentSource, Screen, std::format("{}#", Path));
+        !Resolved) {
+        return Resolved;
+    }
+    std::set<core::Uuid> SeenUuids;
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        if (!Entity.IsObject()) {
+            return core::Fail(core::ErrorCode::InvalidData, "entity entry must be a JSON object");
+        }
+        if (!Entity.Contains("uuid")) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "entity '{}' has no uuid: an entity without \"uuid\" needs a name no other entity of the file has",
+                    Entity.StringOr("name")
+                )
+            );
+        }
+        core::Uuid Id{};
+        const std::string* UuidText = Entity["uuid"].AsString();
+        if (UuidText == nullptr || !core::Uuid::TryParse(*UuidText, Id) || !Id.IsValid()) {
+            return core::Fail(core::ErrorCode::InvalidData, "entity 'uuid' is invalid");
+        }
+        if (!SeenUuids.insert(Id).second) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("duplicate entity uuid '{}'", Id.ToString()));
+        }
+    }
+    return {};
+}
+
+core::Result<void> ResolveAndCheckScreenHierarchy(
+    const world::World& ComponentSource,
+    core::Json& Screen,
+    std::string_view Path
+) {
+    if (core::Result<void> Resolved = ResolveScreenEntities(ComponentSource, Screen, Path); !Resolved) {
+        return Resolved;
+    }
+    if (core::Result<void> Parents = CheckWidgetParents(Screen); !Parents) {
+        return Parents;
+    }
+    return CheckTextInputs(Screen);
+}
+
 core::Result<void> CheckScreenFile(
     const core::Json& Screen,
     const std::set<std::string, std::less<>>& Allowed,
@@ -344,12 +412,6 @@ core::Result<void> CheckScreenFile(
                 );
             }
         }
-    }
-    if (core::Result<void> Parents = CheckWidgetParents(Screen); !Parents) {
-        return Parents;
-    }
-    if (core::Result<void> Inputs = CheckTextInputs(Screen); !Inputs) {
-        return Inputs;
     }
     return CheckScreenStyles(Screen, Styles);
 }
@@ -881,11 +943,18 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
     if (core::Result<void> Actions = CheckScreenActions(Screen, ActionNames); !Actions) {
         return Failed(Actions.error());
     }
-    for (const auto& [TemplatePath, Template] : *ListTemplates) {
+    for (auto& [TemplatePath, Template] : *ListTemplates) {
         if (core::Result<void> Actions = CheckScreenActions(Template, ActionNames); !Actions) {
             return core::Fail(
                 Actions.error().Code,
                 std::format("template '{}': {}", TemplatePath, Actions.error().Message)
+            );
+        }
+        if (core::Result<void> Hierarchy = ResolveAndCheckScreenHierarchy(Entities, Template, TemplatePath);
+            !Hierarchy) {
+            return core::Fail(
+                Hierarchy.error().Code,
+                std::format("template '{}': {}", TemplatePath, Hierarchy.error().Message)
             );
         }
     }
@@ -895,12 +964,8 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
     for (const std::string_view ScreenOnly : {UiPreviewItemKey, UiInputModeKey, UiCancelActionKey}) {
         (void)Read.Scene.Erase(ScreenOnly);
     }
-    usize Index = 0;
-    for (core::Json& Entity : Read.Scene["entities"].Elements()) {
-        if (!Entity.Contains("uuid")) {
-            Entity["uuid"] = core::Uuid::FromName(std::format("{}#{}", Path, Index)).ToString();
-        }
-        ++Index;
+    if (core::Result<void> Hierarchy = ResolveAndCheckScreenHierarchy(Entities, Read.Scene, Path); !Hierarchy) {
+        return Failed(Hierarchy.error());
     }
     return Read;
 }
