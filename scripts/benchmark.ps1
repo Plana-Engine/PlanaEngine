@@ -1,8 +1,9 @@
-param(
+﻿param(
     # Which gate to run: Pbr (PBR + CSM + IBL + post-process), Toon (look-dev characters, outline, SpringBone,
-    # DoF), Stage (night stage timeline: 100+ local lights, volumetric fog, camera cuts), Ui (the "[ui][perf]" tests'
-    # CPU frame times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities), or All.
-    [ValidateSet("All", "Pbr", "Toon", "Stage", "Ui", "World")]
+    # DoF), Stage (night stage timeline: 100+ local lights, volumetric fog, camera cuts), Horror (Stage 3 Horror Sample
+    # full escape playtest + indoor flashlight GI, chaser AI, 3D audio and HUD), Ui (the "[ui][perf]" tests' CPU frame
+    # times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities), or All.
+    [ValidateSet("All", "Pbr", "Toon", "Stage", "Horror", "Ui", "World")]
     [string]$Benchmark = "All",
     [string]$Preset = "windows-release",
     # Measured frames per scene; 0 uses the benchmark's own count (Stage: 2400 = the whole 40 s timeline).
@@ -227,6 +228,76 @@ function Invoke-WorldBenchmark {
     Write-Host "[benchmark] World done (no budget yet)" -ForegroundColor Green
 }
 
+function Assert-FramePerformanceGate {
+    param(
+        [Parameter(Mandatory = $true)]$Inspect,
+        [Parameter(Mandatory = $true)][string]$Label,
+        [string[]]$StatNames = @(),
+        [scriptblock]$Check = $null
+    )
+    $FrameStats = $Inspect.renderer.last_frame_stats
+    $AvgCpuFrameMs = [double]$Inspect.performance.frame_wall_time_ms.avg_ms
+    $LastGpuFrameMs = [double]$Inspect.performance.gpu.frame_time_ms
+    $AvgFps = if ($AvgCpuFrameMs -gt 0.001) { 1000.0 / $AvgCpuFrameMs } else { 0.0 }
+    $GpuFps = if ($LastGpuFrameMs -gt 0.001) { 1000.0 / $LastGpuFrameMs } else { 0.0 }
+
+    Write-Host ("  Avg Frame Wall Time : {0:N3} ms ({1:N1} FPS)" -f $AvgCpuFrameMs, $AvgFps) -ForegroundColor Green
+    Write-Host ("  Last GPU Frame Time : {0:N3} ms ({1:N1} GPU FPS)" -f $LastGpuFrameMs, $GpuFps) -ForegroundColor Green
+    $Ticks = $Inspect.performance.ticks
+    Write-Host ("  Fixed Tick CPU Time : avg {0:N3} ms, max {1:N3} ms (budget {2:N3} ms), dropped sim time {3:N3} s" -f [double]$Ticks.avg_tick_ms, [double]$Ticks.max_tick_ms, [double]$Ticks.tick_budget_ms, [double]$Ticks.dropped_sim_time_sec) -ForegroundColor Green
+    if ($StatNames.Count -gt 0) {
+        Write-Host ("  " + (($StatNames | ForEach-Object { "${_}: $($FrameStats.$_)" }) -join " | "))
+    }
+
+    if ($null -ne $Check) {
+        & $Check $FrameStats $Label
+    }
+    if ($AvgFps -lt $TargetMinFps) {
+        throw ("FPS {0:N1} fell below target {1:N1} FPS on '{2}'!" -f $AvgFps, $TargetMinFps, $Label)
+    }
+    if ($MaxGpuFrameMs -gt 0.0) {
+        if ($LastGpuFrameMs -le 0.001) {
+            throw "GPU timestamps unavailable on '$Label'; cannot evaluate the min-spec GPU budget (pass -MaxGpuFrameMs 0 to skip)."
+        }
+        if ($LastGpuFrameMs -gt $MaxGpuFrameMs) {
+            throw ("GPU frame time {0:N3} ms exceeded the min-spec proxy budget {1:N3} ms on '{2}'!" -f $LastGpuFrameMs, $MaxGpuFrameMs, $Label)
+        }
+    }
+}
+
+function Invoke-HorrorBenchmark {
+    $HorrorExe = "build/$Preset/bin/plana_horror_sample.exe"
+    $StatNames = @("instances_submitted", "local_lights", "volumetric_froxels", "overlay_draw_calls", "bloom_mips_rendered", "screen_occlusion_rendered")
+    New-Item -ItemType Directory -Force -Path "scratch" | Out-Null
+    $PlaytestRpcFile = "scratch/horror_benchmark_playtest.rpc"
+    $LoadRpcFile = "scratch/horror_benchmark_checkpoint.rpc"
+    Set-Content -Path $PlaytestRpcFile -Encoding UTF8 -Value '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/escape.playtest.json"}}'
+    Set-Content -Path $LoadRpcFile -Encoding UTF8 -Value '{"jsonrpc":"2.0","id":1,"method":"world_send_request","params":{"type":"LoadGameRequest","fields":{"slot":"checkpoint"}}}'
+
+    Write-Host "[benchmark] Horror (1/2): ${Width}x${Height} full escape playtest ($WarmupFrames warm-up frames)..." -ForegroundColor Cyan
+    $PlaytestOut = & $HorrorExe --render --no-validation --no-hot-reload --width $Width --height $Height --warmup-frames $WarmupFrames --rpc-file $PlaytestRpcFile --inspect
+    if ($LASTEXITCODE -ne 0) {
+        throw "plana_horror_sample.exe escape playtest exited with code $LASTEXITCODE`n$($PlaytestOut | Select-Object -First 3 | Out-String)"
+    }
+    $PlaytestInspect = (($PlaytestOut | Select-Object -Skip 1) -join "`n") | ConvertFrom-Json
+    Assert-FramePerformanceGate -Inspect $PlaytestInspect -Label "horror_sample (escape playtest)" -StatNames $StatNames
+
+    $MeasuredFrames = if ($Frames -gt 0) { $Frames } else { 180 }
+    Write-Host "[benchmark] Horror (2/2): ${Width}x${Height} indoor checkpoint slice (chaser AI + flashlight GI + 3D audio + HUD, $MeasuredFrames measured + $WarmupFrames warm-up frames)..." -ForegroundColor Cyan
+    $IndoorOut = & $HorrorExe --render --no-validation --no-hot-reload --width $Width --height $Height --frames $MeasuredFrames --warmup-frames $WarmupFrames --rpc-file $LoadRpcFile --inspect
+    if ($LASTEXITCODE -ne 0) {
+        throw "plana_horror_sample.exe indoor checkpoint slice exited with code $LASTEXITCODE`n$($IndoorOut | Select-Object -First 3 | Out-String)"
+    }
+    $IndoorInspect = (($IndoorOut | Select-Object -Skip 1) -join "`n") | ConvertFrom-Json
+    Assert-FramePerformanceGate -Inspect $IndoorInspect -Label "horror_sample (indoor checkpoint)" -StatNames $StatNames -Check {
+        param($FrameStats, $Label)
+        if ([int]$FrameStats.local_lights -lt 1 -or [int]$FrameStats.volumetric_froxels -lt 1 -or [int]$FrameStats.overlay_draw_calls -lt 1) {
+            throw "'$Label' missed active flashlight, volumetric fog, or HUD draws!"
+        }
+    }
+    Write-Host "[benchmark] Horror PASS (>= $TargetMinFps FPS, GPU <= $MaxGpuFrameMs ms at ${Width}x${Height})" -ForegroundColor Green
+}
+
 try {
     $PlanaExe = "build/$Preset/bin/plana.exe"
     if (-not (Test-Path $PlanaExe)) {
@@ -244,6 +315,10 @@ try {
         Invoke-WorldBenchmark
     }
 
+    if ($Benchmark -eq "All" -or $Benchmark -eq "Horror") {
+        Invoke-HorrorBenchmark
+    }
+
     foreach ($Entry in $Benchmarks) {
         if ($Benchmark -ne "All" -and $Benchmark -ne $Entry.Name) {
             continue
@@ -257,30 +332,7 @@ try {
             }
 
             $Inspect = ($RawJson -join "`n") | ConvertFrom-Json
-            $FrameStats = $Inspect.renderer.last_frame_stats
-            $AvgCpuFrameMs = [double]$Inspect.performance.frame_wall_time_ms.avg_ms
-            $LastGpuFrameMs = [double]$Inspect.performance.gpu.frame_time_ms
-            $AvgFps = if ($AvgCpuFrameMs -gt 0.001) { 1000.0 / $AvgCpuFrameMs } else { 0.0 }
-            $GpuFps = if ($LastGpuFrameMs -gt 0.001) { 1000.0 / $LastGpuFrameMs } else { 0.0 }
-
-            Write-Host ("  Avg Frame Wall Time : {0:N3} ms ({1:N1} FPS)" -f $AvgCpuFrameMs, $AvgFps) -ForegroundColor Green
-            Write-Host ("  Last GPU Frame Time : {0:N3} ms ({1:N1} GPU FPS)" -f $LastGpuFrameMs, $GpuFps) -ForegroundColor Green
-            $Ticks = $Inspect.performance.ticks
-            Write-Host ("  Fixed Tick CPU Time : avg {0:N3} ms, max {1:N3} ms (budget {2:N3} ms), dropped sim time {3:N3} s" -f [double]$Ticks.avg_tick_ms, [double]$Ticks.max_tick_ms, [double]$Ticks.tick_budget_ms, [double]$Ticks.dropped_sim_time_sec) -ForegroundColor Green
-            Write-Host ("  " + (($Entry.Stats | ForEach-Object { "${_}: $($FrameStats.$_)" }) -join " | "))
-
-            & $Entry.Check $FrameStats $ScenePath
-            if ($AvgFps -lt $TargetMinFps) {
-                throw ("FPS {0:N1} fell below target {1:N1} FPS on '{2}'!" -f $AvgFps, $TargetMinFps, $ScenePath)
-            }
-            if ($MaxGpuFrameMs -gt 0.0) {
-                if ($LastGpuFrameMs -le 0.001) {
-                    throw "GPU timestamps unavailable on '$ScenePath'; cannot evaluate the min-spec GPU budget (pass -MaxGpuFrameMs 0 to skip)."
-                }
-                if ($LastGpuFrameMs -gt $MaxGpuFrameMs) {
-                    throw ("GPU frame time {0:N3} ms exceeded the min-spec proxy budget {1:N3} ms on '{2}'!" -f $LastGpuFrameMs, $MaxGpuFrameMs, $ScenePath)
-                }
-            }
+            Assert-FramePerformanceGate -Inspect $Inspect -Label $ScenePath -StatNames $Entry.Stats -Check $Entry.Check
         }
         Write-Host "[benchmark] $($Entry.Name) PASS (>= $TargetMinFps FPS, GPU <= $MaxGpuFrameMs ms at ${Width}x${Height})" -ForegroundColor Green
     }

@@ -405,7 +405,8 @@ flowchart TD
 - **캡처 메타데이터 (Capture Metadata)**: 엔진이 저장하는 모든 PNG에 그 화면을 다시 띄우는 정보(빌드, 씬, 틱, 카메라, World 튜닝)를 넣어, 사람이 보낸 스크린숏 한 장으로 AI가 `capture_restore`해 같은 화면을 봅니다.
 - **입력 리플레이 (Input Replay)**: 시작 상태와 틱마다 풀린 입력 액션, 밖에서 들어온 튜닝 변경·요청(`Runtime::SendRequestJson`)만 기록해(3.6 원칙 3) 같은 장면을 다시 돌리고 끝 상태 해시로 같은지 확인합니다.
   다시 하지 못하는 월드 편집·핫 리로드·0번 밖 슬롯 입력은 `unrepeated_changes`로 알립니다.
-- **AI 플레이테스트 (`playtest_run`)**: 시나리오 파일(`game://playtests/*.playtest.json`)의 단계를 `sim_step` 입력과 다른 에이전트 도구로만 플레이하고, 목표 검사가 모두 맞는지와 단계별 결과·시간·`perf_inspect`를 리포트로 돌려줍니다.
+- **AI 플레이테스트 (`playtest_run`)**: 시나리오 파일(`game://playtests/*.playtest.json`)의 단계를 `sim_step` 입력과 다른 에이전트 도구로만 플레이하고, 목표 검사가 모두 맞는지와 단계별 결과·시간·프레임 예산(`frame_budget`)·`perf_inspect`를 리포트로 돌려줍니다.
+  `runs`에 2 이상을 넘기면 한 프로세스 안에서 씬과 초기 게임 흐름 상태를 되돌리며 연속 실행(Soak Test)해 엔티티 수 누수 여부까지 함께 판정합니다.
   에이전트가 MCP로 하는 것과 같은 길이라 시나리오가 통과하면 AI도 같은 입력으로 끝까지 갈 수 있고, 실행기는 게임 규칙을 모르고 도구 결과의 값만 비교합니다.
 - **오프라인 영상 출력 (Offline Movie Output)**: `plana --write-movie`가 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로, GPU 없는 CI에서도 리뷰 영상을 만듭니다.
 
@@ -460,8 +461,8 @@ python scripts/encode_movie.py scratch/video/stage_clip
 # 게임 모듈과 프리팹을 불러와 첫 물리 동기화 후 정적 타일을 cooked 마운트에 씁니다.
 .\build\windows-debug\bin\plana_horror_sample.exe --rpc '{"jsonrpc":"2.0","id":1,"method":"sim_step","params":{"frames":1}}' --rpc '{"jsonrpc":"2.0","id":2,"method":"navigation_bake","params":{}}'
 .\build\windows-debug\bin\plana_third_person_sample.exe --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/course_run.playtest.json"}}'
-# Every sample's playtests with reports and 15 s end videos (what the nightly CI run does; needs ffmpeg)
-python scripts/ci/playtests.py --bin build/windows-debug/bin --output scratch/playtests --video-sec 15
+# Every sample's playtests (soaked 3 consecutive runs per process) with frame-budget reports and 15 s end videos (needs ffmpeg)
+python scripts/ci/playtests.py --bin build/windows-debug/bin --output scratch/playtests --runs 3 --video-sec 15
 
 # Real-time window recording with system audio (needs ffmpeg)
 powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/stage_timeline.scene.json

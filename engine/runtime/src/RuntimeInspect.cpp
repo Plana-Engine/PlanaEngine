@@ -84,6 +84,7 @@ bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) c
         };
         if (const auto* States = Self->ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
             OutResult["game_state"] = std::string(States->Current.GetText());
+            OutResult["initial_game_state"] = std::string(States->Initial.GetText());
         }
     } else if (Name == "ui") {
         OutResult = Self->Ui != nullptr ? Self->Ui->Inspect()

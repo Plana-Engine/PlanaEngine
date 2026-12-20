@@ -598,8 +598,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "(Step, MoveTo, LookAt, WaitUntil, Check, Call) play through sim_step input and the "
                 "other agent tools as an agent would, fail_if checks end the run early, and 'passed' says "
                 "whether every goal check held at the end. The report also has each step's result, the "
-                "simulated and wall seconds (sim_sec, wall_sec) and perf_inspect. 'path' is a logical path such as "
-                "'game://playtests/<name>.playtest.json'",
+                "simulated and wall seconds (sim_sec, wall_sec), frame_budget and perf_inspect. Pass 'runs' > 1 to "
+                "soak-test consecutive runs in one process (reloads the scene on each run and checks alive_entities "
+                "stability). 'path' is a logical path such as 'game://playtests/<name>.playtest.json'",
             .InputSchema = PlaytestRunParams::DescribeType().BuildJsonSchema(),
         }
     );

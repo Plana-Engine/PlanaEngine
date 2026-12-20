@@ -326,7 +326,6 @@ void Runtime::ApplyPendingSaveGame() {
 namespace {
 
 constexpr std::string_view PlayerSettingsPath = "save://settings.json";
-constexpr i64 PlayerSettingsSchemaVersion = 1;
 
 }  // namespace
 
@@ -336,20 +335,23 @@ void Runtime::LoadPlayerSettings() {
         return;
     }
     const core::Result<std::string> Text = Self->Vfs.ReadText(PlayerSettingsPath);
-    std::string ParseError;
-    const std::optional<core::Json> Root = Text ? core::Json::Parse(*Text, &ParseError) : std::nullopt;
-    const core::Json* Graphics = Root.has_value() ? Root->Find("graphics") : nullptr;
-    if (Graphics == nullptr) {
-        PLANA_LOG_WARN("'{}' has no \"graphics\" settings; using the defaults", PlayerSettingsPath);
+    if (!Text) {
+        PLANA_LOG_WARN("'{}': {}; using the defaults", PlayerSettingsPath, Text.error().Message);
         return;
     }
-    core::Result<world::GraphicsSettingsResource> Settings = world::GraphicsSettingsFromJson(*Graphics);
+    std::string ParseError;
+    std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
+    if (!Root.has_value()) {
+        PLANA_LOG_WARN("'{}': {}; using the defaults", PlayerSettingsPath, ParseError);
+        return;
+    }
+    core::Result<world::PlayerSettings> Settings = world::PlayerSettingsFromJson(std::move(*Root));
     if (!Settings) {
         PLANA_LOG_WARN("'{}': {}; using the defaults", PlayerSettingsPath, Settings.error().Message);
         return;
     }
-    Self->SettingsFileQuality = Settings->Quality;
-    Self->ActiveWorld.SetResource(*std::move(Settings));
+    Self->SettingsFileQuality = Settings->Graphics.Quality;
+    Self->ActiveWorld.SetResource(Settings->Graphics);
 }
 
 void Runtime::WritePlayerSettingsIfChanged() {
@@ -358,10 +360,7 @@ void Runtime::WritePlayerSettingsIfChanged() {
         return;
     }
     Self->SettingsFileQuality = Graphics->Quality;
-    const core::Json Root{
-        {"schema_version", PlayerSettingsSchemaVersion},
-        {"graphics", world::GraphicsSettingsToJson(*Graphics)},
-    };
+    const core::Json Root = world::PlayerSettingsToJson({.Graphics = *Graphics});
     if (const core::Result<void> Written =
             Self->Vfs.WriteTextAtomic(PlayerSettingsPath, core::ToCanonicalJsonText(Root));
         !Written) {
