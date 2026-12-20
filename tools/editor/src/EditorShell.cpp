@@ -36,6 +36,7 @@ const core::TypeDescriptor& EditorEntityItem::DescribeType() {
         core::TypeBuilder<EditorEntityItem>("EditorEntityItem", "One row of the Editor's Outliner")
             .Field("Text", &EditorEntityItem::Text)
             .Field("Style", &EditorEntityItem::Style)
+            .Field("VisibilityIcon", &EditorEntityItem::VisibilityIcon)
             .Build();
     return Descriptor;
 }
@@ -216,6 +217,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.dialog_field"_id,
         "editor.shortcuts_close"_id,
         "editor.bottom_panel_hide"_id,
+        "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,
         "editor.bottom_panel_output_log"_id,
         "editor.bottom_panel_profiler"_id,
@@ -223,6 +225,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.outliner_search"_id,
         "editor.details_search"_id,
         "editor.output_log_clear"_id,
+        "editor.toggle_visibility"_id,
     };
     return Names;
 }
@@ -474,7 +477,8 @@ void EditorShell::SelectPage(std::string_view Page) {
 }
 
 bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, std::string_view>, 4> PanelButtons = {{
+    static constexpr std::array<std::pair<core::StringId, std::string_view>, 5> PanelButtons = {{
+        {"editor.bottom_panel_ai_chat"_id, "page_ai_chat"},
         {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
         {"editor.bottom_panel_output_log"_id, "page_output_log"},
         {"editor.bottom_panel_profiler"_id, "page_profiler"},

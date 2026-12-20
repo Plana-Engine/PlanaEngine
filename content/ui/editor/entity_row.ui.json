@@ -46,6 +46,33 @@
       }
     },
     {
+      "name": "entity_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "button"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "entity_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "entity_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.entity",
+          "style": "editor_icon_muted"
+        }
+      }
+    },
+    {
       "name": "label",
       "components": {
         "ChildOf": {
@@ -66,6 +93,63 @@
             {
               "from": "item.text",
               "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "visibility",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "justify_content": "Center",
+          "width": "26px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.toggle_visibility"
+        }
+      }
+    },
+    {
+      "name": "visibility_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "visibility"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
+      "name": "visibility_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "visibility_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.eye",
+          "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.visibility_icon",
+              "to": "Text.key"
             }
           ]
         }

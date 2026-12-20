@@ -2,8 +2,8 @@
 
 // The Editor's frame drawn with plana::ui: the menu bar with the play controls, the fixed panel regions (tab rows
 // and splitters) and the status bar from engine://ui/editor/shell.ui.json. The 3D view fills the center over the
-// bottom panel (Content Browser, Output Log, Profiler, Diagnostics), which can be hidden; the right column stacks
-// Outliner, Details / World Settings and AI Chat. It has its own UiWorld, which reads EditorShellResource from a small
+// bottom panel (AI Chat, Content Browser, Output Log, Profiler, Diagnostics), which can be hidden; the right column
+// stacks Outliner and Details / World Settings. It has its own UiWorld, which reads EditorShellResource from a small
 // world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a
 // TextureNode, and the dialogs and the Shortcuts window lie over the regions.
 
@@ -42,13 +42,15 @@ struct EditorMenuItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One row of the Outliner: the entity's name and the row's panel style (selected or not).
+// One row of the Outliner: the entity's name, the row's panel style (selected or not) and the string key of its eye
+// icon (shown or hidden).
 struct EditorEntityItem {
     // The click target and the label travel together when rows move.
     world::EntityRef Target;
     std::string Name;
     std::string Text;
     std::string Style = "row";
+    std::string VisibilityIcon = "editor.icon.eye";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
