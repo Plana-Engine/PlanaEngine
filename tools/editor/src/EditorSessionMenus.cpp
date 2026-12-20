@@ -282,7 +282,7 @@ void EditorSession::ImplState::UpdateShellState() {
     }
     UpdateHierarchyRows();
     UpdateInspectorRows();
-    UpdateTuningRows();
+    UpdateWorldSettingsRows();
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Shell.GetSelectedTab("tools");
     if (Tool == "diagnostics"_id) {

@@ -62,11 +62,13 @@ struct EditorSession::ImplState {
     u64 OutputLogClearedAfter = 0;
     std::optional<u64> OutputLogShownSequence;
     FieldRows InspectorRows;
+    // World Settings: the tunings' rows, kept until a tuning changes, and all rows of the page as shown.
     FieldRows TuningRows;
+    FieldRows WorldSettingsRows;
     // Slots are append-only within a World. A closed section shows no fields and needs no revision.
     std::vector<std::optional<u64>> ShownTuningRevisions;
-    // Components and tunings whose header a person closed; the others show their fields.
-    std::set<std::string, std::less<>> ClosedSections;
+    // Which sections of Details and World Settings a person opened or closed.
+    FieldSections Sections;
     bool PointerDown = false;
     bool DraggingSlider = false;
     bool PlayedSinceOpen = true;
@@ -211,19 +213,23 @@ struct EditorSession::ImplState {
     void RunDialogAction(const ui::UiRequestedAction& Action);
 
     // Outliner, Details, World Settings, Diagnostics and Output Log rows (EditorSessionPanels.cpp).
-    // Sends the fields the person changed in the Inspector through entity_patch, the edit command agents use, so
+    // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
-    void EditSelectedComponent(const std::string& ComponentName, core::Json Changed);
+    void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
     void UpdateHierarchyRows();
     void UpdateInspectorRows();
     void AddMotionMatchingRows(const world::World& WorldRef);
+    // World Settings: the Scene Look sections, then the tunings.
+    void UpdateWorldSettingsRows();
     void UpdateTuningRows();
+    // One section per look component of the scene: its environment, its sun and its active camera.
+    void AddSceneLookRows();
     void SaveTuning(std::string_view Name);
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
     // A slider drag is one undo step, and agents cannot edit the entity until the pointer lets go.
-    void BeginSliderDrag(bool OnTuning);
+    void BeginSliderDrag(const std::optional<core::Uuid>& Entity);
     void EndSliderDrag();
     void UpdateDiagnosticsRows();
     // The newest log lines while the Output Log page is shown.

@@ -162,9 +162,23 @@ std::optional<Limits> FindLimits(const core::FieldDescriptor& Field) {
     return Limits{.Minimum = *Field.Minimum, .Maximum = *Field.Maximum};
 }
 
+// The part of "Group.Field" before the dot; empty for a plain field.
+std::string_view GroupOf(const core::FieldDescriptor& Field) {
+    const std::string_view Name = Field.CppName;
+    const usize Dot = Name.find('.');
+    return Dot == std::string_view::npos ? std::string_view{} : Name.substr(0, Dot);
+}
+
+// A field's name without its group, which the group's row or the section's header shows.
+std::string_view NameInGroup(const core::FieldDescriptor& Field) {
+    const std::string_view Name = Field.CppName;
+    const usize Dot = Name.find('.');
+    return Dot == std::string_view::npos ? Name : Name.substr(Dot + 1u);
+}
+
 EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Json& Current, bool Editable) {
     EditorFieldItem Item{
-        .Label = Field.CppName,
+        .Label = std::string(NameInGroup(Field)),
         .Tip = Field.Description.empty() ? Field.JsonKey : Field.Description,
     };
     if (!Editable) {
@@ -179,7 +193,7 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
             *Parts[Index] = ShowNumber(Current[Index], Field.Kind != core::FieldKind::WorldPosition64);
         }
         if (Field.Kind == core::FieldKind::Quaternion) {
-            Item.Label = Field.CppName + " (pitch, yaw, roll deg)";
+            Item.Label += " (pitch, yaw, roll deg)";
         }
         return Item;
     }
@@ -231,6 +245,10 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
     return Item;
 }
 
+std::string_view Arrow(bool Open) {
+    return Open ? "▼" : "▶";
+}
+
 std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const std::string& Text) {
     if (IsNumberKind(Field.Kind)) {
         const std::optional<f64> Number = ParseNumber(Text);
@@ -264,31 +282,79 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
 
 }  // namespace
 
-void FieldRows::AddHeader(std::string_view Owner, bool Open) {
-    Items.push_back(
-        EditorFieldItem{.Template = RowFile("header"), .Label = std::string(Owner), .Value = Open ? "▼" : "▶"}
-    );
-    Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Header, .Owner = std::string(Owner)});
+void FieldSections::Flip(const std::string& Name) {
+    if (Flipped.erase(Name) == 0u) {
+        Flipped.insert(Name);
+    }
 }
 
-void FieldRows::AddFields(
-    std::string_view Owner,
+bool FieldRows::AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections) {
+    const bool Open = Sections.IsSectionOpen(Section);
+    Items.push_back(
+        EditorFieldItem{.Template = RowFile("header"), .Label = std::string(Label), .Value = std::string(Arrow(Open))}
+    );
+    Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Header, .Owner = std::string(Section)});
+    return Open;
+}
+
+bool FieldRows::AddSection(
+    const FieldSection& Section,
     const core::TypeDescriptor& Type,
     const void* Instance,
-    bool Editable
+    bool Editable,
+    const FieldSections& Sections
 ) {
+    if (!AddHeader(Section.Section, Section.Label, Sections)) {
+        return false;
+    }
+    const auto AddGroupFields = [&](std::string_view Group) {
+        for (const core::FieldDescriptor& Field : Type.Fields) {
+            if (GroupOf(Field) != Group) {
+                continue;
+            }
+            core::Json Current = Field.ReadJson(Instance);
+            Items.push_back(MakeFieldItem(Field, Current, Editable && Field.PassesFilter(core::FieldFilter::Editable)));
+            Sources.push_back(
+                FieldRowSource{
+                    .Kind = FieldRowKind::Field,
+                    .Owner = Section.Owner,
+                    .Entity = Section.Entity,
+                    .Field = &Field,
+                    .Current = std::move(Current),
+                }
+            );
+        }
+    };
+    std::vector<std::string_view> Groups;
     for (const core::FieldDescriptor& Field : Type.Fields) {
-        core::Json Current = Field.ReadJson(Instance);
-        Items.push_back(MakeFieldItem(Field, Current, Editable && Field.PassesFilter(core::FieldFilter::Editable)));
-        Sources.push_back(
-            FieldRowSource{
-                .Kind = FieldRowKind::Field,
-                .Owner = std::string(Owner),
-                .Field = &Field,
-                .Current = std::move(Current),
+        if (!std::ranges::contains(Groups, GroupOf(Field))) {
+            Groups.push_back(GroupOf(Field));
+        }
+    }
+    if (Groups.size() == 1u) {
+        AddGroupFields(Groups.front());
+        return true;
+    }
+    AddGroupFields({});
+    for (const std::string_view Group : Groups) {
+        if (Group.empty()) {
+            continue;
+        }
+        std::string Name = std::format("{}/{}", Section.Section, Group);
+        const bool Open = Sections.IsGroupOpen(Name);
+        Items.push_back(
+            EditorFieldItem{
+                .Template = RowFile("group"),
+                .Label = std::string(Group),
+                .Value = std::string(Arrow(Open))
             }
         );
+        Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Group, .Owner = std::move(Name)});
+        if (Open) {
+            AddGroupFields(Group);
+        }
     }
+    return true;
 }
 
 void FieldRows::AddButton(std::string_view Owner, std::string Label) {
@@ -307,36 +373,48 @@ bool MatchesSearch(std::string_view Text, std::string_view Search) {
     return Search.empty() || core::ToLowerAscii(Text).contains(core::ToLowerAscii(Search));
 }
 
+void FieldRows::Append(const FieldRows& Other) {
+    Items.insert(Items.end(), Other.Items.begin(), Other.Items.end());
+    Sources.insert(Sources.end(), Other.Sources.begin(), Other.Sources.end());
+}
+
 void FieldRows::KeepMatching(std::string_view Search) {
     if (Search.empty()) {
         return;
     }
+    // The header or group rows above the current row that are not kept yet: the first row kept under them adds them.
+    std::optional<usize> PendingHeader;
+    std::optional<usize> PendingGroup;
+    bool WholeSection = false;
+    bool WholeGroup = false;
     FieldRows Kept;
-    usize Index = 0;
-    while (Index < Items.size()) {
-        // One section: a header (or the rows before the first header) and the rows up to the next header.
-        usize End = Index + 1u;
-        while (End < Items.size() && Sources[End].Kind != FieldRowKind::Header) {
-            ++End;
+    const auto Keep = [&](std::optional<usize>& Row) {
+        if (Row.has_value()) {
+            Kept.Items.push_back(Items[*Row]);
+            Kept.Sources.push_back(Sources[*Row]);
+            Row.reset();
         }
-        const bool HasHeader = Sources[Index].Kind == FieldRowKind::Header;
-        const bool WholeSection = HasHeader && MatchesSearch(Items[Index].Label, Search);
-        const usize HeaderAt = Kept.Items.size();
-        if (HasHeader) {
-            Kept.Items.push_back(Items[Index]);
-            Kept.Sources.push_back(Sources[Index]);
+    };
+    for (usize Index = 0; Index < Items.size(); ++Index) {
+        // A field is also found by its full name, "Group.Field".
+        const core::FieldDescriptor* Field = Sources[Index].Field;
+        const bool Matches =
+            MatchesSearch(Items[Index].Label, Search) || (Field != nullptr && MatchesSearch(Field->CppName, Search));
+        std::optional<usize> Row = Index;
+        if (Sources[Index].Kind == FieldRowKind::Header) {
+            WholeSection = Matches;
+            WholeGroup = false;
+            PendingHeader = std::exchange(Row, std::nullopt);
+            PendingGroup.reset();
+        } else if (Sources[Index].Kind == FieldRowKind::Group) {
+            WholeGroup = Matches;
+            PendingGroup = std::exchange(Row, std::nullopt);
         }
-        for (usize Row = HasHeader ? Index + 1u : Index; Row < End; ++Row) {
-            if (WholeSection || MatchesSearch(Items[Row].Label, Search)) {
-                Kept.Items.push_back(Items[Row]);
-                Kept.Sources.push_back(Sources[Row]);
-            }
+        if (Matches || WholeSection || WholeGroup) {
+            Keep(PendingHeader);
+            Keep(PendingGroup);
+            Keep(Row);
         }
-        if (HasHeader && !WholeSection && Kept.Items.size() == HeaderAt + 1u) {
-            Kept.Items.pop_back();
-            Kept.Sources.pop_back();
-        }
-        Index = End;
     }
     *this = std::move(Kept);
 }

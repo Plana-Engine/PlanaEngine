@@ -151,7 +151,7 @@ struct EditorShellResource {
     std::string InspectorTitle;
     std::string InspectorNote;
     std::vector<EditorFieldItem> InspectorRows;
-    std::vector<EditorFieldItem> TuningRows;
+    std::vector<EditorFieldItem> WorldSettingsRows;
     std::vector<EditorReportItem> DiagnosticsRows;
     std::vector<EditorBarItem> FrameBars;
     std::vector<EditorReportItem> PerformanceRows;

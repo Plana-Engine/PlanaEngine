@@ -18,15 +18,41 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/TuningFile.h"
 
 namespace plana::editor {
 
-void EditorSession::ImplState::EditSelectedComponent(const std::string& ComponentName, core::Json Changed) {
-    core::Json Params = SelectedEntityParams();
+namespace {
+
+// The light the scene's sun comes from: the first enabled DirectionalLight, or the first one while all are off.
+world::EntityId FindSun(const world::World& WorldRef) {
+    world::EntityId First{};
+    world::EntityId Enabled{};
+    WorldRef.Each<world::DirectionalLightComponent>([&](world::EntityId Entity,
+                                                        const world::DirectionalLightComponent& Light) {
+        if (!First.IsValid()) {
+            First = Entity;
+        }
+        if (Light.Enabled && !Enabled.IsValid()) {
+            Enabled = Entity;
+        }
+    });
+    return Enabled.IsValid() ? Enabled : First;
+}
+
+}  // namespace
+
+void EditorSession::ImplState::EditComponent(
+    const core::Uuid& Entity,
+    const std::string& ComponentName,
+    core::Json Changed
+) {
+    core::Json Params{{"uuid", Entity.ToString()}};
     if (ComponentName == world::NameComponent::DescribeType().Name) {
         Params["set_name"] = std::move(Changed["name"]);
     } else {
@@ -106,12 +132,19 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     }
     for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(SelectedEntity)) {
         const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-        const bool Open = !ClosedSections.contains(Component.Name);
-        InspectorRows.AddHeader(Component.Name, Open);
-        if (Open) {
-            // A component another module writes shows its values but takes no edits.
-            InspectorRows.AddFields(Component.Name, Component, Pool->GetRaw(SelectedEntity), !Pool->HasWriteOwner());
-        }
+        // A component another module writes shows its values but takes no edits.
+        InspectorRows.AddSection(
+            FieldSection{
+                .Section = Component.Name,
+                .Label = Component.Name,
+                .Owner = Component.Name,
+                .Entity = WorldRef.GetUuid(SelectedEntity),
+            },
+            Component,
+            Pool->GetRaw(SelectedEntity),
+            !Pool->HasWriteOwner(),
+            Sections
+        );
     }
     if (WorldRef.Has<anim::SkinnedMeshComponent>(SelectedEntity)) {
         AddMotionMatchingRows(WorldRef);
@@ -127,9 +160,7 @@ void EditorSession::ImplState::AddMotionMatchingRows(const world::World& WorldRe
         return;
     }
     constexpr std::string_view Section = "Motion matching search";
-    const bool Open = !ClosedSections.contains(Section);
-    InspectorRows.AddHeader(Section, Open);
-    if (!Open) {
+    if (!InspectorRows.AddHeader(Section, Section, Sections)) {
         return;
     }
     InspectorRows.AddNote(
@@ -165,28 +196,81 @@ void EditorSession::ImplState::AddMotionMatchingRows(const world::World& WorldRe
     }
 }
 
+void EditorSession::ImplState::UpdateWorldSettingsRows() {
+    UpdateTuningRows();
+    if (Shell.GetSelectedTab("details") != "world_settings"_id) {
+        return;
+    }
+    WorldSettingsRows = FieldRows{};
+    AddSceneLookRows();
+    WorldSettingsRows.KeepMatching(DetailsSearch);
+    WorldSettingsRows.Append(TuningRows);
+    Shell.GetResource().WorldSettingsRows = std::move(WorldSettingsRows.Items);
+}
+
+void EditorSession::ImplState::AddSceneLookRows() {
+    const world::World& WorldRef = RuntimePtr->GetWorld();
+    // The entities the renderer takes the scene's look from, each with the look components it can have.
+    const std::array<std::pair<world::EntityId, std::vector<std::string_view>>, 3> Looks{{
+        {WorldRef.Find<world::EnvironmentComponent>(),
+         {world::EnvironmentComponent::DescribeType().Name,
+          render_extract::FogComponent::DescribeType().Name,
+          render_extract::ToonComponent::DescribeType().Name}},
+        {FindSun(WorldRef), {world::DirectionalLightComponent::DescribeType().Name}},
+        {world::ActiveCameraOf(WorldRef),
+         {world::ExposureComponent::DescribeType().Name,
+          render_extract::PostProcessComponent::DescribeType().Name,
+          world::DepthOfFieldComponent::DescribeType().Name}},
+    }};
+    for (const auto& [Entity, Components] : Looks) {
+        if (!WorldRef.IsAlive(Entity)) {
+            continue;
+        }
+        const auto* Name = WorldRef.TryGet<world::NameComponent>(Entity);
+        for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(Entity)) {
+            const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
+            if (!std::ranges::contains(Components, Component.Name)) {
+                continue;
+            }
+            WorldSettingsRows.AddSection(
+                FieldSection{
+                    .Section = std::format("Scene Look/{}", Component.Name),
+                    .Label = std::format(
+                        "Scene Look: {} ({})",
+                        Component.Name,
+                        Name != nullptr ? Name->Name : std::format("Entity #{}", Entity.Index)
+                    ),
+                    .Owner = Component.Name,
+                    .Entity = WorldRef.GetUuid(Entity),
+                },
+                Component,
+                Pool->GetRaw(Entity),
+                !Pool->HasWriteOwner(),
+                Sections
+            );
+        }
+    }
+}
+
 void EditorSession::ImplState::UpdateTuningRows() {
     const world::World& World = RuntimePtr->GetWorld();
     const auto Slots = World.GetTunings();
     const auto Revisions = Slots | std::views::transform([this](const world::TuningSlot& Slot) -> std::optional<u64> {
-                               return ClosedSections.contains(Slot.Name) ? std::nullopt : std::optional{Slot.Revision};
+                               return Sections.IsSectionOpen(Slot.Name) ? std::optional{Slot.Revision} : std::nullopt;
                            });
     if (std::ranges::equal(ShownTuningRevisions, Revisions)) {
         return;
     }
     ShownTuningRevisions.assign(Revisions.begin(), Revisions.end());
     TuningRows = FieldRows{};
-    for (usize Index = 0; Index < Slots.size(); ++Index) {
-        const world::TuningSlot& Slot = Slots[Index];
-        const bool Open = ShownTuningRevisions[Index].has_value();
-        TuningRows.AddHeader(Slot.Name, Open);
-        if (Open) {
-            TuningRows.AddFields(Slot.Name, *Slot.Descriptor, Slot.Find(World), true);
+    for (const world::TuningSlot& Slot : Slots) {
+        const std::string Name(Slot.Name);
+        const FieldSection Section{.Section = Name, .Label = Name, .Owner = Name};
+        if (TuningRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), true, Sections)) {
             TuningRows.AddButton(Slot.Name, std::format("Save {}", world::TuningConfigPath(Slot)));
         }
     }
     TuningRows.KeepMatching(DetailsSearch);
-    Shell.GetResource().TuningRows = std::move(TuningRows.Items);
 }
 
 void EditorSession::ImplState::SaveTuning(std::string_view Name) {
@@ -197,17 +281,19 @@ void EditorSession::ImplState::SaveTuning(std::string_view Name) {
 }
 
 void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Action) {
-    const bool OnTuning = Action.List == "tuning_rows"_id;
-    if (!OnTuning && Action.List != "inspector_rows"_id) {
+    const bool InWorldSettings = Action.List == "world_settings_rows"_id;
+    if (!InWorldSettings && Action.List != "inspector_rows"_id) {
         return;
     }
-    const FieldRowSource* Row = (OnTuning ? TuningRows : InspectorRows).Find(Action);
+    const FieldRowSource* Row = (InWorldSettings ? WorldSettingsRows : InspectorRows).Find(Action);
     if (Row == nullptr) {
         return;
     }
-    if (Row->Kind == FieldRowKind::Header) {
-        if (ClosedSections.erase(Row->Owner) == 0u) {
-            ClosedSections.insert(Row->Owner);
+    if (Row->Kind == FieldRowKind::Header || Row->Kind == FieldRowKind::Group) {
+        // A search shows every section open, so there is nothing to close until it is cleared.
+        if (!Sections.ShowAll) {
+            Sections.Flip(Row->Owner);
+            ShownTuningRevisions.clear();
         }
         return;
     }
@@ -220,25 +306,23 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         return;
     }
     if (Action.Action == "editor.field_slider"_id) {
-        BeginSliderDrag(OnTuning);
+        BeginSliderDrag(Row->Entity);
     }
     core::Json Changed = core::Json::MakeObject();
     Changed[Row->Field->JsonKey] = std::move(*Value);
-    if (!OnTuning) {
-        EditSelectedComponent(Row->Owner, std::move(Changed));
+    if (Row->Entity.has_value()) {
+        EditComponent(*Row->Entity, Row->Owner, std::move(Changed));
     } else if (InvokeAsPerson("tuning_patch", {{"domain", Row->Owner}, {"patch", std::move(Changed)}})) {
         DirtyTuningDomains.insert(Row->Owner);
     }
 }
 
-void EditorSession::ImplState::BeginSliderDrag(bool OnTuning) {
+void EditorSession::ImplState::BeginSliderDrag(const std::optional<core::Uuid>& Entity) {
     if (DraggingSlider) {
         return;
     }
     DraggingSlider = true;
-    const std::optional<core::Uuid> Held =
-        OnTuning ? std::nullopt : std::optional(RuntimePtr->GetWorld().GetUuid(SelectedEntity));
-    Commands->GetUndoStack().BeginGroup(agent::EditSource::Human(), Held);
+    Commands->GetUndoStack().BeginGroup(agent::EditSource::Human(), Entity);
 }
 
 void EditorSession::ImplState::EndSliderDrag() {
@@ -357,7 +441,8 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
         OutlinerSearch = Action.Text;
     } else if (Action.Action == "editor.details_search"_id) {
         DetailsSearch = Action.Text;
-        // World Settings rows are kept until a tuning changes; the new search rebuilds them.
+        Sections.ShowAll = !DetailsSearch.empty();
+        // The tunings' rows are kept until a tuning changes; the new search rebuilds them.
         ShownTuningRevisions.clear();
     } else if (Action.Action == "editor.toggle_visibility"_id) {
         ToggleVisibility(Action);

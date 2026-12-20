@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #if !defined(PLANA_HEADLESS_ONLY)
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,8 @@
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/platform/Platform.h"
+#include "plana/render/GoldenImage.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -633,6 +636,92 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Ev100() == Dragged);
     CHECK(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
+}
+
+TEST_CASE("plana::editor World Settings edits the scene look without a selection", "[editor][shell][undo]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const auto SpawnCamera = [&World](std::string_view Name, i32 Order) {
+        const world::EntityId Camera = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Camera);
+        World.AddOrReplace<world::CameraComponent>(Camera).Order = Order;
+        World.AddOrReplace<world::ProjectionComponent>(Camera);
+        World.AddOrReplace<world::ExposureComponent>(Camera);
+        return Camera;
+    };
+    const world::EntityId OtherCamera = SpawnCamera("other_camera", 0);
+    const world::EntityId ActiveCamera = SpawnCamera("active_camera", 10);
+    const f32 Start = World.Get<world::ExposureComponent>(ActiveCamera).Ev100;
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Session.SelectEntity({});
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("active_camera");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // Only the active camera's Exposure section is left: its header, then Ev100. Rows are 24 px tall.
+    const ui::UiNodeRect List = Test.Node("world_settings_rows");
+    Test.Click(List.MinPixels + core::Vec2{List.SizePixels.x * 0.5f, 24.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.Get<world::ExposureComponent>(ActiveCamera).Ev100 != Start);
+    CHECK(World.Get<world::ExposureComponent>(OtherCamera).Ev100 == Start);
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+
+    // The edit is the same undoable step as one made in Details.
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
+    REQUIRE(Test.Commands.Invoke("edit_undo", core::Json::MakeObject(), agent::EditSource::Human()).has_value());
+    CHECK(World.Get<world::ExposureComponent>(ActiveCamera).Ev100 == Start);
+}
+
+TEST_CASE("plana::editor World Settings opens a group of fields with its row", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Camera = World.Spawn("camera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<world::ProjectionComponent>(Camera);
+    const bool Start = World.AddOrReplace<render_extract::PostProcessComponent>(Camera).MotionBlur.Enabled;
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+
+    // PostProcess is the only look component: its header, its plain fields, then one closed row per group, MotionBlur
+    // first. Rows are 24 px tall.
+    const std::vector<core::FieldDescriptor>& Fields = render_extract::PostProcessComponent::DescribeType().Fields;
+    const auto GroupRow = static_cast<f32>(1 + std::ranges::count_if(Fields, [](const core::FieldDescriptor& Field) {
+                                               return !Field.CppName.contains('.');
+                                           }));
+    const ui::UiNodeRect List = Test.Node("world_settings_rows");
+    const core::Vec2 OnGroup = List.MinPixels + core::Vec2{60.0f, (24.0f * GroupRow) + 12.0f};
+    // The check box of the row under it starts right after the label (40% of the row).
+    const core::Vec2 OnEnabled =
+        List.MinPixels + core::Vec2{(List.SizePixels.x * 0.4f) + 12.0f, (24.0f * (GroupRow + 1.0f)) + 12.0f};
+    const auto MotionBlurEnabled = [&] {
+        return World.Get<render_extract::PostProcessComponent>(Camera).MotionBlur.Enabled;
+    };
+    Test.Click(OnGroup);
+    Test.Click(OnEnabled);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(MotionBlurEnabled() != Start);
+    render::ImageRgba8 Image{};
+    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
+    (void)test::SaveTestImage("editor_world_settings_group", Image);
+
+    // Closed again, the same place holds the next group's row.
+    Test.Click(OnGroup);
+    Test.Click(OnEnabled);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(MotionBlurEnabled() != Start);
 }
 
 TEST_CASE("plana::editor Profiler graph bars pick a frame to break down", "[editor][shell]") {
