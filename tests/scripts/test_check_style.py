@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/check_style.py (CTest `plana_check_style_test`): C++ and Slang file names, Slang line length,
+"""Test for scripts/check/check_style.py (CTest `plana_check_style_test`): C++ and Slang file names, Slang line length,
 banned abbreviations and comment/string stripping work as expected, and the repository passes. Standard library only."""
 
 import contextlib
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "check"))
 import check_style  # noqa: E402
 
 

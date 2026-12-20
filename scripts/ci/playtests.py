@@ -6,9 +6,9 @@
 For each scenario: runs `plana_<game> --rpc playtest_run` headless (with `runs > 1` for back-to-back soak runs in one
 process), saves its input as a replay (replay_save) and the report (including frame_budget and soak stability) as
 <output>/<game>/<scenario>/report.json. With --video-sec, replays the last seconds of that input into a short 640x360
-MP4 (--write-movie, then scripts/encode_movie.py; needs ffmpeg), for passed and failed runs alike. Prints one line per
-scenario, appends a Markdown table to --summary (CI: $GITHUB_STEP_SUMMARY) and exits 1 when any scenario did not pass.
-The nightly CI run calls it; the runs need nothing but the built games.
+MP4 (--write-movie, then scripts/capture/encode_movie.py; needs ffmpeg), for passed and failed runs alike. Prints one
+line per scenario, appends a Markdown table to --summary (CI: $GITHUB_STEP_SUMMARY) and exits 1 when any scenario did
+not pass. The nightly CI run calls it; the runs need nothing but the built games.
 """
 
 import argparse
@@ -155,7 +155,7 @@ def make_video(executable: Path, folder: Path, replay: str, duration_sec: float)
         [
             sys.executable,
             "-B",
-            str(REPO_ROOT / "scripts" / "encode_movie.py"),
+            str(REPO_ROOT / "scripts" / "capture" / "encode_movie.py"),
             str(frames),
             "--output",
             str(folder / "video.mp4"),

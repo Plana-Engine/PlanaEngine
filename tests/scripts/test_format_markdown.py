@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/format_markdown.py (CTest `plana_format_markdown_test`): prose is split one sentence per line,
+"""Test for scripts/check/format_markdown.py (CTest `plana_format_markdown_test`): prose is split one sentence per line,
 and nothing that would change the rendered document is touched. Standard library only."""
 
 import os
@@ -7,7 +7,7 @@ import sys
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "check"))
 import format_markdown  # noqa: E402
 
 

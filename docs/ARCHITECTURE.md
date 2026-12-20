@@ -152,7 +152,7 @@ flowchart TD
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person sample |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person sample |
 | `plana::games::horror_sample` | `games/horror_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Horror sample |
-| `plana::games::template_3d` | `games/template_3d` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Empty 3D game that `scripts/new_game.py` copies |
+| `plana::games::template_3d` | `games/template_3d` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Empty 3D game that `scripts/dev/new_game.py` copies |
 
 *게임 프로젝트(`games/*`)는 `plana_project.json`에서 발견되어 자동으로 DAG 검사를 받습니다([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)).
 계획된 `plana::net`의 의존성도 목록에 미리 있습니다.*
@@ -305,7 +305,7 @@ flowchart TD
   DLL 동적 로드를 쓰지 않는 것은 ABI 문제를 없애고 AI가 한 언어·한 바이너리로 디버깅하게 하려는 것입니다.
   게임 전체 설정은 기본값 없는 필수 항목이고 `runtime::GameProjectConfig` 하나로 넘어가, 게임마다 무엇을 골랐는지가 그 파일에 다 보입니다.
   게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 게임 이름을 적습니다.
-  새 게임은 빈 3D 게임 `games/template_3d`를 `scripts/new_game.py`로 복사해 시작하고, CMake와 CI의 빌드·패키징 단계는 `games/*/plana_project.json`을 찾아 게임을 모으므로 게임 이름을 손으로 적지 않습니다.
+  새 게임은 빈 3D 게임 `games/template_3d`를 `scripts/dev/new_game.py`로 복사해 시작하고, CMake와 CI의 빌드·패키징 단계는 `games/*/plana_project.json`을 찾아 게임을 모으므로 게임 이름을 손으로 적지 않습니다.
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
 - **게임 흐름 상태와 일시정지**: 게임은 상태 enum 하나를 등록하고 엔진이 현재 상태를 `gameplay::GameStateResource`에 둡니다(Bevy `States`).
   상태는 `StateTransition` 단계에서만 바뀌어 한 틱의 시스템은 모두 한 상태에서 돕니다.
@@ -373,7 +373,7 @@ flowchart TD
   엔티티를 가리키는 도구는 `uuid`만 받습니다(3.6 원칙 2).
 - **실행 옵션과 진입점 (`plana::launch`)**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다.
   `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하고 `agent`·`editor`·`cli_lib`를 만들지 않아, 게임 코드가 도구에 기대면 링크 오류입니다.
-- **MCP 연결**: 개발 빌드의 창 실행은 늘 에이전트 서버를 열고, 에이전트 세션과 Editor AI 채팅은 파이썬 중계 `scripts/plana_mcp.py`로 붙습니다.
+- **MCP 연결**: 개발 빌드의 창 실행은 늘 에이전트 서버를 열고, 에이전트 세션과 Editor AI 채팅은 파이썬 중계 `scripts/dev/plana_mcp.py`로 붙습니다.
   중계는 엔진 실행 파일을 잡지 않으므로 세션이 열려 있어도 재빌드가 막히지 않습니다.
 - **Editor AI 채팅 (주 작업 방식)**: Editor가 사용자의 로컬 AI 코딩 에이전트를 Agent Client Protocol로 연결하고 같은 엔진의 MCP를 넘깁니다.
   엔진은 LLM을 직접 부르지 않고 API 키도 다루지 않습니다.
@@ -439,23 +439,23 @@ flowchart TD
 
 ```powershell
 # Release build + 1080p >= 60 FPS gates
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
-powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1
+powershell -ExecutionPolicy Bypass -File scripts/dev/build.ps1 -Preset windows-release
+powershell -ExecutionPolicy Bypass -File scripts/capture/benchmark.ps1
 
 # Where frame time goes, line by line: an optimized build with Tracy zones (every system gets its own zone),
 # then connect the Tracy profiler (tracy-profiler.exe, same version as the vcpkg port) to the running plana.exe
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-profile -SkipTests
+powershell -ExecutionPolicy Bypass -File scripts/dev/build.ps1 -Preset windows-profile -SkipTests
 
 # Launcher (AI agents: pass -NonInteractive) and opening a game project in Editor
 .\run_plana.bat -NonInteractive
-powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
+powershell -ExecutionPolicy Bypass -File scripts/dev/launcher.ps1 -Action game:third_person_sample
 
 # New game: copies games/template_3d (ground, sun and sky, first-person camera, PlayerStart spawn) to a new games/ folder
-python scripts/new_game.py my_game --display-name "내 게임"
+python scripts/dev/new_game.py my_game --display-name "내 게임"
 
 # Offline movie -> scratch/video/<name>/, then MP4 (needs ffmpeg)
 .\build\windows-debug\bin\plana.exe --scene tests/scenes/stage_timeline.scene.json --write-movie scratch/video/stage_clip --frames 900 --warmup-frames 30
-python scripts/encode_movie.py scratch/video/stage_clip
+python scripts/capture/encode_movie.py scratch/video/stage_clip
 
 # AI playtest: plays a scenario headless and prints its report; exit code 5 when it did not pass
 # 게임 모듈과 프리팹을 불러와 첫 물리 동기화 후 정적 타일을 cooked 마운트에 씁니다.
@@ -465,29 +465,29 @@ python scripts/encode_movie.py scratch/video/stage_clip
 python scripts/ci/playtests.py --bin build/windows-debug/bin --output scratch/playtests --runs 3 --video-sec 15
 
 # Real-time window recording with system audio (needs ffmpeg)
-powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/stage_timeline.scene.json
+powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1 -Scene tests/scenes/stage_timeline.scene.json
 
 # Look-dev before/after (docs/LOOKDEV.md)
-python scripts/lookdev_capture.py --label before
-python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
+python scripts/capture/lookdev_capture.py --label before
+python scripts/capture/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
 
 # Particle effect preview: fixed stage, camera and seed -> scratch/particle_preview/<name>/preview.mp4 + sheet.jpg
 # (several effects side by side; --reference puts a reference video or image last)
-python scripts/particle_preview.py scratch/fx/fire_a.particle.json scratch/fx/fire_b.particle.json --name fire
+python scripts/capture/particle_preview.py scratch/fx/fire_a.particle.json scratch/fx/fire_b.particle.json --name fire
 # One effect in a window: saving the file plays it again from the start, the same way (agent tools reach it)
-python scripts/particle_preview.py scratch/fx/fire_a.particle.json --window
+python scripts/capture/particle_preview.py scratch/fx/fire_a.particle.json --window
 
 # Reproduction info inside any engine PNG; the agent tool capture_restore puts that view back
-python scripts/capture_info.py scratch/captures/screenshot_<time>.png
+python scripts/capture/capture_info.py scratch/captures/screenshot_<time>.png
 
 # Motion quality numbers for each locomotion variant in tests/games/third_person_sample/motion_variants/ (report only)
 .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"
 
 # Locomotion variant batch: measure, record, and build a review page (format: tests/support/MotionVariant.h)
-python scripts/motion_variants.py run scratch/variants/<date> --batch A
+python scripts/capture/motion_variants.py run scratch/variants/<date> --batch A
 
-# Headless-load every gitignored content/local scene (scripts/build.ps1 runs it after every build)
-powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
+# Headless-load every gitignored content/local scene (scripts/dev/build.ps1 runs it after every build)
+powershell -ExecutionPolicy Bypass -File scripts/dev/smoke_scenes.ps1
 
 # Game package from a shipping build in one new folder: the executable (every library and, on Windows, the Visual C++
 # runtime linked in) and Data/ (<game>.pak with the content and cooked shaders, licenses).
@@ -531,7 +531,13 @@ PlanaEngine/
 ├── engine/<module>/       # plana::<module> 정적 라이브러리 (2.1 표)
 ├── tools/                 # cli, cooker, editor
 ├── games/<name>/          # 게임 프로젝트 (plana_project.json + IGameModule)
-├── scripts/               # 빌드·테스트·실행기·변환 스크립트
+├── scripts/
+│   ├── dev/               # 빌드, 실행기, 재빌드 후 재시작, 새 게임, MCP 중계
+│   ├── check/             # PR 전 검사와 포맷
+│   ├── content/           # 커밋된 에셋을 만드는 생성기, 모델·모션 변환, 씬 마이그레이션
+│   ├── capture/           # 캡처·영상·벤치마크·룩데브 비교
+│   ├── ci/                # CI 전용
+│   └── cloud/             # 클라우드 세션 전용
 ├── tests/                 # 모듈별 Catch2 테스트, 테스트 씬, 골든 이미지
 ├── CMakeLists.txt, CMakePresets.json, vcpkg.json
 ├── run_plana.bat          # Windows 대화형 실행기 진입점

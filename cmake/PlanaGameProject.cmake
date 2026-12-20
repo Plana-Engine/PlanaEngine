@@ -3,7 +3,7 @@
 # Every project directory holds a `plana_project.json` descriptor, the single source of truth for:
 #   - the executable CMake builds for it (main() is generated from cmake/templates/GameMain.cpp.in),
 #   - the content-layer module DAG check (cmake/VerifyModuleDag.cmake),
-#   - the build registry `<bin>/projects.json` read by scripts/launcher.ps1 and AI agents.
+#   - the build registry `<bin>/projects.json` read by scripts/dev/launcher.ps1 and AI agents.
 #
 # A project's CMakeLists.txt defines its IGameModule STATIC library and then calls
 # `plana_add_game_project()`; the top-level CMakeLists.txt discovers project directories with

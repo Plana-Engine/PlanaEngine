@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/check_pr_stack.py (CTest `plana_check_pr_stack_test`): in a throwaway git repository, a branch
+"""Test for scripts/check/check_pr_stack.py (CTest `plana_check_pr_stack_test`): in a throwaway git repository, a branch
 stacked on another pull request's branch is recognized as stacked from either side, still carries the lower pull
 request's commits after main squash-merges it, and the printed `git rebase --onto` point leaves only its own commit;
 the stack rules (base main, upper pull requests are drafts) on hand-made pull request data. Standard library and git
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "check"))
 import check_pr_stack  # noqa: E402
 from check_open_pr_conflicts import PullRequest, carried_commits, own_commits  # noqa: E402
 

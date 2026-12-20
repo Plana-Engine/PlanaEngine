@@ -1,4 +1,4 @@
-# The engine's MCP server, the same one .mcp.json (Claude Code) and .gemini/settings.json start: scripts/plana_mcp.py.
+# The engine's MCP server, the same one .mcp.json (Claude Code) and .gemini/settings.json start: scripts/dev/plana_mcp.py.
 [mcp_servers.plana]
 command = "python"
-args = ["-B", "scripts/plana_mcp.py"]
+args = ["-B", "scripts/dev/plana_mcp.py"]

@@ -101,7 +101,7 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     add_test(
         NAME plana_localization_check
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check_localization.py" --quiet
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check/check_localization.py" --quiet
     )
 else()
     message(WARNING "Python 3 not found; the tests/scripts/test_*.py tests are not registered.")
@@ -127,7 +127,7 @@ add_test(
 if(PLANA_ENFORCE_STYLE AND Python3_Interpreter_FOUND)
     add_test(
         NAME plana_coding_style_check
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check_style.py"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check/check_style.py"
             --source-root "${CMAKE_SOURCE_DIR}"
             --clang-format "${PLANA_CLANG_FORMAT_EXE}"
             --clang-format-major "${PLANA_CLANG_FORMAT_REQUIRED_MAJOR}"

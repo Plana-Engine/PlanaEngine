@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Test for scripts/check_localization.py (CTest `plana_check_localization_test`): string table errors and notes on
-a made-up repository, and the repository's own tables pass. Standard library only."""
+"""Test for scripts/check/check_localization.py (CTest `plana_check_localization_test`): string table errors and notes
+on a made-up repository, and the repository's own tables pass. Standard library only."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "check"))
 import check_localization  # noqa: E402
 
 

@@ -29,7 +29,7 @@
       "Edit(/.claude/hooks/**)",
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/settings.local.json)",
-      "Edit(/scripts/check.sh)"
+      "Edit(/scripts/check/check.sh)"
     ],
     "additionalDirectories": [
       "../PlanaEngine.worktrees"
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -B scripts/clean_build.py --remove-finished-worktrees || true",
+            "command": "python -B scripts/dev/clean_build.py --remove-finished-worktrees || true",
             "timeout": 120
           }
         ]

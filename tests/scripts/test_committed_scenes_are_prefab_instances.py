@@ -3,7 +3,7 @@
 
 The scene loader still accepts entities written inline (a scratch scene, a scene a tool writes), but a committed scene
 places prefabs: each entry is an instance root with Prefab, Transform, ChildOf and reference fields only. Move inline
-entities into prefabs with scripts/migrate_scenes.py --into-prefabs.
+entities into prefabs with scripts/content/migrate_scenes.py --into-prefabs.
 """
 
 import json
@@ -40,7 +40,7 @@ class CommittedScenesTest(unittest.TestCase):
                     inline,
                     [],
                     "entities written inline; move them into prefabs with "
-                    "python scripts/migrate_scenes.py --into-prefabs <scene>",
+                    "python scripts/content/migrate_scenes.py --into-prefabs <scene>",
                 )
 
 

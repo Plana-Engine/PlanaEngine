@@ -413,7 +413,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .ValueName = "<DIR>",
         .Help = "Offline movie on the deterministic clock: <DIR>/frame_NNNNNN.png + audio.wav\n"
                 "+ movie.json, headless (renders; --frames default: 15 s of frames).\n"
-                "MP4: python scripts/encode_movie.py <DIR>",
+                "MP4: python scripts/capture/encode_movie.py <DIR>",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {

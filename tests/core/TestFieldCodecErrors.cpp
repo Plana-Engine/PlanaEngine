@@ -119,7 +119,7 @@ TEST_CASE("Field codecs refuse values of the wrong type or range by name", "[cor
     CHECK(
         FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json("identity"))) ==
         "expected [pitch, yaw, roll] in degrees (x, y, z axes, applied yaw, then pitch, then roll); a 4-number "
-        "quaternion is not accepted (convert old files with python scripts/migrate_scenes.py)"
+        "quaternion is not accepted (convert old files with python scripts/content/migrate_scenes.py)"
     );
     CHECK(
         FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({0.0, 0.0, 1.0e300}))) ==
