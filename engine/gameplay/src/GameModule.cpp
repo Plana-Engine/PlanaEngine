@@ -6,9 +6,52 @@
 
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
+
+u32 GamePhysics::LayerBit(core::StringId Layer) const {
+    return World->LayerBit(Layer);
+}
+u32 GamePhysics::LayerMask(std::initializer_list<core::StringId> Layers) const {
+    return World->LayerMask(Layers);
+}
+u32 GamePhysics::LayerMask(std::span<const core::StringId> Layers) const {
+    return World->LayerMask(Layers);
+}
+
+physics::RaycastHit GamePhysics::RaycastClosest(const physics::RaycastQuery& Query) const {
+    return World->RaycastClosest(Query);
+}
+std::vector<physics::RaycastHit> GamePhysics::RaycastAll(const physics::RaycastQuery& Query) const {
+    return World->RaycastAll(Query);
+}
+physics::SweepHit GamePhysics::SweepSphereClosest(const physics::SphereSweepQuery& Query) const {
+    return World->SweepSphereClosest(Query);
+}
+std::vector<physics::SweepHit> GamePhysics::SweepSphereAll(const physics::SphereSweepQuery& Query) const {
+    return World->SweepSphereAll(Query);
+}
+physics::SweepHit GamePhysics::SweepCapsuleClosest(const physics::CapsuleSweepQuery& Query) const {
+    return World->SweepCapsuleClosest(Query);
+}
+std::vector<physics::SweepHit> GamePhysics::SweepCapsuleAll(const physics::CapsuleSweepQuery& Query) const {
+    return World->SweepCapsuleAll(Query);
+}
+std::vector<physics::OverlapHit> GamePhysics::OverlapSphere(const physics::SphereOverlapQuery& Query) const {
+    return World->OverlapSphere(Query);
+}
+std::vector<physics::OverlapHit> GamePhysics::OverlapBox(const physics::BoxOverlapQuery& Query) const {
+    return World->OverlapBox(Query);
+}
+std::vector<physics::OverlapHit> GamePhysics::OverlapCapsule(const physics::CapsuleOverlapQuery& Query) const {
+    return World->OverlapCapsule(Query);
+}
+
+bool GamePhysics::IsBodyActive(world::EntityId Entity) const {
+    return World->IsBodyActive(Entity);
+}
 
 GameSystemRegistrar::GameSystemRegistrar(
     world::SystemScheduler& InSystems,
