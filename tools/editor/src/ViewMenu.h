@@ -15,7 +15,7 @@ namespace plana::editor {
 [[nodiscard]] std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands);
 
 // What the Editor shows from its start; not an edit a person made, so undo does not know it.
-void ShowPlayerStarts(runtime::Runtime& Engine);
+void ShowDefaultEditorGuides(runtime::Runtime& Engine);
 
 void ToggleDebugDrawing(agent::EditorCommandRegistry& Commands, world::DebugDrawParams& Hidden);
 

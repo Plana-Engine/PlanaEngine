@@ -130,7 +130,9 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     if (!WorldRef.IsAlive(SelectedEntity)) {
         return;
     }
-    const bool HasRenderableMesh = WorldRef.TryGet<world::MeshComponent>(SelectedEntity) != nullptr;
+    const bool HasRenderableMesh = WorldRef.TryGet<world::MeshComponent>(SelectedEntity) != nullptr ||
+        (WorldRef.TryGet<world::CameraComponent>(SelectedEntity) != nullptr &&
+         WorldRef.GetTuning<world::DebugDrawParams>().Cameras);
     if (!HasRenderableMesh) {
         if (const auto* Transform = WorldRef.TryGet<world::TransformComponent>(SelectedEntity); Transform != nullptr) {
             WorldRef.GetDebugDraw().AddWireBox(
@@ -174,7 +176,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->Config = Config;
     Impl->PlayedSinceOpen = true;
     Impl->PauseIfEditorStart();
-    ShowPlayerStarts(TargetRuntime);
+    ShowDefaultEditorGuides(TargetRuntime);
     Impl->BuiltFrames = 0;
     Impl->MenuOpen = false;
     Impl->SavedOperationsCount = 0;

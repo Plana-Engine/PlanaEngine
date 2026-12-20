@@ -35,6 +35,8 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
                 "Each PlayerStart as the capsule of a character starting there (character tuning's default profile) "
                 "and an arrow toward its facing"
             )
+            .Field("Cameras", &Self::Cameras)
+            .Describe("Each scene camera as a preview camera mesh while editing")
             .Build();
     return Descriptor;
 }

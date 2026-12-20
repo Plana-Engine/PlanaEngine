@@ -942,6 +942,63 @@ void ExtractSkinnedMeshes(
     });
 }
 
+void ExtractCameraPreviews(
+    RenderExtractContext& Context,
+    render::MotionHistoryCache& Motion,
+    bool ViewerCameraActive,
+    world::EntityId ActiveViewCamera
+) {
+    if (!Context.ActiveWorld.GetResource<world::DebugDrawParams>().Cameras ||
+        (Context.Time.SceneStarted && !ViewerCameraActive)) {
+        return;
+    }
+    constexpr std::string_view EditorCameraModelPath = "engine://models/editor_camera";
+    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://models/editor_camera/mesh_0";
+    const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const world::CameraComponent& /*Camera*/,
+            const world::GlobalVisibilityComponent& Visibility) {
+            if (!Visibility.Visible || (!ViewerCameraActive && Entity == ActiveViewCamera) ||
+                Context.ActiveWorld.Has<world::MeshComponent>(Entity) ||
+                Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity)) {
+                return;
+            }
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            render::RenderObject BaseObject{};
+            BaseObject.EntityId = Entity.Pack64();
+            BaseObject.WorldPosition = Transform.Position;
+            BaseObject.Rotation = Transform.Rotation;
+            BaseObject.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
+            BaseObject.UseBindlessChecker = false;
+            BaseObject.CastShadows = false;
+            BaseObject.WaitForAssetLoad = Context.WaitForAssets;
+
+            if (Prefab != nullptr && !Prefab->Nodes.empty()) {
+                u32 SubNodeIndex = 1u;
+                for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
+                    if (Node.MeshLogicalPath.empty()) {
+                        ++SubNodeIndex;
+                        continue;
+                    }
+                    render::RenderObject NodeObject = BaseObject;
+                    NodeObject.CookedMeshPath = Node.MeshLogicalPath;
+                    NodeObject.HasLocalMatrix = true;
+                    NodeObject.LocalMatrix = Node.LocalToModel;
+                    Motion.TrackObject(NodeObject, SubNodeIndex++);
+                    Context.Scene.Objects.push_back(std::move(NodeObject));
+                }
+                return;
+            }
+
+            BaseObject.CookedMeshPath = std::string(EditorCameraFallbackMeshPath);
+            Motion.TrackObject(BaseObject, 0u);
+            Context.Scene.Objects.push_back(std::move(BaseObject));
+        }
+    );
+}
+
 void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions& Options) {
     render::RenderScene& Scene = Context.Scene;
     world::DebugDrawBuffer& Debug = Context.ActiveWorld.GetResource<world::DebugDrawBuffer>();
@@ -1172,6 +1229,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     ExtractRigidMeshes(Context, Motion);
     ExtractSkinnedMeshes(Context, Motion, SceneToon);
+    ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled, CameraEntity);
 
     Motion.Commit();
 

@@ -25,6 +25,7 @@ struct DebugDrawParams {
     bool HumanoidSkeleton = false;
     bool Locomotion = false;
     bool PlayerStarts = false;
+    bool Cameras = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
