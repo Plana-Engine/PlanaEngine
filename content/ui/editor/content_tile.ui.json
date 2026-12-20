@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "tile",
-      "uuid": "ed17d200-0000-4000-8000-000000000001",
       "components": {
         "Button": {
           "style": "editor_item"
@@ -35,10 +34,9 @@
     },
     {
       "name": "picture",
-      "uuid": "ed17d200-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed17d200-0000-4000-8000-000000000001"
+          "parent": "tile"
         },
         "Node": {
           "align_items": "Center",
@@ -54,10 +52,9 @@
     },
     {
       "name": "mark",
-      "uuid": "ed17d200-0000-4000-8000-000000000003",
       "components": {
         "ChildOf": {
-          "parent": "ed17d200-0000-4000-8000-000000000002"
+          "parent": "picture"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -81,10 +78,9 @@
     },
     {
       "name": "thumbnail",
-      "uuid": "ed17d200-0000-4000-8000-000000000004",
       "components": {
         "ChildOf": {
-          "parent": "ed17d200-0000-4000-8000-000000000002"
+          "parent": "picture"
         },
         "Node": {
           "height": "100%",
@@ -108,10 +104,9 @@
     },
     {
       "name": "label",
-      "uuid": "ed17d200-0000-4000-8000-000000000005",
       "components": {
         "ChildOf": {
-          "parent": "ed17d200-0000-4000-8000-000000000001"
+          "parent": "tile"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -137,11 +132,10 @@
     },
     {
       "name": "tip",
-      "uuid": "ed17d200-0000-4000-8000-000000000006",
       "components": {
         "Tooltip": {},
         "ChildOf": {
-          "parent": "ed17d200-0000-4000-8000-000000000001"
+          "parent": "tile"
         },
         "GlobalZIndex": {
           "value": 100
@@ -167,10 +161,9 @@
     },
     {
       "name": "tip_text",
-      "uuid": "ed17d200-0000-4000-8000-000000000007",
       "components": {
         "ChildOf": {
-          "parent": "ed17d200-0000-4000-8000-000000000006"
+          "parent": "tip"
         },
         "Node": {
           "flex_shrink_factor": 0

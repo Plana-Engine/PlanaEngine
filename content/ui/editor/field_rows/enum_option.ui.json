@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "option",
-      "uuid": "ed17f00a-0000-4000-8000-000000000001",
       "components": {
         "Button": {
           "style": "editor_item"
@@ -22,11 +21,10 @@
     },
     {
       "name": "option_text",
-      "uuid": "ed17f00a-0000-4000-8000-000000000002",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "ed17f00a-0000-4000-8000-000000000001"
+          "parent": "option"
         },
         "Text": {
           "key": "editor.text",

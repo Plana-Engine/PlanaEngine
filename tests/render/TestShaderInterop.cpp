@@ -81,6 +81,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"MaterialFlagAlphaBlend", interop::MaterialFlagAlphaBlend},
         {"MaterialFlagWorldGrid", interop::MaterialFlagWorldGrid},
         {"CheckerSquaresPerUv", interop::CheckerSquaresPerUv},
+        {"WorldPatternPeriodM", interop::WorldPatternPeriodM},
         {"PassFlagSeeThrough", interop::PassFlagSeeThrough},
         {"PassFlagNoSceneDepth", interop::PassFlagNoSceneDepth},
         {"PassFlagNoScreenSpaceTextures", interop::PassFlagNoScreenSpaceTextures},

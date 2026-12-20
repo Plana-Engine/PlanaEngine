@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "title_root",
-      "uuid": "7a100000-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "align_items": "Center",
@@ -25,11 +24,10 @@
     },
     {
       "name": "title_heading",
-      "uuid": "7a100000-0000-4000-8000-000000000002",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000001"
+          "parent": "title_root"
         },
         "Text": {
           "key": "screen.title",
@@ -39,10 +37,9 @@
     },
     {
       "name": "howto",
-      "uuid": "7a100000-0000-4000-8000-000000000004",
       "components": {
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000001"
+          "parent": "title_root"
         },
         "Node": {
           "align_items": "Center",
@@ -53,10 +50,9 @@
     },
     {
       "name": "howto_video",
-      "uuid": "7a100000-0000-4000-8000-000000000005",
       "components": {
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000004"
+          "parent": "howto"
         },
         "Node": {
           "height": "450px",
@@ -70,10 +66,9 @@
     },
     {
       "name": "howto_points",
-      "uuid": "7a100000-0000-4000-8000-000000000006",
       "components": {
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000004"
+          "parent": "howto"
         },
         "Node": {
           "flex_direction": "Column",
@@ -84,11 +79,10 @@
     },
     {
       "name": "howto_heading",
-      "uuid": "7a100000-0000-4000-8000-000000000007",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000006"
+          "parent": "howto_points"
         },
         "Text": {
           "key": "howto.heading",
@@ -98,10 +92,9 @@
     },
     {
       "name": "howto_move",
-      "uuid": "7a100000-0000-4000-8000-000000000008",
       "components": {
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000006"
+          "parent": "howto_points"
         },
         "Node": {
           "width": "100%"
@@ -114,10 +107,9 @@
     },
     {
       "name": "howto_use",
-      "uuid": "7a100000-0000-4000-8000-000000000009",
       "components": {
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000006"
+          "parent": "howto_points"
         },
         "Node": {
           "width": "100%"
@@ -130,10 +122,9 @@
     },
     {
       "name": "howto_escape",
-      "uuid": "7a100000-0000-4000-8000-000000000010",
       "components": {
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000006"
+          "parent": "howto_points"
         },
         "Node": {
           "width": "100%"
@@ -146,10 +137,9 @@
     },
     {
       "name": "howto_chaser",
-      "uuid": "7a100000-0000-4000-8000-000000000011",
       "components": {
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000006"
+          "parent": "howto_points"
         },
         "Node": {
           "width": "100%"
@@ -162,10 +152,9 @@
     },
     {
       "name": "howto_save",
-      "uuid": "7a100000-0000-4000-8000-000000000012",
       "components": {
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000006"
+          "parent": "howto_points"
         },
         "Node": {
           "width": "100%"
@@ -178,11 +167,10 @@
     },
     {
       "name": "title_hint",
-      "uuid": "7a100000-0000-4000-8000-000000000003",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a100000-0000-4000-8000-000000000001"
+          "parent": "title_root"
         },
         "Text": {
           "key": "screen.title_hint",

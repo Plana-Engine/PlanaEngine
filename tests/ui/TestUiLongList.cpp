@@ -39,7 +39,7 @@ constexpr const char* BrowserScreen = R"({
   "screen": "browser",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "e1000000-0000-4000-8000-000000000001", "name": "files", "components": {
+    {"name": "files", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
                "overflow_y": "Scroll"},
       "ScrollPosition": {},
@@ -51,14 +51,14 @@ constexpr const char* RowTemplate = R"({
   "schema_version": 5,
   "screen": "file_row",
   "entities": [
-    {"uuid": "e1000000-0000-4000-8000-0000000000a1", "name": "row", "components": {
+    {"name": "row", "components": {
       "Node": {"height": "40px"},
       "Button": {"style": "row"}}},
-    {"uuid": "e1000000-0000-4000-8000-0000000000a2", "name": "label", "components": {
+    {"name": "label", "components": {
       "Node": {},
       "Text": {"key": "file", "style": "body"},
       "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item"}]},
-      "ChildOf": {"parent": "e1000000-0000-4000-8000-0000000000a1"}}}
+      "ChildOf": {"parent": "row"}}}
   ]
 })";
 

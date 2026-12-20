@@ -861,6 +861,11 @@ world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, worl
             (void)Ui.ApplyEntityComponentsJson(Entity, RawComponents);
             Ui.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Ui.MakeRef(Parent)});
         }
+        if (auto* Splitter = Ui.TryGet<SplitterComponent>(Entity); Splitter != nullptr) {
+            if (const auto Found = Spawned.find(Splitter->Target.Id.ToString()); Found != Spawned.end()) {
+                Splitter->Target = Ui.MakeRef(Found->second);
+            }
+        }
     }
     return Root;
 }

@@ -24,7 +24,10 @@ constexpr const char* Hud = R"({
   "schema_version": 5,
   "screen": "hud",
   "entities": [
-    {"uuid": "5c000000-0000-4000-8000-000000000001", "name": "hud_map", "components": {
+    {"name": "root", "components": {
+      "Node": {"width": "100%", "height": "100%"}}},
+    {"name": "hud_map", "components": {
+      "ChildOf": {"parent": "root"},
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "ZIndex": {"value": 10},
@@ -39,12 +42,16 @@ constexpr const char* Pause = R"({
   "input_mode": "menu",
   "cancel_action": "pause.resume",
   "entities": [
-    {"uuid": "5c000000-0000-4000-8000-000000000011", "name": "pause_resume", "components": {
+    {"name": "root", "components": {
+      "Node": {"width": "100%", "height": "100%"}}},
+    {"name": "pause_resume", "components": {
+      "ChildOf": {"parent": "root"},
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
       "UiAction": {"name": "pause.resume"}}},
-    {"uuid": "5c000000-0000-4000-8000-000000000012", "name": "pause_options", "components": {
+    {"name": "pause_options", "components": {
+      "ChildOf": {"parent": "root"},
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
@@ -57,7 +64,10 @@ constexpr const char* Options = R"({
   "screen": "options",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "5c000000-0000-4000-8000-000000000021", "name": "options_back", "components": {
+    {"name": "root", "components": {
+      "Node": {"width": "100%", "height": "100%"}}},
+    {"name": "options_back", "components": {
+      "ChildOf": {"parent": "root"},
       "Node": {"position_type": "Absolute", "left": "700px", "top": "100px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
@@ -192,7 +202,7 @@ TEST_CASE("A screen's input mode and cancel action are checked when it opens", "
     const auto WithHeader = [](std::string_view Header) {
         return Parse(
             std::string(R"({"schema_version": 5, "screen": "a", )") + std::string(Header) +
-            R"(, "entities": [{"components": {"Node": {}}}]})"
+            R"(, "entities": [{"name": "root", "components": {"Node": {}}}]})"
         );
     };
     CHECK(Test.Ui.OpenScreen("game://ui/a.ui.json", WithHeader(R"("input_mode": "game")")));

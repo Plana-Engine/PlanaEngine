@@ -219,7 +219,11 @@ core::Result<std::string> Runtime::CookNavigation() {
 }
 
 core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
-    return LoadSceneFile(LogicalOrPhysicalPath, nullptr);
+    if (core::Result<void> Loaded = LoadSceneFile(LogicalOrPhysicalPath, nullptr); !Loaded) {
+        return Loaded;
+    }
+    ResetRuntimeSession();
+    return {};
 }
 
 core::Result<void> Runtime::LoadSceneFile(
@@ -471,7 +475,7 @@ void Runtime::ApplyPendingSceneLoad() {
         PLANA_LOG_ERROR("SceneLoadRequest refused: it names no scene and none is loaded");
         return;
     }
-    if (const core::Result<void> Loaded = LoadScene(Path); !Loaded) {
+    if (const core::Result<void> Loaded = LoadSceneFile(Path, nullptr); !Loaded) {
         PLANA_LOG_ERROR("SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
         return;
     }
@@ -620,9 +624,30 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->LastLoadedSceneText.clear();
     Self->ActiveWorld.Clear();
     Self->ResetAfterWorldReplacement();
+    ResetRuntimeSession();
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;
+}
+
+void Runtime::ResetRuntimeSession() {
+    Self->UiScreenChanges = {};
+    Self->UiTakesAllInput = false;
+    SetUiTextInput(false, {}, {});
+    if (Self->Ui != nullptr && Self->Config.InitialUiScreenPath.empty()) {
+        Self->Ui->ClearScreens();
+        if (Self->UiVideos != nullptr) {
+            (void)Self->UiVideos->EndFrame();
+        }
+        if (Self->RendererLayer != nullptr) {
+            Self->RendererLayer->SetUiDrawList(render::UiDrawLayer::Game, {});
+        }
+    }
+    if (auto* const State = Self->ActiveWorld.TryGetResource<gameplay::GameStateResource>(); State != nullptr) {
+        State->Current = {};
+        State->Exited = {};
+        State->Entered = {};
+    }
 }
 
 void Runtime::Impl::ResetAfterWorldReplacement() {

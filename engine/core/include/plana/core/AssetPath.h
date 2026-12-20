@@ -73,7 +73,12 @@ inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
 inline constexpr std::string_view SoundCueFileSuffix = ".soundcue.json";
 inline constexpr std::string_view BehaviorFileSuffix = ".behavior.json";
 inline constexpr std::string_view UiScreenFileSuffix = ".ui.json";
+inline constexpr std::string_view EditorUiPathPrefix = "engine://ui/editor/";
 inline constexpr std::string_view SequenceFileSuffix = ".sequence.json";
+
+[[nodiscard]] constexpr bool IsEditorUiPath(std::string_view Path) noexcept {
+    return Path.starts_with(EditorUiPathPrefix) || Path.starts_with("game://ui/editor/");
+}
 
 [[nodiscard]] std::string_view DescribeAssetPathKind(AssetPathKind Kind);
 

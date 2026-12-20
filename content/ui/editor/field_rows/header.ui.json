@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "row",
-      "uuid": "ed17f001-0000-4000-8000-000000000001",
       "components": {
         "Button": {
           "style": "editor_tab"
@@ -26,10 +25,9 @@
     },
     {
       "name": "arrow",
-      "uuid": "ed17f001-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed17f001-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -51,10 +49,9 @@
     },
     {
       "name": "name",
-      "uuid": "ed17f001-0000-4000-8000-000000000003",
       "components": {
         "ChildOf": {
-          "parent": "ed17f001-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_shrink_factor": 0

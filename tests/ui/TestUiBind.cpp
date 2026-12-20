@@ -50,9 +50,9 @@ constexpr const char* HudScreen = R"({
   "schema_version": 5,
   "screen": "hud",
   "entities": [
-    {"uuid": "6f6b0c64-0000-4000-8000-000000000001", "name": "root", "components": {
+    {"name": "root", "components": {
       "Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-000000000002", "name": "prompt", "components": {
+    {"name": "prompt", "components": {
       "Node": {"height": "60px"},
       "Panel": {"style": "panel"},
       "Text": {"key": "hud.ammo", "style": "body"},
@@ -62,11 +62,11 @@ constexpr const char* HudScreen = R"({
         {"to": "Text.key", "from": "Hud.prompt"},
         {"to": "Panel.style", "from": "Hud.panel_style"},
         {"to": "Visibility.value", "from": "Hud.shown"}]},
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-000000000001"}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-000000000003", "name": "inventory", "components": {
+      "ChildOf": {"parent": "root"}}},
+    {"name": "inventory", "components": {
       "Node": {"flex_direction": "Column"},
       "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"},
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-000000000001"}}}
+      "ChildOf": {"parent": "root"}}}
   ]
 })";
 
@@ -74,14 +74,14 @@ constexpr const char* SlotTemplate = R"({
   "schema_version": 5,
   "screen": "slot",
   "entities": [
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000a1", "name": "slot", "components": {
+    {"name": "slot", "components": {
       "Node": {"height": "40px"},
       "Panel": {"style": "button"}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000a2", "name": "label", "components": {
+    {"name": "label", "components": {
       "Node": {},
       "Text": {"key": "empty", "style": "body"},
       "UiBind": {"bindings": [{"to": "Text.key", "from": "item"}]},
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000a1"}}}
+      "ChildOf": {"parent": "slot"}}}
   ]
 })";
 
@@ -114,10 +114,8 @@ struct BindTestWorld {
         return *Game.TryGetResource<HudResource>();
     }
 
-    world::EntityId Find(const char* Uuid) {
-        core::Uuid Id{};
-        REQUIRE(core::Uuid::TryParse(Uuid, Id));
-        return Ui.GetWorld().FindEntityByUuid(Id);
+    world::EntityId Find(std::string_view Name) {
+        return Ui.GetWorld().FindEntityByName(Name);
     }
 
     void Update() {
@@ -128,7 +126,7 @@ struct BindTestWorld {
 
     std::vector<std::string> ItemKeys() {
         std::vector<std::string> Keys;
-        const auto* Items = Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Find(InventoryUuid));
+        const auto* Items = Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Find(InventoryName));
         REQUIRE(Items != nullptr);
         for (const world::EntityRef& Item : Items->Items) {
             const world::EntityId Slot = Ui.GetWorld().Resolve(Item);
@@ -143,8 +141,8 @@ struct BindTestWorld {
         return Keys;
     }
 
-    static constexpr const char* PromptUuid = "6f6b0c64-0000-4000-8000-000000000002";
-    static constexpr const char* InventoryUuid = "6f6b0c64-0000-4000-8000-000000000003";
+    static constexpr const char* PromptName = "prompt";
+    static constexpr const char* InventoryName = "inventory";
 };
 
 }  // namespace
@@ -200,7 +198,7 @@ TEST_CASE("UiBind copies game resource fields into UI fields every frame", "[ui]
     BindTestWorld Test;
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
     Test.Update();
-    const world::EntityId Prompt = Test.Find(BindTestWorld::PromptUuid);
+    const world::EntityId Prompt = Test.Find(BindTestWorld::PromptName);
     const auto* Text = Test.Ui.GetWorld().TryGet<ui::TextComponent>(Prompt);
     REQUIRE(Text != nullptr);
     CHECK(Text->Key == "press_e"_id);
@@ -234,7 +232,7 @@ TEST_CASE("UiBind refreshes rows and scalar values together when the game world 
     Test.Hud().Items = {"sword"};
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
     Test.Update();
-    const auto Prompt = Test.Find(BindTestWorld::PromptUuid);
+    const auto Prompt = Test.Find(BindTestWorld::PromptName);
     CHECK(Test.ItemKeys() == std::vector<std::string>{"sword"});
     Test.Ui.SetGameWorld(nullptr);
     Test.Update();
@@ -259,7 +257,7 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     Test.Update();
     CHECK(Test.ItemKeys() == std::vector<std::string>{"sword", "shield", "potion"});
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == ScreenEntities + 6u);
-    const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryUuid));
+    const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryName));
     REQUIRE(Items != nullptr);
     CHECK(Items->ItemCount == 3u);
     const world::EntityId First = Test.Ui.GetWorld().Resolve(Items->Items.front());
@@ -276,7 +274,7 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == ScreenEntities + 2u);
     CHECK(
         Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld()
-                                       .TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryUuid))
+                                       .TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryName))
                                        ->Items.front()) == First
     );
 
@@ -291,7 +289,7 @@ TEST_CASE("A control in a list row asks for its action with the row's UiList ite
   "schema_version": 5,
   "screen": "slot",
   "entities": [
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000a1", "name": "slot", "components": {
+    {"name": "slot", "components": {
       "Node": {"height": "40px", "width": "200px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
@@ -302,7 +300,7 @@ TEST_CASE("A control in a list row asks for its action with the row's UiList ite
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
     Test.Hud().Items = {"sword", "shield", "potion"};
     Test.Update();
-    const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryUuid));
+    const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryName));
     REQUIRE(Items != nullptr);
     REQUIRE(Items->Items.size() == 3u);
     const auto* Row = Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Test.Ui.GetWorld().Resolve(Items->Items[2]));
@@ -371,7 +369,7 @@ std::string RowTemplate(std::string_view Name, std::string_view Height) {
   "schema_version": 5,
   "screen": "{0}",
   "entities": [
-    {{"uuid": "6f6b0c64-0000-4000-8000-0000000000b1", "name": "{0}", "components": {{
+    {{"name": "{0}", "components": {{
       "Node": {{"height": "{1}", "width": "200px"}},
       "Text": {{"key": "{{label}}", "style": "body"}},
       "UiBind": {{"bindings": [{{"to": "Text.args.label", "from": "item.label"}}]}}}}}}
@@ -386,7 +384,7 @@ constexpr const char* FieldRowsScreen = R"({
   "schema_version": 5,
   "screen": "rows",
   "entities": [
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000c1", "name": "rows", "components": {
+    {"name": "rows", "components": {
       "Node": {"width": "400px", "height": "300px", "flex_direction": "Column", "overflow_y": "Scroll"},
       "ScrollPosition": {},
       "UiList": {"from": "FieldRows.rows", "template": "game://ui/text_row.ui.json",
@@ -505,7 +503,7 @@ TEST_CASE("A screen with a broken binding or list is refused", "[ui][bind]") {
         R"({"Node": {}, "UiList": {"from": "item", "template": "game://ui/slot.ui.json"}})"
     );
     INFO(Broken);
-    core::Json Screen = Parse(R"({"schema_version": 5, "screen": "a", "entities": [{"components": {}}]})");
+    core::Json Screen = Parse(R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {}}]})");
     Screen["entities"][0]["components"] = Parse(Broken);
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/a.ui.json", Screen));
 }
@@ -515,14 +513,18 @@ TEST_CASE("A screen whose list template is broken is refused", "[ui][bind]") {
     BindTestWorld Test;
     Test.Template = GENERATE(
         R"({"schema_version": 5, "screen": "slot", "entities": [
-            {"components": {"Node": {}}}, {"components": {"Node": {}}}]})",
-        R"({"schema_version": 5, "screen": "slot", "entities": [{"components": {
+            {"name": "a", "components": {"Node": {}}}, {"name": "b", "components": {"Node": {}}}]})",
+        R"({"schema_version": 5, "screen": "slot", "entities": [{"name": "a", "components": {
             "Node": {}, "Text": {"key": "a", "style": "body"},
             "UiBind": {"bindings": [{"to": "Text.key", "from": "item.name"}]}}}]})",
-        R"({"schema_version": 5, "screen": "slot", "entities": [{"components": {
+        R"({"schema_version": 5, "screen": "slot", "entities": [{"name": "a", "components": {
             "Node": {}, "Panel": {"style": "missing"}}}]})",
-        R"({"schema_version": 5, "screen": "slot", "entities": [{"components": {
+        R"({"schema_version": 5, "screen": "slot", "entities": [{"name": "a", "components": {
             "Node": {}, "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"}}}]})",
+        R"({"schema_version": 5, "screen": "slot", "entities": [{"components": {"Node": {}}}]})",
+        R"({"schema_version": 5, "screen": "slot", "entities": [
+            {"name": "slot", "components": {"Node": {}}},
+            {"name": "label", "components": {"Node": {}, "ChildOf": {"parent": "missing"}}}]})",
         R"({"schema_version": 5,)"
     );
     INFO(Test.Template);
@@ -546,7 +548,7 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
     Previewed["preview_item"] = "sword";
     REQUIRE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
     Test.Update();
-    const world::EntityId Label = Test.Find("6f6b0c64-0000-4000-8000-0000000000a2");
+    const world::EntityId Label = Test.Find("label");
     CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Key == "sword"_id);
 
     Previewed["preview_item"] = 3;
@@ -588,14 +590,14 @@ constexpr const char* MeterScreen = R"({
   "schema_version": 5,
   "screen": "meter",
   "entities": [
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000d1", "name": "track", "components": {
+    {"name": "track", "components": {
       "Node": {"width": "400px", "height": "40px"}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000d2", "name": "fill", "components": {
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000d1"},
+    {"name": "fill", "components": {
+      "ChildOf": {"parent": "track"},
       "Node": {"width": "0px", "height": "0px"},
       "UiBind": {"bindings": [{"to": "Node.width", "from": "Meter.fill"}, {"to": "Node.height", "from": "Meter.height"}]}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000d3", "name": "tile", "components": {
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000d1"},
+    {"name": "tile", "components": {
+      "ChildOf": {"parent": "track"},
       "Node": {"width": "20px", "height": "20px"}, "Button": {"style": "button"}, "DragSource": {"payload": ""},
       "TextureNode": {"texture": ""},
       "UiBind": {"bindings": [{"to": "DragSource.payload", "from": "Meter.payload"},
@@ -704,4 +706,37 @@ TEST_CASE("A binding sets a DragSource's payload, a TextureNode's texture name a
     CHECK(World.Get<ui::DragSourceComponent>(Tile).Payload == "game://prefabs/crate.prefab.json");
     CHECK(World.Get<ui::TextureNodeComponent>(Tile).Texture == "thumbnail_crate"_id);
     CHECK(World.Get<ui::ButtonComponent>(Tile).Disabled);
+}
+
+TEST_CASE("A Splitter in a list row template points to that row's spawned sibling Node", "[ui][bind][splitter]") {
+    BindTestWorld Test;
+    Test.Template = R"({
+  "schema_version": 5,
+  "screen": "slot",
+  "entities": [
+    {"name": "row", "components": {"Node": {"height": "40px"}}},
+    {"name": "left", "components": {"Node": {"width": "120px"}, "ChildOf": {"parent": "row"}}},
+    {"name": "divider", "components": {
+      "Node": {"width": "8px"},
+      "Button": {"style": "button"},
+      "Splitter": {"target": "left"},
+      "ChildOf": {"parent": "row"}}}
+  ]
+})";
+    REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
+    Test.Hud().Items = {"a", "b"};
+    Test.Update();
+
+    const world::World& World = Test.Ui.GetWorld();
+    std::vector<world::EntityId> Targets;
+    World.Each<ui::SplitterComponent, world::ChildOfComponent>(
+        [&](world::EntityId, const ui::SplitterComponent& Splitter, const world::ChildOfComponent& Parent) {
+            const world::EntityId Sibling = World.Resolve(Splitter.Target);
+            REQUIRE(Sibling.IsValid());
+            CHECK(World.Get<world::ChildOfComponent>(Sibling).Parent.Id == Parent.Parent.Id);
+            Targets.push_back(Sibling);
+        }
+    );
+    REQUIRE(Targets.size() == 2u);
+    CHECK(Targets[0] != Targets[1]);
 }
