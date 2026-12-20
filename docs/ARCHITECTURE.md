@@ -384,7 +384,9 @@ flowchart TD
   - **에디터 명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 MCP 도구가 같은 명령을 부르므로, AI가 할 수 있는 것은 사람도 할 수 있고 반대도 같습니다.
     명령은 프로세스에 하나인 `agent::EditorCommandRegistry`에 `EditorCommand`로 등록되고, Editor는 직접, 에이전트(IPC·MCP·`--rpc`)는 `AgentDispatcher`를 거쳐 같은 인스턴스를 부릅니다.
     누가 했는지(`EditSource`: Human 또는 세션 ID가 있는 Agent)는 명령이 들어오는 입구가 채워 AI가 넘기지 않고, 기본값이 없어 빠뜨리면 컴파일 오류입니다.
-    AI 채팅의 되돌리기 기록은 그 채팅 세션의 편집만 담습니다.
+    되돌리기 기록은 등록부가 가진 `agent::UndoStack` 하나이고, 사람과 에이전트의 편집이 한 순서로 쌓여 최신 것부터 한 칸씩(`UndoStep`) 되돌아갑니다(`edit_undo`·`edit_redo`, `Ctrl+Z`·`Ctrl+Y`).
+    명령 하나가 한 칸이고, 슬라이더 드래그와 AI 채팅 답변은 묶어서 한 칸입니다; 그 사이에 다른 쪽 편집이 끼면 시간 순서를 지키려고 앞뒤가 나뉩니다.
+    에이전트는 자기 편집만 되돌리고, 사람이 드래그하고 있는 엔티티를 바꾸는 에이전트 명령은 실패합니다.
     Editor 키·메뉴를 명령으로 옮기기(M21) 전까지 예외는 하나입니다: Editor 실행 제어가 `ShortcutCommand`로 `Runtime`을 직접 부르는 것입니다.
     Inspector는 리플렉션에서 자동으로 그리고 명령 검색창은 명령 등록부에서 나와, 컴포넌트·명령마다 패널을 손으로 만들지 않습니다.
   - **손으로 만드는 UI의 상한선**: 리플렉션 Inspector, `Tuning` 슬라이더, 진단, 뷰포트 피킹·기즈모, 복제·삭제, Content Browser, 되돌리기까지입니다.

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "plana/agent/EditSource.h"
+#include "plana/agent/UndoStack.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -23,7 +24,6 @@ class World;
 namespace plana::agent {
 
 class EditorCommandRegistry;
-class AgentUndoJournal;
 struct SceneLoadParams;
 struct SceneSaveParams;
 struct NavigationBakeParams;
@@ -37,6 +37,8 @@ struct WorldReadMessagesParams;
 struct LogReadParams;
 struct LogSetLevelParams;
 struct DebugDrawParams;
+struct EditUndoParams;
+struct EditRedoParams;
 struct EngineQuitParams;
 struct EngineRebuildRestartParams;
 struct RenderCaptureParams;
@@ -141,10 +143,12 @@ public:
         return QuitRequested;
     }
 
-    // Journal records the edits RecordedSource makes, nobody else's; nullptr stops recording.
-    void SetUndoJournal(AgentUndoJournal* Journal, EditSource RecordedSource) noexcept {
-        AttachedJournal = Journal;
-        JournalSource = std::move(RecordedSource);
+    // Every edit the commands made, newest last; edit_undo and edit_redo move along it.
+    [[nodiscard]] UndoStack& GetUndoStack() noexcept {
+        return Undo;
+    }
+    [[nodiscard]] const UndoStack& GetUndoStack() const noexcept {
+        return Undo;
     }
 
     // The Editor AI chat makes it available while it can carry the restart out.
@@ -164,7 +168,17 @@ private:
         }
         return (Commands.*Handler)(*Typed);
     }
-    [[nodiscard]] core::Result<core::Json> NoteSceneReplacedOnSuccess(core::Result<core::Json> Result);
+    // The undo step of the running command's source; call it just before the edit it records.
+    [[nodiscard]] UndoStep& RecordUndoStep() {
+        return Undo.RecordStep(*RunningSource, TargetRuntime);
+    }
+    // Fails while someone else holds Entity (the person drags one of its fields in the Inspector).
+    [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
+    // An agent takes back only its own edits; the person takes back anyone's.
+    [[nodiscard]] core::Result<void> CheckMayTakeBack(const UndoStep* Next, std::string_view Action) const;
+
+    [[nodiscard]] core::Result<core::Json> HandleEditUndo(const EditUndoParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEditRedo(const EditRedoParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEngineQuit(const EngineQuitParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEngineRebuildRestart(const EngineRebuildRestartParams& Params);
 
@@ -209,11 +223,8 @@ private:
     [[nodiscard]] core::Json BuildObservation(const SimObserveParams& Specification);
 
     runtime::Runtime& TargetRuntime;
-    AgentUndoJournal* AttachedJournal = nullptr;
-    EditSource JournalSource = EditSource::Human();
-    // Set while a command runs: who runs it, and the attached journal if it records that source.
-    const EditSource* RunningSource = nullptr;
-    AgentUndoJournal* UndoJournal = nullptr;
+    const EditSource* RunningSource = nullptr;  // who runs the current command; set while one runs
+    UndoStack Undo;
     u64 CommandsRun = 0;
     u64 CommandsFailed = 0;
     bool QuitRequested = false;

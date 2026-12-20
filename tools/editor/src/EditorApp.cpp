@@ -29,6 +29,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
         RunShellAction(Action);
     }
+    if (!PointerDown) {
+        EndSliderDrag();
+    }
     UpdateShellState();
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
@@ -111,6 +114,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
         PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
     }
+    PointerDown = Frame.Input.IsKeyDown(platform::KeyCode::MouseLeft);
     FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
@@ -226,6 +230,7 @@ void EditorSession::Shutdown() {
         return;
     }
 
+    Impl->EndSliderDrag();
     if (Impl->ChatPanel != nullptr) {
         Impl->ChatPanel->Shutdown();
         Impl->ChatPanel.reset();

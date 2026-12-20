@@ -27,7 +27,6 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
-#include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/JsonRpcFraming.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/anim/AnimationTuning.h"
@@ -1826,8 +1825,8 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         REQUIRE(Fixture.Start());
         plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
         plana::agent::AgentDispatcher Dispatcher(Commands, "test");
-        plana::agent::AgentUndoJournal Journal;
-        Commands.SetUndoJournal(&Journal, plana::agent::EditSource::Agent("test"));
+        plana::agent::UndoStack& Undo = Commands.GetUndoStack();
+        const plana::agent::EditSource Session = plana::agent::EditSource::Agent("test");
         plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
         const auto Invoke = [&Dispatcher](std::string_view Method, const plana::core::Json& Params) {
             plana::core::Json Result;
@@ -1852,7 +1851,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         };
         const plana::f32 LodDistanceBefore = LodDistance();
 
-        Journal.BeginTurn(Fixture.Engine);
+        plana::u64 Turn = Undo.BeginGroup(Session);
         (void)Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
@@ -1869,15 +1868,16 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
             {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", LodDistanceBefore + 5.0}}}}
         );
         (void)Invoke("sim_step", {{"frames", 30}});
-        CHECK(Journal.EndTurn());
-        const plana::agent::AgentUndoTurnSummary Summary = Journal.GetLastTurnSummary();
+        Undo.EndGroup(Session);
+        CHECK(Undo.HasStepOf(Turn));
+        const plana::agent::UndoSummary Summary = Undo.TryGetNextUndo()->Summarize(Fixture.Engine);
         CHECK(Summary.EntityCount == 2u);
         CHECK(Summary.TuningDomainCount == 1u);
         CHECK_FALSE(Summary.SceneReplaced);
         const double MoverXAfterTurn = PositionOf(Mover).X;
         REQUIRE(MoverXAfterTurn > 0.1);
 
-        const plana::agent::AgentUndoResult Undone = Journal.UndoLastTurn(Fixture.Engine);
+        const plana::agent::UndoResult Undone = Undo.Undo(Fixture.Engine);
         CHECK(Undone.Problems.empty());
         CHECK(Undone.EntitiesRestored == 1u);
         CHECK(Undone.EntitiesRemoved == 1u);
@@ -1889,19 +1889,20 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(LodDistance() == LodDistanceBefore);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
         CHECK(PositionOf(Mover).X == MoverXAfterTurn);  // simulation progress stays
-        CHECK(Journal.GetTurnCount() == 0u);
+        CHECK(Undo.GetSteps().empty());
 
-        Journal.BeginTurn(Fixture.Engine);
+        Turn = Undo.BeginGroup(Session);
         (void)Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
         (void)Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
              {"remove_components", {"RigidBody"}}}
         );
-        CHECK(Journal.EndTurn());
+        Undo.EndGroup(Session);
+        CHECK(Undo.HasStepOf(Turn));
         REQUIRE_FALSE(Find("Post").IsValid());
         REQUIRE(LiveWorld.TryGet<plana::physics::RigidBodyComponent>(Mover) == nullptr);
-        CHECK(Journal.UndoLastTurn(Fixture.Engine).Problems.empty());
+        CHECK(Undo.Undo(Fixture.Engine).Problems.empty());
         const plana::world::EntityId RestoredPost = Find("Post");
         REQUIRE(RestoredPost.IsValid());
         CHECK(LiveWorld.GetUuid(RestoredPost).ToString() == "018f3a10-0000-4000-8000-0000000000c2");
@@ -1915,16 +1916,17 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild);
         LiveWorld.AddOrReplace<plana::world::ChildOfComponent>(PostChild).Parent = LiveWorld.MakeRef(RestoredPost);
         const plana::core::Uuid PostChildUuid = LiveWorld.GetUuid(PostChild);
-        Journal.BeginTurn(Fixture.Engine);
+        Turn = Undo.BeginGroup(Session);
         const plana::core::Json DespawnResult =
             Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
-        CHECK(Journal.EndTurn());
+        Undo.EndGroup(Session);
+        CHECK(Undo.HasStepOf(Turn));
         CHECK(
             DespawnResult["despawned_uuids"] ==
             plana::core::Json{"018f3a10-0000-4000-8000-0000000000c2", PostChildUuid.ToString()}
         );
         REQUIRE_FALSE(LiveWorld.FindEntityByUuid(PostChildUuid).IsValid());
-        CHECK(Journal.UndoLastTurn(Fixture.Engine).Problems.empty());
+        CHECK(Undo.Undo(Fixture.Engine).Problems.empty());
         const plana::world::EntityId RestoredChild = LiveWorld.FindEntityByUuid(PostChildUuid);
         REQUIRE(RestoredChild.IsValid());
         CHECK(
@@ -1932,22 +1934,22 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         );
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        Journal.BeginTurn(Fixture.Engine);
+        Turn = Undo.BeginGroup(Session);
         (void)Invoke("world_query", plana::core::Json::MakeObject());
-        CHECK_FALSE(Journal.EndTurn());
+        Undo.EndGroup(Session);
+        CHECK_FALSE(Undo.HasStepOf(Turn));
 
-        Journal.BeginTurn(Fixture.Engine);
+        Turn = Undo.BeginGroup(Session);
         (void)Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
              {"components", {{"Tag", {{"tag", "before reload"}}}}}}
         );
         (void)Invoke("scene_reload", plana::core::Json::MakeObject());
-        CHECK(Journal.EndTurn());
-        CHECK(Journal.GetLastTurnSummary().SceneReplaced);
-        CHECK_FALSE(Journal.UndoLastTurn(Fixture.Engine).Problems.empty());
-
-        Commands.SetUndoJournal(nullptr, plana::agent::EditSource::Agent("test"));
+        Undo.EndGroup(Session);
+        CHECK(Undo.HasStepOf(Turn));
+        CHECK(Undo.TryGetNextUndo()->Summarize(Fixture.Engine).SceneReplaced);
+        CHECK_FALSE(Undo.Undo(Fixture.Engine).Problems.empty());
     }
 }
 
@@ -1961,21 +1963,23 @@ TEST_CASE("The Editor and agent sessions share one command registry that tells t
     AgentSceneFixture Fixture("plana_agent_edit_source");
     REQUIRE(Fixture.Start());
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
-    plana::agent::AgentUndoJournal Journal;
-    Commands.SetUndoJournal(&Journal, plana::agent::EditSource::Agent("chat"));
+    plana::agent::UndoStack& Undo = Commands.GetUndoStack();
+    const plana::agent::EditSource Session = plana::agent::EditSource::Agent("chat");
     const plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
 
-    Journal.BeginTurn(Fixture.Engine);
+    plana::u64 Turn = Undo.BeginGroup(Session);
     REQUIRE(Commands.Invoke("entity_spawn", {{"name", "ByPerson"}}, plana::agent::EditSource::Human()));
     plana::agent::AgentDispatcher Other(Commands, "other");
     REQUIRE(Other.InvokeMethod("entity_spawn", {{"name", "ByOther"}}));
-    CHECK_FALSE(Journal.EndTurn());
+    Undo.EndGroup(Session);
+    CHECK_FALSE(Undo.HasStepOf(Turn));
 
     plana::agent::AgentDispatcher Chat(Commands, "chat");
-    Journal.BeginTurn(Fixture.Engine);
+    Turn = Undo.BeginGroup(Session);
     REQUIRE(Chat.InvokeMethod("entity_spawn", {{"name", "ByChat"}}));
-    CHECK(Journal.EndTurn());
-    CHECK(Journal.UndoLastTurn(Fixture.Engine).EntitiesRemoved == 1u);
+    Undo.EndGroup(Session);
+    CHECK(Undo.HasStepOf(Turn));
+    CHECK(Undo.Undo(Fixture.Engine).EntitiesRemoved == 1u);
     CHECK_FALSE(LiveWorld.FindEntityByName("ByChat").IsValid());
     CHECK(LiveWorld.FindEntityByName("ByPerson").IsValid());
     CHECK(LiveWorld.FindEntityByName("ByOther").IsValid());
@@ -1984,7 +1988,6 @@ TEST_CASE("The Editor and agent sessions share one command registry that tells t
     const plana::core::Json Counts = Commands.Inspect();
     CHECK(Counts["commands_run"] == 3);
     CHECK(Counts["commands_failed"] == 0);
-    Commands.SetUndoJournal(nullptr, plana::agent::EditSource::Agent("chat"));
 }
 
 TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][log]") {

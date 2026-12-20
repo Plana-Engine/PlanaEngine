@@ -206,14 +206,40 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     if (!Value.has_value() || *Value == Row->Current) {
         return;
     }
+    if (Action.Action == "editor.field_slider"_id) {
+        BeginSliderDrag(OnTuning);
+    }
     core::Json Changed = core::Json::MakeObject();
     Changed[Row->Field->JsonKey] = std::move(*Value);
     if (!OnTuning) {
         EditSelectedComponent(Row->Owner, std::move(Changed));
-    } else if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Row->Owner, Changed)) {
+    } else if (
+        const core::Result<core::Json> Patched = Commands->Invoke(
+            "tuning_patch",
+            {{"domain", Row->Owner}, {"patch", std::move(Changed)}},
+            agent::EditSource::Human()
+        )
+    ) {
         DirtyTuningDomains.insert(Row->Owner);
     } else {
         StatusBanner = std::format("{}: {}", Row->Owner, Patched.error().Message);
+    }
+}
+
+void EditorSession::ImplState::BeginSliderDrag(bool OnTuning) {
+    if (DraggingSlider) {
+        return;
+    }
+    DraggingSlider = true;
+    const std::optional<core::Uuid> Held =
+        OnTuning ? std::nullopt : std::optional(RuntimePtr->GetWorld().GetUuid(SelectedEntity));
+    Commands->GetUndoStack().BeginGroup(agent::EditSource::Human(), Held);
+}
+
+void EditorSession::ImplState::EndSliderDrag() {
+    if (DraggingSlider) {
+        DraggingSlider = false;
+        Commands->GetUndoStack().EndGroup(agent::EditSource::Human());
     }
 }
 

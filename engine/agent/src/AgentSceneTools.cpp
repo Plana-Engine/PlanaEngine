@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Log.h"
@@ -14,6 +13,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -87,14 +87,14 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
         return core::Fail(std::move(PhysicalPath).error());
     }
     const usize EditedEntities = TargetRuntime.GetSceneEdits().GetEntityCount();
-    if (UndoJournal != nullptr) {
+    // Saving is not an edit of its own: only a step that is still open (an AI reply) also takes back the prefab files
+    // it saved.
+    if (UndoStep* const Step = Undo.TryGetOpenStep(*RunningSource)) {
         world::SceneEditSet Preview = TargetRuntime.GetSceneEdits();
         if (const core::Result<std::vector<world::PrefabPatchBack>> Planned =
                 world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Preview)) {
             for (const world::PrefabPatchBack& Patch : *Planned) {
-                UndoJournal->BeforePrefabFileWrite(
-                    TargetRuntime.GetVfs().ResolveMountedWritePath(Patch.Prefab.GetPath())
-                );
+                Step->BeforePrefabFileWrite(TargetRuntime.GetVfs().ResolveMountedWritePath(Patch.Prefab.GetPath()));
             }
         }
     }
@@ -167,13 +167,12 @@ const core::TypeDescriptor& TuningPatchParams::DescribeType() {
 
 core::Result<core::Json> EditorCommandRegistry::HandleTuningPatch(const TuningPatchParams& Params) {
     const std::string& Domain = Params.Domain;
-    if (UndoJournal != nullptr) {
-        UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
-    }
+    core::Json Before = world::TuningFileJson(TargetRuntime.GetWorld(), Domain);
     core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params.Patch);
     if (!Patched) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
+    RecordUndoStep().AfterTuningPatch(Domain, std::move(Before));
     return Patched;
 }
 
@@ -212,17 +211,21 @@ core::Result<core::Json> EditorCommandRegistry::HandleMaterialInspect(const Mate
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleMaterialPatch(const MaterialPatchParams& Params) {
-    if (UndoJournal != nullptr) {
-        UndoJournal->BeforeMaterialChange(TargetRuntime);
+    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    core::Result<core::Json> Patched = PatchMaterial(TargetRuntime, Params.Path, Params.Fields);
+    if (Patched) {
+        RecordUndoStep().AfterMaterialChange(std::move(Before));
     }
-    return PatchMaterial(TargetRuntime, Params.Path, Params.Fields);
+    return Patched;
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleMaterialReset(const MaterialResetParams& Params) {
-    if (UndoJournal != nullptr) {
-        UndoJournal->BeforeMaterialChange(TargetRuntime);
+    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    const auto ResetCount = ResetMaterialOverrides(TargetRuntime, Params.Path);
+    if (ResetCount > 0u) {
+        RecordUndoStep().AfterMaterialChange(std::move(Before));
     }
-    return core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Params.Path)}};
+    return core::Json{{"reset", ResetCount}};
 }
 
 }  // namespace plana::agent

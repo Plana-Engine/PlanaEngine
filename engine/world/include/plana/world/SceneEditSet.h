@@ -47,6 +47,14 @@ public:
     }
     void Clear() noexcept {
         Entities.clear();
+        NoteFilesWritten();
+    }
+    // A scene or prefab file took edits of this set, so a copy made before no longer describes what is unsaved.
+    void NoteFilesWritten() noexcept {
+        ++FileRevision;
+    }
+    [[nodiscard]] u64 GetFileRevision() const noexcept {
+        return FileRevision;
     }
     [[nodiscard]] u64 GetRecordCount() const noexcept {
         return RecordCount;
@@ -67,6 +75,7 @@ public:
 private:
     std::map<core::Uuid, EntityEdits> Entities;
     u64 RecordCount = 0;
+    u64 FileRevision = 0;
 };
 
 }  // namespace plana::world

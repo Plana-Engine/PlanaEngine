@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <format>
 #include <optional>
+#include <string_view>
 
 #include "EditorSessionState.h"
 #include "FocusSelection.h"
@@ -105,10 +107,14 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             return;
         case ShortcutCommand::StepBackOneTick:
         case ShortcutCommand::RenameSelected:
-        case ShortcutCommand::Undo:
-        case ShortcutCommand::Redo:
         case ShortcutCommand::DuplicateSelected:
         case ShortcutCommand::DeleteSelected:
+            return;
+        case ShortcutCommand::Undo:
+            TakeBackEdit("edit_undo", "Undo");
+            return;
+        case ShortcutCommand::Redo:
+            TakeBackEdit("edit_redo", "Redo");
             return;
         case ShortcutCommand::PlaySlower:
             ChangePlaySpeed(false);
@@ -130,6 +136,19 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
         case ShortcutCommand::ToggleImmersive:
             SetImmersive(!Immersive);
             return;
+    }
+}
+
+void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::string_view Label) {
+    const core::Result<core::Json> Done =
+        Commands->Invoke(CommandName, core::Json::MakeObject(), agent::EditSource::Human());
+    if (!Done) {
+        StatusBanner = std::format("{}: {}", Label, Done.error().Message);
+        return;
+    }
+    StatusBanner = std::format("{}: {}", Label, Done->StringOr("summary"));
+    for (const core::Json& Problem : (*Done)["problems"].Elements()) {
+        StatusBanner += std::format("; {}", *Problem.AsString());
     }
 }
 
