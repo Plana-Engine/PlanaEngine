@@ -123,7 +123,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorTitle", &EditorShellResource::InspectorTitle)
             .Field("InspectorNote", &EditorShellResource::InspectorNote)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
-            .Field("TuningRows", &EditorShellResource::TuningRows)
+            .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
             .Field("DiagnosticsRows", &EditorShellResource::DiagnosticsRows)
             .Field("FrameBars", &EditorShellResource::FrameBars)
             .Field("PerformanceRows", &EditorShellResource::PerformanceRows)

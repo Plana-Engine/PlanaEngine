@@ -4406,14 +4406,14 @@
         },
         "UiList": {
           "from": "EditorShell.inspector_rows",
-          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
+          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
           "template": "engine://ui/editor/field_rows/text.ui.json",
           "virtual": true
         }
       }
     },
     {
-      "name": "tuning_rows",
+      "name": "world_settings_rows",
       "components": {
         "ChildOf": {
           "parent": "page_world_settings"
@@ -4429,8 +4429,8 @@
           "bar": "editor_scroll_bar"
         },
         "UiList": {
-          "from": "EditorShell.tuning_rows",
-          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
+          "from": "EditorShell.world_settings_rows",
+          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
           "template": "engine://ui/editor/field_rows/text.ui.json",
           "virtual": true
         }

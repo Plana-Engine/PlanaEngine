@@ -116,7 +116,11 @@ void EditorSession::ImplState::ConfirmDialog() {
             break;
         case EditorDialog::Rename:
             if (!DialogText.empty()) {
-                EditSelectedComponent(world::NameComponent::DescribeType().Name, {{"name", DialogText}});
+                EditComponent(
+                    RuntimePtr->GetWorld().GetUuid(SelectedEntity),
+                    world::NameComponent::DescribeType().Name,
+                    {{"name", DialogText}}
+                );
             }
             break;
     }
