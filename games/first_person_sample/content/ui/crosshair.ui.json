@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "crosshair_root",
-      "uuid": "5f000000-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "align_items": "Center",
@@ -20,10 +19,9 @@
     },
     {
       "name": "crosshair",
-      "uuid": "5f000000-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "5f000000-0000-4000-8000-000000000001"
+          "parent": "crosshair_root"
         },
         "ImageNode": {
           "image": "game://ui/crosshair"

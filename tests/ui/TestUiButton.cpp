@@ -35,21 +35,21 @@ constexpr const char* Menu = R"({
   "input_mode": "menu",
   "cancel_action": "menu.resume",
   "entities": [
-    {"uuid": "7a000000-0000-4000-8000-000000000001", "name": "resume", "components": {
+    {"name": "resume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
       "UiAction": {"name": "menu.resume"}}},
-    {"uuid": "7a000000-0000-4000-8000-000000000002", "name": "resume_label", "components": {
+    {"name": "resume_label", "components": {
       "Node": {},
       "Text": {"key": "menu.resume", "style": "button"},
-      "ChildOf": {"parent": "7a000000-0000-4000-8000-000000000001"}}},
-    {"uuid": "7a000000-0000-4000-8000-000000000003", "name": "quit", "components": {
+      "ChildOf": {"parent": "resume"}}},
+    {"name": "quit", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
       "UiAction": {"name": "menu.quit"}}},
-    {"uuid": "7a000000-0000-4000-8000-000000000004", "name": "locked", "components": {
+    {"name": "locked", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "500px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button", "disabled": true},
@@ -231,7 +231,7 @@ TEST_CASE("A screen loads only the UI actions the game handles and the button st
     CHECK(Ui.LoadScreen("game://ui/menu.ui.json", Parse(Menu)));
 
     constexpr const char* UnknownStyle = R"({"schema_version": 5, "screen": "menu", "entities": [
-      {"components": {"Node": {}, "Button": {"style": "no_such_style"}}}]})";
+      {"name": "a", "components": {"Node": {}, "Button": {"style": "no_such_style"}}}]})";
     CHECK_FALSE(Ui.LoadScreen("game://ui/other.ui.json", Parse(UnknownStyle)));
 }
 

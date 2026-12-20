@@ -1,4 +1,4 @@
-"""core::Uuid::FromName in Python: the uuid of a scene or prefab entity that leaves "uuid" out of its file."""
+"""core::Uuid::FromName in Python: the uuid of a scene, prefab or UI entity without "uuid" in its file."""
 
 _MASK = (1 << 64) - 1
 
@@ -29,6 +29,6 @@ def uuid_from_name(name: str) -> str:
     return f"{text[:8]}-{text[8:12]}-{text[12:16]}-{text[16:20]}-{text[20:]}"
 
 
-def entity_uuid(entity: dict) -> str:
-    """An entity entry's uuid: its "uuid", else the one its name gives."""
-    return entity.get("uuid") or uuid_from_name(entity.get("name", ""))
+def entity_uuid(entity: dict, name_prefix: str = "") -> str:
+    """An entity entry's uuid: its "uuid", else the one NamePrefix + its name gives."""
+    return entity.get("uuid") or uuid_from_name(f"{name_prefix}{entity.get('name', '')}")

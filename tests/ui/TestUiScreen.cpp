@@ -27,17 +27,17 @@ constexpr const char* PauseMenu = R"({
   "schema_version": 5,
   "screen": "pause_menu",
   "entities": [
-    {"uuid": "6f6b0c64-0000-4000-8000-000000000001", "name": "root", "components": {
+    {"name": "root", "components": {
       "Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-000000000002", "name": "title", "components": {
+    {"name": "title", "components": {
       "Node": {"height": "120px"},
       "Panel": {"style": "panel"},
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-000000000001"}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-000000000003", "name": "body", "components": {
+      "ChildOf": {"parent": "root"}}},
+    {"name": "body", "components": {
       "Node": {"flex_grow_factor": 1.0},
       "Panel": {"style": "button"},
       "Visibility": {"value": "Visible"},
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-000000000001"}}}
+      "ChildOf": {"parent": "root"}}}
   ]
 })";
 
@@ -55,10 +55,8 @@ struct ScreenTestWorld {
         REQUIRE(Ui.LoadStyles());
     }
 
-    world::EntityId Find(const char* Uuid) {
-        core::Uuid Id{};
-        REQUIRE(core::Uuid::TryParse(Uuid, Id));
-        return Ui.GetWorld().FindEntityByUuid(Id);
+    world::EntityId Find(std::string_view Name) {
+        return Ui.GetWorld().FindEntityByName(Name);
     }
 
     void Update() {
@@ -68,8 +66,8 @@ struct ScreenTestWorld {
     }
 };
 
-constexpr const char* TitleUuid = "6f6b0c64-0000-4000-8000-000000000002";
-constexpr const char* BodyUuid = "6f6b0c64-0000-4000-8000-000000000003";
+constexpr std::string_view TitleName = "title";
+constexpr std::string_view BodyName = "body";
 
 }  // namespace
 
@@ -79,8 +77,11 @@ TEST_CASE("A screen file loads its UI entities with the scene loader", "[ui][scr
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{"game://ui/pause_menu.ui.json"});
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == 3u);
     CHECK(Test.Ui.GetWorld().GetSceneName() == "pause_menu");
+    const world::EntityId TitleEntity = Test.Find(TitleName);
+    REQUIRE(TitleEntity.IsValid());
+    CHECK(Test.Ui.GetWorld().GetUuid(TitleEntity) == core::Uuid::FromName("game://ui/pause_menu.ui.json#title"));
     Test.Update();
-    const auto* Title = Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Test.Find(TitleUuid));
+    const auto* Title = Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(TitleEntity);
     REQUIRE(Title != nullptr);
     CHECK(Title->SizePixels.x == 1920.0f);
     CHECK(Title->SizePixels.y == 120.0f);
@@ -91,18 +92,26 @@ TEST_CASE("A broken screen file is refused and the loaded screen stays", "[ui][s
     const test::ScopedConsoleSilence ConsoleSilence;
     ScreenTestWorld Test;
     REQUIRE(Test.Ui.LoadScreen("game://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
-    const world::EntityId Title = Test.Find(TitleUuid);
+    const world::EntityId Title = Test.Find(TitleName);
 
     const char* Broken = GENERATE(
         R"([1, 2])",
         R"({"schema_version": 5, "entities": []})",
         R"({"schema_version": 5, "screen": "a", "scene_name": "a", "entities": []})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}, "Mesh": {}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {"colour": 1}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Panel": {"style": "panel"}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}, "BackgroundColor": {}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}, "Panel": {"style": "x"}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}, "Text": {"key": "a"}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Mesh": {}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {"colour": 1}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Panel": {"style": "panel"}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "BackgroundColor": {}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Panel": {"style": "x"}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Text": {"key": "a"}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [
+            {"name": "twin", "components": {"Node": {}}},
+            {"name": "twin", "components": {"Node": {}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [
+            {"name": "a", "components": {"Node": {}, "ChildOf": {"parent": "missing"}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [
+            {"name": "a", "components": {"Node": {}, "ChildOf": {"parent": "a"}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [
             {"uuid": "6f6b0c64-0000-4000-8000-0000000000aa", "components": {"Node": {}}},
             {"uuid": "6f6b0c64-0000-4000-8000-0000000000aa", "components": {"Node": {}}}]})",
@@ -115,44 +124,47 @@ TEST_CASE("A broken screen file is refused and the loaded screen stays", "[ui][s
     CHECK(Loaded.error().Message.find(Path) != std::string::npos);
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{"game://ui/pause_menu.ui.json"});
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == 3u);
-    CHECK(Test.Find(TitleUuid) == Title);
+    CHECK(Test.Find(TitleName) == Title);
 }
 
-TEST_CASE("Reloading the loaded screen keeps its entities and applies the changes", "[ui][screen]") {
+TEST_CASE(
+    "Reloading the loaded screen keeps its named entities even when reordered and applies changes",
+    "[ui][screen]"
+) {
     ScreenTestWorld Test;
     REQUIRE(Test.Ui.LoadScreen("game://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
     Test.Update();
-    const world::EntityId Title = Test.Find(TitleUuid);
+    const world::EntityId Title = Test.Find(TitleName);
 
     constexpr const char* Edited = R"({
       "schema_version": 5,
       "screen": "pause_menu",
       "entities": [
-        {"uuid": "6f6b0c64-0000-4000-8000-000000000001", "name": "root", "components": {
-          "Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}},
-        {"uuid": "6f6b0c64-0000-4000-8000-000000000002", "name": "title", "components": {
-          "Node": {"height": "200px"},
-          "Panel": {"style": "button_pressed"},
-          "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-000000000001"}}},
-        {"uuid": "6f6b0c64-0000-4000-8000-000000000004", "name": "footer", "components": {
+        {"name": "footer", "components": {
           "Node": {"height": "80px"},
           "Panel": {"style": "panel"},
-          "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-000000000001"}}}
+          "ChildOf": {"parent": "root"}}},
+        {"name": "root", "components": {
+          "Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}},
+        {"name": "title", "components": {
+          "Node": {"height": "200px"},
+          "Panel": {"style": "button_pressed"},
+          "ChildOf": {"parent": "root"}}}
       ]
     })";
     REQUIRE(Test.Ui.LoadScreen("game://ui/pause_menu.ui.json", ParseScreen(Edited)));
     Test.Update();
-    CHECK(Test.Find(TitleUuid) == Title);
-    CHECK_FALSE(Test.Find(BodyUuid).IsValid());
-    CHECK(Test.Find("6f6b0c64-0000-4000-8000-000000000004").IsValid());
+    CHECK(Test.Find(TitleName) == Title);
+    CHECK_FALSE(Test.Find(BodyName).IsValid());
+    CHECK(Test.Find("footer").IsValid());
     CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
     CHECK(Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Title).SizePixels.y == 200.0f);
 
     constexpr const char* Other =
-        R"({"schema_version": 5, "screen": "hud", "entities": [{"components": {"Node": {}}}]})";
+        R"({"schema_version": 5, "screen": "hud", "entities": [{"name": "root", "components": {"Node": {}}}]})";
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", ParseScreen(Other)));
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == 1u);
-    CHECK_FALSE(Test.Find(TitleUuid).IsValid());
+    CHECK_FALSE(Test.Find("title").IsValid());
 }
 
 TEST_CASE(
@@ -187,8 +199,7 @@ TEST_CASE(
     CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"engine://ui/pause_menu.ui.json"});
     CHECK_FALSE(Engine.LoadUiScreen("engine://ui/missing.ui.json"));
     ui::UiWorld& Ui = *Engine.TryGetUi();
-    core::Uuid TitleId{};
-    REQUIRE(core::Uuid::TryParse(TitleUuid, TitleId));
+    const core::Uuid TitleId = core::Uuid::FromName("engine://ui/pause_menu.ui.json#title");
     const world::EntityId Title = Ui.GetWorld().FindEntityByUuid(TitleId);
     REQUIRE(Title.IsValid());
 

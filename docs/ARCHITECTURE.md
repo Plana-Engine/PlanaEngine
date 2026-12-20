@@ -238,9 +238,9 @@ flowchart TD
   엔티티마다 다를 수 있는 값은 컴포넌트 필드이고 종류별 값은 프리팹이 나눠 줍니다(캐릭터 속도는 `CharacterControllerComponent`); 구조가 있는 데이터는 경로로 가리키는 에셋입니다(`*.animgraph.json`).
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고를 수 있으면 어느 쪽이 이겼는지 따져야 하기 때문입니다.
 - **콘텐츠 경로**: 경로는 종류마다 타입이 다르고(`core::AssetPath`), 데이터에서 읽을 때 형식을 검사해 텍스처 경로가 메시 자리에 들어가거나 틀린 경로가 저장되지 않습니다.
-- **씬·프리팹 파일 형태 (`SceneSerializer::ToFileForm`)**: 파일은 읽는 쪽(사람과 AI)에 필요한 것만 담습니다.
+- **씬·프리팹·UI 파일 형태 (`SceneSerializer::ToFileForm`)**: 파일은 읽는 쪽(사람과 AI)에 필요한 것만 담습니다.
   새 컴포넌트와 같은 값의 필드는 쓰지 않고, 객체의 종류를 말하는 키(`schema_version`, `name`, `type`, `do`, `tool`)가 맨 앞에 옵니다.
-  엔티티 uuid는 이름에서 나오므로(`core::Uuid::FromName`) 파일에 `uuid`가 없고, 같은 파일의 엔티티를 가리키는 값(`ChildOf.parent` 등)은 그 이름입니다.
+  엔티티 uuid는 이름에서 나오므로(`core::Uuid::FromName`, UI 화면은 열린 화면끼리 겹치지 않게 `<화면 경로>#<이름>`) 파일에 `uuid`가 없고, 같은 파일의 엔티티를 가리키는 값(`ChildOf.parent`, `Splitter.target` 등)은 그 이름입니다.
   이름을 바꾼 엔티티는 옛 uuid를 그대로 적어 두어, uuid로 엔티티를 찾는 세이브와 Fast Restart가 계속 맞습니다.
   이름이 겹치는 엔티티와 다른 파일의 엔티티는 uuid로 가리킵니다.
 - **대규모 좌표계**: 월드와 물리는 `double`(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)이고, 렌더링·오디오 직전에만 카메라·리스너 기준 `float`로 바꿉니다.

@@ -805,7 +805,7 @@ const core::TypeDescriptor& SplitterComponent::DescribeType() {
             .Requires<ButtonComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent, MenuComponent>()
             .Field("Target", &SplitterComponent::Target)
-            .Describe("UUID of the sibling Node it resizes")
+            .Describe("Sibling Node it resizes (its name in .ui.json, or UUID)")
             .Field("MinPixels", &SplitterComponent::MinPixels)
             .Describe("Smallest size of Target, reference pixels")
             .AtLeast(0.0)
