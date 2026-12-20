@@ -25,7 +25,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ShaderCooking.h"
 #include "plana/rhi/Device.h"
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
 #include "plana/editor/EditorApp.h"
 #endif
 #if defined(_WIN32)
@@ -241,6 +241,12 @@ i32 RunCli(
         return 2;
     }
 #endif
+#if !defined(PLANA_BUILD_EDITOR)
+    if (Parsed->LaunchEditor) {
+        PLANA_LOG_ERROR("--editor is unavailable when built with PLANA_BUILD_EDITOR=OFF");
+        return 2;
+    }
+#endif
 
     std::vector<std::string> BatchCommands = Parsed->InlineRpcCommands;
     if (!Parsed->RpcFilePath.empty()) {
@@ -263,7 +269,7 @@ i32 RunCli(
     }
 
     agent::EditorCommandRegistry Commands(EngineRuntime);
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
     std::unique_ptr<editor::EditorSession> ActiveEditor;
     if (Parsed->LaunchEditor) {
         ActiveEditor = std::make_unique<editor::EditorSession>();
@@ -295,7 +301,7 @@ i32 RunCli(
                 IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort});
             !Started) {
             PLANA_LOG_ERROR("The agent server did not start: {}", Started.error().Message);
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
             if (ActiveEditor != nullptr) {
                 ActiveEditor->Shutdown();
                 ActiveEditor.reset();
@@ -354,7 +360,7 @@ i32 RunCli(
     }
     EngineRuntime.UnregisterFrameBoundaryHook(ScreenshotHookId);
     std::optional<platform::ProcessLaunchRequest> Handoff;
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
     if (ActiveEditor != nullptr) {
         Handoff = ActiveEditor->TakePendingHandoff();
         ActiveEditor->Shutdown();

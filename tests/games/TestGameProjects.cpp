@@ -17,7 +17,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/launch/Launch.h"
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/editor/SceneHandoff.h"
@@ -262,7 +262,7 @@ TEST_CASE(
     );
 }
 
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
 TEST_CASE("Editor scene handoff resolves the providing game executable", "[games][editor][game_project]") {
     using namespace plana;
 

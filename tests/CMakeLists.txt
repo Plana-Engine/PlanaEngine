@@ -34,6 +34,7 @@ target_include_directories(plana_tests_objects PRIVATE
 
 target_compile_definitions(plana_tests_objects
     PRIVATE
+        $<$<BOOL:${PLANA_BUILD_EDITOR}>:PLANA_BUILD_EDITOR=1>
         PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
         PLANA_TEST_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
@@ -72,7 +73,7 @@ target_link_libraries(plana_tests_objects
         plana::agent
         plana::cli_lib
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
-        $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::editor>
+        $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
 )
 plana_link_all_game_modules(plana_tests_objects)
 
