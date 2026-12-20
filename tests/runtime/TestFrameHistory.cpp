@@ -7,6 +7,7 @@
 
 #include "TestRuntimeConfig.h"
 #include "TestSystem.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/Runtime.h"
@@ -125,19 +126,19 @@ TEST_CASE("perf_inspect names the system that made the slowest recent frame slow
     const core::Json& Frame = Snapshot["slowest_recent_frame"];
     CHECK(Frame["frame"] == 3u);
     CHECK(Frame["slowest_systems"][0]["name"] == "test.stall_third_frame");
-    CHECK(Frame["stages_ms"]["PostPhysics"].AsF64().value_or(0.0) >= 100.0);
+    CHECK(test::ValueOf(Frame["stages_ms"]["PostPhysics"].AsF64()) >= 100.0);
     CHECK(Snapshot["frame_wall_time_ms"]["recent_frames"] == 6u);
-    CHECK(Snapshot["frame_wall_time_ms"]["recent_p99_ms"].AsF64().value_or(0.0) >= 100.0);
+    CHECK(test::ValueOf(Snapshot["frame_wall_time_ms"]["recent_p99_ms"].AsF64()) >= 100.0);
 
     const core::Json& Systems = Snapshot["systems_ms"];
     REQUIRE(Systems.Size() == 1u);
     CHECK(Systems[0]["name"] == "test.stall_third_frame");
     CHECK(Systems[0]["stage"] == "PostPhysics");
     CHECK(Systems[0]["runs"] == 6u);
-    CHECK(Systems[0]["max_ms"].AsF64().value_or(0.0) >= 100.0);
+    CHECK(test::ValueOf(Systems[0]["max_ms"].AsF64()) >= 100.0);
     const f64 TotalMs = Systems[0]["total_ms"].AsF64().value_or(0.0);
-    CHECK(TotalMs >= Systems[0]["max_ms"].AsF64().value_or(0.0));
-    CHECK(Systems[0]["avg_ms"].AsF64().value_or(0.0) == Catch::Approx(TotalMs / 6.0));
+    CHECK(TotalMs >= test::ValueOf(Systems[0]["max_ms"].AsF64()));
+    CHECK(test::ValueOf(Systems[0]["avg_ms"].AsF64()) == Catch::Approx(TotalMs / 6.0));
     CHECK(Engine.CapturePerformanceSnapshot({.TopSystems = 0})["systems_ms"].Size() > 1u);
 
     const std::vector<runtime::SystemTimingInfo> ByTotal = Engine.GetSystemsByTotalTime(0);

@@ -293,8 +293,8 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels > 0u);
     const core::Json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
-    CHECK(VolumeJson["enabled"].AsBool().value_or(false));
-    CHECK(VolumeJson["temporal_history"].AsBool().value_or(false));
+    CHECK(VolumeJson["enabled"] == true);
+    CHECK(VolumeJson["temporal_history"] == true);
     render::ImageRgba8 Hybrid{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hybrid, true));
 

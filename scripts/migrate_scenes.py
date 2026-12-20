@@ -96,6 +96,17 @@ def rename_values(scene: dict) -> None:
                     fields[key] = values[fields[key]]
 
 
+def migrate_interactable_actions(scene: dict) -> None:
+    """Interactable moved its single 'prompt' field into 'actions' affordance entries."""
+    for entity in scene.get("entities", []):
+        interactable = entity.get("components", {}).get("Interactable")
+        if not isinstance(interactable, dict) or "prompt" not in interactable:
+            continue
+        prompt = interactable.pop("prompt")
+        if "actions" not in interactable and isinstance(prompt, str) and prompt:
+            interactable["actions"] = [{"action": "interact", "prompt": prompt}]
+
+
 CURRENT_SCHEMA_VERSION = 5  # world::SceneSerializer::CurrentSchemaVersion
 
 
@@ -108,10 +119,40 @@ def check_schema_version(scene: dict) -> None:
         )
 
 
+OLD_PHYSICS_LAYERS: dict[str, str | None] = {
+    "StaticWorld": None,
+    "DynamicProp": None,
+    "TriggerSensor": None,
+    "default": None,
+    "Character": "character",
+    "Debris": "debris",
+    "Ragdoll": "ragdoll",
+    "Hitbox": "hitbox",
+}
+
+
+def migrate_collider_layers(scene: dict) -> None:
+    """RigidBody.layer moved to Collider.layer as a named physics_layers StringId ('default' omitted)."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        rigid_body = components.get("RigidBody")
+        collider = components.get("Collider")
+        raw_layer = rigid_body.pop("layer", None) if isinstance(rigid_body, dict) else None
+        if isinstance(collider, dict):
+            existing = collider.get("layer", raw_layer)
+            mapped = OLD_PHYSICS_LAYERS.get(existing, existing) if isinstance(existing, str) else None
+            if mapped:
+                collider["layer"] = mapped
+            else:
+                collider.pop("layer", None)
+
+
 STEPS = [
     check_schema_version,
     rename_fields,
     rename_values,
+    migrate_collider_layers,
+    migrate_interactable_actions,
 ]
 
 

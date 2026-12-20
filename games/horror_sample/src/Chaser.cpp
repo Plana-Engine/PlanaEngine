@@ -3,11 +3,13 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <span>
 
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/games/horror_sample/Checkpoints.h"
@@ -53,7 +55,8 @@ using OpenDoorsWorld = gameplay::GameWorld<
         world::TransformComponent,
         navigation::NavigationAgentRuntimeComponent,
         gameplay::GamePhysics>,
-    world::Writes<DoorBlocksChaserMessage>>;
+    world::Writes<>,
+    world::Sends<gameplay::InteractRequest>>;
 using CatchWorld = gameplay::GameWorld<
     world::Reads<
         ai::AiControllerComponent,
@@ -245,12 +248,16 @@ void OpenDoorsForChaser(OpenDoorsWorld& World) {
             .Origin = {Transform->Position.X, Transform->Position.Y + DoorHandleHeightM, Transform->Position.Z},
             .Direction = glm::normalize(Toward),
             .MaxDistance = DoorReachM,
-            .IgnoreEntity1 = Body,
+            .Filter = {.IgnoreEntities = std::span<const world::EntityId>(&Body, 1u)},
         });
         const auto* Door = Hit.Hit ? World.TryGet<DoorComponent>(Hit.Entity) : nullptr;
         if (Door != nullptr && !Door->Open && CanOperateDoor(*Door, NoKeys) && !ShutsHidingSpot(World, Hit.Entity)) {
-            World.WriteMessage(
-                DoorBlocksChaserMessage{.Chaser = World.MakeRef(Body), .Door = World.MakeRef(Hit.Entity)}
+            World.SendRequest(
+                gameplay::InteractRequest{
+                    .Interactor = World.MakeRef(Body),
+                    .Target = World.MakeRef(Hit.Entity),
+                    .Action = OpenDoorAction,
+                }
             );
         }
     });

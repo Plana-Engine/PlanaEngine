@@ -2,6 +2,7 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Render)
 add_library(plana_render_extract STATIC
     src/CameraLensSystems.cpp
     src/GraphicsSettings.cpp
+    src/ParticleSystems.cpp
     src/RenderExtract.cpp
     src/RenderLookTuning.cpp
 )

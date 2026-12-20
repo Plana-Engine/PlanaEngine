@@ -155,12 +155,14 @@ struct UiBindingFrame {
     void Begin(const world::World* InGame) {
         Rows.clear();
         Fields.clear();
+        ArrayElements.clear();
         Game = InGame;
     }
 
     const world::World* Game = nullptr;
     // Read each source once. Rows point into immutable field values, stable across unordered_map rehashes.
     std::unordered_map<const core::FieldDescriptor*, core::Json> Fields;
+    std::unordered_map<const core::FieldDescriptor*, std::unordered_map<usize, core::Json>> ArrayElements;
     std::unordered_map<u64, const core::Json*> Rows;
 };
 
@@ -178,6 +180,13 @@ struct UiDrag {
     world::EntityRef Source{};
     core::Vec2 StartPixels{0.0f, 0.0f};
     bool Dragging = false;
+};
+
+// Where the pointer stood on the last frame that had one, so only real pointer motion clears keyboard focus.
+struct UiPointer {
+    static constexpr std::string_view ResourceName = "UiPointer";
+
+    std::optional<core::Vec2> LastPixels;
 };
 
 struct UiPreviewItem {

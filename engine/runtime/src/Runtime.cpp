@@ -66,7 +66,6 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     // Key bindings belong to the game: game://config/input_bindings.json adds or replaces named contexts.
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
-    particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);

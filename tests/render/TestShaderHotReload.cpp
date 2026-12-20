@@ -9,6 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -79,7 +80,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     render::Renderer* Renderer = Engine.TryGetRenderer();
     REQUIRE(Renderer != nullptr);
     REQUIRE(std::filesystem::equivalent(Renderer->GetShaderDirectory(), ShaderDirectory));
-    REQUIRE(Engine.Inspect()["stats"]["shader_files_watched"].AsU64().value_or(0) > 0u);
+    REQUIRE(plana::test::ValueOf(Engine.Inspect()["stats"]["shader_files_watched"].AsU64()) > 0u);
 
     REQUIRE(Engine.StepFrame());
     render::ImageRgba8 Before{};
@@ -102,14 +103,14 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     CHECK(Center[2] > 200u);
     core::Json Status = Renderer->Inspect()["shader_hot_reload"];
     CHECK(Status["last_result"] == "ok");
-    CHECK(Status["applied"].AsU64().value_or(0) == 1u);
+    CHECK(Status["applied"] == 1u);
 
     WriteText(ToneMapSource, Magenta + "\nthis is not valid slang;\n");
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 1u);
     Status = Renderer->Inspect()["shader_hot_reload"];
     CHECK(Status["last_result"] == "failed");
-    CHECK(Status["applied"].AsU64().value_or(0) == 1u);
+    CHECK(Status["applied"] == 1u);
     CHECK_FALSE(Status["last_diagnostics"].AsString()->empty());
     render::ImageRgba8 AfterError{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(AfterError));

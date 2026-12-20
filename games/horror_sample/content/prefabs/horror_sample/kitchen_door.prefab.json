@@ -20,7 +20,17 @@
         },
         "Interactable": {
           "max_distance_m": 2.5,
-          "prompt": "prompt.door"
+          "actions": [
+            {
+              "action": "open",
+              "prompt": "prompt.open_door"
+            },
+            {
+              "action": "close",
+              "availability": "Hidden",
+              "prompt": "prompt.close_door"
+            }
+          ]
         },
         "KinematicMover": {
           "move_duration_sec": 0.8

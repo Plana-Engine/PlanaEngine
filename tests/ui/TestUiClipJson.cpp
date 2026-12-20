@@ -5,6 +5,7 @@
 #include <string>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/ui/UiComponents.h"
@@ -53,8 +54,8 @@ TEST_CASE("A UiClip key reads its fields and writes back only the colors it name
     CHECK_FALSE(Written.Contains("text_color"));
     const core::Result<ui::UiClipKey> ReadBack = core::FieldCodec<ui::UiClipKey>::FromJson(Written);
     REQUIRE(ReadBack.has_value());
-    CHECK(ReadBack.value_or(ui::UiClipKey{}).FillColor == Key.FillColor);
-    CHECK(ReadBack.value_or(ui::UiClipKey{}).Rotation.Value == 45.0f);
+    CHECK(test::ValueOf(ReadBack).FillColor == Key.FillColor);
+    CHECK(test::ValueOf(ReadBack).Rotation.Value == 45.0f);
 }
 
 TEST_CASE("A UiClip key that is not one, names an unknown field or holds a bad value is refused", "[ui][clip]") {

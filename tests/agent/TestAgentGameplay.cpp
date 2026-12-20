@@ -116,7 +116,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
          }},
     });
     REQUIRE(StepResponse.Contains("result"));
-    CHECK(StepResponse["result"]["frames_executed"].AsU64().value_or(0) == 120ULL);
+    CHECK(StepResponse["result"]["frames_executed"] == 120ULL);
     CHECK(Engine.GetWorld().Get<world::TransformComponent>(Hero).Position.DistanceSquaredTo(StartPosition) > 1.0);
 
     Engine.Shutdown();
@@ -193,7 +193,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     );
     REQUIRE(Step.Contains("result"));
     const core::Json& Result = Step["result"];
-    CHECK(Result["frames_executed"].AsU64().value_or(0) == 120ULL);
+    CHECK(Result["frames_executed"] == 120ULL);
     CHECK(Result["resolved_inputs"]["actions"]["jump"] == "Default");
 
     const core::Json& Observed = Result["observe"];

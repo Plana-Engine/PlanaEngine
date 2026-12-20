@@ -91,7 +91,7 @@ flowchart TB
   후보: 엔티티 출처(씬·셀) 표시와 다중 씬 병합(M26).
 - **M14 Game Audio**: 3D/2D 효과음(`SoundPlayRequest`), `.soundcue.json`, 발소리, 환경음, 벽 차폐, 방별 잔향, 오프라인 결정적 오디오 회귀 테스트.
   후보: 보이스 립싱크는 대사가 있는 타이틀이 생길 때.
-- **M15 NPC AI**: Recast/Detour 타일 NavMesh(오프라인 `navigation_bake`·동적 `NavigationObstacle`), 시야·소리 감지(`Perception`·`NoiseRequest`), `.behavior.json` 선언적 상태 머신, `AiControllerComponent::Controlled` 조종 관계.
+- **M15 NPC AI**: Recast/Detour 타일 NavMesh(오프라인 `navigation_bake`·동적 `NavigationObstacle`), 시야·소리 감지(`Perception`·`NoiseRequest`), `.behavior.json` 선언적 상태 머신, `AiControllerComponent::Controlled` 조종 관계, 데이터로 정하는 충돌 레이어(`config/physics_layers.json`)와 겹침·스윕 질의.
   ECS 규모 기준선(`scripts/benchmark.ps1 -Benchmark World`): 무변경 틱 엔티티당 약 0.7 µs(1천 0.7 ms, 1만 7.3 ms, 10만 74 ms)로 공포 샘플 규모에서는 변경 감지가 불필요하며 10만 엔티티를 다루는 M26에서 블록 단위 변경 버전을 넣습니다([BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md)).
   후보: 행동 트리는 상태 머신으로 모자란 NPC가 생길 때.
 - **M16 Runtime UI**: **(확정)** 외부 UI 라이브러리 없이 별도 `ui::UiWorld`와 `.ui.json`·이름 붙은 스타일(키프레임 `UiClip` 색 키만 예외)·문자열 표 키만 쓰고, 게임과는 `UiBind`/`UiList` 복사 및 `UiActionRequest` 두 길로만 잇습니다([RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)).
@@ -308,12 +308,5 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-<<<<<<< HEAD
 - **M21 Editor Commands & Undo 착수**: 통일 `EditorCommand` 등록부(`EditSource` 필수)와 단일 `UndoStack`, 틱 스냅샷 & 리와인드, Play/Stop 편집·플레이 월드 분리를 구현하며 큰 파일(`tools/editor/src/EditorApp.cpp`)을 책임별로 나눕니다.
 - 이어서 **M22 Editor 남은 편집 워크플로**(`component_add`·`component_remove`, 시점 지정 `render_capture` → 편집 모드 뷰어 카메라·피킹·기즈모·프리팹 끌어다 놓기·스냅·명령 검색창)로 넘어갑니다.
-=======
-- **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나눕니다(`EditorApp.cpp`).
-- **머지 큐 안정화**: ThreadSanitizer 작업이 검증 레이어의 펜스 스레드 경합과 테스트 멈춤으로 실패하지 않게 합니다.
-- **테스트의 `value_or` 검사 정리**: 테스트에 남은 `CHECK`/`REQUIRE` 속 `value_or`를 `has_value()` 확인으로 바꾸고, 새로 생기지 않게 검사를 붙입니다(AGENTS.md 규칙 `absence-in-type`).
-- 이어서 Stage 3 진행 순서 4(M15 NPC AI와 M16 Runtime UI)를 이어 갑니다.
->>>>>>> origin/main

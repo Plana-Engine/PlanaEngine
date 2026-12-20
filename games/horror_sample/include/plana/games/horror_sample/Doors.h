@@ -1,15 +1,17 @@
 #pragma once
 
-// Doors: hinged doors the player opens and closes by looking at them and pressing "interact", and the chaser opens when
-// one stands in its way (DoorBlocksChaserMessage); the chaser hears a door used up to NoiseRangeM away. A door is a
-// kinematic mover (gameplay::KinematicMoverComponent) whose origin sits on its hinge; opening turns it by OpenAngleDeg
-// about its up axis, swinging its local -Z side away. A door with a RequiredKey stays shut until the user carries that
-// key (Keys.h); once opened with it, it stays unlocked.
+// Doors: hinged doors with explicit "open" and "close" interaction affordances, shared by player look-and-interact and
+// the chaser's gameplay::InteractRequest; the chaser hears a door used (including a locked handle rattle) up to
+// NoiseRangeM away. A door is a kinematic mover (gameplay::KinematicMoverComponent) whose origin sits on its hinge;
+// opening turns it by OpenAngleDeg about its up axis, swinging its local -Z side away. A door with a RequiredKey stays
+// shut until the user carries that key (Keys.h); once opened with it, it stays unlocked.
 
 #include "plana/core/Angle.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
+#include "plana/core/Types.h"
+#include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/world/EntityRef.h"
 
@@ -21,6 +23,16 @@ class GameSystemRegistrar;
 namespace plana::games::horror_sample {
 
 struct KeyRingComponent;
+
+inline constexpr core::StringId OpenDoorAction = "open"_id;
+inline constexpr core::StringId CloseDoorAction = "close"_id;
+
+enum class DoorActionResult : u8 {
+    Opened,
+    Closed,
+    Locked,
+    Ignored,
+};
 
 struct DoorComponent {
     core::StringId RequiredKey;
@@ -38,7 +50,13 @@ struct DoorComponent {
 
 [[nodiscard]] bool CanOperateDoor(const DoorComponent& Door, const KeyRingComponent& Ring);
 
-[[nodiscard]] bool OperateDoor(DoorComponent& Door, const KeyRingComponent& Ring);
+[[nodiscard]] DoorActionResult ApplyDoorAction(
+    DoorComponent& Door,
+    core::StringId Action,
+    const KeyRingComponent& Ring
+);
+
+void SyncDoorAffordances(gameplay::InteractableComponent& Interactable, const DoorComponent& Door);
 
 // The move that takes Door to its pose: turned by OpenAngleDeg while Open, at rest otherwise.
 [[nodiscard]] gameplay::MoverMoveRequest DoorMove(world::EntityRef Door, const DoorComponent& State);

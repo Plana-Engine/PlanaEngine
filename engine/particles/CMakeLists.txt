@@ -15,7 +15,6 @@ target_link_libraries(plana_particles
     PUBLIC
         plana::core
         plana::platform
-        plana::world
     PRIVATE
         plana::compiler_options
 )

@@ -12,6 +12,7 @@
 
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -70,8 +71,8 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
 
     const auto& TransformDescription = TransformComponent::DescribeType();
     const plana::core::Json Serialized = TransformDescription.ToJson(&Transform);
-    REQUIRE(Serialized["position"][0].AsF64().value_or(0.0) == Catch::Approx(125000.5).margin(1e-9));
-    REQUIRE(Serialized["position"][2].AsF64().value_or(0.0) == Catch::Approx(987654.125).margin(1e-9));
+    REQUIRE(plana::test::ValueOf(Serialized["position"][0].AsF64()) == Catch::Approx(125000.5).margin(1e-9));
+    REQUIRE(plana::test::ValueOf(Serialized["position"][2].AsF64()) == Catch::Approx(987654.125).margin(1e-9));
 
     const plana::core::Json Patch = {
         {"position", {-10.0, 5.0, 20.0}},
@@ -286,9 +287,9 @@ TEST_CASE(
     std::filesystem::create_directories(AltDirectory / "config", Ec);
     REQUIRE(Vfs.MountDirectory("engine", AltDirectory.generic_string(), 10, true));
     REQUIRE(Vfs.WriteTextAtomic((AltDirectory / "config/test_live.json").generic_string(), R"({"speed": 999})"));
-    REQUIRE(Vfs.ReadText("engine://config/test_live.json").value_or("") == R"({"speed": 25})");
+    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://config/test_live.json")) == R"({"speed": 25})");
     REQUIRE(Vfs.MountDirectory("engine", AltDirectory.generic_string(), 200, true));
-    REQUIRE(Vfs.ReadText("engine://config/test_live.json").value_or("") == R"({"speed": 999})");
+    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://config/test_live.json")) == R"({"speed": 999})");
 
     REQUIRE(Vfs.ResolveReadPath("engine://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveWritePath("engine://C:/Windows/win.ini").empty());

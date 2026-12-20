@@ -29,7 +29,6 @@ enum class LogCategory : u8 {
     Video,
     Physics,
     Animation,
-    Character,
     Particles,
     Navigation,
     Ai,

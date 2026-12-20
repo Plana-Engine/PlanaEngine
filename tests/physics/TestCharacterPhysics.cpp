@@ -246,7 +246,7 @@ TEST_CASE(
     CharacterRay.Origin = OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, -2.0f});
     CharacterRay.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
     CharacterRay.MaxDistance = 5.0;
-    CharacterRay.LayerMask = physics::LayerBit(physics::PhysicsLayer::Character);
+    CharacterRay.Filter.LayerMask = Physics.LayerBit(physics::CharacterPhysicsLayer);
     CHECK(Physics.RaycastClosest(CharacterRay).Entity == Driver);
 
     const world::EntityId ZoneTrigger = World.Spawn("ZoneTrigger");
@@ -270,7 +270,7 @@ TEST_CASE(
     REQUIRE(World.Despawn(ZoneTrigger));
 
     const core::Json PhysicsInspect = Physics.Inspect();
-    REQUIRE(PhysicsInspect["tracked_characters"].AsU64().value_or(0) == 1u);
+    REQUIRE(PhysicsInspect["tracked_characters"] == 1u);
     REQUIRE(PhysicsInspect["characters"].Size() == 1u);
     CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");
 

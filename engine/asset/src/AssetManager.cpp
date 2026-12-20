@@ -9,10 +9,10 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <span>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -93,67 +93,52 @@ bool AllFinite(const RangeType& Values) {
     });
 }
 
-core::Result<AssetContainerDirectory> ReadContainerDirectory(
+struct LoadedAssetContainer {
+    std::vector<u8> Bytes;
+    AssetContainerDirectory Directory;
+};
+
+core::Result<LoadedAssetContainer> ReadContainer(
     const platform::VirtualFileSystem& Vfs,
     std::string_view CookedPath,
     std::initializer_list<AssetKind> ReadKinds
 ) {
-    u64 ActualFileBytes = 0;
-    if (!Vfs.GetFileSize(CookedPath, ActualFileBytes)) {
-        return core::Fail(core::ErrorCode::NotFound, "no such cooked file");
+    core::Result<std::vector<u8>> FileBytes = Vfs.ReadBytes(CookedPath);
+    if (!FileBytes) {
+        if (FileBytes.error().Code == core::ErrorCode::NotFound) {
+            return core::Fail(core::ErrorCode::NotFound, "no such cooked file");
+        }
+        return core::Fail(FileBytes.error());
     }
 
-    std::array<u8, sizeof(AssetContainerHeader)> HeaderBuffer{};
-    const core::Result<usize> HeaderRead = Vfs.ReadRange(CookedPath, 0, HeaderBuffer.size(), HeaderBuffer);
-    if (!HeaderRead) {
-        return core::Fail(HeaderRead.error());
-    }
-    if (*HeaderRead != HeaderBuffer.size()) {
-        return Malformed("shorter than a container header");
-    }
-    const u32 ProbeChunkCount =
-        core::ReadPod<AssetContainerHeader>(HeaderBuffer).value_or(AssetContainerHeader{}).ChunkCount;
-    const u64 PrefixSize = sizeof(AssetContainerHeader) +
-        static_cast<u64>(std::min(ProbeChunkCount, MaxAssetContainerChunks)) * sizeof(AssetChunkEntry);
-
-    std::vector<u8> PrefixBytes(static_cast<usize>(std::min(PrefixSize, ActualFileBytes)));
-    const core::Result<usize> PrefixRead = Vfs.ReadRange(CookedPath, 0, PrefixBytes.size(), PrefixBytes);
-    if (!PrefixRead) {
-        return core::Fail(PrefixRead.error().WithContext("the chunk table could not be read"));
-    }
-    if (*PrefixRead != PrefixBytes.size()) {
-        return core::Fail(core::ErrorCode::IoFailed, "the chunk table could not be read");
-    }
-    core::Result<AssetContainerDirectory> Directory = ParseAssetContainerDirectory(PrefixBytes);
+    core::Result<AssetContainerDirectory> Directory = ParseAssetContainerDirectory(*FileBytes);
     if (!Directory) {
-        return Directory;
+        return core::Fail(Directory.error());
     }
     const AssetContainerHeader& Header = Directory->Header;
-    if (Header.TotalFileBytes > ActualFileBytes) {
+    if (Header.TotalFileBytes > FileBytes->size()) {
         return Malformed(
-            std::format("the header claims {} bytes, the file has {}", Header.TotalFileBytes, ActualFileBytes)
+            std::format("the header claims {} bytes, the file has {}", Header.TotalFileBytes, FileBytes->size())
         );
     }
     if (std::ranges::find(ReadKinds, Header.Kind) == ReadKinds.end()) {
         return Malformed(std::format("a '{}' container", core::EnumName(Header.Kind)));
     }
-    return Directory;
+    return LoadedAssetContainer{
+        .Bytes = std::move(*FileBytes),
+        .Directory = std::move(*Directory),
+    };
 }
 
 class ContainerChunkReader final {
 public:
-    ContainerChunkReader(
-        const platform::VirtualFileSystem& InVfs,
-        std::string_view InCookedPath,
-        std::span<const AssetChunkEntry> InChunks
-    )
-        : Vfs(InVfs)
-        , CookedPath(InCookedPath)
-        , Chunks(InChunks) {}
+    explicit ContainerChunkReader(const LoadedAssetContainer& InContainer) noexcept
+        : ContainerBytes(InContainer.Bytes)
+        , Chunks(InContainer.Directory.Chunks) {}
 
     template <typename PodType>
     [[nodiscard]] PodType Header(u32 ChunkId) {
-        const std::vector<u8> Bytes = RequiredBytes(ChunkId);
+        const std::span<const u8> Bytes = RequiredBytes(ChunkId);
         const std::optional<PodType> Pod = core::ReadPod<PodType>(Bytes);
         if (!Pod) {
             Refuse(std::format("chunk '{}' is shorter than its header", FourCCText(ChunkId)));
@@ -182,29 +167,27 @@ public:
         return Entries<ElementType>(OptionalBytes(ChunkId));
     }
 
-    [[nodiscard]] std::vector<u8> RequiredBytes(u32 ChunkId) {
+    [[nodiscard]] std::span<const u8> RequiredBytes(u32 ChunkId) {
         const AssetChunkEntry* Entry = Require(ChunkId);
-        return Entry == nullptr ? std::vector<u8>{} : Payload(*Entry);
+        return Entry == nullptr ? std::span<const u8>{} : Payload(*Entry);
     }
 
-    [[nodiscard]] std::vector<u8> OptionalBytes(u32 ChunkId) {
-        const AssetChunkEntry* Entry = FindChunkEntry(Chunks, ChunkId);
-        return Entry == nullptr ? std::vector<u8>{} : Payload(*Entry);
-    }
-
-    [[nodiscard]] std::vector<u8> Payload(const AssetChunkEntry& Entry) {
-        std::vector<u8> Bytes(Failure ? 0u : static_cast<usize>(Entry.SizeBytes), 0u);
-        if (Bytes.empty()) {
-            return Bytes;
-        }
-        const core::Result<usize> Read = Vfs.ReadRange(CookedPath, Entry.OffsetBytes, Bytes.size(), Bytes);
-        if (!Read || *Read != Bytes.size()) {
-            const std::string Context = std::format("chunk '{}' could not be read", FourCCText(Entry.ChunkId));
-            Failure = Read ? core::Error{.Code = core::ErrorCode::IoFailed, .Message = Context}
-                           : Read.error().WithContext(Context);
+    [[nodiscard]] std::span<const u8> OptionalBytes(u32 ChunkId) const noexcept {
+        if (Failure) {
             return {};
         }
-        return Bytes;
+        const AssetChunkEntry* Entry = FindChunkEntry(Chunks, ChunkId);
+        return Entry == nullptr ? std::span<const u8>{} : Payload(*Entry);
+    }
+
+    [[nodiscard]] std::span<const u8> Payload(const AssetChunkEntry& Entry) const noexcept {
+        if (Failure || Entry.SizeBytes == 0u) {
+            return {};
+        }
+        if (Entry.OffsetBytes > ContainerBytes.size() || Entry.SizeBytes > ContainerBytes.size() - Entry.OffsetBytes) {
+            return {};
+        }
+        return ContainerBytes.subspan(static_cast<usize>(Entry.OffsetBytes), static_cast<usize>(Entry.SizeBytes));
     }
 
     void Check(bool Condition, std::string_view Message) {
@@ -247,8 +230,7 @@ private:
         }
     }
 
-    const platform::VirtualFileSystem& Vfs;
-    std::string_view CookedPath;
+    std::span<const u8> ContainerBytes;
     std::span<const AssetChunkEntry> Chunks;
     std::optional<core::Error> Failure;
 };
@@ -285,7 +267,7 @@ core::Result<void> ReadMorphTargets(ContainerChunkReader& Reader, MeshAssetData&
         ChunkVertexMorph,
         static_cast<u64>(MeshHdr.MorphTargetCount) * static_cast<u64>(MeshHdr.TotalVertexCount)
     );
-    const std::vector<u8> NameBytes = Reader.OptionalBytes(ChunkMorphTargetNames);
+    const std::span<const u8> NameBytes = Reader.OptionalBytes(ChunkMorphTargetNames);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return Read;
     }
@@ -298,7 +280,7 @@ core::Result<void> ReadMorphTargets(ContainerChunkReader& Reader, MeshAssetData&
         if (Description.NameLength > 0 &&
             static_cast<u64>(Description.NameOffset) + Description.NameLength <= NameBytes.size()) {
             Mesh.MorphTargetNames[TIndex] =
-                core::AsText(std::span<const u8>(NameBytes).subspan(Description.NameOffset, Description.NameLength));
+                core::AsText(NameBytes.subspan(Description.NameOffset, Description.NameLength));
         }
     }
     const bool DeltasFinite = std::ranges::all_of(Mesh.MorphDeltas, [](const MorphDeltaVertexBinary& Delta) {
@@ -316,15 +298,16 @@ core::Result<MeshAssetData> ParseMeshContainerFromVfs(
     std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseMeshContainer");
-    const core::Result<AssetContainerDirectory> Directory = ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Mesh});
-    if (!Directory) {
-        return core::Fail(Directory.error());
+    const core::Result<LoadedAssetContainer> Container = ReadContainer(Vfs, CookedPath, {AssetKind::Mesh});
+    if (!Container) {
+        return core::Fail(Container.error());
     }
 
     MeshAssetData Mesh{};
     Mesh.LogicalPath = std::string(LogicalKey);
-    Mesh.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
-    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    Mesh.ContentHash =
+        core::Uuid{Container->Directory.Header.ContentHashHigh, Container->Directory.Header.ContentHashLow};
+    ContainerChunkReader Reader(*Container);
     Mesh.Header = Reader.Header<MeshHeaderBinaryDescription>(ChunkMeshHeader);
     const MeshHeaderBinaryDescription& MeshHdr = Mesh.Header;
     Mesh.Submeshes = Reader.Array<SubmeshBinaryDescription>(ChunkSubmeshTable, MeshHdr.SubmeshCount);
@@ -336,7 +319,7 @@ core::Result<MeshAssetData> ParseMeshContainerFromVfs(
     if ((MeshHdr.VertexFlags & MeshVertexFlags::HasSkinning) != 0) {
         Mesh.SkinVertices = Reader.Array<SkinnedVertexBinary>(ChunkVertexSkin, MeshHdr.TotalVertexCount);
     }
-    const std::vector<u8> MaterialJsonBytes = Reader.OptionalBytes(ChunkMaterialRefTable);
+    const std::span<const u8> MaterialJsonBytes = Reader.OptionalBytes(ChunkMaterialRefTable);
     Reader.Check(AllFinite(MeshHdr.BoundingSphere), "the mesh bounds are not finite");
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
@@ -376,13 +359,13 @@ core::Result<TextureAssetData> ParseTextureContainerFromVfs(
     std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseTextureContainer");
-    const core::Result<AssetContainerDirectory> Directory =
-        ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Texture, AssetKind::Environment});
-    if (!Directory) {
-        return core::Fail(Directory.error());
+    const core::Result<LoadedAssetContainer> Container =
+        ReadContainer(Vfs, CookedPath, {AssetKind::Texture, AssetKind::Environment});
+    if (!Container) {
+        return core::Fail(Container.error());
     }
 
-    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    ContainerChunkReader Reader(*Container);
     const auto TextureHdr = Reader.Header<TextureHeaderBinaryDescription>(ChunkTextureHeader);
     Reader.Check(
         TextureHdr.Width > 0 && TextureHdr.Width <= 65535u && TextureHdr.Height > 0 && TextureHdr.Height <= 65535u &&
@@ -396,10 +379,11 @@ core::Result<TextureAssetData> ParseTextureContainerFromVfs(
 
     TextureAssetData Texture{};
     Texture.LogicalPath = std::string(LogicalKey);
-    Texture.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
+    Texture.ContentHash =
+        core::Uuid{Container->Directory.Header.ContentHashHigh, Container->Directory.Header.ContentHashLow};
     Texture.Header = TextureHdr;
 
-    for (const AssetChunkEntry& Entry : Directory->Chunks) {
+    for (const AssetChunkEntry& Entry : Container->Directory.Chunks) {
         if (Entry.ChunkId != ChunkTextureMip) {
             continue;
         }
@@ -416,12 +400,13 @@ core::Result<TextureAssetData> ParseTextureContainerFromVfs(
             return Malformed(std::format("mip {} of layer {} does not match the texture header", MipLevel, ArrayLayer));
         }
 
+        const std::span<const u8> MipBytes = Reader.Payload(Entry);
         TextureMipPayload Subresource{};
         Subresource.MipLevel = MipLevel;
         Subresource.ArrayLayer = ArrayLayer;
         Subresource.Width = ExpectedW;
         Subresource.Height = ExpectedH;
-        Subresource.Pixels = Reader.Payload(Entry);
+        Subresource.Pixels.assign(MipBytes.begin(), MipBytes.end());
         Texture.Mips.push_back(std::move(Subresource));
     }
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -439,15 +424,14 @@ core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
     std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseMaterialContainer");
-    const core::Result<AssetContainerDirectory> Directory =
-        ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Material});
-    if (!Directory) {
-        return core::Fail(Directory.error());
+    const core::Result<LoadedAssetContainer> Container = ReadContainer(Vfs, CookedPath, {AssetKind::Material});
+    if (!Container) {
+        return core::Fail(Container.error());
     }
 
-    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
-    const std::vector<u8> HdrBytes = Reader.RequiredBytes(ChunkMaterialHeader);
-    const std::vector<u8> MetaBytes = Reader.OptionalBytes(ChunkJsonMetadata);
+    ContainerChunkReader Reader(*Container);
+    const std::span<const u8> HdrBytes = Reader.RequiredBytes(ChunkMaterialHeader);
+    const std::span<const u8> MetaBytes = Reader.OptionalBytes(ChunkJsonMetadata);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
     }
@@ -457,7 +441,8 @@ core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
         return Malformed(std::format("a material header of {} bytes", HdrBytes.size()));
     }
     Material.LogicalPath = std::string(LogicalKey);
-    Material.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
+    Material.ContentHash =
+        core::Uuid{Container->Directory.Header.ContentHashHigh, Container->Directory.Header.ContentHashLow};
 
     const auto HashToStringIfValid = [](const std::array<u64, 2>& RawHash) -> std::string {
         const core::Uuid Id{RawHash[0], RawHash[1]};
@@ -542,13 +527,12 @@ core::Result<SkeletonAssetData> ParseSkeletonContainerFromVfs(
     std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseSkeletonContainer");
-    const core::Result<AssetContainerDirectory> Directory =
-        ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Skeleton});
-    if (!Directory) {
-        return core::Fail(Directory.error());
+    const core::Result<LoadedAssetContainer> Container = ReadContainer(Vfs, CookedPath, {AssetKind::Skeleton});
+    if (!Container) {
+        return core::Fail(Container.error());
     }
 
-    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    ContainerChunkReader Reader(*Container);
     const auto SkeletonHdr = Reader.Header<SkeletonHeaderBinaryDescription>(ChunkSkeletonHeader);
     Reader.Check(
         SkeletonHdr.JointCount > 0 && SkeletonHdr.JointCount <= MaxSkeletonJoints,
@@ -556,15 +540,16 @@ core::Result<SkeletonAssetData> ParseSkeletonContainerFromVfs(
     );
     const std::vector<SkeletonJointBinaryDescription> RawJoints =
         Reader.Array<SkeletonJointBinaryDescription>(ChunkSkeletonJoints, SkeletonHdr.JointCount);
-    const std::vector<u8> NameBytes = Reader.OptionalBytes(ChunkSkeletonNames);
-    const std::vector<u8> RigBytes = Reader.OptionalBytes(ChunkSkeletonMmdRig);
+    const std::span<const u8> NameBytes = Reader.OptionalBytes(ChunkSkeletonNames);
+    const std::span<const u8> RigBytes = Reader.OptionalBytes(ChunkSkeletonMmdRig);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
     }
 
     SkeletonAssetData Skeleton{};
     Skeleton.LogicalPath = std::string(LogicalKey);
-    Skeleton.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
+    Skeleton.ContentHash =
+        core::Uuid{Container->Directory.Header.ContentHashHigh, Container->Directory.Header.ContentHashLow};
     Skeleton.RootJointIndex = std::min(SkeletonHdr.RootJointIndex, SkeletonHdr.JointCount - 1u);
     Skeleton.Joints.reserve(SkeletonHdr.JointCount);
     for (u32 Index = 0; Index < SkeletonHdr.JointCount; ++Index) {
@@ -632,16 +617,16 @@ core::Result<AnimationAssetData> ParseAnimationContainerFromVfs(
     std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseAnimationContainer");
-    const core::Result<AssetContainerDirectory> Directory =
-        ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Animation});
-    if (!Directory) {
-        return core::Fail(Directory.error());
+    const core::Result<LoadedAssetContainer> Container = ReadContainer(Vfs, CookedPath, {AssetKind::Animation});
+    if (!Container) {
+        return core::Fail(Container.error());
     }
 
     AnimationAssetData Animation{};
     Animation.LogicalPath = std::string(LogicalKey);
-    Animation.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
-    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    Animation.ContentHash =
+        core::Uuid{Container->Directory.Header.ContentHashHigh, Container->Directory.Header.ContentHashLow};
+    ContainerChunkReader Reader(*Container);
     const auto AnimationHdr = Reader.Header<AnimationHeaderBinaryDescription>(ChunkAnimationHeader);
     Reader.Check(
         std::isfinite(AnimationHdr.DurationSec) && AnimationHdr.DurationSec >= 0.0f,
@@ -653,8 +638,8 @@ core::Result<AnimationAssetData> ParseAnimationContainerFromVfs(
     Animation.KeyframeTimes = Reader.Array<f32>(ChunkAnimationTimes, AnimationHdr.TotalTimeFloatCount);
     Animation.KeyframeValues = Reader.Array<f32>(ChunkAnimationValues, AnimationHdr.TotalValueFloatCount);
     Animation.CutTimes = Reader.OptionalArray<f32>(ChunkAnimationCuts);
-    const std::vector<u8> NameBytes = Reader.OptionalBytes(ChunkAnimationJointNames);
-    const std::vector<u8> MetaBytes = Reader.OptionalBytes(ChunkJsonMetadata);
+    const std::span<const u8> NameBytes = Reader.OptionalBytes(ChunkAnimationJointNames);
+    const std::span<const u8> MetaBytes = Reader.OptionalBytes(ChunkJsonMetadata);
     Reader.Check(
         AllFinite(Animation.KeyframeTimes) && AllFinite(Animation.KeyframeValues),
         "a key time or value is not finite"
@@ -784,7 +769,7 @@ struct AssetManager::ImplState {
     std::atomic<bool> AcceptingRequests{false};
     std::shared_ptr<AssetManagerToken> LeaseToken;
 
-    mutable std::mutex TableMutex;
+    mutable std::shared_mutex TableMutex;
 
     std::unordered_map<std::string, std::string> LogicalToCookedPath;
     std::unordered_map<std::string, std::unique_ptr<const CookedModelEntry>> ModelPrefabs;
@@ -864,15 +849,16 @@ struct AssetManager::ImplState {
             return {};
         }
 
-        std::string CookedPath;
         HandleType Handle{};
+        core::JobHandle Job{};
+        std::string RefusedKey;
         {
-            std::scoped_lock Lock(TableMutex);
+            std::unique_lock Lock(TableMutex);
             if (const HandleType Cached = Table.Acquire(Key); Cached.IsValid()) {
                 ReleasePendingLoad();
                 return Cached;
             }
-            CookedPath = ResolveCookedUnlocked(Key);
+            std::string CookedPath = ResolveCookedUnlocked(Key);
             if (!CookedPath.empty()) {
                 if (const HandleType Cached = Table.Acquire(CookedPath, Key); Cached.IsValid()) {
                     ReleasePendingLoad();
@@ -880,60 +866,58 @@ struct AssetManager::ImplState {
                 }
             }
             Handle = Table.BeginLoad(Key, CookedPath);
-        }
 
-        struct LoadJobPayload {
-            std::string Key;
-            std::string CookedPath;
-            HandleType Handle;
-        };
-        auto JobContext = std::make_shared<LoadJobPayload>(LoadJobPayload{
-            .Key = std::move(Key),
-            .CookedPath = std::move(CookedPath),
-            .Handle = Handle,
-        });
+            struct LoadJobPayload {
+                std::string Key;
+                std::string CookedPath;
+                HandleType Handle;
+            };
+            auto JobContext = std::make_shared<LoadJobPayload>(LoadJobPayload{
+                .Key = std::move(Key),
+                .CookedPath = std::move(CookedPath),
+                .Handle = Handle,
+            });
 
-        platform::VirtualFileSystem* VfsPtr = Vfs;
+            platform::VirtualFileSystem* VfsPtr = Vfs;
+            Job = Jobs->Dispatch([this, &Table, VfsPtr, JobContext, KindName, Parse]() {
+                core::Result<DataType> Parsed = Parse(*VfsPtr, JobContext->Key, JobContext->CookedPath);
+                const bool Ok = Parsed.has_value();
+                const core::Uuid ContentHash = Ok ? Parsed->ContentHash : core::Uuid{};
+                const std::string Failure = Ok ? std::string() : Parsed.error().Message;
+                std::shared_ptr<DataType> Data = Ok ? std::make_shared<DataType>(std::move(Parsed).value()) : nullptr;
 
-        core::JobHandle Job = Jobs->Dispatch([this, &Table, VfsPtr, JobContext, KindName, Parse]() {
-            core::Result<DataType> Parsed = Parse(*VfsPtr, JobContext->Key, JobContext->CookedPath);
-            const bool Ok = Parsed.has_value();
-            const core::Uuid ContentHash = Ok ? Parsed->ContentHash : core::Uuid{};
-            const std::string Failure = Ok ? std::string() : Parsed.error().Message;
-            std::shared_ptr<DataType> Data = Ok ? std::make_shared<DataType>(std::move(Parsed).value()) : nullptr;
+                if (Ok) {
+                    CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
+                } else {
+                    FailedLoads.fetch_add(1, std::memory_order_relaxed);
+                    PLANA_LOG_WARN(
+                        "Failed to load {} '{}' (cooked='{}'): {}",
+                        KindName,
+                        JobContext->Key,
+                        JobContext->CookedPath,
+                        Failure
+                    );
+                }
+                {
+                    std::unique_lock TableLock(TableMutex);
+                    Table.CompleteLoad(JobContext->Handle, std::move(Data), ContentHash);
+                }
+                ReleasePendingLoad();
+            });
 
-            if (Ok) {
-                CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
+            if (Job.IsValid()) {
+                Table.SetLoadJob(Handle, Job);
             } else {
-                FailedLoads.fetch_add(1, std::memory_order_relaxed);
-                PLANA_LOG_WARN(
-                    "Failed to load {} '{}' (cooked='{}'): {}",
-                    KindName,
-                    JobContext->Key,
-                    JobContext->CookedPath,
-                    Failure
-                );
+                Table.CompleteLoad(Handle, nullptr, core::Uuid{});
+                RefusedKey = JobContext->Key;
             }
-            {
-                std::scoped_lock Lock(TableMutex);
-                Table.CompleteLoad(JobContext->Handle, std::move(Data), ContentHash);
-            }
-            ReleasePendingLoad();
-        });
+        }
 
         if (!Job.IsValid()) {
-            {
-                std::scoped_lock Lock(TableMutex);
-                Table.CompleteLoad(Handle, nullptr, core::Uuid{});
-            }
             FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN("Job system refused the load of {} '{}'", KindName, JobContext->Key);
+            PLANA_LOG_WARN("Job system refused the load of {} '{}'", KindName, RefusedKey);
             ReleasePendingLoad();
             return Handle;
-        }
-        {
-            std::scoped_lock Lock(TableMutex);
-            Table.SetLoadJob(Handle, Job);
         }
         TrackJob(Job);
         return Handle;
@@ -941,20 +925,19 @@ struct AssetManager::ImplState {
 
     template <typename DataType, typename HandleType>
     void WaitUntilLoaded(const AssetTable<DataType, HandleType>& Table, HandleType Handle) {
-        while (true) {
-            core::JobHandle SlotJob{};
-            {
-                std::scoped_lock Lock(TableMutex);
-                if (Table.GetState(Handle) != AssetLoadState::Loading) {
-                    return;
-                }
-                SlotJob = Table.GetLoadJob(Handle);
+        if (!Initialized.load(std::memory_order_acquire) || Jobs == nullptr || !Handle.IsValid()) {
+            return;
+        }
+        core::JobHandle SlotJob{};
+        {
+            std::shared_lock Lock(TableMutex);
+            if (Table.GetState(Handle) != AssetLoadState::Loading) {
+                return;
             }
-            if (SlotJob.IsValid()) {
-                Jobs->Wait(SlotJob);
-            } else {
-                std::this_thread::yield();
-            }
+            SlotJob = Table.GetLoadJob(Handle);
+        }
+        if (SlotJob.IsValid()) {
+            Jobs->Wait(SlotJob);
         }
     }
 
@@ -974,7 +957,7 @@ struct AssetManager::ImplState {
         Data.LogicalPath = Key;
         auto Shared = std::make_shared<const DataType>(std::move(Data));
 
-        std::scoped_lock Lock(TableMutex);
+        std::unique_lock Lock(TableMutex);
         return Table.RegisterMemory(Key, std::move(Shared));
     }
 };
@@ -1019,7 +1002,7 @@ void AssetManager::Shutdown() {
     WaitAllPending();
 
     {
-        std::scoped_lock Lock(Impl->TableMutex);
+        std::unique_lock Lock(Impl->TableMutex);
         Impl->LogicalToCookedPath.clear();
         Impl->ModelPrefabs.clear();
         Impl->RetiredModelPrefabs.clear();
@@ -1085,7 +1068,7 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
     }
 
     {
-        std::scoped_lock Lock(Impl->TableMutex);
+        std::unique_lock Lock(Impl->TableMutex);
         for (auto& [Key, Cooked] : NewRoutes) {
             Impl->LogicalToCookedPath[Key] = std::move(Cooked);
         }
@@ -1170,7 +1153,7 @@ std::string AssetManager::ResolveCookedPath(std::string_view LogicalOrHashKey) c
     if (!IsInitialized()) {
         return {};
     }
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->ResolveCookedUnlocked(LogicalOrHashKey);
 }
 
@@ -1178,7 +1161,7 @@ const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLog
     if (!IsInitialized()) {
         return nullptr;
     }
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     const std::string Clean = CheckAssetKey(SourceLogicalPath);
     const auto Found = Impl->ModelPrefabs.find(Clean);
     return Found != Impl->ModelPrefabs.end() ? Found->second.get() : nullptr;
@@ -1198,7 +1181,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
     std::string SkeletonKeyGuess = Clean;
 
     {
-        std::scoped_lock Lock(Impl->TableMutex);
+        std::unique_lock Lock(Impl->TableMutex);
         if (const auto MemoryIt = Impl->MemoryAvatars.find(Clean); MemoryIt != Impl->MemoryAvatars.end()) {
             return MemoryIt->second;
         }
@@ -1286,7 +1269,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
             if (!ReadySkeleton && !Parsed.SkeletonLogicalPath.empty()) {
                 SkeletonAssetPtr LateSkeleton;
                 {
-                    std::scoped_lock Lock(Impl->TableMutex);
+                    std::shared_lock Lock(Impl->TableMutex);
                     LateSkeleton = Impl->FindReadySkeletonUnlocked(Parsed.SkeletonLogicalPath);
                 }
                 if (LateSkeleton) {
@@ -1303,7 +1286,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
             Parsed.LogicalPath = Clean;
             auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Parsed));
             {
-                std::scoped_lock Lock(Impl->TableMutex);
+                std::unique_lock Lock(Impl->TableMutex);
                 if (!HasUnresolvedJoints) {
                     Impl->AvatarsByKey[Clean] = Ptr;
                     Impl->UnresolvedAvatarsByKey.erase(Clean);
@@ -1319,7 +1302,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         HumanoidAvatarData Heuristic = BuildHeuristicAvatarFromSkeleton(*ReadySkeleton);
         Heuristic.LogicalPath = Clean;
         auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Heuristic));
-        std::scoped_lock Lock(Impl->TableMutex);
+        std::unique_lock Lock(Impl->TableMutex);
         Impl->AvatarsByKey[Clean] = Ptr;
         return Ptr;
     }
@@ -1334,7 +1317,7 @@ void AssetManager::RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAva
     const std::string Clean = CheckAssetKey(LogicalKey);
     Avatar.LogicalPath = Clean;
     auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Avatar));
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->MemoryAvatars[Clean] = Ptr;
     Impl->AvatarsByKey[Clean] = Ptr;
     Impl->UnresolvedAvatarsByKey.erase(Clean);
@@ -1354,9 +1337,7 @@ MeshLease AssetManager::LoadMeshAsync(std::string_view LogicalOrHashKey) {
 
 MeshLease AssetManager::LoadMeshSync(std::string_view LogicalOrHashKey) {
     MeshLease Lease = LoadMeshAsync(LogicalOrHashKey);
-    if (Lease.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Meshes, Lease.Get());
-    }
+    Wait(Lease.Get());
     return Lease;
 }
 
@@ -1365,27 +1346,27 @@ MeshLease AssetManager::RegisterMemoryMesh(std::string_view LogicalKey, MeshAsse
 }
 
 void AssetManager::Retain(MeshAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Meshes.Retain(Handle);
 }
 
 void AssetManager::Release(MeshAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Meshes.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetMeshState(MeshAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Meshes.GetState(Handle);
 }
 
 MeshAssetPtr AssetManager::GetMesh(MeshAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Meshes.Get(Handle);
 }
 
 u32 AssetManager::GetMeshRefCount(MeshAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Meshes.GetRefCount(Handle);
 }
 
@@ -1395,9 +1376,7 @@ TextureLease AssetManager::LoadTextureAsync(std::string_view LogicalOrHashKey) {
 
 TextureLease AssetManager::LoadTextureSync(std::string_view LogicalOrHashKey) {
     TextureLease Lease = LoadTextureAsync(LogicalOrHashKey);
-    if (Lease.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Textures, Lease.Get());
-    }
+    Wait(Lease.Get());
     return Lease;
 }
 
@@ -1406,27 +1385,27 @@ TextureLease AssetManager::RegisterMemoryTexture(std::string_view LogicalKey, Te
 }
 
 void AssetManager::Retain(TextureAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Textures.Retain(Handle);
 }
 
 void AssetManager::Release(TextureAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Textures.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetTextureState(TextureAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Textures.GetState(Handle);
 }
 
 TextureAssetPtr AssetManager::GetTexture(TextureAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Textures.Get(Handle);
 }
 
 u32 AssetManager::GetTextureRefCount(TextureAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Textures.GetRefCount(Handle);
 }
 
@@ -1436,9 +1415,7 @@ MaterialLease AssetManager::LoadMaterialAsync(std::string_view LogicalOrHashKey)
 
 MaterialLease AssetManager::LoadMaterialSync(std::string_view LogicalOrHashKey) {
     MaterialLease Lease = LoadMaterialAsync(LogicalOrHashKey);
-    if (Lease.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Materials, Lease.Get());
-    }
+    Wait(Lease.Get());
     return Lease;
 }
 
@@ -1447,27 +1424,27 @@ MaterialLease AssetManager::RegisterMemoryMaterial(std::string_view LogicalKey, 
 }
 
 void AssetManager::Retain(MaterialAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Materials.Retain(Handle);
 }
 
 void AssetManager::Release(MaterialAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Materials.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetMaterialState(MaterialAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Materials.GetState(Handle);
 }
 
 MaterialAssetPtr AssetManager::GetMaterial(MaterialAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Materials.Get(Handle);
 }
 
 u32 AssetManager::GetMaterialRefCount(MaterialAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Materials.GetRefCount(Handle);
 }
 
@@ -1477,9 +1454,7 @@ SkeletonLease AssetManager::LoadSkeletonAsync(std::string_view LogicalOrHashKey)
 
 SkeletonLease AssetManager::LoadSkeletonSync(std::string_view LogicalOrHashKey) {
     SkeletonLease Lease = LoadSkeletonAsync(LogicalOrHashKey);
-    if (Lease.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Skeletons, Lease.Get());
-    }
+    Wait(Lease.Get());
     return Lease;
 }
 
@@ -1488,27 +1463,27 @@ SkeletonLease AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey, 
 }
 
 void AssetManager::Retain(SkeletonAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Skeletons.Retain(Handle);
 }
 
 void AssetManager::Release(SkeletonAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Skeletons.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetSkeletonState(SkeletonAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Skeletons.GetState(Handle);
 }
 
 SkeletonAssetPtr AssetManager::GetSkeleton(SkeletonAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Skeletons.Get(Handle);
 }
 
 u32 AssetManager::GetSkeletonRefCount(SkeletonAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Skeletons.GetRefCount(Handle);
 }
 
@@ -1518,9 +1493,7 @@ AnimationLease AssetManager::LoadAnimationAsync(std::string_view LogicalOrHashKe
 
 AnimationLease AssetManager::LoadAnimationSync(std::string_view LogicalOrHashKey) {
     AnimationLease Lease = LoadAnimationAsync(LogicalOrHashKey);
-    if (Lease.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Animations, Lease.Get());
-    }
+    Wait(Lease.Get());
     return Lease;
 }
 
@@ -1529,28 +1502,48 @@ AnimationLease AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey
 }
 
 void AssetManager::Retain(AnimationAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Animations.Retain(Handle);
 }
 
 void AssetManager::Release(AnimationAssetHandle Handle) {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     Impl->Animations.Release(Handle);
 }
 
 AssetLoadState AssetManager::GetAnimationState(AnimationAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Animations.GetState(Handle);
 }
 
 AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Animations.Get(Handle);
 }
 
 u32 AssetManager::GetAnimationRefCount(AnimationAssetHandle Handle) const {
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return Impl->Animations.GetRefCount(Handle);
+}
+
+void AssetManager::Wait(MeshAssetHandle Handle) {
+    Impl->WaitUntilLoaded(Impl->Meshes, Handle);
+}
+
+void AssetManager::Wait(TextureAssetHandle Handle) {
+    Impl->WaitUntilLoaded(Impl->Textures, Handle);
+}
+
+void AssetManager::Wait(MaterialAssetHandle Handle) {
+    Impl->WaitUntilLoaded(Impl->Materials, Handle);
+}
+
+void AssetManager::Wait(SkeletonAssetHandle Handle) {
+    Impl->WaitUntilLoaded(Impl->Skeletons, Handle);
+}
+
+void AssetManager::Wait(AnimationAssetHandle Handle) {
+    Impl->WaitUntilLoaded(Impl->Animations, Handle);
 }
 
 void AssetManager::WaitAllPending() {
@@ -1582,7 +1575,7 @@ u32 AssetManager::CollectUnreferenced() {
         return 0;
     }
 
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::unique_lock Lock(Impl->TableMutex);
     return Impl->Meshes.CollectUnreferenced() + Impl->Textures.CollectUnreferenced() +
         Impl->Materials.CollectUnreferenced() + Impl->Skeletons.CollectUnreferenced() +
         Impl->Animations.CollectUnreferenced();
@@ -1597,7 +1590,7 @@ core::Json AssetManager::Inspect() const {
         return core::Json{{"subsystem", "plana::asset::AssetManager"}, {"initialized", false}};
     }
 
-    std::scoped_lock Lock(Impl->TableMutex);
+    std::shared_lock Lock(Impl->TableMutex);
     return core::Json{
         {"subsystem", "plana::asset::AssetManager"},
         {"initialized", Impl->Initialized.load(std::memory_order_acquire)},

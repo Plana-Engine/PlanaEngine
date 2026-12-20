@@ -152,6 +152,11 @@ public:
     [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
     [[nodiscard]] u32 GetAnimationRefCount(AnimationAssetHandle Handle) const;
 
+    void Wait(MeshAssetHandle Handle);
+    void Wait(TextureAssetHandle Handle);
+    void Wait(MaterialAssetHandle Handle);
+    void Wait(SkeletonAssetHandle Handle);
+    void Wait(AnimationAssetHandle Handle);
     void WaitAllPending();
 
     u32 CollectUnreferenced();

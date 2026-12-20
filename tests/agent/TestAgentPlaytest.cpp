@@ -11,6 +11,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -95,10 +96,10 @@ TEST_CASE("playtest_run: the Third Person Sample course scenario reaches the goa
     }
     CHECK(Report["steps"][2]["do"] == "MoveTo");
     CHECK(Report["goal"][0]["actual"] == true);
-    CHECK(Report["sim_sec"].AsF64().value_or(0.0) > 1.0);
+    CHECK(plana::test::ValueOf(Report["sim_sec"].AsF64()) > 1.0);
     CHECK(Report.Contains("frame_budget"));
-    CHECK(Report["frame_budget"]["target_frame_ms"].AsF64().value_or(0.0) > 0.0);
-    CHECK(Report["frame_budget"]["tick_budget_ms"].AsF64().value_or(0.0) > 0.0);
+    CHECK(plana::test::ValueOf(Report["frame_budget"]["target_frame_ms"].AsF64()) > 0.0);
+    CHECK(plana::test::ValueOf(Report["frame_budget"]["tick_budget_ms"].AsF64()) > 0.0);
     CHECK(Report.Contains("performance"));
 }
 
@@ -194,7 +195,7 @@ TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report wi
         CHECK(Report["passed"] == false);
         CHECK(Report["failure"]["step"] == 0);
         CHECK(Report["failure"]["reason"].AsString()->find("stayed false") != std::string::npos);
-        CHECK(Report["frames"].AsU64().value_or(0u) >= 30u);
+        CHECK(plana::test::ValueOf(Report["frames"].AsU64()) >= 30u);
     }
 }
 
