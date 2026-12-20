@@ -50,7 +50,7 @@ struct FlowLogResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<FlowLogResource>("FlowLog", "Test game resource: what the flow game's systems saw.")
+            core::TypeBuilder<FlowLogResource>("Test game resource: what the flow game's systems saw.")
                 .Field("MenuEntered", &FlowLogResource::MenuEntered)
                 .Field("MenuExited", &FlowLogResource::MenuExited)
                 .Field("PlayingTicks", &FlowLogResource::PlayingTicks)
@@ -360,7 +360,7 @@ struct PauseLogResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<PauseLogResource>("PauseLog", "Test game resource: ticks each pause game system ran.")
+            core::TypeBuilder<PauseLogResource>("Test game resource: ticks each pause game system ran.")
                 .Field("PlayTicks", &PauseLogResource::PlayTicks)
                 .Field("MenuTicks", &PauseLogResource::MenuTicks)
                 .Field("OtherTicks", &PauseLogResource::OtherTicks)

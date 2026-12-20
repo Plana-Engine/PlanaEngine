@@ -20,7 +20,7 @@
 namespace plana::agent {
 
 const core::TypeDescriptor& SceneLoadParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneLoadParams>("SceneLoadParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneLoadParams>()
                                                        .Field("Path", &SceneLoadParams::Path)
                                                        .Required()
                                                        .Describe("Logical VFS path of the .scene.json file")
@@ -29,7 +29,7 @@ const core::TypeDescriptor& SceneLoadParams::DescribeType() {
 }
 
 const core::TypeDescriptor& SceneSaveParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneSaveParams>("SceneSaveParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneSaveParams>()
                                                        .Field("Path", &SceneSaveParams::Path)
                                                        .Describe(
                                                            "Logical VFS path inside a writable mount; empty "
@@ -40,8 +40,7 @@ const core::TypeDescriptor& SceneSaveParams::DescribeType() {
 }
 
 const core::TypeDescriptor& NavigationBakeParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<NavigationBakeParams>("NavigationBakeParams").Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<NavigationBakeParams>().Build();
     return Descriptor;
 }
 
@@ -54,12 +53,12 @@ core::Result<core::Json> EditorCommandRegistry::HandleNavigationBake(const Navig
 }
 
 const core::TypeDescriptor& SceneReloadParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneReloadParams>("SceneReloadParams").Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneReloadParams>().Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& SceneClearParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneClearParams>("SceneClearParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneClearParams>()
                                                        .Field("SceneName", &SceneClearParams::SceneName)
                                                        .Describe("Name of the new empty scene")
                                                        .Build();
@@ -163,7 +162,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneClear(const SceneClea
 
 const core::TypeDescriptor& TuningPatchParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<TuningPatchParams>("TuningPatchParams")
+        core::TypeBuilder<TuningPatchParams>()
             .Field("Domain", &TuningPatchParams::Domain)
             .Required()
             .Describe("Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)")
@@ -186,7 +185,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleTuningPatch(const TuningPa
 }
 
 const core::TypeDescriptor& TuningSaveParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<TuningSaveParams>("TuningSaveParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<TuningSaveParams>()
                                                        .Field("Domain", &TuningSaveParams::Domain)
                                                        .Required()
                                                        .Describe("Tuning domain, as in tuning_patch")
@@ -209,8 +208,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleTuningSave(const TuningSav
 }
 
 const core::TypeDescriptor& ContentReloadParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ContentReloadParams>("ContentReloadParams").Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ContentReloadParams>().Build();
     return Descriptor;
 }
 
@@ -221,7 +219,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleContentReload(const Conten
 
 const core::TypeDescriptor& MaterialInspectParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<MaterialInspectParams>("MaterialInspectParams")
+        core::TypeBuilder<MaterialInspectParams>()
             .Field("Target", &MaterialInspectParams::Target)
             .Required()
             .Describe("A cooked model name or a material path <model>/mat_<n>")
@@ -230,7 +228,7 @@ const core::TypeDescriptor& MaterialInspectParams::DescribeType() {
 }
 
 const core::TypeDescriptor& MaterialPatchParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialPatchParams>("MaterialPatchParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialPatchParams>()
                                                        .Field("Path", &MaterialPatchParams::Path)
                                                        .Required()
                                                        .Describe("<model>/mat_<n>, from material_inspect")
@@ -242,7 +240,7 @@ const core::TypeDescriptor& MaterialPatchParams::DescribeType() {
 }
 
 const core::TypeDescriptor& MaterialResetParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialResetParams>("MaterialResetParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialResetParams>()
                                                        .Field("Path", &MaterialResetParams::Path)
                                                        .Describe("One material; empty resets all")
                                                        .Build();

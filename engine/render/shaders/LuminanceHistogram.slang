@@ -15,6 +15,8 @@ struct ExposurePushConstants {
     uint ForceInstantAdapt;
     float MinExposureScale;
     float MaxExposureScale;
+    float MinMeteredLuminance;
+    float MaxMeteredLuminance;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -22,9 +24,6 @@ struct ExposurePushConstants {
 [[vk::binding(1, 0)]] RWStructuredBuffer<float> ExposureBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ExposurePushConstants> Push;
-
-static const float MinMeteredLuminance = 0.04;
-static const float MaxMeteredLuminance = 16.0;
 
 groupshared uint SharedBins[256];
 groupshared float SharedWeighted[256];
@@ -96,7 +95,7 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
         float WeightedAverageBin = (SharedWeighted[0] / NonBlackPixels) - 1.0;
         float AverageLogLuminance =
             (clamp(WeightedAverageBin, 0.0, 254.0) / 254.0) * Push.LogLumRange + Push.MinLogLum;
-        float AverageLuminance = clamp(exp2(AverageLogLuminance), MinMeteredLuminance, MaxMeteredLuminance);
+        float AverageLuminance = clamp(exp2(AverageLogLuminance), Push.MinMeteredLuminance, Push.MaxMeteredLuminance);
         float TargetExposure =
             clamp((0.18 / AverageLuminance) * Push.TargetExposureScale, Push.MinExposureScale, Push.MaxExposureScale);
 

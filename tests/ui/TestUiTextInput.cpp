@@ -29,9 +29,7 @@ struct ProfileResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<ProfileResource>("Profile", "Test player profile")
-                .Field("Name", &ProfileResource::Name)
-                .Build();
+            core::TypeBuilder<ProfileResource>("Test player profile").Field("Name", &ProfileResource::Name).Build();
         return Descriptor;
     }
 };

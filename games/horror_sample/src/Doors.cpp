@@ -89,7 +89,6 @@ void UseDoors(UseDoorsWorld& World) {
 const core::TypeDescriptor& DoorComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<DoorComponent>(
-            "Door",
             "Horror sample hinged door (a KinematicMover with its origin on the hinge): open and close affordances "
             "swing it; with a RequiredKey it stays shut until the user carries that key."
         )

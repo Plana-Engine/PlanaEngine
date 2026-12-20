@@ -542,6 +542,10 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         const core::Vec3 SunView = core::Vec3{Camera.ComputeCameraRelativeView() * core::Vec4{SafeSun, 0.0f}};
         OcclusionPush.SunDirectionView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
         OcclusionPush.JitterNdc = ScreenJitterNdc;
+        const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
+        OcclusionPush.ContactThicknessM = Advanced.ContactShadowThicknessM;
+        OcclusionPush.ContactThicknessPerM = Advanced.ContactShadowThicknessPerM;
+        OcclusionPush.ContactStepCount = std::clamp(Advanced.ContactShadowSteps, 1u, 128u);
 
         const RenderGraphTextureHandle RenderGraphOcclusionRaw = RenderGraphScreenOcclusion[0];
         const RenderGraphTextureHandle RenderGraphOcclusion = RenderGraphScreenOcclusion[1];

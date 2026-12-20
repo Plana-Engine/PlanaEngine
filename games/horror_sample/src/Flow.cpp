@@ -91,7 +91,6 @@ void ReturnToTitle(ReturnToTitleWorld& World) {
 const core::TypeDescriptor& ExitZoneComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ExitZoneComponent>(
-            "ExitZone",
             "Horror sample escape area: a player character that comes into this entity's sensor escapes."
         )
             .Build();

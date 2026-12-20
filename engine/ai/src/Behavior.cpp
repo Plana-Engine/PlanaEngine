@@ -86,7 +86,6 @@ void BehaviorFormat::Inspect(const Document& Behavior, core::Json& Out) {
 const core::TypeDescriptor& AiControllerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<AiControllerComponent>(
-            "AiController",
             "An NPC's controller: the entity it steers now (like Player.Controlled); it keeps the decisions, the "
             "controlled entity its senses and legs."
         )
@@ -99,7 +98,6 @@ const core::TypeDescriptor& AiControllerComponent::DescribeType() {
 const core::TypeDescriptor& BehaviorComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BehaviorComponent>(
-            "Behavior",
             "Moves the AI controller through the states of a behavior file, on what its controlled entity perceives"
         )
             .Requires<AiControllerComponent>()
@@ -111,8 +109,7 @@ const core::TypeDescriptor& BehaviorComponent::DescribeType() {
 
 const core::TypeDescriptor& BehaviorRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<BehaviorRuntimeComponent>("BehaviorRuntime", "The entity's behavior state (runtime only)")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<BehaviorRuntimeComponent>("The entity's behavior state (runtime only)")
             .Field("State", &BehaviorRuntimeComponent::State)
             .Field("StateTicks", &BehaviorRuntimeComponent::StateTicks)
             .Field("SinceSeenTicks", &BehaviorRuntimeComponent::SinceSeenTicks)
@@ -122,7 +119,7 @@ const core::TypeDescriptor& BehaviorRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& BehaviorEventRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<BehaviorEventRequest>("BehaviorEventRequest", "An event for an entity's behavior")
+        core::TypeBuilder<BehaviorEventRequest>("An event for an entity's behavior")
             .Field("Agent", &BehaviorEventRequest::Agent)
             .Describe("Uuid of the AI controller")
             .Field("Event", &BehaviorEventRequest::Event)

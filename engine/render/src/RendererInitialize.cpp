@@ -78,18 +78,21 @@ bool Renderer::ImplState::CreateSkyCubes(const SkyCubeSizes& Sizes) {
                                       : rhi::Device::InvalidBindlessIndex;
             return Cube.IsValid();
         };
-    return Recreate(Ibl.SkyCubeTexture, Ibl.SkyCubeBindless, Sizes.SkyDimension, Sizes.SkyMips, "IblSkyCubemap") &&
+    const bool Created =
+        Recreate(Ibl.SkyCubeTexture, Ibl.SkyCubeBindless, Sizes.SkyDimension, Sizes.SkyMips, "IblSkyCubemap") &&
         Recreate(
-               Ibl.PrefilteredCubeTexture,
-               Ibl.PrefilteredCubeBindless,
-               Sizes.PrefilterDimension,
-               PrefilterCubeMips,
-               "IblPrefilteredCubemap"
+            Ibl.PrefilteredCubeTexture,
+            Ibl.PrefilteredCubeBindless,
+            Sizes.PrefilterDimension,
+            PrefilterCubeMips,
+            "IblPrefilteredCubemap"
         );
+    Ibl.CubeSizes = Created ? Sizes : SkyCubeSizes{};
+    return Created;
 }
 
 bool Renderer::ImplState::CreateIblTextures() {
-    if (!CreateSkyCubes(GradientSkyCubes)) {
+    if (!CreateSkyCubes(GradientSkyCubes(RenderAdvancedSettings{}.SkyGradientCubeResolution))) {
         return false;
     }
     Ibl.IrradianceCubeTexture = RhiDevice.CreateTexture(
@@ -125,6 +128,9 @@ bool Renderer::ImplState::CreateIblTextures() {
 }
 
 bool Renderer::ImplState::CreateFrameRingBuffers() {
+    if (!FrameBuffers.ToneCurveRing.Ensure(RhiDevice, sizeof(RenderToneCurveSettings), "ToneCurve")) {
+        return false;
+    }
     for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
         FrameBuffers.GlobalsBuffers[Slot] = RhiDevice.CreateBuffer(
             rhi::BufferDescription{

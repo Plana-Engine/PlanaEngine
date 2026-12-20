@@ -108,7 +108,9 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
                     1.0f / static_cast<f32>(std::max(1u, ViewW)),
                     1.0f / static_cast<f32>(std::max(1u, ViewH)),
                 };
-                Push.BlendFactor = 0.10f;
+                Push.BlendFactor = ActiveScene.PostProcess.Advanced.TaaCurrentWeight;
+                Push.MotionCurrentWeight = ActiveScene.PostProcess.Advanced.TaaMotionCurrentWeight;
+                Push.HistoryClampScale = ActiveScene.PostProcess.Advanced.TaaHistoryClampScale;
                 Push.ReactiveBindless =
                     HasReactive ? Targets.ParticleReactiveBindless : rhi::Device::InvalidBindlessIndex;
                 Push.ReactiveCurrentWeight = ActiveScene.PostProcess.TaaReactiveCurrentWeight;
@@ -214,6 +216,7 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
     Push.MaxRadiusPixels =
         std::clamp(BlurConfig.MaxRadiusPixels * ViewHf / std::max(1.0f, BlurConfig.ReferenceHeightPixels), 1.0f, 64.0f);
     Push.FrameIndex = static_cast<u32>(TemporalFrame() % 1024ULL);
+    Push.SoftDepthExtentM = std::max(F.PostConfig.Advanced.MotionBlurDepthExtentM, 0.001f);
 
     const RenderGraphTextureHandle RenderGraphSource = F.RenderGraphResolvedHdr;
     const RenderGraphTextureHandle RenderGraphVelocity = F.RenderGraphVelocity;
@@ -292,6 +295,8 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
                 std::exp2(std::min(PostConfig.AutoExposureMinCompensationEv, PostConfig.AutoExposureMaxCompensationEv));
             Push.MaxExposureScale = std::exp2(PostConfig.AutoExposureMaxCompensationEv);
             Push.ForceInstantAdapt = ForceInstant ? 1u : 0u;
+            Push.MinMeteredLuminance = PostConfig.Advanced.ExposureMinMeteredRatio;
+            Push.MaxMeteredLuminance = std::max(PostConfig.Advanced.ExposureMaxMeteredRatio, Push.MinMeteredLuminance);
             PassCommand.PushComputeConstants(Pipelines.ExposureAdaptPipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(1u, 1u, 1u);
         }
@@ -475,6 +480,9 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     const bool FinalPassNeedsSideEffect = !RunFxaa && !HasSelectionOutline && !HasDebugLines && !HasOverlay &&
         !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain();
 
+    FrameBuffers.ToneCurveRing.Upload(RhiDevice, F.RingSlot, &PostConfig.ToneCurve, sizeof(PostConfig.ToneCurve));
+    const u32 ToneCurveBindless = FrameBuffers.ToneCurveRing.Bindless[F.RingSlot];
+
     Graph.AddPass(
         "ToneMapPass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -497,6 +505,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
          ResolvedHdrBindless,
          BloomResultBindless,
          DiffusionResultBindless,
+         ToneCurveBindless,
          PostConfig,
          RawVisualizationMode](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
@@ -504,10 +513,11 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
 
             ToneMapPushConstants Push{};
             Push.HdrTextureBindless = ResolvedHdrBindless;
-            Push.ExposureBufferBindless = AutoExposure.ExposureBindless;
+            Push.ExposureBufferBindless =
+                RawVisualizationMode ? rhi::Device::InvalidBindlessIndex : AutoExposure.ExposureBindless;
             Push.ToneMapOperator = static_cast<u32>(PostConfig.ToneMapper);
             Push.TonyLutBindless = LookTextures.TonyLutBindless;
-            Push.UseExposureBuffer = RawVisualizationMode ? 0u : 1u;
+            Push.ToneCurveBufferBindless = ToneCurveBindless;
             Push.ManualExposureScale = RawVisualizationMode ? 1.0f : std::exp2(PostConfig.ExposureCompensationEv);
             Push.BloomTextureBindless = BloomResultBindless;
             Push.BloomIntensity = std::max(PostConfig.Bloom.Intensity, 0.0f);

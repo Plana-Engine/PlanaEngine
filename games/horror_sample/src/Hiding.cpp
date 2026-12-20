@@ -97,7 +97,6 @@ void SearchHidingSpots(SearchWorld& World) {
 const core::TypeDescriptor& HidingSpotComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<HidingSpotComponent>(
-            "HidingSpot",
             "Horror sample: a wardrobe's inside (a sensor). A chaser that saw a player in it opens its Door when near."
         )
             .Field("Door", &HidingSpotComponent::Door)

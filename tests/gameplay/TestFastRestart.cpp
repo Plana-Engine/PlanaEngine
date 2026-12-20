@@ -20,37 +20,49 @@ namespace {
 
 using namespace plana;
 
-struct DoorV1Component {
+// The same component in two builds of a game: one name, two layouts.
+namespace first_build {
+
+struct FastRestartDoorComponent {
     bool IsOpen = false;
     f32 AngleDeg = 0.0f;
     i32 Code = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<DoorV1Component>("FastRestartDoor", "Test door, first build")
-                .Field("IsOpen", &DoorV1Component::IsOpen)
-                .Field("AngleDeg", &DoorV1Component::AngleDeg)
-                .Field("Code", &DoorV1Component::Code)
+            core::TypeBuilder<FastRestartDoorComponent>("Test door, first build")
+                .Field("IsOpen", &FastRestartDoorComponent::IsOpen)
+                .Field("AngleDeg", &FastRestartDoorComponent::AngleDeg)
+                .Field("Code", &FastRestartDoorComponent::Code)
                 .Build();
         return Descriptor;
     }
 };
 
-struct DoorV2Component {
+}  // namespace first_build
+
+namespace second_build {
+
+struct FastRestartDoorComponent {
     bool IsOpen = false;
     std::string Code = "none";
     f32 SpeedMps = 2.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<DoorV2Component>("FastRestartDoor", "Test door, second build")
-                .Field("IsOpen", &DoorV2Component::IsOpen)
-                .Field("Code", &DoorV2Component::Code)
-                .Field("SpeedMps", &DoorV2Component::SpeedMps)
+            core::TypeBuilder<FastRestartDoorComponent>("Test door, second build")
+                .Field("IsOpen", &FastRestartDoorComponent::IsOpen)
+                .Field("Code", &FastRestartDoorComponent::Code)
+                .Field("SpeedMps", &FastRestartDoorComponent::SpeedMps)
                 .Build();
         return Descriptor;
     }
 };
+
+}  // namespace second_build
+
+using DoorV1Component = first_build::FastRestartDoorComponent;
+using DoorV2Component = second_build::FastRestartDoorComponent;
 
 template <typename DoorType>
 class DoorModule final : public gameplay::IGameModule {

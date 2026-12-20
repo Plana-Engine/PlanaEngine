@@ -828,7 +828,7 @@ private:
 
 const core::TypeDescriptor& PlaytestRunParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PlaytestRunParams>("PlaytestRunParams")
+        core::TypeBuilder<PlaytestRunParams>()
             .Field("Path", &PlaytestRunParams::Path)
             .Describe("Logical path to a .playtest.json scenario, such as game://playtests/escape.playtest.json")
             .Required()

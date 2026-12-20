@@ -23,6 +23,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
+#include "plana/core/TypeName.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -563,10 +564,13 @@ template <typename MemberType>
 template <typename ClassType>
 class TypeBuilder {
 public:
-    explicit TypeBuilder(std::string_view TypeName, std::string_view TypeDescription = {}) {
-        Descriptor.Name = std::string(TypeName);
+    // The name comes from the C++ type (plana/core/TypeName.h): NavigationAgentComponent is "NavigationAgent".
+    // A <Name>Runtime component (`using RuntimeOf = ...;`) is runtime-only without saying so.
+    explicit TypeBuilder(std::string_view TypeDescription = {}) {
+        Descriptor.Name = std::string(ReflectedName<ClassType>());
         Descriptor.Description = std::string(TypeDescription);
-        Descriptor.TypeHash = HashString64(TypeName);
+        Descriptor.TypeHash = HashString64(Descriptor.Name);
+        Descriptor.RuntimeOnly = requires { typename ClassType::RuntimeOf; };
         Descriptor.SizeBytes = sizeof(ClassType);
         if constexpr (std::is_copy_constructible_v<ClassType> && std::is_move_assignable_v<ClassType>) {
             Descriptor.RunTransactional = [](void* RawInstance, const std::function<bool(void*)>& Mutator) -> bool {

@@ -18,7 +18,6 @@ constexpr std::array<core::SchemaUpgradeStep, 0> PlayerSettingsUpgradeSteps{};
 const core::TypeDescriptor& GraphicsSettingsResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<GraphicsSettingsResource>(
-            "GraphicsSettings",
             "The player's graphics quality (save://settings.json); change it with GraphicsSettingsRequest"
         )
             .EnumField("Quality", &GraphicsSettingsResource::Quality)
@@ -31,7 +30,6 @@ const core::TypeDescriptor& GraphicsSettingsResource::DescribeType() {
 const core::TypeDescriptor& GraphicsSettingsRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<GraphicsSettingsRequest>(
-            "GraphicsSettingsRequest",
             "Sets the player's graphics quality; the runtime keeps it in save://settings.json"
         )
             .EnumField("Quality", &GraphicsSettingsRequest::Quality)

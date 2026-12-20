@@ -46,7 +46,7 @@ struct ProgressResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<ProgressResource>("Progress", "Test game resource: keys found and doors opened.")
+            core::TypeBuilder<ProgressResource>("Test game resource: keys found and doors opened.")
                 .Field("KeysFound", &ProgressResource::KeysFound)
                 .Field("CellarDoorOpen", &ProgressResource::CellarDoorOpen)
                 .Build();

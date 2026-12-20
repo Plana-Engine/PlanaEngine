@@ -9,17 +9,16 @@
 namespace plana::world {
 
 const core::TypeDescriptor& NameComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<NameComponent>("Name", "Human/agent-readable entity name")
-            .Field("Name", &NameComponent::Name)
-            .Describe("Entity display or lookup name")
-            .Build();
+    static const core::TypeDescriptor Description = core::TypeBuilder<NameComponent>("Human/agent-readable entity name")
+                                                        .Field("Name", &NameComponent::Name)
+                                                        .Describe("Entity display or lookup name")
+                                                        .Build();
     return Description;
 }
 
 const core::TypeDescriptor& TagComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TagComponent>("Tag", "Grouping word for people and agents; game systems cannot read it")
+        core::TypeBuilder<TagComponent>("Grouping word for people and agents; game systems cannot read it")
             .Field("Tag", &TagComponent::Tag)
             .Describe("Category such as Environment or Lighting")
             .Build();
@@ -29,7 +28,6 @@ const core::TypeDescriptor& TagComponent::DescribeType() {
 const core::TypeDescriptor& TransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TransformComponent>(
-            "Transform",
             "Placement relative to the ChildOf parent, or world placement without one: 64-bit position "
             "(WorldPosition64), orientation and scale. The world pose is GlobalTransform"
         )
@@ -52,7 +50,6 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
 const core::TypeDescriptor& ChildOfComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ChildOfComponent>(
-            "ChildOf",
             "The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it"
         )
             .Field("Parent", &ChildOfComponent::Parent)
@@ -64,7 +61,6 @@ const core::TypeDescriptor& ChildOfComponent::DescribeType() {
 const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<BoneSocketComponent>(
-            "BoneSocket",
             "Hangs this child on a bone socket (or joint) of its ChildOf parent; its Transform is the offset from it"
         )
             .Requires<ChildOfComponent, TransformComponent>()
@@ -79,10 +75,8 @@ const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
 const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<BoneSocketRuntimeComponent>(
-            "BoneSocketRuntime",
             "Where the BoneSocket's bone is this tick in the parent's own space (runtime only, written by animation)"
         )
-            .MarkRuntimeOnly()
             .Field("Found", &BoneSocketRuntimeComponent::Found)
             .Field("OffsetM", &BoneSocketRuntimeComponent::OffsetM)
             .Field("Rotation", &BoneSocketRuntimeComponent::Rotation)
@@ -94,7 +88,6 @@ const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& RuntimeSpawnedComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<RuntimeSpawnedComponent>(
-            "RuntimeSpawned",
             "Made while the game ran (a prefab a system spawned, a joining player's Player), not by the scene: scene "
             "saves leave it out (runtime only)"
         )
@@ -106,7 +99,6 @@ const core::TypeDescriptor& RuntimeSpawnedComponent::DescribeType() {
 const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<GlobalTransformComponent>(
-            "GlobalTransform",
             "World pose computed from Transform and its parents by World::SyncTransforms (runtime only, read-only)"
         )
             .MarkRuntimeOnly()
@@ -125,10 +117,8 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
 const core::TypeDescriptor& GlobalTransformRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<GlobalTransformRuntimeComponent>(
-            "GlobalTransformRuntime",
             "GlobalTransform when the latest tick started; frames between ticks blend from it (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("Position", &GlobalTransformRuntimeComponent::Position)
             .Field("Rotation", &GlobalTransformRuntimeComponent::Rotation)
             .Field("Scale", &GlobalTransformRuntimeComponent::Scale)
@@ -142,7 +132,6 @@ const core::TypeDescriptor& GlobalTransformRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& MeshComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<MeshComponent>(
-            "Mesh",
             "Mesh the entity draws (cooked mesh / glTF prefab key or a built-in engine://primitives/<shape>); a "
             "skinned "
             "model also needs SkinnedMesh"
@@ -162,7 +151,6 @@ const core::TypeDescriptor& MeshComponent::DescribeType() {
 const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<MaterialOverrideComponent>(
-            "MaterialOverride",
             "Per-entity material, tint, UV tiling and shading model of the Mesh (without it: the mesh's own material)"
         )
             .Requires<MeshComponent>()
@@ -187,7 +175,6 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
 const core::TypeDescriptor& VisibilityComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<VisibilityComponent>(
-            "Visibility",
             "Whether the entity is drawn: Inherited from its parent (without this component), Visible or Hidden"
         )
             .EnumField("Value", &VisibilityComponent::Value)
@@ -201,7 +188,6 @@ const core::TypeDescriptor& VisibilityComponent::DescribeType() {
 const core::TypeDescriptor& GlobalVisibilityComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<GlobalVisibilityComponent>(
-            "GlobalVisibility",
             "Whether the entity is drawn once its parents' Visibility applies, by World::SyncTransforms (runtime only)"
         )
             .MarkRuntimeOnly()
@@ -213,7 +199,7 @@ const core::TypeDescriptor& GlobalVisibilityComponent::DescribeType() {
 
 const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<EnvironmentComponent>("Environment", "Split-Sum IBL sky environment and look profiles")
+        core::TypeBuilder<EnvironmentComponent>("Split-Sum IBL sky environment and look profiles")
             .Field("SkyZenithColor", &EnvironmentComponent::SkyZenithColor)
             .Describe("Linear HDR sky zenith color [r, g, b]")
             .Field("SkyHorizonColor", &EnvironmentComponent::SkyHorizonColor)
@@ -240,10 +226,7 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
 
 const core::TypeDescriptor& CameraComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<CameraComponent>(
-            "Camera",
-            "A view into the world; the lens is in Projection, Exposure, DepthOfField"
-        )
+        core::TypeBuilder<CameraComponent>("A view into the world; the lens is in Projection, Exposure, DepthOfField")
             .Requires<TransformComponent>()
             .Field("IsActive", &CameraComponent::IsActive)
             .Describe("Can be the active camera (the active one is the IsActive camera with the highest Order)")
@@ -258,7 +241,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
 
 const core::TypeDescriptor& ProjectionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ProjectionComponent>("Projection", "Perspective projection of a camera")
+        core::TypeBuilder<ProjectionComponent>("Perspective projection of a camera")
             .Requires<CameraComponent>()
             .Field("FovYDeg", &ProjectionComponent::FovYDeg)
             .Describe("Vertical field of view in degrees")
@@ -278,7 +261,7 @@ const core::TypeDescriptor& ProjectionComponent::DescribeType() {
 
 const core::TypeDescriptor& ExposureComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ExposureComponent>("Exposure", "Physical exposure of a camera")
+        core::TypeBuilder<ExposureComponent>("Physical exposure of a camera")
             .Requires<CameraComponent>()
             .Field("Ev100", &ExposureComponent::Ev100)
             .Describe(
@@ -293,7 +276,6 @@ const core::TypeDescriptor& ExposureComponent::DescribeType() {
 const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DepthOfFieldComponent>(
-            "DepthOfField",
             "Bokeh depth of field of a camera (on while present) and its thin-lens focus"
         )
             .Requires<CameraComponent>()
@@ -322,10 +304,8 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
 const core::TypeDescriptor& DepthOfFieldRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DepthOfFieldRuntimeComponent>(
-            "DepthOfFieldRuntime",
             "Focus distance render_extract.camera_focus feeds the renderer (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("FocusDistanceM", &DepthOfFieldRuntimeComponent::FocusDistanceM)
             .Field("CutSerial", &DepthOfFieldRuntimeComponent::CutSerial)
             .Build();
@@ -335,7 +315,6 @@ const core::TypeDescriptor& DepthOfFieldRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<FreeFlyCameraComponent>(
-            "FreeFlyCamera",
             "Moved by the free-fly controls (right mouse + WASD) while it is the active camera"
         )
             .Requires<CameraComponent>()
@@ -355,7 +334,6 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
 const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DirectionalLightComponent>(
-            "DirectionalLight",
             "Scene directional sun light, shining along its entity's forward (-Z of its Transform rotation)"
         )
             .Requires<TransformComponent>()
@@ -394,10 +372,8 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
 const core::TypeDescriptor& DirectionalLightRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DirectionalLightRuntimeComponent>(
-            "DirectionalLightRuntime",
             "Color and rotation a timeline keys on the light this tick (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("ColorKeyed", &DirectionalLightRuntimeComponent::ColorKeyed)
             .Field("Color", &DirectionalLightRuntimeComponent::Color)
             .Field("RotationKeyed", &DirectionalLightRuntimeComponent::RotationKeyed)
@@ -408,7 +384,7 @@ const core::TypeDescriptor& DirectionalLightRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& PointLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<PointLightComponent>("PointLight", "Omnidirectional local light at the entity position")
+        core::TypeBuilder<PointLightComponent>("Omnidirectional local light at the entity position")
             .Requires<TransformComponent>()
             .Field("Enabled", &PointLightComponent::Enabled)
             .Describe("Light is on")
@@ -436,7 +412,6 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
 const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ReflectionProbeComponent>(
-            "ReflectionProbe",
             "Axis-aligned box that lights its inside with cubemaps captured at the entity position"
         )
             .Requires<TransformComponent>()
@@ -459,7 +434,6 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
 const core::TypeDescriptor& GiVolumeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<GiVolumeComponent>(
-            "GiVolume",
             "Axis-aligned box of realtime GI probes that light its inside with bounced light (needs GPU ray tracing)"
         )
             .Requires<TransformComponent>()
@@ -480,7 +454,6 @@ const core::TypeDescriptor& GiVolumeComponent::DescribeType() {
 const core::TypeDescriptor& DecalComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DecalComponent>(
-            "Decal",
             "Texture projected along the entity's forward (local -Z) onto the surfaces inside a box"
         )
             .Requires<TransformComponent>()
@@ -532,7 +505,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
 
 const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's forward (local -Z)")
+        core::TypeBuilder<SpotLightComponent>("Cone light shining along the entity's forward (local -Z)")
             .Requires<TransformComponent>()
             .Field("Enabled", &SpotLightComponent::Enabled)
             .Describe("Light is on")
@@ -584,7 +557,6 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
 const core::TypeDescriptor& SequencePlayRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SequencePlayRequest>(
-            "SequencePlayRequest",
             "Moves a sequence player to a time and plays from there (Paused: holds there); no time: pauses or resumes "
             "in place"
         )
@@ -601,7 +573,7 @@ const core::TypeDescriptor& SequencePlayRequest::DescribeType() {
 
 const core::TypeDescriptor& SequenceFinishedMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SequenceFinishedMessage>("SequenceFinishedMessage", "A playing sequence reached its end")
+        core::TypeBuilder<SequenceFinishedMessage>("A playing sequence reached its end")
             .Field("Player", &SequenceFinishedMessage::Player)
             .Describe("Entity with the SequencePlayer")
             .Field("Sequence", &SequenceFinishedMessage::Sequence)
@@ -612,7 +584,7 @@ const core::TypeDescriptor& SequenceFinishedMessage::DescribeType() {
 
 const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SoundPlayRequest>("SoundPlayRequest", "Plays a sound once at an entity, or in 2D")
+        core::TypeBuilder<SoundPlayRequest>("Plays a sound once at an entity, or in 2D")
             .Field("Cue", &SoundPlayRequest::Cue)
             .Describe("Sound cue")
             .Field("Emitter", &SoundPlayRequest::Emitter)
@@ -626,7 +598,6 @@ const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
 const core::TypeDescriptor& AmbientSoundComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<AmbientSoundComponent>(
-            "AmbientSound",
             "A sound of a place, played at the entity: looping, or once every random interval"
         )
             .Field("Cue", &AmbientSoundComponent::Cue)
@@ -641,10 +612,7 @@ const core::TypeDescriptor& AmbientSoundComponent::DescribeType() {
 
 const core::TypeDescriptor& ReverbZoneComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ReverbZoneComponent>(
-            "ReverbZone",
-            "A room's reverb, heard while the active camera is inside its box"
-        )
+        core::TypeBuilder<ReverbZoneComponent>("A room's reverb, heard while the active camera is inside its box")
             .Field("HalfExtentsM", &ReverbZoneComponent::HalfExtentsM)
             .Field("DecaySec", &ReverbZoneComponent::DecaySec)
             .AtLeast(0.05)
@@ -656,7 +624,6 @@ const core::TypeDescriptor& ReverbZoneComponent::DescribeType() {
 const core::TypeDescriptor& FootstepSoundComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<FootstepSoundComponent>(
-            "FootstepSound",
             "Plays a sound cue at an animated entity on each Footstep notify of its animation"
         )
             .Field("Cue", &FootstepSoundComponent::Cue)
@@ -667,7 +634,6 @@ const core::TypeDescriptor& FootstepSoundComponent::DescribeType() {
 const core::TypeDescriptor& SequencePlayerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SequencePlayerComponent>(
-            "SequencePlayer",
             "Plays a .sequence.json (cutscene, staged performance) on the scene entities its tracks are linked to; "
             "camera keys and clips are placed from this entity's position and rotation"
         )
@@ -685,10 +651,8 @@ const core::TypeDescriptor& SequencePlayerComponent::DescribeType() {
 const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SequencePlayerRuntimeComponent>(
-            "SequencePlayerRuntime",
             "Play state, time, length and load state runtime.sequences computed (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("Playing", &SequencePlayerRuntimeComponent::Playing)
             .Field("Started", &SequencePlayerRuntimeComponent::Started)
             .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)
@@ -708,7 +672,6 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ParticleEffectComponent>(
-            "ParticleEffect",
             "Particle effect file played along the entity's forward (local -Z): continuous emission while enabled and "
             "bursts requested by game code. Particles are visual only and are not entities"
         )
@@ -731,10 +694,8 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
 const core::TypeDescriptor& ParticleEffectRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ParticleEffectRuntimeComponent>(
-            "ParticleEffectRuntime",
             "Fixed-tick time a Once particle effect has played (written by render_extract.particles_step)"
         )
-            .MarkRuntimeOnly()
             .Field("PlayedSec", &ParticleEffectRuntimeComponent::PlayedSec)
             .Describe("Seconds the Once effect has played")
             .Build();
@@ -742,13 +703,11 @@ const core::TypeDescriptor& ParticleEffectRuntimeComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
-    static const core::TypeDescriptor Description = core::TypeBuilder<ParticleBurstRequest>(
-                                                        "ParticleBurstRequest",
-                                                        "One burst of every emitter of the ParticleEffect on an entity"
-    )
-                                                        .Field("Effect", &ParticleBurstRequest::Effect)
-                                                        .Describe("Entity with a ParticleEffect")
-                                                        .Build();
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticleBurstRequest>("One burst of every emitter of the ParticleEffect on an entity")
+            .Field("Effect", &ParticleBurstRequest::Effect)
+            .Describe("Entity with a ParticleEffect")
+            .Build();
     return Description;
 }
 

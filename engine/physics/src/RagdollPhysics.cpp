@@ -290,7 +290,6 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
 const core::TypeDescriptor& RagdollComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RagdollComponent>(
-            "Ragdoll",
             "Humanoid Jolt Ragdoll physical simulation, requested activation, and get-up recovery."
         )
             .MarkRootOnly()
@@ -367,10 +366,8 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
 const core::TypeDescriptor& RagdollRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RagdollRuntimeComponent>(
-            "RagdollRuntime",
             "Ragdoll simulation state (runtime only, added by physics): state, timers, limb speed, bounds"
         )
-            .MarkRuntimeOnly()
             .EnumField("State", &RagdollRuntimeComponent::State)
             .Field("ActiveTimerSec", &RagdollRuntimeComponent::ActiveTimerSec)
             .Field("SettledTimerSec", &RagdollRuntimeComponent::SettledTimerSec)

@@ -37,7 +37,6 @@ void EndPlayerJoins(EndPlayerJoinsWorld& World) {
 const core::TypeDescriptor& PlayerStartComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PlayerStartComponent>(
-            "PlayerStart",
             "A place a joining player's character may start: this entity's position and facing (-Z)."
         )
             .Requires<world::TransformComponent>()

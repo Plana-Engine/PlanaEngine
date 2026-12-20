@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <set>
 #include <vector>
 
@@ -124,6 +125,14 @@ TEST_CASE("GI volumes are used smallest first within the volume and probe budget
     CHECK(render::SelectGiVolumes(Many).size() == render::interop::GiMaxVolumes);
 }
 
+TEST_CASE("GI rays per probe round to whole trace groups within the limit", "[render][gi]") {
+    CHECK(render::RoundGiRaysPerProbe(0u) == 32u);
+    CHECK(render::RoundGiRaysPerProbe(128u) == 128u);
+    CHECK(render::RoundGiRaysPerProbe(143u) == 128u);
+    CHECK(render::RoundGiRaysPerProbe(144u) == 160u);
+    CHECK(render::RoundGiRaysPerProbe(5000u) == render::interop::GiMaxRaysPerProbe);
+}
+
 TEST_CASE("GI probe updates walk round every probe and wrap", "[render][gi]") {
     CHECK(render::ScheduleGiProbeUpdates(0u, 64u, 3u).ProbeCount == 0u);
     CHECK(render::ScheduleGiProbeUpdates(100u, 0u, 3u).ProbeCount == 0u);
@@ -206,6 +215,42 @@ TEST_CASE("Probe GI lights a room with bounced light and none leaks through its 
     CHECK(CeilingOff < 0.01);
     CHECK(CeilingOn > CeilingOff + 0.05);
     CHECK(DarkRoom < 0.01);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+    CHECK(Validation.WarningCount == 0u);
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Probe GI gives the same light with fewer or more rays per probe", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI test");
+    }
+    if (!TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    const auto CeilingWithRays = [&](u32 RaysPerProbe) {
+        render::RenderScene Scene = MakeTwoRooms(0.0, true);
+        Scene.PostProcess.Advanced.GiRaysPerProbe = RaysPerProbe;
+        return plana::test::MeanLuma(RenderSettled(TargetRenderer, Scene), 0, 0, 320, 240);
+    };
+    const double Default = CeilingWithRays(128u);
+    const double Fewest = CeilingWithRays(32u);
+    const double Most = CeilingWithRays(render::interop::GiMaxRaysPerProbe);
+    INFO("ceiling luma with 32 rays=" << Fewest << ", 128=" << Default << ", 256=" << Most);
+    CHECK(Default > 0.05);
+    CHECK(std::abs(Fewest - Default) < Default * 0.15);
+    CHECK(std::abs(Most - Default) < Default * 0.15);
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);

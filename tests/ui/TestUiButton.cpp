@@ -116,7 +116,7 @@ struct MenuLogResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<MenuLogResource>("MenuLog", "Test game resource: menu actions heard.")
+            core::TypeBuilder<MenuLogResource>("Test game resource: menu actions heard.")
                 .Field("Resumed", &MenuLogResource::Resumed)
                 .Field("Quit", &MenuLogResource::Quit)
                 .Build();
@@ -158,7 +158,7 @@ struct ScreenFlowResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<ScreenFlowResource>("ScreenFlow", "Test game resource: the menu it opened and closed.")
+            core::TypeBuilder<ScreenFlowResource>("Test game resource: the menu it opened and closed.")
                 .Field("Opened", &ScreenFlowResource::Opened)
                 .Field("Resumed", &ScreenFlowResource::Resumed)
                 .Build();

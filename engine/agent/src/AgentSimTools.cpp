@@ -21,7 +21,7 @@ namespace plana::agent {
 
 const core::TypeDescriptor& SimInputFrameParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SimInputFrameParams>("SimInputFrameParams", "One frame of input; repeat sends it N frames")
+        core::TypeBuilder<SimInputFrameParams>("One frame of input; repeat sends it N frames")
             .Field("MoveAxis", &SimInputFrameParams::MoveAxis)
             .Field("LookDelta", &SimInputFrameParams::LookDelta)
             .Field("Pointer", &SimInputFrameParams::Pointer)
@@ -47,23 +47,22 @@ const core::TypeDescriptor& SimInputFrameParams::DescribeType() {
 }
 
 const core::TypeDescriptor& SimObserveParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SimObserveParams>("SimObserveParams", "What to report after stepping")
-            .Field("Entities", &SimObserveParams::Entities)
-            .Describe("Entity uuids to inspect")
-            .Field("EngineState", &SimObserveParams::EngineState)
-            .Describe("engine_state part names")
-            .Field("Query", &SimObserveParams::Query)
-            .Describe("world_query params")
-            .Field("Input", &SimObserveParams::Input)
-            .Field("Capture", &SimObserveParams::Capture)
-            .Describe("true, or render_capture params")
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimObserveParams>("What to report after stepping")
+                                                       .Field("Entities", &SimObserveParams::Entities)
+                                                       .Describe("Entity uuids to inspect")
+                                                       .Field("EngineState", &SimObserveParams::EngineState)
+                                                       .Describe("engine_state part names")
+                                                       .Field("Query", &SimObserveParams::Query)
+                                                       .Describe("world_query params")
+                                                       .Field("Input", &SimObserveParams::Input)
+                                                       .Field("Capture", &SimObserveParams::Capture)
+                                                       .Describe("true, or render_capture params")
+                                                       .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& SimStepParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStepParams>("SimStepParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStepParams>()
                                                        .Field("Frames", &SimStepParams::Frames)
                                                        .Range(0.0, 100000.0)
                                                        .Field("Inputs", &SimStepParams::Inputs)
@@ -73,15 +72,13 @@ const core::TypeDescriptor& SimStepParams::DescribeType() {
 }
 
 const core::TypeDescriptor& SimSetPausedParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetPausedParams>("SimSetPausedParams")
-                                                       .Field("Paused", &SimSetPausedParams::Paused)
-                                                       .Required()
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SimSetPausedParams>().Field("Paused", &SimSetPausedParams::Paused).Required().Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& SimSetSpeedParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetSpeedParams>("SimSetSpeedParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetSpeedParams>()
                                                        .Field("Speed", &SimSetSpeedParams::Speed)
                                                        .Required()
                                                        .Range(0.05, 4.0)

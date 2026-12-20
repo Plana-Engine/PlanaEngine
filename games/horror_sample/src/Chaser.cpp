@@ -299,15 +299,13 @@ void RestartAfterCatch(RestartWorld& World) {
 
 const core::TypeDescriptor& ChaserStartComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ChaserStartComponent>("ChaserStart", "Horror sample marker where the chaser appears.")
-            .Build();
+        core::TypeBuilder<ChaserStartComponent>("Horror sample marker where the chaser appears.").Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& ChaserPatrolPointComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ChaserPatrolPointComponent>(
-            "ChaserPatrolPoint",
             "Horror sample marker: a stop of the chaser's patrol and the stop after it."
         )
             .Field("Next", &ChaserPatrolPointComponent::Next)
@@ -318,7 +316,6 @@ const core::TypeDescriptor& ChaserPatrolPointComponent::DescribeType() {
 const core::TypeDescriptor& ChaserComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ChaserComponent>(
-            "Chaser",
             "Horror sample chaser: patrols, chases what it sees and searches where it lost it or heard something "
             "(game://behaviors/chaser.behavior.json); catches within CatchDistanceM."
         )

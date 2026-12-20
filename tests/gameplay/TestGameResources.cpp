@@ -31,7 +31,7 @@ struct KeysCollectedResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<KeysCollectedResource>("KeysCollected", "Test game resource: keys found so far.")
+            core::TypeBuilder<KeysCollectedResource>("Test game resource: keys found so far.")
                 .Field("Count", &KeysCollectedResource::Count)
                 .Field("AllFound", &KeysCollectedResource::AllFound)
                 .Build();
@@ -45,7 +45,7 @@ struct KeysSeenResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<KeysSeenResource>("KeysSeen", "Test game resource: the key count a later system saw.")
+            core::TypeBuilder<KeysSeenResource>("Test game resource: the key count a later system saw.")
                 .Field("LastSeenCount", &KeysSeenResource::LastSeenCount)
                 .Build();
         return Descriptor;
@@ -141,14 +141,14 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
 
 namespace {
 
-struct KeyBalanceTuning {
+struct KeyBalanceParams {
     static constexpr std::string_view TuningName = "key_balance";
     u32 KeysToWin = 3;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<KeyBalanceTuning>("KeyBalanceTuning", "Test game tuning: keys needed to win.")
-                .Field("KeysToWin", &KeyBalanceTuning::KeysToWin)
+            core::TypeBuilder<KeyBalanceParams>("Test game tuning: keys needed to win.")
+                .Field("KeysToWin", &KeyBalanceParams::KeysToWin)
                 .Range(1.0, 100.0)
                 .Build();
         return Descriptor;
@@ -161,20 +161,17 @@ struct KeyBalanceSeenResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<KeyBalanceSeenResource>(
-                "KeyBalanceSeen",
-                "Test game resource: the balance a system read."
-            )
+            core::TypeBuilder<KeyBalanceSeenResource>("Test game resource: the balance a system read.")
                 .Field("SeenKeysToWin", &KeyBalanceSeenResource::SeenKeysToWin)
                 .Build();
         return Descriptor;
     }
 };
 
-using BalanceWorld = gameplay::GameWorld<world::Reads<KeyBalanceTuning>, world::Writes<KeyBalanceSeenResource>>;
+using BalanceWorld = gameplay::GameWorld<world::Reads<KeyBalanceParams>, world::Writes<KeyBalanceSeenResource>>;
 
 void ReadKeyBalance(BalanceWorld& World) {
-    World.GetResource<KeyBalanceSeenResource>().SeenKeysToWin = World.GetResource<KeyBalanceTuning>().KeysToWin;
+    World.GetResource<KeyBalanceSeenResource>().SeenKeysToWin = World.GetResource<KeyBalanceParams>().KeysToWin;
 }
 
 class KeyBalanceGameModule final : public gameplay::IGameModule {
@@ -184,7 +181,7 @@ public:
     }
 
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
-        Components.RegisterTuning<KeyBalanceTuning>();
+        Components.RegisterTuning<KeyBalanceParams>();
         Components.RegisterGameResource<KeyBalanceSeenResource>();
     }
 
@@ -214,7 +211,7 @@ TEST_CASE("A game's tuning resource loads from game://config and its systems rea
     const world::TuningSlot* Domain = Engine.GetWorld().FindTuning("key_balance");
     REQUIRE(Domain != nullptr);
     CHECK(world::TuningConfigPath(*Domain) == "game://config/key_balance.json");
-    CHECK(Engine.GetWorld().GetTuning<KeyBalanceTuning>().KeysToWin == 5u);
+    CHECK(Engine.GetWorld().GetTuning<KeyBalanceParams>().KeysToWin == 5u);
     REQUIRE(Engine.StepFrames(2) == 2);
     const auto* Seen = std::as_const(Engine.GetWorld()).TryGetResource<KeyBalanceSeenResource>();
     REQUIRE(Seen != nullptr);

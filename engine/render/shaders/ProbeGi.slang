@@ -10,7 +10,8 @@
 // ProbeGiTrace.slang traces the rays, ProbeGiUpdate.slang blends them into the maps. Method: Majercik et al. 2019,
 // "Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields".
 
-static const uint GiRaysPerProbe = 128u;
+static const uint GiRayGroupSize = 32u;
+static const uint GiMaxRaysPerProbe = 256u;
 static const uint GiIrradianceTexels = 8u;
 static const uint GiDistanceTexels = 16u;
 static const uint GiMaxVolumes = 8u;
@@ -75,9 +76,9 @@ void GiOctBilinearTaps(float3 Direction, uint TexelCount, out uint Indices[4], o
     }
 }
 
-float3 GiRayDirection(uint RayIndex, float4 Rotation) {
+float3 GiRayDirection(uint RayIndex, uint RayCount, float4 Rotation) {
     const float GoldenAngle = 2.39996323;
-    float Z = 1.0 - (2.0 * float(RayIndex) + 1.0) / float(GiRaysPerProbe);
+    float Z = 1.0 - (2.0 * float(RayIndex) + 1.0) / float(RayCount);
     float Radius = sqrt(saturate(1.0 - Z * Z));
     float Phi = float(RayIndex) * GoldenAngle;
     float3 Direction = float3(Radius * cos(Phi), Radius * sin(Phi), Z);
@@ -146,8 +147,7 @@ float2 SampleGiProbeDistance(GpuSceneGlobals Globals, uint Probe, float3 Directi
     return Sum;
 }
 
-float3 GiLookupPoint(GpuGiVolume Volume, float3 P, float3 N, float3 V) {
-    const float SurfaceBias = 0.3;
+float3 GiLookupPoint(GpuGiVolume Volume, float SurfaceBias, float3 P, float3 N, float3 V) {
     return P + (N * 0.2 + V * 0.8) * (SurfaceBias * GiMinSpacing(Volume));
 }
 
@@ -212,7 +212,7 @@ float3 SampleGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V,
     float3 Sum = float3(0.0, 0.0, 0.0);
     for (uint VolumeIndex = 0u; VolumeIndex < Globals.GiVolumeCount && OutCoverage < 0.999; ++VolumeIndex) {
         GpuGiVolume Volume = LoadGiVolume(Globals, VolumeIndex);
-        float3 LookupP = GiLookupPoint(Volume, P, N, V);
+        float3 LookupP = GiLookupPoint(Volume, Globals.GiSurfaceBias, P, N, V);
         float Weight = 1.0 - OutCoverage;
         float3 Irradiance;
         if (!IsInGiVolume(Volume, LookupP) || !SampleGiVolumeIrradiance(Globals, Volume, P, LookupP, N, Irradiance)) {
@@ -235,9 +235,9 @@ struct GiPushConstants {
     uint ProbeCount;
     float4 RayRotation;          // quaternion xyzw turning this frame's ray directions
     float HistoryWeight;         // share of a probe's old light an update keeps once it has history
+    float FastHistoryWeight;        // the most it keeps where the light changed a lot
+    uint RaysPerProbe;           // a multiple of GiRayGroupSize, at most GiMaxRaysPerProbe
     uint Reserved0;
-    uint Reserved1;
-    uint Reserved2;
 };
 
 static const float GiMissDistance = 1.0e4;

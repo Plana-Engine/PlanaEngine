@@ -25,7 +25,7 @@ struct PromptResource {
     bool Open = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<PromptResource>("Prompt", "Test prompt state")
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<PromptResource>("Test prompt state")
                                                            .Field("Position", &PromptResource::Position)
                                                            .Field("Open", &PromptResource::Open)
                                                            .Build();

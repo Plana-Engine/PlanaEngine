@@ -16,7 +16,7 @@ namespace plana::editor {
 
 const core::TypeDescriptor& EditorFieldItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorFieldItem>("EditorFieldItem", "One row of the Editor's Details or World Settings list")
+        core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details or World Settings list")
             .Field("Template", &EditorFieldItem::Template)
             .Field("Label", &EditorFieldItem::Label)
             .Field("Tip", &EditorFieldItem::Tip)

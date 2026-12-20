@@ -194,7 +194,6 @@ void RecordProjectileHits(HitsWorld& World) {
 const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ProjectileLauncherComponent>(
-            "ProjectileLauncher",
             "First-person sample gun under a FirstPersonCamera entity (its ChildOf parent): fires physical balls along "
             "the camera's view on the primary_action input."
         )
@@ -222,7 +221,6 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
 const core::TypeDescriptor& ProjectileComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ProjectileComponent>(
-            "Projectile",
             "First-person sample ball fired by a ProjectileLauncher; removed when its lifetime runs out."
         )
             .Field("Launcher", &ProjectileComponent::Launcher)

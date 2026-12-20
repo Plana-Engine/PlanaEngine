@@ -44,10 +44,7 @@ void ReadMemos(ReadMemosWorld& World) {
 
 const core::TypeDescriptor& MemoComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<MemoComponent>(
-            "Memo",
-            "Horror sample note that the character using its read affordance reads."
-        )
+        core::TypeBuilder<MemoComponent>("Horror sample note that the character using its read affordance reads.")
             .Field("Memo", &MemoComponent::Memo)
             .Field("ReadSound", &MemoComponent::ReadSound)
             .Build();
@@ -56,7 +53,7 @@ const core::TypeDescriptor& MemoComponent::DescribeType() {
 
 const core::TypeDescriptor& MemoLogComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<MemoLogComponent>("MemoLog", "Horror sample memos a character has read, in reading order.")
+        core::TypeBuilder<MemoLogComponent>("Horror sample memos a character has read, in reading order.")
             .Field("Read", &MemoLogComponent::Read)
             .Build();
     return Descriptor;

@@ -40,7 +40,6 @@ void MakeRunningNoise(RunningNoiseWorld& World) {
 const core::TypeDescriptor& RunningNoiseComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RunningNoiseComponent>(
-            "RunningNoise",
             "Horror sample: the character is heard (ai::NoiseRequest) while it moves at MinSpeedMps or faster."
         )
             .Field("MinSpeedMps", &RunningNoiseComponent::MinSpeedMps)
