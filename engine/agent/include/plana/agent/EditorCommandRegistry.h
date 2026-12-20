@@ -31,6 +31,7 @@ struct SceneReloadParams;
 struct SceneClearParams;
 struct SimStepParams;
 struct SimObserveParams;
+struct SimSetPausedParams;
 struct SimSetSpeedParams;
 struct WorldSendRequestParams;
 struct WorldReadMessagesParams;
@@ -61,7 +62,9 @@ struct EntityPatchParams;
 struct PrefabSpawnParams;
 struct PrefabCreateParams;
 struct PrefabThumbnailParams;
+struct ContentReloadParams;
 struct TuningPatchParams;
+struct TuningSaveParams;
 struct PlaytestRunParams;
 
 struct RebuildRestartOptions {
@@ -187,6 +190,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleEntityInspect(const EntityTargetParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityLocalToWorld(const EntityLocalToWorldParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntitySpawn(const EntitySpawnParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEntityDuplicate(const EntityTargetParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityDespawn(const EntityTargetParams& Params);
     [[nodiscard]] core::Result<core::Json> HandlePrefabSpawn(const PrefabSpawnParams& Params);
     [[nodiscard]] core::Result<core::Json> HandlePrefabCreate(const PrefabCreateParams& Params);
@@ -203,11 +207,14 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleNavigationBake(const NavigationBakeParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleContentReload(const ContentReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const TuningPatchParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleTuningSave(const TuningSaveParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogRead(const LogReadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const WorldSendRequestParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldReadMessages(const WorldReadMessagesParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const LogSetLevelParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSimSetPaused(const SimSetPausedParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const SimSetSpeedParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const DebugDrawParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialInspect(const MaterialInspectParams& Params);

@@ -15,9 +15,8 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
-#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
-#include "plana/world/TuningFile.h"
+#include "plana/world/World.h"
 
 namespace plana::editor {
 
@@ -168,43 +167,52 @@ core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::str
         StatusBanner = "Load failed: Scene path is empty";
         return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
     }
-    if (core::Result<void> Loaded = RuntimePtr->LoadScene(PathCopy); !Loaded) {
+    if (core::Result<core::Json> Loaded = InvokeAsPerson("scene_load", {{"path", PathCopy}}); !Loaded) {
         StatusBanner = std::format("Load failed: {}", Loaded.error().Message);
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
+    ShowOpenedScene(PathCopy);
+    return {};
+}
+
+void EditorSession::ImplState::ShowOpenedScene(const std::string& Path) {
     PauseIfEditorStart();
-    SetScenePathText(PathCopy);
+    SetScenePathText(Path);
     SelectedEntity = {};
     InitialSelectionDone = false;
-    StatusBanner = std::format("Loaded '{}'", PathCopy);
+    StatusBanner = std::format("Loaded '{}'", Path);
     if (RuntimePtr->IsSceneGameModuleMismatched()) {
         StatusBanner = std::format(
             "Loaded '{}' without its game module '{}': open it from that game's executable (run_plana menu [1])",
-            PathCopy,
+            Path,
             RuntimePtr->GetWorld().GetRequiredGameModule()
         );
     }
-    return {};
 }
 
 core::Result<void> EditorSession::ImplState::SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText) {
     OutSceneWritten = false;
     const std::string Path(ScenePathBuffer.data());
-    const bool SameFile =
-        !Path.empty() && Path == RuntimePtr->GetLoadedScenePath() && RuntimePtr->GetVfs().Exists(Path);
-    if (SameFile && RuntimePtr->GetSceneEdits().IsEmpty()) {
+    if (Path.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
+    }
+    const bool IsLoadedFile = Path == RuntimePtr->GetLoadedScenePath();
+    if (IsLoadedFile && RuntimePtr->GetVfs().Exists(Path) && RuntimePtr->GetSceneEdits().IsEmpty()) {
         return {};
     }
-    std::vector<world::PrefabPatchBack> Prefabs;
-    if (core::Result<void> Saved = RuntimePtr->SaveScene(Path, nullptr, &Prefabs); !Saved) {
-        return Saved;
+    core::Result<core::Json> Saved =
+        InvokeAsPerson("scene_save", IsLoadedFile ? core::Json::MakeObject() : core::Json{{"path", Path}});
+    if (!Saved) {
+        return core::Fail(std::move(Saved).error());
     }
-    for (const world::PrefabPatchBack& Patch : Prefabs) {
+    for (const core::Json& Prefab : (*Saved)["prefabs"].Elements()) {
+        const core::Json* const Live = Prefab.Find("live_instances");
+        const u32 LiveCount = Live != nullptr ? Live->AsU32().value_or(0u) : 0u;
         OutPrefabText += std::format(
             " + prefab '{}' ({} live instance{})",
-            Patch.Prefab.GetPath(),
-            Patch.InstanceCount,
-            Patch.InstanceCount == 1u ? "" : "s"
+            Prefab.StringOr("path"),
+            LiveCount,
+            LiveCount == 1u ? "" : "s"
         );
     }
     OutSceneWritten = true;
@@ -229,13 +237,7 @@ bool EditorSession::ImplState::SaveSceneAndModifiedTuning() {
         if (!DirtyTuningDomains.contains(Name)) {
             continue;
         }
-        core::Result<void> Saved = world::SaveTuningFile(
-            RuntimePtr->GetWorld(),
-            Slot.Name,
-            RuntimePtr->GetVfs(),
-            world::TuningConfigPath(Slot)
-        );
-        if (Saved) {
+        if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"domain", Name}})) {
             DirtyTuningDomains.erase(Name);
             ++SavedTuningCount;
         } else if (TuningWarning.empty()) {

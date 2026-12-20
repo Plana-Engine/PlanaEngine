@@ -57,7 +57,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     WasRunning = Running;
     if (!Typing) {
-        HandleViewHotkeys(*RuntimePtr, Keys);
+        HandleViewHotkeys(*Commands, Keys);
     }
 
     world::World& WorldRef = RuntimePtr->GetWorld();
@@ -220,6 +220,13 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         }
     );
 
+    Impl->StepRequested = false;
+    Impl->BetweenFramesCallbackId = TargetRuntime.RegisterFrameBoundaryHook([this] {
+        if (std::exchange(Impl->StepRequested, false) && Impl->RuntimePtr->IsSimulationPaused()) {
+            (void)Impl->InvokeAsPerson("sim_step", {{"frames", 1}});
+        }
+    });
+
     Impl->Initialized = true;
     PLANA_LOG_INFO("Initialized EditorSession");
     return true;
@@ -240,8 +247,10 @@ void EditorSession::Shutdown() {
     if (Impl->RuntimePtr != nullptr) {
         Impl->RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
         Impl->RuntimePtr->UnregisterFrameHook(Impl->BeforeRenderCallbackId);
+        Impl->RuntimePtr->UnregisterFrameBoundaryHook(Impl->BetweenFramesCallbackId);
         Impl->InputCallbackId = 0;
         Impl->BeforeRenderCallbackId = 0;
+        Impl->BetweenFramesCallbackId = 0;
         Impl->Shell.Shutdown();
         Impl->SetImmersive(false);
         Impl->RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);

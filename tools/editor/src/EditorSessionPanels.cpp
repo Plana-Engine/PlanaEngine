@@ -23,16 +23,13 @@
 namespace plana::editor {
 
 void EditorSession::ImplState::EditSelectedComponent(const std::string& ComponentName, core::Json Changed) {
-    core::Json Params{{"uuid", RuntimePtr->GetWorld().GetUuid(SelectedEntity).ToString()}};
+    core::Json Params = SelectedEntityParams();
     if (ComponentName == world::NameComponent::DescribeType().Name) {
         Params["set_name"] = std::move(Changed["name"]);
     } else {
         Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
-    if (core::Result<core::Json> Patched = Commands->Invoke("entity_patch", Params, agent::EditSource::Human());
-        !Patched) {
-        StatusBanner = std::format("{}: {}", ComponentName, Patched.error().Message);
-    }
+    (void)InvokeAsPerson("entity_patch", Params);
 }
 
 void EditorSession::ImplState::UpdateHierarchyRows() {
@@ -169,17 +166,9 @@ void EditorSession::ImplState::UpdateTuningRows() {
 }
 
 void EditorSession::ImplState::SaveTuning(std::string_view Name) {
-    const world::TuningSlot* Slot = RuntimePtr->GetWorld().FindTuning(Name);
-    if (Slot == nullptr) {
-        return;
-    }
-    const std::string ConfigPath = world::TuningConfigPath(*Slot);
-    if (const core::Result<void> Saved =
-            world::SaveTuningFile(RuntimePtr->GetWorld(), Slot->Name, RuntimePtr->GetVfs(), ConfigPath)) {
+    if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"domain", std::string(Name)}})) {
         DirtyTuningDomains.erase(std::string(Name));
-        StatusBanner = std::format("Saved {}", ConfigPath);
-    } else {
-        StatusBanner = std::format("Save {} failed: {}", ConfigPath, Saved.error().Message);
+        StatusBanner = std::format("Saved {}", Saved->StringOr("path"));
     }
 }
 
@@ -213,16 +202,8 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     Changed[Row->Field->JsonKey] = std::move(*Value);
     if (!OnTuning) {
         EditSelectedComponent(Row->Owner, std::move(Changed));
-    } else if (
-        const core::Result<core::Json> Patched = Commands->Invoke(
-            "tuning_patch",
-            {{"domain", Row->Owner}, {"patch", std::move(Changed)}},
-            agent::EditSource::Human()
-        )
-    ) {
+    } else if (InvokeAsPerson("tuning_patch", {{"domain", Row->Owner}, {"patch", std::move(Changed)}})) {
         DirtyTuningDomains.insert(Row->Owner);
-    } else {
-        StatusBanner = std::format("{}: {}", Row->Owner, Patched.error().Message);
     }
 }
 

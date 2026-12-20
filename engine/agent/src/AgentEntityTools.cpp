@@ -478,6 +478,30 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(const EntitySp
     return WorldRef.SerializeEntity(Created, core::FieldFilter::All);
 }
 
+core::Result<core::Json> EditorCommandRegistry::HandleEntityDuplicate(const EntityTargetParams& Params) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
+    if (!Resolved) {
+        return core::Fail(Resolved.error());
+    }
+    core::Result<std::vector<world::EntityId>> Copies = world::DuplicateEntity(WorldRef, *Resolved);
+    if (!Copies) {
+        return core::Fail(std::move(Copies).error());
+    }
+    UndoStep& Step = RecordUndoStep();
+    core::Json EntityUuids = core::Json::MakeArray();
+    for (const world::EntityId Copy : *Copies) {
+        Step.BeforeEntitySpawned(WorldRef.GetUuid(Copy));
+        EntityUuids.PushBack(WorldRef.GetUuid(Copy).ToString());
+        if (!world::IsPrefabInstanceMember(WorldRef, Copy)) {
+            TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Copy);  // a scene names only the root of an instance
+        }
+    }
+    core::Json Response = WorldRef.SerializeEntity(Copies->front(), core::FieldFilter::All);
+    Response["entity_uuids"] = std::move(EntityUuids);
+    return Response;
+}
+
 core::Result<core::Json> EditorCommandRegistry::HandleEntityDespawn(const EntityTargetParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);

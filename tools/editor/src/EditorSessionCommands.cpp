@@ -6,9 +6,25 @@
 #include "EditorSessionState.h"
 #include "FocusSelection.h"
 #include "ViewMenu.h"
+#include "plana/core/Uuid.h"
 #include "plana/world/SceneEditSet.h"
 
 namespace plana::editor {
+
+core::Result<core::Json> EditorSession::ImplState::InvokeAsPerson(
+    std::string_view CommandName,
+    const core::Json& Params
+) {
+    core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
+    if (!Done) {
+        StatusBanner = std::format("{}: {}", CommandName, Done.error().Message);
+    }
+    return Done;
+}
+
+void EditorSession::ImplState::SetPaused(bool Paused) {
+    (void)InvokeAsPerson("sim_set_paused", {{"paused", Paused}});
+}
 
 void EditorSession::ImplState::StopPlay() {
     ViewportFocused = false;
@@ -24,10 +40,10 @@ void EditorSession::ImplState::StopPlay() {
 
 void EditorSession::ImplState::ReopenSceneStopped() {
     const std::string Path = RuntimePtr->GetLoadedScenePath();
-    if (!Path.empty()) {
-        (void)LoadSceneAndResetSelection(Path);
+    if (!Path.empty() && InvokeAsPerson("scene_reload")) {
+        ShowOpenedScene(Path);
     }
-    RuntimePtr->SetSimulationPaused(true);
+    SetPaused(true);
     PlayedSinceOpen = false;
     if (Path.empty()) {
         StatusBanner = "Stopped (this scene has no file to reopen)";
@@ -48,12 +64,12 @@ void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
         });
         Next = (Found != PlaySpeedSteps.rend()) ? *Found : PlaySpeedSteps.front();
     }
-    RuntimePtr->SetPlaySpeed(Next);
+    (void)InvokeAsPerson("sim_set_speed", {{"speed", Next}});
 }
 
 void EditorSession::ImplState::PauseIfEditorStart() {
     if (Config.StartPaused) {
-        RuntimePtr->SetSimulationPaused(true);
+        SetPaused(true);
         PlayedSinceOpen = false;
     }
 }
@@ -67,10 +83,10 @@ EditorPlayState EditorSession::ImplState::CurrentPlayState() const {
 
 void EditorSession::ImplState::StepOneTick() {
     if (!RuntimePtr->IsSimulationPaused()) {
-        RuntimePtr->SetSimulationPaused(true);
+        SetPaused(true);
         return;
     }
-    RuntimePtr->RequestSimulationStep(1);
+    StepRequested = true;
     PlayedSinceOpen = true;
 }
 
@@ -83,32 +99,41 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             (void)SaveSceneAndModifiedTuning();
             return;
         case ShortcutCommand::TogglePause:
-            RuntimePtr->SetSimulationPaused(!RuntimePtr->IsSimulationPaused());
+            SetPaused(!RuntimePtr->IsSimulationPaused());
             PlayedSinceOpen = true;
             return;
         case ShortcutCommand::StopPlay:
             StopPlay();
             return;
         case ShortcutCommand::ReloadAll:
-            RuntimePtr->RequestFullReload();
-            StatusBanner = "Reloading every watched file";
+            if (InvokeAsPerson("content_reload")) {
+                StatusBanner = "Reloading every watched file";
+            }
             return;
         case ShortcutCommand::StepOneTick:
             StepOneTick();
             return;
         case ShortcutCommand::CycleVisualization:
-            CycleVisualizationMode(*RuntimePtr);
+            CycleVisualizationMode(*Commands);
             return;
         case ShortcutCommand::ToggleDebugDraw:
-            ToggleDebugDrawing(*RuntimePtr, HiddenDebugDraw);
+            ToggleDebugDrawing(*Commands, HiddenDebugDraw);
             return;
         case ShortcutCommand::FocusSelection:
             FocusSelection();
             return;
         case ShortcutCommand::StepBackOneTick:
+            return;
         case ShortcutCommand::RenameSelected:
+            if (RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+                OpenDialog(EditorDialog::Rename);
+            }
+            return;
         case ShortcutCommand::DuplicateSelected:
+            DuplicateSelected();
+            return;
         case ShortcutCommand::DeleteSelected:
+            DeleteSelected();
             return;
         case ShortcutCommand::Undo:
             TakeBackEdit("edit_undo", "Undo");
@@ -140,15 +165,44 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
 }
 
 void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::string_view Label) {
-    const core::Result<core::Json> Done =
-        Commands->Invoke(CommandName, core::Json::MakeObject(), agent::EditSource::Human());
+    const core::Result<core::Json> Done = InvokeAsPerson(CommandName);
     if (!Done) {
-        StatusBanner = std::format("{}: {}", Label, Done.error().Message);
         return;
     }
     StatusBanner = std::format("{}: {}", Label, Done->StringOr("summary"));
     for (const core::Json& Problem : (*Done)["problems"].Elements()) {
         StatusBanner += std::format("; {}", *Problem.AsString());
+    }
+}
+
+core::Json EditorSession::ImplState::SelectedEntityParams() const {
+    return core::Json{{"uuid", RuntimePtr->GetWorld().GetUuid(SelectedEntity).ToString()}};
+}
+
+void EditorSession::ImplState::DuplicateSelected() {
+    if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+        return;
+    }
+    if (const core::Result<core::Json> Copy = InvokeAsPerson("entity_duplicate", SelectedEntityParams())) {
+        core::Uuid CopyId{};
+        (void)core::Uuid::TryParse(Copy->StringOr("uuid"), CopyId);
+        SelectedEntity = RuntimePtr->GetWorld().FindEntityByUuid(CopyId);
+        StatusBanner = std::format("Duplicated '{}'", Copy->StringOr("name"));
+    }
+}
+
+void EditorSession::ImplState::DeleteSelected() {
+    if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+        return;
+    }
+    if (const core::Result<core::Json> Removed = InvokeAsPerson("entity_despawn", SelectedEntityParams())) {
+        SelectedEntity = {};
+        InitialSelectionDone = true;
+        StatusBanner = std::format(
+            "Deleted {} entities ({} takes it back)",
+            (*Removed)["despawned_uuids"].Size(),
+            ShortcutLabel(ShortcutCommand::Undo)
+        );
     }
 }
 

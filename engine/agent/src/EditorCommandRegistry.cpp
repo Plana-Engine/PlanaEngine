@@ -191,6 +191,19 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Edit,
+            .Name = "entity_duplicate",
+            .Run = &CallTyped<EntityTargetParams, &EditorCommandRegistry::HandleEntityDuplicate>,
+            .Description =
+                "Copy an entity with its children by uuid, in the same place and under the same parent; links "
+                "between them point to the copies, and a copied prefab instance stays an instance. Returns the "
+                "copy's root, with every new uuid in entity_uuids",
+            .InputSchema = EntityTargetParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Edit,
             .Name = "entity_despawn",
             .Run = &CallTyped<EntityTargetParams, &EditorCommandRegistry::HandleEntityDespawn>,
             .Description = "Despawn an entity by uuid, with its children (entities whose ChildOf chain leads to it); "
@@ -251,12 +264,24 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
+            .Name = "sim_set_paused",
+            .Run = &CallTyped<SimSetPausedParams, &EditorCommandRegistry::HandleSimSetPaused>,
+            .Description =
+                "Pause the simulation or let it run, like Editor's Play / Pause (F8). sim_step advances a paused "
+                "simulation and leaves it paused. The game's own pause menu is separate",
+            .InputSchema = SimSetPausedParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "sim_set_speed",
             .Run = &CallTyped<SimSetSpeedParams, &EditorCommandRegistry::HandleSimSetSpeed>,
             .Description =
                 "Set how fast the game plays for watching: 1 normal, below 1 slow motion (each tick advances "
                 "less time), above 1 fast forward (more ticks per frame). Range 0.05 to 4; sound plays only "
-                "at 1. The person changes it with F7/F8 in Editor; set it back to 1 when you are done. "
+                "at 1. The person changes it with Ctrl+- / Ctrl+= in Editor; set it back to 1 when you are done. "
                 "Headless runs (deterministic clock) keep one tick per sim_step frame and ignore fast forward",
             .InputSchema = SimSetSpeedParams::DescribeType().BuildJsonSchema(),
         }
@@ -398,7 +423,8 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
                            "was loaded (values as they were set; positions the simulation moved are never saved). "
                            "'path' is a logical VFS path inside a writable mount such as "
-                           "'game://scenes/<name>.scene.json'; another path saves a copy. Edits inside a prefab "
+                           "'game://scenes/<name>.scene.json'; without it the loaded file is saved, and another path "
+                           "saves a copy. Edits inside a prefab "
                            "instance (entity_patch shows 'prefab_instance') are saved into that prefab file instead, "
                            "and every live instance takes them; 'prefabs' lists the files with their instance counts. "
                            "Save only when the user asks or at the end of a headless batch job",
@@ -442,12 +468,36 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
+            .Name = "content_reload",
+            .Run = &CallTyped<ContentReloadParams, &EditorCommandRegistry::HandleContentReload>,
+            .Description =
+                "Re-read every watched file and the asset manifest on the next frame, for a change hot reload "
+                "missed. The scene keeps running; scene_reload restarts it",
+            .InputSchema = ContentReloadParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "tuning_patch",
             .Run = &CallTyped<TuningPatchParams, &EditorCommandRegistry::HandleTuningPatch>,
             .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
                            "fields only (world_query include_resources shows them). Live only: "
-                           "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
+                           "tuning_save writes the domain to its config file to keep a change",
             .InputSchema = TuningPatchParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
+            .Name = "tuning_save",
+            .Run = &CallTyped<TuningSaveParams, &EditorCommandRegistry::HandleTuningSave>,
+            .Description =
+                "Write a tuning domain's live values to its config file, which keeps what tuning_patch changed. "
+                "Save only when the user asks",
+            .InputSchema = TuningSaveParams::DescribeType().BuildJsonSchema(),
         }
     );
 
