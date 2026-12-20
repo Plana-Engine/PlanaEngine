@@ -34,6 +34,9 @@ struct GiProbeUpdateRange {
     u32 ProbeCount = 0;
 };
 
+// The nearest ray count the trace pass can dispatch: whole groups of GiRayGroupSize, up to GiMaxRaysPerProbe.
+[[nodiscard]] u32 RoundGiRaysPerProbe(u32 RaysPerProbe) noexcept;
+
 [[nodiscard]] GiProbeUpdateRange ScheduleGiProbeUpdates(u32 TotalProbes, u32 ProbesPerFrame, u64 FrameIndex) noexcept;
 
 }  // namespace plana::render

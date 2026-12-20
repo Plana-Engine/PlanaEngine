@@ -9,6 +9,7 @@
 #include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
+#include "plana/render/RenderSettings.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/rhi/Device.h"
 
@@ -169,9 +170,9 @@ struct GpuSceneGlobals {
     u32 GiIrradianceBindless = rhi::Device::InvalidBindlessIndex;
     u32 GiDistanceBindless = rhi::Device::InvalidBindlessIndex;
     u32 GiProbeStateBindless = rhi::Device::InvalidBindlessIndex;
+    f32 GiSurfaceBias = 0.3f;
+    f32 LocalShadowFilterScale = 1.0f;
     u32 GiReserved0 = 0;
-    u32 GiReserved1 = 0;
-    u32 GiReserved2 = 0;
 
     core::Vec4 PatternOriginAndTime{0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -195,9 +196,9 @@ struct GiPushConstants {
     u32 ProbeCount = 0;
     core::Vec4 RayRotation{0.0f, 0.0f, 0.0f, 1.0f};
     f32 HistoryWeight = 0.95f;
+    f32 FastHistoryWeight = 0.8f;
+    u32 RaysPerProbe = 128;
     u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
-    u32 Reserved2 = 0;
 };
 static_assert(sizeof(GiPushConstants) == 64, "GiPushConstants must be 64 bytes");
 
@@ -367,6 +368,8 @@ struct ExposurePushConstants {
     u32 ForceInstantAdapt = 0;
     f32 MinExposureScale = 0.15f;
     f32 MaxExposureScale = 4.0f;
+    f32 MinMeteredLuminance = 0.04f;
+    f32 MaxMeteredLuminance = 16.0f;
 };
 
 struct GpuFogParams {
@@ -385,9 +388,13 @@ struct GpuFogParams {
     u32 BeamSteps = 24;
     u32 FrameIndex = 0;
     u32 Flags = 0;
+    f32 HistoryClampScale = 1.25f;
+    u32 BeamShadowSegments = 8;
+    u32 BeamShadowTaps = 4;
+    u32 Reserved0 = 0;
     std::array<u32, 64> BeamLightIndices{};
 };
-static_assert(sizeof(GpuFogParams) == 496, "GpuFogParams must be 496 bytes");
+static_assert(sizeof(GpuFogParams) == 512, "GpuFogParams must be 512 bytes");
 
 struct VolumetricPushConstants {
     u32 GlobalsBufferBindless = 0;
@@ -518,13 +525,15 @@ struct TaaPushConstants {
     f32 BlendFactor = 0.10f;
     u32 ReactiveBindless = 0xFFFFFFFFu;
     f32 ReactiveCurrentWeight = 0.75f;
+    f32 MotionCurrentWeight = 0.25f;
+    f32 HistoryClampScale = 1.25f;
 };
 
 struct ToneMapPushConstants {
     u32 HdrTextureBindless = 0;
-    u32 ExposureBufferBindless = 0;
+    u32 ExposureBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ToneMapOperator = 0;
-    u32 UseExposureBuffer = 1;
+    u32 ToneCurveBufferBindless = rhi::Device::InvalidBindlessIndex;
     f32 ManualExposureScale = 1.0f;
     f32 BloomIntensity = 0.0f;
     u32 BloomTextureBindless = rhi::Device::InvalidBindlessIndex;
@@ -545,6 +554,7 @@ struct ToneMapPushConstants {
     f32 FilmGrainStrength = 0.0f;
     u32 FrameIndex = 0;
 };
+static_assert(sizeof(RenderToneCurveSettings) == 68, "ToneCurveSettings in ToneMap.slang must mirror this struct");
 // 128 bytes is the push constant size every Vulkan device guarantees.
 static_assert(sizeof(ToneMapPushConstants) == 128, "ToneMapPushConstants must be 128 bytes");
 
@@ -575,9 +585,9 @@ struct MotionBlurPushConstants {
     f32 ShutterFraction = 0.5f;
     f32 MaxRadiusPixels = 24.0f;
     u32 FrameIndex = 0;
+    f32 SoftDepthExtentM = 0.15f;
     f32 Reserved0 = 0.0f;
     f32 Reserved1 = 0.0f;
-    f32 Reserved2 = 0.0f;
 };
 static_assert(sizeof(MotionBlurPushConstants) == 64, "MotionBlurPushConstants must be 64 bytes");
 
@@ -599,9 +609,14 @@ struct ScreenOcclusionPushConstants {
     f32 ContactLengthM = 0.0f;
     core::Vec4 SunDirectionView{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec2 JitterNdc{0.0f, 0.0f};
-    core::Vec2 Reserved{0.0f, 0.0f};
+    f32 ContactThicknessM = 0.02f;
+    f32 ContactThicknessPerM = 0.008f;
+    u32 ContactStepCount = 24;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
 };
-static_assert(sizeof(ScreenOcclusionPushConstants) == 96, "ScreenOcclusionPushConstants must be 96 bytes");
+static_assert(sizeof(ScreenOcclusionPushConstants) == 112, "ScreenOcclusionPushConstants must be 112 bytes");
 inline constexpr u32 ScreenOcclusionFlagAo = 1u;
 inline constexpr u32 ScreenOcclusionFlagContact = 2u;
 
@@ -624,8 +639,12 @@ struct ScreenReflectionPushConstants {
     f32 ThicknessM = 0.15f;
     core::Vec2 JitterNdc{0.0f, 0.0f};
     core::Vec4 CameraOriginDelta{0.0f, 0.0f, 0.0f, 0.0f};
+    u32 RefineStepCount = 5;
+    f32 ScreenEdgeFade = 0.08f;
+    f32 ThicknessPerM = 0.02f;
+    u32 Reserved0 = 0;
 };
-static_assert(sizeof(ScreenReflectionPushConstants) == 96, "ScreenReflectionPushConstants must be 96 bytes");
+static_assert(sizeof(ScreenReflectionPushConstants) == 112, "ScreenReflectionPushConstants must be 112 bytes");
 
 struct BloomPushConstants {
     u32 SourceTextureBindless = 0;

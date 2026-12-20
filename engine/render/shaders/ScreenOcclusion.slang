@@ -32,15 +32,16 @@ struct ScreenOcclusionPushConstants {
     float ContactLengthM;
     float4 SunDirectionView;    // xyz = unit direction toward the sun in this file's view space
     float2 JitterNdc;     // TAA projection jitter in NDC (subtracted before reconstruction)
-    float2 Reserved;
+    float ContactThicknessM;    // how thick the contact shadow ray assumes every surface to be,
+    float ContactThicknessPerM; // plus this much per meter of view depth
+    uint ContactStepCount;
+    uint Reserved0;
+    uint Reserved1;
+    uint Reserved2;
 };
 
 static const uint ScreenOcclusionFlagAo = 1u;
 static const uint ScreenOcclusionFlagContact = 2u;
-
-static const uint ContactShadowSteps = 24u;
-static const float ContactShadowThicknessM = 0.02;
-static const float ContactShadowThicknessPerM = 0.008;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -197,8 +198,8 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     }
 
     float Occlusion = 0.0;
-    for (uint Step = 0u; Step < ContactShadowSteps; ++Step) {
-        float T = (float(Step) + Noise) / float(ContactShadowSteps);
+    for (uint Step = 0u; Step < Push.ContactStepCount; ++Step) {
+        float T = (float(Step) + Noise) / float(Push.ContactStepCount);
         if (T * RayPixels < 1.0) {
             continue;
         }
@@ -210,7 +211,7 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
         float SceneZ = ViewDepthFromDevice(SampleDeviceDepth(QUv));
         float Delta = Q.z - SceneZ;
         float Bias = Q.z * 0.002 + 0.002;
-        float Thickness = ContactShadowThicknessM + Q.z * ContactShadowThicknessPerM;
+        float Thickness = Push.ContactThicknessM + Q.z * Push.ContactThicknessPerM;
         if (Delta > Bias && Delta < Thickness) {
             Occlusion = max(Occlusion, 1.0 - smoothstep(0.75, 1.0, T));
         }

@@ -30,7 +30,6 @@ struct VolumetricPushConstants {
 static const uint BeamMethodRaymarch = 0u;
 static const uint BeamMethodAnalytic = 1u;
 static const uint FogFlagXyJitter = 1u << 2u;
-static const float HistoryClampSigma = 1.25;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -207,8 +206,8 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
                 }
                 float4 Mean = Sum / 7.0;
                 float4 Sigma = sqrt(max(SumSquared / 7.0 - Mean * Mean, float4(0.0, 0.0, 0.0, 0.0)));
-                float4 BoxLow = max(Low, Mean - Sigma * HistoryClampSigma);
-                float4 BoxHigh = min(High, Mean + Sigma * HistoryClampSigma);
+                float4 BoxLow = max(Low, Mean - Sigma * Fog.HistoryClampScale);
+                float4 BoxHigh = min(High, Mean + Sigma * Fog.HistoryClampScale);
                 Current = lerp(Current, clamp(History, BoxLow, BoxHigh), Blend);
             }
         }
@@ -400,7 +399,6 @@ float InverseSquareIntegral(float3 Direction, float3 Apex, float Ta, float Tb) {
     return (atan((Tb - Tc) / H) - atan((Ta - Tc) / H)) / H;
 }
 
-static const uint AnalyticShadowTaps = 4u;
 float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDirection, float T0,
                      float T1, uint Segments, bool UseShadow, float Noise) {
     float3 Apex = Light.PositionAndRange.xyz;
@@ -422,11 +420,11 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
         if (UseShadow) {
             float Offset = frac(Noise + 0.6180339887 * float(Segment));
             Shadow = 0.0;
-            for (uint Tap = 0u; Tap < AnalyticShadowTaps; ++Tap) {
-                float Ts = Ta + StepLength * ((float(Tap) + Offset) / float(AnalyticShadowTaps));
+            for (uint Tap = 0u; Tap < Fog.BeamShadowTaps; ++Tap) {
+                float Ts = Ta + StepLength * ((float(Tap) + Offset) / float(Fog.BeamShadowTaps));
                 Shadow += SampleLocalShadowAtPoint(Globals, Light, RayDirection * Ts);
             }
-            Shadow /= float(AnalyticShadowTaps);
+            Shadow /= float(Fog.BeamShadowTaps);
         }
         float Weight =
             Density * Shadow * exp(-Density * Tm) * PhaseHenyeyGreenstein(dot(L, RayDirection), Fog.HeightFog.w);
@@ -435,7 +433,6 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     return Sum * (Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
-static const uint AnalyticShadowSegments = 8u;
 float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float MaxT, float Noise) {
     float3 Scatter = float3(0.0, 0.0, 0.0);
     for (uint Beam = 0u; Beam < Fog.BeamCount; ++Beam) {
@@ -454,7 +451,7 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
         if (T1 > T0) {
             if (Light.SpotParams.w >= 0.0 && Globals.LocalShadowCount > 0u) {
                 Scatter +=
-                    ChordSpotBeam(Globals, Fog, Light, RayDirection, T0, T1, AnalyticShadowSegments, true, Noise);
+                    ChordSpotBeam(Globals, Fog, Light, RayDirection, T0, T1, Fog.BeamShadowSegments, true, Noise);
             } else {
                 Scatter += ChordSpotBeam(Globals, Fog, Light, RayDirection, T0, T1, 3u, false, 0.5);
             }

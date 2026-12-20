@@ -192,7 +192,7 @@ flowchart TD
   굽는 단계가 없어야 손전등·움직이는 광원·시간대가 같은 길로 따라오고, 씬을 고치면 바로 보입니다.
 - **Visualization mode**: World 튜닝 `"render"`의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(Editor `View` 메뉴)과 AI(`render_capture`, `tuning_patch`)가 같은 값을 씁니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.
-  모든 씬이 함께 쓰는 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 예산, 디버그 보기)은 World 튜닝 `"render"`에 있습니다(기본값은 코드, 바꾼 값만 `engine://config/render.json`).
+  모든 씬이 함께 쓰는 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 예산, 효과별 세부 품질 값, 디버그 보기)은 World 튜닝 `"render"`에 있습니다(기본값은 코드, 바꾼 값만 `engine://config/render.json`).
   씬마다 다른 룩은 엔티티에 있습니다: Toon 룩과 안개는 환경 엔티티의 `Toon`·`Fog`, 후처리와 노출 보정은 카메라 엔티티의 `PostProcess`, 렌즈는 카메라의 `Projection`·`Exposure`·`DepthOfField`입니다.
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
 - **파티클 (`plana::particles`)**: 이펙트는 `.particle.json`이고, 저작 컴포넌트(`ParticleEffect`)와 버스트 요청(`ParticleBurstRequest`)은 `plana::world`에 두어 `plana::particles`는 월드를 모르고 `gameplay`도 링크하지 않습니다.

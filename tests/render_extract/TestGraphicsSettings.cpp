@@ -94,12 +94,18 @@ TEST_CASE("Render tuning reaches the renderer's quality settings", "[render_extr
     Params.TextureMaxAnisotropy = 4;
     Params.ReflectionProbeResolution = 256;
     Params.Gi.HistoryWeight = 0.8f;
+    Params.Advanced.TaaCurrentWeight = 0.2f;
+    Params.Advanced.GiRaysPerProbe = 64;
+    Params.ToneCurve.Gt7PaperWhiteNits = 400.0f;
     render::RenderPostProcessSettings Settings{};
     Params.ApplyTo(Settings);
     CHECK(Settings.TaaReactiveCurrentWeight == 0.5f);
     CHECK(Settings.TextureMaxAnisotropy == 4u);
     CHECK(Settings.ReflectionProbeResolution == 256u);
     CHECK(Settings.Gi.HistoryWeight == 0.8f);
+    CHECK(Settings.Advanced.TaaCurrentWeight == 0.2f);
+    CHECK(Settings.Advanced.GiRaysPerProbe == 64u);
+    CHECK(Settings.ToneCurve.Gt7PaperWhiteNits == 400.0f);
 }
 
 TEST_CASE(

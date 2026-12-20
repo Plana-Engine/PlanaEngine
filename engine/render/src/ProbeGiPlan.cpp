@@ -51,6 +51,11 @@ std::vector<u32> SelectGiVolumes(std::span<const RenderGiVolume> Volumes) {
     return Selected;
 }
 
+u32 RoundGiRaysPerProbe(u32 RaysPerProbe) noexcept {
+    const u32 Clamped = std::clamp(RaysPerProbe, interop::GiRayGroupSize, interop::GiMaxRaysPerProbe);
+    return (Clamped + (interop::GiRayGroupSize / 2u)) / interop::GiRayGroupSize * interop::GiRayGroupSize;
+}
+
 GiProbeUpdateRange ScheduleGiProbeUpdates(u32 TotalProbes, u32 ProbesPerFrame, u64 FrameIndex) noexcept {
     if (TotalProbes == 0u || ProbesPerFrame == 0u) {
         return {};

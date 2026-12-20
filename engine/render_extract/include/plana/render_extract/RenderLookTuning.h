@@ -45,6 +45,8 @@ struct RenderTuningParams {
 
     render::RenderScreenReflectionSettings ScreenReflection{};
     render::RenderGiSettings Gi{};
+    render::RenderAdvancedSettings Advanced{};
+    render::RenderToneCurveSettings ToneCurve{};
 
     render::VisualizationMode VisualizationMode = render::VisualizationMode::Lit;
 

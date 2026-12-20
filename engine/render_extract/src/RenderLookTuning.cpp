@@ -52,11 +52,254 @@ namespace {
     return Count;
 }
 
+void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
+    using Self = RenderTuningParams;
+    Builder
+        .Field("Advanced.SunShadowFilterScale", &Self::Advanced, &render::RenderAdvancedSettings::SunShadowFilterScale)
+        .Describe(
+            "Softness of sun shadow edges: spacing of the 3x3 shadow map taps in texels (higher = softer, and the "
+            "shadow starts a little further from its caster)"
+        )
+        .Range(1.0, 3.0)
+        .Field(
+            "Advanced.LocalShadowFilterScale",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::LocalShadowFilterScale
+        )
+        .Describe("Softness of local light shadow edges: spacing of the 3x3 shadow atlas taps in texels")
+        .Range(0.5, 2.0)
+        .Field("Advanced.ContactShadowSteps", &Self::Advanced, &render::RenderAdvancedSettings::ContactShadowSteps)
+        .Describe("Samples along a sun contact shadow ray (more = fewer gaps under thin objects)")
+        .Range(4.0, 64.0)
+        .Field(
+            "Advanced.ContactShadowThicknessM",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ContactShadowThicknessM
+        )
+        .Describe("How thick a contact shadow ray assumes every surface to be, in meters")
+        .Range(0.001, 0.5)
+        .Field(
+            "Advanced.ContactShadowThicknessPerM",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ContactShadowThicknessPerM
+        )
+        .Describe("Contact shadow thickness added per meter of view distance, in meters")
+        .Range(0.0, 0.1)
+        .Field("Advanced.TaaCurrentWeight", &Self::Advanced, &render::RenderAdvancedSettings::TaaCurrentWeight)
+        .Describe("Share of the current frame in the Taa result on a still image (lower = smoother, more ghosting)")
+        .Range(0.05, 0.5)
+        .Field(
+            "Advanced.TaaMotionCurrentWeight",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::TaaMotionCurrentWeight
+        )
+        .Describe("Taa current-frame share added where the image moves fast (higher = less smearing, more aliasing)")
+        .Range(0.0, 0.45)
+        .Field("Advanced.TaaHistoryClampScale", &Self::Advanced, &render::RenderAdvancedSettings::TaaHistoryClampScale)
+        .Describe(
+            "How far Taa history may differ from the current neighborhood, in standard deviations (lower = less "
+            "ghosting, more flicker)"
+        )
+        .Range(0.25, 4.0)
+        .Field(
+            "Advanced.ScreenReflectionRefineSteps",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ScreenReflectionRefineSteps
+        )
+        .Describe("Bisection steps that sharpen a screen-space reflection hit")
+        .Range(0.0, 16.0)
+        .Field(
+            "Advanced.ScreenReflectionEdgeFadeFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ScreenReflectionEdgeFadeFraction
+        )
+        .Describe("Width of the fade of screen-space reflections at the screen border, as a fraction of the screen")
+        .Range(0.005, 0.5)
+        .Field(
+            "Advanced.ScreenReflectionThicknessPerM",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ScreenReflectionThicknessPerM
+        )
+        .Describe("Screen-space reflection thickness added per meter of view distance, in meters")
+        .Range(0.0, 0.2)
+        .Field(
+            "Advanced.MotionBlurDepthExtentM",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::MotionBlurDepthExtentM
+        )
+        .Describe("Depth difference in meters over which motion blur treats one surface as behind another")
+        .Range(0.01, 2.0)
+        .Field(
+            "Advanced.ExposureMinMeteredRatio",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureMinMeteredRatio
+        )
+        .Describe(
+            "Darkest average scene luminance auto exposure reacts to, where 1 is diffuse white (higher = dark scenes "
+            "stay darker)"
+        )
+        .Range(0.0005, 1.0)
+        .Field(
+            "Advanced.ExposureMaxMeteredRatio",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureMaxMeteredRatio
+        )
+        .Describe(
+            "Brightest average scene luminance auto exposure reacts to, where 1 is diffuse white (lower = bright "
+            "scenes stay brighter)"
+        )
+        .Range(1.0, 64.0)
+        .Field("Advanced.FogHistoryClampScale", &Self::Advanced, &render::RenderAdvancedSettings::FogHistoryClampScale)
+        .Describe(
+            "How far fog history may differ from its neighborhood, in standard deviations (lower = less trailing, more "
+            "noise)"
+        )
+        .Range(0.25, 4.0)
+        .Field(
+            "Advanced.FogBeamShadowSegments",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::FogBeamShadowSegments
+        )
+        .Describe("Shadowed pieces along the view ray through an analytic spot beam (more = sharper shadow shafts)")
+        .Range(1.0, 32.0)
+        .Field("Advanced.FogBeamShadowTaps", &Self::Advanced, &render::RenderAdvancedSettings::FogBeamShadowTaps)
+        .Describe("Shadow tests in each piece of an analytic spot beam (more = less noise)")
+        .Range(1.0, 16.0)
+        .Field("Advanced.GiRaysPerProbe", &Self::Advanced, &render::RenderAdvancedSettings::GiRaysPerProbe)
+        .Describe("Rays a GI probe traces per update, rounded to a multiple of 32 (more = steadier light)")
+        .Range(32.0, 256.0)
+        .Field("Advanced.GiFastHistoryWeight", &Self::Advanced, &render::RenderAdvancedSettings::GiFastHistoryWeight)
+        .Describe(
+            "Most of its old light a GI probe keeps where the light changed a lot (lower = follows switched lights "
+            "faster)"
+        )
+        .Range(0.0, 0.99)
+        .Field(
+            "Advanced.GiSurfaceBiasFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::GiSurfaceBiasFraction
+        )
+        .Describe(
+            "Offset of the GI lookup from the surface, as a fraction of the probe spacing (higher = less "
+            "self-shadowing, more light leaking)"
+        )
+        .Range(0.0, 1.0)
+        .Field(
+            "Advanced.SkyGradientCubeResolution",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::SkyGradientCubeResolution
+        )
+        .Describe(
+            "Size in texels per cube face of the sky drawn from the three sky colors; reflections keep half of it"
+        )
+        .Range(64.0, 1024.0)
+        .Field(
+            "Advanced.SkyPanoramaCubeResolution",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::SkyPanoramaCubeResolution
+        )
+        .Describe("Size in texels per cube face of a sky panorama; mirror-like reflections keep a quarter of it")
+        .Range(256.0, 2048.0)
+        .Field("Advanced.SkyLightSampleCount", &Self::Advanced, &render::RenderAdvancedSettings::SkyLightSampleCount)
+        .Describe(
+            "Samples per texel when the sky and the reflection probes are blurred into ambient light and rough "
+            "reflections; a change bakes them again"
+        )
+        .Range(16.0, 256.0);
+}
+
+void RegisterToneCurve(core::TypeBuilder<RenderTuningParams>& Builder) {
+    using Self = RenderTuningParams;
+    Builder
+        .Field(
+            "ToneCurve.NeutralCompressionStartRatio",
+            &Self::ToneCurve,
+            &render::RenderToneCurveSettings::NeutralCompressionStartRatio
+        )
+        .Describe("Neutral: brightness where highlight compression starts")
+        .Range(0.0, 0.95)
+        .Field(
+            "ToneCurve.NeutralDesaturationStrength",
+            &Self::ToneCurve,
+            &render::RenderToneCurveSettings::NeutralDesaturationStrength
+        )
+        .Describe("Neutral: how fast compressed highlights turn white")
+        .Range(0.0, 1.0)
+        .Field("ToneCurve.AgxPunchyExponent", &Self::ToneCurve, &render::RenderToneCurveSettings::AgxPunchyExponent)
+        .Describe("AgxPunchy: contrast power")
+        .Range(0.5, 3.0)
+        .Field("ToneCurve.AgxPunchySaturation", &Self::ToneCurve, &render::RenderToneCurveSettings::AgxPunchySaturation)
+        .Describe("AgxPunchy: saturation")
+        .Range(0.0, 3.0)
+        .Field("ToneCurve.GtContrast", &Self::ToneCurve, &render::RenderToneCurveSettings::GtContrast)
+        .Describe("Gt: slope of the linear section")
+        .Range(0.5, 2.0)
+        .Field("ToneCurve.GtLinearStartRatio", &Self::ToneCurve, &render::RenderToneCurveSettings::GtLinearStartRatio)
+        .Describe("Gt: where the linear section starts (below it the toe)")
+        .Range(0.01, 0.9)
+        .Field(
+            "ToneCurve.GtLinearLengthFraction",
+            &Self::ToneCurve,
+            &render::RenderToneCurveSettings::GtLinearLengthFraction
+        )
+        .Describe("Gt: length of the linear section (above it the shoulder)")
+        .Range(0.0, 0.9)
+        .Field("ToneCurve.GtToeExponent", &Self::ToneCurve, &render::RenderToneCurveSettings::GtToeExponent)
+        .Describe("Gt: toe power (higher = deeper blacks)")
+        .Range(1.0, 3.0)
+        .Field("ToneCurve.GtPedestalFraction", &Self::ToneCurve, &render::RenderToneCurveSettings::GtPedestalFraction)
+        .Describe("Gt: brightness added to black")
+        .Range(0.0, 0.2)
+        .Field("ToneCurve.Gt7PaperWhiteNits", &Self::ToneCurve, &render::RenderToneCurveSettings::Gt7PaperWhiteNits)
+        .Describe("Gt7: brightest output in nits (higher = later highlight compression)")
+        .Range(100.0, 1000.0)
+        .Field("ToneCurve.Gt7ShoulderAlpha", &Self::ToneCurve, &render::RenderToneCurveSettings::Gt7ShoulderAlpha)
+        .Describe("Gt7: shoulder softness")
+        .Range(0.0, 0.9)
+        .Field("ToneCurve.Gt7ToeEndRatio", &Self::ToneCurve, &render::RenderToneCurveSettings::Gt7ToeEndRatio)
+        .Describe("Gt7: where the toe ends")
+        .Range(0.05, 2.0)
+        .Field(
+            "ToneCurve.Gt7LinearSectionFraction",
+            &Self::ToneCurve,
+            &render::RenderToneCurveSettings::Gt7LinearSectionFraction
+        )
+        .Describe("Gt7: where the shoulder starts, as a fraction of the peak")
+        .Range(0.05, 0.95)
+        .Field("ToneCurve.Gt7ToeStrength", &Self::ToneCurve, &render::RenderToneCurveSettings::Gt7ToeStrength)
+        .Describe("Gt7: toe power (higher = deeper blacks)")
+        .Range(1.0, 3.0)
+        .Field("ToneCurve.Gt7ChromaBlend", &Self::ToneCurve, &render::RenderToneCurveSettings::Gt7ChromaBlend)
+        .Describe("Gt7: share of the hue-keeping result (0 = per channel, 1 = hue kept)")
+        .Range(0.0, 1.0)
+        .Field(
+            "ToneCurve.Gt7ChromaFadeStartRatio",
+            &Self::ToneCurve,
+            &render::RenderToneCurveSettings::Gt7ChromaFadeStartRatio
+        )
+        .Describe("Gt7: brightness relative to the peak where colors start to fade to white")
+        .Range(0.0, 2.0)
+        .Field(
+            "ToneCurve.Gt7ChromaFadeEndRatio",
+            &Self::ToneCurve,
+            &render::RenderToneCurveSettings::Gt7ChromaFadeEndRatio
+        )
+        .Describe("Gt7: brightness relative to the peak where colors are fully white")
+        .Range(0.05, 4.0);
+}
+
+// Adds the fine per-effect values after the everyday ones.
+[[nodiscard]] core::TypeDescriptor BuildWithAdvancedFields(core::TypeBuilder<RenderTuningParams>& Builder) {
+    RegisterAdvanced(Builder);
+    RegisterToneCurve(Builder);
+    return Builder.Build();
+}
+
 }  // namespace
 
 const core::TypeDescriptor& RenderTuningParams::DescribeType() {
     using Self = RenderTuningParams;
-    static const core::TypeDescriptor Descriptor =
+    static const core::TypeDescriptor Descriptor = BuildWithAdvancedFields(
         core::TypeBuilder<Self>(
             "RenderTuningParams",
             "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow "
@@ -176,7 +419,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "8+); ScreenReflections (screen-space reflection color times its confidence, black = probes / IBL "
                 "only)"
             )
-            .Build();
+    );
     return Descriptor;
 }
 
@@ -192,6 +435,8 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.ReflectionProbeResolution = static_cast<u32>(std::clamp(ReflectionProbeResolution, 32, 1024));
     Settings.ScreenReflections = ScreenReflection;
     Settings.Gi = Gi;
+    Settings.Advanced = Advanced;
+    Settings.ToneCurve = ToneCurve;
     Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
 }
 

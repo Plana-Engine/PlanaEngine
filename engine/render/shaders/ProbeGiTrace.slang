@@ -1,4 +1,4 @@
-// Realtime probe GI, step 1: trace GiRaysPerProbe rays from each probe updated this frame (ray queries against the
+// Realtime probe GI, step 1: trace RaysPerProbe rays from each probe updated this frame (ray queries against the
 // scene's top-level acceleration structure) and record what each ray sees.
 //
 // A ray that hits a front face records the light leaving that point toward the probe: emissive, the sun and the
@@ -176,11 +176,11 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
 
 // One thread per ray: x = ray of the probe, group y = the probe's slot among this frame's probes.
 [shader("compute")]
-[numthreads(32, 1, 1)]
+[numthreads(GiRayGroupSize, 1, 1)]
 void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
     uint RayIndex = ThreadId.x;
     uint Slot = ThreadId.y;
-    if (RayIndex >= GiRaysPerProbe || Slot >= Push.ProbeCount) {
+    if (RayIndex >= Push.RaysPerProbe || Slot >= Push.ProbeCount) {
         return;
     }
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -190,7 +190,7 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
     float4 Result = float4(0.0, 0.0, 0.0, GiMissDistance);
     if (FindGiProbe(Globals, Probe, Volume, Grid)) {
         float3 Origin = GiProbePosition(Volume, Grid, LoadGiProbeState(Globals, Probe));
-        float3 Direction = GiRayDirection(RayIndex, Push.RayRotation);
+        float3 Direction = GiRayDirection(RayIndex, Push.RaysPerProbe, Push.RayRotation);
 
         RayQuery<RAY_FLAG_NONE> Query;
         RayDesc Ray;
@@ -212,5 +212,5 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
             Result = float4(SampleSkyRadiance(Globals, Direction), GiMissDistance);
         }
     }
-    GiRayWriteBuffers[NonUniformResourceIndex(Push.RayBufferBindless)][Slot * GiRaysPerProbe + RayIndex] = Result;
+    GiRayWriteBuffers[NonUniformResourceIndex(Push.RayBufferBindless)][Slot * Push.RaysPerProbe + RayIndex] = Result;
 }

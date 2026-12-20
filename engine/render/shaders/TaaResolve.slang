@@ -7,6 +7,8 @@ struct TaaPushConstants {
     float BlendFactor;
     uint ReactiveBindless;
     float ReactiveCurrentWeight;
+    float MotionCurrentWeight; // added to BlendFactor where the image moves 20 pixels or more per frame
+    float HistoryClampScale;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -112,8 +114,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float InverseWeight = 1.0 / max(WeightSum, 1e-5);
     float3 Mean = M1 * InverseWeight;
     float3 StdDev = sqrt(max(M2 * InverseWeight - Mean * Mean, float3(0.0, 0.0, 0.0)));
-    float3 BoxMin = Mean - StdDev * 1.25;
-    float3 BoxMax = Mean + StdDev * 1.25;
+    float3 BoxMin = Mean - StdDev * Push.HistoryClampScale;
+    float3 BoxMax = Mean + StdDev * Push.HistoryClampScale;
 
     float3 HistoryRgb = SampleHistoryCatmullRom(PreviousUv);
     if (any(isnan(HistoryRgb)) || any(isinf(HistoryRgb))) {
@@ -124,7 +126,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float WCurrent = 1.0 / (1.0 + max(dot(CurrentRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
-    float Alpha = clamp(Push.BlendFactor + saturate(MotionLength * 0.05) * 0.25, 0.05, 0.5);
+    float Alpha = clamp(Push.BlendFactor + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.05, 0.5);
     float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
     if (Push.ReactiveBindless != 0xFFFFFFFFu) {
         float Reactive =

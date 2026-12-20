@@ -341,9 +341,19 @@ struct Renderer::ImplState {
         u32 SkyDimension = 0;
         u32 SkyMips = 0;
         u32 PrefilterDimension = 0;
+
+        [[nodiscard]] bool operator==(const SkyCubeSizes&) const = default;
     };
-    static constexpr SkyCubeSizes GradientSkyCubes{.SkyDimension = 128, .SkyMips = 4, .PrefilterDimension = 64};
-    static constexpr SkyCubeSizes PanoramaSkyCubes{.SkyDimension = 1024, .SkyMips = 8, .PrefilterDimension = 256};
+    [[nodiscard]] static SkyCubeSizes GradientSkyCubes(u32 Resolution) {
+        const u32 SkyDimension = std::clamp(Resolution, 64u, 1024u);
+        return {.SkyDimension = SkyDimension, .SkyMips = 4, .PrefilterDimension = SkyDimension / 2u};
+    }
+    [[nodiscard]] static SkyCubeSizes PanoramaSkyCubes(u32 Resolution) {
+        const u32 SkyDimension = std::clamp(Resolution, 256u, 2048u);
+        // The coarsest mip is always about 8 texels wide, so the baked ambient light keeps its brightness.
+        const auto SkyMips = static_cast<u32>(std::bit_width(SkyDimension / 8u));
+        return {.SkyDimension = SkyDimension, .SkyMips = SkyMips, .PrefilterDimension = SkyDimension / 4u};
+    }
     static constexpr u32 IrradianceCubeDimension = 32;
     static constexpr u32 PrefilterCubeMips = 5;
     static constexpr u32 BrdfLutDimension = 128;
@@ -654,6 +664,8 @@ struct Renderer::ImplState {
         core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
         u32 BakedSkyTexture = rhi::Device::InvalidBindlessIndex;
         f32 BakedSkyYawRadians = 0.0f;
+        u32 BakedSampleCount = 0;
+        SkyCubeSizes CubeSizes{};
     };
     IblState Ibl{};
 
@@ -709,6 +721,7 @@ struct Renderer::ImplState {
         usize InstanceCapacity = 0;
         usize BonePaletteCapacity = 0;
         usize ActiveMorphCapacity = 0;
+        RingStorageBuffer<FrameRingSlots> ToneCurveRing;
     };
     FrameBufferState FrameBuffers{};
 
@@ -793,6 +806,7 @@ struct Renderer::ImplState {
         bool ResetProbes = false;
         u32 TotalProbes = 0;
         GiProbeUpdateRange Update{};
+        u32 RaysPerProbe = 0;
         bool Active = false;
         std::map<GiMeshSlice, rhi::AccelerationStructureHandle> BottomLevels;
         std::vector<rhi::AccelerationStructureHandle> PendingBottomLevelBuilds;
