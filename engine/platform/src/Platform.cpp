@@ -954,6 +954,12 @@ TextInputFrame Platform::TakeTextInput() {
     return Taken;
 }
 
+void Platform::InjectTextInput(std::string_view Typed) {
+    if (Impl->TextInputOn) {
+        Impl->Text.Typed.append(Typed);
+    }
+}
+
 void Platform::SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->SdlWindow != nullptr) {
