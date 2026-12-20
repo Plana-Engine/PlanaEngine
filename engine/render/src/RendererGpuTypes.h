@@ -324,8 +324,12 @@ struct IblBakePushConstants {
     u32 FaceIndex = 0;
     u32 SourceCubeBindless = rhi::Device::InvalidBindlessIndex;
     u32 SampleCount = 64;
+    u32 SkyTextureBindless = rhi::Device::InvalidBindlessIndex;
+    f32 SkyYawRadians = 0.0f;
+    u32 PanoramaCubeDimension = 0;
+    u32 Reserved0 = 0;
 };
-static_assert(sizeof(IblBakePushConstants) == 80, "IblBakePushConstants must be 80 bytes");
+static_assert(sizeof(IblBakePushConstants) == 96, "IblBakePushConstants must be 96 bytes");
 
 struct SkyboxPushConstants {
     u32 GlobalsBufferBindless = 0;

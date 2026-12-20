@@ -226,6 +226,14 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                 "casts "
                 "(clear day sky ~ 28000 at EV100 14.5, night stage ~ 3 at EV100 5)"
             )
+            .Field("SkyTexturePath", &EnvironmentComponent::SkyTexturePath)
+            .Describe(
+                "Cooked HDR panorama (equirectangular .hdr) that replaces the gradient colors as the visible sky and "
+                "the ambient (IBL) light; its values are multiplied by SkyLuminanceNits. A sun in it casts no direct "
+                "light: aim a DirectionalLight the same way. Empty = gradient"
+            )
+            .Field("SkyYawDeg", &EnvironmentComponent::SkyYawDeg)
+            .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
             .Build();
     return Description;
 }

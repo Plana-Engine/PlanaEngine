@@ -211,6 +211,50 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
 #endif
 }
 
+TEST_CASE("Cooker keeps the brightness of an HDR panorama", "[cooker][asset][sky]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_hdr_cooker_test");
+    const std::filesystem::path Source = Temporary.Path / "sky.hdr";
+    {
+        // Radiance RGBE: a mantissa byte / 256 * 2^(exponent byte - 128), so every pixel is (8, 4, 2).
+        std::ofstream File(Source, std::ios::binary);
+        File << "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 4\n";
+        for (int Pixel = 0; Pixel < 8; ++Pixel) {
+            File << "\x80\x40\x20\x84";
+        }
+    }
+    const std::filesystem::path CookedDirectory = Temporary.Path / "cooked";
+    const plana::core::Result<plana::cooker::ImageCookSummary> Cooked =
+        plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "engine://sky/test", true, false);
+    if (!Cooked) {
+        FAIL(Cooked.error().Message);
+    }
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://sky/test");
+    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture);
+    REQUIRE(Loaded != nullptr);
+    CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
+    CHECK(Loaded->Header.MipLevels == 3u);
+    REQUIRE(Loaded->Mips.front().Pixels.size() == 4u * 2u * 8u);
+    std::array<plana::u16, 4> Halves{};
+    std::memcpy(Halves.data(), Loaded->Mips.front().Pixels.data(), sizeof(Halves));
+    CHECK(Halves == std::array<plana::u16, 4>{0x4800, 0x4400, 0x4000, 0x3C00});
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
 TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooker][asset][particles]") {
 #if defined(PLANA_HAS_COOKER)
     plana::test::ScopedTemporaryDirectory Temporary("plana_image_cooker_test");

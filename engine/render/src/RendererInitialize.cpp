@@ -47,19 +47,43 @@ void Renderer::ImplState::CreateSharedSamplers() {
     );
 }
 
+bool Renderer::ImplState::CreateSkyCubes(const SkyCubeSizes& Sizes) {
+    const auto Recreate =
+        [this](rhi::TextureHandle& Cube, u32& Bindless, u32 Dimension, u32 MipLevels, const char* Name) {
+            if (Cube.IsValid()) {
+                RhiDevice.UnregisterBindlessCubemap(Bindless);
+                RhiDevice.DestroyTexture(Cube);
+            }
+            Cube = RhiDevice.CreateTexture(
+                rhi::TextureDescription{
+                    .Width = Dimension,
+                    .Height = Dimension,
+                    .MipLevels = MipLevels,
+                    .ArrayLayers = 6,
+                    .Dimension = rhi::TextureDimension::TextureCube,
+                    .PixelFormat = rhi::Format::RGBA16Float,
+                    .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+                    .DebugName = Name,
+                }
+            );
+            Bindless = Cube.IsValid() ? RhiDevice.RegisterBindlessCubemap(Cube, LinearClampSampler)
+                                      : rhi::Device::InvalidBindlessIndex;
+            return Cube.IsValid();
+        };
+    return Recreate(Ibl.SkyCubeTexture, Ibl.SkyCubeBindless, Sizes.SkyDimension, Sizes.SkyMips, "IblSkyCubemap") &&
+        Recreate(
+               Ibl.PrefilteredCubeTexture,
+               Ibl.PrefilteredCubeBindless,
+               Sizes.PrefilterDimension,
+               PrefilterCubeMips,
+               "IblPrefilteredCubemap"
+        );
+}
+
 bool Renderer::ImplState::CreateIblTextures() {
-    Ibl.SkyCubeTexture = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = SkyCubeDimension,
-            .Height = SkyCubeDimension,
-            .MipLevels = SkyCubeMips,
-            .ArrayLayers = 6,
-            .Dimension = rhi::TextureDimension::TextureCube,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "IblSkyCubemap",
-        }
-    );
+    if (!CreateSkyCubes(GradientSkyCubes)) {
+        return false;
+    }
     Ibl.IrradianceCubeTexture = RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = IrradianceCubeDimension,
@@ -70,18 +94,6 @@ bool Renderer::ImplState::CreateIblTextures() {
             .PixelFormat = rhi::Format::RGBA16Float,
             .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
             .DebugName = "IblIrradianceCubemap",
-        }
-    );
-    Ibl.PrefilteredCubeTexture = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = PrefilterCubeDimension,
-            .Height = PrefilterCubeDimension,
-            .MipLevels = PrefilterCubeMips,
-            .ArrayLayers = 6,
-            .Dimension = rhi::TextureDimension::TextureCube,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "IblPrefilteredCubemap",
         }
     );
     Ibl.BrdfLutTexture = RhiDevice.CreateTexture(
@@ -95,14 +107,11 @@ bool Renderer::ImplState::CreateIblTextures() {
             .DebugName = "IblBrdfLut",
         }
     );
-    if (!Ibl.SkyCubeTexture.IsValid() || !Ibl.IrradianceCubeTexture.IsValid() ||
-        !Ibl.PrefilteredCubeTexture.IsValid() || !Ibl.BrdfLutTexture.IsValid()) {
+    if (!Ibl.IrradianceCubeTexture.IsValid() || !Ibl.BrdfLutTexture.IsValid()) {
         return false;
     }
 
-    Ibl.SkyCubeBindless = RhiDevice.RegisterBindlessCubemap(Ibl.SkyCubeTexture, LinearClampSampler);
     Ibl.IrradianceCubeBindless = RhiDevice.RegisterBindlessCubemap(Ibl.IrradianceCubeTexture, LinearClampSampler);
-    Ibl.PrefilteredCubeBindless = RhiDevice.RegisterBindlessCubemap(Ibl.PrefilteredCubeTexture, LinearClampSampler);
     Ibl.BrdfLutBindless = RhiDevice.RegisterBindlessTexture(Ibl.BrdfLutTexture, LinearClampSampler);
     return true;
 }

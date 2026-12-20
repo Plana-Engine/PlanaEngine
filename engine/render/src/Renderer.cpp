@@ -27,6 +27,7 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
     Impl->LastFrameCaptured = false;
     Impl->Ibl.BrdfLutBaked = false;
     Impl->Ibl.IblDirty = true;
+    Impl->Ibl.BakedSkyTexture = rhi::Device::InvalidBindlessIndex;
     Impl->AutoExposure.ExposureInitialized = false;
 
     rhi::DeviceConfig DeviceConfig{};

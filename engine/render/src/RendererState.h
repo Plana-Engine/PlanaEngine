@@ -338,10 +338,15 @@ struct Renderer::ImplState {
     static constexpr usize InitialMaxInstances = 4096;
     static constexpr usize InitialOverlayVertices = 16384;
     static constexpr usize InitialOverlayIndices = 32768;
-    static constexpr u32 SkyCubeDimension = 128;
-    static constexpr u32 SkyCubeMips = 4;
+    struct SkyCubeSizes {
+        u32 SkyDimension = 0;
+        u32 SkyMips = 0;
+        u32 PrefilterDimension = 0;
+    };
+    static constexpr SkyCubeSizes GradientSkyCubes{.SkyDimension = 128, .SkyMips = 4, .PrefilterDimension = 64};
+    static constexpr SkyCubeSizes PanoramaSkyCubes{.SkyDimension = 1024, .SkyMips = 8, .PrefilterDimension = 256};
     static constexpr u32 IrradianceCubeDimension = 32;
-    static constexpr u32 PrefilterCubeDimension = 64;
+    static constexpr u32 ProbePrefilterCubeDimension = 64;
     static constexpr u32 PrefilterCubeMips = 5;
     static constexpr u32 BrdfLutDimension = 128;
 
@@ -649,6 +654,8 @@ struct Renderer::ImplState {
         core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
         core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
         core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
+        u32 BakedSkyTexture = rhi::Device::InvalidBindlessIndex;
+        f32 BakedSkyYawRadians = 0.0f;
     };
     IblState Ibl{};
 
@@ -1126,6 +1133,7 @@ struct Renderer::ImplState {
     );
     void CreateSharedSamplers();
     [[nodiscard]] bool CreateIblTextures();
+    [[nodiscard]] bool CreateSkyCubes(const SkyCubeSizes& Sizes);
     [[nodiscard]] bool CreateFrameRingBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
     [[nodiscard]] core::Result<void> LoadShadersAndPipelines();

@@ -1152,6 +1152,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
         Scene.Environment.GroundColor = Environment.GroundColor;
         Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure;
+        Scene.Environment.SkyTexturePath = Environment.SkyTexturePath.GetPath();
+        Scene.Environment.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
     }
 
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
