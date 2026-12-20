@@ -222,7 +222,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Push.FirstProbe = ProbeGi.Update.FirstProbe;
     Push.ProbeCount = ProbeGi.Update.ProbeCount;
     Push.RayRotation = GiRayRotation(RenderedFrames);
-    Push.Hysteresis = ActiveScene.PostProcess.Gi.Hysteresis;
+    Push.HistoryWeight = ActiveScene.PostProcess.Gi.HistoryWeight;
     const u32 ProbeCount = ProbeGi.Update.ProbeCount;
 
     if (ProbeGi.ResetProbes) {

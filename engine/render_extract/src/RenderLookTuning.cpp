@@ -155,7 +155,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field("Gi.ProbesPerFrame", &Self::Gi, &render::RenderGiSettings::ProbesPerFrame)
             .Describe("GI probes re-traced per frame over every volume; more probes than this update less often")
             .Range(64.0, 16384.0)
-            .Field("Gi.Hysteresis", &Self::Gi, &render::RenderGiSettings::Hysteresis)
+            .Field("Gi.HistoryWeight", &Self::Gi, &render::RenderGiSettings::HistoryWeight)
             .Describe("Share of its old light a GI probe keeps per update (higher = steadier, slower to follow lights)")
             .Range(0.0, 0.99)
             .EnumField("VisualizationMode", &Self::VisualizationMode)

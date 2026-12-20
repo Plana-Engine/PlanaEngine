@@ -148,7 +148,7 @@ struct RenderScreenReflectionSettings {
 struct RenderGiSettings {
     bool Enabled = true;
     u32 ProbesPerFrame = 2048;
-    f32 Hysteresis = 0.95f;
+    f32 HistoryWeight = 0.95f;
 };
 
 struct RenderScreenEffectSettings {

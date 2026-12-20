@@ -93,13 +93,13 @@ TEST_CASE("Render tuning reaches the renderer's quality settings", "[render_extr
     Params.TaaReactiveCurrentWeight = 0.5f;
     Params.TextureMaxAnisotropy = 4;
     Params.ReflectionProbeResolution = 256;
-    Params.Gi.Hysteresis = 0.8f;
+    Params.Gi.HistoryWeight = 0.8f;
     render::RenderPostProcessSettings Settings{};
     Params.ApplyTo(Settings);
     CHECK(Settings.TaaReactiveCurrentWeight == 0.5f);
     CHECK(Settings.TextureMaxAnisotropy == 4u);
     CHECK(Settings.ReflectionProbeResolution == 256u);
-    CHECK(Settings.Gi.Hysteresis == 0.8f);
+    CHECK(Settings.Gi.HistoryWeight == 0.8f);
 }
 
 TEST_CASE(
