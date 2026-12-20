@@ -188,6 +188,36 @@ private:
         std::vector<rhi::BufferBarrier> SynthesizedBufferBarriers;
     };
 
+    // Pass dependency edges, both directions (RenderGraph.cpp).
+    struct PassEdges;
+
+    // Compile's steps, in order.
+    [[nodiscard]] std::vector<u32> TextureSubresourceOffsets() const;
+    [[nodiscard]] PassEdges BuildPassEdges(std::span<const u32> TextureSubOffsets) const;
+    [[nodiscard]] std::vector<bool> FindLivePasses(const PassEdges& Edges) const;
+    [[nodiscard]] bool SchedulePasses(const PassEdges& Edges, const std::vector<bool>& LivePasses);
+    void SynthesizeBarriers(std::span<const u32> TextureSubOffsets);
+
+    template <typename Function>
+    void ForEachTextureSubresource(
+        const TextureAccess& Access,
+        std::span<const u32> TextureSubOffsets,
+        Function&& Visit
+    ) const;
+    void TransitionTexture(
+        PassNode& Pass,
+        const TextureAccess& Access,
+        u32 BaseOffset,
+        std::vector<rhi::ResourceState>& CurrentTextureSubStates
+    );
+    void EmitOrMergeTextureBarrier(PassNode& Pass, const rhi::TextureBarrier& Barrier);
+    rhi::ResourceState EmitOrMergeBufferBarrier(
+        PassNode& Pass,
+        rhi::BufferHandle Handle,
+        rhi::ResourceState Before,
+        rhi::ResourceState After
+    );
+
     std::vector<TextureNode> Textures;
     std::vector<BufferNode> Buffers;
     std::vector<PassNode> Passes;

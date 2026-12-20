@@ -1124,6 +1124,27 @@ struct Renderer::ImplState {
         const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
         std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
     );
+    // AppendObjectInstances's steps.
+    struct ActiveMorphRange {
+        u32 Offset = 0u;
+        u32 Count = 0u;
+    };
+    [[nodiscard]] bool ResolveObjectSlices(const RenderObject& Object, std::vector<GpuSubmeshDrawSlice>& SubmeshSlices);
+    [[nodiscard]] ActiveMorphRange AppendObjectMorphChannels(
+        FrameState& F,
+        const RenderObject& Object,
+        u32 MeshMorphTargetCount
+    );
+    void AppendSliceDrawItems(
+        FrameState& F,
+        const RenderObject& Object,
+        const GpuSubmeshDrawSlice& Slice,
+        const GpuInstanceData& Instance,
+        u32 InstanceIndex,
+        u64 TieKey,
+        bool DrawSeeThrough,
+        const std::array<core::Vec4, 6>& PreparedFrustumPlanes
+    );
     void CreateSharedSamplers();
     [[nodiscard]] bool CreateIblTextures();
     [[nodiscard]] bool CreateFrameRingBuffers();
