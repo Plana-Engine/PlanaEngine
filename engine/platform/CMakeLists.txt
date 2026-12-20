@@ -9,6 +9,7 @@ add_library(plana_platform STATIC
     src/ChildProcess.cpp
     src/CrashHandler.cpp
     src/Process.cpp
+    src/SharedLibrary.cpp
 )
 add_library(plana::platform ALIAS plana_platform)
 

@@ -82,6 +82,33 @@ endif()
 catch_discover_tests(plana_tests TEST_SPEC "~[perf]" ADD_TAGS_AS_LABELS)
 catch_discover_tests(plana_tests TEST_SPEC "[perf]~[benchmark]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)
 
+# A game DLL takes the engine from its executable, so its test is a program of its own with a DLL of its own; plana_tests
+# links every game statically.
+if(PLANA_GAME_MODULE_DLL)
+    add_executable(plana_game_library_tests game_library/GameLibraryTests.cpp)
+    plana_enable_exceptions(plana_game_library_tests)
+    plana_add_windows_exe_resources(plana_game_library_tests)
+    target_include_directories(plana_game_library_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support")
+    target_link_libraries(plana_game_library_tests PRIVATE
+        plana::compiler_options
+        Catch2::Catch2WithMain
+        plana::runtime
+        plana::gameplay
+    )
+    foreach(PLANA_GP_KEY IN ITEMS module_target module_header module_class)
+        get_property(PLANA_GP_${PLANA_GP_KEY} GLOBAL PROPERTY PLANA_GAME_PROJECT_horror_sample_${PLANA_GP_KEY})
+    endforeach()
+    plana_add_game_library(plana_game_library_tests_game plana_game_library_tests
+        ${PLANA_GP_module_target} "${PLANA_GP_module_header}" "${PLANA_GP_module_class}")
+    target_compile_definitions(plana_game_library_tests PRIVATE
+        PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
+        PLANA_TEST_GAME_LIBRARY="$<TARGET_FILE_NAME:plana_game_library_tests_game>"
+    )
+    # Run as one CTest test: discovery would start the program while its DLL is still being built.
+    add_test(NAME plana_game_library_tests COMMAND plana_game_library_tests)
+    set_tests_properties(plana_game_library_tests PROPERTIES LABELS "runtime;game_library")
+endif()
+
 add_test(
     NAME plana_cli_headless_10_frames
     COMMAND plana_cli --frames 10 --inspect
