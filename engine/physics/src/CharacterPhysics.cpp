@@ -3,6 +3,7 @@
 #include <format>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -491,7 +492,403 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
     );
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+namespace {
+
+// The character requests taken this tick, merged per entity.
+struct CharacterStepRequests {
+    std::set<world::EntityId> Jumps;
+    std::map<world::EntityId, CharacterRootMotionRequest> RootMotions;
+    std::map<world::EntityId, f32> Turns;
+};
+
+[[nodiscard]] CharacterStepRequests TakeCharacterStepRequests(CharacterStepWorld& TargetWorld) {
+    CharacterStepRequests Requests;
+    for (const CharacterJumpRequest& Jump : TargetWorld.TakeRequests<CharacterJumpRequest>()) {
+        Requests.Jumps.insert(TargetWorld.Resolve(Jump.Target));
+    }
+    for (const CharacterRootMotionRequest& Motion : TargetWorld.TakeRequests<CharacterRootMotionRequest>()) {
+        CharacterRootMotionRequest& Sum = Requests.RootMotions[TargetWorld.Resolve(Motion.Target)];
+        Sum.WorldDeltaM += Motion.WorldDeltaM;
+        Sum.YawDeltaRad += Motion.YawDeltaRad;
+    }
+    for (const CharacterAnimationTurnRequest& Turn : TargetWorld.TakeRequests<CharacterAnimationTurnRequest>()) {
+        Requests.Turns[TargetWorld.Resolve(Turn.Target)] += Turn.YawDeltaRad;
+    }
+    return Requests;
+}
+
+// Moves the Jolt character to the entity's transform (something other than the character physics moved the entity).
+void SnapCharacterToTransform(CharacterStepWorld& TargetWorld, TrackedCharacterRecord& Record, bool StopMotion) {
+    if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+        Record.LastPosition = Transform->Position;
+        Record.LastRotation = SafeNormalizeQuat(Transform->Rotation);
+        Record.Character->SetPosition(ToJoltRVec3(Record.LastPosition));
+        Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
+        if (StopMotion) {
+            Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
+        }
+    }
+}
+
+// Keeps a character the physics does not move this tick (ragdoll, outside control) out of the world, following its
+// transform.
+void ParkCharacter(
+    CharacterStepWorld& TargetWorld,
+    JoltSimulationState& Sim,
+    TrackedCharacterRecord& Record,
+    CharacterControllerRuntimeComponent& CharacterRun,
+    bool StopMotion
+) {
+    CharacterRun.HorizontalSpeedMps = 0.0f;
+    CharacterRun.IsGrounded = false;
+    SyncCharacterPresence(Sim, Record, false);
+    SnapCharacterToTransform(TargetWorld, Record, StopMotion);
+    Record.CachedState = CharacterRun.State;
+    Record.CachedGrounded = false;
+}
+
+// Counts down the get-up after a ragdoll; when it ends the character is grounded and the ragdoll inactive.
+void AdvanceRagdollRecovery(
+    CharacterStepWorld& TargetWorld,
+    world::EntityId Entity,
+    CharacterControllerRuntimeComponent& CharacterRun,
+    f32 DeltaSec
+) {
+    CharacterRun.StateTimerSec += DeltaSec;
+    const f32 RecoverDuration = std::max(0.05f, CharacterRun.RecoveryDurationSec);
+    if (CharacterRun.StateTimerSec < RecoverDuration) {
+        return;
+    }
+    CharacterRun.State = CharacterMovementState::Grounded;
+    CharacterRun.StateTimerSec = 0.0f;
+    if (auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity)) {
+        if (RagdollRun->IsRecovering()) {
+            RagdollRun->State = RagdollState::Inactive;
+        }
+    }
+}
+
+// The move input as a world direction around the reference yaw, and its strength (0..1).
+struct CharacterMoveDirection {
+    core::Vec3 Direction{0.0f, 0.0f, 0.0f};
+    f32 ClampedMagnitude = 0.0f;
+};
+
+[[nodiscard]] CharacterMoveDirection ResolveMoveDirection(
+    const CharacterMoveInputComponent& MoveIntent,
+    bool IsRecoveringRagdoll
+) {
+    const f32 ReferenceYaw = MoveIntent.ReferenceYawRad.Value;
+    const core::Vec3 ForwardBasis = core::YawForward(ReferenceYaw);
+    const core::Vec3 RightBasis = core::YawRight(ReferenceYaw);
+    const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : MoveIntent.MoveInput;
+    CharacterMoveDirection Move;
+    Move.Direction = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
+    const f32 InputMagnitude = glm::length(Move.Direction);
+    Move.ClampedMagnitude = std::clamp(InputMagnitude, 0.0f, 1.0f);
+    if (InputMagnitude > 1e-4f) {
+        Move.Direction /= InputMagnitude;
+    } else {
+        Move.Direction = core::Vec3{0.0f, 0.0f, 0.0f};
+    }
+    return Move;
+}
+
+// Runs a jump press through the take-off delay (a press on the ground waits for it) into the jump buffer.
+void UpdateJumpTimers(
+    CharacterControllerRuntimeComponent& CharacterRun,
+    const CharacterControllerComponent& Tuning,
+    bool Pressed,
+    bool OnSupportedGround,
+    f32 DeltaSec
+) {
+    const bool StartsPushOff =
+        Pressed && OnSupportedGround && Tuning.JumpTakeoffDelaySec > 0.0f && CharacterRun.JumpTakeoffTimerSec <= 0.0f;
+    bool BufferJump = Pressed && !StartsPushOff && CharacterRun.JumpTakeoffTimerSec <= 0.0f;
+    if (StartsPushOff) {
+        CharacterRun.JumpTakeoffTimerSec = Tuning.JumpTakeoffDelaySec;
+    }
+    if (CharacterRun.JumpTakeoffTimerSec > 0.0f) {
+        constexpr f32 TickRoundingSec = 1e-4f;
+        CharacterRun.JumpTakeoffTimerSec -= DeltaSec;
+        if (CharacterRun.JumpTakeoffTimerSec <= TickRoundingSec) {
+            CharacterRun.JumpTakeoffTimerSec = 0.0f;
+            BufferJump = true;
+        }
+    }
+    if (BufferJump) {
+        CharacterRun.JumpBufferTimerSec = Tuning.JumpBufferTimeSec;
+    } else {
+        CharacterRun.JumpBufferTimerSec = std::max(0.0f, CharacterRun.JumpBufferTimerSec - DeltaSec);
+    }
+}
+
+// Swaps to the crouching or standing capsule when the wish changed and the new shape fits.
+void UpdateCrouchShape(
+    JoltSimulationState& Sim,
+    TrackedCharacterRecord& Record,
+    CharacterControllerRuntimeComponent& CharacterRun,
+    bool WantsCrouch,
+    const JPH::ObjectLayerFilter& ObjectFilter,
+    const JPH::BodyFilter& BodyFilter
+) {
+    if (WantsCrouch == CharacterRun.UsingCrouchShape) {
+        return;
+    }
+    const JPH::Shape* DesiredShape = WantsCrouch ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
+    if (Record.Character->SetShape(
+            DesiredShape,
+            0.02f,
+            JPH::BroadPhaseLayerFilter{},
+            ObjectFilter,
+            BodyFilter,
+            JPH::ShapeFilter{},
+            *Sim.TempAllocator
+        )) {
+        Record.AppliedCrouchShape = WantsCrouch;
+        CharacterRun.UsingCrouchShape = WantsCrouch;
+        SyncCharacterPresence(Sim, Record, true);
+    }
+}
+
+// Applies a root-motion turn to the character and returns the root-motion move as a horizontal velocity.
+[[nodiscard]] core::Vec3 ApplyRootMotion(
+    TrackedCharacterRecord& Record,
+    const CharacterRootMotionRequest& Motion,
+    f32 DeltaSec
+) {
+    if (std::abs(Motion.YawDeltaRad) > 1e-6f) {
+        const core::Quat YawDelta = glm::angleAxis(Motion.YawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f});
+        Record.LastRotation = SafeNormalizeQuat(YawDelta * Record.LastRotation);
+        Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
+    }
+    return core::Vec3{Motion.WorldDeltaM.x / DeltaSec, 0.0f, Motion.WorldDeltaM.z / DeltaSec};
+}
+
+// Accelerates the velocity relative to the ground toward the desired one: traction-scaled ground limits on ground,
+// air control in the air.
+[[nodiscard]] core::Vec3 AccelerateRelativeHorizontal(
+    const PhysicsWorld::ImplState& State,
+    const CharacterControllerComponent& Tuning,
+    const core::Quat& Rotation,
+    const core::Vec3& RelativeHorizontal,
+    const core::Vec3& DesiredHorizontalVelocity,
+    std::optional<SurfaceType> GroundSurface,
+    f32 ClampedMagnitude,
+    f32 DeltaSec
+) {
+    core::GroundMoveLimits Limits{
+        .AccelerationMps2 = Tuning.AirControlAccelerationMps2,
+        .DecelerationMps2 = Tuning.AirControlAccelerationMps2,
+    };
+    if (GroundSurface.has_value()) {
+        const f32 SurfaceTraction = std::clamp(State.Surfaces.Get(*GroundSurface).TractionScale, 0.15f, 1.5f);
+        Limits = GroundMoveLimitsOf(Tuning);
+        Limits.AccelerationMps2 *= SurfaceTraction;
+        Limits.DecelerationMps2 *= SurfaceTraction;
+    }
+    const core::Vec3 Facing = SafeNormalizeQuat(Rotation) * core::Axis::Forward;
+    const core::Vec2 Planar = core::StepGroundVelocity(
+        core::Vec2{RelativeHorizontal.x, RelativeHorizontal.z},
+        core::Vec2{DesiredHorizontalVelocity.x, DesiredHorizontalVelocity.z},
+        glm::normalize(core::Vec2{Facing.x, Facing.z} + core::YawForwardXz(0.0f) * 1e-6f),
+        ClampedMagnitude > 0.01f,
+        Limits,
+        DeltaSec
+    );
+    return core::Vec3{Planar.x, 0.0f, Planar.y};
+}
+
+// Turns the character toward the move direction at its turn speed, or following the animation's turn when it has one.
+void TurnTowardMove(
+    TrackedCharacterRecord& Record,
+    const CharacterControllerComponent& Tuning,
+    const core::Vec3& MoveDirection,
+    std::optional<f32> AnimationTurnRad,
+    f32 DeltaSec
+) {
+    const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
+    const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;
+    const f32 RemainingRad = core::YawOf(LocalTarget);
+    const f32 OwnStepRad = core::FacingTurnStepRad(RemainingRad, glm::radians(Tuning.TurnSpeedDegPerSec), DeltaSec);
+    const f32 StepRad = AnimationTurnRad.has_value()
+        ? FacingStepFollowingAnimation(RemainingRad, OwnStepRad, *AnimationTurnRad, Tuning.TurnFollowsAnimationBlend)
+        : OwnStepRad;
+    Record.LastRotation = SafeNormalizeQuat(glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Rotation);
+    Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
+}
+
+// Writes the solved velocity, blocked velocity, ground and movement state back to the runtime component.
+void StoreCharacterStepResults(
+    TrackedCharacterRecord& Record,
+    CharacterControllerRuntimeComponent& CharacterRun,
+    bool PostGrounded,
+    bool DidJump,
+    const core::WorldPosition64& StartPosition,
+    f32 DeltaSec
+) {
+    const core::Vec3 SolvedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
+    CharacterRun.VelocityMps = SolvedVelocity;
+    CharacterRun.HorizontalSpeedMps =
+        std::sqrt(SolvedVelocity.x * SolvedVelocity.x + SolvedVelocity.z * SolvedVelocity.z);
+    if (DeltaSec > 0.0f) {
+        constexpr f32 HalfLifeSec = 0.05f;
+        core::Vec3 BlockedMps = SolvedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
+        BlockedMps.y = 0.0f;
+        CharacterRun.BlockedVelocityMps =
+            glm::mix(BlockedMps, CharacterRun.BlockedVelocityMps, std::exp2(-DeltaSec / HalfLifeSec));
+    }
+    CharacterRun.IsGrounded = PostGrounded;
+    CharacterRun.GroundSurface =
+        PostGrounded ? ExtractMaterialSurface(Record.Character->GetGroundMaterial()) : SurfaceType::Default;
+
+    if (CharacterRun.State != CharacterMovementState::RecoveringFromRagdoll) {
+        if (DidJump || (!PostGrounded && SolvedVelocity.y > 0.25f)) {
+            CharacterRun.State = CharacterMovementState::Jumping;
+        } else if (!PostGrounded) {
+            CharacterRun.State = CharacterMovementState::Falling;
+        } else if (CharacterRun.UsingCrouchShape) {
+            CharacterRun.State = CharacterMovementState::Crouching;
+        } else {
+            CharacterRun.State = CharacterMovementState::Grounded;
+        }
+    }
+    Record.CachedState = CharacterRun.State;
+    Record.CachedGrounded = CharacterRun.IsGrounded;
+}
+
+// One tick of a character the physics moves: input, jump and crouch, velocity, the Jolt move, facing and results.
+void MoveCharacter(
+    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    CharacterStepWorld& TargetWorld,
+    world::EntityId Entity,
+    TrackedCharacterRecord& Record,
+    CharacterControllerRuntimeComponent& CharacterRun,
+    const CharacterStepRequests& Requests,
+    const MaskedObjectLayerFilter& ObjectFilter,
+    bool IsRecoveringRagdoll,
+    f32 DeltaSec
+) {
+    const CharacterControllerComponent& Tuning = Record.ActiveTuning;
+    SyncCharacterPresence(Sim, Record, true);
+    const QueryBodyExclusionFilter BodyFilter(
+        PhysicsQueryFilter{.IgnoreSensors = true},
+        Record.Character->GetInnerBodyID()
+    );
+
+    static const CharacterMoveInputComponent NoMoveInput{};
+    const auto* AskedMoveInput = TargetWorld.TryGet<CharacterMoveInputComponent>(Record.Entity);
+    const CharacterMoveInputComponent& MoveIntent = AskedMoveInput != nullptr ? *AskedMoveInput : NoMoveInput;
+    const CharacterMoveDirection Move = ResolveMoveDirection(MoveIntent, IsRecoveringRagdoll);
+    const core::Vec3& MoveDirection = Move.Direction;
+
+    Record.Character->UpdateGroundVelocity();
+    const bool OnSupportedGround = IsStandingOnGround(*Record.Character) &&
+        !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
+    SurfaceType GroundSurf = SurfaceType::Default;
+    if (OnSupportedGround) {
+        GroundSurf = ExtractMaterialSurface(Record.Character->GetGroundMaterial());
+        CharacterRun.CoyoteTimerSec = Tuning.CoyoteTimeSec;
+    } else {
+        CharacterRun.CoyoteTimerSec = std::max(0.0f, CharacterRun.CoyoteTimerSec - DeltaSec);
+    }
+    UpdateJumpTimers(
+        CharacterRun,
+        Tuning,
+        Requests.Jumps.contains(Entity) && !IsRecoveringRagdoll,
+        OnSupportedGround,
+        DeltaSec
+    );
+    UpdateCrouchShape(Sim, Record, CharacterRun, MoveIntent.Crouch && OnSupportedGround, ObjectFilter, BodyFilter);
+
+    const f32 TargetSpeed = std::max(0.0f, MoveIntent.MoveSpeedMps);
+    const auto Turn = Requests.Turns.find(Entity);
+    const std::optional<f32> AnimationTurnRad =
+        Turn != Requests.Turns.end() ? std::optional<f32>{Turn->second} : std::nullopt;
+    core::Vec3 DesiredHorizontalVelocity =
+        (AnimationTurnRad.has_value()
+             ? MoveDirectionFollowingFacing(MoveDirection, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
+             : MoveDirection) *
+        (TargetSpeed * Move.ClampedMagnitude);
+    bool UsedRootMotionStep = false;
+    if (const auto Motion = Requests.RootMotions.find(Entity);
+        Motion != Requests.RootMotions.end() && DeltaSec > 1e-5f) {
+        DesiredHorizontalVelocity = ApplyRootMotion(Record, Motion->second, DeltaSec);
+        UsedRootMotionStep = true;
+    }
+
+    const core::Vec3 PreviousVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
+    const core::Vec3 GroundVelocity =
+        OnSupportedGround ? FromJoltVec3(Record.Character->GetGroundVelocity()) : core::Vec3{0.0f, 0.0f, 0.0f};
+    core::Vec3 RelativeHorizontal{PreviousVelocity.x - GroundVelocity.x, 0.0f, PreviousVelocity.z - GroundVelocity.z};
+    if (UsedRootMotionStep) {
+        RelativeHorizontal = DesiredHorizontalVelocity;
+    } else {
+        RelativeHorizontal = AccelerateRelativeHorizontal(
+            State,
+            Tuning,
+            Record.LastRotation,
+            RelativeHorizontal,
+            DesiredHorizontalVelocity,
+            OnSupportedGround ? std::optional<SurfaceType>{GroundSurf} : std::nullopt,
+            Move.ClampedMagnitude,
+            DeltaSec
+        );
+    }
+
+    const core::Vec3 EffectiveGravity = State.Config.Gravity * Tuning.GravityScale;
+    f32 NextVerticalVelocity = OnSupportedGround ? GroundVelocity.y : PreviousVelocity.y;
+    bool DidJump = false;
+    if (CharacterRun.JumpBufferTimerSec > 0.0f && CharacterRun.CoyoteTimerSec > 0.0f &&
+        !CharacterRun.UsingCrouchShape) {
+        NextVerticalVelocity = GroundVelocity.y + Tuning.JumpVelocityMps;
+        CharacterRun.JumpBufferTimerSec = 0.0f;
+        CharacterRun.CoyoteTimerSec = 0.0f;
+        DidJump = true;
+    } else if (!OnSupportedGround || glm::length(RelativeHorizontal) > 1e-3f) {
+        NextVerticalVelocity += EffectiveGravity.y * DeltaSec;
+    }
+
+    JPH::Vec3 CombinedVelocity = ToJoltVec3(
+        core::Vec3{
+            GroundVelocity.x + RelativeHorizontal.x,
+            NextVerticalVelocity,
+            GroundVelocity.z + RelativeHorizontal.z
+        }
+    );
+    if (Record.Character->GetGroundState() == JPH::CharacterBase::EGroundState::OnSteepGround) {
+        CombinedVelocity = Record.Character->CancelVelocityTowardsSteepSlopes(CombinedVelocity);
+    }
+    Record.Character->SetLinearVelocity(CombinedVelocity);
+
+    JPH::CharacterVirtual::ExtendedUpdateSettings ExtendedSettings{};
+    ExtendedSettings.mStickToFloorStepDown =
+        DidJump ? JPH::Vec3::sZero() : JPH::Vec3(0.0f, -Tuning.StickToFloorStepDownM, 0.0f);
+    ExtendedSettings.mWalkStairsStepUp = JPH::Vec3(0.0f, Tuning.MaxStepHeightM, 0.0f);
+    const core::WorldPosition64 StartPosition = FromJoltRVec3(Record.Character->GetPosition());
+    Record.Character->ExtendedUpdate(
+        DeltaSec,
+        ToJoltVec3(EffectiveGravity),
+        ExtendedSettings,
+        JPH::BroadPhaseLayerFilter{},
+        ObjectFilter,
+        BodyFilter,
+        JPH::ShapeFilter{},
+        *Sim.TempAllocator
+    );
+
+    if (Move.ClampedMagnitude > 0.05f) {
+        TurnTowardMove(Record, Tuning, MoveDirection, AnimationTurnRad, DeltaSec);
+    }
+    Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
+    const bool PostGrounded = IsStandingOnGround(*Record.Character) &&
+        !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
+    StoreCharacterStepResults(Record, CharacterRun, PostGrounded, DidJump, StartPosition, DeltaSec);
+}
+
+}  // namespace
+
 void StepCharacters(
     PhysicsWorld& /*Physics*/,
     PhysicsWorld::ImplState& State,
@@ -499,20 +896,7 @@ void StepCharacters(
     CharacterStepWorld TargetWorld,
     f32 DeltaSec
 ) {
-    std::set<world::EntityId> Jumps;
-    for (const CharacterJumpRequest& Jump : TargetWorld.TakeRequests<CharacterJumpRequest>()) {
-        Jumps.insert(TargetWorld.Resolve(Jump.Target));
-    }
-    std::map<world::EntityId, CharacterRootMotionRequest> RootMotions;
-    for (const CharacterRootMotionRequest& Motion : TargetWorld.TakeRequests<CharacterRootMotionRequest>()) {
-        CharacterRootMotionRequest& Sum = RootMotions[TargetWorld.Resolve(Motion.Target)];
-        Sum.WorldDeltaM += Motion.WorldDeltaM;
-        Sum.YawDeltaRad += Motion.YawDeltaRad;
-    }
-    std::map<world::EntityId, f32> Turns;
-    for (const CharacterAnimationTurnRequest& Turn : TargetWorld.TakeRequests<CharacterAnimationTurnRequest>()) {
-        Turns[TargetWorld.Resolve(Turn.Target)] += Turn.YawDeltaRad;
-    }
+    const CharacterStepRequests Requests = TakeCharacterStepRequests(TargetWorld);
     if (Sim.CharactersByEntity.empty() || DeltaSec <= 0.0f) {
         return;
     }
@@ -528,287 +912,38 @@ void StepCharacters(
             continue;
         }
 
-        const CharacterControllerComponent& Tuning = Record.ActiveTuning;
-
-        // 0. Active Jolt Ragdoll owns entity collision & transform; keep CharacterVirtual dormant.
+        // An active Jolt ragdoll owns the entity's collision and transform; keep the CharacterVirtual dormant.
         if (CharacterRun->State == CharacterMovementState::Ragdoll) {
-            CharacterRun->HorizontalSpeedMps = 0.0f;
-            CharacterRun->IsGrounded = false;
-            SyncCharacterPresence(Sim, Record, false);
-            if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-                Record.LastPosition = Transform->Position;
-                Record.LastRotation = SafeNormalizeQuat(Transform->Rotation);
-                Record.Character->SetPosition(ToJoltRVec3(Record.LastPosition));
-                Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
-            }
-            Record.CachedState = CharacterRun->State;
-            Record.CachedGrounded = false;
+            ParkCharacter(TargetWorld, Sim, Record, *CharacterRun, /*StopMotion=*/false);
             continue;
         }
-
+        // Stays set for the whole tick, also when the recovery ends now.
         const bool IsRecoveringRagdoll = (CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll);
         if (IsRecoveringRagdoll) {
-            CharacterRun->StateTimerSec += DeltaSec;
-            const f32 RecoverDuration = std::max(0.05f, CharacterRun->RecoveryDurationSec);
-            if (CharacterRun->StateTimerSec >= RecoverDuration) {
-                CharacterRun->State = CharacterMovementState::Grounded;
-                CharacterRun->StateTimerSec = 0.0f;
-                if (auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Record.Entity)) {
-                    if (RagdollRun->IsRecovering()) {
-                        RagdollRun->State = RagdollState::Inactive;
-                    }
-                }
-            }
+            AdvanceRagdollRecovery(TargetWorld, Record.Entity, *CharacterRun, DeltaSec);
         }
-
         if (TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity)) {
             CharacterRun->State = CharacterMovementState::ExternalControl;
-            CharacterRun->HorizontalSpeedMps = 0.0f;
-            CharacterRun->IsGrounded = false;
-            SyncCharacterPresence(Sim, Record, false);
-            if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-                Record.LastPosition = Transform->Position;
-                Record.LastRotation = SafeNormalizeQuat(Transform->Rotation);
-                Record.Character->SetPosition(ToJoltRVec3(Record.LastPosition));
-                Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
-                Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
-            }
-            Record.CachedState = CharacterRun->State;
-            Record.CachedGrounded = false;
+            ParkCharacter(TargetWorld, Sim, Record, *CharacterRun, /*StopMotion=*/true);
             continue;
         }
         if (CharacterRun->State == CharacterMovementState::ExternalControl) {
             CharacterRun->State = CharacterMovementState::Grounded;
             CharacterRun->StateTimerSec = 0.0f;
-            if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-                Record.LastPosition = Transform->Position;
-                Record.LastRotation = SafeNormalizeQuat(Transform->Rotation);
-                Record.Character->SetPosition(ToJoltRVec3(Record.LastPosition));
-                Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
-                Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
-            }
+            SnapCharacterToTransform(TargetWorld, Record, /*StopMotion=*/true);
         }
-
-        SyncCharacterPresence(Sim, Record, true);
-        const QueryBodyExclusionFilter BodyFilter(
-            PhysicsQueryFilter{.IgnoreSensors = true},
-            Record.Character->GetInnerBodyID()
-        );
-
-        static const CharacterMoveInputComponent NoMoveInput{};
-        const auto* AskedMoveInput = TargetWorld.TryGet<CharacterMoveInputComponent>(Record.Entity);
-        const CharacterMoveInputComponent& MoveIntent = AskedMoveInput != nullptr ? *AskedMoveInput : NoMoveInput;
-        const f32 ReferenceYaw = MoveIntent.ReferenceYawRad.Value;
-        const core::Vec3 ForwardBasis = core::YawForward(ReferenceYaw);
-        const core::Vec3 RightBasis = core::YawRight(ReferenceYaw);
-        const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : MoveIntent.MoveInput;
-        core::Vec3 MoveDirection = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
-        const f32 InputMagnitude = glm::length(MoveDirection);
-        const f32 ClampedMagnitude = std::clamp(InputMagnitude, 0.0f, 1.0f);
-        if (InputMagnitude > 1e-4f) {
-            MoveDirection /= InputMagnitude;
-        } else {
-            MoveDirection = core::Vec3{0.0f, 0.0f, 0.0f};
-        }
-
-        Record.Character->UpdateGroundVelocity();
-        const bool OnSupportedGround = IsStandingOnGround(*Record.Character) &&
-            !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
-
-        SurfaceType GroundSurf = SurfaceType::Default;
-        if (OnSupportedGround) {
-            GroundSurf = ExtractMaterialSurface(Record.Character->GetGroundMaterial());
-            CharacterRun->CoyoteTimerSec = Tuning.CoyoteTimeSec;
-        } else {
-            CharacterRun->CoyoteTimerSec = std::max(0.0f, CharacterRun->CoyoteTimerSec - DeltaSec);
-        }
-
-        const bool Pressed = Jumps.contains(Entity) && !IsRecoveringRagdoll;
-        const bool StartsPushOff = Pressed && OnSupportedGround && Tuning.JumpTakeoffDelaySec > 0.0f &&
-            CharacterRun->JumpTakeoffTimerSec <= 0.0f;
-        bool BufferJump = Pressed && !StartsPushOff && CharacterRun->JumpTakeoffTimerSec <= 0.0f;
-        if (StartsPushOff) {
-            CharacterRun->JumpTakeoffTimerSec = Tuning.JumpTakeoffDelaySec;
-        }
-        if (CharacterRun->JumpTakeoffTimerSec > 0.0f) {
-            constexpr f32 TickRoundingSec = 1e-4f;
-            CharacterRun->JumpTakeoffTimerSec -= DeltaSec;
-            if (CharacterRun->JumpTakeoffTimerSec <= TickRoundingSec) {
-                CharacterRun->JumpTakeoffTimerSec = 0.0f;
-                BufferJump = true;
-            }
-        }
-        if (BufferJump) {
-            CharacterRun->JumpBufferTimerSec = Tuning.JumpBufferTimeSec;
-        } else {
-            CharacterRun->JumpBufferTimerSec = std::max(0.0f, CharacterRun->JumpBufferTimerSec - DeltaSec);
-        }
-
-        const bool WantsCrouch = MoveIntent.Crouch && OnSupportedGround;
-        if (WantsCrouch != CharacterRun->UsingCrouchShape) {
-            const JPH::Shape* DesiredShape =
-                WantsCrouch ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
-            if (Record.Character->SetShape(
-                    DesiredShape,
-                    0.02f,
-                    JPH::BroadPhaseLayerFilter{},
-                    ObjectFilter,
-                    BodyFilter,
-                    JPH::ShapeFilter{},
-                    *Sim.TempAllocator
-                )) {
-                Record.AppliedCrouchShape = WantsCrouch;
-                CharacterRun->UsingCrouchShape = WantsCrouch;
-                SyncCharacterPresence(Sim, Record, true);
-            }
-        }
-
-        const f32 TargetSpeed = std::max(0.0f, MoveIntent.MoveSpeedMps);
-
-        bool UsedRootMotionStep = false;
-        const auto Turn = Turns.find(Entity);
-        const bool HasAnimationTurn = Turn != Turns.end();
-        core::Vec3 DesiredHorizontalVelocity =
-            (HasAnimationTurn
-                 ? MoveDirectionFollowingFacing(MoveDirection, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
-                 : MoveDirection) *
-            (TargetSpeed * ClampedMagnitude);
-        if (const auto Motion = RootMotions.find(Entity); Motion != RootMotions.end() && DeltaSec > 1e-5f) {
-            if (std::abs(Motion->second.YawDeltaRad) > 1e-6f) {
-                const core::Quat YawDelta = glm::angleAxis(Motion->second.YawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f});
-                Record.LastRotation = SafeNormalizeQuat(YawDelta * Record.LastRotation);
-                Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
-            }
-            DesiredHorizontalVelocity = core::Vec3{
-                Motion->second.WorldDeltaM.x / DeltaSec,
-                0.0f,
-                Motion->second.WorldDeltaM.z / DeltaSec,
-            };
-            UsedRootMotionStep = true;
-        }
-
-        const core::Vec3 PreviousVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
-        const core::Vec3 GroundVelocity =
-            OnSupportedGround ? FromJoltVec3(Record.Character->GetGroundVelocity()) : core::Vec3{0.0f, 0.0f, 0.0f};
-        core::Vec3 RelativeHorizontal{
-            PreviousVelocity.x - GroundVelocity.x,
-            0.0f,
-            PreviousVelocity.z - GroundVelocity.z
-        };
-
-        if (UsedRootMotionStep) {
-            RelativeHorizontal = DesiredHorizontalVelocity;
-        } else {
-            core::GroundMoveLimits Limits{
-                .AccelerationMps2 = Tuning.AirControlAccelerationMps2,
-                .DecelerationMps2 = Tuning.AirControlAccelerationMps2,
-            };
-            if (OnSupportedGround) {
-                const f32 SurfaceTraction = std::clamp(State.Surfaces.Get(GroundSurf).TractionScale, 0.15f, 1.5f);
-                Limits = GroundMoveLimitsOf(Tuning);
-                Limits.AccelerationMps2 *= SurfaceTraction;
-                Limits.DecelerationMps2 *= SurfaceTraction;
-            }
-            const core::Vec3 Facing = SafeNormalizeQuat(Record.LastRotation) * core::Axis::Forward;
-            const core::Vec2 Planar = core::StepGroundVelocity(
-                core::Vec2{RelativeHorizontal.x, RelativeHorizontal.z},
-                core::Vec2{DesiredHorizontalVelocity.x, DesiredHorizontalVelocity.z},
-                glm::normalize(core::Vec2{Facing.x, Facing.z} + core::YawForwardXz(0.0f) * 1e-6f),
-                ClampedMagnitude > 0.01f,
-                Limits,
-                DeltaSec
-            );
-            RelativeHorizontal = core::Vec3{Planar.x, 0.0f, Planar.y};
-        }
-
-        const core::Vec3 EffectiveGravity = State.Config.Gravity * Tuning.GravityScale;
-        f32 NextVerticalVelocity = OnSupportedGround ? GroundVelocity.y : PreviousVelocity.y;
-
-        bool DidJump = false;
-        if (CharacterRun->JumpBufferTimerSec > 0.0f && CharacterRun->CoyoteTimerSec > 0.0f &&
-            !CharacterRun->UsingCrouchShape) {
-            NextVerticalVelocity = GroundVelocity.y + Tuning.JumpVelocityMps;
-            CharacterRun->JumpBufferTimerSec = 0.0f;
-            CharacterRun->CoyoteTimerSec = 0.0f;
-            DidJump = true;
-        } else if (!OnSupportedGround || glm::length(RelativeHorizontal) > 1e-3f) {
-            NextVerticalVelocity += EffectiveGravity.y * DeltaSec;
-        }
-
-        JPH::Vec3 CombinedVelocity = ToJoltVec3(
-            core::Vec3{
-                GroundVelocity.x + RelativeHorizontal.x,
-                NextVerticalVelocity,
-                GroundVelocity.z + RelativeHorizontal.z
-            }
-        );
-        if (Record.Character->GetGroundState() == JPH::CharacterBase::EGroundState::OnSteepGround) {
-            CombinedVelocity = Record.Character->CancelVelocityTowardsSteepSlopes(CombinedVelocity);
-        }
-        Record.Character->SetLinearVelocity(CombinedVelocity);
-
-        JPH::CharacterVirtual::ExtendedUpdateSettings ExtendedSettings{};
-        ExtendedSettings.mStickToFloorStepDown =
-            DidJump ? JPH::Vec3::sZero() : JPH::Vec3(0.0f, -Tuning.StickToFloorStepDownM, 0.0f);
-        ExtendedSettings.mWalkStairsStepUp = JPH::Vec3(0.0f, Tuning.MaxStepHeightM, 0.0f);
-
-        const core::WorldPosition64 StartPosition = FromJoltRVec3(Record.Character->GetPosition());
-        Record.Character->ExtendedUpdate(
-            DeltaSec,
-            ToJoltVec3(EffectiveGravity),
-            ExtendedSettings,
-            JPH::BroadPhaseLayerFilter{},
+        MoveCharacter(
+            State,
+            Sim,
+            TargetWorld,
+            Entity,
+            Record,
+            *CharacterRun,
+            Requests,
             ObjectFilter,
-            BodyFilter,
-            JPH::ShapeFilter{},
-            *Sim.TempAllocator
+            IsRecoveringRagdoll,
+            DeltaSec
         );
-
-        if (ClampedMagnitude > 0.05f) {
-            const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
-            const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;
-            const f32 RemainingRad = core::YawOf(LocalTarget);
-            const f32 OwnStepRad =
-                core::FacingTurnStepRad(RemainingRad, glm::radians(Tuning.TurnSpeedDegPerSec), DeltaSec);
-            const f32 StepRad = HasAnimationTurn
-                ? FacingStepFollowingAnimation(RemainingRad, OwnStepRad, Turn->second, Tuning.TurnFollowsAnimationBlend)
-                : OwnStepRad;
-            Record.LastRotation = SafeNormalizeQuat(glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Rotation);
-            Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
-        }
-        Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
-
-        const bool PostGrounded = IsStandingOnGround(*Record.Character) &&
-            !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
-        const core::Vec3 SolvedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
-        CharacterRun->VelocityMps = SolvedVelocity;
-        CharacterRun->HorizontalSpeedMps =
-            std::sqrt(SolvedVelocity.x * SolvedVelocity.x + SolvedVelocity.z * SolvedVelocity.z);
-        if (DeltaSec > 0.0f) {
-            constexpr f32 HalfLifeSec = 0.05f;
-            core::Vec3 BlockedMps =
-                SolvedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
-            BlockedMps.y = 0.0f;
-            CharacterRun->BlockedVelocityMps =
-                glm::mix(BlockedMps, CharacterRun->BlockedVelocityMps, std::exp2(-DeltaSec / HalfLifeSec));
-        }
-        CharacterRun->IsGrounded = PostGrounded;
-        CharacterRun->GroundSurface =
-            PostGrounded ? ExtractMaterialSurface(Record.Character->GetGroundMaterial()) : SurfaceType::Default;
-
-        if (CharacterRun->State != CharacterMovementState::RecoveringFromRagdoll) {
-            if (DidJump || (!PostGrounded && SolvedVelocity.y > 0.25f)) {
-                CharacterRun->State = CharacterMovementState::Jumping;
-            } else if (!PostGrounded) {
-                CharacterRun->State = CharacterMovementState::Falling;
-            } else if (CharacterRun->UsingCrouchShape) {
-                CharacterRun->State = CharacterMovementState::Crouching;
-            } else {
-                CharacterRun->State = CharacterMovementState::Grounded;
-            }
-        }
-        Record.CachedState = CharacterRun->State;
-        Record.CachedGrounded = CharacterRun->IsGrounded;
     }
 }
 

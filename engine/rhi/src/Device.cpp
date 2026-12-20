@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -161,44 +162,83 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
 
 }  // namespace
 
-Device::Device()
-    : Impl(std::make_unique<ImplState>()) {}
+namespace {
 
-Device::~Device() {
-    Shutdown();
-}
-
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-core::Result<void> Device::Initialize(const DeviceConfig& Config) {
-    if (Impl->Initialized) {
-        return {};
-    }
-
-    Impl->Config = Config;
-    Impl->Properties = DeviceProperties{};
-    ResetValidationStats();
-
-    if (Config.EnableValidation) {
-        ConfigureValidationLayerSearchPath();
-    }
-
-    if (volkInitialize() != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::Unsupported, "volkInitialize failed (no Vulkan loader found on system)");
-    }
-
+[[nodiscard]] std::vector<VkLayerProperties> EnumerateInstanceLayers() {
     u32 LayerCount = 0;
     vkEnumerateInstanceLayerProperties(&LayerCount, nullptr);
     std::vector<VkLayerProperties> AvailableLayers(LayerCount);
     if (LayerCount > 0) {
         vkEnumerateInstanceLayerProperties(&LayerCount, AvailableLayers.data());
     }
+    return AvailableLayers;
+}
 
+// The instance extensions of the loader (LayerName null) or of one layer.
+[[nodiscard]] std::vector<VkExtensionProperties> EnumerateInstanceExtensions(const char* LayerName) {
     u32 ExtensionCount = 0;
-    vkEnumerateInstanceExtensionProperties(nullptr, &ExtensionCount, nullptr);
+    vkEnumerateInstanceExtensionProperties(LayerName, &ExtensionCount, nullptr);
     std::vector<VkExtensionProperties> AvailableExtensions(ExtensionCount);
     if (ExtensionCount > 0) {
-        vkEnumerateInstanceExtensionProperties(nullptr, &ExtensionCount, AvailableExtensions.data());
+        vkEnumerateInstanceExtensionProperties(LayerName, &ExtensionCount, AvailableExtensions.data());
     }
+    return AvailableExtensions;
+}
+
+[[nodiscard]] std::vector<VkExtensionProperties> EnumerateDeviceExtensions(VkPhysicalDevice PhysicalDevice) {
+    u32 DeviceExtensionCount = 0;
+    vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &DeviceExtensionCount, nullptr);
+    std::vector<VkExtensionProperties> DeviceExtensions(DeviceExtensionCount);
+    if (DeviceExtensionCount > 0) {
+        vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &DeviceExtensionCount, DeviceExtensions.data());
+    }
+    return DeviceExtensions;
+}
+
+[[nodiscard]] std::vector<VkQueueFamilyProperties> EnumerateQueueFamilies(VkPhysicalDevice PhysicalDevice) {
+    u32 QueueFamilyCount = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(PhysicalDevice, &QueueFamilyCount, nullptr);
+    std::vector<VkQueueFamilyProperties> QueueProps(QueueFamilyCount);
+    if (QueueFamilyCount > 0) {
+        vkGetPhysicalDeviceQueueFamilyProperties(PhysicalDevice, &QueueFamilyCount, QueueProps.data());
+    }
+    return QueueProps;
+}
+
+// The instance extensions the window system needs for a swapchain (none for a headless device).
+[[nodiscard]] core::Result<void> AddSwapchainInstanceExtensions(
+    const DeviceConfig& Config,
+    std::vector<const char*>& EnabledInstanceExtensions
+) {
+    if (!Config.EnableSwapchain) {
+        return {};
+    }
+#if defined(PLANA_HEADLESS_ONLY)
+    (void)EnabledInstanceExtensions;
+    return core::Fail(core::ErrorCode::Unsupported, "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON");
+#else
+    if (Config.TargetPlatform == nullptr || Config.TargetPlatform->GetNativeWindowHandle() == nullptr) {
+        return core::Fail(core::ErrorCode::Unsupported, "EnableSwapchain=true requires an initialized SDL3 window");
+    }
+    Uint32 SdlExtensionCount = 0;
+    const char* const* SdlExtensions = SDL_Vulkan_GetInstanceExtensions(&SdlExtensionCount);
+    if (SdlExtensions == nullptr || SdlExtensionCount == 0) {
+        return core::Fail(
+            core::ErrorCode::DeviceLost,
+            std::format("SDL_Vulkan_GetInstanceExtensions failed: {}", SDL_GetError())
+        );
+    }
+    for (Uint32 Index = 0; Index < SdlExtensionCount; ++Index) {
+        EnabledInstanceExtensions.push_back(SdlExtensions[Index]);
+    }
+    return {};
+#endif
+}
+
+// Creates the Vulkan 1.3 instance, with the validation layer and its message callback when asked for and present.
+[[nodiscard]] core::Result<void> CreateInstance(DeviceImplState& State, const DeviceConfig& Config) {
+    const std::vector<VkLayerProperties> AvailableLayers = EnumerateInstanceLayers();
+    const std::vector<VkExtensionProperties> AvailableExtensions = EnumerateInstanceExtensions(nullptr);
 
     std::vector<const char*> EnabledLayers;
     std::vector<const char*> EnabledInstanceExtensions;
@@ -206,51 +246,21 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
 
     if (Config.EnableValidation && HasLayer(AvailableLayers, ValidationLayerName)) {
         EnabledLayers.push_back(ValidationLayerName);
-        Impl->ValidationEnabled = true;
-
+        State.ValidationEnabled = true;
         if (!HasDebugUtilities) {
-            u32 ValidationExtensionCount = 0;
-            vkEnumerateInstanceExtensionProperties(ValidationLayerName, &ValidationExtensionCount, nullptr);
-            std::vector<VkExtensionProperties> ValidationExtensions(ValidationExtensionCount);
-            if (ValidationExtensionCount > 0) {
-                vkEnumerateInstanceExtensionProperties(
-                    ValidationLayerName,
-                    &ValidationExtensionCount,
-                    ValidationExtensions.data()
-                );
-            }
-            HasDebugUtilities = HasExtension(ValidationExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            HasDebugUtilities =
+                HasExtension(EnumerateInstanceExtensions(ValidationLayerName), VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
         }
     } else if (Config.EnableValidation) {
         PLANA_LOG_WARN("VK_LAYER_KHRONOS_validation requested but not found by loader");
     }
 
-    if (Impl->ValidationEnabled && HasDebugUtilities) {
+    const bool UseDebugMessenger = State.ValidationEnabled && HasDebugUtilities;
+    if (UseDebugMessenger) {
         EnabledInstanceExtensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
-
-    if (Config.EnableSwapchain) {
-#if defined(PLANA_HEADLESS_ONLY)
-        return core::Fail(
-            core::ErrorCode::Unsupported,
-            "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON"
-        );
-#else
-        if (Config.TargetPlatform == nullptr || Config.TargetPlatform->GetNativeWindowHandle() == nullptr) {
-            return core::Fail(core::ErrorCode::Unsupported, "EnableSwapchain=true requires an initialized SDL3 window");
-        }
-        Uint32 SdlExtensionCount = 0;
-        const char* const* SdlExtensions = SDL_Vulkan_GetInstanceExtensions(&SdlExtensionCount);
-        if (SdlExtensions == nullptr || SdlExtensionCount == 0) {
-            return core::Fail(
-                core::ErrorCode::DeviceLost,
-                std::format("SDL_Vulkan_GetInstanceExtensions failed: {}", SDL_GetError())
-            );
-        }
-        for (Uint32 Index = 0; Index < SdlExtensionCount; ++Index) {
-            EnabledInstanceExtensions.push_back(SdlExtensions[Index]);
-        }
-#endif
+    if (core::Result<void> Added = AddSwapchainInstanceExtensions(Config, EnabledInstanceExtensions); !Added) {
+        return Added;
     }
 
     VkApplicationInfo AppInfo{};
@@ -268,7 +278,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     DebugCreateInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
         VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     DebugCreateInfo.pfnUserCallback = DebugUtilitiesMessengerCallback;
-    DebugCreateInfo.pUserData = Impl.get();
+    DebugCreateInfo.pUserData = &State;
 
     VkInstanceCreateInfo InstanceInfo{};
     InstanceInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -278,113 +288,90 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     InstanceInfo.enabledExtensionCount = static_cast<u32>(EnabledInstanceExtensions.size());
     InstanceInfo.ppEnabledExtensionNames =
         EnabledInstanceExtensions.empty() ? nullptr : EnabledInstanceExtensions.data();
-    if (Impl->ValidationEnabled && HasDebugUtilities) {
+    if (UseDebugMessenger) {
         InstanceInfo.pNext = &DebugCreateInfo;
     }
 
-    if (vkCreateInstance(&InstanceInfo, nullptr, &Impl->Instance) != VK_SUCCESS) {
+    if (vkCreateInstance(&InstanceInfo, nullptr, &State.Instance) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateInstance (Vulkan 1.3) failed");
     }
-    volkLoadInstance(Impl->Instance);
+    volkLoadInstance(State.Instance);
 
-    if (Impl->ValidationEnabled && HasDebugUtilities && vkCreateDebugUtilsMessengerEXT != nullptr) {
-        (void)vkCreateDebugUtilsMessengerEXT(Impl->Instance, &DebugCreateInfo, nullptr, &Impl->DebugMessenger);
+    if (UseDebugMessenger && vkCreateDebugUtilsMessengerEXT != nullptr) {
+        (void)vkCreateDebugUtilsMessengerEXT(State.Instance, &DebugCreateInfo, nullptr, &State.DebugMessenger);
     }
+    return {};
+}
 
-    if (Config.EnableSwapchain) {
-#if !defined(PLANA_HEADLESS_ONLY)
-        auto* Window = static_cast<SDL_Window*>(Config.TargetPlatform->GetNativeWindowHandle());
-        if (!SDL_Vulkan_CreateSurface(Window, Impl->Instance, nullptr, &Impl->Surface)) {
-            Shutdown();
-            return core::Fail(
-                core::ErrorCode::DeviceLost,
-                std::format("SDL_Vulkan_CreateSurface failed: {}", SDL_GetError())
-            );
+// Whether the adapter has every Vulkan 1.1-1.3 feature the renderer relies on.
+[[nodiscard]] bool HasRequiredFeatures(VkPhysicalDevice Candidate) {
+    VkPhysicalDeviceVulkan13Features Features13{};
+    Features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    VkPhysicalDeviceVulkan12Features Features12{};
+    Features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+    Features12.pNext = &Features13;
+    VkPhysicalDeviceVulkan11Features Features11{};
+    Features11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    Features11.pNext = &Features12;
+    VkPhysicalDeviceFeatures2 Features2{};
+    Features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    Features2.pNext = &Features11;
+    vkGetPhysicalDeviceFeatures2(Candidate, &Features2);
+
+    return Features13.dynamicRendering == VK_TRUE && Features13.synchronization2 == VK_TRUE &&
+        Features12.timelineSemaphore == VK_TRUE && Features12.descriptorIndexing == VK_TRUE &&
+        Features12.bufferDeviceAddress == VK_TRUE && Features12.scalarBlockLayout == VK_TRUE &&
+        Features11.shaderDrawParameters == VK_TRUE && Features2.features.drawIndirectFirstInstance == VK_TRUE;
+}
+
+// The first queue family that does graphics and compute (and presents to the surface when there is one).
+[[nodiscard]] std::optional<u32> FindGraphicsQueueFamily(
+    VkPhysicalDevice Candidate,
+    VkSurfaceKHR Surface,
+    bool NeedsPresent
+) {
+    const std::vector<VkQueueFamilyProperties> QueueProps = EnumerateQueueFamilies(Candidate);
+    for (u32 QIndex = 0; QIndex < QueueProps.size(); ++QIndex) {
+        const VkQueueFlags RequiredFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
+        if ((QueueProps[QIndex].queueFlags & RequiredFlags) != RequiredFlags) {
+            continue;
         }
-#endif
+        if (NeedsPresent) {
+            VkBool32 SupportsPresent = VK_FALSE;
+            vkGetPhysicalDeviceSurfaceSupportKHR(Candidate, QIndex, Surface, &SupportsPresent);
+            if (SupportsPresent == VK_FALSE) {
+                continue;
+            }
+        }
+        return QIndex;
     }
+    return std::nullopt;
+}
 
+// Picks the best usable adapter: a software one when preferred, else discrete over integrated over others.
+[[nodiscard]] core::Result<void> PickPhysicalDevice(DeviceImplState& State, const DeviceConfig& Config) {
     u32 PhysicalCount = 0;
-    vkEnumeratePhysicalDevices(Impl->Instance, &PhysicalCount, nullptr);
+    vkEnumeratePhysicalDevices(State.Instance, &PhysicalCount, nullptr);
     if (PhysicalCount == 0) {
-        Shutdown();
         return core::Fail(core::ErrorCode::Unsupported, "No Vulkan physical devices detected");
     }
     std::vector<VkPhysicalDevice> PhysicalDevices(PhysicalCount);
-    vkEnumeratePhysicalDevices(Impl->Instance, &PhysicalCount, PhysicalDevices.data());
+    vkEnumeratePhysicalDevices(State.Instance, &PhysicalCount, PhysicalDevices.data());
 
     i32 BestScore = -1;
-    u32 BestQueueFamily = 0;
-
     for (VkPhysicalDevice Candidate : PhysicalDevices) {
-        VkPhysicalDeviceVulkan13Features Features13{};
-        Features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-        VkPhysicalDeviceVulkan12Features Features12{};
-        Features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
-        Features12.pNext = &Features13;
-        VkPhysicalDeviceVulkan11Features Features11{};
-        Features11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
-        Features11.pNext = &Features12;
-        VkPhysicalDeviceFeatures2 Features2{};
-        Features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-        Features2.pNext = &Features11;
-        vkGetPhysicalDeviceFeatures2(Candidate, &Features2);
-
         VkPhysicalDeviceProperties Props{};
         vkGetPhysicalDeviceProperties(Candidate, &Props);
-
-        if (Props.apiVersion < VK_API_VERSION_1_3) {
+        if (Props.apiVersion < VK_API_VERSION_1_3 || !HasRequiredFeatures(Candidate)) {
             continue;
         }
-        if (Features13.dynamicRendering == VK_FALSE || Features13.synchronization2 == VK_FALSE ||
-            Features12.timelineSemaphore == VK_FALSE || Features12.descriptorIndexing == VK_FALSE ||
-            Features12.bufferDeviceAddress == VK_FALSE || Features12.scalarBlockLayout == VK_FALSE ||
-            Features11.shaderDrawParameters == VK_FALSE || Features2.features.drawIndirectFirstInstance == VK_FALSE) {
+        if (Config.EnableSwapchain &&
+            !HasExtension(EnumerateDeviceExtensions(Candidate), VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
             continue;
         }
-
-        if (Config.EnableSwapchain) {
-            u32 DeviceExtensionCount = 0;
-            vkEnumerateDeviceExtensionProperties(Candidate, nullptr, &DeviceExtensionCount, nullptr);
-            std::vector<VkExtensionProperties> DeviceExtensions(DeviceExtensionCount);
-            if (DeviceExtensionCount > 0) {
-                vkEnumerateDeviceExtensionProperties(
-                    Candidate,
-                    nullptr,
-                    &DeviceExtensionCount,
-                    DeviceExtensions.data()
-                );
-            }
-            if (!HasExtension(DeviceExtensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
-                continue;
-            }
-        }
-
-        u32 QueueFamilyCount = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(Candidate, &QueueFamilyCount, nullptr);
-        std::vector<VkQueueFamilyProperties> QueueProps(QueueFamilyCount);
-        vkGetPhysicalDeviceQueueFamilyProperties(Candidate, &QueueFamilyCount, QueueProps.data());
-
-        bool FoundQueue = false;
-        u32 CandidateQueueFamily = 0;
-        for (u32 QIndex = 0; QIndex < QueueFamilyCount; ++QIndex) {
-            const VkQueueFlags RequiredFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
-            if ((QueueProps[QIndex].queueFlags & RequiredFlags) != RequiredFlags) {
-                continue;
-            }
-            if (Config.EnableSwapchain) {
-                VkBool32 SupportsPresent = VK_FALSE;
-                vkGetPhysicalDeviceSurfaceSupportKHR(Candidate, QIndex, Impl->Surface, &SupportsPresent);
-                if (SupportsPresent == VK_FALSE) {
-                    continue;
-                }
-            }
-            CandidateQueueFamily = QIndex;
-            FoundQueue = true;
-            break;
-        }
-
-        if (!FoundQueue) {
+        const std::optional<u32> QueueFamily =
+            FindGraphicsQueueFamily(Candidate, State.Surface, Config.EnableSwapchain);
+        if (!QueueFamily.has_value()) {
             continue;
         }
 
@@ -396,21 +383,27 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
         } else if (Props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) {
             Score += 500;
         }
-
         if (Score > BestScore) {
             BestScore = Score;
-            Impl->PhysicalDevice = Candidate;
-            BestQueueFamily = CandidateQueueFamily;
+            State.PhysicalDevice = Candidate;
+            State.GraphicsQueueFamily = *QueueFamily;
         }
     }
-
-    if (Impl->PhysicalDevice == VK_NULL_HANDLE) {
-        Shutdown();
+    if (State.PhysicalDevice == VK_NULL_HANDLE) {
         return core::Fail(core::ErrorCode::Unsupported, "No Vulkan 1.3 capable physical device found");
     }
+    return {};
+}
 
-    Impl->GraphicsQueueFamily = BestQueueFamily;
+// The chosen adapter's limits the later setup steps need.
+struct AdapterLimits {
+    f32 MaxSamplerAnisotropy = 1.0f;
+    u32 MaxUpdateAfterBindSamplers = 0;
+    u32 MaxUpdateAfterBindStorageBuffers = 0;
+};
 
+// Fills State.Properties from the chosen adapter and returns the limits later steps need.
+[[nodiscard]] AdapterLimits ReadAdapterProperties(DeviceImplState& State) {
     VkPhysicalDeviceVulkan12Properties Props12{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
         .driverID = VK_DRIVER_ID_NVIDIA_PROPRIETARY,
@@ -418,37 +411,83 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     VkPhysicalDeviceProperties2 Props2{};
     Props2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
     Props2.pNext = &Props12;
-    vkGetPhysicalDeviceProperties2(Impl->PhysicalDevice, &Props2);
+    vkGetPhysicalDeviceProperties2(State.PhysicalDevice, &Props2);
 
     const VkPhysicalDeviceProperties& RawProps = Props2.properties;
-    Impl->Properties.DeviceName = RawProps.deviceName;
-    Impl->Properties.VendorId = RawProps.vendorID;
-    Impl->Properties.DeviceId = RawProps.deviceID;
-    Impl->Properties.ApiVersionMajor = VK_API_VERSION_MAJOR(RawProps.apiVersion);
-    Impl->Properties.ApiVersionMinor = VK_API_VERSION_MINOR(RawProps.apiVersion);
-    Impl->Properties.ApiVersionPatch = VK_API_VERSION_PATCH(RawProps.apiVersion);
-    Impl->Properties.IsDiscreteGpu = (RawProps.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU);
-    Impl->Properties.IsSoftwareRasterizer = (RawProps.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU);
-    Impl->Properties.SupportsDynamicRendering = true;
-    Impl->Properties.SupportsSynchronization2 = true;
-    Impl->Properties.SupportsBindless = true;
-    Impl->Properties.SupportsBufferDeviceAddress = true;
-    Impl->Properties.TimestampPeriodNs = RawProps.limits.timestampPeriod;
-    Impl->Properties.MaxStorageBufferRange = static_cast<u64>(RawProps.limits.maxStorageBufferRange);
+    DeviceProperties& Properties = State.Properties;
+    Properties.DeviceName = RawProps.deviceName;
+    Properties.VendorId = RawProps.vendorID;
+    Properties.DeviceId = RawProps.deviceID;
+    Properties.ApiVersionMajor = VK_API_VERSION_MAJOR(RawProps.apiVersion);
+    Properties.ApiVersionMinor = VK_API_VERSION_MINOR(RawProps.apiVersion);
+    Properties.ApiVersionPatch = VK_API_VERSION_PATCH(RawProps.apiVersion);
+    Properties.IsDiscreteGpu = (RawProps.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU);
+    Properties.IsSoftwareRasterizer = (RawProps.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU);
+    Properties.SupportsDynamicRendering = true;
+    Properties.SupportsSynchronization2 = true;
+    Properties.SupportsBindless = true;
+    Properties.SupportsBufferDeviceAddress = true;
+    Properties.TimestampPeriodNs = RawProps.limits.timestampPeriod;
+    Properties.MaxStorageBufferRange = static_cast<u64>(RawProps.limits.maxStorageBufferRange);
 
-    u32 FinalQueueFamilyCount = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(Impl->PhysicalDevice, &FinalQueueFamilyCount, nullptr);
-    std::vector<VkQueueFamilyProperties> FinalQueueProps(FinalQueueFamilyCount);
-    if (FinalQueueFamilyCount > 0) {
-        vkGetPhysicalDeviceQueueFamilyProperties(Impl->PhysicalDevice, &FinalQueueFamilyCount, FinalQueueProps.data());
+    const std::vector<VkQueueFamilyProperties> FinalQueueProps = EnumerateQueueFamilies(State.PhysicalDevice);
+    Properties.SupportsTimestampQueries = (State.GraphicsQueueFamily < FinalQueueProps.size()) &&
+        (FinalQueueProps[State.GraphicsQueueFamily].timestampValidBits > 0) && (RawProps.limits.timestampPeriod > 0.0f);
+    return AdapterLimits{
+        .MaxSamplerAnisotropy = RawProps.limits.maxSamplerAnisotropy,
+        .MaxUpdateAfterBindSamplers = Props12.maxPerStageDescriptorUpdateAfterBindSamplers,
+        .MaxUpdateAfterBindStorageBuffers = Props12.maxPerStageDescriptorUpdateAfterBindStorageBuffers,
+    };
+}
+
+// Turns on the optional 1.0 features the adapter has and records which ones are on.
+void EnableOptionalCoreFeatures(
+    const VkPhysicalDeviceFeatures& Supported10,
+    const AdapterLimits& Limits,
+    VkPhysicalDeviceFeatures& Enable10,
+    DeviceProperties& Properties
+) {
+    if (Supported10.fillModeNonSolid == VK_TRUE) {
+        Enable10.fillModeNonSolid = VK_TRUE;
+        Properties.SupportsWireframe = true;
     }
-    Impl->Properties.SupportsTimestampQueries = (Impl->GraphicsQueueFamily < FinalQueueProps.size()) &&
-        (FinalQueueProps[Impl->GraphicsQueueFamily].timestampValidBits > 0) && (RawProps.limits.timestampPeriod > 0.0f);
+    if (Supported10.multiDrawIndirect == VK_TRUE) {
+        Enable10.multiDrawIndirect = VK_TRUE;
+        Properties.SupportsMultiDrawIndirect = true;
+    }
+    if (Supported10.drawIndirectFirstInstance == VK_TRUE) {
+        Enable10.drawIndirectFirstInstance = VK_TRUE;
+    }
+    if (Supported10.samplerAnisotropy == VK_TRUE) {
+        Enable10.samplerAnisotropy = VK_TRUE;
+        Properties.SupportsSamplerAnisotropy = true;
+        Properties.MaxSamplerAnisotropy = Limits.MaxSamplerAnisotropy;
+    }
+    if (Supported10.depthClamp == VK_TRUE) {
+        Enable10.depthClamp = VK_TRUE;
+        Properties.SupportsDepthClamp = true;
+    }
+    if (Supported10.imageCubeArray == VK_TRUE) {
+        Enable10.imageCubeArray = VK_TRUE;
+    }
+    if (Supported10.textureCompressionBC == VK_TRUE) {
+        Enable10.textureCompressionBC = VK_TRUE;
+    } else {
+        PLANA_LOG_WARN("The GPU has no BC texture compression: cooked textures draw as the fallback texture");
+    }
+}
 
+// Creates the logical device and its graphics queue with the required features, the optional ones the adapter has,
+// and ray queries when supported.
+[[nodiscard]] core::Result<void> CreateLogicalDevice(
+    DeviceImplState& State,
+    const DeviceConfig& Config,
+    const AdapterLimits& Limits
+) {
     const f32 QueuePriority = 1.0f;
     VkDeviceQueueCreateInfo QueueInfo{};
     QueueInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-    QueueInfo.queueFamilyIndex = Impl->GraphicsQueueFamily;
+    QueueInfo.queueFamilyIndex = State.GraphicsQueueFamily;
     QueueInfo.queueCount = 1;
     QueueInfo.pQueuePriorities = &QueuePriority;
 
@@ -463,8 +502,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     VkPhysicalDeviceFeatures2 Supported2{};
     Supported2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
     Supported2.pNext = &Supported11;
-    vkGetPhysicalDeviceFeatures2(Impl->PhysicalDevice, &Supported2);
-    const VkPhysicalDeviceFeatures& Supported10 = Supported2.features;
+    vkGetPhysicalDeviceFeatures2(State.PhysicalDevice, &Supported2);
 
     VkPhysicalDeviceVulkan13Features Enable13{};
     Enable13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
@@ -486,7 +524,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     Enable12.scalarBlockLayout = VK_TRUE;
     if (Supported12.drawIndirectCount == VK_TRUE) {
         Enable12.drawIndirectCount = VK_TRUE;
-        Impl->Properties.SupportsDrawIndirectCount = true;
+        State.Properties.SupportsDrawIndirectCount = true;
     }
 
     VkPhysicalDeviceVulkan11Features Enable11{};
@@ -497,34 +535,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     }
 
     VkPhysicalDeviceFeatures Enable10{};
-    if (Supported10.fillModeNonSolid == VK_TRUE) {
-        Enable10.fillModeNonSolid = VK_TRUE;
-        Impl->Properties.SupportsWireframe = true;
-    }
-    if (Supported10.multiDrawIndirect == VK_TRUE) {
-        Enable10.multiDrawIndirect = VK_TRUE;
-        Impl->Properties.SupportsMultiDrawIndirect = true;
-    }
-    if (Supported10.drawIndirectFirstInstance == VK_TRUE) {
-        Enable10.drawIndirectFirstInstance = VK_TRUE;
-    }
-    if (Supported10.samplerAnisotropy == VK_TRUE) {
-        Enable10.samplerAnisotropy = VK_TRUE;
-        Impl->Properties.SupportsSamplerAnisotropy = true;
-        Impl->Properties.MaxSamplerAnisotropy = RawProps.limits.maxSamplerAnisotropy;
-    }
-    if (Supported10.depthClamp == VK_TRUE) {
-        Enable10.depthClamp = VK_TRUE;
-        Impl->Properties.SupportsDepthClamp = true;
-    }
-    if (Supported10.imageCubeArray == VK_TRUE) {
-        Enable10.imageCubeArray = VK_TRUE;
-    }
-    if (Supported10.textureCompressionBC == VK_TRUE) {
-        Enable10.textureCompressionBC = VK_TRUE;
-    } else {
-        PLANA_LOG_WARN("The GPU has no BC texture compression: cooked textures draw as the fallback texture");
-    }
+    EnableOptionalCoreFeatures(Supported2.features, Limits, Enable10, State.Properties);
 
     std::vector<const char*> EnabledDeviceExtensions;
     if (Config.EnableSwapchain) {
@@ -536,7 +547,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     VkPhysicalDeviceRayQueryFeaturesKHR EnableRayQuery{};
     EnableRayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
     void* DeviceFeatureChain = &Enable11;
-    if (FindRayQuerySupport(Impl->PhysicalDevice)) {
+    if (FindRayQuerySupport(State.PhysicalDevice)) {
         EnabledDeviceExtensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
         EnabledDeviceExtensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
         EnabledDeviceExtensions.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
@@ -546,15 +557,15 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
         EnableRayQuery.rayQuery = VK_TRUE;
         EnableRayQuery.pNext = &EnableAccelerationStructure;
         DeviceFeatureChain = &EnableRayQuery;
-        Impl->Properties.SupportsRayQuery = true;
+        State.Properties.SupportsRayQuery = true;
 
         VkPhysicalDeviceAccelerationStructurePropertiesKHR AccelerationStructureProperties{};
         AccelerationStructureProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
         VkPhysicalDeviceProperties2 RayProperties2{};
         RayProperties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
         RayProperties2.pNext = &AccelerationStructureProperties;
-        vkGetPhysicalDeviceProperties2(Impl->PhysicalDevice, &RayProperties2);
-        Impl->ScratchAlignmentBytes =
+        vkGetPhysicalDeviceProperties2(State.PhysicalDevice, &RayProperties2);
+        State.ScratchAlignmentBytes =
             std::max<u32>(AccelerationStructureProperties.minAccelerationStructureScratchOffsetAlignment, 1u);
     }
 
@@ -567,13 +578,15 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     DeviceInfo.enabledExtensionCount = static_cast<u32>(EnabledDeviceExtensions.size());
     DeviceInfo.ppEnabledExtensionNames = EnabledDeviceExtensions.empty() ? nullptr : EnabledDeviceExtensions.data();
 
-    if (vkCreateDevice(Impl->PhysicalDevice, &DeviceInfo, nullptr, &Impl->LogicalDevice) != VK_SUCCESS) {
-        Shutdown();
+    if (vkCreateDevice(State.PhysicalDevice, &DeviceInfo, nullptr, &State.LogicalDevice) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDevice failed");
     }
-    volkLoadDevice(Impl->LogicalDevice);
-    vkGetDeviceQueue(Impl->LogicalDevice, Impl->GraphicsQueueFamily, 0, &Impl->GraphicsQueue);
+    volkLoadDevice(State.LogicalDevice);
+    vkGetDeviceQueue(State.LogicalDevice, State.GraphicsQueueFamily, 0, &State.GraphicsQueue);
+    return {};
+}
 
+[[nodiscard]] core::Result<void> CreateAllocator(DeviceImplState& State) {
     VmaVulkanFunctions VmaFunctions{};
     VmaFunctions.vkGetInstanceProcAddr = vkGetInstanceProcAddr;
     VmaFunctions.vkGetDeviceProcAddr = vkGetDeviceProcAddr;
@@ -581,40 +594,83 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     VmaAllocatorCreateInfo AllocationInfo{};
     AllocationInfo.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
     AllocationInfo.vulkanApiVersion = VK_API_VERSION_1_3;
-    AllocationInfo.physicalDevice = Impl->PhysicalDevice;
-    AllocationInfo.device = Impl->LogicalDevice;
-    AllocationInfo.instance = Impl->Instance;
+    AllocationInfo.physicalDevice = State.PhysicalDevice;
+    AllocationInfo.device = State.LogicalDevice;
+    AllocationInfo.instance = State.Instance;
     AllocationInfo.pVulkanFunctions = &VmaFunctions;
 
-    if (vmaCreateAllocator(&AllocationInfo, &Impl->Allocator) != VK_SUCCESS) {
-        Shutdown();
+    if (vmaCreateAllocator(&AllocationInfo, &State.Allocator) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vmaCreateAllocator failed");
     }
+    return {};
+}
 
+// One frame-in-flight slot: its command pool and buffer, fence, image-available semaphore and timestamp pool.
+[[nodiscard]] core::Result<void> CreateFrameSyncSlot(
+    DeviceImplState& State,
+    const VkCommandPoolCreateInfo& PoolInfo,
+    const VkCommandBufferAllocateInfo& CommandAllocateInfo,
+    FrameSyncSlot& Frame
+) {
+    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &Frame.CommandPool) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
+    }
+    VkCommandBufferAllocateInfo FrameCommandAllocateInfo = CommandAllocateInfo;
+    FrameCommandAllocateInfo.commandPool = Frame.CommandPool;
+    if (vkAllocateCommandBuffers(State.LogicalDevice, &FrameCommandAllocateInfo, &Frame.CommandBuffer) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
+    }
+
+    VkFenceCreateInfo SignaledFenceInfo{};
+    SignaledFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    SignaledFenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    if (vkCreateFence(State.LogicalDevice, &SignaledFenceInfo, nullptr, &Frame.InFlightFence) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
+    }
+
+    VkSemaphoreCreateInfo BinarySemaphoreInfo{};
+    BinarySemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    if (vkCreateSemaphore(State.LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore) !=
+        VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateSemaphore failed");
+    }
+
+    if (State.Properties.SupportsTimestampQueries) {
+        VkQueryPoolCreateInfo QueryInfo{};
+        QueryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        QueryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        QueryInfo.queryCount = FrameSyncSlot::MaxTimestampQueries;
+        if (vkCreateQueryPool(State.LogicalDevice, &QueryInfo, nullptr, &Frame.TimestampPool) != VK_SUCCESS) {
+            Frame.TimestampPool = VK_NULL_HANDLE;
+            State.Properties.SupportsTimestampQueries = false;
+        }
+    }
+    return {};
+}
+
+// The immediate-submit command buffer and fence, the frame timeline semaphore, and every frame-in-flight slot.
+[[nodiscard]] core::Result<void> CreateCommandAndSyncObjects(DeviceImplState& State) {
     VkCommandPoolCreateInfo PoolInfo{};
     PoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     PoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-    PoolInfo.queueFamilyIndex = Impl->GraphicsQueueFamily;
+    PoolInfo.queueFamilyIndex = State.GraphicsQueueFamily;
 
-    if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Impl->ImmediatePool) != VK_SUCCESS) {
-        Shutdown();
+    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &State.ImmediatePool) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
     }
 
     VkCommandBufferAllocateInfo CommandAllocateInfo{};
     CommandAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    CommandAllocateInfo.commandPool = Impl->ImmediatePool;
+    CommandAllocateInfo.commandPool = State.ImmediatePool;
     CommandAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     CommandAllocateInfo.commandBufferCount = 1;
-    if (vkAllocateCommandBuffers(Impl->LogicalDevice, &CommandAllocateInfo, &Impl->ImmediateCommand) != VK_SUCCESS) {
-        Shutdown();
+    if (vkAllocateCommandBuffers(State.LogicalDevice, &CommandAllocateInfo, &State.ImmediateCommand) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
     }
 
     VkFenceCreateInfo ImmediateFenceInfo{};
     ImmediateFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    if (vkCreateFence(Impl->LogicalDevice, &ImmediateFenceInfo, nullptr, &Impl->ImmediateFence) != VK_SUCCESS) {
-        Shutdown();
+    if (vkCreateFence(State.LogicalDevice, &ImmediateFenceInfo, nullptr, &State.ImmediateFence) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
     }
 
@@ -626,60 +682,29 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     VkSemaphoreCreateInfo TimelineInfo{};
     TimelineInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     TimelineInfo.pNext = &TimelineType;
-    if (vkCreateSemaphore(Impl->LogicalDevice, &TimelineInfo, nullptr, &Impl->TimelineSemaphore) != VK_SUCCESS) {
-        Shutdown();
+    if (vkCreateSemaphore(State.LogicalDevice, &TimelineInfo, nullptr, &State.TimelineSemaphore) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateSemaphore failed");
     }
 
-    for (FrameSyncSlot& Frame : Impl->Frames) {
-        if (vkCreateCommandPool(Impl->LogicalDevice, &PoolInfo, nullptr, &Frame.CommandPool) != VK_SUCCESS) {
-            Shutdown();
-            return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
-        }
-        VkCommandBufferAllocateInfo FrameCommandAllocateInfo = CommandAllocateInfo;
-        FrameCommandAllocateInfo.commandPool = Frame.CommandPool;
-        if (vkAllocateCommandBuffers(Impl->LogicalDevice, &FrameCommandAllocateInfo, &Frame.CommandBuffer) !=
-            VK_SUCCESS) {
-            Shutdown();
-            return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
-        }
-
-        VkFenceCreateInfo SignaledFenceInfo{};
-        SignaledFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-        SignaledFenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-        if (vkCreateFence(Impl->LogicalDevice, &SignaledFenceInfo, nullptr, &Frame.InFlightFence) != VK_SUCCESS) {
-            Shutdown();
-            return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
-        }
-
-        VkSemaphoreCreateInfo BinarySemaphoreInfo{};
-        BinarySemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-        if (vkCreateSemaphore(Impl->LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore) !=
-            VK_SUCCESS) {
-            Shutdown();
-            return core::Fail(core::ErrorCode::DeviceLost, "vkCreateSemaphore failed");
-        }
-
-        if (Impl->Properties.SupportsTimestampQueries) {
-            VkQueryPoolCreateInfo QueryInfo{};
-            QueryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
-            QueryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-            QueryInfo.queryCount = FrameSyncSlot::MaxTimestampQueries;
-            if (vkCreateQueryPool(Impl->LogicalDevice, &QueryInfo, nullptr, &Frame.TimestampPool) != VK_SUCCESS) {
-                Frame.TimestampPool = VK_NULL_HANDLE;
-                Impl->Properties.SupportsTimestampQueries = false;
-            }
+    for (FrameSyncSlot& Frame : State.Frames) {
+        if (core::Result<void> Created = CreateFrameSyncSlot(State, PoolInfo, CommandAllocateInfo, Frame); !Created) {
+            return Created;
         }
     }
+    return {};
+}
 
-    const u32 TotalSafeSamplers = std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindSamplers / 2u);
-    const u32 MaxSafeBuffers = std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindStorageBuffers / 2u);
+// The one bindless descriptor set (textures, buffers, cubemaps, shadow arrays, and the scene acceleration structure
+// with ray queries), sized to half of what the adapter allows per stage.
+[[nodiscard]] core::Result<void> CreateBindlessDescriptors(DeviceImplState& State, const AdapterLimits& Limits) {
+    const u32 TotalSafeSamplers = std::max<u32>(64u, Limits.MaxUpdateAfterBindSamplers / 2u);
+    const u32 MaxSafeBuffers = std::max<u32>(64u, Limits.MaxUpdateAfterBindStorageBuffers / 2u);
 
-    Impl->MaxBindlessTextures = std::min<u32>(4096u, (TotalSafeSamplers * 3u) / 4u);
-    const u32 RemainingSamplers = std::max<u32>(16u, TotalSafeSamplers - Impl->MaxBindlessTextures);
-    Impl->MaxBindlessCubemaps = std::min<u32>(256u, std::max<u32>(8u, RemainingSamplers / 2u));
-    Impl->MaxBindlessShadowArrays = std::min<u32>(128u, std::max<u32>(4u, RemainingSamplers / 4u));
-    Impl->MaxBindlessBuffers = std::min<u32>(2048u, MaxSafeBuffers);
+    State.MaxBindlessTextures = std::min<u32>(4096u, (TotalSafeSamplers * 3u) / 4u);
+    const u32 RemainingSamplers = std::max<u32>(16u, TotalSafeSamplers - State.MaxBindlessTextures);
+    State.MaxBindlessCubemaps = std::min<u32>(256u, std::max<u32>(8u, RemainingSamplers / 2u));
+    State.MaxBindlessShadowArrays = std::min<u32>(128u, std::max<u32>(4u, RemainingSamplers / 4u));
+    State.MaxBindlessBuffers = std::min<u32>(2048u, MaxSafeBuffers);
 
     const VkShaderStageFlags AllBindlessStages = VK_SHADER_STAGE_ALL_GRAPHICS | VK_SHADER_STAGE_COMPUTE_BIT;
 
@@ -687,25 +712,25 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     BindlessBindings[0] = {
         .binding = 0,
         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = Impl->MaxBindlessTextures,
+        .descriptorCount = State.MaxBindlessTextures,
         .stageFlags = AllBindlessStages,
     };
     BindlessBindings[1] = {
         .binding = 1,
         .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-        .descriptorCount = Impl->MaxBindlessBuffers,
+        .descriptorCount = State.MaxBindlessBuffers,
         .stageFlags = AllBindlessStages,
     };
     BindlessBindings[2] = {
         .binding = 2,
         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = Impl->MaxBindlessCubemaps,
+        .descriptorCount = State.MaxBindlessCubemaps,
         .stageFlags = AllBindlessStages,
     };
     BindlessBindings[3] = {
         .binding = 3,
         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = Impl->MaxBindlessShadowArrays,
+        .descriptorCount = State.MaxBindlessShadowArrays,
         .stageFlags = AllBindlessStages,
     };
 
@@ -715,7 +740,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
         .descriptorCount = 1,
         .stageFlags = AllBindlessStages,
     };
-    const u32 BindlessBindingCount = Impl->Properties.SupportsRayQuery ? 5u : 4u;
+    const u32 BindlessBindingCount = State.Properties.SupportsRayQuery ? 5u : 4u;
 
     const VkDescriptorBindingFlags BindlessFlags =
         VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
@@ -739,14 +764,13 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     SetLayoutInfo.bindingCount = BindlessBindingCount;
     SetLayoutInfo.pBindings = BindlessBindings.data();
 
-    if (vkCreateDescriptorSetLayout(Impl->LogicalDevice, &SetLayoutInfo, nullptr, &Impl->BindlessLayout) !=
+    if (vkCreateDescriptorSetLayout(State.LogicalDevice, &SetLayoutInfo, nullptr, &State.BindlessLayout) !=
         VK_SUCCESS) {
-        Shutdown();
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDescriptorSetLayout failed");
     }
 
     const u32 CombinedSamplerPoolTotal =
-        Impl->MaxBindlessTextures + Impl->MaxBindlessCubemaps + Impl->MaxBindlessShadowArrays;
+        State.MaxBindlessTextures + State.MaxBindlessCubemaps + State.MaxBindlessShadowArrays;
 
     const std::array<VkDescriptorPoolSize, 3> PoolSizes = {
         VkDescriptorPoolSize{
@@ -755,7 +779,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
         },
         VkDescriptorPoolSize{
             .type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-            .descriptorCount = Impl->MaxBindlessBuffers,
+            .descriptorCount = State.MaxBindlessBuffers,
         },
         VkDescriptorPoolSize{
             .type = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
@@ -767,25 +791,99 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     DescriptorPoolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     DescriptorPoolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
     DescriptorPoolInfo.maxSets = 1;
-    DescriptorPoolInfo.poolSizeCount = Impl->Properties.SupportsRayQuery ? 3u : 2u;
+    DescriptorPoolInfo.poolSizeCount = State.Properties.SupportsRayQuery ? 3u : 2u;
     DescriptorPoolInfo.pPoolSizes = PoolSizes.data();
 
-    if (vkCreateDescriptorPool(Impl->LogicalDevice, &DescriptorPoolInfo, nullptr, &Impl->BindlessPool) != VK_SUCCESS) {
-        Shutdown();
+    if (vkCreateDescriptorPool(State.LogicalDevice, &DescriptorPoolInfo, nullptr, &State.BindlessPool) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDescriptorPool failed");
     }
 
     VkDescriptorSetAllocateInfo DescriptorAllocator{};
     DescriptorAllocator.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    DescriptorAllocator.descriptorPool = Impl->BindlessPool;
+    DescriptorAllocator.descriptorPool = State.BindlessPool;
     DescriptorAllocator.descriptorSetCount = 1;
-    DescriptorAllocator.pSetLayouts = &Impl->BindlessLayout;
+    DescriptorAllocator.pSetLayouts = &State.BindlessLayout;
 
-    if (vkAllocateDescriptorSets(Impl->LogicalDevice, &DescriptorAllocator, &Impl->BindlessSet) != VK_SUCCESS) {
-        Shutdown();
+    if (vkAllocateDescriptorSets(State.LogicalDevice, &DescriptorAllocator, &State.BindlessSet) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateDescriptorSets failed");
     }
+    return {};
+}
 
+// The window surface and swapchain steps of Initialize, which only a windowed device has.
+[[nodiscard]] core::Result<void> CreateWindowSurface(DeviceImplState& State, const DeviceConfig& Config) {
+#if defined(PLANA_HEADLESS_ONLY)
+    (void)State;
+    (void)Config;
+#else
+    auto* Window = static_cast<SDL_Window*>(Config.TargetPlatform->GetNativeWindowHandle());
+    if (!SDL_Vulkan_CreateSurface(Window, State.Instance, nullptr, &State.Surface)) {
+        return core::Fail(
+            core::ErrorCode::DeviceLost,
+            std::format("SDL_Vulkan_CreateSurface failed: {}", SDL_GetError())
+        );
+    }
+#endif
+    return {};
+}
+
+}  // namespace
+
+Device::Device()
+    : Impl(std::make_unique<ImplState>()) {}
+
+Device::~Device() {
+    Shutdown();
+}
+
+core::Result<void> Device::Initialize(const DeviceConfig& Config) {
+    if (Impl->Initialized) {
+        return {};
+    }
+
+    Impl->Config = Config;
+    Impl->Properties = DeviceProperties{};
+    ResetValidationStats();
+
+    if (Config.EnableValidation) {
+        ConfigureValidationLayerSearchPath();
+    }
+
+    if (volkInitialize() != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::Unsupported, "volkInitialize failed (no Vulkan loader found on system)");
+    }
+    if (core::Result<void> Created = CreateInstance(*Impl, Config); !Created) {
+        return Created;
+    }
+
+    // From here on a failure tears down what was already created.
+    const auto ShutdownOnFailure = [this](core::Result<void> Step) {
+        if (!Step) {
+            Shutdown();
+        }
+        return Step;
+    };
+    if (Config.EnableSwapchain) {
+        if (core::Result<void> Created = ShutdownOnFailure(CreateWindowSurface(*Impl, Config)); !Created) {
+            return Created;
+        }
+    }
+    if (core::Result<void> Picked = ShutdownOnFailure(PickPhysicalDevice(*Impl, Config)); !Picked) {
+        return Picked;
+    }
+    const AdapterLimits Limits = ReadAdapterProperties(*Impl);
+    if (core::Result<void> Created = ShutdownOnFailure(CreateLogicalDevice(*Impl, Config, Limits)); !Created) {
+        return Created;
+    }
+    if (core::Result<void> Created = ShutdownOnFailure(CreateAllocator(*Impl)); !Created) {
+        return Created;
+    }
+    if (core::Result<void> Created = ShutdownOnFailure(CreateCommandAndSyncObjects(*Impl)); !Created) {
+        return Created;
+    }
+    if (core::Result<void> Created = ShutdownOnFailure(CreateBindlessDescriptors(*Impl, Limits)); !Created) {
+        return Created;
+    }
     if (Config.EnableSwapchain) {
         const u32 InitialWidth = Config.TargetPlatform->GetWindowWidth();
         const u32 InitialHeight = Config.TargetPlatform->GetWindowHeight();

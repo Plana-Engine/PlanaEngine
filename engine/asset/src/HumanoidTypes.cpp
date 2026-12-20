@@ -651,237 +651,238 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar) {
     EnsureSocket("PelvisSocket", HumanoidBoneId::Hips, HumanoidBoneId::Invalid, core::Vec3{0.0f, 0.0f, 0.0f});
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton) {
-    HumanoidAvatarData Avatar{};
-    Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
-    if (Skeleton.Joints.empty()) {
-        return Avatar;
+namespace {
+
+// A rig joint name reduced to a bare humanoid token: namespace and rig prefixes (Mixamo, Rigify, VRM) dropped, side
+// suffixes turned into a left/right prefix, then only lowercase letters and digits.
+[[nodiscard]] std::string NormalizeRigJointName(std::string_view RawName) {
+    std::string Name(RawName);
+    if (const usize Colon = Name.rfind(':'); Colon != std::string::npos) {
+        Name = Name.substr(Colon + 1u);
     }
+    if (const usize Pipe = Name.rfind('|'); Pipe != std::string::npos) {
+        Name = Name.substr(Pipe + 1u);
+    }
+    std::string Lower = core::ToLowerAscii(Name);
+    if (Lower.starts_with("def-") || Lower.starts_with("org-") || Lower.starts_with("mch-")) {
+        Lower = Lower.substr(4u);
+    }
+    if (Lower.starts_with("f_")) {
+        Lower = Lower.substr(2u);
+    }
+    if (Lower.starts_with("mixamorig")) {
+        usize Skip = 9u;
+        while (Skip < Lower.size() && (std::isdigit(static_cast<u8>(Lower[Skip])) != 0 || Lower[Skip] == '_')) {
+            ++Skip;
+        }
+        Lower = Lower.substr(Skip);
+    }
+    if (Lower.starts_with("j_bip_c_")) {
+        Lower = Lower.substr(8u);
+    } else if (Lower.starts_with("j_bip_l_")) {
+        Lower = "left" + Lower.substr(8u);
+    } else if (Lower.starts_with("j_bip_r_")) {
+        Lower = "right" + Lower.substr(8u);
+    }
+    if (Lower.size() > 2u && (Lower.ends_with(".l") || Lower.ends_with("_l"))) {
+        Lower = "left" + Lower.substr(0u, Lower.size() - 2u);
+    } else if (Lower.size() > 2u && (Lower.ends_with(".r") || Lower.ends_with("_r"))) {
+        Lower = "right" + Lower.substr(0u, Lower.size() - 2u);
+    }
+    return core::ToLowerAsciiLettersAndDigits(Lower);
+}
 
-    std::vector<core::Mat4> BindModel;
-    ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
+struct FingerAlias {
+    const char* Alias;
+    HumanoidBoneId Target;
 
-    auto StripRigPrefix = [](std::string_view RawName) -> std::string {
-        std::string Name(RawName);
-        if (const usize Colon = Name.rfind(':'); Colon != std::string::npos) {
-            Name = Name.substr(Colon + 1u);
-        }
-        if (const usize Pipe = Name.rfind('|'); Pipe != std::string::npos) {
-            Name = Name.substr(Pipe + 1u);
-        }
-        std::string Lower = core::ToLowerAscii(Name);
-        if (Lower.starts_with("def-") || Lower.starts_with("org-") || Lower.starts_with("mch-")) {
-            Lower = Lower.substr(4u);
-        }
-        if (Lower.starts_with("f_")) {
-            Lower = Lower.substr(2u);
-        }
-        if (Lower.starts_with("mixamorig")) {
-            usize Skip = 9u;
-            while (Skip < Lower.size() && (std::isdigit(static_cast<u8>(Lower[Skip])) != 0 || Lower[Skip] == '_')) {
-                ++Skip;
-            }
-            Lower = Lower.substr(Skip);
-        }
-        if (Lower.starts_with("j_bip_c_")) {
-            Lower = Lower.substr(8u);
-        } else if (Lower.starts_with("j_bip_l_")) {
-            Lower = "left" + Lower.substr(8u);
-        } else if (Lower.starts_with("j_bip_r_")) {
-            Lower = "right" + Lower.substr(8u);
-        }
-        if (Lower.size() > 2u && (Lower.ends_with(".l") || Lower.ends_with("_l"))) {
-            Lower = "left" + Lower.substr(0u, Lower.size() - 2u);
-        } else if (Lower.size() > 2u && (Lower.ends_with(".r") || Lower.ends_with("_r"))) {
-            Lower = "right" + Lower.substr(0u, Lower.size() - 2u);
-        }
-        return core::ToLowerAsciiLettersAndDigits(Lower);
-    };
+    constexpr FingerAlias(const char* InAlias, HumanoidBoneId InTarget) noexcept
+        : Alias(InAlias)
+        , Target(InTarget) {}
+};
+constexpr std::array<FingerAlias, 90> FingerAliases = {{
+    {"lefthandthumb1", HumanoidBoneId::LeftThumbMetacarpal},
+    {"lefthandthumb2", HumanoidBoneId::LeftThumbProximal},
+    {"lefthandthumb3", HumanoidBoneId::LeftThumbDistal},
+    {"lefthandindex1", HumanoidBoneId::LeftIndexProximal},
+    {"lefthandindex2", HumanoidBoneId::LeftIndexIntermediate},
+    {"lefthandindex3", HumanoidBoneId::LeftIndexDistal},
+    {"lefthandmiddle1", HumanoidBoneId::LeftMiddleProximal},
+    {"lefthandmiddle2", HumanoidBoneId::LeftMiddleIntermediate},
+    {"lefthandmiddle3", HumanoidBoneId::LeftMiddleDistal},
+    {"lefthandring1", HumanoidBoneId::LeftRingProximal},
+    {"lefthandring2", HumanoidBoneId::LeftRingIntermediate},
+    {"lefthandring3", HumanoidBoneId::LeftRingDistal},
+    {"lefthandpinky1", HumanoidBoneId::LeftLittleProximal},
+    {"lefthandpinky2", HumanoidBoneId::LeftLittleIntermediate},
+    {"lefthandpinky3", HumanoidBoneId::LeftLittleDistal},
+    {"righthandthumb1", HumanoidBoneId::RightThumbMetacarpal},
+    {"righthandthumb2", HumanoidBoneId::RightThumbProximal},
+    {"righthandthumb3", HumanoidBoneId::RightThumbDistal},
+    {"righthandindex1", HumanoidBoneId::RightIndexProximal},
+    {"righthandindex2", HumanoidBoneId::RightIndexIntermediate},
+    {"righthandindex3", HumanoidBoneId::RightIndexDistal},
+    {"righthandmiddle1", HumanoidBoneId::RightMiddleProximal},
+    {"righthandmiddle2", HumanoidBoneId::RightMiddleIntermediate},
+    {"righthandmiddle3", HumanoidBoneId::RightMiddleDistal},
+    {"righthandring1", HumanoidBoneId::RightRingProximal},
+    {"righthandring2", HumanoidBoneId::RightRingIntermediate},
+    {"righthandring3", HumanoidBoneId::RightRingDistal},
+    {"righthandpinky1", HumanoidBoneId::RightLittleProximal},
+    {"righthandpinky2", HumanoidBoneId::RightLittleIntermediate},
+    {"righthandpinky3", HumanoidBoneId::RightLittleDistal},
+    {"leftthumb01", HumanoidBoneId::LeftThumbMetacarpal},
+    {"leftthumb02", HumanoidBoneId::LeftThumbProximal},
+    {"leftthumb03", HumanoidBoneId::LeftThumbDistal},
+    {"leftindex01", HumanoidBoneId::LeftIndexProximal},
+    {"leftindex02", HumanoidBoneId::LeftIndexIntermediate},
+    {"leftindex03", HumanoidBoneId::LeftIndexDistal},
+    {"leftmiddle01", HumanoidBoneId::LeftMiddleProximal},
+    {"leftmiddle02", HumanoidBoneId::LeftMiddleIntermediate},
+    {"leftmiddle03", HumanoidBoneId::LeftMiddleDistal},
+    {"leftring01", HumanoidBoneId::LeftRingProximal},
+    {"leftring02", HumanoidBoneId::LeftRingIntermediate},
+    {"leftring03", HumanoidBoneId::LeftRingDistal},
+    {"leftpinky01", HumanoidBoneId::LeftLittleProximal},
+    {"leftpinky02", HumanoidBoneId::LeftLittleIntermediate},
+    {"leftpinky03", HumanoidBoneId::LeftLittleDistal},
+    {"rightthumb01", HumanoidBoneId::RightThumbMetacarpal},
+    {"rightthumb02", HumanoidBoneId::RightThumbProximal},
+    {"rightthumb03", HumanoidBoneId::RightThumbDistal},
+    {"rightindex01", HumanoidBoneId::RightIndexProximal},
+    {"rightindex02", HumanoidBoneId::RightIndexIntermediate},
+    {"rightindex03", HumanoidBoneId::RightIndexDistal},
+    {"rightmiddle01", HumanoidBoneId::RightMiddleProximal},
+    {"rightmiddle02", HumanoidBoneId::RightMiddleIntermediate},
+    {"rightmiddle03", HumanoidBoneId::RightMiddleDistal},
+    {"rightring01", HumanoidBoneId::RightRingProximal},
+    {"rightring02", HumanoidBoneId::RightRingIntermediate},
+    {"rightring03", HumanoidBoneId::RightRingDistal},
+    {"rightpinky01", HumanoidBoneId::RightLittleProximal},
+    {"rightpinky02", HumanoidBoneId::RightLittleIntermediate},
+    {"rightpinky03", HumanoidBoneId::RightLittleDistal},
+    {"leftthumb1", HumanoidBoneId::LeftThumbMetacarpal},
+    {"leftthumb2", HumanoidBoneId::LeftThumbProximal},
+    {"leftthumb3", HumanoidBoneId::LeftThumbDistal},
+    {"leftindex1", HumanoidBoneId::LeftIndexProximal},
+    {"leftindex2", HumanoidBoneId::LeftIndexIntermediate},
+    {"leftindex3", HumanoidBoneId::LeftIndexDistal},
+    {"leftmiddle1", HumanoidBoneId::LeftMiddleProximal},
+    {"leftmiddle2", HumanoidBoneId::LeftMiddleIntermediate},
+    {"leftmiddle3", HumanoidBoneId::LeftMiddleDistal},
+    {"leftring1", HumanoidBoneId::LeftRingProximal},
+    {"leftring2", HumanoidBoneId::LeftRingIntermediate},
+    {"leftring3", HumanoidBoneId::LeftRingDistal},
+    {"leftpinky1", HumanoidBoneId::LeftLittleProximal},
+    {"leftpinky2", HumanoidBoneId::LeftLittleIntermediate},
+    {"leftpinky3", HumanoidBoneId::LeftLittleDistal},
+    {"rightthumb1", HumanoidBoneId::RightThumbMetacarpal},
+    {"rightthumb2", HumanoidBoneId::RightThumbProximal},
+    {"rightthumb3", HumanoidBoneId::RightThumbDistal},
+    {"rightindex1", HumanoidBoneId::RightIndexProximal},
+    {"rightindex2", HumanoidBoneId::RightIndexIntermediate},
+    {"rightindex3", HumanoidBoneId::RightIndexDistal},
+    {"rightmiddle1", HumanoidBoneId::RightMiddleProximal},
+    {"rightmiddle2", HumanoidBoneId::RightMiddleIntermediate},
+    {"rightmiddle3", HumanoidBoneId::RightMiddleDistal},
+    {"rightring1", HumanoidBoneId::RightRingProximal},
+    {"rightring2", HumanoidBoneId::RightRingIntermediate},
+    {"rightring3", HumanoidBoneId::RightRingDistal},
+    {"rightpinky1", HumanoidBoneId::RightLittleProximal},
+    {"rightpinky2", HumanoidBoneId::RightLittleIntermediate},
+    {"rightpinky3", HumanoidBoneId::RightLittleDistal},
+}};
 
-    auto MatchBoneToken = [](std::string_view Clean) -> HumanoidBoneId {
-        const HumanoidBoneId Exact = ParseHumanoidBoneId(Clean);
-        if (Exact != HumanoidBoneId::Invalid) {
-            return Exact;
+// The humanoid bone a normalized joint name stands for, by its exact name or a known rig alias.
+[[nodiscard]] HumanoidBoneId MatchHumanoidBoneAlias(std::string_view Clean) {
+    const HumanoidBoneId Exact = ParseHumanoidBoneId(Clean);
+    if (Exact != HumanoidBoneId::Invalid) {
+        return Exact;
+    }
+    if (Clean == "pelvis" || Clean == "torso") {
+        return HumanoidBoneId::Hips;
+    }
+    if (Clean == "spine01") {
+        return HumanoidBoneId::Spine;
+    }
+    if (Clean == "spine1" || Clean == "spine02") {
+        return HumanoidBoneId::Chest;
+    }
+    if (Clean == "spine2" || Clean == "spine03" || Clean == "spine04" || Clean == "spine05") {
+        return HumanoidBoneId::UpperChest;
+    }
+    if (Clean == "neck01") {
+        return HumanoidBoneId::Neck;
+    }
+    if (Clean == "leftupleg" || Clean == "leftthigh" || Clean == "leftupperleg01") {
+        return HumanoidBoneId::LeftUpperLeg;
+    }
+    if (Clean == "leftleg" || Clean == "leftcalf" || Clean == "leftshin" || Clean == "leftlowerleg01") {
+        return HumanoidBoneId::LeftLowerLeg;
+    }
+    if (Clean == "leftankle") {
+        return HumanoidBoneId::LeftFoot;
+    }
+    if (Clean == "lefttoebase" || Clean == "leftball" || Clean == "lefttoe" || Clean == "lefttoe11") {
+        return HumanoidBoneId::LeftToes;
+    }
+    if (Clean == "rightupleg" || Clean == "rightthigh" || Clean == "rightupperleg01") {
+        return HumanoidBoneId::RightUpperLeg;
+    }
+    if (Clean == "rightleg" || Clean == "rightcalf" || Clean == "rightshin" || Clean == "rightlowerleg01") {
+        return HumanoidBoneId::RightLowerLeg;
+    }
+    if (Clean == "rightankle") {
+        return HumanoidBoneId::RightFoot;
+    }
+    if (Clean == "righttoebase" || Clean == "rightball" || Clean == "righttoe" || Clean == "righttoe11") {
+        return HumanoidBoneId::RightToes;
+    }
+    if (Clean == "leftclavicle" || Clean == "leftshoulder01") {
+        return HumanoidBoneId::LeftShoulder;
+    }
+    if (Clean == "leftarm" || Clean == "leftupperarm01") {
+        return HumanoidBoneId::LeftUpperArm;
+    }
+    if (Clean == "leftforearm" || Clean == "leftlowerarm01") {
+        return HumanoidBoneId::LeftLowerArm;
+    }
+    if (Clean == "leftwrist") {
+        return HumanoidBoneId::LeftHand;
+    }
+    if (Clean == "rightclavicle" || Clean == "rightshoulder01") {
+        return HumanoidBoneId::RightShoulder;
+    }
+    if (Clean == "rightarm" || Clean == "rightupperarm01") {
+        return HumanoidBoneId::RightUpperArm;
+    }
+    if (Clean == "rightforearm" || Clean == "rightlowerarm01") {
+        return HumanoidBoneId::RightLowerArm;
+    }
+    if (Clean == "rightwrist") {
+        return HumanoidBoneId::RightHand;
+    }
+    for (const FingerAlias& Fa : FingerAliases) {
+        if (Clean == Fa.Alias) {
+            return Fa.Target;
         }
-        if (Clean == "pelvis" || Clean == "torso") {
-            return HumanoidBoneId::Hips;
-        }
-        if (Clean == "spine01") {
-            return HumanoidBoneId::Spine;
-        }
-        if (Clean == "spine1" || Clean == "spine02") {
-            return HumanoidBoneId::Chest;
-        }
-        if (Clean == "spine2" || Clean == "spine03" || Clean == "spine04" || Clean == "spine05") {
-            return HumanoidBoneId::UpperChest;
-        }
-        if (Clean == "neck01") {
-            return HumanoidBoneId::Neck;
-        }
-        if (Clean == "leftupleg" || Clean == "leftthigh" || Clean == "leftupperleg01") {
-            return HumanoidBoneId::LeftUpperLeg;
-        }
-        if (Clean == "leftleg" || Clean == "leftcalf" || Clean == "leftshin" || Clean == "leftlowerleg01") {
-            return HumanoidBoneId::LeftLowerLeg;
-        }
-        if (Clean == "leftankle") {
-            return HumanoidBoneId::LeftFoot;
-        }
-        if (Clean == "lefttoebase" || Clean == "leftball" || Clean == "lefttoe" || Clean == "lefttoe11") {
-            return HumanoidBoneId::LeftToes;
-        }
-        if (Clean == "rightupleg" || Clean == "rightthigh" || Clean == "rightupperleg01") {
-            return HumanoidBoneId::RightUpperLeg;
-        }
-        if (Clean == "rightleg" || Clean == "rightcalf" || Clean == "rightshin" || Clean == "rightlowerleg01") {
-            return HumanoidBoneId::RightLowerLeg;
-        }
-        if (Clean == "rightankle") {
-            return HumanoidBoneId::RightFoot;
-        }
-        if (Clean == "righttoebase" || Clean == "rightball" || Clean == "righttoe" || Clean == "righttoe11") {
-            return HumanoidBoneId::RightToes;
-        }
-        if (Clean == "leftclavicle" || Clean == "leftshoulder01") {
-            return HumanoidBoneId::LeftShoulder;
-        }
-        if (Clean == "leftarm" || Clean == "leftupperarm01") {
-            return HumanoidBoneId::LeftUpperArm;
-        }
-        if (Clean == "leftforearm" || Clean == "leftlowerarm01") {
-            return HumanoidBoneId::LeftLowerArm;
-        }
-        if (Clean == "leftwrist") {
-            return HumanoidBoneId::LeftHand;
-        }
-        if (Clean == "rightclavicle" || Clean == "rightshoulder01") {
-            return HumanoidBoneId::RightShoulder;
-        }
-        if (Clean == "rightarm" || Clean == "rightupperarm01") {
-            return HumanoidBoneId::RightUpperArm;
-        }
-        if (Clean == "rightforearm" || Clean == "rightlowerarm01") {
-            return HumanoidBoneId::RightLowerArm;
-        }
-        if (Clean == "rightwrist") {
-            return HumanoidBoneId::RightHand;
-        }
-        struct FingerAlias {
-            const char* Alias;
-            HumanoidBoneId Target;
+    }
+    return HumanoidBoneId::Invalid;
+}
 
-            constexpr FingerAlias(const char* InAlias, HumanoidBoneId InTarget) noexcept
-                : Alias(InAlias)
-                , Target(InTarget) {}
-        };
-        constexpr std::array<FingerAlias, 90> FingerAliases = {{
-            {"lefthandthumb1", HumanoidBoneId::LeftThumbMetacarpal},
-            {"lefthandthumb2", HumanoidBoneId::LeftThumbProximal},
-            {"lefthandthumb3", HumanoidBoneId::LeftThumbDistal},
-            {"lefthandindex1", HumanoidBoneId::LeftIndexProximal},
-            {"lefthandindex2", HumanoidBoneId::LeftIndexIntermediate},
-            {"lefthandindex3", HumanoidBoneId::LeftIndexDistal},
-            {"lefthandmiddle1", HumanoidBoneId::LeftMiddleProximal},
-            {"lefthandmiddle2", HumanoidBoneId::LeftMiddleIntermediate},
-            {"lefthandmiddle3", HumanoidBoneId::LeftMiddleDistal},
-            {"lefthandring1", HumanoidBoneId::LeftRingProximal},
-            {"lefthandring2", HumanoidBoneId::LeftRingIntermediate},
-            {"lefthandring3", HumanoidBoneId::LeftRingDistal},
-            {"lefthandpinky1", HumanoidBoneId::LeftLittleProximal},
-            {"lefthandpinky2", HumanoidBoneId::LeftLittleIntermediate},
-            {"lefthandpinky3", HumanoidBoneId::LeftLittleDistal},
-            {"righthandthumb1", HumanoidBoneId::RightThumbMetacarpal},
-            {"righthandthumb2", HumanoidBoneId::RightThumbProximal},
-            {"righthandthumb3", HumanoidBoneId::RightThumbDistal},
-            {"righthandindex1", HumanoidBoneId::RightIndexProximal},
-            {"righthandindex2", HumanoidBoneId::RightIndexIntermediate},
-            {"righthandindex3", HumanoidBoneId::RightIndexDistal},
-            {"righthandmiddle1", HumanoidBoneId::RightMiddleProximal},
-            {"righthandmiddle2", HumanoidBoneId::RightMiddleIntermediate},
-            {"righthandmiddle3", HumanoidBoneId::RightMiddleDistal},
-            {"righthandring1", HumanoidBoneId::RightRingProximal},
-            {"righthandring2", HumanoidBoneId::RightRingIntermediate},
-            {"righthandring3", HumanoidBoneId::RightRingDistal},
-            {"righthandpinky1", HumanoidBoneId::RightLittleProximal},
-            {"righthandpinky2", HumanoidBoneId::RightLittleIntermediate},
-            {"righthandpinky3", HumanoidBoneId::RightLittleDistal},
-            {"leftthumb01", HumanoidBoneId::LeftThumbMetacarpal},
-            {"leftthumb02", HumanoidBoneId::LeftThumbProximal},
-            {"leftthumb03", HumanoidBoneId::LeftThumbDistal},
-            {"leftindex01", HumanoidBoneId::LeftIndexProximal},
-            {"leftindex02", HumanoidBoneId::LeftIndexIntermediate},
-            {"leftindex03", HumanoidBoneId::LeftIndexDistal},
-            {"leftmiddle01", HumanoidBoneId::LeftMiddleProximal},
-            {"leftmiddle02", HumanoidBoneId::LeftMiddleIntermediate},
-            {"leftmiddle03", HumanoidBoneId::LeftMiddleDistal},
-            {"leftring01", HumanoidBoneId::LeftRingProximal},
-            {"leftring02", HumanoidBoneId::LeftRingIntermediate},
-            {"leftring03", HumanoidBoneId::LeftRingDistal},
-            {"leftpinky01", HumanoidBoneId::LeftLittleProximal},
-            {"leftpinky02", HumanoidBoneId::LeftLittleIntermediate},
-            {"leftpinky03", HumanoidBoneId::LeftLittleDistal},
-            {"rightthumb01", HumanoidBoneId::RightThumbMetacarpal},
-            {"rightthumb02", HumanoidBoneId::RightThumbProximal},
-            {"rightthumb03", HumanoidBoneId::RightThumbDistal},
-            {"rightindex01", HumanoidBoneId::RightIndexProximal},
-            {"rightindex02", HumanoidBoneId::RightIndexIntermediate},
-            {"rightindex03", HumanoidBoneId::RightIndexDistal},
-            {"rightmiddle01", HumanoidBoneId::RightMiddleProximal},
-            {"rightmiddle02", HumanoidBoneId::RightMiddleIntermediate},
-            {"rightmiddle03", HumanoidBoneId::RightMiddleDistal},
-            {"rightring01", HumanoidBoneId::RightRingProximal},
-            {"rightring02", HumanoidBoneId::RightRingIntermediate},
-            {"rightring03", HumanoidBoneId::RightRingDistal},
-            {"rightpinky01", HumanoidBoneId::RightLittleProximal},
-            {"rightpinky02", HumanoidBoneId::RightLittleIntermediate},
-            {"rightpinky03", HumanoidBoneId::RightLittleDistal},
-            {"leftthumb1", HumanoidBoneId::LeftThumbMetacarpal},
-            {"leftthumb2", HumanoidBoneId::LeftThumbProximal},
-            {"leftthumb3", HumanoidBoneId::LeftThumbDistal},
-            {"leftindex1", HumanoidBoneId::LeftIndexProximal},
-            {"leftindex2", HumanoidBoneId::LeftIndexIntermediate},
-            {"leftindex3", HumanoidBoneId::LeftIndexDistal},
-            {"leftmiddle1", HumanoidBoneId::LeftMiddleProximal},
-            {"leftmiddle2", HumanoidBoneId::LeftMiddleIntermediate},
-            {"leftmiddle3", HumanoidBoneId::LeftMiddleDistal},
-            {"leftring1", HumanoidBoneId::LeftRingProximal},
-            {"leftring2", HumanoidBoneId::LeftRingIntermediate},
-            {"leftring3", HumanoidBoneId::LeftRingDistal},
-            {"leftpinky1", HumanoidBoneId::LeftLittleProximal},
-            {"leftpinky2", HumanoidBoneId::LeftLittleIntermediate},
-            {"leftpinky3", HumanoidBoneId::LeftLittleDistal},
-            {"rightthumb1", HumanoidBoneId::RightThumbMetacarpal},
-            {"rightthumb2", HumanoidBoneId::RightThumbProximal},
-            {"rightthumb3", HumanoidBoneId::RightThumbDistal},
-            {"rightindex1", HumanoidBoneId::RightIndexProximal},
-            {"rightindex2", HumanoidBoneId::RightIndexIntermediate},
-            {"rightindex3", HumanoidBoneId::RightIndexDistal},
-            {"rightmiddle1", HumanoidBoneId::RightMiddleProximal},
-            {"rightmiddle2", HumanoidBoneId::RightMiddleIntermediate},
-            {"rightmiddle3", HumanoidBoneId::RightMiddleDistal},
-            {"rightring1", HumanoidBoneId::RightRingProximal},
-            {"rightring2", HumanoidBoneId::RightRingIntermediate},
-            {"rightring3", HumanoidBoneId::RightRingDistal},
-            {"rightpinky1", HumanoidBoneId::RightLittleProximal},
-            {"rightpinky2", HumanoidBoneId::RightLittleIntermediate},
-            {"rightpinky3", HumanoidBoneId::RightLittleDistal},
-        }};
-        for (const FingerAlias& Fa : FingerAliases) {
-            if (Clean == Fa.Alias) {
-                return Fa.Target;
-            }
-        }
-        return HumanoidBoneId::Invalid;
-    };
-
+// Maps each humanoid bone to the first joint whose name matches it; a joint named "root" stands in for missing hips.
+void MapHumanoidBonesByName(
+    const SkeletonAssetData& Skeleton,
+    const std::vector<core::Mat4>& BindModel,
+    HumanoidAvatarData& Avatar
+) {
     i32 RootFallbackJoint = -1;
     for (usize JIndex = 0; JIndex < Skeleton.Joints.size(); ++JIndex) {
-        const std::string Clean = StripRigPrefix(Skeleton.Joints[JIndex].Name);
+        const std::string Clean = NormalizeRigJointName(Skeleton.Joints[JIndex].Name);
         if (Clean == "root" && RootFallbackJoint < 0) {
             RootFallbackJoint = static_cast<i32>(JIndex);
         }
-        const HumanoidBoneId Matched = MatchBoneToken(Clean);
+        const HumanoidBoneId Matched = MatchHumanoidBoneAlias(Clean);
         if (Matched == HumanoidBoneId::Invalid) {
             continue;
         }
@@ -903,7 +904,10 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
         HipsSlot.BindModelRotation = core::ExtractRotation(BindModel[RIndex]);
         HipsSlot.TPoseModelRotation = HipsSlot.BindModelRotation;
     }
+}
 
+// Sets the reference hips height and total height from the bind pose, measured from the lowest foot (or 0).
+void MeasureAvatarHeights(const std::vector<core::Mat4>& BindModel, HumanoidAvatarData& Avatar) {
     f32 MinFootY = 0.0f;
     bool HasFootY = false;
     for (const HumanoidBoneId FootId :
@@ -928,7 +932,21 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
             BindModel[static_cast<usize>(HeadIndex)][3].y + 0.18f - std::min(0.0f, MinFootY)
         );
     }
+}
 
+}  // namespace
+
+HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton) {
+    HumanoidAvatarData Avatar{};
+    Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
+    if (Skeleton.Joints.empty()) {
+        return Avatar;
+    }
+
+    std::vector<core::Mat4> BindModel;
+    ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
+    MapHumanoidBonesByName(Skeleton, BindModel, Avatar);
+    MeasureAvatarHeights(BindModel, Avatar);
     CalibrateHumanoidTPoseRotations(BindModel, Avatar);
     PopulateDefaultHumanoidSockets(Avatar);
     return Avatar;

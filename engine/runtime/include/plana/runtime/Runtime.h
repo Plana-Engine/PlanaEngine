@@ -361,6 +361,13 @@ private:
         bool PlatformUp = false;
     };
     void TearDown(const StartedServices& Started);
+    // Initialize's steps, in order.
+    [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
+    [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
+    void LoadTuningConfigs();
+    [[nodiscard]] core::Result<void> StartGraphics();
+    [[nodiscard]] core::Result<void> StartUi();
+    [[nodiscard]] core::Result<void> LoadInitialContent();
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
     void HandleUiInput(platform::InputFrame& Input);
     void SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels);

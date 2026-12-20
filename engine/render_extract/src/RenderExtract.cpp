@@ -1047,7 +1047,6 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
 
 namespace {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options) {
     const bool WaitForAssets = Options.WaitForAssets;
     PLANA_PROFILE_SCOPE("RenderExtract::ExtractWorldRenderScene");
