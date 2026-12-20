@@ -24,11 +24,8 @@ from entity_uuid import entity_uuid  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PRESETS = ("day", "night", "indoor", "materials")
-# Scenes a script builds on this PC (fetch_material_samples.py), captured only when --presets names them.
-LOCAL_PRESETS = {
-    name: f"engine://local/scenes/material_samples/{name}.scene.json"
-    for name in ("material_samples", "material_samples_studio")
-}
+# The scene a script builds on this PC (fetch_material_samples.py), captured only when --presets names it.
+LOCAL_PRESETS = {"material_samples": "engine://local/scenes/material_samples/material_samples.scene.json"}
 VIEWS = (
     "Lit",
     "WorldNormal",
