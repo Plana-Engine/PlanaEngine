@@ -82,6 +82,8 @@ core::Json Edited(std::string_view Text, std::string_view Old, std::string_view 
 
 struct BrowserWorld {
     world::World Game;
+    u32 DisplayWidth = 1920;
+    u32 DisplayHeight = 1080;
     std::string Template = RowTemplate;
     ui::UiWorld Ui{ui::UiWorldConfig{
         .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
@@ -114,7 +116,11 @@ struct BrowserWorld {
 
     void Update() {
         REQUIRE(Ui.Update(
-            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+            ui::UiFrameOptions{
+                .DeltaSec = 1.0 / 60.0,
+                .DisplayWidthPixels = DisplayWidth,
+                .DisplayHeightPixels = DisplayHeight,
+            }
         ));
     }
 
@@ -299,6 +305,34 @@ TEST_CASE("The scroll bar's thumb drags the list, and a press on its track jumps
         CHECK(Test.ScrollOffset() == 0.0f);
         (void)Test.Input(PointerAt(core::Vec2{695.0f, 202.0f}, false, true, false));
         CHECK(Test.ScrollOffset() == (92.0f / 368.0f) * Reach);
+    }
+}
+
+TEST_CASE("The scroll bar sits inside the list's border and follows the display scale", "[ui][list][scroll_bar]") {
+    BrowserWorld Test;
+    Test.DisplayWidth = 960;
+    Test.DisplayHeight = 540;
+    REQUIRE(Test.Ui.LoadScreen(
+        "game://ui/browser.ui.json",
+        Edited(BrowserScreen, R"("overflow_y": "Scroll")", R"("overflow_y": "Scroll", "border_top_pixels": 4,
+               "border_bottom_pixels": 4, "border_right_pixels": 4)")
+    ));
+    Test.Update();
+    Test.Update();
+    // Half scale: the list is 300 x 200 px at (50, 50) with 2 px borders; the bar is 5 px wide inside the right border
+    // (x 343-348) over the 196 px between the borders, its thumb the style's 32 px minimum at half size (16 px).
+    const ui::NodeRuntimeComponent& List = Test.Placed(Test.List());
+    REQUIRE(List.SizePixels == core::Vec2{300.0f, 200.0f});
+    const f32 ReachPixels = List.ContentSizePixels.y - 196.0f;
+
+    // Pressed on the track 98 px below the bar's top: the thumb's middle goes there, its top 90 of 180 px down.
+    (void)Test.Input(PointerAt(core::Vec2{345.0f, 150.0f}, true, true, false));
+    CHECK(Test.ScrollOffset() == (90.0f / 180.0f) * ReachPixels * 2.0f);
+    (void)Test.Input(PointerAt(core::Vec2{345.0f, 150.0f}, false, false, true));
+
+    SECTION("a press left of the bar scrolls nothing") {
+        (void)Test.Input(PointerAt(core::Vec2{341.0f, 60.0f}, true, true, false));
+        CHECK(Test.ScrollOffset() == (90.0f / 180.0f) * ReachPixels * 2.0f);
     }
 }
 
