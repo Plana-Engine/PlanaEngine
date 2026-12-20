@@ -1,6 +1,8 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -8,9 +10,48 @@
 
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/platform/ChildProcess.h"
 #include "plana/platform/Process.h"
 
 namespace plana::agent {
+
+struct AiChatRebuildResult {
+    i32 ExitCode = 0;
+    f64 BuildSec = 0.0;
+    // The build wrote the engine's executable again, so only a restart runs the new code.
+    bool EngineChanged = false;
+    std::string LogTail;
+};
+
+// Builds an engine executable while it runs. Owner-thread only: poll TakeResult. Destroying it ends the build.
+class AiChatRebuild {
+public:
+    // RepositoryRoot holds `scripts/`; LogPath gets the build output.
+    [[nodiscard]] core::Result<void> Start(
+        const std::filesystem::path& RepositoryRoot,
+        std::string_view BuildDirectory,
+        const std::filesystem::path& Executable,
+        const std::filesystem::path& LogPath
+    );
+    // The outcome, once, after the build ended.
+    [[nodiscard]] std::optional<AiChatRebuildResult> TakeResult();
+
+private:
+    platform::ChildProcess Build;
+    std::filesystem::path Executable;
+    std::filesystem::path LogPath;
+    std::filesystem::file_time_type ExecutableTime;
+    std::chrono::steady_clock::time_point StartTime;
+};
+
+// What the AI reads when the build failed (the game went on with the code it had), and when the new game code was
+// swapped into the running engine in SwapMs.
+[[nodiscard]] std::string BuildAiChatBuildFailedMessage(const AiChatRebuildResult& Build);
+[[nodiscard]] std::string BuildAiChatSwapMessage(
+    const AiChatRebuildResult& Build,
+    f64 SwapMs,
+    const std::vector<std::string>& Dropped
+);
 
 struct AiChatRestartPlan {
     std::uint32_t WaitProcessId = 0;

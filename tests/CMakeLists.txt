@@ -41,6 +41,9 @@ target_compile_definitions(plana_tests_objects
         PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
         PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
         PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
+        PLANA_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
+        PLANA_TEST_CMAKE_GENERATOR="${CMAKE_GENERATOR}"
+        PLANA_TEST_CMAKE_MAKE_PROGRAM="${CMAKE_MAKE_PROGRAM}"
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 

@@ -19,6 +19,10 @@ namespace plana::agent {
 class EditorCommandRegistry;
 }
 
+namespace plana::runtime {
+class GameLibrary;
+}
+
 namespace plana::editor {
 
 struct EditorConfig {
@@ -27,6 +31,8 @@ struct EditorConfig {
     std::string AiChatStateDirectory;
     std::string ProjectRegistryPath;
     std::string ThumbnailRendererPath;
+    // The DLL the running game module comes from; null when the game is linked into the executable.
+    runtime::GameLibrary* GameLibrary = nullptr;
 };
 
 enum class EditorPlayState : u8 {

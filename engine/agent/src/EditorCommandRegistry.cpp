@@ -530,13 +530,14 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .Kind = EditorCommandKind::Control,
             .Name = "engine_rebuild_restart",
             .Run = &CallTyped<EngineRebuildRestartParams, &EditorCommandRegistry::HandleEngineRebuildRestart>,
-            .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
-                           "executables and starts again where the game was (every entity, field and running "
-                           "state, the pause and the unsaved scene changes); the conversation continues with a "
-                           "message carrying the build result, what the new build could not take back (a removed "
-                           "or retyped field) and the times taken. On a failed build the previous executable "
-                           "starts the same way and the message has the compiler errors. fresh: true starts the "
-                           "scene from its file instead. Works only from the Editor AI chat",
+            .Description = "After changing C++ code: when your reply ends, the engine builds while the game goes "
+                           "on. When only game code changed, the running engine swaps it in; when engine code "
+                           "changed, the engine restarts. Either way the game goes on where it was (every entity, "
+                           "field and running state, the pause and the unsaved scene changes), and a message brings "
+                           "the build result, what the new build could not take back (a removed or retyped field) "
+                           "and the times taken. A failed build changes nothing in the running game and the message "
+                           "has the compiler errors. fresh: true restarts and starts the scene from its file instead. "
+                           "Works only from the Editor AI chat",
             .InputSchema = EngineRebuildRestartParams::DescribeType().BuildJsonSchema(),
         }
     );
@@ -844,10 +845,11 @@ core::Result<core::Json> EditorCommandRegistry::HandleEngineRebuildRestart(const
     return core::Json{
         {"restart_scheduled", true},
         {"next",
-         Options.Fresh ? "End your reply now. When it ends the engine quits, rebuilds, starts the scene again from its "
-                         "file and sends you a message with the build result."
-                       : "End your reply now. When it ends the engine quits, rebuilds, starts again where the game was "
-                         "and sends you a message with the build result and what did not carry over."},
+         Options.Fresh
+             ? "End your reply now. When it ends the engine rebuilds, restarts, starts the scene again from its "
+               "file and sends you a message with the build result."
+             : "End your reply now. When it ends the engine rebuilds, goes on where the game was "
+               "and sends you a message with the build result and what did not carry over."},
     };
 }
 

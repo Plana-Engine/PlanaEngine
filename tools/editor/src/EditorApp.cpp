@@ -194,7 +194,8 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Commands,
         Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
                                             : platform::Utf8ToPath(Config.AiChatStateDirectory),
-        Config.ConnectAiChatAtStart
+        Config.ConnectAiChatAtStart,
+        Config.GameLibrary
     );
     if (Impl->ChatPanel->IsContinuingGame()) {
         Impl->PlayedSinceOpen = true;
@@ -233,6 +234,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
 
     Impl->StepRequested = false;
     Impl->BetweenFramesCallbackId = TargetRuntime.RegisterFrameBoundaryHook([this] {
+        Impl->SwapGameCodeIfBuilt();
         if (std::exchange(Impl->StepRequested, false) && Impl->RuntimePtr->IsSimulationPaused()) {
             (void)Impl->InvokeAsPerson("sim_step", {{"frames", 1}});
         }

@@ -18,6 +18,31 @@ function Enter-VsDevShellIfNeeded {
     & (Join-Path $VsPath "Common7\Tools\Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
 }
 
+# Builds $Targets in $BuildDirectory, appending the output to $LogPath, and returns the build's exit code.
+# The log is UTF-8 (Tee-Object would write UTF-16 on Windows PowerShell 5.1); the Editor AI chat shows its tail to the AI.
+function Invoke-LoggedBuild {
+    param(
+        [Parameter(Mandatory = $true)][string]$BuildDirectory,
+        [string[]]$Targets = @(),
+        [Parameter(Mandatory = $true)][string]$LogPath
+    )
+    $BuildArguments = @("--build", $BuildDirectory)
+    if ($Targets.Count -gt 0) {
+        $BuildArguments += "--target"
+        $BuildArguments += $Targets
+    }
+    Write-Host "Rebuilding: cmake $($BuildArguments -join ' ')"
+    # cl writes its messages in the code page of the console; this makes PowerShell read them in the same one.
+    try { [Console]::OutputEncoding = [Text.Encoding]::Default } catch { Write-Host "Console encoding kept: $_" }
+    & cmake @BuildArguments 2>&1 | ForEach-Object {
+        $Line = "$_"
+        Add-Content -LiteralPath $LogPath -Value $Line -Encoding UTF8
+        Write-Host $Line
+    }
+    if ($null -eq $LASTEXITCODE) { return 1 }
+    return $LASTEXITCODE
+}
+
 # Removes the CMake cache of $BuildDirectory when the C++ compiler it names no longer exists, so the next configure finds the
 # installed one; returns that compiler path, or $null when nothing was removed. A Visual Studio update replaces the
 # toolset folder (VC\Tools\MSVC\<version>), and CMake never looks for the compiler again once it is cached.

@@ -23,8 +23,12 @@ int main(int Argc, char** Argv) {
         return 1;
     }
     plana::gameplay::IGameModule& Module = Game->GetModule();
+    plana::runtime::GameLibrary* const Library = &*Game;
 #else
     @PLANA_GP_MODULE_CLASS@ Module;
+#if !defined(PLANA_SHIPPING)
+    plana::runtime::GameLibrary* const Library = nullptr;
+#endif
 #endif
     const plana::runtime::GameProjectConfig Project{
         .DefaultScene = "@PLANA_GP_DEFAULT_SCENE@",
@@ -40,6 +44,6 @@ int main(int Argc, char** Argv) {
 #if defined(PLANA_SHIPPING)
     return plana::launch::RunGame(Argc, Argv, Module, Project);
 #else
-    return plana::cli::RunMain(Argc, Argv, &Module, Project);
+    return plana::cli::RunMain(Argc, Argv, &Module, Project, Library);
 #endif
 }
