@@ -1,6 +1,7 @@
 #include "EditorShell.h"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <string>
 #include <utility>
@@ -32,7 +33,7 @@ const core::TypeDescriptor& EditorMenuItem::DescribeType() {
 
 const core::TypeDescriptor& EditorEntityItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorEntityItem>("EditorEntityItem", "One row of the Editor's Scene Hierarchy")
+        core::TypeBuilder<EditorEntityItem>("EditorEntityItem", "One row of the Editor's Outliner")
             .Field("Text", &EditorEntityItem::Text)
             .Field("Style", &EditorEntityItem::Style)
             .Build();
@@ -125,6 +126,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("ReleaseKeys", &EditorShellResource::ReleaseKeys)
             .Field("ImmersiveKeys", &EditorShellResource::ImmersiveKeys)
             .Field("Immersive", &EditorShellResource::Immersive)
+            .Field("BottomPanelShown", &EditorShellResource::BottomPanelShown)
             .Field("ContentTiles", &EditorShellResource::ContentTiles)
             .Field("ContentNote", &EditorShellResource::ContentNote)
             .Field("ContentStatus", &EditorShellResource::ContentStatus)
@@ -160,6 +162,9 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
 }
 
 namespace {
+
+// The tab region of the bottom panel under the 3D view.
+constexpr std::string_view BottomPanelTabs = "tools";
 
 // Every action the shell screen sends; EditorSession handles each one.
 const std::vector<core::StringId>& ShellActions() {
@@ -207,6 +212,10 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.dialog_cancel"_id,
         "editor.dialog_field"_id,
         "editor.shortcuts_close"_id,
+        "editor.bottom_panel_hide"_id,
+        "editor.bottom_panel_content_browser"_id,
+        "editor.bottom_panel_profiler"_id,
+        "editor.bottom_panel_diagnostics"_id,
     };
     return Names;
 }
@@ -447,9 +456,39 @@ void EditorShell::SelectPage(std::string_view Page) {
     if (Tab == nullptr || Parent == nullptr) {
         return;
     }
-    if (auto* Tabs = Shell.TryGet<ui::TabsComponent>(Shell.Resolve(Parent->Parent)); Tabs != nullptr) {
+    const world::EntityId Region = Shell.Resolve(Parent->Parent);
+    if (auto* Tabs = Shell.TryGet<ui::TabsComponent>(Region); Tabs != nullptr) {
         Tabs->Selected = Tab->Name;
     }
+    if (Region == Shell.FindEntityByName(BottomPanelTabs)) {
+        GetResource().BottomPanelShown = true;
+    }
+}
+
+bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
+    static constexpr std::array<std::pair<core::StringId, std::string_view>, 3> PanelButtons = {{
+        {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
+        {"editor.bottom_panel_profiler"_id, "page_profiler"},
+        {"editor.bottom_panel_diagnostics"_id, "page_diagnostics"},
+    }};
+    EditorShellResource& State = GetResource();
+    if (Action.Action == "editor.bottom_panel_hide"_id) {
+        State.BottomPanelShown = false;
+        return true;
+    }
+    for (const auto& [Name, Page] : PanelButtons) {
+        if (Action.Action != Name) {
+            continue;
+        }
+        // Like a drawer: the button of the page in front closes the panel, any other opens it on its page.
+        if (State.BottomPanelShown && FindNode(Page).has_value()) {
+            State.BottomPanelShown = false;
+        } else {
+            SelectPage(Page);
+        }
+        return true;
+    }
+    return false;
 }
 
 bool EditorShell::IsMenuOpen() const noexcept {

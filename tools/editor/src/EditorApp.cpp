@@ -27,7 +27,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
 
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
-        RunShellAction(Action);
+        if (!Shell.RunLayoutAction(Action)) {
+            RunShellAction(Action);
+        }
     }
     UpdateShellState();
 

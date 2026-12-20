@@ -198,7 +198,7 @@ void EditorSession::ImplState::UpdateShellState() {
     const core::StringId Tool = Shell.GetSelectedTab("tools");
     if (Tool == "diagnostics"_id) {
         UpdateDiagnosticsRows();
-    } else if (Tool == "performance"_id) {
+    } else if (Tool == "profiler"_id) {
         constexpr f32 PagePaddingPixels = 12.0f;
         const std::optional<ui::UiNodeRect> Graph = Shell.FindNode("frame_graph");
         const std::optional<ui::UiNodeRect> Region = Graph.has_value() ? Graph : Shell.FindNode("tools");

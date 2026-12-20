@@ -596,6 +596,7 @@ enum class UiBindTarget : u8 {
     WorldAnchor,
     NodeWidth,
     NodeHeight,
+    NodeDisplay,
     ButtonDisabled,
     DragPayload,
     Texture,
