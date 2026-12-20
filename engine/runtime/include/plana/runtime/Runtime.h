@@ -181,6 +181,14 @@ struct PerformanceSnapshotOptions {
     u32 TopSystems = 5;
 };
 
+// The game time a rewind can go back over: from the moment the scene started running to the latest moment played.
+struct RewindTimeline {
+    f64 LengthSec = 0.0;
+    f64 CurrentSec = 0.0;
+    // A rewind is replaying its ticks; the simulation shows CurrentSec once it pauses again.
+    bool Seeking = false;
+};
+
 // One system's run times, as Runtime::GetSystemsByTotalTime lists them.
 struct SystemTimingInfo {
     std::string_view Name;
@@ -341,6 +349,11 @@ public:
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
     [[nodiscard]] core::Json InspectReplay() const;
+    // Rewind (ARCHITECTURE 3.7): puts the simulation back at an earlier game time of this scene's play by loading its
+    // start again and replaying the recorded input up to that moment over the next frames, then pauses. The moments
+    // after it stay reachable until a tick that moves game time runs again.
+    [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
+    [[nodiscard]] RewindTimeline GetRewindTimeline() const;
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
@@ -475,6 +488,12 @@ private:
         const gameplay::SaveGameContents* Save = nullptr
     );
     void BeginInputRecording();
+    [[nodiscard]] core::Result<core::Json> StartReplayOf(
+        const core::Json& Recording,
+        f64 WatchLastSec,
+        std::optional<f64> RewindToSec
+    );
+    [[nodiscard]] bool HasRewindTimeline() const noexcept;
     void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
     void RecordRepeatedChange(core::Json Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;

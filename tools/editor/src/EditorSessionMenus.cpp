@@ -313,6 +313,7 @@ void EditorSession::ImplState::UpdateShellState() {
     State.PlayKeys = ShortcutLabel(ShortcutCommand::TogglePause);
     State.StopKeys = ShortcutLabel(ShortcutCommand::StopPlay);
     State.StepKeys = ShortcutLabel(ShortcutCommand::StepOneTick);
+    UpdateTimeline();
     State.SaveKeys = ShortcutLabel(ShortcutCommand::SaveScene);
     State.UndoKeys = ShortcutLabel(ShortcutCommand::Undo);
     State.RedoKeys = ShortcutLabel(ShortcutCommand::Redo);
@@ -400,6 +401,9 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
         {"editor.stop"_id, ShortcutCommand::StopPlay},
         {"editor.step"_id, ShortcutCommand::StepOneTick},
     }};
+    if (Action.Action == "editor.timeline"_id) {
+        DraggedTimelineFraction = std::clamp(Action.Input, 0.0f, 1.0f);
+    }
     for (const auto& [Name, Command] : ToolbarActions) {
         if (Action.Action == Name) {
             RunCommand(Command);

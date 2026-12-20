@@ -1563,6 +1563,140 @@
       }
     },
     {
+      "name": "timeline",
+      "components": {
+        "ChildOf": {
+          "parent": "toolbar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "margin_left": "8px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_shown",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_slider",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "timeline"
+        },
+        "Node": {
+          "height": "20px",
+          "width": "220px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "Slider": {
+          "max": 1,
+          "min": 0,
+          "style": "editor_slider"
+        },
+        "UiAction": {
+          "name": "editor.timeline"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_fraction",
+              "to": "Slider.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "timeline_slider"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "timeline_tip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_tip"
+        },
+        "Text": {
+          "key": "editor.tip.timeline",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.step_back_keys",
+              "to": "Text.args.keys"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_time",
+      "components": {
+        "ChildOf": {
+          "parent": "timeline"
+        },
+        "Node": {
+          "margin_left": "6px",
+          "width": "110px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_text",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "toolbar_gap_right",
       "components": {
         "ChildOf": {

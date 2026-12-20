@@ -33,6 +33,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     if (!PointerDown) {
         EndSliderDrag();
+        FinishTimelineDrag();
     }
     UpdateShellState();
     const bool BottomShown = Shell.GetResource().BottomPanelShown;

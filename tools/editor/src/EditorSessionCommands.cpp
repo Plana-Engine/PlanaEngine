@@ -2,6 +2,7 @@
 #include <format>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 #include "ContentBrowser.h"
 #include "EditorSessionState.h"
@@ -76,7 +77,8 @@ void EditorSession::ImplState::PauseIfEditorStart() {
 }
 
 EditorPlayState EditorSession::ImplState::CurrentPlayState() const {
-    if (!RuntimePtr->IsSimulationPaused()) {
+    // A rewind runs the simulation only to replay its ticks and pauses again: it never hands the game the input.
+    if (!RuntimePtr->IsSimulationPaused() && !RuntimePtr->GetRewindTimeline().Seeking) {
         return EditorPlayState::Playing;
     }
     return PlayedSinceOpen ? EditorPlayState::Paused : EditorPlayState::Editing;
@@ -90,6 +92,49 @@ void EditorSession::ImplState::StepOneTick() {
     // The running engine takes the tick on its next frame: no frame runs inside this call.
     (void)InvokeAsPerson("sim_step", {{"frames", 1}, {"queue", true}});
     PlayedSinceOpen = true;
+}
+
+void EditorSession::ImplState::RewindTo(f64 TimeSec) {
+    if (RuntimePtr->GetRewindTimeline().Seeking) {
+        return;
+    }
+    if (!RuntimePtr->IsSimulationPaused()) {
+        SetPaused(true);
+    }
+    // The running engine replays the ticks over its next frames: no frame runs inside this call.
+    (void)InvokeAsPerson("sim_rewind", {{"time_sec", std::max(TimeSec, 0.0)}, {"queue", true}});
+}
+
+void EditorSession::ImplState::StepBackOneTick() {
+    const runtime::RewindTimeline Timeline = RuntimePtr->GetRewindTimeline();
+    if (CurrentPlayState() != EditorPlayState::Paused || Timeline.CurrentSec <= 0.0) {
+        return;
+    }
+    RewindTo(Timeline.CurrentSec - RuntimePtr->GetConfig().GetFixedTimestepSec());
+}
+
+void EditorSession::ImplState::FinishTimelineDrag() {
+    if (const std::optional<f32> Fraction = std::exchange(DraggedTimelineFraction, std::nullopt)) {
+        RewindTo(static_cast<f64>(*Fraction) * RuntimePtr->GetRewindTimeline().LengthSec);
+    }
+}
+
+void EditorSession::ImplState::UpdateTimeline() {
+    EditorShellResource& State = Shell.GetResource();
+    const runtime::RewindTimeline Timeline = RuntimePtr->GetRewindTimeline();
+    State.StepBackKeys = ShortcutLabel(ShortcutCommand::StepBackOneTick);
+    State.TimelineShown =
+        Timeline.LengthSec > 0.0 && (Timeline.Seeking || CurrentPlayState() == EditorPlayState::Paused);
+    if (!State.TimelineShown) {
+        DraggedTimelineFraction.reset();
+        return;
+    }
+    const f64 ShownSec = DraggedTimelineFraction.has_value()
+        ? static_cast<f64>(*DraggedTimelineFraction) * Timeline.LengthSec
+        : Timeline.CurrentSec;
+    State.TimelineFraction = static_cast<f32>(std::clamp(ShownSec / Timeline.LengthSec, 0.0, 1.0));
+    State.TimelineText =
+        std::format("{}{:.2f} / {:.2f} s", Timeline.Seeking ? "Rewinding " : "", ShownSec, Timeline.LengthSec);
 }
 
 void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
@@ -125,6 +170,7 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             FocusSelection();
             return;
         case ShortcutCommand::StepBackOneTick:
+            StepBackOneTick();
             return;
         case ShortcutCommand::RenameSelected:
             if (RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {

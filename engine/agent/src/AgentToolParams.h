@@ -104,6 +104,14 @@ struct SimSetPausedParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct SimRewindParams {
+    f64 TimeSec = 0.0;
+    // Hand the rewind's ticks to the running engine's next frames and return without running a frame.
+    bool Queue = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct SimSetSpeedParams {
     f64 Speed = 1.0;
 

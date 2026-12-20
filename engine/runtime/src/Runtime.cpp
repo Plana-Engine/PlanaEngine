@@ -1127,6 +1127,12 @@ core::Json Runtime::Inspect() const {
         {"simulation_paused", Self->SimulationPaused},
         {"game_paused", IsGamePaused()},
         {"play_speed", Self->PlaySpeed},
+        {"rewind",
+         {
+             {"length_sec", GetRewindTimeline().LengthSec},
+             {"time_sec", GetRewindTimeline().CurrentSec},
+             {"seeking", GetRewindTimeline().Seeking},
+         }},
         {"viewer_camera",
          {
              {"enabled", Self->ViewerCamera.Enabled},

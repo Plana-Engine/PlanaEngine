@@ -2,6 +2,7 @@
 // panel regions with their tabs and splitters, and the status bar, driven by clicks the way a person uses them.
 
 #include <array>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #if defined(PLANA_BUILD_EDITOR)
@@ -187,6 +188,47 @@ TEST_CASE("plana::editor shell play button plays and pauses, the stop button sto
     Test.Click(ShellTestEditor::Center(Test.Node("stop")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
+}
+
+TEST_CASE("plana::editor timeline slider rewinds a paused play and F7 steps back one tick", "[editor][shell][rewind]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("timeline_slider").has_value());
+
+    const f64 TickSec = Test.Engine.GetConfig().GetFixedTimestepSec();
+    Test.Click(ShellTestEditor::Center(Test.Node("play_pause")));
+    for (u32 Frame = 0; Frame < 600 && Test.Engine.GetRewindTimeline().LengthSec < 20.0 * TickSec; ++Frame) {
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
+    CHECK_FALSE(Test.Session.FindShellNode("timeline_slider").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("play_pause")));
+    REQUIRE(Test.Session.GetPlayState() == editor::EditorPlayState::Paused);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    const f64 PlayedSec = Test.Engine.GetRewindTimeline().LengthSec;
+    REQUIRE(PlayedSec >= 20.0 * TickSec);
+
+    const ui::UiNodeRect Slider = Test.Node("timeline_slider");
+    Test.Click(Slider.MinPixels + core::Vec2{Slider.SizePixels.x * 0.25f, Slider.SizePixels.y * 0.5f});
+    for (u32 Frame = 0; Frame < 60 && Test.Engine.GetRewindTimeline().Seeking; ++Frame) {
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
+    const runtime::RewindTimeline Rewound = Test.Engine.GetRewindTimeline();
+    CHECK(Rewound.LengthSec == PlayedSec);
+    CHECK(Rewound.CurrentSec > 0.0);
+    CHECK(Rewound.CurrentSec < PlayedSec * 0.5);
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Paused);
+    CHECK(Test.Engine.IsSimulationPaused());
+
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F7);
+    for (u32 Frame = 0; Frame < 60 && (Frame == 0 || Test.Engine.GetRewindTimeline().Seeking); ++Frame) {
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
+    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(Rewound.CurrentSec - TickSec).margin(1.0e-6));
+    CHECK(Test.Engine.GetRewindTimeline().LengthSec == PlayedSec);
 }
 
 TEST_CASE("plana::editor shell menus open on click and close on a click elsewhere", "[editor][shell]") {

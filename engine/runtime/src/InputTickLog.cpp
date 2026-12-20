@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <format>
 #include <string>
 #include <string_view>
@@ -191,6 +192,35 @@ void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutAction
         OutActions.Axes[Axis.first] = Axis.second;
     }
     OutSimDeltaSec = Source.SimDeltaSec;
+}
+
+f64 InputTickLog::GetSimTimeSec(u64 Ticks) const noexcept {
+    f64 Elapsed = 0.0;
+    for (const Run& Source : Runs) {
+        if (Source.FirstTick >= Ticks) {
+            break;
+        }
+        Elapsed += static_cast<f64>(std::min(Source.Count, Ticks - Source.FirstTick)) * Source.SimDeltaSec;
+    }
+    return Elapsed;
+}
+
+u64 InputTickLog::CountTicksForSimTime(f64 SimTimeSec) const noexcept {
+    constexpr f64 Tolerance = 1.0e-9;
+    f64 Elapsed = 0.0;
+    for (const Run& Source : Runs) {
+        if (Elapsed >= SimTimeSec - Tolerance) {
+            return Source.FirstTick;
+        }
+        if (Source.SimDeltaSec > 0.0) {
+            const f64 Needed = std::ceil((SimTimeSec - Elapsed - Tolerance) / Source.SimDeltaSec);
+            if (Needed <= static_cast<f64>(Source.Count)) {
+                return Source.FirstTick + static_cast<u64>(std::max(Needed, 1.0));
+            }
+        }
+        Elapsed += static_cast<f64>(Source.Count) * Source.SimDeltaSec;
+    }
+    return TickCount;
 }
 
 core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
