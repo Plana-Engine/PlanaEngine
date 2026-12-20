@@ -324,7 +324,12 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     const auto VectorDiff = [](const core::Vec3& A, const core::Vec3& B) {
         return glm::length(A - B) > 0.005f;
     };
-    if (!Ibl.IblDirty && Ibl.BrdfLutBaked && !VectorDiff(SafeSunDirection, Ibl.BakedSunDirection) &&
+    const u32 SkyTexture = !Environment.SkyTexturePath.empty() && Assets != nullptr
+        ? AssetCache.ResolveTexture(*Assets, Environment.SkyTexturePath, true)
+        : rhi::Device::InvalidBindlessIndex;
+    const bool SameSkyTexture =
+        SkyTexture == Ibl.BakedSkyTexture && Environment.SkyYawRadians == Ibl.BakedSkyYawRadians;
+    if (!Ibl.IblDirty && Ibl.BrdfLutBaked && SameSkyTexture && !VectorDiff(SafeSunDirection, Ibl.BakedSunDirection) &&
         !VectorDiff(Environment.SkyZenithColor, Ibl.BakedZenith) &&
         !VectorDiff(Environment.SkyHorizonColor, Ibl.BakedHorizon) &&
         !VectorDiff(Environment.GroundColor, Ibl.BakedGround)) {
@@ -332,12 +337,20 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     }
 
     PLANA_PROFILE_SCOPE("Renderer::BakeIblEnvironment");
+    const bool IsPanorama = SkyTexture != rhi::Device::InvalidBindlessIndex;
+    const bool WasPanorama = Ibl.BakedSkyTexture != rhi::Device::InvalidBindlessIndex;
+    const SkyCubeSizes& Cubes = IsPanorama ? PanoramaSkyCubes : GradientSkyCubes;
+    const u32 PanoramaCubeDimension = IsPanorama ? Cubes.SkyDimension : 0u;
+    if (IsPanorama != WasPanorama && !CreateSkyCubes(Cubes)) {
+        PLANA_LOG_ERROR("Failed to create the sky cubemaps");
+        return;
+    }
     (void)RhiDevice.ImmediateSubmit([&](rhi::CommandList& BakeCommand) {
         BakeCommand
             .TextureTransition(Ibl.SkyCubeTexture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
         BakeCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
-        for (u32 Mip = 0; Mip < SkyCubeMips; ++Mip) {
-            const u32 MipDimension = std::max(1u, SkyCubeDimension >> Mip);
+        for (u32 Mip = 0; Mip < Cubes.SkyMips; ++Mip) {
+            const u32 MipDimension = std::max(1u, Cubes.SkyDimension >> Mip);
             for (u32 Face = 0; Face < 6u; ++Face) {
                 rhi::RenderingInfo Info{};
                 Info.RenderAreaWidth = MipDimension;
@@ -364,6 +377,9 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Push.FaceIndex = Face;
                 Push.SourceCubeBindless = Ibl.SkyCubeBindless;
                 Push.SampleCount = 1;
+                Push.SkyTextureBindless = SkyTexture;
+                Push.SkyYawRadians = Environment.SkyYawRadians;
+                Push.PanoramaCubeDimension = MipDimension;
                 BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
                 BakeCommand.Draw(3, 1, 0, 0);
                 BakeCommand.EndRendering();
@@ -400,6 +416,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             Push.FaceIndex = Face;
             Push.SourceCubeBindless = Ibl.SkyCubeBindless;
             Push.SampleCount = 64;
+            Push.PanoramaCubeDimension = PanoramaCubeDimension;
             BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
             BakeCommand.Draw(3, 1, 0, 0);
             BakeCommand.EndRendering();
@@ -417,7 +434,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
         );
         BakeCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
         for (u32 Mip = 0; Mip < PrefilterCubeMips; ++Mip) {
-            const u32 MipDimension = std::max(1u, PrefilterCubeDimension >> Mip);
+            const u32 MipDimension = std::max(1u, Cubes.PrefilterDimension >> Mip);
             const f32 Roughness = static_cast<f32>(Mip) / static_cast<f32>(PrefilterCubeMips - 1u);
             for (u32 Face = 0; Face < 6u; ++Face) {
                 rhi::RenderingInfo Info{};
@@ -442,6 +459,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Push.FaceIndex = Face;
                 Push.SourceCubeBindless = Ibl.SkyCubeBindless;
                 Push.SampleCount = 64;
+                Push.PanoramaCubeDimension = PanoramaCubeDimension;
                 BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
                 BakeCommand.Draw(3, 1, 0, 0);
                 BakeCommand.EndRendering();
@@ -492,6 +510,8 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     Ibl.BakedZenith = Environment.SkyZenithColor;
     Ibl.BakedHorizon = Environment.SkyHorizonColor;
     Ibl.BakedGround = Environment.GroundColor;
+    Ibl.BakedSkyTexture = SkyTexture;
+    Ibl.BakedSkyYawRadians = Environment.SkyYawRadians;
     Ibl.IblDirty = false;
 }
 
@@ -552,7 +572,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
         );
     };
     Slot.Irradiance = CreateCube(IrradianceCubeDimension, 1u, "ReflectionProbeIrradianceCube");
-    Slot.Prefiltered = CreateCube(PrefilterCubeDimension, PrefilterCubeMips, "ReflectionProbePrefilteredCube");
+    Slot.Prefiltered = CreateCube(ProbePrefilterCubeDimension, PrefilterCubeMips, "ReflectionProbePrefilteredCube");
     if (!Slot.Irradiance.IsValid() || !Slot.Prefiltered.IsValid()) {
         PLANA_LOG_ERROR("Failed to create reflection probe cubemaps");
         return false;
@@ -564,7 +584,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
 
 void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const std::array<f32, 18> Values{
+    const std::array<f32, 20> Values{
         SafeSun.x,
         SafeSun.y,
         SafeSun.z,
@@ -581,6 +601,8 @@ void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3&
         Environment.GroundColor.x,
         Environment.GroundColor.y,
         Environment.GroundColor.z,
+        static_cast<f32>(Ibl.BakedSkyTexture),
+        Ibl.BakedSkyYawRadians,
         static_cast<f32>(ActiveScene.Objects.size()),
         static_cast<f32>(ActiveScene.LocalLights.size()),
     };
@@ -869,6 +891,11 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
             Push.FaceIndex = Face;
             Push.SourceCubeBindless = SourceBindless;
             Push.SampleCount = 64;
+            if (Ibl.BakedSkyTexture != rhi::Device::InvalidBindlessIndex) {
+                // The capture shows the panorama's small bright lights; its few mips need more samples to blur them.
+                Push.SampleCount = 256;
+                Push.PanoramaCubeDimension = ProbeCaptureDimension;
+            }
             PassCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
         };
@@ -884,7 +911,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
         );
     }
     for (u32 Mip = 0; Mip < PrefilterCubeMips; ++Mip) {
-        const u32 MipDimension = std::max(1u, PrefilterCubeDimension >> Mip);
+        const u32 MipDimension = std::max(1u, ProbePrefilterCubeDimension >> Mip);
         const f32 Roughness = static_cast<f32>(Mip) / static_cast<f32>(PrefilterCubeMips - 1u);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
             AddCubeFacePass(

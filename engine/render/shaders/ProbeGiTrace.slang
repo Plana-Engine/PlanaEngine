@@ -64,9 +64,15 @@ bool IsOccluded(float3 Origin, float3 Direction, float Distance) {
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
     float IblIntensity = Globals.SunColorAndIblIntensity.w;
     if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
-        const float SkyLod = 2.0;
-        return BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb *
-               IblIntensity;
+        // 32 x 32 texels per face whatever the cube's size, with a panorama's sun clamped as in IblBake.slang: the
+        // directional light already casts it.
+        uint Width;
+        uint Height;
+        BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].GetDimensions(Width, Height);
+        float SkyLod = log2(float(Width) / 32.0);
+        float3 Sky =
+            BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
+        return min(Sky, float3(16.0, 16.0, 16.0)) * IblIntensity;
     }
     return Globals.SkyHorizonColor.rgb * (0.5 * IblIntensity);
 }
