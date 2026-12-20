@@ -62,6 +62,24 @@ void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_vi
 
 }  // namespace
 
+std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetRuntime, f32 NdcX, f32 NdcY) {
+    const render::Renderer* const TargetRenderer = TargetRuntime.TryGetRenderer();
+    if (TargetRenderer == nullptr) {
+        return std::nullopt;
+    }
+    const render::CameraData& Camera = TargetRenderer->GetRenderCamera();
+    const core::Vec3 Direction = Camera.ComputeViewRayDirection(NdcX, NdcY);
+    const physics::RaycastHit Hit = TargetRuntime.GetPhysicsWorld().RaycastClosest(
+        physics::RaycastQuery{.Origin = Camera.WorldOrigin, .Direction = Direction, .MaxDistance = DropRayLengthM}
+    );
+    const f64 Distance = Hit.Hit ? Hit.Distance : MissDistanceM;
+    return core::WorldPosition64{
+        Camera.WorldOrigin.X + (static_cast<f64>(Direction.x) * Distance),
+        Camera.WorldOrigin.Y + (static_cast<f64>(Direction.y) * Distance),
+        Camera.WorldOrigin.Z + (static_cast<f64>(Direction.z) * Distance),
+    };
+}
+
 ContentBrowserPanel::ContentBrowserPanel(
     agent::EditorCommandRegistry& InCommands,
     rhi::SamplerHandle InThumbnailSampler,
@@ -318,22 +336,11 @@ usize ContentBrowserPanel::CountShownThumbnails() const noexcept {
 }
 
 void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY) {
-    const render::Renderer* const TargetRenderer = RuntimePtr->TryGetRenderer();
-    if (TargetRenderer == nullptr) {
+    const std::optional<core::WorldPosition64> Found = FindViewportPoint(*RuntimePtr, NdcX, NdcY);
+    if (!Found.has_value()) {
         return;
     }
-    const render::CameraData& Camera = TargetRenderer->GetRenderCamera();
-    const core::Vec3 Direction = Camera.ComputeViewRayDirection(NdcX, NdcY);
-    const physics::RaycastHit Hit = RuntimePtr->GetPhysicsWorld().RaycastClosest(
-        physics::RaycastQuery{.Origin = Camera.WorldOrigin, .Direction = Direction, .MaxDistance = DropRayLengthM}
-    );
-    const f64 Distance = Hit.Hit ? Hit.Distance : MissDistanceM;
-    const core::WorldPosition64 Point{
-        Camera.WorldOrigin.X + (static_cast<f64>(Direction.x) * Distance),
-        Camera.WorldOrigin.Y + (static_cast<f64>(Direction.y) * Distance),
-        Camera.WorldOrigin.Z + (static_cast<f64>(Direction.z) * Distance),
-    };
-
+    const core::WorldPosition64& Point = *Found;
     const core::Json Params{{"prefab", Prefab.GetPath()}, {"position", {Point.X, Point.Y, Point.Z}}};
     if (const core::Result<core::Json> Spawned = Commands.Invoke("prefab_spawn", Params, agent::EditSource::Human());
         !Spawned) {

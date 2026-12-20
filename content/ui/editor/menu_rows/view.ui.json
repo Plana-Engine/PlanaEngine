@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "screen": "editor_scene_row",
+  "screen": "editor_view_row",
   "entities": [
     {
       "name": "item",
@@ -57,7 +57,7 @@
           "style": "row"
         },
         "UiAction": {
-          "name": "editor.scene_menu"
+          "name": "editor.view_menu"
         }
       }
     },
