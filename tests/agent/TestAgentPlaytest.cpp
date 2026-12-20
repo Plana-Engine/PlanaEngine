@@ -21,6 +21,7 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
 
 namespace {
 
@@ -281,7 +282,12 @@ TEST_CASE("playtest_run: LookAt then interact opens only the entity the player l
     };
 
     SECTION("the door the player aims at opens") {
-        Json Steps = Start;
+        REQUIRE(Session.Engine.GetWorld().SendRequestJson("GameStateChangeRequest", {{"next", "Caught"}}));
+        REQUIRE(Session.Engine.StepFrame());
+        Json Steps = Json::MakeArray({{{"do", "Step"}, {"duration_sec", 0.1}}});
+        for (const Json& Entry : Start.Elements()) {
+            Steps.PushBack(Entry);
+        }
         LookAndInteract(Steps, Json::MakeArray({0.0, 1.2, 6.0}));
         Steps.PushBack({{"do", "Check"}, {"check", LobbyDoorOpen(true)}});
         Steps.PushBack({{"do", "LookAt"}, {"entity", "LobbyDoor"}});

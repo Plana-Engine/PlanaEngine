@@ -71,6 +71,19 @@ struct ScreenTestWorld {
 constexpr const char* TitleUuid = "6f6b0c64-0000-4000-8000-000000000002";
 constexpr const char* BodyUuid = "6f6b0c64-0000-4000-8000-000000000003";
 
+struct PurposeListResource {
+    static constexpr std::string_view ResourceName = "PurposeList";
+    std::vector<std::string> Items{"one"};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<PurposeListResource>("PurposeList", "List source for UI purpose checks.")
+                .Field("Items", &PurposeListResource::Items)
+                .Build();
+        return Descriptor;
+    }
+};
+
 }  // namespace
 
 TEST_CASE("A screen file loads its UI entities with the scene loader", "[ui][screen]") {
@@ -235,4 +248,61 @@ TEST_CASE("A UI screen given at start that does not load stops the start", "[ui]
     REQUIRE_FALSE(Started);
     CHECK(Started.error().Message.find("missing.ui.json") != std::string::npos);
     CHECK_FALSE(Engine.IsInitialized());
+}
+
+TEST_CASE("Runtime and Editor UiWorlds share the same screen loader and refuse each other's paths", "[ui][screen]") {
+    world::World Game;
+    Game.RegisterGameResource<PurposeListResource>();
+
+    ScreenTestWorld RuntimeUi;
+    RuntimeUi.Ui.SetGameWorld(&Game);
+    CHECK(RuntimeUi.Ui.GetPurpose() == ui::UiPurpose::Runtime);
+    CHECK(RuntimeUi.Ui.Inspect()["purpose"] == "runtime");
+    RuntimeUi.Ui.ClearScreens();
+    CHECK(RuntimeUi.Ui.GetOpenScreens().empty());
+    CHECK_FALSE(RuntimeUi.Ui.OpenScreen("engine://ui/editor/shell.ui.json", ParseScreen(PauseMenu)));
+    constexpr const char* EditorRowList = R"({
+      "schema_version": 5,
+      "screen": "bad_list",
+      "entities": [
+        {"uuid": "6f6b0c64-0000-4000-8000-000000000010", "name": "rows", "components": {
+          "Node": {"width": "100%", "height": "100%"},
+          "UiList": {"from": "PurposeList.items", "template": "engine://ui/editor/entity_row.ui.json"}}}
+      ]
+    })";
+    CHECK_FALSE(RuntimeUi.Ui.OpenScreen("game://ui/bad_list.ui.json", ParseScreen(EditorRowList)));
+    REQUIRE(RuntimeUi.Ui.OpenScreen("game://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
+    RuntimeUi.Update();
+    CHECK_FALSE(RuntimeUi.Ui.GetDrawList().IsEmpty());
+
+    RuntimeUi.Ui.ClearScreens();
+    CHECK(RuntimeUi.Ui.GetOpenScreens().empty());
+    CHECK(RuntimeUi.Ui.GetWorld().GetAliveEntityCount() == 0u);
+    CHECK(RuntimeUi.Ui.GetDrawList().IsEmpty());
+
+    ui::UiWorld EditorUi(
+        ui::UiWorldConfig{
+            .Purpose = ui::UiPurpose::Editor,
+            .ReadFile = test::MakeContentFileReader(),
+        }
+    );
+    REQUIRE(ui::RegisterUi(EditorUi));
+    REQUIRE(EditorUi.LoadStyles());
+    EditorUi.SetGameWorld(&Game);
+    CHECK(EditorUi.GetPurpose() == ui::UiPurpose::Editor);
+    CHECK(EditorUi.Inspect()["purpose"] == "editor");
+    CHECK_FALSE(EditorUi.OpenScreen("game://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
+    CHECK_FALSE(EditorUi.OpenScreen("engine://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
+    constexpr const char* RuntimeRowList = R"({
+      "schema_version": 5,
+      "screen": "bad_editor_list",
+      "entities": [
+        {"uuid": "6f6b0c64-0000-4000-8000-000000000011", "name": "rows", "components": {
+          "Node": {"width": "100%", "height": "100%"},
+          "UiList": {"from": "PurposeList.items", "template": "game://ui/row.ui.json"}}}
+      ]
+    })";
+    CHECK_FALSE(EditorUi.OpenScreen("engine://ui/editor/list.ui.json", ParseScreen(RuntimeRowList)));
+    REQUIRE(EditorUi.OpenScreen("engine://ui/editor/panel.ui.json", ParseScreen(PauseMenu)));
+    CHECK(EditorUi.GetOpenScreens() == std::vector<std::string>{"engine://ui/editor/panel.ui.json"});
 }

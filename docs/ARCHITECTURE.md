@@ -291,7 +291,7 @@ flowchart TD
   게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 누른 버튼은 `UiActionRequest`로 다음 틱에 게임 시스템에 갑니다.
   입력은 UI가 틱보다 먼저 보고, UI가 쓴 입력은 게임으로 가지 않습니다.
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고르고, 키프레임 `UiClip`이 색을 움직이는 것만 예외입니다.
-  UI는 Editor와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
+  UI는 Editor와 같은 `plana::ui` 구조(`ui::UiWorld`, `.ui.json`, `core::UiDrawList`)를 공유해 2D 그리기 경로가 하나이고, 목적(`UiPurpose::Runtime` vs `UiPurpose::Editor`, `engine://ui/editor/`)으로만 구분해 런타임 UI는 게임을 플레이하는 동안에만 그리며 뷰어 카메라(편집·일시정지)에서는 숨기고 게임 밖에서 씬을 다시 열거나 정지하면 닫습니다.
 - **오디오 (`plana::audio`)**: miniaudio를 PIMPL로 감추고 장치 없이 호출 스레드에서 믹싱하며, 월드를 모르고 스냅샷만 받습니다.
   믹싱한 프레임 수만큼 `world::AudioClock`이 진행해 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력을 듣기만 합니다.
   게임은 소리를 요청(`world::SoundPlayRequest`)으로 내고 위치·차폐·잔향 계산은 `audio.play_sounds` 하나가 합니다.

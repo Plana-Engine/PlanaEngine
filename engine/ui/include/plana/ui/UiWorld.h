@@ -278,7 +278,13 @@ struct UiStartLanguage {
 
 [[nodiscard]] UiStartLanguage PickStartLanguage(const UiStartLanguageOptions& Options);
 
+enum class UiPurpose : u8 {
+    Runtime,
+    Editor,
+};
+
 struct UiWorldConfig {
+    UiPurpose Purpose = UiPurpose::Runtime;
     UiFileReader ReadFile;
     UiImageResolver ResolveImage;
     UiVideoPlayer PlayVideo;
@@ -309,6 +315,7 @@ public:
     UiWorld(const UiWorld&) = delete;
     UiWorld& operator=(const UiWorld&) = delete;
 
+    [[nodiscard]] UiPurpose GetPurpose() const noexcept;
     [[nodiscard]] world::World& GetWorld() noexcept;
     [[nodiscard]] const world::World& GetWorld() const noexcept;
     [[nodiscard]] UiScheduler& GetSystems() noexcept;
@@ -321,6 +328,7 @@ public:
     [[nodiscard]] core::Result<void> CloseScreen(std::string_view Path);
     [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
     [[nodiscard]] core::Result<void> ReloadScreen(std::string_view Path, const core::Json& Screen);
+    void ClearScreens();
     [[nodiscard]] std::vector<std::string> GetOpenScreens() const;
     [[nodiscard]] bool IsScreenOpen(std::string_view Path) const;
 
