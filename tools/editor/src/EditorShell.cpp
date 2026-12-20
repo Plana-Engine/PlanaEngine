@@ -20,14 +20,13 @@
 namespace plana::editor {
 
 const core::TypeDescriptor& EditorMenuItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorMenuItem>("One row of an Editor shell menu")
-            .Field("Label", &EditorMenuItem::Label)
-            .Field("Text", &EditorMenuItem::Text)
-            .Field("Keys", &EditorMenuItem::Keys)
-            .Field("Checked", &EditorMenuItem::Checked)
-            .Field("GroupStart", &EditorMenuItem::GroupStart)
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorMenuItem>("One row of an Editor shell menu")
+                                                       .Field("Label", &EditorMenuItem::Label)
+                                                       .Field("Text", &EditorMenuItem::Text)
+                                                       .Field("Keys", &EditorMenuItem::Keys)
+                                                       .Field("Checked", &EditorMenuItem::Checked)
+                                                       .Field("GroupStart", &EditorMenuItem::GroupStart)
+                                                       .Build();
     return Descriptor;
 }
 
@@ -76,21 +75,20 @@ const core::TypeDescriptor& EditorContentItem::DescribeType() {
 }
 
 const core::TypeDescriptor& EditorChatItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorChatItem>("One row of the Editor's AI Chat")
-            .Field("Template", &EditorChatItem::Template)
-            .Field("Title", &EditorChatItem::Title)
-            .Field("Text", &EditorChatItem::Text)
-            .Field("Style", &EditorChatItem::Style)
-            .Field("Choice0", &EditorChatItem::Choice0)
-            .Field("Choice1", &EditorChatItem::Choice1)
-            .Field("Choice2", &EditorChatItem::Choice2)
-            .Field("Choice3", &EditorChatItem::Choice3)
-            .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
-            .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
-            .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
-            .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorChatItem>("One row of the Editor's AI Chat")
+                                                       .Field("Template", &EditorChatItem::Template)
+                                                       .Field("Title", &EditorChatItem::Title)
+                                                       .Field("Text", &EditorChatItem::Text)
+                                                       .Field("Style", &EditorChatItem::Style)
+                                                       .Field("Choice0", &EditorChatItem::Choice0)
+                                                       .Field("Choice1", &EditorChatItem::Choice1)
+                                                       .Field("Choice2", &EditorChatItem::Choice2)
+                                                       .Field("Choice3", &EditorChatItem::Choice3)
+                                                       .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
+                                                       .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
+                                                       .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
+                                                       .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
+                                                       .Build();
     return Descriptor;
 }
 
