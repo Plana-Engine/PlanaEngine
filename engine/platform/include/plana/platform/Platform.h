@@ -3,6 +3,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -115,6 +116,9 @@ public:
     );
 
     [[nodiscard]] TextInputFrame TakeTextInput();
+    // Adds finished text to the next TakeTextInput as if typed, while text input is on (any mode). Main thread only,
+    // like TakeTextInput; tests type into text fields with it.
+    void InjectTextInput(std::string_view Typed);
     // Turns the OS text input (and its IME) on over a window area, in pixels, or off.
     void SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept;
     [[nodiscard]] std::string GetClipboardText() const;

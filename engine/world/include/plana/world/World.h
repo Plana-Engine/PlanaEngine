@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <queue>
 #include <span>
 #include <string>
 #include <string_view>
@@ -564,13 +565,7 @@ public:
 
     template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename PredicateType>
     [[nodiscard]] EntityId Find(PredicateType&& Predicate) const {
-        EntityId Found{};
-        Each<FirstType, RestTypes...>([&](EntityId Entity, const FirstType& First, const RestTypes&... Rest) {
-            if (!Found.IsValid() && Predicate(Entity, First, Rest...)) {
-                Found = Entity;
-            }
-        });
-        return Found;
+        return FindIn<FirstType, RestTypes...>(*this, Predicate);
     }
     template <ReflectableComponent FirstType, ReflectableComponent... RestTypes>
     [[nodiscard]] EntityId Find() const {
@@ -696,45 +691,45 @@ private:
     void DespawnSingle(EntityId Entity);
     void ApplyComponentEdits();
 
-    template <
-        ReflectableComponent FirstType,
-        ReflectableComponent... RestTypes,
-        typename WorldType,
-        typename FunctionType>
+    template <ReflectableComponent... ComponentTypes, typename WorldType, typename FunctionType>
     static void EachIn(WorldType& Owner, FunctionType& Function) {
-        auto* LeadPool = Owner.template FindPool<FirstType>();
-        const auto RestPools = std::make_tuple(Owner.template FindPool<RestTypes>()...);
-        const auto AllPools = std::apply(
-            [&](auto*... Pool) {
-                return std::array<const IComponentPool*, sizeof...(RestTypes) + 1>{LeadPool, Pool...};
+        auto Visit = [&](EntityId Entity, auto&... Components) {
+            Function(Entity, Components...);
+            return false;
+        };
+        (void)FindIn<ComponentTypes...>(Owner, Visit);
+    }
+
+    template <ReflectableComponent... ComponentTypes, typename WorldType, typename PredicateType>
+    static EntityId FindIn(WorldType& Owner, PredicateType& Predicate) {
+        const auto Pools = std::make_tuple(Owner.template FindPool<ComponentTypes>()...);
+        return std::apply(
+            [&](auto*... Pool) -> EntityId {
+                const std::array<const IComponentPool*, sizeof...(ComponentTypes)> AllPools{Pool...};
+                const auto Candidates = IterationCandidates(AllPools);
+                if (Candidates.empty()) {
+                    return {};
+                }
+                const IterationGuard Guard(Owner, AllPools);
+                for (const EntityId Entity : Candidates) {
+                    if (Owner.IsAlive(Entity) && Matches(Predicate, Entity, Pool->TryGet(Entity)...)) {
+                        return Entity;
+                    }
+                }
+                return {};
             },
-            RestPools
+            Pools
         );
-        const std::vector<EntityId> Candidates = Owner.CollectIterationCandidates(AllPools);
-        if (Candidates.empty()) {
-            return;
-        }
-        const IterationGuard Guard(Owner, AllPools);
-        for (const EntityId Entity : Candidates) {
-            std::apply(
-                [&](auto*... Pool) {
-                    CallWithComponents(Function, Entity, LeadPool->TryGet(Entity), Pool->TryGet(Entity)...);
-                },
-                RestPools
-            );
-        }
     }
 
-    template <typename FunctionType, typename... ComponentTypes>
-    static void CallWithComponents(FunctionType& Function, EntityId Entity, ComponentTypes*... Components) {
-        if (((Components != nullptr) && ...)) {
-            Function(Entity, *Components...);
-        }
+    template <typename PredicateType, typename... ComponentTypes>
+    [[nodiscard]] static bool Matches(PredicateType& Predicate, EntityId Entity, ComponentTypes*... Components) {
+        return ((Components != nullptr) && ...) && Predicate(Entity, *Components...);
     }
 
-    [[nodiscard]] std::vector<EntityId> CollectIterationCandidates(
+    [[nodiscard]] static std::span<const EntityId> IterationCandidates(
         std::span<const IComponentPool* const> IteratedPools
-    ) const;
+    );
 
     class IterationGuard final {
     public:
@@ -807,7 +802,7 @@ private:
     u32 UuidNamespace = 0;
 
     std::vector<EntitySlot> Slots;
-    std::vector<u32> FreeIndices;
+    std::priority_queue<u32, std::vector<u32>, std::greater<>> FreeIndices;
     usize AliveCount = 0;
 
     std::unordered_map<core::Uuid, EntityId, core::UuidHasher> UuidToEntity;

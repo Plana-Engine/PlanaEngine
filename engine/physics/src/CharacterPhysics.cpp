@@ -173,6 +173,7 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
+            .Field("SteppingDown", &CharacterControllerRuntimeComponent::SteppingDown)
             .EnumField("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
             .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
             .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec)
@@ -536,6 +537,7 @@ void ParkCharacter(
 ) {
     CharacterRun.HorizontalSpeedMps = 0.0f;
     CharacterRun.IsGrounded = false;
+    CharacterRun.SteppingDown = false;
     SyncCharacterPresence(Sim, Record, false);
     SnapCharacterToTransform(TargetWorld, Record, StopMotion);
     Record.CachedState = CharacterRun.State;
@@ -752,6 +754,24 @@ void StoreCharacterStepResults(
     Record.CachedGrounded = CharacterRun.IsGrounded;
 }
 
+// Whether ground lies at most StickToFloorStepDownM below the character's feet.
+[[nodiscard]] bool HasGroundWithinStepDown(
+    const JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Record,
+    const CharacterControllerComponent& Tuning,
+    const JPH::ObjectLayerFilter& ObjectFilter,
+    const JPH::BodyFilter& BodyFilter
+) {
+    constexpr f32 UpMarginM = 0.10f;  // Starts just above the feet, so ground at their height still counts.
+    const JPH::RRayCast Ray(
+        ToJoltRVec3(Record.LastPosition) + JPH::Vec3(0.0f, UpMarginM, 0.0f),
+        JPH::Vec3(0.0f, -(UpMarginM + Tuning.StickToFloorStepDownM), 0.0f)
+    );
+    JPH::RayCastResult Hit{};
+    return Sim.JoltSystem.GetNarrowPhaseQuery()
+        .CastRay(Ray, Hit, JPH::BroadPhaseLayerFilter{}, ObjectFilter, BodyFilter);
+}
+
 // One tick of a character the physics moves: input, jump and crouch, velocity, the Jolt move, facing and results.
 void MoveCharacter(
     PhysicsWorld::ImplState& State,
@@ -880,6 +900,8 @@ void MoveCharacter(
     const bool PostGrounded = IsStandingOnGround(*Record.Character) &&
         !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
     StoreCharacterStepResults(Record, CharacterRun, PostGrounded, DidJump, StartPosition, DeltaSec);
+    CharacterRun.SteppingDown = !PostGrounded && CharacterRun.CoyoteTimerSec > 0.0f &&
+        HasGroundWithinStepDown(Sim, Record, Tuning, ObjectFilter, BodyFilter);
 }
 
 }  // namespace

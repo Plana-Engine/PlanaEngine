@@ -96,6 +96,17 @@ struct CommandTestEditor {
         return Camera;
     }
 
+    // Drags the splitter above the Details panel up so its list is tall enough to show the Exposure row at this
+    // window size.
+    void MakeDetailsTaller() {
+        const ui::UiNodeRect Splitter = Node("split_outliner");
+        const core::Vec2 Grip = Splitter.MinPixels + (Splitter.SizePixels * 0.5f);
+        Pointer(Grip, true, true);
+        Pointer(Grip - core::Vec2{0.0f, 80.0f}, true, false);
+        Pointer(Grip - core::Vec2{0.0f, 80.0f}, false, true);
+        REQUIRE(Engine.StepFrames(1) == 1);
+    }
+
     // A point on the slider of the selected entity's Exposure.ev100 in the Inspector: it lies between the label (40% of
     // the row) and the number field at the row's right end.
     [[nodiscard]] core::Vec2 OnExposureSlider(world::EntityId Entity, f32 Part) {
@@ -145,6 +156,7 @@ TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][she
     const core::Uuid DoomedId = World.GetUuid(Test.SpawnCamera("doomed"));
     Test.Session.SelectEntity(Probe);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.MakeDetailsTaller();
     const core::Json Start = Test.CaptureEdits();
 
     // The person: an Inspector slider and the Delete key.

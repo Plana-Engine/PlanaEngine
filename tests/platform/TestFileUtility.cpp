@@ -55,3 +55,17 @@ TEST_CASE("A headless platform always has the window focus", "[platform]") {
     CHECK(Headless.HasWindowFocus());
     Headless.Shutdown();
 }
+
+TEST_CASE("Injected text reaches TakeTextInput only while text input is on", "[platform]") {
+    plana::platform::Platform Headless;
+    REQUIRE(Headless.Initialize(plana::platform::PlatformConfig{}));
+    Headless.InjectTextInput("ignored");
+    CHECK(Headless.TakeTextInput().Typed.empty());
+
+    Headless.SetTextInput(true, plana::core::Vec2{0.0f, 0.0f}, plana::core::Vec2{10.0f, 10.0f});
+    Headless.InjectTextInput("sun");
+    Headless.InjectTextInput("light");
+    CHECK(Headless.TakeTextInput().Typed == "sunlight");
+    CHECK(Headless.TakeTextInput().Typed.empty());
+    Headless.Shutdown();
+}

@@ -13,9 +13,11 @@
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
+#include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -286,6 +288,66 @@ TEST_CASE("plana::editor Outliner rows select and deselect entities", "[editor][
     Test.Click(SecondRow);
     Test.Click(ShellTestEditor::Center(Test.Node("deselect")));
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+}
+
+TEST_CASE("plana::editor Outliner and Details search fields filter their rows", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId FirstLamp = World.Spawn("lamp_a");
+    (void)World.Spawn("crate");
+    const world::EntityId Lamp = World.Spawn("lamp_b");
+    World.AddOrReplace<world::VisibilityComponent>(Lamp, world::VisibilityComponent{});
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Session.SelectEntity({});
+
+    // Rows are 22 px tall: typing "lamp" (any case) leaves lamp_a and lamp_b, without crate between them.
+    Test.Click(ShellTestEditor::Center(Test.Node("outliner_search")));
+    Test.Engine.GetPlatform().InjectTextInput("LAMP");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Rows = Test.Node("outliner_rows");
+    Test.Click(Rows.MinPixels + core::Vec2{40.0f, 11.0f});
+    CHECK(Test.Session.GetSelectedEntity() == FirstLamp);
+    Test.Click(Rows.MinPixels + core::Vec2{40.0f, 22.0f + 11.0f});
+    CHECK(Test.Session.GetSelectedEntity() == Lamp);
+
+    // Details keeps the sections whose names match: "visib" leaves the Visibility header and its field first.
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("visib");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Fields = Test.Node("inspector_rows");
+    // Rows are 24 px tall; the enum row's dropdown opens its options (Inherited, Visible, Hidden) under it, 22 px each.
+    const f32 ValueX = Fields.MinPixels.x + Fields.SizePixels.x - 16.0f;
+    Test.Click(core::Vec2{ValueX, Fields.MinPixels.y + 24.0f + 12.0f});
+    Test.Click(core::Vec2{ValueX, Fields.MinPixels.y + 24.0f + 12.0f + 10.0f + 3.0f + (22.0f * 2.0f) + 11.0f});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.Get<world::VisibilityComponent>(Lamp).Value == world::Visibility::Hidden);
+}
+
+TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("status_output_log")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(ShellTestEditor::Center(Test.Node("output_log_clear")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("log_line").has_value());
+
+    PLANA_LOG_WARN("output log probe line");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Node("log_line").MinPixels.y == Test.Node("output_log_rows").MinPixels.y);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("output_log_clear")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("log_line").has_value());
 }
 
 TEST_CASE("plana::editor hierarchy keeps the click target with a recycled row", "[editor][shell]") {

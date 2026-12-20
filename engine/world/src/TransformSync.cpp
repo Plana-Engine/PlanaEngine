@@ -1,6 +1,5 @@
 #include "TransformSync.h"
 
-#include <algorithm>
 #include <vector>
 
 #include "plana/core/Profiler.h"
@@ -37,67 +36,88 @@ GlobalTransformComponent ComposeChild(
     };
 }
 
+GlobalTransformComponent RootTransform(const TransformComponent& Local) {
+    return {
+        .Position = Local.Position,
+        .Rotation = Local.Rotation,
+        .Scale = Local.Scale,
+        .TeleportSerial = Local.TeleportSerial
+    };
+}
+
+void UpdateGlobal(
+    GlobalTransformComponent& Global,
+    GlobalVisibilityComponent& VisibilityResult,
+    const GlobalTransformComponent& Result,
+    bool Visible
+) {
+    if (Global.Position != Result.Position || Global.Rotation != Result.Rotation || Global.Scale != Result.Scale ||
+        Global.TeleportSerial != Result.TeleportSerial) {
+        Global = Result;
+    }
+    if (VisibilityResult.Visible != Visible) {
+        VisibilityResult.Visible = Visible;
+    }
+}
+
 }  // namespace
 
 void SyncTransforms(TransformSyncWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("world::SyncTransforms");
-    std::vector<EntityId> Ordered;
-    u32 SlotCount = 0;
-    TargetWorld.Each<TransformComponent>([&](EntityId Entity, const TransformComponent& /*Transform*/) {
-        Ordered.push_back(Entity);
-        SlotCount = std::max(SlotCount, Entity.Index + 1u);
-    });
-    std::vector<VisitState> Visits(SlotCount, VisitState::Unvisited);
-
-    const auto ResolveEntity = [&](auto& Self, EntityId Entity, u32 Depth) -> void {
-        if (!Entity.IsValid() || Entity.Index >= SlotCount || Visits[Entity.Index] != VisitState::Unvisited) {
-            return;
+    // Local transforms can be edited through retained references. Compare values at the sync point.
+    std::vector<VisitState> Visits;
+    const auto Resolve = [&](auto& Self,
+                             EntityId Entity,
+                             const TransformComponent& Local,
+                             GlobalTransformComponent& Global,
+                             GlobalVisibilityComponent& Shown,
+                             u32 Depth) -> void {
+        if (Entity.Index >= Visits.size()) {
+            Visits.resize(Entity.Index + 1u);
         }
-        const TransformComponent* Local = TargetWorld.TryGet<TransformComponent>(Entity);
-        if (Local == nullptr) {
-            Visits[Entity.Index] = VisitState::Resolved;
+        if (Visits[Entity.Index] != VisitState::Unvisited) {
             return;
         }
         Visits[Entity.Index] = VisitState::Visiting;
-
-        GlobalTransformComponent Result{
-            .Position = Local->Position,
-            .Rotation = Local->Rotation,
-            .Scale = Local->Scale,
-            .TeleportSerial = Local->TeleportSerial,
-        };
-        const VisibilityComponent* OwnVisibility = TargetWorld.TryGet<VisibilityComponent>(Entity);
+        const auto* OwnVisibility = TargetWorld.TryGet<VisibilityComponent>(Entity);
         const Visibility Own = OwnVisibility != nullptr ? OwnVisibility->Value : Visibility::Inherited;
-        bool Visible = (Own != Visibility::Hidden);
-        const ChildOfComponent* ChildOf = TargetWorld.TryGet<ChildOfComponent>(Entity);
-        if (ChildOf != nullptr && ChildOf->Parent.IsSet() && Depth < World::MaxTransformParentDepth) {
-            const EntityId ParentEntity = TargetWorld.Resolve(ChildOf->Parent);
-            if (ParentEntity.IsValid() && ParentEntity != Entity && ParentEntity.Index < SlotCount &&
-                Visits[ParentEntity.Index] != VisitState::Visiting) {
-                Self(Self, ParentEntity, Depth + 1u);
-                if (const GlobalTransformComponent* Parent = TargetWorld.TryGet<GlobalTransformComponent>(ParentEntity);
-                    Parent != nullptr) {
-                    Result = ComposeChild(*Parent, *Local, TargetWorld.TryGet<BoneSocketRuntimeComponent>(Entity));
-                }
-                if (const GlobalVisibilityComponent* ParentVisibility =
-                        TargetWorld.TryGet<GlobalVisibilityComponent>(ParentEntity);
-                    ParentVisibility != nullptr && Own == Visibility::Inherited) {
-                    Visible = ParentVisibility->Visible;
+        bool Visible = Own != Visibility::Hidden;
+        auto Result = RootTransform(Local);
+        const auto* Child = TargetWorld.TryGet<ChildOfComponent>(Entity);
+        if (Child != nullptr && Child->Parent.IsSet() && Depth < World::MaxTransformParentDepth) {
+            const EntityId Parent = TargetWorld.Resolve(Child->Parent);
+            const VisitState State = Parent.Index < Visits.size() ? Visits[Parent.Index] : VisitState::Unvisited;
+            if (Parent.IsValid() && State != VisitState::Visiting) {
+                if (auto* ParentGlobal = TargetWorld.TryGet<GlobalTransformComponent>(Parent)) {
+                    auto& ParentVisibility = TargetWorld.Get<GlobalVisibilityComponent>(Parent);
+                    if (State == VisitState::Unvisited) {
+                        Self(
+                            Self,
+                            Parent,
+                            TargetWorld.Get<TransformComponent>(Parent),
+                            *ParentGlobal,
+                            ParentVisibility,
+                            Depth + 1u
+                        );
+                    }
+                    Result = ComposeChild(*ParentGlobal, Local, TargetWorld.TryGet<BoneSocketRuntimeComponent>(Entity));
+                    if (Own == Visibility::Inherited) {
+                        Visible = ParentVisibility.Visible;
+                    }
                 }
             }
         }
-        if (GlobalTransformComponent* Global = TargetWorld.TryGet<GlobalTransformComponent>(Entity)) {
-            *Global = Result;
-        }
-        if (GlobalVisibilityComponent* GlobalVisibility = TargetWorld.TryGet<GlobalVisibilityComponent>(Entity)) {
-            GlobalVisibility->Visible = Visible;
-        }
+        UpdateGlobal(Global, Shown, Result, Visible);
         Visits[Entity.Index] = VisitState::Resolved;
     };
-
-    for (const EntityId Entity : Ordered) {
-        ResolveEntity(ResolveEntity, Entity, 0u);
-    }
+    TargetWorld.Each<TransformComponent, GlobalTransformComponent, GlobalVisibilityComponent>(
+        [&](EntityId Entity,
+            const TransformComponent& Local,
+            GlobalTransformComponent& Global,
+            GlobalVisibilityComponent& Shown) {
+            Resolve(Resolve, Entity, Local, Global, Shown, 0u);
+        }
+    );
 }
 
 }  // namespace plana::world

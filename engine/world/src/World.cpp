@@ -105,9 +105,8 @@ EntityId World::SpawnWithUuid(std::string_view Name, core::Uuid Id) {
 EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
     u32 SlotIndex = 0;
     if (!FreeIndices.empty()) {
-        const auto MinIterator = std::ranges::min_element(FreeIndices);
-        SlotIndex = *MinIterator;
-        FreeIndices.erase(MinIterator);
+        SlotIndex = FreeIndices.top();
+        FreeIndices.pop();
     } else {
         SlotIndex = static_cast<u32>(Slots.size());
         Slots.push_back(EntitySlot{});
@@ -210,7 +209,7 @@ void World::DespawnSingle(EntityId Entity) {
         Slot.Generation = 1;
     }
 
-    FreeIndices.push_back(Entity.Index);
+    FreeIndices.push(Entity.Index);
     --AliveCount;
 }
 
@@ -220,8 +219,8 @@ void World::Clear() {
         Pool->Clear();
     }
 
-    FreeIndices.clear();
-    FreeIndices.reserve(Slots.size());
+    std::vector<u32> Indices;
+    Indices.reserve(Slots.size());
     for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
         EntitySlot& Slot = Slots[Index];
         if (Slot.Alive) {
@@ -232,8 +231,9 @@ void World::Clear() {
                 Slot.Generation = 1;
             }
         }
-        FreeIndices.push_back(Index);
+        Indices.push_back(Index);
     }
+    FreeIndices = decltype(FreeIndices)(std::greater<>{}, std::move(Indices));
 
     UuidToEntity.clear();
     PendingCommands.PendingPrefabSpawns.clear();
@@ -1000,7 +1000,7 @@ core::Json World::Inspect() const {
     };
 }
 
-std::vector<EntityId> World::CollectIterationCandidates(std::span<const IComponentPool* const> IteratedPools) const {
+std::span<const EntityId> World::IterationCandidates(std::span<const IComponentPool* const> IteratedPools) {
     for (const IComponentPool* Pool : IteratedPools) {
         if (Pool == nullptr || Pool->Size() == 0) {
             return {};
@@ -1008,21 +1008,7 @@ std::vector<EntityId> World::CollectIterationCandidates(std::span<const ICompone
     }
     // Start with the fewest candidates regardless of the callback's argument order.
     const IComponentPool* Smallest = *std::ranges::min_element(IteratedPools, {}, &IComponentPool::Size);
-    std::vector<EntityId> Candidates;
-    Candidates.reserve(Smallest->Size());
-    for (const EntityId Entity : Smallest->GetDenseEntities()) {
-        const bool HasAll =
-            IsAlive(Entity) && std::ranges::all_of(IteratedPools, [Entity, Smallest](const IComponentPool* Pool) {
-                return Pool == Smallest || Pool->Contains(Entity);
-            });
-        if (HasAll) {
-            Candidates.push_back(Entity);
-        }
-    }
-    if (!std::ranges::is_sorted(Candidates)) {
-        std::ranges::sort(Candidates);
-    }
-    return Candidates;
+    return Smallest->GetOrderedEntities();
 }
 
 World::IterationGuard::IterationGuard(
