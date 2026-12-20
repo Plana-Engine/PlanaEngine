@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <set>
 #include <span>
 #include <unordered_set>
@@ -590,10 +591,16 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     if (&Target == this) {
         return;
     }
+    const auto TargetPoolIndex = [this, &Target](usize SourcePool) {
+        const IComponentPool& Source = *Pools[SourcePool];
+        const auto Found = Target.PoolsByName.find(core::StringId::FromText(Source.GetTypeDescriptor().Name));
+        const bool SameType =
+            Found != Target.PoolsByName.end() && Target.Pools[Found->second]->GetCppType() == Source.GetCppType();
+        return SameType ? std::optional<usize>{Found->second} : std::nullopt;
+    };
     for (const auto& Pool : Pools) {
         const std::string& Name = Pool->GetTypeDescriptor().Name;
-        const auto* TypeKey = &Pool->GetTypeKey();
-        if (Target.PoolsByType.contains(TypeKey) || Target.FindPoolByName(Name) != nullptr) {
+        if (Target.FindPoolByName(Name) != nullptr) {
             continue;
         }
         std::unique_ptr<IComponentPool> Cloned = Pool->CloneEmpty();
@@ -602,20 +609,19 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
         }
         const usize PoolIndex = Target.Pools.size();
         Target.Pools.push_back(std::move(Cloned));
-        Target.PoolsByType.emplace(TypeKey, PoolIndex);
         Target.PoolsByName.emplace(core::StringId::FromText(Name), PoolIndex);
         Target.RuntimeFollowers.emplace_back();
     }
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
-        const auto TargetInput = Target.PoolsByType.find(&Pools[InputPool]->GetTypeKey());
+        const std::optional<usize> TargetInput = TargetPoolIndex(InputPool);
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
-            const auto TargetRuntime = Target.PoolsByType.find(&Pools[RuntimePool]->GetTypeKey());
-            if (TargetInput == Target.PoolsByType.end() || TargetRuntime == Target.PoolsByType.end()) {
+            const std::optional<usize> TargetRuntime = TargetPoolIndex(RuntimePool);
+            if (!TargetInput || !TargetRuntime) {
                 continue;  // The target has another type under that name.
             }
-            const std::vector<usize>& Followers = Target.RuntimeFollowers[TargetInput->second];
-            if (std::ranges::find(Followers, TargetRuntime->second) == Followers.end()) {
-                Target.AddRuntimeFollower(TargetInput->second, TargetRuntime->second);
+            const std::vector<usize>& Followers = Target.RuntimeFollowers[*TargetInput];
+            if (std::ranges::find(Followers, *TargetRuntime) == Followers.end()) {
+                Target.AddRuntimeFollower(*TargetInput, *TargetRuntime);
             }
         }
     }
@@ -797,7 +803,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
     } else if (Transform == nullptr && HasGlobalVisibility) {
         (void)FindPool<GlobalVisibilityComponent>()->Remove(Entity);
     }
-    MatchRuntimeFollowers(PoolsByType.at(ComponentTypeKey::For<GlobalTransformComponent>()), Entity);
+    MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
 }
 
 void World::SyncTransforms() {
