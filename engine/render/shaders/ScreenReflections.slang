@@ -33,11 +33,11 @@ struct ScreenReflectionPushConstants {
     float ThicknessM;
     float2 JitterNdc;
     float4 CameraOriginDelta;     // xyz = this frame's camera origin minus last frame's
+    uint RefineStepCount;
+    float ScreenEdgeFade;         // width of the fade at the screen border, as a fraction of the screen
+    float ThicknessPerM;          // added to ThicknessM per meter of view depth
+    uint Reserved0;
 };
-
-static const uint RefineSteps = 5u;
-static const float ScreenEdgeFade = 0.08;
-static const float ThicknessPerM = 0.02;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -120,7 +120,7 @@ float3 SampleGgxVisibleNormal(float3 N, float3 V, float Roughness, float2 Xi) {
 }
 
 float ThicknessAt(float ViewZ) {
-    return Push.ThicknessM + ViewZ * ThicknessPerM;
+    return Push.ThicknessM + ViewZ * Push.ThicknessPerM;
 }
 
 float DepthBehindScene(float2 Uv, float RayZ) {
@@ -175,7 +175,7 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
             }
             float Low = PreviousT;
             float High = T;
-            for (uint Refine = 0u; Refine < RefineSteps; ++Refine) {
+            for (uint Refine = 0u; Refine < Push.RefineStepCount; ++Refine) {
                 float Mid = 0.5 * (Low + High);
                 float2 MidUv = lerp(StartUv, EndUv, Mid);
                 float MidZ = 1.0 / lerp(StartInverseZ, EndInverseZ, Mid);
@@ -250,7 +250,7 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
     }
 
     float2 EdgeDistance = min(min(Hit.Uv, 1.0 - Hit.Uv), min(PreviousUv, 1.0 - PreviousUv));
-    float EdgeFade = saturate(min(EdgeDistance.x, EdgeDistance.y) / ScreenEdgeFade);
+    float EdgeFade = saturate(min(EdgeDistance.x, EdgeDistance.y) / Push.ScreenEdgeFade);
     float RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
     float DistanceFade = 1.0 - smoothstep(0.7, 1.0, Hit.T);
     float Confidence = EdgeFade * RoughnessFade * DistanceFade;

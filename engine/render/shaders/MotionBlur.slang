@@ -16,9 +16,9 @@ struct MotionBlurPushConstants {
     float ShutterFraction;
     float MaxRadiusPixels;
     uint FrameIndex;
+    float SoftDepthExtentM; // depth difference over which one surface counts as behind another
     float Reserved0;
     float Reserved1;
-    float Reserved2;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -37,8 +37,6 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
     return Out;
 }
-
-static const float SoftDepthExtentM = 0.15;
 
 float SampleViewDepth(float2 Uv) {
     float DeviceDepth =
@@ -69,7 +67,7 @@ float Cylinder(float DistancePixels, float BlurLengthPixels) {
 }
 
 float SoftDepthCompare(float DepthA, float DepthB) {
-    return saturate(1.0 - (DepthA - DepthB) / SoftDepthExtentM);
+    return saturate(1.0 - (DepthA - DepthB) / Push.SoftDepthExtentM);
 }
 
 // Interleaved gradient noise (Jimenez 2014): per-pixel sample offset that TAA-free frames still read as fine grain.

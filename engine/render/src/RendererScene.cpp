@@ -825,8 +825,11 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
     Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBias;
-    Globals.ShadowPcfRadius = 1.25f / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
+    Globals.ShadowPcfRadius = ActiveScene.PostProcess.Advanced.SunShadowFilterScale /
+        static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
+    Globals.GiSurfaceBias = ActiveScene.PostProcess.Advanced.GiSurfaceBiasFraction;
+    Globals.LocalShadowFilterScale = ActiveScene.PostProcess.Advanced.LocalShadowFilterScale;
     Globals.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
     Globals.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
     Globals.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();

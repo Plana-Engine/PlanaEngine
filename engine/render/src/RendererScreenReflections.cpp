@@ -108,6 +108,10 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
         static_cast<f32>(Camera.WorldOrigin.Z - CameraHistory.PreviousCameraOrigin.Z),
         0.0f,
     };
+    const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
+    Push.RefineStepCount = std::min(Advanced.ScreenReflectionRefineSteps, 16u);
+    Push.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
+    Push.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
     const RenderGraphTextureHandle RenderGraphRaw = F.RenderGraphScreenReflection[0];
     const RenderGraphTextureHandle RenderGraphResolved = F.RenderGraphScreenReflection[1];

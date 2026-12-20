@@ -19,6 +19,10 @@ struct GpuFogParams {
     uint BeamSteps;
     uint FrameIndex;
     uint Flags; // bits 0..1: beam method, bit 2: XY jitter
+    float HistoryClampScale;
+    uint BeamShadowSegments; // shadowed pieces along the ray through an analytic beam, and the shadow tests of each
+    uint BeamShadowTaps;
+    uint Reserved0;
     uint4 BeamLightIndices[16];
 };
 
