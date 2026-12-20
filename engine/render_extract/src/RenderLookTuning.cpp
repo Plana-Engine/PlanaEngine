@@ -59,9 +59,8 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
             "RenderTuningParams",
-            "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, texture "
-            "filtering, shadow and reflection probe resolution, screen-space reflections, realtime probe GI and the "
-            "viewport debug view."
+            "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow "
+            "budget, screen-space reflections, realtime probe GI and the viewport debug view."
         )
             .EnumField("ToneMapper", &Self::ToneMapper)
             .Describe("HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)")
