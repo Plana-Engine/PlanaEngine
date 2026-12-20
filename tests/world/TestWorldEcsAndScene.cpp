@@ -761,7 +761,8 @@ TEST_CASE(
         Config.Graphics = plana::runtime::GraphicsMode::Disabled;
         REQUIRE(Engine.Initialize(Config));
 
-        plana::agent::AgentDispatcher Dispatcher(Engine);
+        plana::agent::EditorCommandRegistry Commands(Engine);
+        plana::agent::AgentDispatcher Dispatcher(Commands, "test");
 
         const plana::core::Json SpawnResponse = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},

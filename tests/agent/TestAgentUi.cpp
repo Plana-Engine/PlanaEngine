@@ -87,7 +87,8 @@ TEST_CASE("Without graphics the agent's UI queries say there is no UI", "[agent]
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-agent-ui-headless")));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     CHECK(Call(Dispatcher, "world_query", {{"world", "ui"}}).Contains("error"));
     const core::Json State = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
@@ -121,7 +122,8 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
     REQUIRE(Engine.LoadUiScreen("engine://ui/menu.ui.json"));
     REQUIRE(Engine.StepFrame());
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     const core::Json State = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
     REQUIRE(State.Contains("result"));

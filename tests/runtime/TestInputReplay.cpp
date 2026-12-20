@@ -282,7 +282,8 @@ TEST_CASE(
     {
         test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
-        agent::AgentDispatcher Dispatcher(Session.Engine);
+        agent::EditorCommandRegistry Commands(Session.Engine);
+        agent::AgentDispatcher Dispatcher(Commands, "test");
         const ScopedReplayFile File(Session.Engine, "third_person_replay");
 
         CHECK(
@@ -385,7 +386,8 @@ TEST_CASE(
     {
         test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
-        agent::AgentDispatcher Dispatcher(Session.Engine);
+        agent::EditorCommandRegistry Commands(Session.Engine);
+        agent::AgentDispatcher Dispatcher(Commands, "test");
         const ScopedReplayFile File(Session.Engine, "third_person_replay_copy");
         REQUIRE(Session.Engine.GetVfs().WriteTextAtomic(File.Logical, RecordingText));
         const core::Json Played = Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"run_to_end", true}});

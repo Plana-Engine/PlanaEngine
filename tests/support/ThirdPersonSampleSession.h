@@ -68,7 +68,7 @@ public:
                 test::StepJoinTick(Engine);
                 Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
             }
-            Dispatcher.emplace(Engine);
+            Dispatcher.emplace(Commands, "test");
         }
     }
     explicit ThirdPersonSampleSession(SampleSessionStart Start)
@@ -212,6 +212,7 @@ private:
     }
 
     bool PreviousConsole = false;
+    agent::EditorCommandRegistry Commands{Engine};
     std::optional<agent::AgentDispatcher> Dispatcher;
 };
 

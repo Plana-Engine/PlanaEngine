@@ -74,7 +74,8 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
     test::StepJoinTick(Engine);
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     const auto Call = [&Dispatcher](const char* Method, const plana::core::Json& Params) {
         return Dispatcher.ExecuteRequest({
@@ -189,7 +190,8 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
     test::StepJoinTick(Engine);
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& World = Engine.GetWorld();
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());

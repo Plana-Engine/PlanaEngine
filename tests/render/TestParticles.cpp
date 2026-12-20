@@ -923,7 +923,7 @@ public:
         Config.Window.Height = 360;
         Initialized = Engine.Initialize(Config).has_value();
         if (Initialized) {
-            Dispatcher.emplace(Engine);
+            Dispatcher.emplace(Commands, "test");
         }
     }
     ~ParticleSampleSession() {
@@ -1000,6 +1000,7 @@ public:
 
 private:
     bool PreviousConsole = false;
+    agent::EditorCommandRegistry Commands{Engine};
     std::optional<agent::AgentDispatcher> Dispatcher;
 };
 

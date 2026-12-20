@@ -12,6 +12,7 @@
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Math.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
@@ -47,6 +48,7 @@ struct PanelProbeParams {
 
 struct ShellTestEditor {
     runtime::Runtime Engine;
+    agent::EditorCommandRegistry Commands{Engine};
     editor::EditorSession Session;
     bool Started = false;
 
@@ -107,7 +109,7 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     }
     auto& World = Test.Engine.GetWorld();
     const editor::EditorConfig Config{.StartPaused = true};
-    REQUIRE(Test.Session.Initialize(Test.Engine, Config));
+    REQUIRE(Test.Session.Initialize(Test.Commands, Config));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     World.RegisterTuning<PanelProbeParams>();
     const auto& Probe = World.GetTuning<PanelProbeParams>();
@@ -120,7 +122,7 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     CHECK(Probe.Amount == 7);
     CHECK(Probe.Reads == 1u);
     Test.Session.Shutdown();
-    REQUIRE(Test.Session.Initialize(Test.Engine, Config));
+    REQUIRE(Test.Session.Initialize(Test.Commands, Config));
     Probe.Reads = 0;
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Probe.Reads == 1u);
@@ -131,7 +133,7 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     const ui::UiNodeRect Bar = Test.Node("menu_bar");
@@ -154,7 +156,7 @@ TEST_CASE("plana::editor shell play button plays and pauses, the stop button sto
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     Test.Click(ShellTestEditor::Center(Test.Node("play_pause")));
@@ -173,7 +175,7 @@ TEST_CASE("plana::editor shell menus open on click and close on a click elsewher
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     const core::Vec2 OnInspector = ShellTestEditor::Center(Test.Node("page_inspector"));
@@ -196,7 +198,7 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
@@ -224,7 +226,7 @@ TEST_CASE("plana::editor Scene Hierarchy rows select and deselect entities", "[e
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const std::vector<world::EntityId> Entities = Test.Engine.GetWorld().GetAliveEntitiesSorted();
     REQUIRE(Entities.size() > 2u);
@@ -254,7 +256,7 @@ TEST_CASE("plana::editor hierarchy keeps the click target with a recycled row", 
     const auto First = World.Spawn("first");
     const auto Old = World.Spawn("second");
     REQUIRE(First.Index < Old.Index);
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     REQUIRE(World.Despawn(Old));
     const auto Replacement = World.Spawn("second");
@@ -270,7 +272,7 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = World.Spawn("inspector_probe");
     World.AddOrReplace<world::VisibilityComponent>(Probe, world::VisibilityComponent{});
@@ -316,7 +318,7 @@ TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[e
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(4) == 4);
     Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
@@ -340,7 +342,7 @@ TEST_CASE("plana::editor Content Browser tile dragged onto the 3D Viewport spawn
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     Test.Session.BringContentBrowserToFront();
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     // Engine prefabs are listed once the page's checkbox is ticked.
@@ -363,7 +365,7 @@ TEST_CASE("plana::editor Load from path dialog waits for a path and Escape close
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
@@ -394,7 +396,7 @@ TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its but
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     REQUIRE(Test.Session.IsShortcutsWindowOpen());
@@ -413,7 +415,7 @@ TEST_CASE("plana::editor Performance graph fits recent bars to its width and pic
     }
     Test.Engine.ClearWorldScene("empty");
     REQUIRE(Test.Engine.StepFrames(580) == 580);
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
