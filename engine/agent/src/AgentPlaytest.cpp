@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Angle.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
@@ -79,19 +79,19 @@ struct PlaytestScenario {
     std::vector<PlaytestCheck> Goal;
 };
 
-void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::vector<AgentToolSpecification>& Tools) {
+void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::vector<EditorCommand>& Tools) {
     Reader.ReadRequired("tool", Out.Tool);
     if (!Out.Tool.empty()) {
-        const auto Tool = std::ranges::find(Tools, std::string_view(Out.Tool), &AgentToolSpecification::Name);
+        const auto Tool = std::ranges::find(Tools, std::string_view(Out.Tool), &EditorCommand::Name);
         if (Tool == Tools.end()) {
             Reader.Fail("tool", std::format("'{}' is no agent tool", Out.Tool));
-        } else if (Tool->Kind != AgentToolKind::Query) {
+        } else if (Tool->Kind != EditorCommandKind::Query) {
             Reader.Fail(
                 "tool",
                 std::format(
                     "'{}' is a {} tool; a check reads with a query tool",
                     Out.Tool,
-                    AgentToolKindToString(Tool->Kind)
+                    EditorCommandKindToString(Tool->Kind)
                 )
             );
         }
@@ -130,7 +130,7 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
     }
 }
 
-void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vector<AgentToolSpecification>& Tools) {
+void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vector<EditorCommand>& Tools) {
     Reader.ReadRequired("do", Out.Do);
     Reader.Read("label", Out.Label);
     const auto ReadInput = [&Reader, &Out] {
@@ -195,7 +195,7 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
 [[nodiscard]] core::Result<PlaytestScenario> ParseScenario(
     const core::Json& Root,
     std::string_view Path,
-    const std::vector<AgentToolSpecification>& Tools
+    const std::vector<EditorCommand>& Tools
 ) {
     PlaytestScenario Scenario;
     core::JsonObjectReader Reader(Root, std::string(Path));
@@ -297,10 +297,11 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
 
 class PlaytestRun final {
 public:
-    PlaytestRun(AgentDispatcher& InDispatcher, const runtime::Runtime& InEngine)
-        : Dispatcher(InDispatcher)
-        , Engine(InEngine)
-        , FrameSec(InEngine.GetConfig().GetDeterministicFrameSec()) {}
+    PlaytestRun(EditorCommandRegistry& InCommands, const EditSource& InSource)
+        : Commands(InCommands)
+        , Source(InSource)
+        , Engine(InCommands.GetRuntime())
+        , FrameSec(Engine.GetConfig().GetDeterministicFrameSec()) {}
 
     [[nodiscard]] core::Json PlayOnce(const PlaytestScenario& Scenario, std::string_view ReloadScene) {
         FramesRun = 0;
@@ -469,7 +470,7 @@ public:
 
 private:
     [[nodiscard]] core::Result<core::Json> Call(std::string_view Tool, const core::Json& Params) {
-        core::Result<core::Json> Result = Dispatcher.InvokeMethod(Tool, Params);
+        core::Result<core::Json> Result = Commands.Invoke(Tool, Params, Source);
         if (!Result) {
             return core::Fail(Result.error().Code, std::format("{}: {}", Tool, Result.error().Message));
         }
@@ -815,7 +816,8 @@ private:
         return {};
     }
 
-    AgentDispatcher& Dispatcher;
+    EditorCommandRegistry& Commands;
+    const EditSource& Source;
     const runtime::Runtime& Engine;
     const f64 FrameSec;
     u64 FramesRun = 0;
@@ -837,7 +839,7 @@ const core::TypeDescriptor& PlaytestRunParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePlaytestRun(const PlaytestRunParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandlePlaytestRun(const PlaytestRunParams& Params) {
     const std::string& Path = Params.Path;
     if (!Path.ends_with(PlaytestFileSuffix)) {
         return core::Fail(
@@ -858,7 +860,7 @@ core::Result<core::Json> AgentDispatcher::HandlePlaytestRun(const PlaytestRunPar
     if (!Root.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Path, ParseError));
     }
-    core::Result<PlaytestScenario> Scenario = ParseScenario(*Root, Path, BuildToolCatalog());
+    core::Result<PlaytestScenario> Scenario = ParseScenario(*Root, Path, ListCommands());
     if (!Scenario) {
         return core::Fail(std::move(Scenario).error());
     }
@@ -868,7 +870,7 @@ core::Result<core::Json> AgentDispatcher::HandlePlaytestRun(const PlaytestRunPar
             "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between runs"
         );
     }
-    core::Json Report = PlaytestRun(*this, TargetRuntime).Play(*Scenario, Params.Runs);
+    core::Json Report = PlaytestRun(*this, *RunningSource).Play(*Scenario, Params.Runs);
     Report["scenario"] = Path;
     return Report;
 }

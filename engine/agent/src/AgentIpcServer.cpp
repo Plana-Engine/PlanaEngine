@@ -196,9 +196,9 @@ struct AgentIpcServer::ImplState {
     std::atomic<u64> TotalConnectionsAccepted{0};
     std::atomic<u64> RejectedConnections{0};
 
-    explicit ImplState(runtime::Runtime& InRuntime)
-        : OwnerRuntime(InRuntime)
-        , Dispatcher(InRuntime) {}
+    ImplState(EditorCommandRegistry& InCommands, std::string SessionId)
+        : OwnerRuntime(InCommands.GetRuntime())
+        , Dispatcher(InCommands, std::move(SessionId)) {}
 
     void HandleClientConnection(NativeSocket ClientSocket) {
         std::string ReceiveBuffer;
@@ -352,8 +352,8 @@ struct AgentIpcServer::ImplState {
     }
 };
 
-AgentIpcServer::AgentIpcServer(runtime::Runtime& InRuntime)
-    : Impl(std::make_unique<ImplState>(InRuntime)) {}
+AgentIpcServer::AgentIpcServer(EditorCommandRegistry& InCommands, std::string SessionId)
+    : Impl(std::make_unique<ImplState>(InCommands, std::move(SessionId))) {}
 
 AgentIpcServer::~AgentIpcServer() {
     Stop();
@@ -568,24 +568,17 @@ u32 AgentIpcServer::WaitAndProcessRequests(u32 TimeoutMs) {
         std::unique_lock Lock(Impl->QueueMutex);
         Impl->QueueCondition.wait_for(Lock, std::chrono::milliseconds(TimeoutMs), [this]() {
             return !Impl->PendingQueue.empty() || !Impl->Running.load(std::memory_order_acquire) ||
-                Impl->Dispatcher.IsQuitRequested() || Impl->OwnerRuntime.GetPlatform().ShouldQuit();
+                Impl->Dispatcher.GetCommands().IsQuitRequested() || Impl->OwnerRuntime.GetPlatform().ShouldQuit();
         });
     }
     return ProcessPendingRequests();
 }
 
 void AgentIpcServer::ServeUntilShutdown() {
-    while (IsRunning() && !Impl->Dispatcher.IsQuitRequested() && !Impl->OwnerRuntime.GetPlatform().ShouldQuit()) {
+    while (IsRunning() && !Impl->Dispatcher.GetCommands().IsQuitRequested() &&
+           !Impl->OwnerRuntime.GetPlatform().ShouldQuit()) {
         (void)WaitAndProcessRequests(50);
     }
-}
-
-AgentDispatcher& AgentIpcServer::GetDispatcher() noexcept {
-    return Impl->Dispatcher;
-}
-
-const AgentDispatcher& AgentIpcServer::GetDispatcher() const noexcept {
-    return Impl->Dispatcher;
 }
 
 core::Json AgentIpcServer::Inspect() const {
@@ -603,7 +596,6 @@ core::Json AgentIpcServer::Inspect() const {
         {"rejected_connections", Impl->RejectedConnections.load(std::memory_order_relaxed)},
         {"auth_required", true},
         {"token_file", GetTokenFilePath()},
-        {"dispatcher", Impl->Dispatcher.Inspect()},
     };
 }
 

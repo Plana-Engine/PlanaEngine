@@ -86,7 +86,7 @@ public:
             Engine.Initialize(MakeSampleConfig(Module, WorkerThreads, SaveDirectory.value_or(Saves.Path))).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
-            Dispatcher.emplace(Engine);
+            Dispatcher.emplace(Commands, "test");
         }
     }
     ~SampleSession() {
@@ -172,6 +172,7 @@ public:
 
 private:
     bool PreviousConsole = false;
+    plana::agent::EditorCommandRegistry Commands{Engine};
     std::optional<plana::agent::AgentDispatcher> Dispatcher;
 };
 

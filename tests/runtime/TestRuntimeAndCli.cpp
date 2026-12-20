@@ -1101,7 +1101,8 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
     REQUIRE(Stats.LongFrames >= 2);
     REQUIRE(Stats.LongFrames <= Stats.TimedFrames);
 
-    plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
+    plana::agent::EditorCommandRegistry Commands(EngineRuntime);
+    plana::agent::AgentDispatcher Dispatcher(Commands, "test");
     const plana::core::Json Performance = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},

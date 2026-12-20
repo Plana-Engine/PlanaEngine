@@ -8,12 +8,12 @@
 #include <string_view>
 #include <vector>
 
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
@@ -44,16 +44,17 @@ class AiChatPanel {
 public:
     static constexpr std::size_t MaxShownEntries = 120;
 
-    AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path ChatStateDirectory, bool ConnectAtStart);
+    AiChatPanel(
+        agent::EditorCommandRegistry& InCommands,
+        std::filesystem::path ChatStateDirectory,
+        bool ConnectAtStart
+    );
     ~AiChatPanel();
 
     AiChatPanel(const AiChatPanel&) = delete;
     AiChatPanel& operator=(const AiChatPanel&) = delete;
 
     [[nodiscard]] bool IsConnected() const noexcept;
-    [[nodiscard]] const std::shared_ptr<agent::RebuildRestartSwitch>& GetRebuildRestartSwitch() const noexcept {
-        return RebuildRestart;
-    }
     [[nodiscard]] bool IsContinuingGame() const noexcept {
         return ContinuesGame;
     }
@@ -93,6 +94,7 @@ private:
         std::optional<agent::AiChatCodeCheckpoint> Code;
     };
 
+    agent::EditorCommandRegistry& Commands;
     runtime::Runtime* RuntimePtr = nullptr;
     std::filesystem::path StateDirectory;
     bool AutoConnect = false;
@@ -106,7 +108,6 @@ private:
     u64 LogSequenceSeen = 0;
     agent::AiChatSession Chat;
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
-    std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart = std::make_shared<agent::RebuildRestartSwitch>();
     std::vector<agent::AiChatAgentConfig> Agents;
     std::size_t SelectedAgent = 0;
     bool AgentsLoaded = false;

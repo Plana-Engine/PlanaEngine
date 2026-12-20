@@ -242,7 +242,8 @@ TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runt
     REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
     REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
     Engine.SetSimulationPaused(true);
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     core::Json Result;
     plana::i32 ErrorCode = 0;

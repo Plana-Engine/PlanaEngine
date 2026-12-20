@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -209,7 +209,7 @@ const core::TypeDescriptor& EntityPatchParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const WorldQueryParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQueryParams& Params) {
     const bool UiWorld = Params.World == "ui";
     const world::World* Target = UiWorld ? TargetRuntime.TryGetUiWorld() : &TargetRuntime.GetWorld();
     if (Target == nullptr) {
@@ -331,12 +331,12 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const WorldQueryParam
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEngineState(const EngineStateParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleEngineState(const EngineStateParams& Params) {
     const std::string& Target = Params.Subsystem;
 
     if (Target == "all") {
         core::Json Response = TargetRuntime.Inspect();
-        Response["agent_dispatcher"] = Inspect();
+        Response["agent"] = Inspect();
         return Response;
     }
     if (Target == "agent") {
@@ -349,7 +349,7 @@ core::Result<core::Json> AgentDispatcher::HandleEngineState(const EngineStatePar
     return core::Fail(core::ErrorCode::InvalidData, std::format("unknown subsystem '{}'", Target));
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const EntityTargetParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleEntityInspect(const EntityTargetParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
@@ -368,7 +368,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const EntityTarget
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const EntityLocalToWorldParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleEntityLocalToWorld(const EntityLocalToWorldParams& Params) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
     const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
@@ -406,7 +406,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const EntityL
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const EntitySpawnParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(const EntitySpawnParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
     core::Uuid ExplicitUuid{};
@@ -481,7 +481,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const EntitySpawnPar
     return WorldRef.SerializeEntity(Created, core::FieldFilter::All);
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntityDespawn(const EntityTargetParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleEntityDespawn(const EntityTargetParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
@@ -504,7 +504,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityDespawn(const EntityTarget
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const EntityPatchParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(const EntityPatchParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
@@ -612,7 +612,7 @@ const core::TypeDescriptor& WorldSendRequestParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const WorldSendRequestParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleWorldSendRequest(const WorldSendRequestParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& TypeName = Params.Type;
     const core::Json& Fields = Params.Fields;
@@ -648,7 +648,7 @@ const core::TypeDescriptor& WorldReadMessagesParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleWorldReadMessages(const WorldReadMessagesParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleWorldReadMessages(const WorldReadMessagesParams& Params) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& TypeName = Params.Type;
     core::Result<core::Json> Messages = WorldRef.ReadMessagesJson(TypeName);

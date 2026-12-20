@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
@@ -140,7 +140,7 @@ struct StagedFrame {
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandleSimStep(const SimStepParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParams& Params) {
     const u64 Frames = Params.Frames;
     const auto& Bindings = TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>();
     core::Json ActionContexts = core::Json::MakeObject();
@@ -206,7 +206,7 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const SimStepParams& Par
     return Response;
 }
 
-core::Json AgentDispatcher::BuildObservation(const SimObserveParams& Specification) {
+core::Json EditorCommandRegistry::BuildObservation(const SimObserveParams& Specification) {
     core::Json Out = core::Json::MakeObject();
     if (!Specification.Entities.empty()) {
         core::Json Entities = core::Json::MakeArray();
@@ -229,7 +229,7 @@ core::Json AgentDispatcher::BuildObservation(const SimObserveParams& Specificati
         Out["engine_state"] = std::move(Parts);
     }
     if (!Specification.Query.IsNull()) {
-        core::Result<core::Json> Queried = InvokeMethod("world_query", Specification.Query, nullptr);
+        core::Result<core::Json> Queried = Invoke("world_query", Specification.Query, *RunningSource);
         Out["query"] = Queried ? std::move(Queried).value()
                                : core::Json{{"error", std::format("world_query: {}", Queried.error().Message)}};
     }
@@ -247,7 +247,7 @@ core::Json AgentDispatcher::BuildObservation(const SimObserveParams& Specificati
     return Out;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSimSetSpeed(const SimSetSpeedParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleSimSetSpeed(const SimSetSpeedParams& Params) {
     const f64 Previous = TargetRuntime.GetPlaySpeed();
     TargetRuntime.SetPlaySpeed(Params.Speed);
     return core::Json{

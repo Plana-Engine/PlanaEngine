@@ -16,7 +16,7 @@
 #include "plana/world/World.h"
 
 namespace plana::agent {
-class RebuildRestartSwitch;
+class EditorCommandRegistry;
 }
 
 namespace plana::editor {
@@ -42,7 +42,7 @@ struct ShortcutInfo {
 };
 
 // The Editor attached to a plana::runtime::Runtime: its panels are a plana::ui screen (EditorShell) drawn over the
-// window, with the 3D view in it.
+// window, with the 3D view in it. It runs engine commands through the registry the agents also use.
 class EditorSession {
 public:
     EditorSession();
@@ -51,7 +51,7 @@ public:
     EditorSession(const EditorSession&) = delete;
     EditorSession& operator=(const EditorSession&) = delete;
 
-    [[nodiscard]] bool Initialize(runtime::Runtime& TargetRuntime, const EditorConfig& Config = {});
+    [[nodiscard]] bool Initialize(agent::EditorCommandRegistry& Commands, const EditorConfig& Config = {});
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -85,7 +85,6 @@ public:
     [[nodiscard]] bool IsContentBrowserShown() const noexcept;
     [[nodiscard]] u64 GetSavedOperationsCount() const noexcept;
     [[nodiscard]] bool IsAiChatConnected() const noexcept;
-    [[nodiscard]] std::shared_ptr<agent::RebuildRestartSwitch> GetRebuildRestartSwitch() const;
 
 private:
     struct ImplState;

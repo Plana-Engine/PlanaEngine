@@ -23,7 +23,7 @@
 #include "FieldRows.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
-#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -41,6 +41,8 @@
 namespace plana::editor {
 
 struct EditorSession::ImplState {
+    // The commands agents also run, and their Runtime; set while the session is initialized.
+    agent::EditorCommandRegistry* Commands = nullptr;
     runtime::Runtime* RuntimePtr = nullptr;
     EditorConfig Config{};
     bool Initialized = false;
@@ -91,9 +93,6 @@ struct EditorSession::ImplState {
     EditorDialog Dialog = EditorDialog::None;
     std::string DialogPath;
     std::unique_ptr<AiChatPanel> ChatPanel;
-    // The Editor entrance to the agent edit commands (entity_patch, prefab_spawn). It has no undo journal, so a
-    // person's edit never joins the AI chat's undo turn (one undo stack for both is planned).
-    std::unique_ptr<agent::AgentDispatcher> EditCommands;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
 

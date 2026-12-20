@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "EditorShell.h"
-#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -63,15 +63,14 @@ void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_vi
 }  // namespace
 
 ContentBrowserPanel::ContentBrowserPanel(
-    runtime::Runtime& InRuntime,
-    agent::AgentDispatcher& InEditCommands,
+    agent::EditorCommandRegistry& InCommands,
     rhi::SamplerHandle InThumbnailSampler,
     std::string RendererPath
 )
-    : RuntimePtr(&InRuntime)
+    : Commands(InCommands)
+    , RuntimePtr(&InCommands.GetRuntime())
     , ThumbnailSampler(InThumbnailSampler)
-    , ThumbnailRendererPath(RendererPath.empty() ? platform::GetCurrentExecutablePath() : std::move(RendererPath))
-    , EditCommands(&InEditCommands) {}
+    , ThumbnailRendererPath(RendererPath.empty() ? platform::GetCurrentExecutablePath() : std::move(RendererPath)) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
     RenderProcess.reset();
@@ -335,14 +334,10 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f
         Camera.WorldOrigin.Z + (static_cast<f64>(Direction.z) * Distance),
     };
 
-    const core::Json Response = EditCommands->ExecuteRequest({
-        {"jsonrpc", "2.0"},
-        {"id", 1},
-        {"method", "prefab_spawn"},
-        {"params", {{"prefab", Prefab.GetPath()}, {"position", {Point.X, Point.Y, Point.Z}}}},
-    });
-    if (const core::Json* const Error = Response.Find("error"); Error != nullptr) {
-        StatusLine = std::format("Spawn failed: {}", Error->StringOr("message", "unknown error"));
+    const core::Json Params{{"prefab", Prefab.GetPath()}, {"position", {Point.X, Point.Y, Point.Z}}};
+    if (const core::Result<core::Json> Spawned = Commands.Invoke("prefab_spawn", Params, agent::EditSource::Human());
+        !Spawned) {
+        StatusLine = std::format("Spawn failed: {}", Spawned.error().Message);
         return;
     }
     StatusLine = std::format("Spawned {} at ({:.2f}, {:.2f}, {:.2f})", TileLabel(Prefab), Point.X, Point.Y, Point.Z);

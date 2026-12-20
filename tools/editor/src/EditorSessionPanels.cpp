@@ -29,7 +29,8 @@ void EditorSession::ImplState::EditSelectedComponent(const std::string& Componen
     } else {
         Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
-    if (core::Result<core::Json> Patched = EditCommands->InvokeMethod("entity_patch", Params); !Patched) {
+    if (core::Result<core::Json> Patched = Commands->Invoke("entity_patch", Params, agent::EditSource::Human());
+        !Patched) {
         StatusBanner = std::format("{}: {}", ComponentName, Patched.error().Message);
     }
 }
