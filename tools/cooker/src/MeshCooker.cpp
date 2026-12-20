@@ -216,37 +216,444 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
     MeshIn.VertexFlags |= asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasOutlineNormal;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+namespace {
+
+// Which optional vertex streams the input carries in full (a stream of the wrong length is dropped).
+struct MeshStreamLayout {
+    bool HasExtra = false;
+    bool HasSkin = false;
+    bool HasMorph = false;
+    u32 MorphTargetCount = 0;
+};
+
+[[nodiscard]] MeshStreamLayout ReadStreamLayout(const RawMeshCookInput& Input) {
+    MeshStreamLayout Layout;
+    Layout.HasExtra = (Input.VertexFlags & asset::MeshVertexFlags::HasExtraStream) != 0 &&
+        Input.ExtraVertices.size() == Input.Vertices.size();
+    Layout.HasSkin = (Input.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0 &&
+        Input.SkinVertices.size() == Input.Vertices.size();
+    Layout.MorphTargetCount = static_cast<u32>(Input.MorphTargetNames.size());
+    Layout.HasMorph = (Input.VertexFlags & asset::MeshVertexFlags::HasMorphTargets) != 0 &&
+        Layout.MorphTargetCount > 0u && Layout.MorphTargetCount <= 512u &&
+        Input.MorphDeltas.size() == static_cast<usize>(Layout.MorphTargetCount) * Input.Vertices.size();
+    return Layout;
+}
+
+// A 16-byte deterministic hash per input vertex across all morph targets, so meshopt_generateVertexRemapMulti stays
+// well within meshoptimizer's 256-byte stream cap even on 50+ blendshape VRM/VRoid face meshes while preserving split
+// morph seams.
+[[nodiscard]] std::vector<core::Uuid> HashMorphDeltasPerVertex(const RawMeshCookInput& Input, u32 MorphTargetCount) {
+    std::vector<core::Uuid> Hashes(Input.Vertices.size());
+    std::vector<asset::MorphDeltaVertexBinary> GatherSlice(MorphTargetCount);
+    for (usize VIndex = 0; VIndex < Input.Vertices.size(); ++VIndex) {
+        for (u32 TIndex = 0; TIndex < MorphTargetCount; ++TIndex) {
+            GatherSlice[TIndex] = Input.MorphDeltas[static_cast<usize>(TIndex) * Input.Vertices.size() + VIndex];
+        }
+        const std::span<const u8> RawBytes = core::BytesOfArray(GatherSlice);
+        Hashes[VIndex] = asset::ComputeContentHash128(RawBytes);
+    }
+    return Hashes;
+}
+
+// Index-aligned vertex streams; the optional ones are empty when the layout lacks them. OriginalIndex is each vertex's
+// input vertex (morph meshes only, to find its morph deltas); MorphHash only feeds the vertex remap.
+struct MeshVertexStreams {
+    std::vector<asset::PbrStaticVertex> Base;
+    std::vector<asset::ExtraMeshVertex> Extra;
+    std::vector<asset::SkinnedVertexBinary> Skin;
+    std::vector<core::Uuid> MorphHash;
+    std::vector<u32> OriginalIndex;
+};
+
+// Every vertex of the submesh, one per index (unindexed), so each submesh is self-contained for clean LOD
+// simplification and vertex fetch locality.
+[[nodiscard]] core::Result<MeshVertexStreams> GatherSubmeshVertices(
+    const RawMeshCookInput& Input,
+    const MeshStreamLayout& Layout,
+    const RawSubmeshInput& Sub,
+    const std::vector<core::Uuid>& SourceVertexMorphHashes
+) {
+    MeshVertexStreams Streams;
+    Streams.Base.reserve(Sub.IndexCount);
+    if (Layout.HasExtra) {
+        Streams.Extra.reserve(Sub.IndexCount);
+    }
+    if (Layout.HasSkin) {
+        Streams.Skin.reserve(Sub.IndexCount);
+    }
+    if (Layout.HasMorph) {
+        Streams.MorphHash.reserve(Sub.IndexCount);
+        Streams.OriginalIndex.reserve(Sub.IndexCount);
+    }
+    for (u32 Offset = 0; Offset < Sub.IndexCount; ++Offset) {
+        const u32 SourceVertexIndex = Input.Indices[Sub.FirstIndex + Offset];
+        if (SourceVertexIndex >= Input.Vertices.size()) {
+            return core::Fail(core::ErrorCode::InvalidData, "Mesh index out of vertex bounds");
+        }
+        Streams.Base.push_back(Input.Vertices[SourceVertexIndex]);
+        if (Layout.HasExtra) {
+            Streams.Extra.push_back(Input.ExtraVertices[SourceVertexIndex]);
+        }
+        if (Layout.HasSkin) {
+            Streams.Skin.push_back(Input.SkinVertices[SourceVertexIndex]);
+        }
+        if (Layout.HasMorph) {
+            Streams.MorphHash.push_back(SourceVertexMorphHashes[SourceVertexIndex]);
+            Streams.OriginalIndex.push_back(SourceVertexIndex);
+        }
+    }
+    return Streams;
+}
+
+// Fills Remap so vertices equal in every stream share one index; returns the number of unique vertices.
+[[nodiscard]] usize BuildUniqueVertexRemap(
+    MeshVertexStreams& Streams,
+    const MeshStreamLayout& Layout,
+    std::vector<u32>& Remap
+) {
+    const usize VertexCount = Streams.Base.size();
+    Remap.resize(VertexCount);
+    if (!Layout.HasExtra && !Layout.HasSkin && !Layout.HasMorph) {
+        return meshopt_generateVertexRemap(
+            Remap.data(),
+            nullptr,
+            VertexCount,
+            Streams.Base.data(),
+            VertexCount,
+            sizeof(asset::PbrStaticVertex)
+        );
+    }
+    std::vector<meshopt_Stream> RemapStreams;
+    RemapStreams.push_back(
+        meshopt_Stream{
+            .data = Streams.Base.data(),
+            .size = sizeof(asset::PbrStaticVertex),
+            .stride = sizeof(asset::PbrStaticVertex),
+        }
+    );
+    if (Layout.HasExtra) {
+        RemapStreams.push_back(
+            meshopt_Stream{
+                .data = Streams.Extra.data(),
+                .size = sizeof(asset::ExtraMeshVertex),
+                .stride = sizeof(asset::ExtraMeshVertex),
+            }
+        );
+    }
+    if (Layout.HasSkin) {
+        RemapStreams.push_back(
+            meshopt_Stream{
+                .data = Streams.Skin.data(),
+                .size = sizeof(asset::SkinnedVertexBinary),
+                .stride = sizeof(asset::SkinnedVertexBinary),
+            }
+        );
+    }
+    if (Layout.HasMorph) {
+        RemapStreams.push_back(
+            meshopt_Stream{
+                .data = Streams.MorphHash.data(),
+                .size = sizeof(core::Uuid),
+                .stride = sizeof(core::Uuid),
+            }
+        );
+    }
+    return meshopt_generateVertexRemapMulti(
+        Remap.data(),
+        nullptr,
+        VertexCount,
+        VertexCount,
+        RemapStreams.data(),
+        RemapStreams.size()
+    );
+}
+
+template <typename VertexType>
+[[nodiscard]] std::vector<VertexType> RemapStream(
+    const std::vector<VertexType>& Source,
+    const std::vector<u32>& Remap,
+    usize NewVertexCount
+) {
+    std::vector<VertexType> Remapped(NewVertexCount);
+    meshopt_remapVertexBuffer(Remapped.data(), Source.data(), Source.size(), sizeof(VertexType), Remap.data());
+    return Remapped;
+}
+
+// The streams the cooked mesh keeps (all but MorphHash), each moved through Remap.
+[[nodiscard]] MeshVertexStreams RemapKeptStreams(
+    const MeshVertexStreams& Source,
+    const MeshStreamLayout& Layout,
+    const std::vector<u32>& Remap,
+    usize NewVertexCount
+) {
+    MeshVertexStreams Remapped;
+    Remapped.Base = RemapStream(Source.Base, Remap, NewVertexCount);
+    if (Layout.HasExtra) {
+        Remapped.Extra = RemapStream(Source.Extra, Remap, NewVertexCount);
+    }
+    if (Layout.HasSkin) {
+        Remapped.Skin = RemapStream(Source.Skin, Remap, NewVertexCount);
+    }
+    if (Layout.HasMorph) {
+        Remapped.OriginalIndex = RemapStream(Source.OriginalIndex, Remap, NewVertexCount);
+    }
+    return Remapped;
+}
+
+// All submeshes cooked so far: their vertices and indices back to back, and the submesh table.
+struct MergedMesh {
+    MeshVertexStreams Vertices;
+    std::vector<u32> Indices;
+    std::vector<asset::SubmeshBinaryDescription> Submeshes;
+};
+
+// Adds up to three simplified LODs (1/2, 1/4, 1/8 of the triangles) after LOD0, stopping when one fails to shrink.
+void AppendSimplifiedLods(
+    const std::vector<u32>& Lod0Indices,
+    const std::vector<asset::PbrStaticVertex>& Vertices,
+    asset::SubmeshBinaryDescription& SubDescription,
+    std::vector<u32>& MergedIndices
+) {
+    constexpr std::array<f32, 3> LodRatios = {0.5f, 0.25f, 0.125f};
+    constexpr std::array<f32, 3> MaxErrors = {0.02f, 0.05f, 0.10f};
+    const usize VertexCount = Vertices.size();
+    for (u32 LodStep = 0; LodStep < 3u; ++LodStep) {
+        const usize TargetIndices = std::max<usize>(
+            12u,
+            (static_cast<usize>(static_cast<f32>(Lod0Indices.size()) * LodRatios[LodStep]) / 3u) * 3u
+        );
+        std::vector<u32> Simplified(Lod0Indices.size());
+        f32 LodError = 0.0f;
+        const usize SimplifiedCount = meshopt_simplify(
+            Simplified.data(),
+            Lod0Indices.data(),
+            Lod0Indices.size(),
+            Vertices[0].Position.data(),
+            VertexCount,
+            sizeof(asset::PbrStaticVertex),
+            TargetIndices,
+            MaxErrors[LodStep],
+            0u,
+            &LodError
+        );
+
+        if (SimplifiedCount < 3u || SimplifiedCount >= SubDescription.Lods[SubDescription.LodCount - 1].IndexCount) {
+            break;
+        }
+        Simplified.resize(SimplifiedCount);
+        meshopt_optimizeVertexCache(Simplified.data(), Simplified.data(), SimplifiedCount, VertexCount);
+
+        SubDescription.Lods[SubDescription.LodCount] = asset::MeshLodSliceBinary{
+            .FirstIndex = static_cast<u32>(MergedIndices.size()),
+            .IndexCount = static_cast<u32>(SimplifiedCount),
+            .ScreenError = LodError,
+        };
+        ++SubDescription.LodCount;
+        MergedIndices.insert(MergedIndices.end(), Simplified.begin(), Simplified.end());
+    }
+}
+
+// Welds, optimizes (vertex cache, overdraw, vertex fetch) and LODs one submesh, then appends it to Merged.
+[[nodiscard]] core::Result<void> CookSubmesh(
+    const RawMeshCookInput& Input,
+    const MeshStreamLayout& Layout,
+    const RawSubmeshInput& Sub,
+    const std::vector<core::Uuid>& SourceVertexMorphHashes,
+    bool GenerateLods,
+    MergedMesh& Merged
+) {
+    core::Result<MeshVertexStreams> Gathered = GatherSubmeshVertices(Input, Layout, Sub, SourceVertexMorphHashes);
+    if (!Gathered) {
+        return core::Fail(std::move(Gathered).error());
+    }
+    MeshVertexStreams& SubVertices = *Gathered;
+
+    std::vector<u32> Remap;
+    const usize UniqueVertexCount = BuildUniqueVertexRemap(SubVertices, Layout, Remap);
+    std::vector<u32> Lod0Indices(SubVertices.Base.size());
+    meshopt_remapIndexBuffer(Lod0Indices.data(), nullptr, SubVertices.Base.size(), Remap.data());
+    const MeshVertexStreams Unique = RemapKeptStreams(SubVertices, Layout, Remap, UniqueVertexCount);
+
+    // Optimize LOD0 for GPU vertex cache & overdraw, then reorder vertex fetch across streams.
+    meshopt_optimizeVertexCache(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), UniqueVertexCount);
+    meshopt_optimizeOverdraw(
+        Lod0Indices.data(),
+        Lod0Indices.data(),
+        Lod0Indices.size(),
+        Unique.Base[0].Position.data(),
+        UniqueVertexCount,
+        sizeof(asset::PbrStaticVertex),
+        1.05f
+    );
+    std::vector<u32> FetchRemap(UniqueVertexCount);
+    const usize FinalVertexCount =
+        meshopt_optimizeVertexFetchRemap(FetchRemap.data(), Lod0Indices.data(), Lod0Indices.size(), UniqueVertexCount);
+    meshopt_remapIndexBuffer(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), FetchRemap.data());
+    const MeshVertexStreams Optimized = RemapKeptStreams(Unique, Layout, FetchRemap, FinalVertexCount);
+
+    asset::SubmeshBinaryDescription SubDescription{};
+    SubDescription.BaseVertex = static_cast<u32>(Merged.Vertices.Base.size());
+    SubDescription.VertexCount = static_cast<u32>(FinalVertexCount);
+    SubDescription.MaterialSlot = Sub.MaterialSlot;
+    SubDescription.LodCount = 1;
+    ComputeBoundsForIndices(
+        Optimized.Base,
+        Lod0Indices,
+        SubDescription.BoundsMin,
+        SubDescription.BoundsMax,
+        SubDescription.BoundingSphere
+    );
+    SubDescription.Lods[0] = asset::MeshLodSliceBinary{
+        .FirstIndex = static_cast<u32>(Merged.Indices.size()),
+        .IndexCount = static_cast<u32>(Lod0Indices.size()),
+        .ScreenError = 0.0f,
+    };
+    Merged.Indices.insert(Merged.Indices.end(), Lod0Indices.begin(), Lod0Indices.end());
+    if (GenerateLods && Lod0Indices.size() >= 36u) {
+        AppendSimplifiedLods(Lod0Indices, Optimized.Base, SubDescription, Merged.Indices);
+    }
+
+    MeshVertexStreams& Into = Merged.Vertices;
+    Into.Base.insert(Into.Base.end(), Optimized.Base.begin(), Optimized.Base.end());
+    if (Layout.HasExtra) {
+        Into.Extra.insert(Into.Extra.end(), Optimized.Extra.begin(), Optimized.Extra.end());
+    }
+    if (Layout.HasSkin) {
+        Into.Skin.insert(Into.Skin.end(), Optimized.Skin.begin(), Optimized.Skin.end());
+    }
+    if (Layout.HasMorph) {
+        Into.OriginalIndex
+            .insert(Into.OriginalIndex.end(), Optimized.OriginalIndex.begin(), Optimized.OriginalIndex.end());
+    }
+    Merged.Submeshes.push_back(SubDescription);
+    return {};
+}
+
+// The morph target table, names and deltas in the cooked target-major layout, and how far any delta moves a vertex.
+struct CookedMorphTargets {
+    std::vector<asset::MorphTargetBinaryDescription> Table;
+    std::string NameBlob;
+    std::vector<asset::MorphDeltaVertexBinary> Deltas;
+    f32 MaxRadiusPadding = 0.0f;
+};
+
+[[nodiscard]] CookedMorphTargets GatherMorphTargets(
+    const RawMeshCookInput& Input,
+    u32 MorphTargetCount,
+    const MeshVertexStreams& MergedVertices
+) {
+    CookedMorphTargets Morphs;
+    Morphs.Table.resize(MorphTargetCount);
+    for (u32 TIndex = 0; TIndex < MorphTargetCount; ++TIndex) {
+        asset::MorphTargetBinaryDescription& Description = Morphs.Table[TIndex];
+        Description.NameOffset = static_cast<u32>(Morphs.NameBlob.size());
+        Description.NameLength = static_cast<u32>(Input.MorphTargetNames[TIndex].size());
+        Morphs.NameBlob.append(Input.MorphTargetNames[TIndex]);
+        if (TIndex < Input.DefaultMorphWeights.size() && std::isfinite(Input.DefaultMorphWeights[TIndex])) {
+            Description.DefaultWeight = Input.DefaultMorphWeights[TIndex];
+        }
+    }
+    const usize VertexCount = MergedVertices.Base.size();
+    Morphs.Deltas.resize(static_cast<usize>(MorphTargetCount) * VertexCount);
+    for (usize GlobalV = 0; GlobalV < VertexCount; ++GlobalV) {
+        const u32 OriginalV = MergedVertices.OriginalIndex[GlobalV];
+        for (u32 TIndex = 0; TIndex < MorphTargetCount; ++TIndex) {
+            const asset::MorphDeltaVertexBinary& Delta =
+                Input.MorphDeltas[static_cast<usize>(TIndex) * Input.Vertices.size() + OriginalV];
+            Morphs.Deltas[static_cast<usize>(TIndex) * VertexCount + GlobalV] = Delta;
+            const f32 Magnitude = std::sqrt(
+                Delta.DeltaPosition[0] * Delta.DeltaPosition[0] + Delta.DeltaPosition[1] * Delta.DeltaPosition[1] +
+                Delta.DeltaPosition[2] * Delta.DeltaPosition[2]
+            );
+            Morphs.MaxRadiusPadding = std::max(Morphs.MaxRadiusPadding, Magnitude);
+        }
+    }
+    return Morphs;
+}
+
+// The mesh and submesh bounds: grown by the largest morph delta, and much looser for skinned meshes, whose limbs move.
+void ComputeCookedBounds(
+    const MergedMesh& Merged,
+    bool HasSkin,
+    f32 MaxMorphRadiusPadding,
+    asset::MeshHeaderBinaryDescription& Header,
+    std::vector<asset::SubmeshBinaryDescription>& Submeshes
+) {
+    std::vector<u32> AllVertexSequence(Merged.Vertices.Base.size());
+    for (usize Index = 0; Index < AllVertexSequence.size(); ++Index) {
+        AllVertexSequence[Index] = static_cast<u32>(Index);
+    }
+    ComputeBoundsForIndices(
+        Merged.Vertices.Base,
+        AllVertexSequence,
+        Header.BoundsMin,
+        Header.BoundsMax,
+        Header.BoundingSphere
+    );
+    Header.BoundingSphere[3] += MaxMorphRadiusPadding;
+    for (asset::SubmeshBinaryDescription& Sub : Submeshes) {
+        Sub.BoundingSphere[3] += MaxMorphRadiusPadding;
+    }
+    if (HasSkin) {
+        // Conservative radius inflation around whole-mesh center so articulated limbs and
+        // multi-submesh accessories never get falsely frustum/shadow culled.
+        Header.BoundingSphere[3] = Header.BoundingSphere[3] * 1.45f + 0.45f;
+        for (asset::SubmeshBinaryDescription& Sub : Submeshes) {
+            Sub.BoundingSphere[0] = Header.BoundingSphere[0];
+            Sub.BoundingSphere[1] = Header.BoundingSphere[1];
+            Sub.BoundingSphere[2] = Header.BoundingSphere[2];
+            Sub.BoundingSphere[3] = std::max(Header.BoundingSphere[3], Sub.BoundingSphere[3] * 1.45f + 0.45f);
+        }
+    }
+}
+
+// The container chunks in their fixed order; the payloads point into the arguments, which must outlive the chunks.
+[[nodiscard]] std::vector<asset::AssetChunkWriteInput> MakeMeshChunks(
+    const CookedMesh& Result,
+    const std::vector<asset::SubmeshBinaryDescription>& Submeshes,
+    const MergedMesh& Merged,
+    const MeshStreamLayout& Layout,
+    const CookedMorphTargets& Morphs,
+    const std::string& MaterialJsonString
+) {
+    std::vector<asset::AssetChunkWriteInput> Chunks;
+    const auto Add = [&Chunks](u32 ChunkId, std::span<const u8> Payload) {
+        Chunks.push_back(asset::AssetChunkWriteInput{.ChunkId = ChunkId, .Payload = Payload});
+    };
+    Add(asset::ChunkMeshHeader, core::BytesOf(Result.Header));
+    Add(asset::ChunkSubmeshTable, core::BytesOfArray(Submeshes));
+    Add(asset::ChunkVertexBase, core::BytesOfArray(Merged.Vertices.Base));
+    if (Layout.HasExtra) {
+        Add(asset::ChunkVertexExtra, core::BytesOfArray(Merged.Vertices.Extra));
+    }
+    if (Layout.HasSkin) {
+        Add(asset::ChunkVertexSkin, core::BytesOfArray(Merged.Vertices.Skin));
+    }
+    if (Layout.HasMorph) {
+        Add(asset::ChunkMorphTargetTable, core::BytesOfArray(Morphs.Table));
+        if (!Morphs.NameBlob.empty()) {
+            Add(asset::ChunkMorphTargetNames, core::TextBytes(Morphs.NameBlob));
+        }
+        Add(asset::ChunkVertexMorph, core::BytesOfArray(Morphs.Deltas));
+    }
+    Add(asset::ChunkIndexU32, core::BytesOfArray(Merged.Indices));
+    if (!MaterialJsonString.empty()) {
+        Add(asset::ChunkMaterialRefTable, core::TextBytes(MaterialJsonString));
+    }
+    return Chunks;
+}
+
+}  // namespace
+
 core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core::Uuid& SourceHash, bool GenerateLods) {
     CookedMesh Result{};
     if (Input.Vertices.empty() || Input.Indices.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "Mesh has empty vertices or indices");
     }
 
-    const bool HasExtra = (Input.VertexFlags & asset::MeshVertexFlags::HasExtraStream) != 0 &&
-        Input.ExtraVertices.size() == Input.Vertices.size();
-    const bool HasSkin = (Input.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0 &&
-        Input.SkinVertices.size() == Input.Vertices.size();
-    const auto MorphTargetCount = static_cast<u32>(Input.MorphTargetNames.size());
-    const bool HasMorph = (Input.VertexFlags & asset::MeshVertexFlags::HasMorphTargets) != 0 && MorphTargetCount > 0u &&
-        MorphTargetCount <= 512u &&
-        Input.MorphDeltas.size() == static_cast<usize>(MorphTargetCount) * Input.Vertices.size();
-
-    // Precompute a 16-byte deterministic hash per input vertex across all morph targets so
-    // meshopt_generateVertexRemapMulti stays well within meshoptimizer's 256-byte stream cap even
-    // on 50+ blendshape VRM/VRoid face meshes while preserving split morph seams.
-    std::vector<core::Uuid> SourceVertexMorphHashes;
-    if (HasMorph) {
-        SourceVertexMorphHashes.resize(Input.Vertices.size());
-        std::vector<asset::MorphDeltaVertexBinary> GatherSlice(MorphTargetCount);
-        for (usize VIndex = 0; VIndex < Input.Vertices.size(); ++VIndex) {
-            for (u32 TIndex = 0; TIndex < MorphTargetCount; ++TIndex) {
-                GatherSlice[TIndex] = Input.MorphDeltas[static_cast<usize>(TIndex) * Input.Vertices.size() + VIndex];
-            }
-            const std::span<const u8> RawBytes = core::BytesOfArray(GatherSlice);
-            SourceVertexMorphHashes[VIndex] = asset::ComputeContentHash128(RawBytes);
-        }
-    }
+    const MeshStreamLayout Layout = ReadStreamLayout(Input);
+    const std::vector<core::Uuid> SourceVertexMorphHashes =
+        Layout.HasMorph ? HashMorphDeltasPerVertex(Input, Layout.MorphTargetCount) : std::vector<core::Uuid>{};
 
     std::vector<RawSubmeshInput> SubmeshInputs = Input.Submeshes;
     if (SubmeshInputs.empty()) {
@@ -259,386 +666,46 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
         );
     }
 
-    std::vector<asset::PbrStaticVertex> MergedVertices;
-    std::vector<asset::ExtraMeshVertex> MergedExtra;
-    std::vector<asset::SkinnedVertexBinary> MergedSkin;
-    std::vector<u32> MergedOriginalVertexIndices;
-    std::vector<u32> MergedIndices;
-    std::vector<asset::SubmeshBinaryDescription> CookedSubmeshes;
-    CookedSubmeshes.reserve(SubmeshInputs.size());
-
+    MergedMesh Merged;
+    Merged.Submeshes.reserve(SubmeshInputs.size());
     for (const RawSubmeshInput& Sub : SubmeshInputs) {
         if (Sub.IndexCount < 3 || (Sub.IndexCount % 3u) != 0u ||
             static_cast<usize>(Sub.FirstIndex) + Sub.IndexCount > Input.Indices.size()) {
             continue;
         }
-
-        // Gather unindexed or local slice vertices so each submesh is self-contained for clean LOD
-        // simplification and optimal vertex fetch locality.
-        std::vector<asset::PbrStaticVertex> SubVertices;
-        std::vector<asset::ExtraMeshVertex> SubExtra;
-        std::vector<asset::SkinnedVertexBinary> SubSkin;
-        std::vector<core::Uuid> SubMorphHash;
-        std::vector<u32> SubOriginalIndex;
-        SubVertices.reserve(Sub.IndexCount);
-        if (HasExtra) {
-            SubExtra.reserve(Sub.IndexCount);
+        if (core::Result<void> Cooked = CookSubmesh(Input, Layout, Sub, SourceVertexMorphHashes, GenerateLods, Merged);
+            !Cooked) {
+            return core::Fail(std::move(Cooked).error());
         }
-        if (HasSkin) {
-            SubSkin.reserve(Sub.IndexCount);
-        }
-        if (HasMorph) {
-            SubMorphHash.reserve(Sub.IndexCount);
-            SubOriginalIndex.reserve(Sub.IndexCount);
-        }
-
-        for (u32 Offset = 0; Offset < Sub.IndexCount; ++Offset) {
-            const u32 SourceVertexIndex = Input.Indices[Sub.FirstIndex + Offset];
-            if (SourceVertexIndex >= Input.Vertices.size()) {
-                return core::Fail(core::ErrorCode::InvalidData, "Mesh index out of vertex bounds");
-            }
-            SubVertices.push_back(Input.Vertices[SourceVertexIndex]);
-            if (HasExtra) {
-                SubExtra.push_back(Input.ExtraVertices[SourceVertexIndex]);
-            }
-            if (HasSkin) {
-                SubSkin.push_back(Input.SkinVertices[SourceVertexIndex]);
-            }
-            if (HasMorph) {
-                SubMorphHash.push_back(SourceVertexMorphHashes[SourceVertexIndex]);
-                SubOriginalIndex.push_back(SourceVertexIndex);
-            }
-        }
-
-        std::vector<u32> Remap(SubVertices.size());
-        usize UniqueVertexCount = 0;
-        if (HasExtra || HasSkin || HasMorph) {
-            std::vector<meshopt_Stream> Streams;
-            Streams.push_back(
-                meshopt_Stream{
-                    .data = SubVertices.data(),
-                    .size = sizeof(asset::PbrStaticVertex),
-                    .stride = sizeof(asset::PbrStaticVertex),
-                }
-            );
-            if (HasExtra) {
-                Streams.push_back(
-                    meshopt_Stream{
-                        .data = SubExtra.data(),
-                        .size = sizeof(asset::ExtraMeshVertex),
-                        .stride = sizeof(asset::ExtraMeshVertex),
-                    }
-                );
-            }
-            if (HasSkin) {
-                Streams.push_back(
-                    meshopt_Stream{
-                        .data = SubSkin.data(),
-                        .size = sizeof(asset::SkinnedVertexBinary),
-                        .stride = sizeof(asset::SkinnedVertexBinary),
-                    }
-                );
-            }
-            if (HasMorph) {
-                Streams.push_back(
-                    meshopt_Stream{
-                        .data = SubMorphHash.data(),
-                        .size = sizeof(core::Uuid),
-                        .stride = sizeof(core::Uuid),
-                    }
-                );
-            }
-            UniqueVertexCount = meshopt_generateVertexRemapMulti(
-                Remap.data(),
-                nullptr,
-                SubVertices.size(),
-                SubVertices.size(),
-                Streams.data(),
-                Streams.size()
-            );
-        } else {
-            UniqueVertexCount = meshopt_generateVertexRemap(
-                Remap.data(),
-                nullptr,
-                SubVertices.size(),
-                SubVertices.data(),
-                SubVertices.size(),
-                sizeof(asset::PbrStaticVertex)
-            );
-        }
-
-        std::vector<u32> Lod0Indices(SubVertices.size());
-        meshopt_remapIndexBuffer(Lod0Indices.data(), nullptr, SubVertices.size(), Remap.data());
-
-        std::vector<asset::PbrStaticVertex> UniqueVertices(UniqueVertexCount);
-        meshopt_remapVertexBuffer(
-            UniqueVertices.data(),
-            SubVertices.data(),
-            SubVertices.size(),
-            sizeof(asset::PbrStaticVertex),
-            Remap.data()
-        );
-
-        std::vector<asset::ExtraMeshVertex> UniqueExtra;
-        if (HasExtra) {
-            UniqueExtra.resize(UniqueVertexCount);
-            meshopt_remapVertexBuffer(
-                UniqueExtra.data(),
-                SubExtra.data(),
-                SubExtra.size(),
-                sizeof(asset::ExtraMeshVertex),
-                Remap.data()
-            );
-        }
-        std::vector<asset::SkinnedVertexBinary> UniqueSkin;
-        if (HasSkin) {
-            UniqueSkin.resize(UniqueVertexCount);
-            meshopt_remapVertexBuffer(
-                UniqueSkin.data(),
-                SubSkin.data(),
-                SubSkin.size(),
-                sizeof(asset::SkinnedVertexBinary),
-                Remap.data()
-            );
-        }
-        std::vector<u32> UniqueOriginalIndex;
-        if (HasMorph) {
-            UniqueOriginalIndex.resize(UniqueVertexCount);
-            meshopt_remapVertexBuffer(
-                UniqueOriginalIndex.data(),
-                SubOriginalIndex.data(),
-                SubOriginalIndex.size(),
-                sizeof(u32),
-                Remap.data()
-            );
-        }
-
-        // Optimize LOD0 for GPU vertex cache & overdraw, then reorder vertex fetch across streams.
-        meshopt_optimizeVertexCache(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), UniqueVertexCount);
-        meshopt_optimizeOverdraw(
-            Lod0Indices.data(),
-            Lod0Indices.data(),
-            Lod0Indices.size(),
-            UniqueVertices[0].Position.data(),
-            UniqueVertexCount,
-            sizeof(asset::PbrStaticVertex),
-            1.05f
-        );
-
-        std::vector<u32> FetchRemap(UniqueVertexCount);
-        const usize FinalVertexCount = meshopt_optimizeVertexFetchRemap(
-            FetchRemap.data(),
-            Lod0Indices.data(),
-            Lod0Indices.size(),
-            UniqueVertexCount
-        );
-
-        meshopt_remapIndexBuffer(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), FetchRemap.data());
-
-        std::vector<asset::PbrStaticVertex> OptimizedVertices(FinalVertexCount);
-        meshopt_remapVertexBuffer(
-            OptimizedVertices.data(),
-            UniqueVertices.data(),
-            UniqueVertexCount,
-            sizeof(asset::PbrStaticVertex),
-            FetchRemap.data()
-        );
-
-        std::vector<asset::ExtraMeshVertex> OptimizedExtra;
-        if (HasExtra) {
-            OptimizedExtra.resize(FinalVertexCount);
-            meshopt_remapVertexBuffer(
-                OptimizedExtra.data(),
-                UniqueExtra.data(),
-                UniqueVertexCount,
-                sizeof(asset::ExtraMeshVertex),
-                FetchRemap.data()
-            );
-        }
-        std::vector<asset::SkinnedVertexBinary> OptimizedSkin;
-        if (HasSkin) {
-            OptimizedSkin.resize(FinalVertexCount);
-            meshopt_remapVertexBuffer(
-                OptimizedSkin.data(),
-                UniqueSkin.data(),
-                UniqueVertexCount,
-                sizeof(asset::SkinnedVertexBinary),
-                FetchRemap.data()
-            );
-        }
-        std::vector<u32> OptimizedOriginalIndices;
-        if (HasMorph) {
-            OptimizedOriginalIndices.resize(FinalVertexCount);
-            meshopt_remapVertexBuffer(
-                OptimizedOriginalIndices.data(),
-                UniqueOriginalIndex.data(),
-                UniqueVertexCount,
-                sizeof(u32),
-                FetchRemap.data()
-            );
-        }
-
-        asset::SubmeshBinaryDescription SubDescription{};
-        SubDescription.BaseVertex = static_cast<u32>(MergedVertices.size());
-        SubDescription.VertexCount = static_cast<u32>(FinalVertexCount);
-        SubDescription.MaterialSlot = Sub.MaterialSlot;
-        SubDescription.LodCount = 1;
-
-        ComputeBoundsForIndices(
-            OptimizedVertices,
-            Lod0Indices,
-            SubDescription.BoundsMin,
-            SubDescription.BoundsMax,
-            SubDescription.BoundingSphere
-        );
-
-        SubDescription.Lods[0] = asset::MeshLodSliceBinary{
-            .FirstIndex = static_cast<u32>(MergedIndices.size()),
-            .IndexCount = static_cast<u32>(Lod0Indices.size()),
-            .ScreenError = 0.0f,
-        };
-        MergedIndices.insert(MergedIndices.end(), Lod0Indices.begin(), Lod0Indices.end());
-
-        if (GenerateLods && Lod0Indices.size() >= 36u) {
-            constexpr std::array<f32, 3> LodRatios = {0.5f, 0.25f, 0.125f};
-            constexpr std::array<f32, 3> MaxErrors = {0.02f, 0.05f, 0.10f};
-
-            for (u32 LodStep = 0; LodStep < 3u; ++LodStep) {
-                const usize TargetIndices = std::max<usize>(
-                    12u,
-                    (static_cast<usize>(static_cast<f32>(Lod0Indices.size()) * LodRatios[LodStep]) / 3u) * 3u
-                );
-                std::vector<u32> Simplified(Lod0Indices.size());
-                f32 LodError = 0.0f;
-                const usize SimplifiedCount = meshopt_simplify(
-                    Simplified.data(),
-                    Lod0Indices.data(),
-                    Lod0Indices.size(),
-                    OptimizedVertices[0].Position.data(),
-                    FinalVertexCount,
-                    sizeof(asset::PbrStaticVertex),
-                    TargetIndices,
-                    MaxErrors[LodStep],
-                    0u,
-                    &LodError
-                );
-
-                if (SimplifiedCount < 3u ||
-                    SimplifiedCount >= SubDescription.Lods[SubDescription.LodCount - 1].IndexCount) {
-                    break;
-                }
-                Simplified.resize(SimplifiedCount);
-                meshopt_optimizeVertexCache(Simplified.data(), Simplified.data(), SimplifiedCount, FinalVertexCount);
-
-                SubDescription.Lods[SubDescription.LodCount] = asset::MeshLodSliceBinary{
-                    .FirstIndex = static_cast<u32>(MergedIndices.size()),
-                    .IndexCount = static_cast<u32>(SimplifiedCount),
-                    .ScreenError = LodError,
-                };
-                ++SubDescription.LodCount;
-                MergedIndices.insert(MergedIndices.end(), Simplified.begin(), Simplified.end());
-            }
-        }
-
-        MergedVertices.insert(MergedVertices.end(), OptimizedVertices.begin(), OptimizedVertices.end());
-        if (HasExtra) {
-            MergedExtra.insert(MergedExtra.end(), OptimizedExtra.begin(), OptimizedExtra.end());
-        }
-        if (HasSkin) {
-            MergedSkin.insert(MergedSkin.end(), OptimizedSkin.begin(), OptimizedSkin.end());
-        }
-        if (HasMorph) {
-            MergedOriginalVertexIndices.insert(
-                MergedOriginalVertexIndices.end(),
-                OptimizedOriginalIndices.begin(),
-                OptimizedOriginalIndices.end()
-            );
-        }
-        CookedSubmeshes.push_back(SubDescription);
     }
-
-    if (CookedSubmeshes.empty() || MergedVertices.empty() || MergedIndices.empty()) {
+    if (Merged.Submeshes.empty() || Merged.Vertices.Base.empty() || Merged.Indices.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "No valid submeshes produced during cooking");
     }
 
-    // Gather remapped morph deltas into final target-major MRP0 layout.
-    std::vector<asset::MorphTargetBinaryDescription> MorphTargetTable;
-    std::string MorphNameBlob;
-    std::vector<asset::MorphDeltaVertexBinary> MergedMorphDeltas;
-    f32 MaxMorphRadiusPadding = 0.0f;
-    if (HasMorph) {
-        MorphTargetTable.resize(MorphTargetCount);
-        for (u32 TIndex = 0; TIndex < MorphTargetCount; ++TIndex) {
-            asset::MorphTargetBinaryDescription& Description = MorphTargetTable[TIndex];
-            Description.NameOffset = static_cast<u32>(MorphNameBlob.size());
-            Description.NameLength = static_cast<u32>(Input.MorphTargetNames[TIndex].size());
-            MorphNameBlob.append(Input.MorphTargetNames[TIndex]);
-            if (TIndex < Input.DefaultMorphWeights.size() && std::isfinite(Input.DefaultMorphWeights[TIndex])) {
-                Description.DefaultWeight = Input.DefaultMorphWeights[TIndex];
-            }
-        }
-        MergedMorphDeltas.resize(static_cast<usize>(MorphTargetCount) * MergedVertices.size());
-        for (usize GlobalV = 0; GlobalV < MergedVertices.size(); ++GlobalV) {
-            const u32 OriginalV = MergedOriginalVertexIndices[GlobalV];
-            for (u32 TIndex = 0; TIndex < MorphTargetCount; ++TIndex) {
-                const asset::MorphDeltaVertexBinary& Delta =
-                    Input.MorphDeltas[static_cast<usize>(TIndex) * Input.Vertices.size() + OriginalV];
-                MergedMorphDeltas[static_cast<usize>(TIndex) * MergedVertices.size() + GlobalV] = Delta;
-                const f32 Magnitude = std::sqrt(
-                    Delta.DeltaPosition[0] * Delta.DeltaPosition[0] + Delta.DeltaPosition[1] * Delta.DeltaPosition[1] +
-                    Delta.DeltaPosition[2] * Delta.DeltaPosition[2]
-                );
-                MaxMorphRadiusPadding = std::max(MaxMorphRadiusPadding, Magnitude);
-            }
-        }
-    }
-
-    std::vector<u32> AllVertexSequence(MergedVertices.size());
-    for (usize Index = 0; Index < MergedVertices.size(); ++Index) {
-        AllVertexSequence[Index] = static_cast<u32>(Index);
-    }
+    const CookedMorphTargets Morphs =
+        Layout.HasMorph ? GatherMorphTargets(Input, Layout.MorphTargetCount, Merged.Vertices) : CookedMorphTargets{};
 
     u32 FinalVertexFlags = asset::MeshVertexFlags::None;
-    if (HasExtra) {
+    if (Layout.HasExtra) {
         FinalVertexFlags |= Input.VertexFlags &
             (asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasColor0 |
              asset::MeshVertexFlags::HasTextureCoordinate1 | asset::MeshVertexFlags::HasOutlineNormal);
     }
-    if (HasSkin) {
+    if (Layout.HasSkin) {
         FinalVertexFlags |= asset::MeshVertexFlags::HasSkinning;
     }
-    if (HasMorph) {
+    if (Layout.HasMorph) {
         FinalVertexFlags |= asset::MeshVertexFlags::HasMorphTargets;
     }
 
-    Result.Header.TotalVertexCount = static_cast<u32>(MergedVertices.size());
-    Result.Header.TotalIndexCount = static_cast<u32>(MergedIndices.size());
-    Result.Header.SubmeshCount = static_cast<u32>(CookedSubmeshes.size());
+    Result.Header.TotalVertexCount = static_cast<u32>(Merged.Vertices.Base.size());
+    Result.Header.TotalIndexCount = static_cast<u32>(Merged.Indices.size());
+    Result.Header.SubmeshCount = static_cast<u32>(Merged.Submeshes.size());
     Result.Header.MaterialSlotCount = static_cast<u32>(Input.MaterialSlotPaths.size());
     Result.Header.VertexFlags = FinalVertexFlags;
-    Result.Header.MorphTargetCount = HasMorph ? MorphTargetCount : 0u;
-    ComputeBoundsForIndices(
-        MergedVertices,
-        AllVertexSequence,
-        Result.Header.BoundsMin,
-        Result.Header.BoundsMax,
-        Result.Header.BoundingSphere
-    );
-    Result.Header.BoundingSphere[3] += MaxMorphRadiusPadding;
-    for (asset::SubmeshBinaryDescription& Sub : CookedSubmeshes) {
-        Sub.BoundingSphere[3] += MaxMorphRadiusPadding;
-    }
-    if (HasSkin) {
-        // Conservative radius inflation around whole-mesh center so articulated limbs and
-        // multi-submesh accessories never get falsely frustum/shadow culled.
-        Result.Header.BoundingSphere[3] = Result.Header.BoundingSphere[3] * 1.45f + 0.45f;
-        for (asset::SubmeshBinaryDescription& Sub : CookedSubmeshes) {
-            Sub.BoundingSphere[0] = Result.Header.BoundingSphere[0];
-            Sub.BoundingSphere[1] = Result.Header.BoundingSphere[1];
-            Sub.BoundingSphere[2] = Result.Header.BoundingSphere[2];
-            Sub.BoundingSphere[3] = std::max(Result.Header.BoundingSphere[3], Sub.BoundingSphere[3] * 1.45f + 0.45f);
-        }
-    }
+    Result.Header.MorphTargetCount = Layout.HasMorph ? Layout.MorphTargetCount : 0u;
+    std::vector<asset::SubmeshBinaryDescription> CookedSubmeshes = Merged.Submeshes;
+    ComputeCookedBounds(Merged, Layout.HasSkin, Morphs.MaxRadiusPadding, Result.Header, CookedSubmeshes);
     Result.Submeshes = CookedSubmeshes;
 
     std::string MaterialJsonString;
@@ -647,78 +714,8 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
         MaterialJsonString = core::ToCompactJsonText(MaterialSlotArray);
     }
 
-    std::vector<asset::AssetChunkWriteInput> Chunks;
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkMeshHeader,
-            .Payload = core::BytesOf(Result.Header),
-        }
-    );
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkSubmeshTable,
-            .Payload = core::BytesOfArray(CookedSubmeshes),
-        }
-    );
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkVertexBase,
-            .Payload = core::BytesOfArray(MergedVertices),
-        }
-    );
-    if (HasExtra) {
-        Chunks.push_back(
-            asset::AssetChunkWriteInput{
-                .ChunkId = asset::ChunkVertexExtra,
-                .Payload = core::BytesOfArray(MergedExtra),
-            }
-        );
-    }
-    if (HasSkin) {
-        Chunks.push_back(
-            asset::AssetChunkWriteInput{
-                .ChunkId = asset::ChunkVertexSkin,
-                .Payload = core::BytesOfArray(MergedSkin),
-            }
-        );
-    }
-    if (HasMorph) {
-        Chunks.push_back(
-            asset::AssetChunkWriteInput{
-                .ChunkId = asset::ChunkMorphTargetTable,
-                .Payload = core::BytesOfArray(MorphTargetTable),
-            }
-        );
-        if (!MorphNameBlob.empty()) {
-            Chunks.push_back(
-                asset::AssetChunkWriteInput{
-                    .ChunkId = asset::ChunkMorphTargetNames,
-                    .Payload = core::TextBytes(MorphNameBlob),
-                }
-            );
-        }
-        Chunks.push_back(
-            asset::AssetChunkWriteInput{
-                .ChunkId = asset::ChunkVertexMorph,
-                .Payload = core::BytesOfArray(MergedMorphDeltas),
-            }
-        );
-    }
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkIndexU32,
-            .Payload = core::BytesOfArray(MergedIndices),
-        }
-    );
-    if (!MaterialJsonString.empty()) {
-        Chunks.push_back(
-            asset::AssetChunkWriteInput{
-                .ChunkId = asset::ChunkMaterialRefTable,
-                .Payload = core::TextBytes(MaterialJsonString),
-            }
-        );
-    }
-
+    const std::vector<asset::AssetChunkWriteInput> Chunks =
+        MakeMeshChunks(Result, CookedSubmeshes, Merged, Layout, Morphs, MaterialJsonString);
     core::Result<asset::SerializedAssetContainer> Container =
         asset::SerializeAssetContainer(asset::AssetKind::Mesh, SourceHash, Chunks);
     if (!Container) {
