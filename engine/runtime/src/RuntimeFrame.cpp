@@ -236,7 +236,7 @@ void Runtime::LatchViewerFrameInput(platform::InputFrame& Input, const FrameCloc
         Self->Latch.Reset();
         return;
     }
-    Self->Latch.Accumulate(Input, Self->FreeCameraEnabled && Self->Config.Mode == RuntimeMode::Headless);
+    Self->Latch.Accumulate(Input, true);
 }
 
 void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock) {
@@ -259,12 +259,7 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
                                        "look"_id,
                                        Input
         );
-    Self->Latch.Accumulate(
-        Input,
-        !InputSuppressed &&
-            (MouseLocked ||
-             (Self->FreeCameraEnabled && (Self->Config.Mode == RuntimeMode::Headless || FreeCameraLooking)))
-    );
+    Self->Latch.Accumulate(Input, !InputSuppressed && (Input.Injected || MouseLocked || FreeCameraLooking));
 
     if (FreeCameraLooking) {
         Self->AccumulatedLookDelta += Input.LookDelta;
