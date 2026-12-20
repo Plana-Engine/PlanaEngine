@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -24,7 +23,7 @@ namespace plana::agent {
 namespace {
 
 void RecordPatchForUndo(
-    AgentUndoJournal& Journal,
+    UndoStep& Step,
     const world::World& SourceWorld,
     world::EntityId Target,
     bool ChangesName,
@@ -33,7 +32,7 @@ void RecordPatchForUndo(
     bool HasLookAt
 ) {
     if (ChangesName) {
-        Journal.BeforeName(SourceWorld, Target);
+        Step.BeforeName(SourceWorld, Target);
     }
     if (ComponentPatch != nullptr) {
         for (const auto& [ComponentName, ComponentPayload] : ComponentPatch->Members()) {
@@ -44,15 +43,15 @@ void RecordPatchForUndo(
                     Fields.push_back(FieldKey);
                 }
             }
-            Journal.BeforeComponentFields(SourceWorld, Target, ComponentName, Fields);
+            Step.BeforeComponentFields(SourceWorld, Target, ComponentName, Fields);
         }
     }
     for (const std::string& ComponentName : RemoveNames) {
-        Journal.BeforeComponentRemoved(SourceWorld, Target, ComponentName);
+        Step.BeforeComponentRemoved(SourceWorld, Target, ComponentName);
     }
     if (HasLookAt) {
         const std::array<std::string, 1> RotationField = {"rotation"};
-        Journal.BeforeComponentFields(SourceWorld, Target, "Transform", RotationField);
+        Step.BeforeComponentFields(SourceWorld, Target, "Transform", RotationField);
     }
 }
 
@@ -468,10 +467,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(const EntitySp
     }
 
     WorldRef.SyncTransforms();
+    RecordUndoStep().BeforeEntitySpawned(SpawnUuid);
     TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Created);
-    if (UndoJournal != nullptr) {
-        UndoJournal->AfterEntitySpawned(WorldRef, Created);
-    }
     PLANA_LOG_INFO(
         "Spawned entity '{}' (uuid={}, alive={})",
         Name.empty() ? "<unnamed>" : Name,
@@ -490,10 +487,15 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityDespawn(const Entity
     const world::EntityId Target = *Resolved;
     const std::string DespawnedUuid = WorldRef.GetUuid(Target).ToString();
     core::Json DespawnedUuids = core::Json::MakeArray();
-    for (const world::EntityId Member : WorldRef.CollectWithDescendants(Target)) {
-        if (UndoJournal != nullptr) {
-            UndoJournal->BeforeEntityDestroyed(WorldRef, Member);
+    const std::vector<world::EntityId> Members = WorldRef.CollectWithDescendants(Target);
+    for (const world::EntityId Member : Members) {
+        if (core::Result<void> Free = CheckNotHeld(Member); !Free) {
+            return core::Fail(std::move(Free).error());
         }
+    }
+    UndoStep& Step = RecordUndoStep();
+    for (const world::EntityId Member : Members) {
+        Step.BeforeEntityDestroyed(WorldRef, Member);
         TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Member));
         DespawnedUuids.PushBack(WorldRef.GetUuid(Member).ToString());
     }
@@ -511,6 +513,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(const EntityPa
         return core::Fail(Resolved.error());
     }
     const world::EntityId Target = *Resolved;
+    if (core::Result<void> Free = CheckNotHeld(Target); !Free) {
+        return core::Fail(std::move(Free).error());
+    }
 
     const bool HasSetName = Params.SetName.has_value();
     const core::Json* ComponentPatch = Params.Components.IsNull() ? nullptr : &Params.Components;
@@ -542,9 +547,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(const EntityPa
         return core::Fail(core::ErrorCode::Refused, std::move(RuleErrors));
     }
 
-    if (UndoJournal != nullptr) {
-        RecordPatchForUndo(*UndoJournal, WorldRef, Target, HasSetName, ComponentPatch, RemoveNames, HasLookAt);
-    }
+    RecordPatchForUndo(RecordUndoStep(), WorldRef, Target, HasSetName, ComponentPatch, RemoveNames, HasLookAt);
     if (HasSetName) {
         auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
         NameEntry.Name = *Params.SetName;
