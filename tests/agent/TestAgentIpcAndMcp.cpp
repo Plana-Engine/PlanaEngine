@@ -953,6 +953,47 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     std::filesystem::remove_all(TokenDirectory, Ec);
 }
 
+TEST_CASE("Agent IPC stops while another client stays connected and idle", "[agent][ipc]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "ipc-idle-client";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+
+    const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_tokens_idle");
+    plana::agent::AgentIpcServer Server(Engine);
+    REQUIRE(Server.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
+    std::thread OwnerPump([&]() {
+        Server.ServeUntilShutdown();
+    });
+
+    plana::agent::AgentIpcClient Idle;
+    Idle.SetTokenDirectory(TokenDirectory.string());
+    REQUIRE(Idle.Connect(Server.GetBoundPort()));
+    (void)RequireCall(Idle, "world_query", {{"name", "Nobody"}});
+
+    plana::agent::AgentIpcClient Quitter;
+    Quitter.SetTokenDirectory(TokenDirectory.string());
+    REQUIRE(Quitter.Connect(Server.GetBoundPort()));
+    (void)RequireCall(Quitter, "engine_quit", plana::core::Json::MakeObject());
+    OwnerPump.join();
+
+    // The idle client never disconnects; Stop() used to wait on its thread until it did.
+    const auto StopStart = std::chrono::steady_clock::now();
+    Server.Stop();
+    REQUIRE(std::chrono::steady_clock::now() - StopStart < std::chrono::seconds{2});
+    REQUIRE_FALSE(Server.IsRunning());
+
+    Idle.Disconnect();
+    Quitter.Disconnect();
+    Engine.Shutdown();
+    std::error_code Ec;
+    std::filesystem::remove_all(TokenDirectory, Ec);
+}
+
 TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][security]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

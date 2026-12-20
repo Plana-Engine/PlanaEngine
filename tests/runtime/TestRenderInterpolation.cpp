@@ -287,6 +287,54 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     Engine.Shutdown();
 }
 
+TEST_CASE("Injected look input turns the player camera whoever holds the mouse", "[runtime][input]") {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-injected-look");
+    runtime::Runtime Engine;
+    SECTION("headless, with the free camera off") {
+        REQUIRE(Engine.Initialize(Config));
+        Engine.SetFreeCameraEnabled(false);
+    }
+#if !defined(PLANA_HEADLESS_ONLY)
+    SECTION("in a window that has not locked the mouse") {
+        Config.Mode = runtime::RuntimeMode::Window;
+        Config.Window.Hidden = true;
+        REQUIRE(Engine.Initialize(Config));
+        REQUIRE_FALSE(Engine.GetPlatform().IsMouseLocked());
+    }
+#endif
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Player = World.Spawn("LookPlayer");
+    World.AddOrReplace<world::TransformComponent>(Player);
+    const world::EntityId Camera = World.Spawn("LookCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
+
+    const auto StepUntilTicks = [&Engine](u64 Ticks) {
+        const u64 Goal = Engine.GetStats().SimTicksExecuted + Ticks;
+        while (Engine.GetStats().SimTicksExecuted < Goal) {
+            REQUIRE(Engine.StepFrame());
+        }
+    };
+    const auto YawDeg = [&World, Camera]() {
+        const auto* Look = std::as_const(World).TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera);
+        REQUIRE(Look != nullptr);
+        return Look->YawDeg.Value;
+    };
+    StepUntilTicks(2);
+    const f32 StartYawDeg = YawDeg();
+
+    platform::InputFrame Input{};
+    Input.LookDelta = core::Vec2{100.0f, 0.0f};
+    Engine.GetPlatform().InjectInput(Input);
+    StepUntilTicks(2);
+
+    const f32 Sensitivity = World.Get<gameplay::FirstPersonCameraComponent>(Camera).LookSensitivityDegPerUnit;
+    CHECK(YawDeg() - StartYawDeg == Catch::Approx(-100.0f * Sensitivity).margin(1.0e-3));
+    Engine.Shutdown();
+}
+
 TEST_CASE("A spring-arm view follows the drawn character and turns with the mouse", "[runtime][render_interpolation]") {
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-interpolation-orbit");
     Config.DeterministicFrameDeltaSec = FrameSec;
