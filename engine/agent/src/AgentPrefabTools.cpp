@@ -68,7 +68,7 @@ void ReadLocalMeshBounds(
         return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshSync(MeshPath);
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease);
+    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
     if (Mesh == nullptr) {
         return;
     }

@@ -98,10 +98,12 @@ public:
             !std::is_same_v<std::remove_cvref_t<ValueType>, Result> &&
             !std::is_same_v<std::remove_cvref_t<ValueType>, Unexpected>
         )
-    Result(ValueType&& InValue)  // implicit: a value converts, like std::expected
+    // NOLINTNEXTLINE(google-explicit-constructor): a value converts implicitly, like std::expected
+    Result(ValueType&& InValue)
         : Storage(std::in_place, std::forward<ValueType>(InValue)) {}
 
-    Result(Unexpected InFailure)  // implicit: core::Fail converts, like std::unexpected
+    // NOLINTNEXTLINE(google-explicit-constructor): core::Fail converts implicitly, like std::unexpected
+    Result(Unexpected InFailure)
         : Storage(std::unexpect, std::move(InFailure.Failure)) {}
 
     [[nodiscard]] bool has_value() const {  // NOLINT(readability-identifier-naming): std::expected name

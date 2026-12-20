@@ -25,7 +25,7 @@ namespace {
     std::string& OutSourceName
 ) {
     const asset::MaterialLease Lease = Assets.LoadMaterialSync(MaterialPath);
-    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Lease);
+    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Lease.Get());
     if (Material) {
         OutDescription = Material->Description;
         OutSourceName = Material->SourceName;
@@ -45,7 +45,7 @@ namespace {
             continue;
         }
         const asset::MeshLease Lease = Assets.LoadMeshSync(Node.MeshLogicalPath);
-        if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease)) {
+        if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get())) {
             for (const std::string& Path : Mesh->MaterialSlotPaths) {
                 if (!Path.empty() && std::ranges::find(Paths, Path) == Paths.end()) {
                     Paths.push_back(Path);

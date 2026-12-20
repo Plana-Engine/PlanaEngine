@@ -51,6 +51,7 @@ inline void ReadOnlyFieldMustBeTransient() {}
 
 class FieldFlagSet {
 public:
+    // NOLINTNEXTLINE(google-explicit-constructor): compile-time validation wrapper for FieldFlags
     consteval FieldFlagSet(FieldFlags InFlags)
         : Flags(InFlags) {
         if (HasFieldFlag(InFlags, FieldFlags::ReadOnly) && !HasFieldFlag(InFlags, FieldFlags::Transient)) {

@@ -316,7 +316,7 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
     if (!Entry.Lease.IsValid()) {
         Entry.Lease = Impl->Assets->LoadTextureSync(Found->first);
     }
-    const asset::TextureAssetPtr Cpu = Impl->Assets->GetTexture(Entry.Lease);
+    const asset::TextureAssetPtr Cpu = Impl->Assets->GetTexture(Entry.Lease.Get());
     if (!Cpu) {
         return Fail("no cooked texture has this key");
     }
