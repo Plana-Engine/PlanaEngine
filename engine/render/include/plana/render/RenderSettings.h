@@ -70,6 +70,7 @@ struct RenderEnvironmentSettings {
     f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
+    f32 ShadowCascadeSplitBlend = 0.65f;
     u32 ShadowMapResolution = 2048;
     f32 ContactShadowLengthM = 0.0f;
 };
@@ -147,6 +148,7 @@ struct RenderScreenReflectionSettings {
 struct RenderGiSettings {
     bool Enabled = true;
     u32 ProbesPerFrame = 2048;
+    f32 Hysteresis = 0.95f;
 };
 
 struct RenderScreenEffectSettings {
@@ -158,6 +160,7 @@ struct RenderScreenEffectSettings {
 struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Taa;
+    f32 TaaReactiveCurrentWeight = 0.75f;
     bool AutoExposureEnabled = true;
     f32 CameraExposureEv100 = 0.0f;
     f32 ExposureCompensationEv = 0.0f;
@@ -167,6 +170,8 @@ struct RenderPostProcessSettings {
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
+    u32 TextureMaxAnisotropy = 8;
+    u32 ReflectionProbeResolution = 128;
     u32 VisualizationMode = interop::VisualizationModeLit;
     RenderDepthOfFieldSettings DepthOfField{};
     RenderMotionBlurSettings MotionBlur{};

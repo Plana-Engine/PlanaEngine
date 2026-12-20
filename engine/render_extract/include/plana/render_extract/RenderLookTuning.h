@@ -25,6 +25,7 @@ struct RenderTuningParams {
 
     render::ToneMapOperator ToneMapper = render::ToneMapOperator::Neutral;
     render::AntiAliasingMode AntiAliasing = render::AntiAliasingMode::Taa;
+    f32 TaaReactiveCurrentWeight = 0.75f;
 
     bool AutoExposureEnabled = true;
     f32 ExposureAdaptationSpeed = 3.0f;
@@ -33,11 +34,14 @@ struct RenderTuningParams {
     bool OcclusionCullingEnabled = true;
 
     i32 SunShadowMapResolution = 2048;
+    f32 SunShadowCascadeSplitBlend = 0.65f;
     i32 LocalShadowMaxLights = 8;
     i32 LocalShadowAtlasResolution = 2048;
     i32 MaxDecals = 256;
     f32 MeshLodDistanceScale = 1.0f;
     i32 ForceMeshLod = -1;
+    i32 TextureMaxAnisotropy = 8;
+    i32 ReflectionProbeResolution = 128;
 
     render::RenderScreenReflectionSettings ScreenReflection{};
     render::RenderGiSettings Gi{};

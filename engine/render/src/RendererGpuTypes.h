@@ -517,6 +517,7 @@ struct TaaPushConstants {
     core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 BlendFactor = 0.10f;
     u32 ReactiveBindless = 0xFFFFFFFFu;
+    f32 ReactiveCurrentWeight = 0.75f;
 };
 
 struct ToneMapPushConstants {

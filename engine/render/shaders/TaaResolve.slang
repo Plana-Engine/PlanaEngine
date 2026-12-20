@@ -6,9 +6,8 @@ struct TaaPushConstants {
     float2 InverseResolution;
     float BlendFactor;
     uint ReactiveBindless;
+    float ReactiveCurrentWeight;
 };
-
-static const float ReactiveCurrentWeight = 0.75;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -130,7 +129,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     if (Push.ReactiveBindless != 0xFFFFFFFFu) {
         float Reactive =
             saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r);
-        Blend = lerp(Blend, 1.0, Reactive * ReactiveCurrentWeight);
+        Blend = lerp(Blend, 1.0, Reactive * Push.ReactiveCurrentWeight);
     }
     float3 Resolved = lerp(ClampedHistory, CurrentRgb, Blend);
     return float4(Resolved, 1.0);

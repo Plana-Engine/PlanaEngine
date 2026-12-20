@@ -515,15 +515,44 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     Ibl.IblDirty = false;
 }
 
-bool Renderer::ImplState::EnsureReflectionProbeTargets() {
-    if (Probes.FaceColor.IsValid()) {
-        return true;
+void Renderer::ImplState::DestroyReflectionProbeTextures() {
+    RhiDevice.WaitIdle();
+    const auto DestroyCube = [&](rhi::TextureHandle Cube, u32 Bindless) {
+        RhiDevice.UnregisterBindlessCubemap(Bindless);
+        RhiDevice.DestroyTexture(Cube);
+    };
+    UnregisterAndDestroyTexture(Probes.FaceColor, Probes.FaceColorBindless);
+    RhiDevice.DestroyTexture(Probes.FaceVelocity);
+    RhiDevice.DestroyTexture(Probes.FaceDepth);
+    DestroyCube(Probes.CaptureCube, Probes.CaptureCubeBindless);
+    DestroyCube(Probes.SourceCube, Probes.SourceCubeBindless);
+    Probes.FaceColorState = rhi::ResourceState::Undefined;
+    Probes.FaceVelocityState = rhi::ResourceState::Undefined;
+    Probes.FaceDepthState = rhi::ResourceState::Undefined;
+    Probes.CaptureCubeState = rhi::ResourceState::Undefined;
+    Probes.SourceCubeState = rhi::ResourceState::Undefined;
+    for (ReflectionProbeSlot& Slot : Probes.Slots) {
+        if (Slot.Irradiance.IsValid()) {
+            DestroyCube(Slot.Irradiance, Slot.IrradianceBindless);
+            DestroyCube(Slot.Prefiltered, Slot.PrefilteredBindless);
+        }
+        Slot = ReflectionProbeSlot{};
     }
+}
+
+bool Renderer::ImplState::EnsureReflectionProbeTargets(u32 Resolution) {
+    if (Probes.FaceColor.IsValid()) {
+        if (Probes.Resolution == Resolution) {
+            return true;
+        }
+        DestroyReflectionProbeTextures();
+    }
+    Probes.Resolution = Resolution;
     const auto Create = [&](rhi::Format Format, rhi::TextureUsage Usage, bool Cube, u32 Mips, const char* Name) {
         return RhiDevice.CreateTexture(
             rhi::TextureDescription{
-                .Width = ProbeCaptureDimension,
-                .Height = ProbeCaptureDimension,
+                .Width = Probes.Resolution,
+                .Height = Probes.Resolution,
                 .MipLevels = Mips,
                 .ArrayLayers = Cube ? 6u : 1u,
                 .Dimension = Cube ? rhi::TextureDimension::TextureCube : rhi::TextureDimension::Texture2D,
@@ -572,7 +601,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
         );
     };
     Slot.Irradiance = CreateCube(IrradianceCubeDimension, 1u, "ReflectionProbeIrradianceCube");
-    Slot.Prefiltered = CreateCube(ProbePrefilterCubeDimension, PrefilterCubeMips, "ReflectionProbePrefilteredCube");
+    Slot.Prefiltered = CreateCube(Probes.Resolution / 2u, PrefilterCubeMips, "ReflectionProbePrefilteredCube");
     if (!Slot.Irradiance.IsValid() || !Slot.Prefiltered.IsValid()) {
         PLANA_LOG_ERROR("Failed to create reflection probe cubemaps");
         return false;
@@ -628,7 +657,7 @@ void Renderer::ImplState::PrepareReflectionProbes(
     Probes.Capture = ReflectionProbeCapturePlan{};
     Probes.CpuProbes.clear();
     const std::vector<RenderReflectionProbe>& SceneProbes = ActiveScene.ReflectionProbes;
-    if (SceneProbes.empty() || !EnsureReflectionProbeTargets()) {
+    if (SceneProbes.empty() || !EnsureReflectionProbeTargets(ActiveScene.PostProcess.ReflectionProbeResolution)) {
         return;
     }
     UpdateReflectionProbeContentRevision(SafeSun);
@@ -688,7 +717,7 @@ void Renderer::ImplState::PlanReflectionProbeCapture(
 ) {
     constexpr f32 NearPlane = 0.05f;
     const f32 FarPlane = std::max(Camera.FarPlane, 100.0f);
-    const f32 TangentHalfFov = 1.0f + (2.0f / static_cast<f32>(ProbeCaptureDimension));
+    const f32 TangentHalfFov = 1.0f + (2.0f / static_cast<f32>(Probes.Resolution));
     const core::Mat4 Projection = glm::perspectiveRH_ZO(2.0f * std::atan(TangentHalfFov), 1.0f, NearPlane, FarPlane);
     Probes.Capture.Active = true;
     Probes.Capture.SlotIndex = SlotIndex;
@@ -703,7 +732,7 @@ void Renderer::ImplState::PlanReflectionProbeCapture(
 
 void Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const GpuSceneGlobals& MainGlobals) {
     const ReflectionProbeCapturePlan& Capture = Probes.Capture;
-    const f32 Dimension = static_cast<f32>(ProbeCaptureDimension);
+    const f32 Dimension = static_cast<f32>(Probes.Resolution);
     for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
         GpuSceneGlobals FaceGlobals = MainGlobals;
         FaceGlobals.CameraRelativeViewProj = Capture.FaceViewProj[Face];
@@ -769,7 +798,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
             [this, RingSlot, Face, FaceGlobalsBindless, PbrInstanceCount, IndirectSliceCapacity](
                 rhi::CommandList& PassCommand
             ) {
-                PassCommand.SetViewportAndScissor(ProbeCaptureDimension, ProbeCaptureDimension, true);
+                PassCommand.SetViewportAndScissor(Probes.Resolution, Probes.Resolution, true);
                 if (PbrInstanceCount > 0u) {
                     PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                     PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
@@ -791,7 +820,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
                     ++LastStats.DrawCalls;
                     LastStats.IndirectDrawMaxCount += PbrInstanceCount;
                 }
-                PassCommand.SetViewportAndScissor(ProbeCaptureDimension, ProbeCaptureDimension, false);
+                PassCommand.SetViewportAndScissor(Probes.Resolution, Probes.Resolution, false);
                 PassCommand.BindGraphicsPipeline(Pipelines.SkyboxPipeline);
                 SkyboxPushConstants SkyPush{};
                 SkyPush.GlobalsBufferBindless = FaceGlobalsBindless;
@@ -809,14 +838,14 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
                 Builder.ReadTexture(F.RenderGraphProbeFaceColor, rhi::ResourceState::ShaderRead);
             },
             [this, Face, RotationViewProj](rhi::CommandList& PassCommand) {
-                PassCommand.SetViewportAndScissor(ProbeCaptureDimension, ProbeCaptureDimension, false);
+                PassCommand.SetViewportAndScissor(Probes.Resolution, Probes.Resolution, false);
                 PassCommand.BindGraphicsPipeline(Pipelines.ReflectionProbeCapturePipeline);
                 ReflectionProbeCapturePushConstants Push{};
                 Push.FaceViewProj = RotationViewProj;
                 Push.Mode = 0u;
                 Push.FaceIndex = Face;
                 Push.SourceBindless = Probes.FaceColorBindless;
-                Push.TargetDimension = ProbeCaptureDimension;
+                Push.TargetDimension = Probes.Resolution;
                 PassCommand.PushConstants(Pipelines.ReflectionProbeCapturePipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
             }
@@ -857,7 +886,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
     };
 
     for (u32 Mip = 0; Mip < ProbeSourceMips; ++Mip) {
-        const u32 MipDimension = std::max(1u, ProbeCaptureDimension >> Mip);
+        const u32 MipDimension = std::max(1u, Probes.Resolution >> Mip);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
             AddCubeFacePass(
                 "ReflectionProbeSourcePass_" + std::to_string(Mip) + "_" + std::to_string(Face),
@@ -894,7 +923,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
             if (Ibl.BakedSkyTexture != rhi::Device::InvalidBindlessIndex) {
                 // The capture shows the panorama's small bright lights; its few mips need more samples to blur them.
                 Push.SampleCount = 256;
-                Push.PanoramaCubeDimension = ProbeCaptureDimension;
+                Push.PanoramaCubeDimension = Probes.Resolution;
             }
             PassCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
@@ -911,7 +940,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
         );
     }
     for (u32 Mip = 0; Mip < PrefilterCubeMips; ++Mip) {
-        const u32 MipDimension = std::max(1u, ProbePrefilterCubeDimension >> Mip);
+        const u32 MipDimension = std::max(1u, (Probes.Resolution / 2u) >> Mip);
         const f32 Roughness = static_cast<f32>(Mip) / static_cast<f32>(PrefilterCubeMips - 1u);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
             AddCubeFacePass(

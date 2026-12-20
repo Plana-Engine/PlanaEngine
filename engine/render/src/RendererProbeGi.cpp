@@ -4,7 +4,6 @@ namespace plana::render {
 
 namespace {
 
-constexpr f32 GiHysteresis = 0.95f;
 constexpr u32 GiSkippedInstanceFlags = interop::InstanceFlagHasSkinning | interop::InstanceFlagHasMorph |
     interop::InstanceFlagAlphaBlend | interop::InstanceFlagParticle;
 
@@ -223,7 +222,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Push.FirstProbe = ProbeGi.Update.FirstProbe;
     Push.ProbeCount = ProbeGi.Update.ProbeCount;
     Push.RayRotation = GiRayRotation(RenderedFrames);
-    Push.Hysteresis = GiHysteresis;
+    Push.Hysteresis = ActiveScene.PostProcess.Gi.Hysteresis;
     const u32 ProbeCount = ProbeGi.Update.ProbeCount;
 
     if (ProbeGi.ResetProbes) {
