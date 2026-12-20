@@ -236,7 +236,8 @@ Result<Quat> FieldCodec<Quat>::FromJson(const Json& Value) {
             return Fail(
                 ErrorCode::InvalidData,
                 "expected [pitch, yaw, roll] in degrees (x, y, z axes, applied yaw, then pitch, then roll); "
-                "a 4-number quaternion is not accepted (convert old files with python scripts/content/migrate_scenes.py)"
+                "a 4-number quaternion is not accepted (convert old files with python "
+                "scripts/content/migrate_scenes.py)"
             );
         case NumberArrayRead::NotFinite:
             return Fail(ErrorCode::InvalidData, "expected finite [pitch, yaw, roll] in degrees");
