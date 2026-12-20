@@ -469,6 +469,70 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
     Jobs.Shutdown();
 }
 
+TEST_CASE("Walking off a step is a step down, walking off a drop is a fall", "[physics][character]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    struct EdgeCase {
+        f32 HeightM = 0.0f;
+        bool StepsDown = false;
+    };
+    for (const EdgeCase Edge : {EdgeCase{.HeightM = 0.3f, .StepsDown = true}, EdgeCase{.HeightM = 2.0f}}) {
+        INFO("edge height " << Edge.HeightM);
+        world::World SimWorld;
+        physics::PhysicsWorld::RegisterComponents(SimWorld);
+        physics::PhysicsWorld Physics;
+        REQUIRE(Physics.Initialize(Jobs));
+
+        const world::EntityId Floor = SimWorld.Spawn("Floor");
+        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+        const f32 HalfHeightM = Edge.HeightM * 0.5f;
+        const world::EntityId Platform = SimWorld.Spawn("Platform");
+        SimWorld.AddOrReplace<world::TransformComponent>(Platform).Position =
+            plana::core::WorldPosition64{0.0, static_cast<f64>(HalfHeightM), 0.0};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Platform).HalfExtents =
+            plana::core::Vec3{1.0f, HalfHeightM, 1.0f};
+
+        const world::EntityId Walker = SimWorld.Spawn("Walker");
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position =
+            plana::core::WorldPosition64{0.0, static_cast<f64>(Edge.HeightM) + 0.05, 0.0};
+        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+        const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+            return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
+        };
+        const auto StepTick = [&]() {
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
+        };
+        for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
+            StepTick();
+        }
+        REQUIRE(CharacterRunOf().IsGrounded);
+
+        bool LeftGround = false;
+        bool SteppedDown = false;
+        for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
+            SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = plana::core::Vec2{0.0f, 1.0f};
+            StepTick();
+            const physics::CharacterControllerRuntimeComponent& CharacterRun = CharacterRunOf();
+            CHECK_FALSE((CharacterRun.IsGrounded && CharacterRun.SteppingDown));
+            LeftGround = LeftGround || !CharacterRun.IsGrounded;
+            SteppedDown = SteppedDown || CharacterRun.SteppingDown;
+        }
+        CHECK(LeftGround);
+        CHECK(SteppedDown == Edge.StepsDown);
+        Physics.Shutdown();
+    }
+    Jobs.Shutdown();
+}
+
 TEST_CASE("A changed character field reaches that character only, while it runs", "[physics][character]") {
     using namespace plana;
 

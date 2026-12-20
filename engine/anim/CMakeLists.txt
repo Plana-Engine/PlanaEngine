@@ -7,6 +7,7 @@ add_library(plana_anim STATIC
     src/AnimationTuning.cpp
     src/ClipChannels.cpp
     src/HumanoidRetargeter.cpp
+    src/FootPlacement.cpp
     src/Inertialization.cpp
     src/LocomotionAdjustment.cpp
     src/LocomotionPose.cpp
