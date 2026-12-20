@@ -34,7 +34,7 @@ ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCom
     };
 }
 
-std::vector<ShellMenuRow> EditorSession::ImplState::ListSceneRows() {
+std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
     return {
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.new_scene"},
@@ -116,15 +116,10 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListLoadSceneRows() {
     return Rows;
 }
 
-std::vector<ShellMenuRow> EditorSession::ImplState::ListSimulationRows() {
+std::vector<ShellMenuRow> EditorSession::ImplState::ListPlayOptionsRows() {
     return {
-        CommandRow(
-            RuntimePtr->IsSimulationPaused() ? "editor.item.play" : "editor.item.pause",
-            ShortcutCommand::TogglePause
-        ),
-        CommandRow("editor.item.stop", ShortcutCommand::StopPlay),
-        CommandRow("editor.item.step", ShortcutCommand::StepOneTick),
-        CommandRow("editor.item.slower", ShortcutCommand::PlaySlower, true),
+        // The buttons beside it play, stop and step; this drop-down holds the play speed.
+        CommandRow("editor.item.slower", ShortcutCommand::PlaySlower),
         CommandRow("editor.item.faster", ShortcutCommand::PlayFaster),
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.normal_speed", .Checked = RuntimePtr->GetPlaySpeed() == 1.0},
@@ -135,9 +130,96 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListSimulationRows() {
     };
 }
 
-std::vector<ShellMenuRow> EditorSession::ImplState::ListPanelsRows() {
+std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
+    return {
+        CommandRow("editor.item.undo", ShortcutCommand::Undo),
+        CommandRow("editor.item.redo", ShortcutCommand::Redo),
+        CommandRow("editor.item.rename", ShortcutCommand::RenameSelected, true),
+        CommandRow("editor.item.duplicate", ShortcutCommand::DuplicateSelected),
+        CommandRow("editor.item.delete", ShortcutCommand::DeleteSelected),
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.deselect", .GroupStart = true},
+            .Run = [this] {
+                SelectedEntity = {};
+                InitialSelectionDone = true;
+            },
+        },
+    };
+}
+
+std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
+    struct CreateKind {
+        const char* Label;
+        const char* Name;
+        const char* Component;
+        const char* Mesh;
+        bool GroupStart;
+    };
+    // Primitives draw with the engine's built-in meshes; lights and the camera start with their defaults.
+    static constexpr std::array<CreateKind, 8> Kinds = {{
+        {.Label = "editor.item.empty_entity", .Name = "Entity", .Component = "", .Mesh = "", .GroupStart = false},
+        {.Label = "editor.item.cube",
+         .Name = "Cube",
+         .Component = "Mesh",
+         .Mesh = "engine://primitives/box",
+         .GroupStart = true},
+        {.Label = "editor.item.sphere",
+         .Name = "Sphere",
+         .Component = "Mesh",
+         .Mesh = "engine://primitives/sphere",
+         .GroupStart = false},
+        {.Label = "editor.item.plane",
+         .Name = "Plane",
+         .Component = "Mesh",
+         .Mesh = "engine://primitives/plane",
+         .GroupStart = false},
+        {.Label = "editor.item.point_light",
+         .Name = "Point Light",
+         .Component = "PointLight",
+         .Mesh = "",
+         .GroupStart = true},
+        {.Label = "editor.item.spot_light",
+         .Name = "Spot Light",
+         .Component = "SpotLight",
+         .Mesh = "",
+         .GroupStart = false},
+        {.Label = "editor.item.directional_light",
+         .Name = "Directional Light",
+         .Component = "DirectionalLight",
+         .Mesh = "",
+         .GroupStart = false},
+        {.Label = "editor.item.camera", .Name = "Camera", .Component = "Camera", .Mesh = "", .GroupStart = true},
+    }};
     std::vector<ShellMenuRow> Rows;
-    Rows.reserve(ShellPages.size() + 2u);
+    Rows.reserve(Kinds.size());
+    for (const CreateKind& Kind : Kinds) {
+        Rows.push_back(
+            ShellMenuRow{
+                .Item = EditorMenuItem{.Label = Kind.Label, .GroupStart = Kind.GroupStart},
+                .Run = [this, Kind] {
+                    core::Json Components = core::Json::MakeObject();
+                    if (Kind.Mesh[0] != '\0') {
+                        Components[Kind.Component] = core::Json{{"mesh_asset_path", Kind.Mesh}};
+                    } else if (Kind.Component[0] != '\0') {
+                        Components[Kind.Component] = core::Json::MakeObject();
+                    }
+                    CreateEntity(Kind.Name, std::move(Components));
+                },
+            }
+        );
+    }
+    return Rows;
+}
+
+std::vector<ShellMenuRow> EditorSession::ImplState::ListViewRows() {
+    return {
+        CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive, true),
+    };
+}
+
+std::vector<ShellMenuRow> EditorSession::ImplState::ListWindowRows() {
+    std::vector<ShellMenuRow> Rows;
+    Rows.reserve(ShellPages.size() + 1u);
     for (const ShellPage& Page : ShellPages) {
         Rows.push_back(
             ShellMenuRow{
@@ -149,20 +231,22 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListPanelsRows() {
         );
     }
     Rows.push_back(CommandRow("editor.item.new_ai_chat", ShortcutCommand::NewAiChat, true));
-    Rows.push_back(CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive));
     return Rows;
 }
 
 void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
-    ShellMenus[static_cast<usize>(ShellMenu::Scene)] = ListSceneRows();
+    ShellMenus[static_cast<usize>(ShellMenu::File)] = ListFileRows();
     ShellMenus[static_cast<usize>(ShellMenu::LoadScene)] = ListLoadSceneRows();
-    ShellMenus[static_cast<usize>(ShellMenu::Simulation)] = ListSimulationRows();
+    ShellMenus[static_cast<usize>(ShellMenu::Edit)] = ListEditRows();
+    ShellMenus[static_cast<usize>(ShellMenu::Create)] = ListCreateRows();
+    ShellMenus[static_cast<usize>(ShellMenu::View)] = ListViewRows();
     ShellMenus[static_cast<usize>(ShellMenu::Visualization)] = ListVisualizationRows(*Commands);
     ShellMenus[static_cast<usize>(ShellMenu::Show)] = ListShowRows(*Commands);
-    ShellMenus[static_cast<usize>(ShellMenu::Panels)] = ListPanelsRows();
+    ShellMenus[static_cast<usize>(ShellMenu::Window)] = ListWindowRows();
     ShellMenus[static_cast<usize>(ShellMenu::Help)] = {
         CommandRow("editor.item.shortcuts", ShortcutCommand::ShowShortcuts)
     };
+    ShellMenus[static_cast<usize>(ShellMenu::PlayOptions)] = ListPlayOptionsRows();
 
     const auto Items = [this](ShellMenu Menu) {
         std::vector<EditorMenuItem> Out;
@@ -171,13 +255,16 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
         }
         return Out;
     };
-    State.SceneMenu = Items(ShellMenu::Scene);
+    State.FileMenu = Items(ShellMenu::File);
     State.LoadSceneMenu = Items(ShellMenu::LoadScene);
-    State.SimulationMenu = Items(ShellMenu::Simulation);
+    State.EditMenu = Items(ShellMenu::Edit);
+    State.CreateMenu = Items(ShellMenu::Create);
+    State.ViewMenu = Items(ShellMenu::View);
     State.VisualizationMenu = Items(ShellMenu::Visualization);
     State.ShowMenu = Items(ShellMenu::Show);
-    State.PanelsMenu = Items(ShellMenu::Panels);
+    State.WindowMenu = Items(ShellMenu::Window);
     State.HelpMenu = Items(ShellMenu::Help);
+    State.PlayOptionsMenu = Items(ShellMenu::PlayOptions);
 }
 
 void EditorSession::ImplState::UpdateShellState() {
@@ -226,6 +313,11 @@ void EditorSession::ImplState::UpdateShellState() {
     State.PlayKeys = ShortcutLabel(ShortcutCommand::TogglePause);
     State.StopKeys = ShortcutLabel(ShortcutCommand::StopPlay);
     State.StepKeys = ShortcutLabel(ShortcutCommand::StepOneTick);
+    State.SaveKeys = ShortcutLabel(ShortcutCommand::SaveScene);
+    State.UndoKeys = ShortcutLabel(ShortcutCommand::Undo);
+    State.RedoKeys = ShortcutLabel(ShortcutCommand::Redo);
+    State.UndoDisabled = Commands->GetUndoStack().TryGetNextUndo() == nullptr;
+    State.RedoDisabled = Commands->GetUndoStack().TryGetNextRedo() == nullptr;
     switch (Play) {
         case EditorPlayState::Editing:
             State.PlayState = "editor.state.editing";
@@ -261,14 +353,17 @@ void EditorSession::ImplState::UpdateShellState() {
 }
 
 void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 7> MenuActions = {{
-        {"editor.scene_menu"_id, ShellMenu::Scene},
+    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 10> MenuActions = {{
+        {"editor.file_menu"_id, ShellMenu::File},
         {"editor.load_scene"_id, ShellMenu::LoadScene},
-        {"editor.simulation_menu"_id, ShellMenu::Simulation},
+        {"editor.edit_menu"_id, ShellMenu::Edit},
+        {"editor.create_menu"_id, ShellMenu::Create},
+        {"editor.view_menu"_id, ShellMenu::View},
         {"editor.visualization"_id, ShellMenu::Visualization},
         {"editor.show"_id, ShellMenu::Show},
-        {"editor.panels_menu"_id, ShellMenu::Panels},
+        {"editor.window_menu"_id, ShellMenu::Window},
         {"editor.help_menu"_id, ShellMenu::Help},
+        {"editor.play_options_menu"_id, ShellMenu::PlayOptions},
     }};
     const auto& Entities = Shell.GetResource().Entities;
     if (Action.Action == "editor.deselect"_id) {
@@ -297,12 +392,18 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
             DropPrefabOnViewport(core::PrefabPath(Action.Text));
         }
     }
-    if (Action.Action == "editor.play_pause"_id) {
-        RunCommand(ShortcutCommand::TogglePause);
-    } else if (Action.Action == "editor.stop"_id) {
-        RunCommand(ShortcutCommand::StopPlay);
-    } else if (Action.Action == "editor.step"_id) {
-        RunCommand(ShortcutCommand::StepOneTick);
+    static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 6> ToolbarActions = {{
+        {"editor.save"_id, ShortcutCommand::SaveScene},
+        {"editor.undo"_id, ShortcutCommand::Undo},
+        {"editor.redo"_id, ShortcutCommand::Redo},
+        {"editor.play_pause"_id, ShortcutCommand::TogglePause},
+        {"editor.stop"_id, ShortcutCommand::StopPlay},
+        {"editor.step"_id, ShortcutCommand::StepOneTick},
+    }};
+    for (const auto& [Name, Command] : ToolbarActions) {
+        if (Action.Action == Name) {
+            RunCommand(Command);
+        }
     }
     for (const auto& [Name, Menu] : MenuActions) {
         const std::vector<ShellMenuRow>& Rows = ShellMenus[static_cast<usize>(Menu)];

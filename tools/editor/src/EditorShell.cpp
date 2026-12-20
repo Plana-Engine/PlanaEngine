@@ -97,13 +97,21 @@ const core::TypeDescriptor& EditorChatItem::DescribeType() {
 const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorShellResource>("EditorShell", "What the Editor shell screen shows")
-            .Field("SceneMenu", &EditorShellResource::SceneMenu)
+            .Field("FileMenu", &EditorShellResource::FileMenu)
             .Field("LoadSceneMenu", &EditorShellResource::LoadSceneMenu)
-            .Field("SimulationMenu", &EditorShellResource::SimulationMenu)
+            .Field("EditMenu", &EditorShellResource::EditMenu)
+            .Field("CreateMenu", &EditorShellResource::CreateMenu)
+            .Field("ViewMenu", &EditorShellResource::ViewMenu)
             .Field("VisualizationMenu", &EditorShellResource::VisualizationMenu)
             .Field("ShowMenu", &EditorShellResource::ShowMenu)
-            .Field("PanelsMenu", &EditorShellResource::PanelsMenu)
+            .Field("WindowMenu", &EditorShellResource::WindowMenu)
             .Field("HelpMenu", &EditorShellResource::HelpMenu)
+            .Field("PlayOptionsMenu", &EditorShellResource::PlayOptionsMenu)
+            .Field("SaveKeys", &EditorShellResource::SaveKeys)
+            .Field("UndoKeys", &EditorShellResource::UndoKeys)
+            .Field("RedoKeys", &EditorShellResource::RedoKeys)
+            .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
+            .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
             .Field("PlayIcon", &EditorShellResource::PlayIcon)
             .Field("PlayTip", &EditorShellResource::PlayTip)
             .Field("PlayKeys", &EditorShellResource::PlayKeys)
@@ -173,13 +181,19 @@ constexpr std::string_view BottomPanelTabs = "tools";
 // Every action the shell screen sends; EditorSession handles each one.
 const std::vector<core::StringId>& ShellActions() {
     static const std::vector<core::StringId> Names = {
-        "editor.scene_menu"_id,
+        "editor.file_menu"_id,
         "editor.load_scene"_id,
-        "editor.simulation_menu"_id,
+        "editor.edit_menu"_id,
+        "editor.create_menu"_id,
+        "editor.view_menu"_id,
         "editor.visualization"_id,
         "editor.show"_id,
-        "editor.panels_menu"_id,
+        "editor.window_menu"_id,
         "editor.help_menu"_id,
+        "editor.play_options_menu"_id,
+        "editor.save"_id,
+        "editor.undo"_id,
+        "editor.redo"_id,
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
