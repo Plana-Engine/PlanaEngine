@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Downloads CC0 scanned PBR materials (2K) and HDR skies (4K) and builds the material sample levels from them
+"""Downloads CC0 scanned PBR materials (2K) and HDR skies (4K) and builds the material sample level from them
 (docs/LOOKDEV.md).
 
     python scripts/content/fetch_material_samples.py  # needs a built plana_cooker and Pillow (pip install pillow)
-    python scripts/capture/lookdev_capture.py --label samples --presets material_samples,material_samples_studio
+    python scripts/capture/lookdev_capture.py --label samples --presets material_samples
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/material_samples/                  the downloaded files, checked against the sha256 below and reused
   content/local/materials/<name>/              glTF of one sample (a sphere on a rounded cube), its maps, README.md
   content/local/skies/<name>/                  README.md of one sky
   content/cooked/                              keys engine://materials/<name> and engine://skies/<name>
-  content/local/scenes/material_samples/<level>.scene.json   one level per entry of LEVELS
+  content/local/scenes/material_samples/material_samples.scene.json
 
 Every material comes from Poly Haven or ambientCG; both publish under CC0 1.0. To add one, append it to MATERIALS.
 Every sky comes from Poly Haven, also CC0 1.0.
@@ -39,7 +39,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 DOWNLOADS = downloads_directory() / "material_samples"
 MATERIALS_DIRECTORY = ROOT / "content" / "local" / "materials"
 SKIES_DIRECTORY = ROOT / "content" / "local" / "skies"
-SCENES_DIRECTORY = ROOT / "content" / "local" / "scenes" / "material_samples"
+SCENE_PATH = ROOT / "content" / "local" / "scenes" / "material_samples" / "material_samples.scene.json"
 
 SPHERE_RADIUS = 0.35
 CUBE_SIZE = 0.6
@@ -120,19 +120,6 @@ class PolyHavenSky:
 
 
 @dataclass(frozen=True)
-class Level:
-    """The sample level under one sky. The sky's own sun is too small and bright for the ambient light, so a
-    DirectionalLight stands where the panorama shows it."""
-
-    sky: PolyHavenSky
-    sky_luminance_nits: float  # of a panorama value of 1
-    sky_yaw_deg: float
-    ev100: float
-    sun_rotation: tuple[float, float, float] | None = None
-    sun_illuminance_lux: float = 0.0
-
-
-@dataclass(frozen=True)
 class Material:
     name: str
     source: PolyHaven | AmbientCg
@@ -205,22 +192,10 @@ MATERIALS = (
 )
 # fmt: on
 
-LEVELS = {
-    "material_samples": Level(
-        PolyHavenSky("rural_asphalt_road", "325e8626aefa9cfdf66026bdfd669209d44cba1a32536e172db215e0e21a22d7"),
-        sky_luminance_nits=15000.0,
-        sky_yaw_deg=79.5,
-        ev100=14.0,
-        sun_rotation=(-45.44, -136.52, 0.0),
-        sun_illuminance_lux=94000.0,
-    ),
-    "material_samples_studio": Level(
-        PolyHavenSky("studio_small_09", "71a876b4315e691cc095e7340228dc9bc48417c26a681b4fc30938161fc85e39"),
-        sky_luminance_nits=1000.0,
-        sky_yaw_deg=0.0,
-        ev100=9.5,
-    ),
-}
+# The level opens under the first sky; docs/LOOKDEV.md says how to change to the second one in the Editor.
+OUTDOOR_SKY = PolyHavenSky("rural_asphalt_road", "325e8626aefa9cfdf66026bdfd669209d44cba1a32536e172db215e0e21a22d7")
+STUDIO_SKY = PolyHavenSky("studio_small_09", "71a876b4315e691cc095e7340228dc9bc48417c26a681b4fc30938161fc85e39")
+OUTDOOR_EV100 = 14.0
 
 
 def sha256_of(path):
@@ -400,13 +375,15 @@ def box(name, position, scale, tint):
     }
 
 
-def shot(name, position, target, fov_y_deg, ev100, is_active=False):
+def shot(name, position, target, fov_y_deg, is_active=False):
     offset = [t - p for t, p in zip(target, position, strict=True)]
     pitch = math.degrees(math.atan2(offset[1], math.hypot(offset[0], offset[2])))
     yaw = math.degrees(math.atan2(-offset[0], -offset[2]))
+    # Every part that changes the picture is there to adjust in the Editor; at f/64 nothing is out of focus.
     components = {
         "Camera": {} if is_active else {"is_active": False},
-        "Exposure": {"ev100": ev100},
+        "DepthOfField": {"aperture_f_stop": 64.0, "focus_distance_m": round(math.hypot(*offset), 4)},
+        "Exposure": {"ev100": OUTDOOR_EV100},
         "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity": 0.05},
         "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
         "Transform": {"position": position, "rotation": [round(pitch, 4), round(yaw, 4), 0.0]},
@@ -422,47 +399,47 @@ def sample_position(index):
     return [((COLUMNS - 1) * 0.5 - column) * COLUMN_SPACING, row * ROW_STEP_HEIGHT, row * ROW_SPACING]
 
 
-def sky_and_sun(level):
-    components = {
-        "Environment": {
-            "sky_luminance_nits": level.sky_luminance_nits,
-            "sky_texture_path": f"engine://skies/{level.sky.asset}",
-            "sky_yaw_deg": level.sky_yaw_deg,
+def sky_and_sun():
+    """The sky's own sun is too small and bright for the ambient light, so a DirectionalLight stands where the panorama
+    shows it."""
+    return {
+        "name": "SunAndSky",
+        "components": {
+            "DirectionalLight": {
+                "color": [1.0, 0.96, 0.9],
+                "contact_shadow_length_m": 0.15,
+                "illuminance_lux": 94000.0,
+                "shadow_max_distance_m": 40.0,
+                "shadow_normal_bias": 0.012,
+            },
+            "Environment": {
+                "sky_luminance_nits": 15000.0,
+                "sky_texture_path": f"engine://skies/{OUTDOOR_SKY.asset}",
+                "sky_yaw_deg": 79.5,
+            },
+            "Fog": {},
+            "Transform": {"rotation": [-45.44, -136.52, 0.0]},
         },
-        "Transform": {},
     }
-    if level.sun_rotation is None:
-        components["DirectionalLight"] = {"enabled": False}  # A scene without one gets the engine's default sun.
-    else:
-        components["DirectionalLight"] = {
-            "color": [1.0, 0.96, 0.9],
-            "contact_shadow_length_m": 0.15,
-            "illuminance_lux": level.sun_illuminance_lux,
-            "shadow_max_distance_m": 40.0,
-            "shadow_normal_bias": 0.012,
-        }
-        components["Transform"]["rotation"] = list(level.sun_rotation)
-    return {"name": "SunAndSky", "components": components}
 
 
-def build_scene(level_name):
-    level = LEVELS[level_name]
+def build_scene():
     width = COLUMNS * COLUMN_SPACING
     entities = [
-        shot("Wide", [0.0, 2.1, -8.0], [0.0, 1.3, 0.6], 33.0, level.ev100, is_active=True),
+        shot("Wide", [0.0, 2.1, -8.0], [0.0, 1.3, 0.6], 33.0, is_active=True),
     ]
     # Four neighboring samples per shot.
     for name, first in (("Metals", 0), ("Soft", 4), ("Stone", 8), ("Wood", 12)):
         left, right = sample_position(first), sample_position(first + 3)
         center = [(left[0] + right[0]) * 0.5, left[1] + 0.68, left[2]]
-        entities.append(shot(name, [center[0], center[1] + 0.35, center[2] - 3.4], center, 42.0, level.ev100))
+        entities.append(shot(name, [center[0], center[1] + 0.35, center[2] - 3.4], center, 42.0))
     # One sample filling the frame.
     for name in ("car_paint", "leather", "brick"):
         x, y, z = sample_position([material.name for material in MATERIALS].index(name))
         title = "".join(part.capitalize() for part in name.split("_"))
-        entities.append(shot(title, [x - 0.35, y + 1.1, z - 1.35], [x, y + 0.9, z], 35.0, level.ev100))
+        entities.append(shot(title, [x - 0.35, y + 1.1, z - 1.35], [x, y + 0.9, z], 35.0))
     entities += [
-        sky_and_sun(level),
+        sky_and_sun(),
         {
             "name": "SamplesProbe",
             "components": {
@@ -488,7 +465,7 @@ def build_scene(level_name):
                 },
             }
         )
-    return {"schema_version": 5, "scene_name": level_name, "entities": entities}
+    return {"schema_version": 5, "scene_name": "material_samples", "entities": entities}
 
 
 def main():
@@ -500,7 +477,7 @@ def main():
     cooker = args.cooker or default_cooker()
 
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
-    skies = [level.sky for level in LEVELS.values()]
+    skies = [OUTDOOR_SKY, STUDIO_SKY]
     for source in [material.source for material in MATERIALS] + skies:
         for name, url, sha256 in source.downloads():
             download(name, url, sha256)
@@ -516,11 +493,9 @@ def main():
         write_readme(sky.asset, sky, SKIES_DIRECTORY / sky.asset)
         cook(cooker, DOWNLOADS / sky.downloads()[0][0], f"engine://skies/{sky.asset}")
 
-    SCENES_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    for level_name in LEVELS:
-        path = SCENES_DIRECTORY / f"{level_name}.scene.json"
-        write_canonical(path, build_scene(level_name))
-        print(f"[fetch_material_samples] wrote {path}")
+    SCENE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    write_canonical(SCENE_PATH, build_scene())
+    print(f"[fetch_material_samples] wrote {SCENE_PATH}")
 
 
 if __name__ == "__main__":
