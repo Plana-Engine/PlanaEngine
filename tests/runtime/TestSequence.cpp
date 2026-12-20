@@ -194,11 +194,7 @@ struct Stage {
     [[nodiscard]] core::Vec3 CameraPosition() {
         const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(Camera);
         REQUIRE(Transform != nullptr);
-        return core::Vec3{
-            static_cast<f32>(Transform->Position.X),
-            static_cast<f32>(Transform->Position.Y),
-            static_cast<f32>(Transform->Position.Z),
-        };
+        return Transform->Position.ToCameraRelative(core::WorldPosition64{});
     }
 
     [[nodiscard]] usize FinishedMessages() {

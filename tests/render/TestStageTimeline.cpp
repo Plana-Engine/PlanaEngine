@@ -69,11 +69,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 [[nodiscard]] core::Vec3 CameraPosition(runtime::Runtime& Engine) {
     const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(FindNamed(Engine, "TimelineCamera"));
     REQUIRE(Transform != nullptr);
-    return core::Vec3{
-        static_cast<f32>(Transform->Position.X),
-        static_cast<f32>(Transform->Position.Y),
-        static_cast<f32>(Transform->Position.Z),
-    };
+    return Transform->Position.ToCameraRelative(core::WorldPosition64{});
 }
 
 [[nodiscard]] asset::AnimationAssetData MakeLongClip() {

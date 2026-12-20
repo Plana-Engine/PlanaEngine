@@ -243,7 +243,9 @@ flowchart TD
   엔티티 uuid는 이름에서 나오므로(`core::Uuid::FromName`) 파일에 `uuid`가 없고, 같은 파일의 엔티티를 가리키는 값(`ChildOf.parent` 등)은 그 이름입니다.
   이름을 바꾼 엔티티는 옛 uuid를 그대로 적어 두어, uuid로 엔티티를 찾는 세이브와 Fast Restart가 계속 맞습니다.
   이름이 겹치는 엔티티와 다른 파일의 엔티티는 uuid로 가리킵니다.
-- **대규모 좌표계**: 월드와 물리는 `double`(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)이고, 렌더링·오디오 직전에만 카메라·리스너 기준 `float`로 바꿉니다.
+- **대규모 좌표계**: 월드와 물리는 `double`(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)이고, 렌더링·오디오 직전에만 카메라·리스너 기준 `float`로 바꿉니다(AGENTS.md 규칙 `world-position-float64`).
+  셰이더의 월드 좌표 무늬(월드 그리드, 머티리얼의 `WrappedWorldPosition`)는 `WorldPatternPeriodM`(1024 m)마다 되풀이되는 값을 받아, 원점에서 멀어도 `float`가 정확합니다.
+  내비게이션은 Recast/Detour가 `float` 월드 좌표를 쓰므로 4 km 시험 월드까지 그대로 두고, 타일 스트리밍(M26)에서 지역 원점을 둡니다.
   수십 km 정밀도 검증은 M26입니다.
 - **축 규칙 (Axis Convention)**: 규칙은 AGENTS.md 규칙 `axis-convention`(`-Z` 정면, `+X` 오른쪽, Bevy·Godot와 같음)이고, 요가 양수면 위에서 볼 때 반시계로 돕니다.
   외부 모델은 쿠커가 가져올 때 한 번만 돌리고(`tools/cooker/include/plana/cooker/SourceConventions.h`), 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.

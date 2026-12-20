@@ -544,7 +544,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
 
     SurfaceEvaluationInput EvaluationInput;
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
-    EvaluationInput.WorldPosition = Input.CameraRelativePosition + Globals.CameraWorldOrigin.xyz;
+    EvaluationInput.WrappedWorldPosition = Input.CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
     EvaluationInput.GeomNormal = GeomN;
     EvaluationInput.ShadingNormal = N;
     EvaluationInput.ViewDirection = V;
@@ -557,7 +557,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     EvaluationInput.Metallic = Metallic;
     EvaluationInput.Roughness = Roughness;
     EvaluationInput.Ao = Ao;
-    EvaluationInput.TimeSec = Globals.CameraWorldOrigin.w;
+    EvaluationInput.TimeSec = Globals.PatternOriginAndTime.w;
     EvaluationInput.Material = Material;
 
     SurfaceEvaluationOutput EvaluationOutput = SurfaceShader.EvaluateSurface(EvaluationInput);

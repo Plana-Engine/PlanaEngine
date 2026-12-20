@@ -2,6 +2,19 @@
 
 namespace plana::render {
 
+namespace {
+
+// Within half a period of 0 on each axis; the same pattern phase as the full position.
+[[nodiscard]] core::Vec3 WrapToWorldPatternPeriod(const core::WorldPosition64& Position) noexcept {
+    constexpr auto Period = static_cast<f64>(interop::WorldPatternPeriodM);
+    const auto Wrap = [](f64 Value) {
+        return static_cast<f32>(Value - (std::round(Value / Period) * Period));
+    };
+    return core::Vec3{Wrap(Position.X), Wrap(Position.Y), Wrap(Position.Z)};
+}
+
+}  // namespace
+
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void Renderer::ImplState::AppendObjectInstances(
     FrameState& F,
@@ -686,12 +699,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.SkyHorizonColor = core::Vec4{ActiveScene.Environment.SkyHorizonColor, 1.0f};
     Globals.SkyZenithColor = core::Vec4{ActiveScene.Environment.SkyZenithColor, 1.0f};
     Globals.GroundAlbedoColor = core::Vec4{ActiveScene.Environment.GroundColor, 1.0f};
-    Globals.CameraWorldOrigin = core::Vec4{
-        static_cast<f32>(Camera.WorldOrigin.X),
-        static_cast<f32>(Camera.WorldOrigin.Y),
-        static_cast<f32>(Camera.WorldOrigin.Z),
-        ActiveScene.ElapsedSec,
-    };
+    Globals.PatternOriginAndTime = core::Vec4{WrapToWorldPatternPeriod(Camera.WorldOrigin), ActiveScene.ElapsedSec};
     Globals.IrradianceCubeBindless = Ibl.IrradianceCubeBindless;
     Globals.PrefilteredCubeBindless = Ibl.PrefilteredCubeBindless;
     Globals.SkyCubeBindless = Ibl.SkyCubeBindless;

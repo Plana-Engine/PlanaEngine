@@ -30,30 +30,28 @@ void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld) {
                 return;
             }
             const f64 FloorY = Transform.Position.Y + AboveFloorM;
-            const auto OnFloor = [FloorY](core::Vec2 PointM) {
+            const auto OnFloor = [FloorY](core::DVec2 PointM) {
                 return core::WorldPosition64{PointM.x, FloorY, PointM.y};
             };
-            const core::Vec2 CapsuleM{
-                static_cast<f32>(Transform.Position.X),
-                static_cast<f32>(Transform.Position.Z),
-            };
+            const core::DVec2 CapsuleM{Transform.Position.X, Transform.Position.Z};
             if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity);
                 MoveIntent != nullptr && glm::length(MoveIntent->MoveInput) > 1e-3f) {
                 const f32 ReferenceYaw = MoveIntent->ReferenceYawRad.Value;
                 const core::Vec3 Intent = core::YawRight(ReferenceYaw) * MoveIntent->MoveInput.x +
                     core::YawForward(ReferenceYaw) * MoveIntent->MoveInput.y;
-                const core::Vec2 TipM = CapsuleM + core::Vec2{Intent.x, Intent.z} * InputArrowM;
+                const core::DVec2 TipM = CapsuleM + core::DVec2{core::Vec2{Intent.x, Intent.z} * InputArrowM};
                 Debug.AddLine(OnFloor(CapsuleM), OnFloor(TipM), InputColor, false);
-                const core::Vec2 Back = -glm::normalize(core::Vec2{Intent.x, Intent.z}) * ArrowHeadM;
-                const core::Vec2 Side{-Back.y * 0.5f, Back.x * 0.5f};
+                const core::Vec2 BackM = -glm::normalize(core::Vec2{Intent.x, Intent.z}) * ArrowHeadM;
+                const core::DVec2 Back{BackM};
+                const core::DVec2 Side{-Back.y * 0.5, Back.x * 0.5};
                 Debug.AddLine(OnFloor(TipM), OnFloor(TipM + Back + Side), InputColor, false);
                 Debug.AddLine(OnFloor(TipM), OnFloor(TipM + Back - Side), InputColor, false);
             }
             const anim::MotionMatchingState& Motion = Run.MotionMatching;
             if (Run.Trajectory.Predicted && Motion.Active) {
-                const core::Vec2 ShownM = Motion.HasRootFollow ? CapsuleM + Motion.RootOffsetM : CapsuleM;
-                core::Vec2 PredictedFrom = CapsuleM;
-                core::Vec2 PlayingFrom = ShownM;
+                const core::DVec2 ShownM = Motion.HasRootFollow ? CapsuleM + core::DVec2{Motion.RootOffsetM} : CapsuleM;
+                core::DVec2 PredictedFrom = CapsuleM;
+                core::DVec2 PlayingFrom = ShownM;
                 for (usize Point = 0; Point < anim::MotionTrajectoryTimesSec.size(); ++Point) {
                     Debug.AddLine(
                         OnFloor(PredictedFrom),

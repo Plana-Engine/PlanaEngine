@@ -37,6 +37,11 @@ inline constexpr u32 MaterialFlagWorldGrid = 8u;
 // Checker squares along one texture repeat of the built-in checker texture.
 inline constexpr u32 CheckerSquaresPerUv = 8u;
 
+// World-space patterns (the world grid, a surface material's WrappedWorldPosition) repeat every this many meters: the
+// shaders get world positions wrapped to it, which fp32 holds exactly however far the camera is from the origin.
+inline constexpr u32 WorldPatternPeriodM = 1024u;
+static_assert(WorldPatternPeriodM % CheckerSquaresPerUv == 0u, "the world grid's checker tile must divide the period");
+
 inline constexpr u32 PassFlagSeeThrough = 1u;
 inline constexpr u32 PassFlagNoSceneDepth = 2u;
 inline constexpr u32 PassFlagNoScreenSpaceTextures = 4u;
