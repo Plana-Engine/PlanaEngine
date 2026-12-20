@@ -14,7 +14,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
 
 #include "TestGpu.h"
 #include "TestKeys.h"
