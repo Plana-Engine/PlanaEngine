@@ -368,21 +368,11 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (core::Result<void> FilesUp = StartFileServices(Started); !FilesUp) {
         return AbortInitialize(std::move(FilesUp).error());
     }
-    Self->ActiveWorld.Clear();
-    Self->ActiveWorld.SetDeterministicSeed(Self->Config.RandomSeed);
     if (core::Result<void> SimulationUp = StartSimulationServices(Started); !SimulationUp) {
         return AbortInitialize(std::move(SimulationUp).error());
     }
-    Self->Animation.ResetState();
-    if (Self->Config.GameModule != nullptr) {
-        gameplay::GameComponentRegistrar Components(Self->ActiveWorld);
-        Self->Config.GameModule->OnRegisterComponents(Components);
-    }
-    LoadTuningConfigs();
-    LoadPlayerSettings();
-
-    if (core::Result<void> Registered = RegisterEngineSystems(); !Registered) {
-        return AbortInitialize(std::move(Registered).error());
+    if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
+        return AbortInitialize(std::move(Prepared).error());
     }
 
     const bool WantWindowGraphics =
@@ -462,8 +452,6 @@ core::Result<void> Runtime::StartFileServices(StartedServices& Started) {
     Self->Sounds.GetCues().SetFileSystem(&Self->Vfs);
     Self->Animation.GetAnimationGraphs().Clear();
     Self->Animation.GetAnimationGraphs().SetFileSystem(&Self->Vfs);
-    Self->ActiveWorld.GetPrefabs().Clear();
-    Self->ActiveWorld.GetPrefabs().SetFileSystem(&Self->Vfs);
     Self->Behaviors.GetBehaviors().Clear();
     Self->Behaviors.GetBehaviors().SetFileSystem(&Self->Vfs);
     Self->Sequences.GetSequences().Clear();
@@ -514,19 +502,6 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
         return core::Fail(std::move(AudioUp).error().WithContext("audio engine"));
     }
     Started.AudioUp = true;
-    Self->ActiveWorld.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
-    Self->ActiveWorld.SetResource(
-        world::FixedTime{
-            .StepSec = Self->Config.GetFixedTimestepSec(),
-            .DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec()),
-            .Deterministic = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless),
-        }
-    );
-    Self->ActiveWorld.SetResource(world::FrameTime{});
-    Self->ActiveWorld.SetResource(world::ActiveCamera{});
-    Self->ActiveWorld.SetResource(world::DrawnCamera{});
-    Self->ActiveWorld.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
-    Self->ActiveWorld.SetResource(gameplay::PlayerInputs{});
     if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
         const u32 Prefill = audio::ComputeTargetBufferedFrames(Self->Config.GetFixedTimestepSec());
         if (const core::Result<void> Device = Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill);
@@ -559,6 +534,38 @@ void Runtime::LoadTuningConfigs() {
             }
         }
     }
+}
+
+// Everything the active world holds for the running game, on a world that has only the engine components: the
+// fixed seed, the prefab library, the engine resources, the game module's types, tunings and every system. Initialize
+// runs it once; RebuildWorld runs it again on a fresh world.
+core::Result<void> Runtime::PrepareWorld() {
+    world::World& Active = Self->ActiveWorld;
+    Active.Clear();
+    Active.SetDeterministicSeed(Self->Config.RandomSeed);
+    Active.GetPrefabs().Clear();
+    Active.GetPrefabs().SetFileSystem(&Self->Vfs);
+    Active.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
+    Active.SetResource(
+        world::FixedTime{
+            .StepSec = Self->Config.GetFixedTimestepSec(),
+            .DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec()),
+            .Deterministic = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless),
+        }
+    );
+    Active.SetResource(world::FrameTime{});
+    Active.SetResource(world::ActiveCamera{});
+    Active.SetResource(world::DrawnCamera{});
+    Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
+    Active.SetResource(gameplay::PlayerInputs{});
+    Self->Animation.ResetState();
+    if (Self->Config.GameModule != nullptr) {
+        gameplay::GameComponentRegistrar Components(Active);
+        Self->Config.GameModule->OnRegisterComponents(Components);
+    }
+    LoadTuningConfigs();
+    LoadPlayerSettings();
+    return RegisterEngineSystems();
 }
 
 core::Result<void> Runtime::StartGraphics() {
