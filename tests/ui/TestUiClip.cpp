@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/ui/UiComponents.h"
@@ -74,7 +75,7 @@ struct ClipTestWorld {
     void AddClip(world::EntityId Entity, const char* ClipJson) {
         const std::optional<core::Json> Components = core::Json::Parse(ClipJson);
         REQUIRE(Components.has_value());
-        REQUIRE(Entities().ApplyEntityComponentsJson(Entity, Components.value_or(core::Json())));
+        REQUIRE(Entities().ApplyEntityComponentsJson(Entity, test::ValueOf(Components)));
     }
 };
 
@@ -198,8 +199,8 @@ TEST_CASE("A UiClip eases a Node's colors in place of its style's", "[ui][clip]"
     const core::Vec4 Fill = Shown->FillColor.value_or(core::Vec4{0.0f});
     CHECK(Near(Fill.r, 0.5f));
     CHECK(Near(Fill.b, 0.5f));
-    CHECK(Near(Shown->BorderColor.value_or(core::Vec4{0.0f}).g, 0.5f));
-    CHECK(Near(Shown->TextColor.value_or(core::Vec4{0.0f}).g, 0.5f));
+    CHECK(Near(test::ValueOf(Shown->BorderColor).g, 0.5f));
+    CHECK(Near(test::ValueOf(Shown->TextColor).g, 0.5f));
     const core::UiDrawList& Drawn = Test.Ui.GetDrawList();
     REQUIRE(Drawn.Commands.size() == 1u);
     const u32 Color = Drawn.Vertices[static_cast<u32>(Drawn.Commands[0].VertexOffset)].ColorRgba8;
@@ -221,7 +222,7 @@ TEST_CASE("A UiClip key that leaves a color out keeps the color of the key befor
     const auto* Shown = Test.Entities().TryGet<ui::UiClipRuntimeComponent>(Node);
     REQUIRE(Shown != nullptr);
     REQUIRE(Shown->FillColor.has_value());
-    CHECK(Near(Shown->FillColor.value_or(core::Vec4{0.0f}).r, 1.0f));
+    CHECK(Near(test::ValueOf(Shown->FillColor).r, 1.0f));
     Test.Update(0.5);
     REQUIRE(Shown->FillColor.has_value());
     const core::Vec4 Fill = Shown->FillColor.value_or(core::Vec4{0.0f});

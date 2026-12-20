@@ -13,6 +13,7 @@
 #include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestValueOf.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"
@@ -944,7 +945,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
     Result.DatabaseFrames = Inspect["motion_matching"]["database_frames"].AsU32().value_or(0u);
     const core::Json& BestCosts = Inspect["motion_matching"]["last_search"]["best"];
     REQUIRE(BestCosts.IsObject());
-    CHECK(BestCosts["total"].AsF32().value_or(-1.0f) >= 0.0f);
+    CHECK(test::ValueOf(BestCosts["total"].AsF32()) >= 0.0f);
     CHECK(Run->Trajectory.Predicted);
     CHECK(Run->MotionMatching.CurrentFrame >= 0);
     CHECK_FALSE(Run->MotionMatching.JumpPending);

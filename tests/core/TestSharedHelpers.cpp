@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
@@ -130,8 +131,8 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
     CHECK(Edited.Shading.AmbientScale == Approx(0.5f));
     CHECK(Edited.RampSkin.ShadowThreshold == Approx(0.4f));
     const core::Json Saved = Descriptor.ToJson(&Edited);
-    CHECK(Saved["shading_ambient_scale"].AsF32().value_or(0.0f) == Approx(0.5f));
-    CHECK(Saved["ramp_skin_shadow_threshold"].AsF32().value_or(0.0f) == Approx(0.4f));
+    CHECK(test::ValueOf(Saved["shading_ambient_scale"].AsF32()) == Approx(0.5f));
+    CHECK(test::ValueOf(Saved["ramp_skin_shadow_threshold"].AsF32()) == Approx(0.4f));
     CHECK(Saved.Contains("ramp_hair_deep_shadow_tint"));
     CHECK_FALSE(Saved.Contains("Shading"));
     CHECK_FALSE(Saved.Contains("RampSkin"));

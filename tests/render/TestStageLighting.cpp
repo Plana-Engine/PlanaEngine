@@ -7,6 +7,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -52,9 +53,9 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     CHECK(Stats.VolumetricBeams <= 8u);
     CHECK(Stats.ToonInstances >= 1u);
     const core::Json Inspect = TargetRenderer->Inspect();
-    CHECK(Inspect["local_lights"]["light_count"].AsU32().value_or(0) >= 100u);
-    CHECK(Inspect["local_lights"]["toon_key_light_index"].AsI64().value_or(-1) >= 0);
-    CHECK(Inspect["volumetrics"]["enabled"].AsBool().value_or(false));
+    CHECK(plana::test::ValueOf(Inspect["local_lights"]["light_count"].AsU32()) >= 100u);
+    CHECK(plana::test::ValueOf(Inspect["local_lights"]["toon_key_light_index"].AsI64()) >= 0);
+    CHECK(Inspect["volumetrics"]["enabled"] == true);
     CHECK(*Inspect["volumetrics"]["beam_method"].AsString() == "analytic");
     render::ImageRgba8 Hazy{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hazy, true));

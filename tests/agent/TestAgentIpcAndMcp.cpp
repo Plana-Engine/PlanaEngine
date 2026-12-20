@@ -22,6 +22,7 @@
 #include "TestLogLevels.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
@@ -165,7 +166,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
         return Answer["result"];
     };
     const plana::core::Json InspectCall = CallTool("engine_state", {{"subsystem", "all"}});
-    REQUIRE_FALSE(InspectCall["isError"].AsBool().value_or(true));
+    REQUIRE(InspectCall["isError"] == false);
     REQUIRE(InspectCall["structuredContent"]["instance_name"] == "instance-alpha");
 
     const plana::core::Json Catalog =
@@ -174,7 +175,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     CHECK(Catalog["instructions"] == Initialized["result"]["instructions"]);
 
     const plana::core::Json QuitCall = CallTool("engine_quit", plana::core::Json::MakeObject());
-    REQUIRE_FALSE(QuitCall["isError"].AsBool().value_or(true));
+    REQUIRE(QuitCall["isError"] == false);
     REQUIRE(QuitCall["structuredContent"]["quitting"] == true);
     ResponseB = RequireCall(ClientB, "engine_quit", plana::core::Json::MakeObject());
 
@@ -440,112 +441,102 @@ TEST_CASE(
     });
     REQUIRE(InitializeResponse.Contains("result"));
 
-    REQUIRE_FALSE(CallMcpTool(
-                      Mcp,
-                      100,
-                      "tuning_patch",
-                      {
-                          {"domain", "animation"},
-                          {"patch", {{"lod_half_rate_distance_m", 28.0}}},
-                      }
-    )["isError"]
-                      .AsBool()
-                      .value_or(true));
-    REQUIRE_FALSE(CallMcpTool(
-                      Mcp,
-                      101,
-                      "tuning_patch",
-                      {
-                          {"domain", "render"},
-                          {"patch", {{"anti_aliasing", "None"}}},
-                      }
-    )["isError"]
-                      .AsBool()
-                      .value_or(true));
+    const plana::core::Json TuneAnimation = CallMcpTool(
+        Mcp,
+        100,
+        "tuning_patch",
+        {
+            {"domain", "animation"},
+            {"patch", {{"lod_half_rate_distance_m", 28.0}}},
+        }
+    );
+    REQUIRE(TuneAnimation["isError"] == false);
+    const plana::core::Json TuneRender = CallMcpTool(
+        Mcp,
+        101,
+        "tuning_patch",
+        {
+            {"domain", "render"},
+            {"patch", {{"anti_aliasing", "None"}}},
+        }
+    );
+    REQUIRE(TuneRender["isError"] == false);
 
     const plana::core::Quat SunRotation = plana::core::RotationFacing(-plana::core::Vec3{0.52f, 0.80f, 0.42f});
-    REQUIRE_FALSE(
-        CallMcpTool(
-            Mcp,
-            2,
-            "entity_spawn",
-            {
-                {"name", "Sun"},
-                {"components",
-                 {
-                     {"Transform", {{"rotation", plana::core::FieldCodec<plana::core::Quat>::ToJson(SunRotation)}}},
-                     {"DirectionalLight", {{"color", {1.0, 0.98, 0.92}}, {"illuminance_lux", 27800.0}}},
-                 }},
-            }
-        )["isError"]
-            .AsBool()
-            .value_or(true)
+    const plana::core::Json SpawnSun = CallMcpTool(
+        Mcp,
+        2,
+        "entity_spawn",
+        {
+            {"name", "Sun"},
+            {"components",
+             {
+                 {"Transform", {{"rotation", plana::core::FieldCodec<plana::core::Quat>::ToJson(SunRotation)}}},
+                 {"DirectionalLight", {{"color", {1.0, 0.98, 0.92}}, {"illuminance_lux", 27800.0}}},
+             }},
+        }
     );
+    REQUIRE(SpawnSun["isError"] == false);
 
-    REQUIRE_FALSE(CallMcpTool(
-                      Mcp,
-                      3,
-                      "entity_spawn",
-                      {
-                          {"name", "GroundPlane"},
-                          {"components",
-                           {
-                               {"Transform", {{"position", {0.0, 0.0, 0.0}}, {"scale", {16.0, 1.0, 16.0}}}},
-                               {"Mesh", {{"mesh_asset_path", "engine://primitives/plane"}}},
-                               {"MaterialOverride",
-                                {{"material_asset_path", "engine://materials/checker"},
-                                 {"tint_color", {0.72, 0.78, 0.86, 1.0}},
-                                 {"uv_scale", {8.0, 8.0}}}},
-                           }},
-                      }
-    )["isError"]
-                      .AsBool()
-                      .value_or(true));
-
-    REQUIRE_FALSE(
-        CallMcpTool(
-            Mcp,
-            4,
-            "entity_spawn",
-            {
-                {"name", "RedBox"},
-                {"components",
-                 {
-                     {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
-                     {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
-                     {"MaterialOverride",
-                      {{"material_asset_path", "engine://materials/checker"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
-                     {"RigidBody",
-                      {{"angular_damping", 0.0},
-                       {"gravity_factor", 0.0},
-                       {"initial_angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}}},
-                     {"Collider", DriftCollider()},
-                 }},
-            }
-        )["isError"]
-            .AsBool()
-            .value_or(true)
+    const plana::core::Json SpawnGround = CallMcpTool(
+        Mcp,
+        3,
+        "entity_spawn",
+        {
+            {"name", "GroundPlane"},
+            {"components",
+             {
+                 {"Transform", {{"position", {0.0, 0.0, 0.0}}, {"scale", {16.0, 1.0, 16.0}}}},
+                 {"Mesh", {{"mesh_asset_path", "engine://primitives/plane"}}},
+                 {"MaterialOverride",
+                  {{"material_asset_path", "engine://materials/checker"},
+                   {"tint_color", {0.72, 0.78, 0.86, 1.0}},
+                   {"uv_scale", {8.0, 8.0}}}},
+             }},
+        }
     );
+    REQUIRE(SpawnGround["isError"] == false);
 
-    REQUIRE_FALSE(CallMcpTool(
-                      Mcp,
-                      5,
-                      "entity_spawn",
-                      {
-                          {"name", "CyanSphere"},
-                          {"components",
-                           {
-                               {"Transform", {{"position", {1.25, 0.75, 0.0}}, {"scale", {1.5, 1.5, 1.5}}}},
-                               {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
-                               {"MaterialOverride",
-                                {{"material_asset_path", "engine://materials/checker"},
-                                 {"tint_color", {0.25, 0.78, 0.96, 1.0}},
-                                 {"uv_scale", {2.0, 1.0}}}},
-                           }},
-                      }
-    )["isError"]
-                      .AsBool()
-                      .value_or(true));
+    const plana::core::Json SpawnRedBox = CallMcpTool(
+        Mcp,
+        4,
+        "entity_spawn",
+        {
+            {"name", "RedBox"},
+            {"components",
+             {
+                 {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
+                 {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
+                 {"MaterialOverride",
+                  {{"material_asset_path", "engine://materials/checker"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
+                 {"RigidBody",
+                  {{"angular_damping", 0.0},
+                   {"gravity_factor", 0.0},
+                   {"initial_angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}}},
+                 {"Collider", DriftCollider()},
+             }},
+        }
+    );
+    REQUIRE(SpawnRedBox["isError"] == false);
+
+    const plana::core::Json SpawnCyanSphere = CallMcpTool(
+        Mcp,
+        5,
+        "entity_spawn",
+        {
+            {"name", "CyanSphere"},
+            {"components",
+             {
+                 {"Transform", {{"position", {1.25, 0.75, 0.0}}, {"scale", {1.5, 1.5, 1.5}}}},
+                 {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
+                 {"MaterialOverride",
+                  {{"material_asset_path", "engine://materials/checker"},
+                   {"tint_color", {0.25, 0.78, 0.96, 1.0}},
+                   {"uv_scale", {2.0, 1.0}}}},
+             }},
+        }
+    );
+    REQUIRE(SpawnCyanSphere["isError"] == false);
 
     const auto SpawnCamera = CallMcpTool(
         Mcp,
@@ -562,17 +553,17 @@ TEST_CASE(
             {"look_at", {0.0, 0.5, 0.0}},
         }
     );
-    REQUIRE_FALSE(SpawnCamera["isError"].AsBool().value_or(true));
+    REQUIRE(SpawnCamera["isError"] == false);
     const std::string CameraUuid = *SpawnCamera["structuredContent"]["uuid"].AsString();
 
     const auto StepResult = CallMcpTool(Mcp, 7, "sim_step", {{"frames", 10}});
-    REQUIRE_FALSE(StepResult["isError"].AsBool().value_or(true));
+    REQUIRE(StepResult["isError"] == false);
     REQUIRE(StepResult["structuredContent"]["frames_executed"] == 10);
     REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
 
     const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
     const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "capture/before_cam_move.png"}});
-    REQUIRE_FALSE(CapBefore["isError"].AsBool().value_or(true));
+    REQUIRE(CapBefore["isError"] == false);
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
     const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_outside_capture", ".png");
@@ -583,40 +574,38 @@ TEST_CASE(
           std::string("capture/not_an_image.scene.json")}) {
         const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
         INFO("output_path " << BadPath);
-        REQUIRE(Rejected["isError"].AsBool().value_or(false));
+        REQUIRE(Rejected["isError"] == true);
     }
     REQUIRE_FALSE(std::filesystem::exists(OutsidePng));
-    REQUIRE(CapBefore["structuredContent"]["non_background_pixels"].AsU64().value_or(0) > 5000);
+    REQUIRE(plana::test::ValueOf(CapBefore["structuredContent"]["non_background_pixels"].AsU64()) > 5000);
 
-    REQUIRE_FALSE(CallMcpTool(
-                      Mcp,
-                      9,
-                      "entity_patch",
-                      {
-                          {"uuid", CameraUuid},
-                          {"components",
-                           {
-                               {"Transform", {{"position", {2.6, 2.5, 5.4}}}},
-                           }},
-                          {"look_at", {0.0, 0.55, 0.0}},
-                      }
-    )["isError"]
-                      .AsBool()
-                      .value_or(true));
+    const plana::core::Json MoveCamera = CallMcpTool(
+        Mcp,
+        9,
+        "entity_patch",
+        {
+            {"uuid", CameraUuid},
+            {"components",
+             {
+                 {"Transform", {{"position", {2.6, 2.5, 5.4}}}},
+             }},
+            {"look_at", {0.0, 0.55, 0.0}},
+        }
+    );
+    REQUIRE(MoveCamera["isError"] == false);
 
-    REQUIRE_FALSE(CallMcpTool(
-                      Mcp,
-                      10,
-                      "debug_draw",
-                      {
-                          {"kind", "axes"},
-                          {"origin", {0.0, 0.05, 0.0}},
-                          {"length", 1.8},
-                          {"duration_frames", 0},
-                      }
-    )["isError"]
-                      .AsBool()
-                      .value_or(true));
+    const plana::core::Json DrawAxes = CallMcpTool(
+        Mcp,
+        10,
+        "debug_draw",
+        {
+            {"kind", "axes"},
+            {"origin", {0.0, 0.05, 0.0}},
+            {"length", 1.8},
+            {"duration_frames", 0},
+        }
+    );
+    REQUIRE(DrawAxes["isError"] == false);
 
     const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
 
@@ -626,7 +615,7 @@ TEST_CASE(
         "render_capture",
         {{"output_path", "capture/after_cam_move.png"}, {"include_base64", true}}
     );
-    REQUIRE_FALSE(CapAfterFirst["isError"].AsBool().value_or(true));
+    REQUIRE(CapAfterFirst["isError"] == false);
     REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].AsString()->size() > 256);
 
     const plana::core::Result<plana::render::ImageRgba8> LoadedBefore = plana::render::LoadPng(BeforeCameraPng);
@@ -653,7 +642,7 @@ TEST_CASE(
         }
     );
     INFO("MCP Golden Result: " << plana::core::ToCompactJsonText(GoldenVerify));
-    REQUIRE_FALSE(GoldenVerify["isError"].AsBool().value_or(true));
+    REQUIRE(GoldenVerify["isError"] == false);
     REQUIRE(GoldenVerify["structuredContent"]["golden_diff"]["passed"] == true);
 
     const auto QueryResult =
@@ -662,12 +651,12 @@ TEST_CASE(
     REQUIRE(QueryResult["structuredContent"]["component_schemas"].Contains("Mesh"));
 
     const auto PerformanceResult = CallMcpTool(Mcp, 14, "perf_inspect", plana::core::Json::MakeObject());
-    REQUIRE_FALSE(PerformanceResult["isError"].AsBool().value_or(true));
+    REQUIRE(PerformanceResult["isError"] == false);
     const auto& Performance = PerformanceResult["structuredContent"];
     REQUIRE(Performance["cpu_stages_ms"].Contains("FrameUpdate"));
     REQUIRE(Performance["gpu"]["graphics_active"] == true);
-    REQUIRE(Performance["gpu"]["draw_calls"].AsU32().value_or(0) >= 4);
-    REQUIRE(Performance["gpu"]["debug_lines_submitted"].AsU32().value_or(0) == 3);
+    REQUIRE(plana::test::ValueOf(Performance["gpu"]["draw_calls"].AsU32()) >= 4);
+    REQUIRE(Performance["gpu"]["debug_lines_submitted"] == 3);
     REQUIRE(Performance["validation"]["error_count"] == 0);
     REQUIRE(Performance["validation"]["warning_count"] == 0);
 
@@ -860,7 +849,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
             CHECK(ByTag["result"]["entities"][0]["tag"] == "OriginalTag");
         }
     }
-    REQUIRE(EntityJson["components"]["Transform"]["position"][0].AsF64().value_or(0.0) == Catch::Approx(1.0));
+    REQUIRE(plana::test::ValueOf(EntityJson["components"]["Transform"]["position"][0].AsF64()) == Catch::Approx(1.0));
 
     EngineRuntime.Shutdown();
 }
@@ -941,7 +930,7 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
 
     const plana::core::Json ServerInspect = Server.Inspect();
     REQUIRE(ServerInspect["auth_required"] == true);
-    REQUIRE(ServerInspect["rejected_connections"].AsU64().value_or(0) >= 5u);
+    REQUIRE(plana::test::ValueOf(ServerInspect["rejected_connections"].AsU64()) >= 5u);
 
     Response = RequireCall(Client, "engine_quit", plana::core::Json::MakeObject());
     OwnerPump.join();
@@ -1336,7 +1325,7 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
 
     for (const plana::agent::AgentToolSpecification& Tool : Dispatcher.BuildToolCatalog()) {
         INFO("tool " << Tool.Name);
-        CHECK_FALSE(Tool.InputSchema["additionalProperties"].AsBool().value_or(true));
+        CHECK(Tool.InputSchema["additionalProperties"] == false);
     }
     CHECK_FALSE(Invoke("tuning_patch", {{"domain", "render"}, {"exposure_compensation_ev", 1.0}}, Error));
     CHECK_FALSE(Invoke("tuning_patch", {{"domain", "render"}, {"patch", {{"no_such_field", 1.0}}}}, Error));
