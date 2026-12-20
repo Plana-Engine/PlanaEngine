@@ -219,7 +219,7 @@ TEST_CASE("Cooker keeps the brightness of an HDR panorama", "[cooker][asset][sky
         // Radiance RGBE: a mantissa byte / 256 * 2^(exponent byte - 128), so every pixel is (8, 4, 2).
         std::ofstream File(Source, std::ios::binary);
         File << "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 4\n";
-        for (int Pixel = 0; Pixel < 8; ++Pixel) {
+        for (plana::u32 Pixel = 0; Pixel < 8u; ++Pixel) {
             File << "\x80\x40\x20\x84";
         }
     }
@@ -243,7 +243,7 @@ TEST_CASE("Cooker keeps the brightness of an HDR panorama", "[cooker][asset][sky
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
     CHECK(Loaded->Header.MipLevels == 3u);
-    REQUIRE(Loaded->Mips.front().Pixels.size() == 4u * 2u * 8u);
+    REQUIRE(Loaded->Mips.front().Pixels.size() == 64u);  // 4 x 2 pixels of four halves
     std::array<plana::u16, 4> Halves{};
     std::memcpy(Halves.data(), Loaded->Mips.front().Pixels.data(), sizeof(Halves));
     CHECK(Halves == std::array<plana::u16, 4>{0x4800, 0x4400, 0x4000, 0x3C00});
