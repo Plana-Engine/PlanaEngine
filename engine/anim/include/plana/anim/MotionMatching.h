@@ -137,7 +137,7 @@ struct MotionTrajectoryQuery {
 
 struct MotionRootHistory {
     struct Sample {
-        core::Vec2 PositionM{0.0f, 0.0f};
+        core::DVec2 PositionM{0.0, 0.0};
         f32 YawRad = 0.0f;
         f32 TimeSec = 0.0f;
     };
@@ -151,7 +151,7 @@ struct MotionRootHistory {
 
 void RecordMotionRootHistory(
     MotionRootHistory& History,
-    const core::Vec2& PositionM,
+    const core::DVec2& PositionM,
     f32 YawRad,
     f32 DeltaSec
 ) noexcept;
@@ -291,10 +291,10 @@ struct MotionMatchingState {
     bool HasRootFollow = false;
     core::Vec2 RootOffsetM{0.0f, 0.0f};
     f32 RootYawOffsetRad = 0.0f;
-    core::Vec2 PreviousEntityPositionM{0.0f, 0.0f};
+    core::DVec2 PreviousEntityPositionM{0.0, 0.0};
     f32 PreviousEntityYawRad = 0.0f;
-    std::array<core::Vec2, MotionTrajectoryTimesSec.size()> PredictedPathWorldM{};
-    std::array<core::Vec2, MotionTrajectoryTimesSec.size()> PlayingPathWorldM{};
+    std::array<core::DVec2, MotionTrajectoryTimesSec.size()> PredictedPathWorldM{};
+    std::array<core::DVec2, MotionTrajectoryTimesSec.size()> PlayingPathWorldM{};
     u32 TeleportSerial = 0;
     MotionRootHistory History;
     f32 LastCost = 0.0f;

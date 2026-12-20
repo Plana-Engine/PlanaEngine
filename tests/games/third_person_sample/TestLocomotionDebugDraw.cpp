@@ -27,12 +27,9 @@ std::vector<FlatLine> LinesOfColor(const world::DebugDrawBuffer& Debug, const co
     std::vector<FlatLine> Lines;
     for (const world::DebugLineCommand& Line : Debug.GetLines()) {
         if (glm::length(Line.Color - Color) < 1e-4f) {
-            Lines.push_back(
-                FlatLine{
-                    .StartM = core::Vec2{static_cast<f32>(Line.Start.X), static_cast<f32>(Line.Start.Z)},
-                    .EndM = core::Vec2{static_cast<f32>(Line.End.X), static_cast<f32>(Line.End.Z)},
-                }
-            );
+            const core::Vec3 Start = Line.Start.ToCameraRelative(core::WorldPosition64{});
+            const core::Vec3 End = Line.End.ToCameraRelative(core::WorldPosition64{});
+            Lines.push_back(FlatLine{.StartM = core::Vec2{Start.x, Start.z}, .EndM = core::Vec2{End.x, End.z}});
         }
     }
     return Lines;

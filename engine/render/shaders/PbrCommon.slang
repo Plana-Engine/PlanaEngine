@@ -78,6 +78,7 @@ public static const uint MaterialFlagAlphaBlend = 4u;
 public static const uint MaterialFlagWorldGrid = 8u;
 
 public static const uint CheckerSquaresPerUv = 8u;
+public static const uint WorldPatternPeriodM = 1024u;
 
 public struct GpuMaterialData {
     public float4 BaseColorFactor;
@@ -264,7 +265,8 @@ public struct GpuSceneGlobals {
     public uint GiReserved1;
     public uint GiReserved2;
 
-    public float4 CameraWorldOrigin;       // xyz = world position of the camera-relative origin (fp32)
+    public float4 PatternOriginAndTime;    // xyz = world position of the camera-relative origin, wrapped to
+                                           // WorldPatternPeriodM per axis; w = elapsed seconds
 };
 
 public struct GpuGiVolume {
@@ -361,13 +363,13 @@ public float2 SurfaceUv(GpuSceneGlobals Globals, GpuMaterialData Material, float
     if ((Material.MaterialFlags & MaterialFlagWorldGrid) == 0u) {
         return MeshUv;
     }
-    float3 WorldPosition = CameraRelativePosition + Globals.CameraWorldOrigin.xyz;
+    float3 WrappedWorldPosition = CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
     float3 Facing = abs(WorldNormal);
-    float2 PlaneM = float2(-WorldPosition.x, -WorldPosition.y);
+    float2 PlaneM = float2(-WrappedWorldPosition.x, -WrappedWorldPosition.y);
     if (Facing.y >= Facing.x && Facing.y >= Facing.z) {
-        PlaneM = float2(-WorldPosition.x, WorldPosition.z);
+        PlaneM = float2(-WrappedWorldPosition.x, WrappedWorldPosition.z);
     } else if (Facing.x >= Facing.z) {
-        PlaneM = float2(WorldPosition.z, -WorldPosition.y);
+        PlaneM = float2(WrappedWorldPosition.z, -WrappedWorldPosition.y);
     }
     return PlaneM / float(CheckerSquaresPerUv);
 }
