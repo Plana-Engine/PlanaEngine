@@ -75,7 +75,7 @@ Cite rules by slug (AGENTS.md rule `header-isolation`), never by number.
   To drop a rule, delete it and fix every citation of its slug.
   `docs/research/` is reference only, never the source of a decision.
 - **People and Agents Share Editor Commands** (`shared-editor-commands`): Every engine command (world edits, data-file values, run control, captures, replays) is one registered command reachable by both Editor and agents (`plana::agent`/MCP).
-  New Editor actions call the agent tools; current exceptions and UI scope cap live in ARCHITECTURE 3.7.
+  New Editor actions call the agent tools; the UI scope cap lives in ARCHITECTURE 3.7.
 - **No Singletons for Simulation/Runtime** (`no-singletons`): `Runtime`, `World`, `AssetManager`, `PhysicsWorld`, `EditorSession`, `EditorCommandRegistry`, `AgentDispatcher`, `AgentIpcServer` (and planned `plana::net` objects) are instance-owned; inject ports/IDs through `RuntimeConfig`.
   Only process-global infrastructure (`Logger`, `Assert`, crash handler, `volk`, ref-counted `SDL_Init`) may be global.
 - **Tuning, Not Constants; Engine/Game Split** (`tuning-not-constants`): Never hardcode gameplay/physics tuning or balance constants in `.cpp` (see `tuning-single-source`).

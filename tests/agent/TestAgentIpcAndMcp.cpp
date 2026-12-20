@@ -1558,7 +1558,14 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         }
         CHECK(
             EditTools ==
-            std::vector<std::string>{"entity_spawn", "prefab_spawn", "prefab_create", "entity_patch", "entity_despawn"}
+            std::vector<std::string>{
+                "entity_spawn",
+                "prefab_spawn",
+                "prefab_create",
+                "entity_patch",
+                "entity_duplicate",
+                "entity_despawn"
+            }
         );
 
         const auto Invoke = [&Dispatcher](std::string_view Method, const plana::core::Json& Params) {

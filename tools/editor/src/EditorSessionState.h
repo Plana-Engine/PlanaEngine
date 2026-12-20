@@ -48,6 +48,7 @@ struct EditorSession::ImplState {
     bool Initialized = false;
     u64 InputCallbackId = 0;
     u64 BeforeRenderCallbackId = 0;
+    u64 BetweenFramesCallbackId = 0;
 
     rhi::SamplerHandle UiLinearSampler{};
 
@@ -62,6 +63,8 @@ struct EditorSession::ImplState {
     bool PointerDown = false;
     bool DraggingSlider = false;
     bool PlayedSinceOpen = true;
+    // sim_step runs whole frames, so a step asked for during a frame waits for the gap before the next one.
+    bool StepRequested = false;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
@@ -90,10 +93,10 @@ struct EditorSession::ImplState {
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
-    // The modal dialog shown over the Editor (shell "dialog"), and the text of its path field.
-    enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath };
+    // The modal dialog shown over the Editor (shell "dialog"), and the text of its field.
+    enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath, Rename };
     EditorDialog Dialog = EditorDialog::None;
-    std::string DialogPath;
+    std::string DialogText;
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
@@ -133,10 +136,18 @@ struct EditorSession::ImplState {
     void SetScenePathText(std::string_view PathText) noexcept;
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
     core::Result<void> LoadSceneAndResetSelection(std::string_view Path);
+    // Pauses and clears the selection for the scene just opened from this file.
+    void ShowOpenedScene(const std::string& Path);
     [[nodiscard]] core::Result<void> SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText);
     [[nodiscard]] bool SaveSceneAndModifiedTuning();
 
     // Play control and shortcut commands (EditorSessionCommands.cpp).
+    // Runs a command of the registry as the person, the same one agents call; the status bar says why it failed.
+    core::Result<core::Json> InvokeAsPerson(
+        std::string_view CommandName,
+        const core::Json& Params = core::Json::MakeObject()
+    );
+    void SetPaused(bool Paused);
     void StopPlay();
     void ReopenSceneStopped();
     void ChangePlaySpeed(bool Faster);
@@ -145,6 +156,9 @@ struct EditorSession::ImplState {
     void StepOneTick();
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
+    [[nodiscard]] core::Json SelectedEntityParams() const;
+    void DuplicateSelected();
+    void DeleteSelected();
     // Runs edit_undo or edit_redo and says in the status bar what changed.
     void TakeBackEdit(std::string_view CommandName, std::string_view Label);
     void SetImmersive(bool On);

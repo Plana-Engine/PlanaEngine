@@ -35,6 +35,16 @@ struct SceneSaveParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct ContentReloadParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct TuningSaveParams {
+    std::string Domain;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct NavigationBakeParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -82,6 +92,12 @@ struct SimStepParams {
     u64 Frames = 1;
     std::vector<SimInputFrameParams> Inputs;
     std::optional<SimObserveParams> Observe;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SimSetPausedParams {
+    bool Paused = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
