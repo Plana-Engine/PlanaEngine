@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
@@ -42,7 +42,7 @@ const core::TypeDescriptor& NavigationBakeParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleNavigationBake(const NavigationBakeParams&) {
+core::Result<core::Json> EditorCommandRegistry::HandleNavigationBake(const NavigationBakeParams&) {
     const auto Path = TargetRuntime.CookNavigation();
     if (!Path) {
         return core::Fail(Path.error());
@@ -63,7 +63,7 @@ const core::TypeDescriptor& SceneClearParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleSceneLoad(const SceneLoadParams& Params) {
     const std::string& Path = Params.Path;
     if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
         return core::Fail(std::move(Physical).error());
@@ -80,7 +80,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams&
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneSave(const SceneSaveParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveParams& Params) {
     const std::string& Path = Params.Path;
     core::Result<std::string> PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path);
     if (!PhysicalPath) {
@@ -120,7 +120,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const SceneSaveParams&
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneReload(const SceneReloadParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleSceneReload(const SceneReloadParams& /*Params*/) {
     const std::string Path = TargetRuntime.GetLoadedScenePath();
     if (Path.empty()) {
         return core::Fail(
@@ -142,7 +142,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneReload(const SceneReloadPar
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneClear(const SceneClearParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleSceneClear(const SceneClearParams& Params) {
     const std::string& NewName = Params.SceneName;
     TargetRuntime.ClearWorldScene(NewName);
     return core::Json{
@@ -165,7 +165,7 @@ const core::TypeDescriptor& TuningPatchParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const TuningPatchParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleTuningPatch(const TuningPatchParams& Params) {
     const std::string& Domain = Params.Domain;
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
@@ -207,18 +207,18 @@ const core::TypeDescriptor& MaterialResetParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleMaterialInspect(const MaterialInspectParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialInspect(const MaterialInspectParams& Params) {
     return InspectMaterials(TargetRuntime, Params.Target);
 }
 
-core::Result<core::Json> AgentDispatcher::HandleMaterialPatch(const MaterialPatchParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialPatch(const MaterialPatchParams& Params) {
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeMaterialChange(TargetRuntime);
     }
     return PatchMaterial(TargetRuntime, Params.Path, Params.Fields);
 }
 
-core::Result<core::Json> AgentDispatcher::HandleMaterialReset(const MaterialResetParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialReset(const MaterialResetParams& Params) {
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeMaterialChange(TargetRuntime);
     }

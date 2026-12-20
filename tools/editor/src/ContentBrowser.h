@@ -12,7 +12,7 @@
 #include "plana/world/Prefab.h"
 
 namespace plana::agent {
-class AgentDispatcher;
+class EditorCommandRegistry;
 }
 
 namespace plana::platform {
@@ -32,8 +32,7 @@ class EditorShell;
 class ContentBrowserPanel {
 public:
     ContentBrowserPanel(
-        runtime::Runtime& InRuntime,
-        agent::AgentDispatcher& InEditCommands,
+        agent::EditorCommandRegistry& InCommands,
         rhi::SamplerHandle InThumbnailSampler,
         std::string RendererPath
     );
@@ -66,10 +65,10 @@ private:
     [[nodiscard]] bool UploadThumbnail(Thumbnail& Entry);
     void ReleaseThumbnail(Thumbnail& Entry);
 
+    agent::EditorCommandRegistry& Commands;
     runtime::Runtime* RuntimePtr = nullptr;
     rhi::SamplerHandle ThumbnailSampler{};
     std::string ThumbnailRendererPath;
-    agent::AgentDispatcher* EditCommands = nullptr;
     std::vector<core::PrefabPath> Prefabs;
     std::map<std::string, Thumbnail, std::less<>> Thumbnails;
     std::unique_ptr<platform::ChildProcess> RenderProcess;

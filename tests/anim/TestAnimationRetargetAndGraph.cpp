@@ -556,7 +556,8 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model"));
     CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
 
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const core::Json EntityInspect = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 10},

@@ -711,7 +711,8 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
         StageSequence(R"(, {"name": "Performer", "type": "Animation", "clip": "engine://test_sequence/stage_clip"})"),
         false
     );
-    agent::AgentDispatcher Dispatcher(S.Engine);
+    agent::EditorCommandRegistry Commands(S.Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     i32 NextId = 1;
     const auto Call = [&Dispatcher, &NextId](const char* Method, const core::Json& Params) {
         return Dispatcher.ExecuteRequest({

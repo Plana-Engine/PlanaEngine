@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -83,7 +83,7 @@ core::Json LogMinLevelsJson() {
 
 }  // namespace
 
-core::Result<core::Json> AgentDispatcher::HandleLogRead(const LogReadParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleLogRead(const LogReadParams& Params) {
     const u64 AfterSequence = Params.AfterSequence;
     const u32 Limit = Params.Limit;
     const std::string& Contains = Params.Contains;
@@ -141,7 +141,7 @@ core::Result<core::Json> AgentDispatcher::HandleLogRead(const LogReadParams& Par
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleLogSetLevel(const LogSetLevelParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleLogSetLevel(const LogSetLevelParams& Params) {
     core::LogLevel Level = core::LogLevel::Info;
     (void)core::TryParseLogLevel(Params.Level, Level);
     const std::optional<core::LogCategory>& OnlyCategory = Params.Category;
@@ -153,7 +153,7 @@ core::Result<core::Json> AgentDispatcher::HandleLogSetLevel(const LogSetLevelPar
     return core::Json{{"min_levels", LogMinLevelsJson()}};
 }
 
-core::Result<core::Json> AgentDispatcher::HandleDebugDraw(const DebugDrawParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleDebugDraw(const DebugDrawParams& Params) {
     world::DebugDrawBuffer& Debug = TargetRuntime.GetWorld().GetDebugDraw();
     const std::string& Kind = Params.Kind;
     if (Kind == "clear") {

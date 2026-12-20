@@ -42,7 +42,8 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(plana::test::MakeHeadlessConfig("plana-agent-tool-errors")));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     i32 NextId = 1;
     const auto Call = [&](std::string_view Method, const core::Json& Params) {
         return Dispatcher.ExecuteRequest({

@@ -147,10 +147,11 @@ EditorSession::~EditorSession() {
     Shutdown();
 }
 
-bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConfig& Config) {
+bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const EditorConfig& Config) {
     if (Impl->Initialized) {
         return true;
     }
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     if (!TargetRuntime.IsInitialized() || TargetRuntime.TryGetRenderer() == nullptr) {
         PLANA_LOG_ERROR("EditorSession requires an initialized Runtime with GPU Renderer");
         return false;
@@ -161,6 +162,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
         Impl->Shell.Shutdown();
         return false;
     }
+    Impl->Commands = &Commands;
     Impl->RuntimePtr = &TargetRuntime;
     Impl->ShownTuningRevisions.clear();
     Impl->Config = Config;
@@ -176,7 +178,7 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
     Impl->DirtyTuningDomains.clear();
 
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
-        TargetRuntime,
+        Commands,
         Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
                                             : platform::Utf8ToPath(Config.AiChatStateDirectory),
         Config.ConnectAiChatAtStart
@@ -197,13 +199,8 @@ bool EditorSession::Initialize(runtime::Runtime& TargetRuntime, const EditorConf
             .DebugName = "EditorLinearClampSampler",
         }
     );
-    Impl->EditCommands = std::make_unique<agent::AgentDispatcher>(TargetRuntime);
-    Impl->ContentBrowser = std::make_unique<ContentBrowserPanel>(
-        TargetRuntime,
-        *Impl->EditCommands,
-        Impl->UiLinearSampler,
-        Config.ThumbnailRendererPath
-    );
+    Impl->ContentBrowser =
+        std::make_unique<ContentBrowserPanel>(Commands, Impl->UiLinearSampler, Config.ThumbnailRendererPath);
 
     TargetRuntime.TryGetRenderer()->SetViewportCompositionMode(true);
     Impl->Immersive = false;
@@ -236,7 +233,6 @@ void EditorSession::Shutdown() {
         Impl->ChatPanel.reset();
     }
     Impl->ContentBrowser.reset();
-    Impl->EditCommands.reset();
 
     if (Impl->RuntimePtr != nullptr) {
         Impl->RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
@@ -261,6 +257,7 @@ void EditorSession::Shutdown() {
     }
 
     Impl->RuntimePtr = nullptr;
+    Impl->Commands = nullptr;
     Impl->Initialized = false;
 }
 
@@ -380,10 +377,6 @@ bool EditorSession::IsContentBrowserShown() const noexcept {
 
 bool EditorSession::IsAiChatConnected() const noexcept {
     return Impl && Impl->ChatPanel != nullptr && Impl->ChatPanel->IsConnected();
-}
-
-std::shared_ptr<agent::RebuildRestartSwitch> EditorSession::GetRebuildRestartSwitch() const {
-    return (Impl && Impl->ChatPanel != nullptr) ? Impl->ChatPanel->GetRebuildRestartSwitch() : nullptr;
 }
 
 u64 EditorSession::GetSavedOperationsCount() const noexcept {

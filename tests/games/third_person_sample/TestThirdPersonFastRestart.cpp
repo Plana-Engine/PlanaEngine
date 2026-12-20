@@ -40,7 +40,8 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks) {
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
         Inputs.PushBack(core::Json{{"move_axis", {0.0f, 1.0f}}});
     }
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const core::Json Response = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},

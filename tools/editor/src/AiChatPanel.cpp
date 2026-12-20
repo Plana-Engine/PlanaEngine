@@ -14,7 +14,8 @@
 #include <vector>
 
 #include "EditorShell.h"
-#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditSource.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -45,6 +46,9 @@ constexpr std::string_view ChatInstructions =
     "the person asks. This executable is running, so do not build it yourself (the link would fail): after changing "
     "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds, goes on where the game "
     "was and sends you the build result. Actions that need approval show buttons to the person.";
+
+// Who the chat's agent is among the agent sessions (EditSource).
+constexpr std::string_view AgentSessionId = "ai_chat";
 
 constexpr std::string_view MessageRow = "engine://ui/editor/chat_rows/message.ui.json";
 constexpr std::string_view DetailRow = "engine://ui/editor/chat_rows/detail.ui.json";
@@ -182,11 +186,17 @@ std::filesystem::path GetDefaultAiChatStateDirectory() {
     return GetExecutableDirectory() / "ai_chat";
 }
 
-AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path ChatStateDirectory, bool ConnectAtStart)
-    : RuntimePtr(&TargetRuntime)
+AiChatPanel::AiChatPanel(
+    agent::EditorCommandRegistry& InCommands,
+    std::filesystem::path ChatStateDirectory,
+    bool ConnectAtStart
+)
+    : Commands(InCommands)
+    , RuntimePtr(&InCommands.GetRuntime())
     , StateDirectory(std::move(ChatStateDirectory))
     , AutoConnect(ConnectAtStart) {
-    RebuildRestart->SetAvailable(true);
+    Commands.SetUndoJournal(&UndoJournal, agent::EditSource::Agent(std::string(AgentSessionId)));
+    Commands.GetRebuildRestartSwitch().SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
     if (PendingRestartResult.has_value()) {
         LoadRestartedGame(*PendingRestartResult);
@@ -234,7 +244,8 @@ bool AiChatPanel::IsConnected() const noexcept {
 }
 
 void AiChatPanel::Shutdown() {
-    RebuildRestart->SetAvailable(false);
+    Commands.GetRebuildRestartSwitch().SetAvailable(false);
+    Commands.SetUndoJournal(nullptr, agent::EditSource::Agent(std::string(AgentSessionId)));
     Chat.Stop();
     if (IpcServer != nullptr) {
         IpcServer->Stop();
@@ -267,7 +278,7 @@ bool AiChatPanel::StartChat() {
         return false;
     }
     if (IpcServer == nullptr) {
-        IpcServer = std::make_unique<agent::AgentIpcServer>(*RuntimePtr);
+        IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, std::string(AgentSessionId));
         if (const core::Result<void> Started = IpcServer->Start(agent::AgentIpcServerConfig{.Port = 0}); !Started) {
             IpcServer.reset();
             Chat.AddNote(
@@ -276,8 +287,6 @@ bool AiChatPanel::StartChat() {
             );
             return false;
         }
-        IpcServer->GetDispatcher().SetUndoJournal(&UndoJournal);
-        IpcServer->GetDispatcher().SetRebuildRestartSwitch(RebuildRestart);
     }
 
     agent::AiChatConfig Config;
@@ -571,7 +580,8 @@ void AiChatPanel::SaveSessionIdIfChanged() {
 }
 
 void AiChatPanel::UpdateRebuildRestart() {
-    if (const std::optional<agent::RebuildRestartOptions> Requested = RebuildRestart->TakeRequest()) {
+    if (const std::optional<agent::RebuildRestartOptions> Requested =
+            Commands.GetRebuildRestartSwitch().TakeRequest()) {
         RestartRequested = Requested;
         Chat.SetHoldQueuedTurns(true);
         Chat.AddNote(agent::AiChatEntryKind::Status, "Rebuild and restart: starts when the AI's reply ends");

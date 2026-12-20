@@ -12,6 +12,7 @@
 #include "ScreenshotKey.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcServer.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/CanonicalJson.h"
@@ -170,7 +171,7 @@ i32 RunCli(
         return 1;
     }
 
-    std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart;
+    agent::EditorCommandRegistry Commands(EngineRuntime);
 #if !defined(PLANA_HEADLESS_ONLY)
     std::unique_ptr<editor::EditorSession> ActiveEditor;
     if (Parsed->LaunchEditor) {
@@ -178,12 +179,11 @@ i32 RunCli(
         editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.StartPaused = true;
-        if (!ActiveEditor->Initialize(EngineRuntime, ToolsConfig)) {
+        if (!ActiveEditor->Initialize(Commands, ToolsConfig)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
-        RebuildRestart = ActiveEditor->GetRebuildRestartSwitch();
     }
 #endif
 
@@ -198,7 +198,7 @@ i32 RunCli(
 
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
     if (Parsed->AgentPort.has_value()) {
-        IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
+        IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, "agent_port");
         if (const core::Result<void> Started =
                 IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort});
             !Started) {
@@ -213,12 +213,10 @@ i32 RunCli(
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
-        IpcServer->GetDispatcher().SetRebuildRestartSwitch(RebuildRestart);
     }
 
     if (!BatchCommands.empty()) {
-        agent::AgentDispatcher Dispatcher(EngineRuntime);
-        Dispatcher.SetRebuildRestartSwitch(RebuildRestart);
+        agent::AgentDispatcher Dispatcher(Commands, "rpc");
         for (const std::string& Command : BatchCommands) {
             const std::string Response = Dispatcher.ExecuteRequestText(Command);
             if (!Response.empty()) {
@@ -237,8 +235,7 @@ i32 RunCli(
             (void)_setmode(_fileno(stdin), _O_BINARY);
             (void)_setmode(_fileno(stdout), _O_BINARY);
 #endif
-            agent::AgentDispatcher Dispatcher(EngineRuntime);
-            Dispatcher.SetRebuildRestartSwitch(RebuildRestart);
+            agent::AgentDispatcher Dispatcher(Commands, "mcp_stdio");
             agent::McpServerBridge Bridge(Dispatcher);
             ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
         } else if (!Parsed->MovieDirectory.empty()) {

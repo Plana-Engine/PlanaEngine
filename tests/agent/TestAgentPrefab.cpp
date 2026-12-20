@@ -72,7 +72,8 @@ TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns wi
     Config.GameContentRootDirectory = GameRoot.Path.string();
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
 
@@ -196,7 +197,8 @@ TEST_CASE("prefab_thumbnail needs rendering", "[agent]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-agent-prefab-thumbnail-headless")));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
         {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
@@ -235,7 +237,8 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping prefab thumbnail test");
     }
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
     const world::EntityId Camera = world::SelectActiveCamera(Engine.GetWorld()).Entity;
@@ -324,9 +327,10 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("prefab_create");
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     agent::AgentUndoJournal Journal;
-    Dispatcher.SetUndoJournal(&Journal);
+    Commands.SetUndoJournal(&Journal, agent::EditSource::Agent("test"));
     world::World& WorldRef = Engine.GetWorld();
 
     const world::EntityId Tower = WorldRef.Spawn("Tower");
@@ -409,9 +413,10 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("patch_back");
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     agent::AgentUndoJournal Journal;
-    Dispatcher.SetUndoJournal(&Journal);
+    Commands.SetUndoJournal(&Journal, agent::EditSource::Agent("test"));
     world::World& WorldRef = Engine.GetWorld();
     const auto Request = [&](const char* Method, const plana::core::Json& Params) {
         return Dispatcher.ExecuteRequest({{"jsonrpc", "2.0"}, {"id", 1}, {"method", Method}, {"params", Params}});

@@ -1,12 +1,15 @@
-// The agent tool catalog: every RPC tool's name, kind, description and JSON Schema for its params.
+// The engine commands (name, kind, description and JSON Schema of the params, handler) and how one runs.
+
+#include "plana/agent/EditorCommandRegistry.h"
 
 #include <algorithm>
+#include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -32,7 +35,7 @@ namespace {
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(const world::World& SourceWorld) {
+std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::World& SourceWorld) {
     core::Json ComponentProperties = core::Json::MakeObject();
     for (const core::TypeDescriptor* Description : SourceWorld.GetRegisteredComponents()) {
         if (Description->Name != "Name") {
@@ -45,16 +48,16 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         {"additionalProperties", false},
     };
 
-    std::vector<AgentToolSpecification> Tools;
+    std::vector<EditorCommand> Table;
     core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
     for (const std::string_view Name : runtime::Runtime::GetEngineStateNames()) {
         EngineStateTargets.PushBack(Name);
     }
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "world_query",
-            .Run = &CallTyped<WorldQueryParams, &AgentDispatcher::HandleWorldQuery>,
+            .Run = &CallTyped<WorldQueryParams, &EditorCommandRegistry::HandleWorldQuery>,
             .Description = "The one way to read the World: alive entities and their component values (filters, "
                            "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
                            "by tuning_patch domain, game resources by type name), include_schemas for the component, "
@@ -66,11 +69,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "engine_state",
-            .Run = &CallTyped<EngineStateParams, &AgentDispatcher::HandleEngineState>,
+            .Run = &CallTyped<EngineStateParams, &EditorCommandRegistry::HandleEngineState>,
             .Description =
                 "Engine internals that are not World data, by part ('all' = every part): GPU, assets, jobs, "
                 "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
@@ -87,11 +90,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "entity_inspect",
-            .Run = &CallTyped<EntityTargetParams, &AgentDispatcher::HandleEntityInspect>,
+            .Run = &CallTyped<EntityTargetParams, &EditorCommandRegistry::HandleEntityInspect>,
             .Description = "One entity's engine internals by uuid (world_query finds it by name): physics (Jolt "
                            "body/character/ragdoll) and anim (graph, blend space, IK, retarget, morphs). Its component "
                            "values are world_query {uuid}",
@@ -99,11 +102,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "entity_local_to_world",
-            .Run = &CallTyped<EntityLocalToWorldParams, &AgentDispatcher::HandleEntityLocalToWorld>,
+            .Run = &CallTyped<EntityLocalToWorldParams, &EditorCommandRegistry::HandleEntityLocalToWorld>,
             .Description =
                 "Turn points given in an anchor entity's own space into world values to put into entity_spawn, "
                 "prefab_spawn or entity_patch as they are: 'in front of X by 2 m' is position [0, 0, -2] (the "
@@ -115,11 +118,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Edit,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Edit,
             .Name = "entity_spawn",
-            .Run = &CallTyped<EntitySpawnParams, &AgentDispatcher::HandleEntitySpawn>,
+            .Run = &CallTyped<EntitySpawnParams, &EditorCommandRegistry::HandleEntitySpawn>,
             .Description = "Spawn an ECS entity in WorldPosition64 coordinates with declarative components. Axes: "
                            "right-handed, +Y up, meters; every entity (cameras too) faces local -Z, right is local "
                            "+X. look_at turns local -Z toward the point. To place it relative to another entity, get "
@@ -128,11 +131,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Edit,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Edit,
             .Name = "prefab_spawn",
-            .Run = &CallTyped<PrefabSpawnParams, &AgentDispatcher::HandlePrefabSpawn>,
+            .Run = &CallTyped<PrefabSpawnParams, &EditorCommandRegistry::HandlePrefabSpawn>,
             .Description =
                 "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
                 "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
@@ -144,11 +147,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Edit,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Edit,
             .Name = "prefab_create",
-            .Run = &CallTyped<PrefabCreateParams, &AgentDispatcher::HandlePrefabCreate>,
+            .Run = &CallTyped<PrefabCreateParams, &EditorCommandRegistry::HandlePrefabCreate>,
             .Description = "Save an entity and its children as a new prefab file (engine:// or "
                            "game://prefabs/<name>.prefab.json; an existing file is refused) and turn them into an "
                            "instance of it: the root keeps its uuid, name, placement and parent, the children get "
@@ -159,11 +162,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "prefab_thumbnail",
-            .Run = &CallTyped<PrefabThumbnailParams, &AgentDispatcher::HandlePrefabThumbnail>,
+            .Run = &CallTyped<PrefabThumbnailParams, &EditorCommandRegistry::HandlePrefabThumbnail>,
             .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
                            "active camera from the front, captures, then removes the instance and puts the camera "
                            "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
@@ -172,11 +175,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Edit,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Edit,
             .Name = "entity_patch",
-            .Run = &CallTyped<EntityPatchParams, &AgentDispatcher::HandleEntityPatch>,
+            .Run = &CallTyped<EntityPatchParams, &EditorCommandRegistry::HandleEntityPatch>,
             .Description = "Modify an existing entity by uuid (partial field patch; world_query finds the uuid by "
                            "name). Removing an entity is entity_despawn. Axes: right-handed, +Y up, meters; "
                            "every entity (cameras too) faces local -Z, "
@@ -185,22 +188,22 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Edit,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Edit,
             .Name = "entity_despawn",
-            .Run = &CallTyped<EntityTargetParams, &AgentDispatcher::HandleEntityDespawn>,
+            .Run = &CallTyped<EntityTargetParams, &EditorCommandRegistry::HandleEntityDespawn>,
             .Description = "Despawn an entity by uuid, with its children (entities whose ChildOf chain leads to it); "
                            "returns every removed uuid in despawned_uuids",
             .InputSchema = EntityTargetParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "sim_step",
-            .Run = &CallTyped<SimStepParams, &AgentDispatcher::HandleSimStep>,
+            .Run = &CallTyped<SimStepParams, &EditorCommandRegistry::HandleSimStep>,
             .Description =
                 "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
                 "then optionally observe the result in the same call. Each inputs[] entry is one frame "
@@ -218,11 +221,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "world_send_request",
-            .Run = &CallTyped<WorldSendRequestParams, &AgentDispatcher::HandleWorldSendRequest>,
+            .Run = &CallTyped<WorldSendRequestParams, &EditorCommandRegistry::HandleWorldSendRequest>,
             .Description =
                 "Send a one-shot command to an engine system, the same request game code sends with "
                 "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: <uuid>, "
@@ -231,11 +234,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .InputSchema = WorldSendRequestParams::DescribeType().BuildJsonSchema(),
         }
     );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "world_read_messages",
-            .Run = &CallTyped<WorldReadMessagesParams, &AgentDispatcher::HandleWorldReadMessages>,
+            .Run = &CallTyped<WorldReadMessagesParams, &EditorCommandRegistry::HandleWorldReadMessages>,
             .Description =
                 "Read what happened in the last tick: the messages of one type that engine and game systems wrote "
                 "(type CollisionMessage: contacts and trigger overlaps; AnimationNotifyMessage: footsteps). Step "
@@ -245,11 +248,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "sim_set_speed",
-            .Run = &CallTyped<SimSetSpeedParams, &AgentDispatcher::HandleSimSetSpeed>,
+            .Run = &CallTyped<SimSetSpeedParams, &EditorCommandRegistry::HandleSimSetSpeed>,
             .Description =
                 "Set how fast the game plays for watching: 1 normal, below 1 slow motion (each tick advances "
                 "less time), above 1 fast forward (more ticks per frame). Range 0.05 to 4; sound plays only "
@@ -259,11 +262,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "render_capture",
-            .Run = &CallTyped<RenderCaptureParams, &AgentDispatcher::HandleRenderCapture>,
+            .Run = &CallTyped<RenderCaptureParams, &EditorCommandRegistry::HandleRenderCapture>,
             .Description =
                 "Render the current scene offscreen, save PNG, and optionally run Golden Image "
                 "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
@@ -278,11 +281,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "capture_read",
-            .Run = &CallTyped<CaptureReadParams, &AgentDispatcher::HandleCaptureRead>,
+            .Run = &CallTyped<CaptureReadParams, &EditorCommandRegistry::HandleCaptureRead>,
             .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
                            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
                            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). path is a "
@@ -290,17 +293,17 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .InputSchema = CaptureReadParams::DescribeType().BuildJsonSchema(),
         }
     );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "capture_restore",
             .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
+                [](EditorCommandRegistry& Commands, const core::Json& Params) {
                     core::Result<core::Json> Restored =
-                        CallTyped<CaptureRestoreParams, &AgentDispatcher::HandleCaptureRestore>(Dispatcher, Params);
-                    if (Restored && Dispatcher.UndoJournal != nullptr &&
+                        CallTyped<CaptureRestoreParams, &EditorCommandRegistry::HandleCaptureRestore>(Commands, Params);
+                    if (Restored && Commands.UndoJournal != nullptr &&
                         (*Restored)["scene_loaded"].AsBool().value_or(false)) {
-                        Dispatcher.UndoJournal->NoteSceneReplaced();
+                        Commands.UndoJournal->NoteSceneReplaced();
                     }
                     return Restored;
                 },
@@ -315,11 +318,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "log_read",
-            .Run = &CallTyped<LogReadParams, &AgentDispatcher::HandleLogRead>,
+            .Run = &CallTyped<LogReadParams, &EditorCommandRegistry::HandleLogRead>,
             .Description =
                 "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
                 "after_sequence = the last_sequence of your previous read to get only new lines; check this "
@@ -332,11 +335,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "log_set_level",
-            .Run = &CallTyped<LogSetLevelParams, &AgentDispatcher::HandleLogSetLevel>,
+            .Run = &CallTyped<LogSetLevelParams, &EditorCommandRegistry::HandleLogSetLevel>,
             .Description =
                 "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, "
                 "for all. Lines below it are never made, so log_read cannot show them. Every category starts at "
@@ -347,11 +350,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "perf_inspect",
-            .Run = &CallTyped<PerformanceInspectParams, &AgentDispatcher::HandlePerformanceSnapshot>,
+            .Run = &CallTyped<PerformanceInspectParams, &EditorCommandRegistry::HandlePerformanceSnapshot>,
             .Description = "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, "
                            "max and p50/p95/p99 of the recent frames, the slowest recent frame broken down into "
                            "stages and its slowest systems, the systems with the most total time (top_systems, "
@@ -363,14 +366,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "scene_load",
             .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(
-                        CallTyped<SceneLoadParams, &AgentDispatcher::HandleSceneLoad>(Dispatcher, Params)
+                [](EditorCommandRegistry& Commands, const core::Json& Params) {
+                    return Commands.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneLoadParams, &EditorCommandRegistry::HandleSceneLoad>(Commands, Params)
                     );
                 },
             .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
@@ -380,11 +383,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "scene_save",
-            .Run = &CallTyped<SceneSaveParams, &AgentDispatcher::HandleSceneSave>,
+            .Run = &CallTyped<SceneSaveParams, &EditorCommandRegistry::HandleSceneSave>,
             .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
                            "was loaded (values as they were set; positions the simulation moved are never saved). "
                            "'path' is a logical VFS path inside a writable mount such as "
@@ -396,24 +399,24 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "navigation_bake",
-            .Run = &CallTyped<NavigationBakeParams, &AgentDispatcher::HandleNavigationBake>,
+            .Run = &CallTyped<NavigationBakeParams, &EditorCommandRegistry::HandleNavigationBake>,
             .Description = "Write the current static navigation mesh to cooked content for reuse on scene load. "
                            "Run sim_step first after loading a scene with NavigationSurface.",
             .InputSchema = NavigationBakeParams::DescribeType().BuildJsonSchema(),
         }
     );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "scene_reload",
             .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(
-                        CallTyped<SceneReloadParams, &AgentDispatcher::HandleSceneReload>(Dispatcher, Params)
+                [](EditorCommandRegistry& Commands, const core::Json& Params) {
+                    return Commands.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneReloadParams, &EditorCommandRegistry::HandleSceneReload>(Commands, Params)
                     );
                 },
             .Description = "Restart the loaded scene: read its .scene.json file from disk again and reset the "
@@ -424,14 +427,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "scene_clear",
             .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(
-                        CallTyped<SceneClearParams, &AgentDispatcher::HandleSceneClear>(Dispatcher, Params)
+                [](EditorCommandRegistry& Commands, const core::Json& Params) {
+                    return Commands.NoteSceneReplacedOnSuccess(
+                        CallTyped<SceneClearParams, &EditorCommandRegistry::HandleSceneClear>(Commands, Params)
                     );
                 },
             .Description = "Clear all entities and switch to an empty scene",
@@ -439,11 +442,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "tuning_patch",
-            .Run = &CallTyped<TuningPatchParams, &AgentDispatcher::HandleTuningPatch>,
+            .Run = &CallTyped<TuningPatchParams, &EditorCommandRegistry::HandleTuningPatch>,
             .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
                            "fields only (world_query include_resources shows them). Live only: "
                            "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
@@ -451,21 +454,21 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "debug_draw",
-            .Run = &CallTyped<DebugDrawParams, &AgentDispatcher::HandleDebugDraw>,
+            .Run = &CallTyped<DebugDrawParams, &EditorCommandRegistry::HandleDebugDraw>,
             .Description = "Emit WorldPosition64 debug lines, wire boxes, wire spheres, or axes",
             .InputSchema = DebugDrawParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "engine_quit",
-            .Run = &CallTyped<EngineQuitParams, &AgentDispatcher::HandleEngineQuit>,
+            .Run = &CallTyped<EngineQuitParams, &EditorCommandRegistry::HandleEngineQuit>,
             .Description = "Quit the running engine: its window closes and the process exits after this reply, so "
                            "every later tool call fails until the user starts the engine again. Unsaved "
                            "entity_spawn / entity_patch changes are lost (scene_save first to keep them). Quit "
@@ -475,11 +478,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "engine_rebuild_restart",
-            .Run = &CallTyped<EngineRebuildRestartParams, &AgentDispatcher::HandleEngineRebuildRestart>,
+            .Run = &CallTyped<EngineRebuildRestartParams, &EditorCommandRegistry::HandleEngineRebuildRestart>,
             .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
                            "executables and starts again where the game was (every entity, field and running "
                            "state, the pause and the unsaved scene changes); the conversation continues with a "
@@ -491,11 +494,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "material_inspect",
-            .Run = &CallTyped<MaterialInspectParams, &AgentDispatcher::HandleMaterialInspect>,
+            .Run = &CallTyped<MaterialInspectParams, &EditorCommandRegistry::HandleMaterialInspect>,
             .Description =
                 "Material look values in the <model>.cook.json rule vocabulary. target = a cooked model name "
                 "(lists every material its meshes use) or a material path <model>/mat_<n>. Each entry "
@@ -504,11 +507,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .InputSchema = MaterialInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "material_patch",
-            .Run = &CallTyped<MaterialPatchParams, &AgentDispatcher::HandleMaterialPatch>,
+            .Run = &CallTyped<MaterialPatchParams, &EditorCommandRegistry::HandleMaterialPatch>,
             .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json keys: "
                            "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
                            "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
@@ -522,22 +525,22 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .InputSchema = MaterialPatchParams::DescribeType().BuildJsonSchema(),
         }
     );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "material_reset",
-            .Run = &CallTyped<MaterialResetParams, &AgentDispatcher::HandleMaterialReset>,
+            .Run = &CallTyped<MaterialResetParams, &EditorCommandRegistry::HandleMaterialReset>,
             .Description = "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
                            "values show again",
             .InputSchema = MaterialResetParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "replay_save",
-            .Run = &CallTyped<ReplaySaveParams, &AgentDispatcher::HandleReplaySave>,
+            .Run = &CallTyped<ReplaySaveParams, &EditorCommandRegistry::HandleReplaySave>,
             .Description = "Save the input the engine recorded since the scene last started (load, reload or replay; "
                            "up to an hour) as a .replay.json file, with the start state (scene with its unsaved "
                            "changes, tuning) and the current simulation state hash as the expected end. Use it when "
@@ -547,14 +550,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .InputSchema = ReplaySaveParams::DescribeType().BuildJsonSchema(),
         }
     );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "replay_play",
             .Run =
-                [](AgentDispatcher& Dispatcher, const core::Json& Params) {
-                    return Dispatcher.NoteSceneReplacedOnSuccess(
-                        CallTyped<ReplayPlayParams, &AgentDispatcher::HandleReplayPlay>(Dispatcher, Params)
+                [](EditorCommandRegistry& Commands, const core::Json& Params) {
+                    return Commands.NoteSceneReplacedOnSuccess(
+                        CallTyped<ReplayPlayParams, &EditorCommandRegistry::HandleReplayPlay>(Commands, Params)
                     );
                 },
             .Description = "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
@@ -567,32 +570,32 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .InputSchema = ReplayPlayParams::DescribeType().BuildJsonSchema(),
         }
     );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Query,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Query,
             .Name = "replay_inspect",
-            .Run = &CallTyped<ReplayInspectParams, &AgentDispatcher::HandleReplayInspect>,
+            .Run = &CallTyped<ReplayInspectParams, &EditorCommandRegistry::HandleReplayInspect>,
             .Description = "Replay progress and result (phase idle / playing / finished / stopped, tick, matches "
                            "with expected and actual state hash) and what is being recorded now (start tick, ticks, "
                            "changes a replay would not repeat)",
             .InputSchema = ReplayInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "replay_stop",
-            .Run = &CallTyped<ReplayStopParams, &AgentDispatcher::HandleReplayStop>,
+            .Run = &CallTyped<ReplayStopParams, &EditorCommandRegistry::HandleReplayStop>,
             .Description = "Stop a running replay; live input drives the game again from the current state",
             .InputSchema = ReplayStopParams::DescribeType().BuildJsonSchema(),
         }
     );
 
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "playtest_run",
-            .Run = &CallTyped<PlaytestRunParams, &AgentDispatcher::HandlePlaytestRun>,
+            .Run = &CallTyped<PlaytestRunParams, &EditorCommandRegistry::HandlePlaytestRun>,
             .Description =
                 "Play a .playtest.json scenario inside this call and return its report: the steps "
                 "(Step, MoveTo, LookAt, WaitUntil, Check, Call) play through sim_step input and the "
@@ -605,52 +608,141 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
-    for (AgentToolSpecification& Tool : Tools) {
-        switch (Tool.Kind) {
-            case AgentToolKind::Query:
-                Tool.Description += ". [query: reads only]";
+    for (EditorCommand& Command : Table) {
+        switch (Command.Kind) {
+            case EditorCommandKind::Query:
+                Command.Description += ". [query: reads only]";
                 break;
-            case AgentToolKind::Edit:
-                Tool.Description += ". [edit: recorded for scene_save]";
+            case EditorCommandKind::Edit:
+                Command.Description += ". [edit: recorded for scene_save]";
                 break;
-            case AgentToolKind::Control:
-                Tool.Description += ". [control: drives the running engine; scene_save never keeps it]";
+            case EditorCommandKind::Control:
+                Command.Description += ". [control: drives the running engine; scene_save never keeps it]";
                 break;
         }
     }
-    return Tools;
+    return Table;
 }
 
-const char* AgentToolKindToString(AgentToolKind Kind) noexcept {
+const char* EditorCommandKindToString(EditorCommandKind Kind) noexcept {
     switch (Kind) {
-        case AgentToolKind::Query:
+        case EditorCommandKind::Query:
             return "query";
-        case AgentToolKind::Edit:
+        case EditorCommandKind::Edit:
             return "edit";
-        case AgentToolKind::Control:
+        case EditorCommandKind::Control:
             return "control";
     }
     return "control";
 }
 
-std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalog() const {
-    return BuildToolCatalogForWorld(TargetRuntime.GetWorld());
-}
+EditorCommandRegistry::EditorCommandRegistry(runtime::Runtime& InRuntime) noexcept
+    : TargetRuntime(InRuntime) {}
 
-const AgentToolSpecification* AgentDispatcher::FindTool(std::string_view Name) {
-    const usize ComponentCount = TargetRuntime.GetWorld().GetRegisteredComponents().size();
-    if (CachedToolCatalog.empty() || CachedToolCatalogComponentCount != ComponentCount) {
-        CachedToolCatalog = BuildToolCatalog();
-        CachedToolCatalogComponentCount = ComponentCount;
+const std::vector<EditorCommand>& EditorCommandRegistry::ListCommands() {
+    const world::World& SourceWorld = TargetRuntime.GetWorld();
+    const usize ComponentCount = SourceWorld.GetRegisteredComponents().size();
+    if (CachedCommands.empty() || CachedComponentCount != ComponentCount) {
+        CachedCommands = BuildCommands(SourceWorld);
+        CachedComponentCount = ComponentCount;
     }
-    const auto It = std::ranges::find(CachedToolCatalog, Name, &AgentToolSpecification::Name);
-    return It == CachedToolCatalog.end() ? nullptr : &*It;
+    return CachedCommands;
 }
 
-std::vector<AgentToolSpecification> AgentDispatcher::BuildDefaultToolCatalog() {
-    world::World DefaultWorld;
-    runtime::Runtime::RegisterEngineComponents(DefaultWorld);
-    return BuildToolCatalogForWorld(DefaultWorld);
+const EditorCommand* EditorCommandRegistry::FindCommand(std::string_view Name) {
+    const std::vector<EditorCommand>& Commands = ListCommands();
+    const auto It = std::ranges::find(Commands, Name, &EditorCommand::Name);
+    return It == Commands.end() ? nullptr : &*It;
+}
+
+core::Result<core::Json> EditorCommandRegistry::Invoke(
+    std::string_view Name,
+    const core::Json& Params,
+    const EditSource& Source
+) {
+    if (!Params.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} params must be a JSON object", Name));
+    }
+    const EditorCommand* Command = FindCommand(Name);
+    if (Command == nullptr) {
+        std::string Message = std::format("Unknown tool '{}'", Name);
+        if (Name.find('.') != std::string_view::npos) {
+            Message += "; tool names use '_', never '.' (tools/list has them all)";
+        } else if (Name == "subsystem_inspect") {
+            Message +=
+                "; World values (entities, components, tunings, game resources) are world_query, engine "
+                "internals engine_state";
+        }
+        return core::Fail(core::ErrorCode::NotFound, std::move(Message));
+    }
+    // A command may run others (playtest_run), so the outer one's source and journal come back after each.
+    const EditSource* const OuterSource = std::exchange(RunningSource, &Source);
+    AgentUndoJournal* const OuterJournal =
+        std::exchange(UndoJournal, Source == JournalSource ? AttachedJournal : nullptr);
+    core::Result<core::Json> Result = Command->Run(*this, Params);
+    RunningSource = OuterSource;
+    UndoJournal = OuterJournal;
+    ++CommandsRun;
+    CommandsFailed += Result ? 0u : 1u;
+    return Result;
+}
+
+core::Json EditorCommandRegistry::Inspect() const {
+    return core::Json{
+        {"subsystem", "plana::agent::EditorCommandRegistry"},
+        {"commands_run", CommandsRun},
+        {"commands_failed", CommandsFailed},
+        {"quit_requested", QuitRequested},
+    };
+}
+
+core::Result<core::Json> EditorCommandRegistry::NoteSceneReplacedOnSuccess(core::Result<core::Json> Result) {
+    if (Result && UndoJournal != nullptr) {
+        UndoJournal->NoteSceneReplaced();
+    }
+    return Result;
+}
+
+const core::TypeDescriptor& EngineQuitParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EngineQuitParams>("EngineQuitParams").Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EngineRebuildRestartParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EngineRebuildRestartParams>("EngineRebuildRestartParams")
+            .Field("Fresh", &EngineRebuildRestartParams::Fresh)
+            .Describe("Start the scene from its file instead of where the game was")
+            .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleEngineQuit(const EngineQuitParams& /*Params*/) {
+    QuitRequested = true;
+    TargetRuntime.GetPlatform().RequestQuit();
+    PLANA_LOG_INFO("Received engine_quit request");
+    return core::Json{{"quitting", true}};
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleEngineRebuildRestart(const EngineRebuildRestartParams& Params) {
+    const RebuildRestartOptions Options{.Fresh = Params.Fresh};
+    if (!RebuildRestart.IsAvailable()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "engine_rebuild_restart works only from the Editor AI chat; ask the user to rebuild "
+            "and restart the engine"
+        );
+    }
+    RebuildRestart.Request(Options);
+    PLANA_LOG_INFO("Received engine_rebuild_restart request (fresh: {})", Options.Fresh);
+    return core::Json{
+        {"restart_scheduled", true},
+        {"next",
+         Options.Fresh ? "End your reply now. When it ends the engine quits, rebuilds, starts the scene again from its "
+                         "file and sends you a message with the build result."
+                       : "End your reply now. When it ends the engine quits, rebuilds, starts again where the game was "
+                         "and sends you a message with the build result and what did not carry over."},
+    };
 }
 
 }  // namespace plana::agent

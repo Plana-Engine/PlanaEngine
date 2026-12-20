@@ -41,7 +41,8 @@ TEST_CASE("Template 3D: the player's character spawns at the PlayerStart and wal
     CHECK(Prefab->Path == games::template_3d::prefabs::PlayerCharacter());
     CHECK(World.TryGet<physics::CharacterControllerComponent>(Character) != nullptr);
 
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const core::Json Walk = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},

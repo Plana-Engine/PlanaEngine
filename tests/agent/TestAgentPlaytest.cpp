@@ -43,7 +43,8 @@ public:
     PlaytestSession& operator=(const PlaytestSession&) = delete;
 
     [[nodiscard]] plana::core::Json Run(std::string_view Path, plana::u32 Runs = 1u) {
-        plana::agent::AgentDispatcher Dispatcher(Engine);
+        plana::agent::EditorCommandRegistry Commands(Engine);
+        plana::agent::AgentDispatcher Dispatcher(Commands, "test");
         plana::core::Json Params{{"path", Path}};
         if (Runs != 1u) {
             Params["runs"] = Runs;
@@ -453,7 +454,8 @@ TEST_CASE(
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
         Result.Report = Response["result"];
-        plana::agent::AgentDispatcher Dispatcher(Session.Engine);
+        plana::agent::EditorCommandRegistry Commands(Session.Engine);
+        plana::agent::AgentDispatcher Dispatcher(Commands, "test");
         const core::Result<Json> Player = Dispatcher.InvokeMethod("world_query", {{"name", "PlayerMannequin"}});
         REQUIRE(Player.has_value());
         const Json& Position = (*Player)["entities"][0]["components"]["Transform"]["position"];

@@ -15,8 +15,8 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
@@ -153,7 +153,7 @@ const core::TypeDescriptor& PrefabThumbnailParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const PrefabSpawnParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(const PrefabSpawnParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
     world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(Params.Prefab)};
@@ -213,7 +213,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const PrefabSpawnPar
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const PrefabThumbnailParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const PrefabThumbnailParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& PrefabText = Params.Prefab;
     const std::string& OutputPath = Params.OutputPath;
@@ -286,7 +286,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const PrefabThum
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(const PrefabCreateParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& PathText = Params.Path;
     core::Uuid RootUuid{};

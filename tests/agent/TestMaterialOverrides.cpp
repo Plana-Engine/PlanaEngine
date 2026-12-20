@@ -127,9 +127,10 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     agent::AgentUndoJournal Journal;
-    Dispatcher.SetUndoJournal(&Journal);
+    Commands.SetUndoJournal(&Journal, agent::EditSource::Agent("test"));
     const std::string Cloth = "engine://models/toon_test_kit/mat_5";
 
     REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Hair"}}).has_value());
@@ -170,6 +171,6 @@ TEST_CASE(
     CHECK(PartlyRestored.error().Message.find("no_such_mat") != std::string::npos);
     CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Cloth");
 
-    Dispatcher.SetUndoJournal(nullptr);
+    Commands.SetUndoJournal(nullptr, agent::EditSource::Agent("test"));
     Engine.Shutdown();
 }

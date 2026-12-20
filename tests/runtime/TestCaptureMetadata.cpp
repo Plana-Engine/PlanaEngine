@@ -156,7 +156,8 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
     {
         CaptureSceneFixture Fixture("plana_capture_restore");
         REQUIRE(Fixture.Start());
-        agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        agent::EditorCommandRegistry Commands(Fixture.Engine);
+        agent::AgentDispatcher Dispatcher(Commands, "test");
 
         Fixture.CameraTransform().Position = core::WorldPosition64{3.0, 2.0, 1.0};
         (void)Invoke(
@@ -240,7 +241,8 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     CaptureSceneFixture Fixture("plana_capture_restore_fallbacks");
     REQUIRE(Fixture.Start());
-    agent::AgentDispatcher Dispatcher(Fixture.Engine);
+    agent::EditorCommandRegistry Commands(Fixture.Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& WorldRef = Fixture.Engine.GetWorld();
     constexpr const char* HeldShot = "engine://sequences/held_shot.sequence.json";
     std::filesystem::create_directories(Fixture.TemporaryRoot / "content" / "sequences");

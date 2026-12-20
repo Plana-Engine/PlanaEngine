@@ -1498,7 +1498,8 @@ TEST_CASE(
     CHECK(Params.Substeps == 3u);
     CHECK(Params.Wind.Strength == Catch::Approx(0.33f));
 
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const u64 RevisionBeforePatch = Revision();
     const core::Json GoodPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},

@@ -7,13 +7,9 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
-namespace plana::runtime {
-class Runtime;
-}
-
 namespace plana::agent {
 
-class AgentDispatcher;
+class EditorCommandRegistry;
 
 struct AgentIpcServerConfig {
     u16 Port = 0;
@@ -29,7 +25,8 @@ struct AgentIpcServerConfig {
 // and any other first message close the connection without running an RPC.
 class AgentIpcServer {
 public:
-    explicit AgentIpcServer(runtime::Runtime& InRuntime);
+    // Every client of this server is the agent session SessionId (EditSource).
+    AgentIpcServer(EditorCommandRegistry& InCommands, std::string SessionId);
     ~AgentIpcServer();
 
     AgentIpcServer(const AgentIpcServer&) = delete;
@@ -52,9 +49,6 @@ public:
 
     // Serves headless RPC requests on the calling thread until `engine_quit` or Platform quit.
     void ServeUntilShutdown();
-
-    [[nodiscard]] AgentDispatcher& GetDispatcher() noexcept;
-    [[nodiscard]] const AgentDispatcher& GetDispatcher() const noexcept;
 
     [[nodiscard]] core::Json Inspect() const;
 
