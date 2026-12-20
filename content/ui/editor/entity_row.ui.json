@@ -49,7 +49,7 @@
       "name": "entity_icon_box",
       "components": {
         "ChildOf": {
-          "parent": "ed17e000-0000-4000-8000-000000000002"
+          "parent": "button"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -105,7 +105,7 @@
           "style": "editor_item"
         },
         "ChildOf": {
-          "parent": "ed17e000-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "align_items": "Center",
