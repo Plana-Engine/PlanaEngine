@@ -120,7 +120,7 @@ SocketWait WaitReadable(NativeSocket Socket, std::chrono::milliseconds Timeout) 
     const i32 Ready = WSAPoll(&Entry, 1, static_cast<INT>(Timeout.count()));
 #else
     pollfd Entry{.fd = Socket, .events = POLLIN, .revents = 0};
-    const i32 Ready = poll(&Entry, 1, static_cast<int>(Timeout.count()));
+    const i32 Ready = poll(&Entry, 1, static_cast<i32>(Timeout.count()));
 #endif
     if (Ready < 0) {
         return SocketWait::Failed;
