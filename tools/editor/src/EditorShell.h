@@ -232,7 +232,7 @@ public:
     void SelectPage(std::string_view Page);
     // Runs the shell's own layout actions (the bottom panel's Hide and the status bar's panel buttons); false for an
     // action EditorSession handles.
-    bool RunLayoutAction(const ui::UiRequestedAction& Action);
+    [[nodiscard]] bool RunLayoutAction(const ui::UiRequestedAction& Action);
     [[nodiscard]] bool IsMenuOpen() const noexcept;
 
 private:
