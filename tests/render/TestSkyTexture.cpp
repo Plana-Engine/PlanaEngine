@@ -1,5 +1,6 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -98,6 +99,17 @@ TEST_CASE("A sky texture is the visible sky and the ambient light, turned by its
     INFO("box " << FacingBox[0] << " " << FacingBox[1] << " " << FacingBox[2]);
     CHECK(FacingBox[2] > FacingBox[0]);
     CHECK(FacingBox[2] > FacingBox[1]);
+
+    // A coarser or finer baked sky keeps the ambient light it gives.
+    for (const u32 Resolution : {256u, 2048u}) {
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"advanced_sky_panorama_cube_resolution", Resolution}}));
+        const std::array<i32, 3> ResizedBox = PixelAt(Capture(), CenterX, CenterY);
+        INFO("resolution " << Resolution << ": " << ResizedBox[0] << " " << ResizedBox[1] << " " << ResizedBox[2]);
+        for (usize Channel = 0; Channel < ResizedBox.size(); ++Channel) {
+            CHECK(std::abs(ResizedBox[Channel] - FacingBox[Channel]) <= 2);
+        }
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"advanced_sky_panorama_cube_resolution", 1024}}));
 
     // A left turn brings what was on the right (+X, green) to the front and leaves yellow behind the camera.
     SimWorld.Get<world::EnvironmentComponent>(Environment).SkyYawDeg = core::Degrees{90.0f};

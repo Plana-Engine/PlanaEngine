@@ -350,7 +350,9 @@ struct Renderer::ImplState {
     }
     [[nodiscard]] static SkyCubeSizes PanoramaSkyCubes(u32 Resolution) {
         const u32 SkyDimension = std::clamp(Resolution, 256u, 2048u);
-        return {.SkyDimension = SkyDimension, .SkyMips = 8, .PrefilterDimension = SkyDimension / 4u};
+        // The coarsest mip is always about 8 texels wide, so the baked ambient light keeps its brightness.
+        const auto SkyMips = static_cast<u32>(std::bit_width(SkyDimension / 8u));
+        return {.SkyDimension = SkyDimension, .SkyMips = SkyMips, .PrefilterDimension = SkyDimension / 4u};
     }
     static constexpr u32 IrradianceCubeDimension = 32;
     static constexpr u32 PrefilterCubeMips = 5;
