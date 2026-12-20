@@ -34,9 +34,9 @@ Stage 2 샘플 두 개(`games/first_person_sample`, `games/third_person_sample`)
 ### 1.3 컴포넌트 이름·키가 자주 바뀌어 씬을 계속 옮겨야 했음
 
 - **겪은 일**: Stage 2 기간에 씬에 적히는 형식이 여러 번 바뀌었습니다: 부모 링크를 `ChildOf`로 분리(#443), `Mesh`·`SkinnedMesh`·`MaterialOverride`로 교체(#520), 켜기 방식과 단위 이름 정리(#513), `CharacterMoveInput`·`Tag` 추가(#523), 축 방향 변경(#469).
-  커밋된 씬은 `scripts/migrate_scenes.py`로 옮겼지만, CI가 보지 않는 로컬 씬은 2026-12-05에 14개 모두 열리지 않았습니다(키 이름 변경 #198이 적용되지 않았고 옮기는 스크립트가 먼저 지워짐).
+  커밋된 씬은 `scripts/content/migrate_scenes.py`로 옮겼지만, CI가 보지 않는 로컬 씬은 2026-12-05에 14개 모두 열리지 않았습니다(키 이름 변경 #198이 적용되지 않았고 옮기는 스크립트가 먼저 지워짐).
 - **추측**: 엔진 정리 기간이 끝나면 줄어들 불편이지만, 형식이 바뀔 때마다 로컬 씬까지 옮기는 단계가 빠지기 쉽습니다.
-- **다룰 곳**: `scripts/smoke_scenes.ps1`(Windows 빌드 뒤 로컬 씬 열기)가 이미 있어 추가 항목은 없습니다.
+- **다룰 곳**: `scripts/dev/smoke_scenes.ps1`(Windows 빌드 뒤 로컬 씬 열기)가 이미 있어 추가 항목은 없습니다.
 
 ### 1.4 같은 물체를 여러 개 놓으면 씬이 길어짐
 
@@ -82,7 +82,7 @@ Stage 2 샘플 두 개(`games/first_person_sample`, `games/third_person_sample`)
 
 ### 3.2 게임 샘플을 녹화하는 준비가 따로 필요함
 
-- **겪은 일**(2026-12-04 기준): `scripts/record_realtime.ps1`은 `plana.exe`만 띄워서, 게임 샘플을 녹화하려면 게임 exe와 `game://` 씬을 쓰는 임시 사본을 만들어야 했습니다.
+- **겪은 일**(2026-12-04 기준): `scripts/capture/record_realtime.ps1`은 `plana.exe`만 띄워서, 게임 샘플을 녹화하려면 게임 exe와 `game://` 씬을 쓰는 임시 사본을 만들어야 했습니다.
   녹화 중 입력은 `sim_step`에 0프레임 입력을 넣어 미리 쌓아야 했습니다.
 - **다룰 곳**: ROADMAP 플레이 중 개발의 "완료 조건 밖 후보: 엔진 내장 실시간 녹화".
 

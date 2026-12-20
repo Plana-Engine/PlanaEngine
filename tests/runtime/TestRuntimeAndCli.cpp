@@ -8,7 +8,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,6 +24,7 @@
 #include "TestResult.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/cli/CliApp.h"
@@ -330,13 +330,10 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         const std::string StageName(plana::core::EnumName(Stage));
         REQUIRE(StageMs.Contains(StageName));
         const plana::core::Json& Entry = StageMs[StageName];
-        REQUIRE(Entry["avg_ms"].AsF64().value_or(-1.0) >= 0.0);
-        REQUIRE(
-            Entry["max_ms"].AsF64().value_or(-1.0) >=
-            Entry["last_ms"].AsF64().value_or(std::numeric_limits<plana::f64>::infinity())
-        );
+        REQUIRE(plana::test::ValueOf(Entry["avg_ms"].AsF64()) >= 0.0);
+        REQUIRE(plana::test::ValueOf(Entry["max_ms"].AsF64()) >= plana::test::ValueOf(Entry["last_ms"].AsF64()));
     }
-    REQUIRE(StageMs["Physics"]["max_ms"].AsF64().value_or(0.0) > 0.0);
+    REQUIRE(plana::test::ValueOf(StageMs["Physics"]["max_ms"].AsF64()) > 0.0);
 
     EngineRuntime.Shutdown();
 }
@@ -554,14 +551,14 @@ public:
         Systems.Add(
             {.Name = "stage_order_probe.pre_physics",
              .Stage = plana::world::SystemStage::PrePhysics,
-             .After = {"character.root_motion_handoff"},
-             .Before = {"character.ragdoll_activation"}},
+             .After = {"gameplay.root_motion_handoff"},
+             .Before = {"gameplay.ragdoll_activation"}},
             ProbePrePhysics
         );
         Systems.Add(
             {.Name = "stage_order_probe.post_physics",
              .Stage = plana::world::SystemStage::PostPhysics,
-             .Before = {"character.humanoid_post_physics"}},
+             .Before = {"gameplay.humanoid_post_physics"}},
             ProbePostPhysics
         );
     }
@@ -672,9 +669,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
         Names{
-            "character.root_motion_handoff",
+            "gameplay.root_motion_handoff",
             "stage_order_probe.pre_physics",
-            "character.ragdoll_activation",
+            "gameplay.ragdoll_activation",
             "gameplay.kinematic_mover",
             "world.apply_commands",
             "navigation.follow_paths",
@@ -688,10 +685,11 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Systems.GetStageOrder(SystemStage::PostPhysics) ==
         Names{
             "stage_order_probe.post_physics",
-            "character.humanoid_post_physics",
+            "gameplay.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",
             "ai.run_behaviors",
@@ -709,7 +707,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.spring_bone",
             "anim.finish",
             "world.sync_animated_transforms",
-            "particles.step",
+            "render_extract.particles_step",
             "audio.footsteps",
             "audio.play_sounds"
         }
@@ -729,7 +727,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_frame_transforms",
             "world.select_active_camera",
             "render_extract.camera_focus",
-            "particles.frame",
+            "render_extract.particles_frame",
         }
     );
     CHECK(
@@ -739,7 +737,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "render_extract.view",
             "physics.debug_draw",
             "anim.skeleton_debug_draw",
-            "character.locomotion_debug_draw",
+            "gameplay.locomotion_debug_draw",
             "gameplay.player_start_debug_draw",
             "render_extract.extract",
         }
@@ -760,17 +758,17 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::PlayerInputs>());
 
     const plana::core::Json SystemsJson = EngineRuntime.Inspect()["systems"];
-    CHECK(SystemsJson["built"].AsBool().value_or(false));
+    CHECK(SystemsJson["built"] == true);
     CHECK(SystemsJson["stages"]["Animation"][0]["name"] == "anim.prepare");
-    CHECK(SystemsJson["stages"]["Animation"][0]["run_count"].AsU64().value_or(0) >= 1);
-    CHECK(SystemsJson["stages"]["FrameUpdate"][1]["run_count"].AsU64().value_or(0) == 1);
-    CHECK(SystemsJson["stages"]["Extract"][0]["run_count"].AsU64().value_or(0) == 1);
+    CHECK(plana::test::ValueOf(SystemsJson["stages"]["Animation"][0]["run_count"].AsU64()) >= 1);
+    CHECK(SystemsJson["stages"]["FrameUpdate"][1]["run_count"] == 1);
+    CHECK(SystemsJson["stages"]["Extract"][0]["run_count"] == 1);
 
     (void)EngineRuntime.BuildWorldRenderScene();
     const plana::core::Json AfterCapture = EngineRuntime.Inspect()["systems"]["stages"];
-    CHECK(AfterCapture["Extract"][0]["run_count"].AsU64().value_or(0) == 2);
-    CHECK(AfterCapture["FrameUpdate"][3]["name"] == "particles.frame");
-    CHECK(AfterCapture["FrameUpdate"][3]["run_count"].AsU64().value_or(0) == 1);
+    CHECK(AfterCapture["Extract"][0]["run_count"] == 2);
+    CHECK(AfterCapture["FrameUpdate"][3]["name"] == "render_extract.particles_frame");
+    CHECK(AfterCapture["FrameUpdate"][3]["run_count"] == 1);
 
     const plana::usize RanBeforePause = Seen->Ran.size();
     EngineRuntime.SetSimulationPaused(true);
@@ -803,10 +801,11 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==
         Names{
-            "character.humanoid_post_physics",
+            "gameplay.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",
             "ai.run_behaviors"
@@ -1000,10 +999,7 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(Snapshot["frames_executed"] == 6);
         REQUIRE(Snapshot["frame_wall_time_ms"]["warmup_frames"] == 1);
         REQUIRE(Snapshot["frame_wall_time_ms"]["timed_frames"] == 5);
-        REQUIRE(
-            Snapshot["frame_wall_time_ms"]["max_ms"].AsF64().value_or(std::numeric_limits<plana::f64>::infinity()) <
-            StallMs
-        );
+        REQUIRE(plana::test::ValueOf(Snapshot["frame_wall_time_ms"]["max_ms"].AsF64()) < StallMs);
     }
 
     SECTION("Warm-up covering the whole run leaves the aggregates empty but keeps the last frame") {
@@ -1115,11 +1111,13 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
     REQUIRE(Performance.Contains("result"));
     const plana::core::Json& Result = Performance["result"];
     REQUIRE(Result["frame_wall_time_ms"]["long_frames"] == Stats.LongFrames);
-    REQUIRE(Result["frame_wall_time_ms"]["long_frame_threshold_ms"].AsF64().value_or(0.0) == Catch::Approx(25.0));
+    REQUIRE(
+        plana::test::ValueOf(Result["frame_wall_time_ms"]["long_frame_threshold_ms"].AsF64()) == Catch::Approx(25.0)
+    );
     REQUIRE(Result["gpu"]["graphics_active"] == false);
     REQUIRE(Result["frame_wall_time_ms"]["recent_frames"] == Stats.TimedFrames);
-    REQUIRE(Result["frame_wall_time_ms"]["recent_p99_ms"].AsF64().value_or(0.0) >= 40.0);
-    REQUIRE(Result["slowest_recent_frame"]["wall_ms"].AsF64().value_or(0.0) >= 40.0);
+    REQUIRE(plana::test::ValueOf(Result["frame_wall_time_ms"]["recent_p99_ms"].AsF64()) >= 40.0);
+    REQUIRE(plana::test::ValueOf(Result["slowest_recent_frame"]["wall_ms"].AsF64()) >= 40.0);
     REQUIRE(Result["audio_output"].Contains("underrun_frames"));
 
     REQUIRE(EngineRuntime.GetStats().LongFrames == Stats.LongFrames);

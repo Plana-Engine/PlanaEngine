@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "AnimationEvaluation.h"
+#include "TestValueOf.h"
 #include "plana/core/Math.h"
 
 namespace {
@@ -51,7 +52,7 @@ TEST_CASE("The landing clip plays at full weight and fades out over its end", "[
     CHECK(LandPoseWeight(0.0f, 1.0f, 0.2f) == 1.0f);
     CHECK(LandPoseWeight(0.5f, 1.0f, 0.2f) == 1.0f);
     REQUIRE(LandPoseWeight(0.9f, 1.0f, 0.2f).has_value());
-    CHECK(LandPoseWeight(0.9f, 1.0f, 0.2f).value_or(0.0f) == Approx(0.5f));
+    CHECK(plana::test::ValueOf(LandPoseWeight(0.9f, 1.0f, 0.2f)) == Approx(0.5f));
     CHECK_FALSE(LandPoseWeight(1.0f, 1.0f, 0.2f).has_value());
     CHECK_FALSE(LandPoseWeight(1.5f, 1.0f, 0.2f).has_value());
 }

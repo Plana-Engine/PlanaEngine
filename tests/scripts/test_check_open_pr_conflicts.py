@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/check_open_pr_conflicts.py (CTest `plana_check_open_pr_conflicts_test`): in a throwaway git
+"""Test for scripts/check/check_open_pr_conflicts.py (CTest `plana_check_open_pr_conflicts_test`): in a throwaway git
 repository, a pull request that edits the same lines as the current branch is reported with the file, one that edits
 other lines or other files is not, and one that conflicts with main only in files the current branch leaves alone is
 not reported either. Standard library and git only."""
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "check"))
 import check_open_pr_conflicts  # noqa: E402
 
 

@@ -1,6 +1,7 @@
 // The player's graphics quality: the caps it puts on the developer's render tuning, its settings-file section, and
 // the runtime keeping it in save://settings.json across runs.
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
@@ -104,7 +105,41 @@ TEST_CASE(
 
     CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"quality", "Ultra"}}));
     CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"quality", 1}}));
+    CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"quality", "Low"}, {"unknown", true}}));
     CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json("Low")));
+}
+
+TEST_CASE(
+    "PlayerSettingsFromJson upgrades an old settings schema version and refuses unversioned or newer files",
+    "[render_extract]"
+) {
+    constexpr core::SchemaUpgradeStep WrapFlatQualityV1ToV2 = [](core::Json& Root) -> core::Result<void> {
+        const core::Json* const Quality = Root.Find("graphics_quality");
+        if (Quality == nullptr) {
+            return core::Fail(core::ErrorCode::InvalidData, "graphics_quality: missing");
+        }
+        Root["graphics"] = core::Json{{"quality", *Quality}};
+        (void)Root.Erase("graphics_quality");
+        return {};
+    };
+    constexpr std::array<core::SchemaUpgradeStep, 1> Steps = {WrapFlatQualityV1ToV2};
+
+    const core::Result<world::PlayerSettings> Upgraded =
+        world::PlayerSettingsFromJson(core::Json{{"schema_version", 1}, {"graphics_quality", "Low"}}, Steps);
+    REQUIRE(Upgraded);
+    CHECK(Upgraded->Graphics.Quality == GraphicsQuality::Low);
+
+    const core::Result<world::PlayerSettings> Newer =
+        world::PlayerSettingsFromJson(core::Json{{"schema_version", 2}, {"graphics", {{"quality", "Low"}}}});
+    REQUIRE_FALSE(Newer);
+    CHECK(Newer.error().Code == core::ErrorCode::Unsupported);
+
+    CHECK_FALSE(world::PlayerSettingsFromJson(core::Json{{"graphics", {{"quality", "Low"}}}}));
+    CHECK_FALSE(
+        world::PlayerSettingsFromJson(
+            core::Json{{"schema_version", 1}, {"graphics", {{"quality", "Low"}}}, {"extra", 1}}
+        )
+    );
 }
 
 TEST_CASE("GraphicsSettingsRequest changes the quality and the next run starts with it", "[render_extract][runtime]") {
@@ -133,7 +168,11 @@ TEST_CASE("GraphicsSettingsRequest changes the quality and the next run starts w
         CHECK(QualityOf(Engine) == GraphicsQuality::Low);
     }
     for (const char* Broken :
-         {R"({"schema_version": 1, "graphics": {"quality": "Ultra"}})", R"({"schema_version": 1})", "not json"}) {
+         {R"({"schema_version": 1, "graphics": {"quality": "Ultra"}})",
+          R"({"schema_version": 1})",
+          R"({"schema_version": 2, "graphics": {"quality": "Low"}})",
+          R"({"graphics": {"quality": "Low"}})",
+          "not json"}) {
         INFO(Broken);
         std::ofstream(SettingsFile) << Broken;
         runtime::Runtime Engine;

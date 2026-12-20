@@ -36,6 +36,7 @@ constexpr NativeSocket InvalidNativeSocket = INVALID_SOCKET;
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -46,16 +47,6 @@ constexpr NativeSocket InvalidNativeSocket = -1;
 namespace plana::agent {
 
 namespace {
-
-// Ends both directions of a connected socket, which wakes a thread blocked in recv() on it, but leaves the handle
-// open: only the thread that owns the socket closes it, so no thread ever uses a closed (and maybe reused) handle.
-void ShutdownSocket(NativeSocket Socket) noexcept {
-#if defined(_WIN32)
-    (void)shutdown(Socket, SD_BOTH);
-#else
-    (void)shutdown(Socket, SHUT_RDWR);
-#endif
-}
 
 void ShutdownAndCloseSocket(NativeSocket& Socket) noexcept {
     if (Socket == InvalidNativeSocket) {
@@ -95,17 +86,46 @@ constexpr usize MaxUnauthenticatedBufferBytes = 4096;
 constexpr usize MaxAuthenticatedBufferBytes = 65ULL * 1024ULL * 1024ULL;
 constexpr std::chrono::seconds AuthDeadline{5};
 
-// Makes a blocking recv() on the socket give up after Timeout; zero waits forever.
-void SetReceiveTimeout(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
+// How long a client thread waits for data before it checks again whether the server is stopping.
+constexpr std::chrono::milliseconds ClientWaitSlice{100};
+
+// How long one send() may make no progress before the connection is dropped, so a client that stopped reading its
+// replies cannot keep Stop() waiting.
+constexpr std::chrono::milliseconds SendTimeout{2000};
+
+void SetSendTimeout(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
 #if defined(_WIN32)
     const auto TimeoutMs = static_cast<DWORD>(Timeout.count());
-    (void)setsockopt(Socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&TimeoutMs), sizeof(TimeoutMs));
+    (void)setsockopt(Socket, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&TimeoutMs), sizeof(TimeoutMs));
 #else
     timeval Value{};
     Value.tv_sec = static_cast<time_t>(Timeout.count() / 1000);
     Value.tv_usec = static_cast<suseconds_t>((Timeout.count() % 1000) * 1000);
-    (void)setsockopt(Socket, SOL_SOCKET, SO_RCVTIMEO, &Value, sizeof(Value));
+    (void)setsockopt(Socket, SOL_SOCKET, SO_SNDTIMEO, &Value, sizeof(Value));
 #endif
+}
+
+enum class SocketWait : u8 {
+    Readable,  // Data, the peer closing or an error: the next recv() returns at once.
+    TimedOut,
+    Failed,
+};
+
+// Waits up to Timeout for something to read on a connected socket. Client threads wait here, never in a bare
+// recv(): on Windows shutdown() does not wake a thread blocked in recv(), so an idle client would keep Stop() (and
+// the engine's exit) waiting until that client disconnected.
+SocketWait WaitReadable(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
+#if defined(_WIN32)
+    WSAPOLLFD Entry{.fd = Socket, .events = POLLRDNORM, .revents = 0};
+    const i32 Ready = WSAPoll(&Entry, 1, static_cast<INT>(Timeout.count()));
+#else
+    pollfd Entry{.fd = Socket, .events = POLLIN, .revents = 0};
+    const i32 Ready = poll(&Entry, 1, static_cast<i32>(Timeout.count()));
+#endif
+    if (Ready < 0) {
+        return SocketWait::Failed;
+    }
+    return Ready == 0 ? SocketWait::TimedOut : SocketWait::Readable;
 }
 
 constexpr i32 RpcAuthError = -32001;
@@ -187,7 +207,6 @@ struct AgentIpcServer::ImplState {
     };
 
     std::mutex ClientsMutex;
-    std::vector<NativeSocket> ClientSockets;
     std::vector<ClientWorkerEntry> ClientThreads;
 
     mutable std::mutex QueueMutex;
@@ -206,9 +225,20 @@ struct AgentIpcServer::ImplState {
         std::vector<char> Chunk(4096);
         bool Authenticated = false;
         const auto AuthExpiry = std::chrono::steady_clock::now() + AuthDeadline;
-        SetReceiveTimeout(ClientSocket, AuthDeadline);
+        SetSendTimeout(ClientSocket, SendTimeout);
 
         while (Running.load(std::memory_order_acquire)) {
+            if (!Authenticated && std::chrono::steady_clock::now() > AuthExpiry) {
+                RejectedConnections.fetch_add(1, std::memory_order_relaxed);
+                break;
+            }
+            const SocketWait Waited = WaitReadable(ClientSocket, ClientWaitSlice);
+            if (Waited == SocketWait::Failed) {
+                break;
+            }
+            if (Waited == SocketWait::TimedOut) {
+                continue;
+            }
 #if defined(_WIN32)
             const i32 BytesRead = recv(ClientSocket, Chunk.data(), static_cast<i32>(Chunk.size()), 0);
 #else
@@ -218,8 +248,7 @@ struct AgentIpcServer::ImplState {
                 break;
             }
             const usize MaxBufferBytes = Authenticated ? MaxAuthenticatedBufferBytes : MaxUnauthenticatedBufferBytes;
-            if (ReceiveBuffer.size() + static_cast<usize>(BytesRead) > MaxBufferBytes ||
-                (!Authenticated && std::chrono::steady_clock::now() > AuthExpiry)) {
+            if (ReceiveBuffer.size() + static_cast<usize>(BytesRead) > MaxBufferBytes) {
                 RejectedConnections.fetch_add(Authenticated ? 0u : 1u, std::memory_order_relaxed);
                 break;
             }
@@ -250,7 +279,6 @@ struct AgentIpcServer::ImplState {
                         break;
                     }
                     Authenticated = true;
-                    SetReceiveTimeout(ClientSocket, std::chrono::milliseconds{0});
                     continue;
                 }
 
@@ -281,13 +309,6 @@ struct AgentIpcServer::ImplState {
             }
         }
 
-        {
-            std::scoped_lock Lock(ClientsMutex);
-            auto Found = std::ranges::find(ClientSockets, ClientSocket);
-            if (Found != ClientSockets.end()) {
-                *Found = InvalidNativeSocket;
-            }
-        }
         ShutdownAndCloseSocket(ClientSocket);
     }
 
@@ -328,7 +349,6 @@ struct AgentIpcServer::ImplState {
                     }
                     return false;
                 });
-                std::erase(ClientSockets, InvalidNativeSocket);
                 if (ClientThreads.size() >= MaxClientConnections) {
                     RejectedConnections.fetch_add(1, std::memory_order_relaxed);
                     NativeSocket ToClose = Accepted;
@@ -337,7 +357,6 @@ struct AgentIpcServer::ImplState {
                 }
 
                 auto DoneFlag = std::make_shared<std::atomic<bool>>(false);
-                ClientSockets.push_back(Accepted);
                 ClientThreads.push_back(
                     ClientWorkerEntry{
                         .Worker = std::thread([this, Accepted, DoneFlag]() {
@@ -473,19 +492,8 @@ void AgentIpcServer::Stop() {
     ShutdownAndCloseSocket(Impl->ListenSocket);
 #else
     // shutdown() wakes the accept thread; the socket is closed below, once that thread has left accept().
-    ShutdownSocket(Impl->ListenSocket);
+    (void)shutdown(Impl->ListenSocket, SHUT_RDWR);
 #endif
-
-    {
-        // Each client thread closes its own socket on the way out; here they are only woken.
-        std::scoped_lock Lock(Impl->ClientsMutex);
-        for (const NativeSocket ClientSocket : Impl->ClientSockets) {
-            if (ClientSocket != InvalidNativeSocket) {
-                ShutdownSocket(ClientSocket);
-            }
-        }
-        Impl->ClientSockets.clear();
-    }
 
     {
         std::scoped_lock Lock(Impl->QueueMutex);
@@ -504,6 +512,8 @@ void AgentIpcServer::Stop() {
     }
     ShutdownAndCloseSocket(Impl->ListenSocket);
 
+    // Each client thread sends the reply it still owes (the one to engine_quit), sees Running cleared within one
+    // ClientWaitSlice and closes its own socket.
     std::vector<ImplState::ClientWorkerEntry> ThreadsToJoin;
     {
         std::scoped_lock Lock(Impl->ClientsMutex);

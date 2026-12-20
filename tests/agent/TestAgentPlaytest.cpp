@@ -11,6 +11,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -41,13 +42,17 @@ public:
     PlaytestSession(const PlaytestSession&) = delete;
     PlaytestSession& operator=(const PlaytestSession&) = delete;
 
-    [[nodiscard]] plana::core::Json Run(std::string_view Path) {
+    [[nodiscard]] plana::core::Json Run(std::string_view Path, plana::u32 Runs = 1u) {
         plana::agent::AgentDispatcher Dispatcher(Engine);
+        plana::core::Json Params{{"path", Path}};
+        if (Runs != 1u) {
+            Params["runs"] = Runs;
+        }
         return Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "playtest_run"},
-            {"params", {{"path", Path}}},
+            {"params", std::move(Params)},
         });
     }
 
@@ -92,7 +97,10 @@ TEST_CASE("playtest_run: the Third Person Sample course scenario reaches the goa
     }
     CHECK(Report["steps"][2]["do"] == "MoveTo");
     CHECK(Report["goal"][0]["actual"] == true);
-    CHECK(Report["sim_sec"].AsF64().value_or(0.0) > 1.0);
+    CHECK(plana::test::ValueOf(Report["sim_sec"].AsF64()) > 1.0);
+    CHECK(Report.Contains("frame_budget"));
+    CHECK(plana::test::ValueOf(Report["frame_budget"]["target_frame_ms"].AsF64()) > 0.0);
+    CHECK(plana::test::ValueOf(Report["frame_budget"]["tick_budget_ms"].AsF64()) > 0.0);
     CHECK(Report.Contains("performance"));
 }
 
@@ -188,7 +196,7 @@ TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report wi
         CHECK(Report["passed"] == false);
         CHECK(Report["failure"]["step"] == 0);
         CHECK(Report["failure"]["reason"].AsString()->find("stayed false") != std::string::npos);
-        CHECK(Report["frames"].AsU64().value_or(0u) >= 30u);
+        CHECK(plana::test::ValueOf(Report["frames"].AsU64()) >= 30u);
     }
 }
 
@@ -570,4 +578,44 @@ TEST_CASE("playtest_run: a check whose path names nothing is an error, not null"
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
     CHECK(Response["result"]["passed"] == true);
+}
+
+TEST_CASE(
+    "playtest_run: soak runs reload the scene in one process, report frame_budget and catch leaked entities",
+    "[agent][playtest]"
+) {
+    using namespace plana;
+    using core::Json;
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    PlaytestSession Session(Module, "game://scenes/third_person_sample.scene.json");
+    REQUIRE(Session.Initialized);
+
+    const Json SoakResponse = Session.Run("game://playtests/course_run.playtest.json", 3u);
+    INFO(core::ToCompactJsonText(SoakResponse));
+    REQUIRE(SoakResponse.Contains("result"));
+    const Json& SoakReport = SoakResponse["result"];
+    CHECK(SoakReport["passed"] == true);
+    REQUIRE(SoakReport.Contains("soak"));
+    CHECK(SoakReport["soak"]["runs_requested"] == 3u);
+    CHECK(SoakReport["soak"]["runs_completed"] == 3u);
+    CHECK(SoakReport["soak"]["runs_passed"] == 3u);
+    CHECK(SoakReport["soak"]["entity_count_stable"] == true);
+    REQUIRE(SoakReport["soak"]["runs"].Size() == 3u);
+    CHECK(SoakReport["soak"]["runs"][0]["frames"] == SoakReport["soak"]["runs"][1]["frames"]);
+    CHECK(SoakReport["soak"]["runs"][1]["frames"] == SoakReport["soak"]["runs"][2]["frames"]);
+    CHECK(SoakReport["soak"]["runs"][0]["alive_entities"] == SoakReport["soak"]["runs"][2]["alive_entities"]);
+    CHECK(SoakReport.Contains("frame_budget"));
+
+    const Json ZeroRuns = Session.Run("game://playtests/course_run.playtest.json", 0u);
+    CHECK(ZeroRuns.Contains("error"));
+
+    games::horror_sample::HorrorSampleModule HorrorModule;
+    PlaytestSession HorrorSession(HorrorModule, "game://scenes/horror_sample.scene.json");
+    REQUIRE(HorrorSession.Initialized);
+    const Json HorrorSoak = HorrorSession.Run("game://playtests/escape.playtest.json", 2u);
+    INFO(core::ToCompactJsonText(HorrorSoak));
+    REQUIRE(HorrorSoak.Contains("result"));
+    CHECK(HorrorSoak["result"]["passed"] == true);
+    CHECK(HorrorSoak["result"]["soak"]["runs_passed"] == 2u);
+    CHECK(HorrorSoak["result"]["soak"]["entity_count_stable"] == true);
 }

@@ -34,6 +34,7 @@
 // scene's start state). An added field keeps its default.
 //   {..., "scope": "FastRestart", "tick": 1234, "paused": false, "scene_edits": {"entities": [...]}}
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/SchemaUpgrade.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
@@ -68,6 +70,7 @@ struct SavedComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+[[nodiscard]] std::span<const core::SchemaUpgradeStep> GetSaveUpgradeSteps() noexcept;
 [[nodiscard]] i32 GetSaveSchemaVersion() noexcept;
 
 [[nodiscard]] core::Result<std::string> GetSaveSlotPath(core::StringId Slot);
@@ -117,6 +120,12 @@ struct SaveGameContents {
     std::vector<std::string> Dropped;
 };
 
+[[nodiscard]] core::Result<SaveGameContents> SaveGameFromJson(
+    core::Json Root,
+    const world::World& Target,
+    SaveScope Scope,
+    std::span<const core::SchemaUpgradeStep> UpgradeSteps
+);
 [[nodiscard]] core::Result<SaveGameContents> SaveGameFromJson(
     core::Json Root,
     const world::World& Target,

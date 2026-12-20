@@ -9,6 +9,7 @@
 #include "plana/ai/Perception.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/games/horror_sample/Checkpoints.h"
@@ -54,7 +55,8 @@ using OpenDoorsWorld = gameplay::GameWorld<
         world::TransformComponent,
         navigation::NavigationAgentRuntimeComponent,
         gameplay::GamePhysics>,
-    world::Writes<DoorBlocksChaserMessage>>;
+    world::Writes<>,
+    world::Sends<gameplay::InteractRequest>>;
 using CatchWorld = gameplay::GameWorld<
     world::Reads<
         ai::AiControllerComponent,
@@ -250,8 +252,12 @@ void OpenDoorsForChaser(OpenDoorsWorld& World) {
         });
         const auto* Door = Hit.Hit ? World.TryGet<DoorComponent>(Hit.Entity) : nullptr;
         if (Door != nullptr && !Door->Open && CanOperateDoor(*Door, NoKeys) && !ShutsHidingSpot(World, Hit.Entity)) {
-            World.WriteMessage(
-                DoorBlocksChaserMessage{.Chaser = World.MakeRef(Body), .Door = World.MakeRef(Hit.Entity)}
+            World.SendRequest(
+                gameplay::InteractRequest{
+                    .Interactor = World.MakeRef(Body),
+                    .Target = World.MakeRef(Hit.Entity),
+                    .Action = OpenDoorAction,
+                }
             );
         }
     });

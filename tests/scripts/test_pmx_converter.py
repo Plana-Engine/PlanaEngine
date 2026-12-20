@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Round-trip test for scripts/pmx_reader.py + scripts/convert_pmx_to_gltf.py (CTest `plana_pmx_converter_test`).
+"""Round-trip test for scripts/content/pmx_reader.py + scripts/content/convert_pmx_to_gltf.py (CTest
+`plana_pmx_converter_test`).
 
 Writes a tiny procedural PMX 2.0 model (two leg IK chains with knee limits, one append bone, three rigid
 bodies, two joints, vertex / nested group / flip / bone / material morphs), reads it back, converts it, and
 checks the MMD rig data the cooker and the MMD IK / SpringBone work rely on. Also decodes small BMP / TGA images
-through scripts/bmp_tga_to_png.py (the converter turns those MMD textures into PNG). Standard library only.
+through scripts/content/bmp_tga_to_png.py (the converter turns those MMD textures into PNG). Standard library only.
 """
 
 import contextlib
@@ -20,7 +21,7 @@ import types
 import unittest
 import zlib
 
-SCRIPTS_DIRECTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts")
+SCRIPTS_DIRECTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "content")
 sys.path.insert(0, os.path.abspath(SCRIPTS_DIRECTORY))
 import bmp_tga_to_png  # noqa: E402
 import convert_pmx_to_gltf  # noqa: E402

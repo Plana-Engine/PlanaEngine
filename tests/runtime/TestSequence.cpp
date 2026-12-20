@@ -24,6 +24,7 @@
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
@@ -314,7 +315,7 @@ TEST_CASE("Sequence keys blend between keys and jump at a cut", "[runtime][seque
     CHECK(runtime::SampleSequenceKeys(Keys, 0.0f).Position.x == 0.0f);
     const runtime::SampledKey Middle = runtime::SampleSequenceKeys(Keys, 2.0f);
     CHECK(Middle.Position.x == Catch::Approx(1.0f));
-    CHECK(Middle.FovYDeg.value_or(0.0f) == Catch::Approx(50.0f));
+    CHECK(test::ValueOf(Middle.FovYDeg) == Catch::Approx(50.0f));
     CHECK(core::PitchYawRollDegOf(Middle.Rotation).y == Catch::Approx(45.0f).margin(1e-3f));
     CHECK(runtime::SampleSequenceKeys(Keys, 3.0f).Position.x == 10.0f);
     CHECK(runtime::SampleSequenceKeys(Keys, 9.0f).Position.x == 10.0f);
@@ -761,8 +762,8 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     CHECK(First["uuid"] == PlayerUuid);
     CHECK(First["time_sec"] == 0.0);
     CHECK(First["camera"] == "TimelineCamera");
-    CHECK(First["sun_resolved"].AsBool().value_or(false));
-    CHECK_FALSE(First["performer_bound"].AsBool().value_or(true));
+    CHECK(First["sun_resolved"] == true);
+    CHECK(First["performer_bound"] == false);
 
     REQUIRE(Call(
                 "entity_patch",
@@ -770,11 +771,11 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     ).Contains("result"));
     REQUIRE(S.Engine.StepFrames(61) == 61ULL);
     const core::Json Inspect = InspectSequences();
-    CHECK(Inspect["sequences"][usize{0}]["playing"].AsBool().value_or(false));
-    CHECK(Inspect["sequences"][usize{0}]["time_sec"].AsF32().value_or(0.0f) == 1.0f);
-    CHECK(Inspect["sequences"][usize{0}]["clips_ready"].AsBool().value_or(false));
-    CHECK(Inspect["audio_clock"]["sample_rate"].AsU32().value_or(0) == 48000u);
-    CHECK(Inspect["audio_clock"]["frames"].AsU64().value_or(0) > 0u);
+    CHECK(Inspect["sequences"][usize{0}]["playing"] == true);
+    CHECK(Inspect["sequences"][usize{0}]["time_sec"].AsF32() == 1.0f);
+    CHECK(Inspect["sequences"][usize{0}]["clips_ready"] == true);
+    CHECK(Inspect["audio_clock"]["sample_rate"] == 48000u);
+    CHECK(test::ValueOf(Inspect["audio_clock"]["frames"].AsU64()) > 0u);
 
     REQUIRE(SendPlay(3.0, true).Contains("result"));
     REQUIRE(S.Engine.StepFrames(5) == 5ULL);

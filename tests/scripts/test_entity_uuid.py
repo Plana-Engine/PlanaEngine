@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Test for scripts/entity_uuid.py: the uuid of an entity without "uuid" in its file is core::Uuid::FromName(name).
+"""Test for scripts/content/entity_uuid.py: the uuid of an entity without "uuid" in its file is
+core::Uuid::FromName(name).
 
 The expected texts come from the engine (tests/world/TestSceneSerializer.cpp checks the first one there too).
 """
@@ -9,7 +10,7 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "content"))
 import entity_uuid  # noqa: E402
 
 

@@ -15,10 +15,10 @@ endif()
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
 # OFF in CI's build jobs, whose separate clang-tidy jobs build the same objects with it in parallel
-# (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py), and in PC builds (scripts/build.ps1), where
-# scripts/pre_pr_check.ps1 runs clang-tidy on the changed files and the files a changed header reaches.
+# (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py), and in PC builds (scripts/dev/build.ps1), where
+# scripts/check/pre_pr_check.ps1 runs clang-tidy on the changed files and the files a changed header reaches.
 option(PLANA_CLANG_TIDY_ON_COMPILE "Run clang-tidy on each C++ file as it compiles (needs PLANA_ENFORCE_STYLE)" ON)
-# PC builds only (scripts/build.ps1): gameplay and game libraries precompile World.h, which nearly halves the rebuild
+# PC builds only (scripts/dev/build.ps1): gameplay and game libraries precompile World.h, which nearly halves the rebuild
 # after a game .cpp edit. CI builds without it, so a missing #include still fails there; a compiler cache (sccache)
 # cannot cache precompiled-header compiles.
 option(PLANA_PRECOMPILED_HEADERS "Precompile World.h in gameplay and game libraries" OFF)
@@ -186,7 +186,7 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
     endif()
     set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};${_plana_tidy_args}")
     unset(_plana_tidy_args)
-    # Files whose inputs did not change skip clang-tidy (scripts/clang_tidy_cache.py), which takes most of a build's
+    # Files whose inputs did not change skip clang-tidy (scripts/check/clang_tidy_cache.py), which takes most of a build's
     # time. CI names its cache in PLANA_CLANG_TIDY_CACHE_DIR; other builds share one per-user cache, which serves every
     # git worktree. Deleting that folder empties it.
     set(_plana_tidy_cache_dir "$ENV{PLANA_CLANG_TIDY_CACHE_DIR}")
@@ -201,7 +201,7 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
         find_package(Python3 COMPONENTS Interpreter)
         if(Python3_Interpreter_FOUND)
             list(PREPEND CMAKE_CXX_CLANG_TIDY
-                "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/clang_tidy_cache.py"
+                "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/check/clang_tidy_cache.py"
                 "--cache-dir=${_plana_tidy_cache_dir}")
             message(STATUS "clang-tidy results are cached in ${_plana_tidy_cache_dir}")
         else()
@@ -524,14 +524,13 @@ add_subdirectory(engine/platform)
 add_subdirectory(engine/asset)
 add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
-add_subdirectory(engine/world)
 add_subdirectory(engine/particles)
+add_subdirectory(engine/world)
 add_subdirectory(engine/physics)
 add_subdirectory(engine/anim)
 add_subdirectory(engine/audio)
 add_subdirectory(engine/video)
 add_subdirectory(engine/ui)
-add_subdirectory(engine/character)
 add_subdirectory(engine/navigation)
 add_subdirectory(engine/ai)
 add_subdirectory(engine/gameplay)

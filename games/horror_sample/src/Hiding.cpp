@@ -6,9 +6,9 @@
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Interaction.h"
 #include "plana/games/horror_sample/Doors.h"
 #include "plana/games/horror_sample/Flow.h"
-#include "plana/games/horror_sample/Messages.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -26,7 +26,8 @@ using SearchWorld = gameplay::GameWorld<
         ai::PerceptionRuntimeComponent,
         ai::BehaviorRuntimeComponent,
         DoorComponent>,
-    world::Writes<HidingSpotComponent, ChaserComponent, DoorBlocksChaserMessage>>;
+    world::Writes<HidingSpotComponent, ChaserComponent>,
+    world::Sends<gameplay::InteractRequest>>;
 
 void SearchHidingSpots(SearchWorld& World) {
     World.Each<HidingSpotComponent, physics::SensorRuntimeComponent, world::TransformComponent>(
@@ -79,7 +80,13 @@ void SearchHidingSpots(SearchWorld& World) {
             const f64 DistanceM =
                 std::hypot(ChaserPlace->Position.X - Place.Position.X, ChaserPlace->Position.Z - Place.Position.Z);
             if (OpensHidingSpot(Spot, ChaserStateOf(Behavior->State), DistanceM)) {
-                World.WriteMessage(DoorBlocksChaserMessage{.Chaser = World.MakeRef(Body), .Door = Spot.Door});
+                World.SendRequest(
+                    gameplay::InteractRequest{
+                        .Interactor = World.MakeRef(Body),
+                        .Target = Spot.Door,
+                        .Action = OpenDoorAction,
+                    }
+                );
             }
         }
     );

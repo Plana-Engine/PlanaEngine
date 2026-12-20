@@ -1,5 +1,5 @@
 # Fails when a committed data file references the gitignored local-only content tree (AGENTS.md rule
-# `local-only-content`). Kept separate from scripts/check_style.py: it guards asset licenses, not code style, and runs even
+# `local-only-content`). Kept separate from scripts/check/check_style.py: it guards asset licenses, not code style, and runs even
 # when PLANA_ENFORCE_STYLE is OFF. Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckLocalContentRefs.cmake
 cmake_minimum_required(VERSION 3.25)
 

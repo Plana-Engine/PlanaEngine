@@ -12,12 +12,12 @@
 #include <utility>
 #include <vector>
 
-#include "ParticlesWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -30,10 +30,12 @@
 #include "plana/render/ParticleSlots.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/TransparentOrder.h"
+#include "plana/render_extract/ParticleSystems.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/Particles.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
@@ -85,10 +87,10 @@ void LoadEffect(
 ) {
     const world::EntityId Entity = SimWorld.Spawn("Effect");
     SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
-    particles::ParticleEffectComponent Component{};
+    world::ParticleEffectComponent Component{};
     Component.EffectPath = core::ParticleEffectPath(Path);
     Component.Once = Once;
-    SimWorld.AddOrReplace<particles::ParticleEffectComponent>(Entity, Component);
+    SimWorld.AddOrReplace<world::ParticleEffectComponent>(Entity, Component);
     return Entity;
 }
 
@@ -114,7 +116,7 @@ void StepFrames(
     for (i32 Index = 0; Index < Count; ++Index) {
         SimWorld.SetResource(world::FixedTime{.DeltaSec = FrameDeltaSec});
         SimWorld.SyncTransforms();
-        Simulation.Step(particles::ParticleStepWorld(SimWorld, particles::ParticlesWrite));
+        render_extract::StepWorldParticles(SimWorld, Simulation);
         SimWorld.ApplyCommands();
         particles::ParticleSimulation::AdvanceFrame(Instances(SimWorld), FrameDeltaSec);
     }
@@ -467,7 +469,6 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
 
 TEST_CASE("Particles: continuous emission follows the rate in game time", "[render][particles][world]") {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(
@@ -484,7 +485,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     StepFrames(Simulation, SimWorld, 10, 0.0f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
-    SimWorld.Get<particles::ParticleEffectComponent>(Entity).Enabled = false;
+    SimWorld.Get<world::ParticleEffectComponent>(Entity).Enabled = false;
     StepFrames(Simulation, SimWorld, 30);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
@@ -492,7 +493,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     const u64 Key = Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey;
     const std::vector<particles::ParticleLiveCount> Counts = {{.RenderKey = Key, .LiveParticles = 17u}};
     particles::ParticleSimulation::SetLiveParticleCounts(Instances(SimWorld), Counts);
-    Simulation.Step(particles::ParticleStepWorld(SimWorld, particles::ParticlesWrite));
+    render_extract::StepWorldParticles(SimWorld, Simulation);
     CHECK(SimWorld.SerializeEntity(Entity, core::FieldFilter::All) == EntityBefore);
     CHECK(Instances(SimWorld).GetLiveParticleCount() == 17u);
     CHECK(
@@ -502,7 +503,6 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
 
 TEST_CASE("Particles: a burst interval repeats the burst while the effect emits", "[render][particles][world]") {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(
@@ -520,7 +520,7 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 5u);
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
-    SimWorld.Get<particles::ParticleEffectComponent>(Entity).Enabled = false;
+    SimWorld.Get<world::ParticleEffectComponent>(Entity).Enabled = false;
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
 
@@ -548,7 +548,6 @@ TEST_CASE(
     "[render][particles][world]"
 ) {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(
@@ -566,7 +565,6 @@ TEST_CASE(
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 105u);
 
     world::World TinyWorld;
-    particles::ParticleSimulation::RegisterComponents(TinyWorld);
     TinyWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation TinySimulation;
     LoadEffect(
@@ -586,7 +584,6 @@ TEST_CASE(
 
 TEST_CASE("Particles: a Once effect starts at its entity's place along its forward", "[render][particles][world]") {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(Simulation, BurstOnlyEffect());
@@ -607,7 +604,7 @@ TEST_CASE("Particles: a Once effect starts at its entity's place along its forwa
 
     const world::EntityId Missing =
         AddOnceEffectEntity(SimWorld, world::TransformComponent{}, "engine://particles/missing.particle.json");
-    SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = world::EntityRef{.Id = core::Uuid{7u, 7u}}});
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = world::EntityRef{.Id = core::Uuid{7u, 7u}}});
     StepFrames(Simulation, SimWorld, 1);
     CHECK_FALSE(SimWorld.IsAlive(Missing));
     CHECK(Simulation.GetEffects().Inspect().Size() == 2u);
@@ -617,7 +614,6 @@ TEST_CASE("Particles: a Once effect starts at its entity's place along its forwa
 
 TEST_CASE("Particles: a Once effect emits continuously for its duration", "[render][particles][world]") {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(
@@ -642,7 +638,6 @@ TEST_CASE("Particles: a Once effect emits continuously for its duration", "[rend
 
 TEST_CASE("Particles: one Once effect over max_instances ends the oldest", "[render][particles][world]") {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     core::Json Effect = OneEmitterEffect(
@@ -672,7 +667,6 @@ TEST_CASE("Particles: one Once effect over max_instances ends the oldest", "[ren
 
 TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][particles][world]") {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     core::Json Effect = BurstOnlyEffect();
@@ -680,15 +674,15 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     LoadEffect(Simulation, Effect);
     const world::EntityId Entity = AddEffectEntity(SimWorld);
 
-    SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
-    SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].FrameSpawnCount == 24u);
     const u64 FirstKey = Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey;
     const u32 FirstSeed = particles::MakeParticleSpawnSeed(OnlyInstance(SimWorld), 0u);
 
-    SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1, 0.0f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].FrameSpawnCount == 0u);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.PendingBursts == 1u);
@@ -720,7 +714,6 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
 
 TEST_CASE("Particles: an effect played again spawns the same particles", "[render][particles][world]") {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     const core::Json Effect =
@@ -751,12 +744,11 @@ TEST_CASE(
     "[render][particles][world]"
 ) {
     world::World SimWorld;
-    particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(Simulation, BurstOnlyEffect());
     const world::EntityId Entity = AddOnceEffectEntity(SimWorld);
-    SimWorld.Get<particles::ParticleEffectComponent>(Entity).Repeat = true;
+    SimWorld.Get<world::ParticleEffectComponent>(Entity).Repeat = true;
 
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(OnlyInstance(SimWorld).States[0].FrameSpawnCount == 12u);
@@ -986,8 +978,8 @@ public:
 
     void SetAllEffectsEnabled(bool Enabled) {
         world::World& SimWorld = Engine.GetWorld();
-        SimWorld.Each<particles::ParticleEffectComponent>(
-            [Enabled](world::EntityId, particles::ParticleEffectComponent& Effect) {
+        SimWorld.Each<world::ParticleEffectComponent>(
+            [Enabled](world::EntityId, world::ParticleEffectComponent& Effect) {
                 Effect.Enabled = Enabled;
             }
         );
@@ -1098,9 +1090,11 @@ template <typename ModuleType>
         const rhi::ValidationStats Validation = Session.Engine.TryGetRenderer()->GetDevice().GetValidationStats();
         CHECK(Validation.ErrorCount == 0u);
         if (WithParticles) {
-            CHECK(Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32().value_or(0) > 0u);
+            CHECK(
+                test::ValueOf(Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32()) > 0u
+            );
             REQUIRE(Session.Step(3).Contains("result"));
-            CHECK(Session.Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
+            CHECK(test::ValueOf(Session.Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
         }
     }
     return Frames;
@@ -1526,7 +1520,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
     CHECK(Particles["instances"].Size() == 16u);
     for (const core::Json& Instance : Particles["instances"].Elements()) {
         INFO(*Instance["effect_path"].AsString());
-        CHECK(Instance["live_particles"].AsU64().value_or(0) > 0u);
+        CHECK(test::ValueOf(Instance["live_particles"].AsU64()) > 0u);
     }
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
@@ -1668,7 +1662,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         }
         render::ImageRgba8& Image = Frames.emplace_back();
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-        CHECK(Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
+        CHECK(test::ValueOf(Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
         CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         Engine.Shutdown();
     }

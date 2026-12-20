@@ -240,11 +240,11 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
     CHECK(Scheduler.GetStageOrder(SystemStage::Input) == std::vector<std::string>{"engine.one"});
 
     const plana::core::Json Json = Scheduler.Inspect();
-    CHECK(Json["built"].AsBool().value_or(false));
-    CHECK(Json["system_count"].AsU64().value_or(0) == 1);
+    CHECK(Json["built"] == true);
+    CHECK(Json["system_count"] == 1);
     REQUIRE(Json["stages"]["Input"].Size() == 1);
     CHECK(Json["stages"]["Input"][0]["name"] == "engine.one");
-    CHECK(Json["stages"]["Input"][0]["run_count"].AsU64().value_or(0) == 1);
+    CHECK(Json["stages"]["Input"][0]["run_count"] == 1);
     CHECK(Json["stages"]["Animation"].IsEmpty());
 }
 
@@ -587,7 +587,7 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
             "StateTransition.end",
         }
     );
-    CHECK(Inspected["stages"]["PrePhysics"][1]["sync_point"].AsBool().value_or(false));
+    CHECK(Inspected["stages"]["PrePhysics"][1]["sync_point"] == true);
 }
 
 TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][ecs][scheduler]") {

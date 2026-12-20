@@ -39,8 +39,8 @@ struct AiChatRestartPlan {
 
 [[nodiscard]] core::Result<void> WriteAiChatRestartPlan(std::string_view PlanPath, const AiChatRestartPlan& Plan);
 
-// Command that runs the restart script on PlanPath: `scripts/rebuild_and_restart.ps1` through PowerShell on
-// Windows, `scripts/rebuild_and_restart.sh` through sh elsewhere. RepositoryRoot holds `scripts/`.
+// Command that runs the restart script on PlanPath: `scripts/dev/rebuild_and_restart.ps1` through PowerShell on
+// Windows, `scripts/dev/rebuild_and_restart.sh` through sh elsewhere. RepositoryRoot holds `scripts/`.
 [[nodiscard]] platform::ProcessLaunchRequest BuildRebuildRestartLaunchRequest(
     std::string_view RepositoryRoot,
     std::string_view PlanPath

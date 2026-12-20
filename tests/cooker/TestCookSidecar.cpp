@@ -4,14 +4,15 @@
 #include <string>
 #include <string_view>
 
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 
 #if defined(PLANA_HAS_COOKER)
 #include "plana/cooker/CookSidecar.h"
 #endif
 
-// The `<model>.cook.json` sidecar the glTF cooker reads next to a model (scripts/generate_toon_test_kit.py and
-// scripts/convert_pmx_to_gltf.py write it).
+// The `<model>.cook.json` sidecar the glTF cooker reads next to a model (scripts/content/generate_toon_test_kit.py and
+// scripts/content/convert_pmx_to_gltf.py write it).
 
 #if defined(PLANA_HAS_COOKER)
 namespace {
@@ -59,7 +60,7 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         const cooker::CookSidecar& Pmx = *ParsedPmx;
         CHECK_FALSE(Pmx.OutlineNormals);
         REQUIRE(Pmx.Materials.size() == 1u);
-        CHECK(Pmx.Materials[0].Name.value_or("") == "Body");
+        CHECK(plana::test::ValueOf(Pmx.Materials[0].Name) == "Body");
         CHECK(Pmx.Materials[0].Match == "*");
         CHECK(Pmx.Materials[0].Ramp == "r.png");
         CHECK(Pmx.Materials[0].MatCap == "m.png");

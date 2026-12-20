@@ -73,7 +73,7 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
         return std::format(
             "'{}' is not {} path: it does not name its content root; write it as 'engine://...' or 'game://...' with "
             "forward slashes "
-            "(python scripts/migrate_scenes.py converts old scenes)",
+            "(python scripts/content/migrate_scenes.py converts old scenes)",
             Path,
             DescribeAssetPathKind(Kind)
         );

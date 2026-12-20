@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "plana/anim/AnimationComponents.h"
@@ -1140,7 +1140,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position =
             core::WorldPosition64{0.0, 0.0, static_cast<f64>(-WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
-        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -WalkSpeedMps};  // [x, z]: forward is -Z.
         Motion.LocomotionSpeedMps = WalkSpeedMps;
         if (Tick == 40) {
@@ -1218,12 +1218,12 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
 
     std::vector<core::Vec3> Feet;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
-        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -1.6f};
         Motion.LocomotionSpeedMps = 1.6f;
         if (GroundFoot && !Feet.empty()) {
             const f32 SoleM = World.Get<anim::FootPlacementComponent>(Entity).SoleHeightM;
-            auto& Foot = World.GetOrAdd<anim::FootPlacementRuntimeComponent>(character::CharacterWrite, Entity);
+            auto& Foot = World.GetOrAdd<anim::FootPlacementRuntimeComponent>(gameplay::GameplayWrite, Entity);
             const core::Vec3& Left = Feet[Feet.size() - 2];
             const core::Vec3& Right = Feet[Feet.size() - 1];
             Foot.Active = true;
@@ -1296,7 +1296,7 @@ TEST_CASE(
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const auto StepAt = [&](f32 SpeedMps) {
-        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -SpeedMps};
         Motion.LocomotionSpeedMps = SpeedMps;
         test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);

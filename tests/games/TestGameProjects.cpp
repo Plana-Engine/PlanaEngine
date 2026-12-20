@@ -161,7 +161,7 @@ TEST_CASE(
         INFO("descriptor: " << DescriptorPath.string());
         const plana::core::Json Description = ReadJsonFile(DescriptorPath);
         REQUIRE(Description.IsObject());
-        CHECK(Description["schema_version"].AsI32().value_or(0) == 1);
+        CHECK(Description["schema_version"] == 1);
         for (const char* Key :
              {"name",
               "display_name",

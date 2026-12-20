@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/ui/UiComponents.h"
@@ -257,7 +258,7 @@ TEST_CASE("UiTransform, UiOpacity and UiTransition read from screen JSON", "[ui]
             "UiTransition": {"duration_sec": 0.5, "easing": "EaseInOut"}})"
     );
     REQUIRE(Components.has_value());
-    REQUIRE(Test.Entities().ApplyEntityComponentsJson(Node, Components.value_or(core::Json())));
+    REQUIRE(Test.Entities().ApplyEntityComponentsJson(Node, test::ValueOf(Components)));
     const auto* Transform = Test.Entities().TryGet<ui::UiTransformComponent>(Node);
     REQUIRE(Transform != nullptr);
     CHECK(Transform->TranslationPixels == core::Vec2{4.0f, 5.0f});

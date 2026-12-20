@@ -136,8 +136,8 @@ Plana가 해당 쓰기 뒤 단 한 번 동기화하더라도 월드 전체에 �
 
 ### 3.2 Plana에 대입하기
 
-[실행 순서](../../engine/runtime/src/RuntimeSystems.cpp)에서 `character.root_motion_handoff`가 물리와 애니메이션 평가보다 앞섭니다.
-[캐릭터 시스템](../../engine/character/src/CharacterSystems.cpp)은 `PendingRootMotion`을 읽고 활성 캐릭터에 대해 월드 이동량과 회전량을 요청합니다.
+[실행 순서](../../engine/runtime/src/RuntimeSystems.cpp)에서 `gameplay.root_motion_handoff`가 물리와 애니메이션 평가보다 앞섭니다.
+[캐릭터 시스템](../../engine/gameplay/src/CharacterSystems.cpp)은 `PendingRootMotion`을 읽고 활성 캐릭터에 대해 월드 이동량과 회전량을 요청합니다.
 [물리 시스템](../../engine/physics/src/CharacterPhysics.cpp)은 대상별로 요청을 모읍니다.
 애니메이션의 [델타 생산](../../engine/anim/src/LocomotionPose.cpp)과 소비가 다른 단계이므로 한 프레임의 최종 좌표만 봐서는 누락과 중복을 구분하기 어렵습니다.
 

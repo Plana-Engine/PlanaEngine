@@ -273,8 +273,8 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     REQUIRE(TargetRenderer != nullptr);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
-    CHECK(LightJson["shadow_atlas_tiles"].AsU32().value_or(0) == 1u);
-    CHECK(LightJson["shadow_atlas_resolution"].AsU32().value_or(0) == 2048u);
+    CHECK(LightJson["shadow_atlas_tiles"] == 1u);
+    CHECK(LightJson["shadow_atlas_resolution"] == 2048u);
     REQUIRE(LightJson["shadow_tile_sizes"].Size() == 1u);
 
     render::ImageRgba8 Shadowed{};

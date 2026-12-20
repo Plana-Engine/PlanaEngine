@@ -3,10 +3,10 @@ License: CC0 1.0 Universal (Public Domain)
 Source: MakeHuman / MPFB2 (https://github.com/makehumancommunity/mpfb2)
 Rig: MPFB2 Game-Engine 53-bone humanoid skeleton (no meshes) + animation clips.
 
-Animation clips from motion capture (retargeted by scripts/retarget_humanoid_clips.py):
+Animation clips from motion capture (retargeted by scripts/content/retarget_humanoid_clips.py):
 - GetUpFaceDownCMU140_01: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 140, take 140_01 (BVH conversion by Bruce Hahne, cgspeed) (free to use, attribution requested)
 - Idle: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID (CC BY 4.0)
-- Jump: PlanaEngine, scripts/author_jump_clips.py (CC0 1.0)
+- Jump: PlanaEngine, scripts/content/author_jump_clips.py (CC0 1.0)
 - JumpCMU13_41_Air: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 13, take 13_41 (free to use, attribution requested)
 - JumpCMU13_41_AirMirror: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 13, take 13_41, mirrored left-right (free to use, attribution requested)
 - JumpCMU13_41_Land: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 13, take 13_41 (free to use, attribution requested)
@@ -25,8 +25,8 @@ Animation clips from motion capture (retargeted by scripts/retarget_humanoid_cli
 - JumpLeapCMU12727_LandMirror: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27, mirrored left-right (free to use, attribution requested)
 - JumpLeapCMU12727_Takeoff: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27 (free to use, attribution requested)
 - JumpLeapCMU12727_TakeoffMirror: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27, mirrored left-right (free to use, attribution requested)
-- JumpRun: PlanaEngine, scripts/author_jump_clips.py (CC0 1.0)
-- JumpRunMirror: PlanaEngine, scripts/author_jump_clips.py (CC0 1.0)
+- JumpRun: PlanaEngine, scripts/content/author_jump_clips.py (CC0 1.0)
+- JumpRunMirror: PlanaEngine, scripts/content/author_jump_clips.py (CC0 1.0)
 - MM_100STYLE_Neutral_BR: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR (CC BY 4.0)
 - MM_100STYLE_Neutral_BRMirror: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR, mirrored left-right (CC BY 4.0)
 - MM_100STYLE_Neutral_BW: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW (CC BY 4.0)
@@ -107,8 +107,8 @@ Animation clips from motion capture (retargeted by scripts/retarget_humanoid_cli
 - MM_SWMirror: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW, mirrored left-right (CC BY 4.0)
 - MM_TR1: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take TR1 (CC BY 4.0)
 - MM_TR1Mirror: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take TR1, mirrored left-right (CC BY 4.0)
-- RunFast: PlanaEngine, scripts/author_gait_clips.py (CC0 1.0)
-- RunFwd: PlanaEngine, scripts/author_gait_clips.py (CC0 1.0)
+- RunFast: PlanaEngine, scripts/content/author_gait_clips.py (CC0 1.0)
+- RunFwd: PlanaEngine, scripts/content/author_gait_clips.py (CC0 1.0)
 - SitDriving: Quaternius Universal Animation Library (Standard), animation Driving_Loop (CC0 1.0)
 - StrafeLeft: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW (CC BY 4.0)
 - StrafeRight: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW (CC BY 4.0)
@@ -121,8 +121,8 @@ Animation clips from motion capture (retargeted by scripts/retarget_humanoid_cli
 - TurnAroundRunB: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Angry style, take FR (CC BY 4.0)
 - TurnAroundRunBMirror: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Angry style, take FR, mirrored left-right (CC BY 4.0)
 - WalkBack: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW (CC BY 4.0)
-- WalkFast: PlanaEngine, scripts/author_gait_clips.py (CC0 1.0)
-- WalkFwd: PlanaEngine, scripts/author_gait_clips.py (CC0 1.0)
+- WalkFast: PlanaEngine, scripts/content/author_gait_clips.py (CC0 1.0)
+- WalkFwd: PlanaEngine, scripts/content/author_gait_clips.py (CC0 1.0)
 
 The O3DE clips come from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations
 under Apache-2.0 OR MIT, at your choice: see LICENSE.O3DE-Apache-2.0.txt and LICENSE.O3DE-MIT.txt.

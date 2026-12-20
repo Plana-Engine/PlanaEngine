@@ -15,6 +15,7 @@
 
 #include "TestJsonText.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
@@ -78,7 +79,7 @@ plana::agent::AiChatConfig MakeFakeConfig(std::vector<std::string> ExtraArgument
     };
     Config.WorkingDirectory = std::filesystem::current_path().string();
     Config.McpServers = {
-        plana::agent::MakeEngineMcpServer("C:/Python/python.exe", "C:/Plana/scripts/plana_mcp.py", 45123)
+        plana::agent::MakeEngineMcpServer("C:/Python/python.exe", "C:/Plana/scripts/dev/plana_mcp.py", 45123)
     };
     return Config;
 }
@@ -282,7 +283,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     CHECK(Setup["mcpServers"][0]["command"] == "C:/Python/python.exe");
     CHECK(
         Setup["mcpServers"][0]["args"] ==
-        plana::core::Json::MakeArray({"-B", "C:/Plana/scripts/plana_mcp.py", "--port", "45123"})
+        plana::core::Json::MakeArray({"-B", "C:/Plana/scripts/dev/plana_mcp.py", "--port", "45123"})
     );
     CHECK(Setup["mcpServers"][0]["env"] == plana::core::Json::MakeArray());
 
@@ -507,7 +508,7 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 0, "engine_stopped": true})";
     const std::optional<plana::agent::AiChatRestartInfo> Stopped = plana::agent::TakeAiChatRestartResult(PlanPath);
     REQUIRE(Stopped.has_value());
-    CHECK(Stopped.value_or(plana::agent::AiChatRestartInfo{}).EngineStopped);
+    CHECK(plana::test::ValueOf(Stopped).EngineStopped);
     const std::string Success =
         plana::agent::BuildAiChatRestartMessage(Stopped.value_or(plana::agent::AiChatRestartInfo{}));
     CHECK(Success.find("succeeded") != std::string::npos);
@@ -521,7 +522,7 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     Switch.Request({.Fresh = true});
     const std::optional<plana::agent::RebuildRestartOptions> Requested = Switch.TakeRequest();
     REQUIRE(Requested.has_value());
-    CHECK(Requested.value_or(plana::agent::RebuildRestartOptions{}).Fresh);
+    CHECK(plana::test::ValueOf(Requested).Fresh);
 
     const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_fast_restart");
     std::filesystem::create_directories(Directory);

@@ -17,7 +17,7 @@ namespace plana::cooker {
 
 namespace {
 
-// `extras.mmd` as scripts/convert_pmx_to_gltf.py writes it. Node fields are glTF node indices.
+// `extras.mmd` as scripts/content/convert_pmx_to_gltf.py writes it. Node fields are glTF node indices.
 struct MmdBoneSource {
     std::optional<u32> Node;
     bool AfterPhysics = false;

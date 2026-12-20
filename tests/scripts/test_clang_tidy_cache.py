@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/clang_tidy_cache.py (CTest `plana_clang_tidy_cache_test`): two copies of one source tree (git
+"""Test for scripts/check/clang_tidy_cache.py (CTest `plana_clang_tidy_cache_test`): two copies of one source tree (git
 worktrees) share cache entries even though every path in their commands differs; an edited header is a miss in the
 other copy too; replayed output names the copy that replays it; entries unused for 30 days are pruned. Fake
 clang-tidy and compiler scripts stand in for the real tools. Standard library only."""
@@ -45,11 +45,13 @@ class ClangTidyCacheTest(unittest.TestCase):
 
     def make_tree(self, name):
         tree = os.path.join(self.temporary, name)
-        os.makedirs(os.path.join(tree, "scripts"))
+        os.makedirs(os.path.join(tree, "scripts", "check"))
         os.makedirs(os.path.join(tree, "src"))
-        shutil.copy(os.path.join(ROOT, "scripts", "clang_tidy_cache.py"), os.path.join(tree, "scripts"))
+        shutil.copy(
+            os.path.join(ROOT, "scripts", "check", "clang_tidy_cache.py"), os.path.join(tree, "scripts", "check")
+        )
         for file_name, text in (("fake_tidy.py", FAKE_TIDY), ("fake_compiler.py", FAKE_COMPILER)):
-            with open(os.path.join(tree, "scripts", file_name), "w", encoding="utf-8") as file:
+            with open(os.path.join(tree, "scripts", "check", file_name), "w", encoding="utf-8") as file:
                 file.write(text)
         self.write(tree, "src/a.h", "int A();\n")
         self.write(tree, "src/a.cpp", '#include "a.h"\n')
@@ -65,11 +67,17 @@ class ClangTidyCacheTest(unittest.TestCase):
         command = [
             sys.executable,
             "-B",
-            os.path.join(tree, "scripts", "clang_tidy_cache.py"),
+            os.path.join(tree, "scripts", "check", "clang_tidy_cache.py"),
             "--cache-dir=" + self.cache,
         ]
-        command += [sys.executable, os.path.join(tree, "scripts", "fake_tidy.py"), source, "--"]
-        command += [sys.executable, os.path.join(tree, "scripts", "fake_compiler.py"), "-I" + tree, "-c", source]
+        command += [sys.executable, os.path.join(tree, "scripts", "check", "fake_tidy.py"), source, "--"]
+        command += [
+            sys.executable,
+            os.path.join(tree, "scripts", "check", "fake_compiler.py"),
+            "-I" + tree,
+            "-c",
+            source,
+        ]
         environment = dict(os.environ, FAKE_TIDY_RUNS=self.runs)
         result = subprocess.run(command, capture_output=True, text=True, env=environment, check=True)
         return result.stdout.strip()

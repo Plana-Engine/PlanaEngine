@@ -25,12 +25,12 @@ Every rule below applies these; when a change or a new rule is unclear, decide b
 
 ```powershell
 # Windows (PowerShell — auto-loads VS x64 Dev Shell); -SkipTests for inner-loop edits
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug -SkipTests
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debug
+powershell -ExecutionPolicy Bypass -File scripts/dev/build.ps1 -Preset windows-debug
+powershell -ExecutionPolicy Bypass -File scripts/dev/build.ps1 -Preset windows-debug -SkipTests
+powershell -ExecutionPolicy Bypass -File scripts/dev/build.ps1 -Preset headless-debug
 
 # After formatting and committing on a PC, before pushing or opening a pull request (CI runs the rest)
-powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
+powershell -ExecutionPolicy Bypass -File scripts/check/pre_pr_check.ps1
 
 # Specific Catch2 tests
 .\build\windows-debug\bin\plana_tests.exe "[guardrails]"   # ECS/schema/content static guardrails
@@ -42,9 +42,9 @@ powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
 cmake --workflow --preset <preset>   # headless-{debug,release,sanitize-address,sanitize-thread}, windows-{debug,release}
 scripts/cloud/vcpkg.sh cmake --preset headless-debug   # Claude cloud session: prebuilt vcpkg ports (needs PLANA_PACKAGES_TOKEN)
 
-# Formatting (clang-format 22.1.3; Windows: scripts/format.ps1)
-scripts/format.sh            # formats tracked C++, canonical JSON, Markdown (one sentence per line) and Python
-scripts/format.sh --check    # CI gate
+# Formatting (clang-format 22.1.3; Windows: scripts/check/format.ps1)
+scripts/check/format.sh            # formats tracked C++, canonical JSON, Markdown (one sentence per line) and Python
+scripts/check/format.sh --check    # CI gate
 ```
 
 Everything else (benchmarks, launcher, recording, look-dev, cooker, `plana.exe` headless/golden/MCP/Editor, goldens): [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음).
@@ -97,12 +97,12 @@ Cite rules by slug (AGENTS.md rule `header-isolation`), never by number.
   Content paths kept in components, requests, tuning or parsed data are typed `core::AssetPath` (`core::MeshPath`, `core::PrefabPath`); other paths, logs and UI text stay `std::string`; closed engine-known sets are enums.
 - **Absence Is in the Type** (`absence-in-type`): A value that may be missing is `std::optional<T>` (handle types keep `IsValid()`), an object that is always there is `T&`, and `T*` means "may be null".
   A `T*` parameter accepts `nullptr`; a never-null member is a pointer only when its object must be reassigned, and is set from a `T&`.
-  A function returning a pointer to an object is named `Find*`/`TryGet*`, never `Get*` (`custom-pointer-getter-name`); tests check `has_value()` before reading an optional, never `value_or(<expected value>)`.
+  A function returning a pointer to an object is named `Find*`/`TryGet*`, never `Get*` (`custom-pointer-getter-name`); a check never reads a value with `value_or` (`custom-assertion-value-or`): compare the JSON field itself or read it with `test::ValueOf`, which fails when the value is missing.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and everything derived from them live only in gitignored paths (`content/local/<kind>/<asset>/`, `content/cooked/`, `build/`, `downloads/`, `scratch/`); never commit, upload or reference them from committed files, and keep each asset's readme/license in its folder.
-  Tests/scripts needing them `SKIP` when missing; `scripts/smoke_scenes.ps1` checks local scenes after Windows builds (ARCHITECTURE 4.1).
+  Tests/scripts needing them `SKIP` when missing; `scripts/dev/smoke_scenes.ps1` checks local scenes after Windows builds (ARCHITECTURE 4.1).
 - **Workflow** (`workflow`):
-  - Pull requests: every change targets `main` ready for review (merge queue tests and merges it); use draft only when unfinished or waiting on another pull request; stack dependent changes (`scripts/check_pr_stack.py`); on a PC format (`scripts/format.ps1`), commit, then run `scripts/pre_pr_check.ps1` from the change's worktree before opening/pushing; add `Fixes-regression-from: #N` on regression fixes and put pure reformatting commits in `.git-blame-ignore-revs`.
-  - Workspace: put worktrees in `../PlanaEngine.worktrees/<name>/`, outputs in `scratch/`, builds only in `build/`; delete leftovers (`scripts/clean_build.py`; keep `.claude`, `.codex` and `.gemini` session-start hooks identical), never hide them in `.gitignore`; on a PC run git from the repo root in `.claude/settings.json`-allowed forms, not `git -C <path>`.
+  - Pull requests: every change targets `main` ready for review (merge queue tests and merges it); use draft only when unfinished or waiting on another pull request; stack dependent changes (`scripts/check/check_pr_stack.py`); on a PC format (`scripts/check/format.ps1`), commit, then run `scripts/check/pre_pr_check.ps1` from the change's worktree before opening/pushing; add `Fixes-regression-from: #N` on regression fixes and put pure reformatting commits in `.git-blame-ignore-revs`.
+  - Workspace: put worktrees in `../PlanaEngine.worktrees/<name>/`, outputs in `scratch/`, builds only in `build/`; delete leftovers (`scripts/dev/clean_build.py`; keep `.claude`, `.codex` and `.gemini` session-start hooks identical), never hide them in `.gitignore`; on a PC run git from the repo root in `.claude/settings.json`-allowed forms, not `git -C <path>`.
   - Reports: distinguish measured claims from guesses, and compare runs only with identical inputs (build, scene, content).
 
 ### 3.2 Checked: Know These Before Designing
@@ -119,11 +119,11 @@ Cite rules by slug (AGENTS.md rule `header-isolation`), never by number.
 - **No Exceptions** (`exception-boundary`): `engine/`, `tools/` and `games/` build without C++ exceptions (tests enable them for Catch2): multi-reason failures return `core::Result<T>` via `core::Fail`, single-reason lookups return `bool`/`std::optional`/`nullptr`, JSON is `core::Json` (ARCHITECTURE 3.1).
 - **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from pure `I*` interfaces and mark every derived type `final` (third-party bases only in `src/`/`tests/` adapters).
 - **Tuning Values Have One Source** (`tuning-single-source`): Shared game values live in a read-only `world::TuningResource` with defaults in code and overrides only in `config/<name>.json` (`world::SaveTuningFile`); per-entity-kind values belong on components in prefabs, never tuning profiles (ARCHITECTURE 3.3).
-- **JSON Keys Come From C++ Names** (`json-keys-from-names`): Register reflected fields as `.Field("Member", &Type::Member)` (deriving snake_case keys), write enums by enumerator name (`core::EnumName`), and omit default-valued fields; also enforce snake_case keys and omitted defaults in hand-written JSON (`*.animgraph.json`, `*.particle.json`), and add renamed/removed keys to `scripts/migrate_scenes.py`.
+- **JSON Keys Come From C++ Names** (`json-keys-from-names`): Register reflected fields as `.Field("Member", &Type::Member)` (deriving snake_case keys), write enums by enumerator name (`core::EnumName`), and omit default-valued fields; also enforce snake_case keys and omitted defaults in hand-written JSON (`*.animgraph.json`, `*.particle.json`), and add renamed/removed keys to `scripts/content/migrate_scenes.py`.
 - **Foreign Conventions in One File** (`source-conventions`): Keep all MMD (PMX/VMD), Unity (VRM 0.x) and +Z glTF axis/handedness/unit conversions in `tools/cooker/include/plana/cooker/SourceConventions.h` (with known-answer tests, and keep Python converters consistent).
 - **Game Projects & Content Roots** (`game-projects`): Add games or samples under `games/<name>/` via `plana_project.json` + `plana_add_game_project()` without editing engine, root CMake or launcher files; prefix content/cooked paths with `engine://` or `game://`, and keep game-rule scenes in that game's `content/scenes/` (ARCHITECTURE 3.6, 3.7).
 - **Tests With Every Change** (`tests-with-every-change`): Add Catch2 tests in `tests/<module>/` (games in `tests/games/<name>/`; shared helpers only in `tests/support/`) verifying actual behavior; call `PLANA_TEST_GPU_UNAVAILABLE(Reason)` when GPU/`Runtime` cannot start (never `SUCCEED`/`WARN` + `return`).
 
 ### 3.3 Left to the Style Tools
 
-Run `scripts/format.ps1` (or `scripts/format.sh`) before committing; CI enforces the rest, and each failure names the rule and fix: `mechanical-formatting`, `auto-when-obvious`, `no-milestone-labels`, `enum-switch-no-default`, `doc-paths-exist`, `function-size`.
+Run `scripts/check/format.ps1` (or `scripts/check/format.sh`) before committing; CI enforces the rest, and each failure names the rule and fix: `mechanical-formatting`, `auto-when-obvious`, `no-milestone-labels`, `enum-switch-no-default`, `doc-paths-exist`, `function-size`.

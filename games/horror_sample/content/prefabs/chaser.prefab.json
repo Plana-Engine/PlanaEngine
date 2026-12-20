@@ -21,6 +21,10 @@
         "FootstepSound": {
           "cue": "game://audio/footstep.soundcue.json"
         },
+        "Interactor": {
+          "probe_mode": "Manual",
+          "reach_m": 2.5
+        },
         "Mesh": {
           "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
         },

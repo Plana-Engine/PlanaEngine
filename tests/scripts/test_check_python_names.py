@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Test for scripts/check_python_names.py (CTest `plana_check_python_names_test`): Python names follow the banned
-abbreviation list of scripts/check_style.py, and the repository's own scripts pass. Standard library only."""
+"""Test for scripts/check/check_python_names.py (CTest `plana_check_python_names_test`): Python names follow the banned
+abbreviation list of scripts/check/check_style.py, and the repository's own scripts pass. Standard library only."""
 
 import os
 import sys
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "check"))
 import check_python_names  # noqa: E402
 
 BANNED, EXTERNAL_NAMES = check_python_names.load_rules()

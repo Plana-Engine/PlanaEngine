@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/encode_movie.py (CTest `plana_encode_movie_test`): reads movie.json of a plana --write-movie
+"""Test for scripts/capture/encode_movie.py (CTest `plana_encode_movie_test`): reads movie.json of a plana --write-movie
 folder and builds the ffmpeg command. Standard library only; does not run ffmpeg or the engine."""
 
 import json
@@ -13,7 +13,7 @@ import wave
 import zlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "capture"))
 import encode_movie  # noqa: E402
 
 

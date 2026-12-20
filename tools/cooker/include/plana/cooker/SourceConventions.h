@@ -15,7 +15,7 @@
 // | MMD world data (VMD camera/light)| left      | -Z      | 0.08 m  | mirror X: MmdCameraToEngine, ...            |
 // | Unity (VRM 0.x secondaryAnim.)  | left       | +Z      | meters  | mirror Z: UnityVectorToGltf                 |
 //
-// PMX models reach the cooker as glTF through scripts/convert_pmx_to_gltf.py, which applies the same MMD mirror
+// PMX models reach the cooker as glTF through scripts/content/convert_pmx_to_gltf.py, which applies the same MMD mirror
 // (`to_gltf_vector`, `mirror_quaternion`) and so faces glTF +Z; its known answers are in
 // tests/scripts/test_pmx_converter.py (SourceConventionTest). The runtime half, camera orbit Euler angles to a
 // rotation (Ry * Rx * Rz), is CameraOrbitRotation in engine/runtime/src/RuntimeSequence.cpp.
@@ -37,7 +37,7 @@ inline constexpr f32 MmdUnitToMeters = 0.08f;
 }
 
 // Bone motion: a point or offset in the glTF frame of a converted PMX model, (x, y, -z) scaled to meters (the same
-// mirror as scripts/convert_pmx_to_gltf.py). The model then faces glTF +Z.
+// mirror as scripts/content/convert_pmx_to_gltf.py). The model then faces glTF +Z.
 [[nodiscard]] inline core::Vec3 MmdPositionToGltf(const std::array<f32, 3>& MmdUnits) noexcept {
     return core::Vec3{MmdUnits[0] * MmdUnitToMeters, MmdUnits[1] * MmdUnitToMeters, -MmdUnits[2] * MmdUnitToMeters};
 }

@@ -10,7 +10,7 @@
 2. **초안 작성**: 가장 비슷한 `content/particles/showcase/*.particle.json`을 복사해 `scratch/fx/<이름>_a.particle.json`에서 고칩니다.
    키와 범위의 원본은 파서(`engine/particles/src/ParticleEffect.cpp`)이고, 텍스처는 `content/particles/textures/`의 PNG를 직접 봅니다.
    초안은 `content/`에 두지 않습니다(채택된 것만 옮깁니다).
-3. **미리보기**: `python scripts/particle_preview.py scratch/fx/<이름>_a.particle.json --name <이름> [--reference ref.mp4] [--stage day]`
+3. **미리보기**: `python scripts/capture/particle_preview.py scratch/fx/<이름>_a.particle.json --name <이름> [--reference ref.mp4] [--stage day]`
    빛나는 효과는 밤 무대(기본), 연기·먼지처럼 알파로 덮는 효과는 `--stage day`에서 봅니다.
    열기 왜곡처럼 뒤를 비트는 효과는 `--backdrop`(뒤에 체크무늬 벽)을 붙입니다.
    크기가 화면에 맞지 않으면 이펙트가 아니라 카메라(`--distance`, `--target-height`)를 바꿉니다.

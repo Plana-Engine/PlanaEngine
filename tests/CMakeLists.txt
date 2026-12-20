@@ -27,8 +27,6 @@ target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/agent/src"
     "${CMAKE_SOURCE_DIR}/engine/anim/src"
     "${CMAKE_SOURCE_DIR}/engine/physics/src"
-    "${CMAKE_SOURCE_DIR}/engine/particles/src"
-    "${CMAKE_SOURCE_DIR}/engine/character/src"
     "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
     "${CMAKE_SOURCE_DIR}/engine/render_extract/src"
     "${CMAKE_SOURCE_DIR}/engine/runtime/src"
@@ -64,7 +62,6 @@ target_link_libraries(plana_tests_objects
         plana::ui
         plana::gameplay
         plana::render_extract
-        plana::character
         plana::navigation
         plana::ai
         plana::runtime
@@ -104,7 +101,7 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     add_test(
         NAME plana_localization_check
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check_localization.py" --quiet
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check/check_localization.py" --quiet
     )
 else()
     message(WARNING "Python 3 not found; the tests/scripts/test_*.py tests are not registered.")
@@ -130,7 +127,7 @@ add_test(
 if(PLANA_ENFORCE_STYLE AND Python3_Interpreter_FOUND)
     add_test(
         NAME plana_coding_style_check
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check_style.py"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check/check_style.py"
             --source-root "${CMAKE_SOURCE_DIR}"
             --clang-format "${PLANA_CLANG_FORMAT_EXE}"
             --clang-format-major "${PLANA_CLANG_FORMAT_REQUIRED_MAJOR}"

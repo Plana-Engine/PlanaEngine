@@ -2,7 +2,7 @@
   "mcpServers": {
     "plana": {
       "command": "python",
-      "args": ["-B", "scripts/plana_mcp.py"]
+      "args": ["-B", "scripts/dev/plana_mcp.py"]
     }
   }
 }
