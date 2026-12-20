@@ -53,3 +53,23 @@ python scripts/capture/lookdev_capture.py --label <이름> --scene-dir engine://
 ```
 
 복사한 로컬 씬은 커밋하지 않습니다.
+
+## 머티리얼 샘플 레벨
+
+CC0 스캔 PBR 재질(2K) 16종을 구와 모서리를 둥글린 정육면체에 입혀 낮 조명 아래 두 줄로 놓은 레벨입니다.
+금속, 자동차 도장, 고무, 가죽, 천, 타일, 대리석, 바위, 벽돌, 콘크리트, 회벽, 나무, 흙이 들어 있어 셰이더·조명 변경이 실제 표면에서 어떻게 보이는지 확인합니다.
+텍스처가 커서 저장소에는 받는 스크립트만 있고, 받은 파일과 만든 레벨은 gitignore된 폴더(`downloads/`, `content/local/`)에만 생깁니다.
+
+```powershell
+# Poly Haven·ambientCG에서 받아(약 185 MB, sha256 확인) 레벨을 만들기: 쿠커 빌드와 Pillow(pip install pillow) 필요
+python scripts/content/fetch_material_samples.py
+# 레벨 열기
+.\build\windows-release\bin\plana.exe --editor --maximized --scene engine://local/scenes/material_samples/material_samples.scene.json
+# 모든 Shot_* 카메라 찍기
+python scripts/capture/lookdev_capture.py --label samples --presets material_samples
+```
+
+- 텍스처를 블록 압축(BC7)으로 쿠킹하므로 Debug 쿠커로는 10분 넘게 걸리고, Release 쿠커가 있으면 그것을 먼저 씁니다.
+- 카메라는 `Shot_Wide`(기본, 전체), 네 개씩 묶은 `Shot_Metals`·`Shot_Soft`·`Shot_Stone`·`Shot_Wood`, 하나를 크게 보는 `Shot_CarPaint`·`Shot_Leather`·`Shot_Brick`입니다.
+- 재질을 더하려면 스크립트의 `MATERIALS`에 출처와 sha256을 한 줄 더합니다.
+  재질마다 `content/local/materials/<이름>/README.md`에 출처와 라이선스가 남습니다.
