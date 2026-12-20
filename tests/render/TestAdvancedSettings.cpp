@@ -26,7 +26,6 @@ struct LiveValue {
     core::Json Default;
 };
 
-
 void SpawnLitScene(world::World& SimWorld) {
     const world::EntityId Camera = SimWorld.Spawn("Camera");
     SimWorld.AddOrReplace<world::TransformComponent>(Camera).Position = core::WorldPosition64{0.0, 1.5, 4.0};
@@ -45,7 +44,8 @@ void SpawnLitScene(world::World& SimWorld) {
     SimWorld.AddOrReplace<world::TransformComponent>(Environment);
     SimWorld.AddOrReplace<world::EnvironmentComponent>(Environment);
     const world::EntityId Sun = SimWorld.Spawn("Sun");
-    SimWorld.AddOrReplace<world::TransformComponent>(Sun).Rotation = core::QuatFromPitchYawRollDeg({-35.0f, 60.0f, 0.0f});
+    SimWorld.AddOrReplace<world::TransformComponent>(Sun).Rotation =
+        core::QuatFromPitchYawRollDeg({-35.0f, 60.0f, 0.0f});
     SimWorld.AddOrReplace<world::DirectionalLightComponent>(Sun).ContactShadowLengthM = 0.4f;
     const world::EntityId Spot = SimWorld.Spawn("Spot");
     auto& SpotTransform = SimWorld.AddOrReplace<world::TransformComponent>(Spot);
