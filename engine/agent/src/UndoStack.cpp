@@ -191,8 +191,8 @@ void UndoStep::BeforeEntitySpawned(const core::Uuid& Id) {
     }
 }
 
-void UndoStep::AfterTuningPatch(std::string_view Domain, core::Json Before) {
-    TuningBefore.try_emplace(std::string(Domain), std::move(Before));
+void UndoStep::AfterTuningPatch(std::string_view Domain, const core::Json& Before) {
+    TuningBefore.try_emplace(std::string(Domain), Before);
 }
 
 void UndoStep::AfterMaterialChange(core::Json OverridesBefore) {

@@ -65,7 +65,7 @@ public:
     void BeforeEntitySpawned(const core::Uuid& Id);
     // Tuning and material commands change nothing when they fail, so they record the value from before once they
     // succeeded.
-    void AfterTuningPatch(std::string_view Domain, core::Json Before);
+    void AfterTuningPatch(std::string_view Domain, const core::Json& Before);
     void AfterMaterialChange(core::Json OverridesBefore);
     void BeforePrefabFileWrite(const std::string& PhysicalPath);
 

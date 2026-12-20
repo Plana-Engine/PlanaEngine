@@ -167,12 +167,12 @@ const core::TypeDescriptor& TuningPatchParams::DescribeType() {
 
 core::Result<core::Json> EditorCommandRegistry::HandleTuningPatch(const TuningPatchParams& Params) {
     const std::string& Domain = Params.Domain;
-    core::Json Before = world::TuningFileJson(TargetRuntime.GetWorld(), Domain);
+    const core::Json Before = world::TuningFileJson(TargetRuntime.GetWorld(), Domain);
     core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params.Patch);
     if (!Patched) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
-    RecordUndoStep().AfterTuningPatch(Domain, std::move(Before));
+    RecordUndoStep().AfterTuningPatch(Domain, Before);
     return Patched;
 }
 
@@ -221,7 +221,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleMaterialPatch(const Materi
 
 core::Result<core::Json> EditorCommandRegistry::HandleMaterialReset(const MaterialResetParams& Params) {
     core::Json Before = CaptureMaterialOverrides(TargetRuntime);
-    const auto ResetCount = ResetMaterialOverrides(TargetRuntime, Params.Path);
+    const u32 ResetCount = ResetMaterialOverrides(TargetRuntime, Params.Path);
     if (ResetCount > 0u) {
         RecordUndoStep().AfterMaterialChange(std::move(Before));
     }
