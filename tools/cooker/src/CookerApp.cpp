@@ -42,7 +42,7 @@ std::string GetCookerUsageText() {
            "                             engine://music/<stem> for audio, engine://motions/<stem> for .vmd,\n"
            "                             engine://videos/<stem> for a video,\n"
            "                             engine://textures/<stem> for an image)\n"
-           "  --model <GLTF>             .vmd only: model converted by scripts/convert_pmx_to_gltf.py\n"
+           "  --model <GLTF>             .vmd only: model converted by scripts/content/convert_pmx_to_gltf.py\n"
            "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model stem>)\n"
            "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
            "  --no-mips                  Disable offline mipmap chain generation\n"

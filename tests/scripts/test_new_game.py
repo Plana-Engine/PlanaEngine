@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/new_game.py: a copy of games/template_3d names only the new game."""
+"""Test for scripts/dev/new_game.py: a copy of games/template_3d names only the new game."""
 
 import json
 import os
@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "dev"))
 import new_game  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent

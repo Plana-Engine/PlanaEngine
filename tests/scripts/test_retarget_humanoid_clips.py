@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/retarget_humanoid_clips.py (CTest `plana_retarget_humanoid_clips_test`).
+"""Test for scripts/content/retarget_humanoid_clips.py (CTest `plana_retarget_humanoid_clips_test`).
 
 1. Self retarget: the mannequin's own procedural GetUpFront clip read back from mpfb2_human.glb must give back the
    builder's pose (same humanoid rotations), so the T-pose calibration matches the builder's exactly.
@@ -16,7 +16,7 @@ import tempfile
 import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "content"))
 import retarget_humanoid_clips as retarget  # noqa: E402
 
 MANNEQUIN_GLB = REPO_ROOT / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb"

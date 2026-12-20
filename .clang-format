@@ -1,4 +1,4 @@
-# PlanaEngine C++ style. Enforced in CI (scripts/format.sh --check, clang-format 22.1.3).
+# PlanaEngine C++ style. Enforced in CI (scripts/check/format.sh --check, clang-format 22.1.3).
 #
 # Code in this repository is edited by AI agents, so the style is tuned for small,
 # line-local diffs and exact-string edits:

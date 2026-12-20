@@ -1,0 +1,86 @@
+<#
+.SYNOPSIS
+    Build helpers shared by the Windows scripts (dot-source: . "$PSScriptRoot\build_helpers.ps1").
+#>
+
+function Enter-VsDevShellIfNeeded {
+    if ((Get-Command cl.exe -ErrorAction SilentlyContinue) -and (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
+        return
+    }
+    $VsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path $VsWhere)) {
+        throw "vswhere.exe not found and cl.exe/cmake.exe are not in PATH."
+    }
+    $VsPath = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $VsPath) {
+        throw "Visual Studio with C++ x64 tools not found."
+    }
+    & (Join-Path $VsPath "Common7\Tools\Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+}
+
+# Removes the CMake cache of $BuildDirectory when the C++ compiler it names no longer exists, so the next configure finds the
+# installed one; returns that compiler path, or $null when nothing was removed. A Visual Studio update replaces the
+# toolset folder (VC\Tools\MSVC\<version>), and CMake never looks for the compiler again once it is cached.
+function Remove-StaleCompilerCache {
+    param([Parameter(Mandatory = $true)][string]$BuildDirectory)
+    $Cache = Join-Path $BuildDirectory "CMakeCache.txt"
+    if (-not (Test-Path -LiteralPath $Cache)) { return $null }
+    $Entry = Select-String -LiteralPath $Cache -Pattern '^CMAKE_CXX_COMPILER:[A-Z]+=(.+)$' | Select-Object -First 1
+    if ($null -eq $Entry) { return $null }
+    $Compiler = $Entry.Matches[0].Groups[1].Value
+    if (-not [IO.Path]::IsPathRooted($Compiler) -or (Test-Path -LiteralPath $Compiler)) { return $null }
+    Remove-Item -LiteralPath $Cache -Force
+    $CMakeFiles = Join-Path $BuildDirectory "CMakeFiles"
+    if (Test-Path -LiteralPath $CMakeFiles) { Remove-Item -LiteralPath $CMakeFiles -Recurse -Force }
+    return $Compiler
+}
+
+# Newest file the executables are built from (C++/Slang sources, CMake files, vcpkg manifest, game
+# descriptors), or $null. A `git pull` stamps every changed file with the pull time, so an executable older
+# than this was built before the pulled changes; running it anyway runs old code against new content.
+function Get-NewestSourceFile {
+    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+    $Extensions = @(".cpp", ".h", ".hpp", ".inl", ".slang", ".cmake", ".txt", ".json")
+    $Files = @(Get-ChildItem -File -Path $RepoRoot -Filter "*.json" |
+        Where-Object { $_.Name -in @("CMakePresets.json", "vcpkg.json") })
+    $Files += @(Get-ChildItem -File -Path $RepoRoot -Filter "CMakeLists.txt")
+    foreach ($Dir in @("engine", "tools", "games", "cmake")) {
+        $Path = Join-Path $RepoRoot $Dir
+        if (-not (Test-Path $Path)) { continue }
+        $Files += @(Get-ChildItem -File -Recurse -Path $Path |
+            Where-Object {
+                $Extensions -contains $_.Extension -and
+                ($_.Extension -ne ".json" -or $_.Name -eq "plana_project.json") -and
+                ($_.Extension -ne ".txt" -or $_.Name -eq "CMakeLists.txt") -and
+                $_.FullName -notmatch '\\games\\[^\\]+\\content\\'
+            })
+    }
+    return $Files | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
+
+function Test-ExeStale {
+    param([Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$RepoRoot)
+    if (-not (Test-Path $Exe)) { return $true }
+    $Newest = Get-NewestSourceFile -RepoRoot $RepoRoot
+    return $null -ne $Newest -and (Get-Item $Exe).LastWriteTime -lt $Newest.LastWriteTime
+}
+
+# WSL distros of the Linux-only CI checks (scripts/check/wsl_checks.sh), by step, each on its CI job's Ubuntu release:
+# made by scripts/check/setup_wsl_checks.ps1, used by scripts/check/pre_pr_check.ps1.
+$PlanaWslDistros = [ordered]@{
+    coverage = @{ Name = "plana-linux"; Release = "Ubuntu-26.04" }    # Linux build jobs: ubuntu-latest
+    mutation = @{ Name = "plana-mutation"; Release = "Ubuntu-24.04" } # Mutation job: ubuntu-24.04
+}
+
+# "C:\a\b" -> "/mnt/c/a/b", the path WSL sees a Windows file at.
+function ConvertTo-WslPath {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $Full = [IO.Path]::GetFullPath($Path) -replace '\\', '/'
+    return "/mnt/" + $Full.Substring(0, 1).ToLowerInvariant() + $Full.Substring(2)
+}
+
+function Test-WslDistro {
+    param([Parameter(Mandatory = $true)][string]$Name)
+    $null = wsl.exe -d $Name -u root -- true
+    return $LASTEXITCODE -eq 0
+}

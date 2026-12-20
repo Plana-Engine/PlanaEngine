@@ -10,7 +10,7 @@
           {
             "name": "remove-finished-worktrees",
             "type": "command",
-            "command": "python -B scripts/clean_build.py --remove-finished-worktrees || true",
+            "command": "python -B scripts/dev/clean_build.py --remove-finished-worktrees || true",
             "timeout": 120000
           }
         ]
@@ -20,7 +20,7 @@
   "mcpServers": {
     "plana": {
       "command": "python",
-      "args": ["-B", "scripts/plana_mcp.py"]
+      "args": ["-B", "scripts/dev/plana_mcp.py"]
     }
   }
 }

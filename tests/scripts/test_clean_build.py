@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
+"""Test for scripts/dev/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
 worktrees (next to the repository, or in build/ for older ones), idle build folders and old scratch/ outputs are
 listed as leftovers; worktrees in use or with uncommitted changes, recent outputs, check_tools and unknown files
 are kept. Listing never deletes anything.
@@ -19,7 +19,7 @@ import time
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "dev"))
 import clean_build  # noqa: E402
 
 OLD_SEC = 30 * 24 * 3600

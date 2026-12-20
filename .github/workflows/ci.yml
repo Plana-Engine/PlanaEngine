@@ -112,7 +112,7 @@ jobs:
               if [ -n "$changed" ] && ! echo "$changed" | grep -Ev '^docs/|\.md$' > /dev/null; then
                 code=false
               fi
-              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/animation_graphs/|^scripts/(author_|retarget_|generate_ual_|generate_mpfb2_|generate_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
+              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/animation_graphs/|^scripts/content/(author_|retarget_|generate_ual_|generate_mpfb2_)|^scripts/capture/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
               if [ "$EVENT_NAME" = "pull_request" ] && echo "$changed" | grep -Eq "$motion_paths"; then
                 review_movies=true
               fi
@@ -141,7 +141,7 @@ jobs:
         run: python3 -m pip install clang-format==22.1.3 ruff==0.16.9
 
       - name: Check formatting
-        run: CLANG_FORMAT=clang-format scripts/format.sh --check
+        run: CLANG_FORMAT=clang-format scripts/check/format.sh --check
 
       # Runs here too because docs-only pull requests skip the build jobs, where CTest runs this check.
       - name: Check paths named in Markdown documents
@@ -280,7 +280,7 @@ jobs:
         shell: bash
         run: bash scripts/ci/configure_build_cache.sh
 
-      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, dispatched runs and main pushes
+      # sccache objects + clang-tidy results (scripts/check/clang_tidy_cache.py). PRs, dispatched runs and main pushes
       # start from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked
       # again; a main push then saves the result, so the next PRs start from a cache of the newest main. The
       # nightly scheduled run starts empty: every file is compiled and checked from scratch (this also covers any
@@ -492,7 +492,7 @@ jobs:
           scripts/ci/apt_update.sh
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
           # mull-19 needs the mull package of its own version, and the repository can publish a newer mull before the
-          # matching mull-19 (0.39.2 came without one), so both are pinned; scripts/wsl_checks.sh pins the same.
+          # matching mull-19 (0.39.2 came without one), so both are pinned; scripts/check/wsl_checks.sh pins the same.
           sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb ninja-build pkg-config curl zip unzip tar nasm ffmpeg \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
@@ -742,7 +742,7 @@ jobs:
         if: env.RUN_BUILD == 'true'
         run: bash scripts/ci/configure_build_cache.sh
 
-      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, dispatched runs and main pushes
+      # sccache objects + clang-tidy results (scripts/check/clang_tidy_cache.py). PRs, dispatched runs and main pushes
       # start from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked
       # again; a main push then saves the result, so the next PRs start from a cache of the newest main. The
       # nightly scheduled run starts empty: every file is compiled and checked from scratch (this also covers any
@@ -914,14 +914,14 @@ jobs:
           out="$GITHUB_WORKSPACE/scratch/review-movies-mp4"
           mkdir -p "$out"
           if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/motion_matching/movie.json" ]; then
-            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --output "$out/motion_compare.mp4"
-            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --speed 0.5 --output "$out/motion_compare_half_speed.mp4"
+            python3 -B scripts/capture/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --output "$out/motion_compare.mp4"
+            python3 -B scripts/capture/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --speed 0.5 --output "$out/motion_compare_half_speed.mp4"
           fi
           if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/hybrid_o3de/movie.json" ]; then
-            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/hybrid_o3de" --crf 23 --output "$out/motion_hybrid_compare.mp4"
+            python3 -B scripts/capture/encode_movie.py "$root/motion/default" "$root/motion/hybrid_o3de" --crf 23 --output "$out/motion_hybrid_compare.mp4"
           fi
           if [ -f "$root/stage_timeline/movie.json" ]; then
-            python3 -B scripts/encode_movie.py "$root/stage_timeline" --crf 23 --output "$out/stage_timeline.mp4"
+            python3 -B scripts/capture/encode_movie.py "$root/stage_timeline" --crf 23 --output "$out/stage_timeline.mp4"
           fi
           ls -la "$out"
           for movie in "$out"/*.mp4; do

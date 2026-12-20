@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -B scripts/clean_build.py --remove-finished-worktrees || true",
+            "command": "python -B scripts/dev/clean_build.py --remove-finished-worktrees || true",
             "timeout": 120
           }
         ]

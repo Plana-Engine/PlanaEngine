@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Test for scripts/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once, with a
-backup, current scenes stay untouched, a scene on an older schema_version is refused, and --into-prefabs moves inline
-entities into prefab files."""
+"""Test for scripts/content/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once,
+with a backup, current scenes stay untouched, a scene on an older schema_version is refused, and --into-prefabs moves
+inline entities into prefab files."""
 
 import json
 import os
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "content"))
 import migrate_scenes  # noqa: E402
 
 

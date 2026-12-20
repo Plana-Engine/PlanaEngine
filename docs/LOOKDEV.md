@@ -14,22 +14,22 @@
   - `night` 밤: 가로등 스포트(Toon 키 라이트) + 푸른 달빛 8 lux(실제 보름달 0.3 lux보다 밝게 연출) + 어두운 하늘, EV100 5.5
   - `indoor` 실내: 천장 트랙 스포트(Toon 키 라이트) + 따뜻한 스탠드 800 lm + 벽 두 면, 하늘은 약한 반사광 역할 15 nits, EV100 7.0
   - 각 프리셋의 EV100은 첫 촬영을 보고 캐릭터가 낮과 비슷한 밝기로 읽히도록 맞췄습니다(광원 값은 실제 장비 기준 그대로).
-- **키트** `content/models/lookdev_kit/` (생성기 `scripts/generate_lookdev_kit.py`, CC0): 받침대 위 18% 회색 구(비금속, 거칠기 0.6)와 크롬 구(금속, 거칠기 0.05), 앞면에 24색 컬러 차트(sRGB 표준값을 선형 알베도로 변환).
+- **키트** `content/models/lookdev_kit/` (생성기 `scripts/content/generate_lookdev_kit.py`, CC0): 받침대 위 18% 회색 구(비금속, 거칠기 0.6)와 크롬 구(금속, 거칠기 0.05), 앞면에 24색 컬러 차트(sRGB 표준값을 선형 알베도로 변환).
 - **캐릭터** 공개 테스트 캐릭터 `vroid_sample_a`가 mpfb2 Idle 클립으로 제자리에 서 있습니다(바람 0, 자동 깜빡임 꺼짐).
 - **구도** 세 프리셋 씬에 같은 카메라 5개: `Shot_Medium`(무릎 위+키트, 기본 카메라, 골든 구도), `Shot_Full`(전신+키트), `Shot_Face`(얼굴), `Shot_Feet`(발·바닥 접지 그림자, AO), `Shot_Kit`(구와 차트).
 - **배경 PBR 씬** `content/scenes/lookdev_materials.scene.json`: 캐릭터 없이 벽으로 둘러싼 마당에 PBR 재질 키트와 상자 반사 프로브를 두고 낮 태양으로 비춥니다.
   카메라는 `Shot_Wide`(기본), `Shot_Floor`(젖은 바닥을 낮게 본 샷, SSR 확인), `Shot_Metals`, `Shot_Specials`입니다.
-- **PBR 재질 키트** `content/models/pbr_material_kit/` (생성기 `scripts/generate_pbr_material_kit.py`, CC0): 거칠기 0.1~0.9 철 구 5개(다중 산란 보정), 클리어코트 자동차 도장, 알파 블렌드 유리(IOR 1.5), 천(specular 0.3), 보석(IOR 2.4), 클리어코트와 타일 디테일 노멀(`cook.json`)을 얹은 젖은 바닥, 뒷벽.
+- **PBR 재질 키트** `content/models/pbr_material_kit/` (생성기 `scripts/content/generate_pbr_material_kit.py`, CC0): 거칠기 0.1~0.9 철 구 5개(다중 산란 보정), 클리어코트 자동차 도장, 알파 블렌드 유리(IOR 1.5), 천(specular 0.3), 보석(IOR 2.4), 클리어코트와 타일 디테일 노멀(`cook.json`)을 얹은 젖은 바닥, 뒷벽.
 
 ## 찍기와 비교
 
 ```powershell
 # 1. 바꾸기 전 빌드로 찍기 (scratch/lookdev/before/, 16장, Debug 빌드로도 동작)
-python scripts/lookdev_capture.py --label before
+python scripts/capture/lookdev_capture.py --label before
 # 2. 코드를 바꾸고 다시 빌드한 뒤 찍기
-python scripts/lookdev_capture.py --label after
+python scripts/capture/lookdev_capture.py --label after
 # 3. 비교 페이지 (scratch/lookdev/compare_before_vs_after/index.html + 이미지 폴더)
-python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
+python scripts/capture/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
 ```
 
 - 비교 페이지는 슬라이더, 나란히, 차이(×1~×32 증폭), 전만/후만 보기를 지원하고, 이미지마다 바뀐 픽셀 비율을 표시합니다.
@@ -49,7 +49,7 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
 키가 다르면 `Shot_*` 카메라 높이도 눈 높이에 맞춰 고칩니다.
 
 ```powershell
-python scripts/lookdev_capture.py --label <이름> --scene-dir engine://local/scenes/lookdev
+python scripts/capture/lookdev_capture.py --label <이름> --scene-dir engine://local/scenes/lookdev
 ```
 
 복사한 로컬 씬은 커밋하지 않습니다.

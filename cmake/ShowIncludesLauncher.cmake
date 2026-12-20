@@ -3,7 +3,7 @@
 # Ninja records header dependencies (`deps = msvc`) by byte-matching each `cl /showIncludes` line against
 # `msvc_deps_prefix`. A localized cl prints a non-ASCII prefix (Korean: "참고: 포함 파일: ") encoded in the
 # console code page of the *build*, while CMake writes the prefix in the console code page of the *configure*.
-# If the two differ (e.g. scripts/launcher.ps1 switches the console to UTF-8 while a stock Korean console is
+# If the two differ (e.g. scripts/dev/launcher.ps1 switches the console to UTF-8 while a stock Korean console is
 # CP949), no line matches and Ninja silently stores zero dependencies for every object compiled in that run,
 # so later header edits do not rebuild those objects. Setting VSLANG=1033 does not help unless the English
 # Visual Studio language pack is installed.

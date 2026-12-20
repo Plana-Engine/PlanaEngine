@@ -60,7 +60,7 @@ flowchart TB
 ---
 
 ## 공통 성능 게이트 기준 (Performance Gate Baseline)
-- **기준 하드웨어**: 개발 PC(RTX 5080 · i7-14700KF), `windows-release`, 1920×1080 Headless 오프스크린, `scripts/benchmark.ps1`.
+- **기준 하드웨어**: 개발 PC(RTX 5080 · i7-14700KF), `windows-release`, 1920×1080 Headless 오프스크린, `scripts/capture/benchmark.ps1`.
 - **최소 사양 목표**: RTX 4060급 GPU에서 1080p 60 FPS.
   실기기 대신 기준 PC에서 예산을 줄여 근사하고(RTX 5080 ≈ RTX 4060의 2.5~3배), 실기기 검증은 M20 배포 패키지에서 한 번, Stage 4·5에서 다시 합니다.
 - **완료 조건의 "1080p 60 FPS"는 두 게이트를 모두 통과**: GPU 프레임 시간 6.0ms 이하(최소 사양 근사), 평균 프레임 벽시계 시간 60 FPS 이상(기준 PC 실시간).
@@ -92,7 +92,7 @@ flowchart TB
 - **M14 Game Audio**: 3D/2D 효과음(`SoundPlayRequest`), `.soundcue.json`, 발소리, 환경음, 벽 차폐, 방별 잔향, 오프라인 결정적 오디오 회귀 테스트.
   후보: 보이스 립싱크는 대사가 있는 타이틀이 생길 때.
 - **M15 NPC AI**: Recast/Detour 타일 NavMesh(오프라인 `navigation_bake`·동적 `NavigationObstacle`), 시야·소리 감지(`Perception`·`NoiseRequest`), `.behavior.json` 선언적 상태 머신, `AiControllerComponent::Controlled` 조종 관계, 데이터로 정하는 충돌 레이어(`config/physics_layers.json`)와 겹침·스윕 질의.
-  ECS 규모 기준선(`scripts/benchmark.ps1 -Benchmark World`): 무변경 틱 엔티티당 약 0.7 µs(1천 0.7 ms, 1만 7.3 ms, 10만 74 ms)로 공포 샘플 규모에서는 변경 감지가 불필요하며 10만 엔티티를 다루는 M26에서 블록 단위 변경 버전을 넣습니다([BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md)).
+  ECS 규모 기준선(`scripts/capture/benchmark.ps1 -Benchmark World`): 무변경 틱 엔티티당 약 0.7 µs(1천 0.7 ms, 1만 7.3 ms, 10만 74 ms)로 공포 샘플 규모에서는 변경 감지가 불필요하며 10만 엔티티를 다루는 M26에서 블록 단위 변경 버전을 넣습니다([BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md)).
   후보: 행동 트리는 상태 머신으로 모자란 NPC가 생길 때.
 - **M16 Runtime UI**: **(확정)** 외부 UI 라이브러리 없이 별도 `ui::UiWorld`와 `.ui.json`·이름 붙은 스타일(키프레임 `UiClip` 색 키만 예외)·문자열 표 키만 쓰고, 게임과는 `UiBind`/`UiList` 복사 및 `UiActionRequest` 두 길로만 잇습니다([RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)).
   Yoga 배치, FreeType SDF + HarfBuzz(한글 IME `TextInput` 포함), 화면 스택, `UiWorldAnchor`, 키프레임 UI 클립(`UiClip`), 가상 목록·트리·드롭다운·슬라이더·체크박스, 에이전트 UI 조회·포인터 클릭.
@@ -106,7 +106,7 @@ flowchart TB
 - **M20 Packaging**: `plana::launch` 단일 옵션 표와 `PLANA_SHIPPING` 진입점 분리(Slang·Validation·개발 도구 제외), 무압축 `.pak`(`MountPak`), 오프라인 셰이더 `.spv` 쿠킹, 배포용 `BC7`/`BC5` 블록 압축, `plana_cooker --package`(VC++ 런타임 정적 링크·라이선스 고지·로컬 에셋 거부), 플레이어 그래픽 설정(`save://settings.json` Low/Medium/High 상한).
   후보: 파이프라인 캐시, FSR 3.1 업스케일러(기준 PC 1080p GPU 시간이 2.09 ms ≤ 6.0 ms 예산 안이라 TAA 유지·보류), `BC6H` HDR 쿠킹.
 - **Stage 3 공포 샘플 (`games/horror_sample/`)**: 호텔 1층 11개 방에서 M13~M20 전체 루프(타이틀·튜토리얼 영상·설정 → 손전등 GI·3D 음향/차폐/잔향·문/서랍/열쇠/메모/옷장·추적자 등장 컷신 및 NavMesh 순찰/추적/수색·체크포인트 세이브 → 하역장 탈출·엔딩 영상)와 사용자 플레이·단독 배포 패키지 GPU 실행·3회 연속 Soak 플레이테스트를 검증했습니다.
-  기준 PC 1920×1080 실측(`scripts/benchmark.ps1 -Benchmark Horror`): 탈출 플레이테스트 평균 2.95 ms(338.9 FPS), 실내 체크포인트 구간 평균 2.67 ms(375.0 FPS)·GPU 2.09 ms(≤ 6.0 ms 게이트 통과); 편집·제작 불편은 [STAGE3_EDIT_PAIN_POINTS.md](research/STAGE3_EDIT_PAIN_POINTS.md)에 모았습니다.
+  기준 PC 1920×1080 실측(`scripts/capture/benchmark.ps1 -Benchmark Horror`): 탈출 플레이테스트 평균 2.95 ms(338.9 FPS), 실내 체크포인트 구간 평균 2.67 ms(375.0 FPS)·GPU 2.09 ms(≤ 6.0 ms 게이트 통과); 편집·제작 불편은 [STAGE3_EDIT_PAIN_POINTS.md](research/STAGE3_EDIT_PAIN_POINTS.md)에 모았습니다.
 
 ---
 
@@ -287,7 +287,7 @@ flowchart TB
   **착수 조건**: 틱 주기가 화면보다 낮은 게임에서 흔들림이 계단처럼 보이거나, 틱 CPU 시간에서 이 계산이 크게 나올 때.
 - **AI 채팅 에이전트 비교**: Claude Code·Codex·Gemini CLI로 같은 작업을 해 보고 차이를 기록합니다(연결 확인은 Claude Code뿐).
   **착수 조건**: 다른 에이전트로 작업할 때.
-- **엔진 내장 실시간 녹화**: `scripts/record_realtime.ps1`(ffmpeg 화면 캡처, Windows 전용)을 엔진이 스왑체인과 믹서 출력을 직접 인코딩하는 명령으로 옮깁니다.
+- **엔진 내장 실시간 녹화**: `scripts/capture/record_realtime.ps1`(ffmpeg 화면 캡처, Windows 전용)을 엔진이 스왑체인과 믹서 출력을 직접 인코딩하는 명령으로 옮깁니다.
   **착수 조건**: 원격 확인 요청이 계속 잦을 때.
 - **모션 매칭을 플레이어 기본 방식으로**: 상태별 검색 데이터베이스(점프·공중·착지)와 비행 시간에 맞춘 공중 클립을 더합니다.
   **착수 조건**: 점프·정지·Idle까지 맞는 모캡을 확보할 때.

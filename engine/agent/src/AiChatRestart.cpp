@@ -141,7 +141,7 @@ platform::ProcessLaunchRequest BuildRebuildRestartLaunchRequest(
     std::string_view RepositoryRoot,
     std::string_view PlanPath
 ) {
-    const std::filesystem::path Scripts = std::filesystem::path(RepositoryRoot) / "scripts";
+    const std::filesystem::path Scripts = std::filesystem::path(RepositoryRoot) / "scripts" / "dev";
     platform::ProcessLaunchRequest Request;
 #if defined(_WIN32)
     Request.ExecutablePath = platform::FindExecutableOnPath("powershell.exe");
