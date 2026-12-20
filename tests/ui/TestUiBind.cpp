@@ -632,6 +632,64 @@ TEST_CASE("A binding sets a Node's width and height from a length string", "[ui]
     CHECK(World.Get<ui::NodeComponent>(Fill).Width == ui::UiLength::Percent(25.0f));
 }
 
+namespace {
+
+struct DrawerResource {
+    static constexpr std::string_view ResourceName = "Drawer";
+    bool Open = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<DrawerResource>("Drawer", "Test drawer").Field("Open", &DrawerResource::Open).Build();
+        return Descriptor;
+    }
+};
+
+constexpr const char* DrawerScreen = R"({
+  "schema_version": 5,
+  "screen": "drawer",
+  "entities": [
+    {"uuid": "6f6b0c64-0000-4000-8000-0000000000e1", "name": "column", "components": {
+      "Node": {"width": "400px", "height": "300px", "flex_direction": "Column"}}},
+    {"uuid": "6f6b0c64-0000-4000-8000-0000000000e2", "name": "view", "components": {
+      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000e1"},
+      "Node": {"flex_grow_factor": 1}}},
+    {"uuid": "6f6b0c64-0000-4000-8000-0000000000e3", "name": "drawer", "components": {
+      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000e1"},
+      "Node": {"height": "100px", "flex_shrink_factor": 0},
+      "UiBind": {"bindings": [{"to": "Node.display", "from": "Drawer.open"}]}}}
+  ]
+})";
+
+}  // namespace
+
+TEST_CASE("A binding takes a Node out of the layout and puts it back", "[ui][bind]") {
+    world::World Game;
+    Game.RegisterGameResource<DrawerResource>();
+    ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+    REQUIRE(Ui.LoadScreen("game://ui/drawer.ui.json", Parse(DrawerScreen)));
+    const auto Update = [&Ui] {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+        ));
+    };
+    Update();
+    const world::World& World = Ui.GetWorld();
+    const world::EntityId Drawer = World.FindEntityByName("drawer");
+    CHECK(World.Get<ui::NodeComponent>(Drawer).Display == ui::UiDisplay::None);
+    CHECK_FALSE(Ui.FindNodeRect("drawer").has_value());
+    CHECK(World.Get<ui::NodeRuntimeComponent>(World.FindEntityByName("view")).SizePixels.y == 300.0f);
+
+    Game.TryGetResource<DrawerResource>()->Open = true;
+    Update();
+    CHECK(World.Get<ui::NodeComponent>(Drawer).Display == ui::UiDisplay::Flex);
+    CHECK(World.Get<ui::NodeRuntimeComponent>(Drawer).SizePixels.y == 100.0f);
+    CHECK(World.Get<ui::NodeRuntimeComponent>(World.FindEntityByName("view")).SizePixels.y == 200.0f);
+}
+
 TEST_CASE("A binding sets a DragSource's payload, a TextureNode's texture name and a Button's disabled", "[ui][bind]") {
     world::World Game;
     Game.RegisterGameResource<MeterResource>();

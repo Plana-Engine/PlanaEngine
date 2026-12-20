@@ -110,6 +110,7 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::Texture:
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
+        case UiBindTarget::NodeDisplay:
         case UiBindTarget::CheckboxChecked:
         case UiBindTarget::ButtonDisabled:
             return Kind == core::FieldKind::Bool;
@@ -150,6 +151,7 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return TextInputComponent::DescribeType().Name;
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
+        case UiBindTarget::NodeDisplay:
             return NodeComponent::DescribeType().Name;
         case UiBindTarget::ButtonDisabled:
             return ButtonComponent::DescribeType().Name;
@@ -271,6 +273,15 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                     if (!(Field == *Length)) {
                         Field = *Length;
                     }
+                }
+            }
+            return;
+        case UiBindTarget::NodeDisplay:
+            // A bool: true lays the node out (Flex), false takes it and its subtree out of the layout (None).
+            if (auto* Node = World.TryGet<NodeComponent>(Entity); Node != nullptr && Value.IsBool()) {
+                const UiDisplay Display = Value.AsBool().value_or(true) ? UiDisplay::Flex : UiDisplay::None;
+                if (Node->Display != Display) {
+                    Node->Display = Display;
                 }
             }
             return;

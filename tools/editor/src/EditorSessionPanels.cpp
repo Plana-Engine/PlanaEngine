@@ -61,7 +61,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     InspectorRows = FieldRows{};
     world::World& WorldRef = RuntimePtr->GetWorld();
     if (!WorldRef.IsAlive(SelectedEntity)) {
-        State.InspectorTitle = "Select an entity in Scene Hierarchy.";
+        State.InspectorTitle = "Select an entity in the Outliner.";
         State.InspectorNote.clear();
         State.InspectorRows.clear();
         return;

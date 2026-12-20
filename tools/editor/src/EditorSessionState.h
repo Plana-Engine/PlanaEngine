@@ -107,15 +107,14 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 8> ShellPages = {{
-        {.Label = "editor.panel.viewport", .Page = "page_viewport"},
-        {.Label = "editor.panel.hierarchy", .Page = "page_hierarchy"},
-        {.Label = "editor.panel.inspector", .Page = "page_inspector"},
-        {.Label = "editor.panel.tuning", .Page = "page_tuning"},
-        {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
-        {.Label = "editor.panel.performance", .Page = "page_performance"},
-        {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
+    static constexpr std::array<ShellPage, 7> ShellPages = {{
+        {.Label = "editor.panel.outliner", .Page = "page_outliner"},
+        {.Label = "editor.panel.details", .Page = "page_details"},
+        {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
+        {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
+        {.Label = "editor.panel.profiler", .Page = "page_profiler"},
+        {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
     }};
 
     // Frame hooks (EditorApp.cpp).
