@@ -377,6 +377,13 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
         }
         ExposureRow += 1u + static_cast<u32>(Component.Fields.size());
     }
+    // Make the Details list taller so the Exposure row is on screen at this window size.
+    const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_outliner"));
+    Test.Pointer(Grip, true, true);
+    Test.Pointer(Grip - core::Vec2{0.0f, 80.0f}, true, false);
+    Test.Pointer(Grip - core::Vec2{0.0f, 80.0f}, false, true);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+
     // The slider lies between the label (40% of the row) and the number field at its right end.
     const ui::UiNodeRect List = Test.Node("inspector_rows");
     const auto OnSlider = [&](f32 Part) {
