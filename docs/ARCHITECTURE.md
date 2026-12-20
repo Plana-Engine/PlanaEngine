@@ -187,6 +187,7 @@ flowchart TD
   이 경계가 시뮬레이션과 렌더링을 다른 스레드에서 겹쳐 돌릴 수 있게 하는 전제입니다.
 - **하이브리드 포워드 파이프라인**: G-버퍼 없는 Clustered Forward+와 Depth/Stencil Prepass입니다.
   `LitPbr`과 Toon 서브프로필, 반투명이 라이팅 경로 하나를 공유하므로, 광원·그림자·IBL·SSR을 한 번 고치면 실사와 Toon이 함께 바뀝니다.
+  하늘(`Environment`)은 색 세 개의 그라디언트이거나 쿠킹한 HDR 파노라마이고, 둘 다 같은 큐브맵으로 구워져 보이는 하늘·IBL·프로브 GI가 같은 값을 씁니다.
   간접광은 굽지 않고 실시간 프로브 GI(DDGI 방식, 하드웨어 레이 쿼리) 하나로 하고, 레이 트레이싱이 없는 GPU는 IBL만 씁니다.
   굽는 단계가 없어야 손전등·움직이는 광원·시간대가 같은 길로 따라오고, 씬을 고치면 바로 보입니다.
 - **Visualization mode**: World 튜닝 `"render"`의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(Editor `View` 메뉴)과 AI(`render_capture`, `tuning_patch`)가 같은 값을 씁니다.
@@ -306,7 +307,8 @@ flowchart TD
 ### 3.6 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.
   게임 실행 파일은 `plana_project.json`(게임 프로젝트 디스크립터) 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다.
-  DLL 동적 로드를 쓰지 않는 것은 ABI 문제를 없애고 AI가 한 언어·한 바이너리로 디버깅하게 하려는 것입니다.
+  출시 빌드와 테스트는 엔진과 게임을 한 바이너리로 정적 링크하고, 개발 빌드만 게임 모듈을 DLL로 따로 만들어 엔진 프로세스를 끄지 않고 게임 코드를 바꿔 끼웁니다(예정).
+  엔진과 게임 DLL은 늘 같은 빌드·컴파일러·C 런타임으로 함께 만들어지므로, 다른 버전을 맞추는 ABI 문제는 생기지 않습니다.
   게임 전체 설정은 기본값 없는 필수 항목이고 `runtime::GameProjectConfig` 하나로 넘어가, 게임마다 무엇을 골랐는지가 그 파일에 다 보입니다.
   게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 게임 이름을 적습니다.
   새 게임은 빈 3D 게임 `games/template_3d`를 `scripts/dev/new_game.py`로 복사해 시작하고, CMake와 CI의 빌드·패키징 단계는 `games/*/plana_project.json`을 찾아 게임을 모으므로 게임 이름을 손으로 적지 않습니다.
@@ -344,14 +346,17 @@ flowchart TD
   게임은 자기 메시지(`world::GameMessage`)만 등록하고 쓰며, 엔진 메시지는 그 모듈만 씁니다.
   게임은 자기 요청 타입은 두지 않습니다: 게임끼리는 컴포넌트 필드와 메시지로 충분합니다.
 - **`Hot Reload`와 Fast Restart**: 데이터·셰이더·UI 변경은 `Hot Reload`로 반영하고, 셰이더는 전체가 컴파일에 성공할 때만 바꿉니다.
-  C++ 변경은 DLL 대신 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart).
+  C++ 변경은 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart).
+  같은 프로세스 안에서는 `Runtime::RebuildWorld`가 월드와 시스템을 통째로 다시 만들고 같은 저장·복원을 하며, 창·GPU·에셋은 그대로 둡니다.
+  개발 빌드의 게임 DLL 바꿔 끼우기는 이 길 하나만 쓰므로, 내린 DLL의 코드를 가리키는 풀·큐·시스템이 남지 않습니다.
+  컴포넌트 타입 키는 디스크립터 이름의 `StringId` 값이라 엔진과 게임 DLL이 같은 타입을 같은 키로 봅니다.
   Fast Restart는 M17 세이브와 같은 길(`plana/gameplay/SaveGame.h`)을 더 넓은 범위로 쓰고, 이 빌드에 없는 컴포넌트·필드는 버리고 보고합니다.
 - **런타임 조율 계층 (`plana::runtime`)**: 초기화·프레임 루프·종료 순서를 소유하는 Composition Root입니다.
   시뮬레이션 객체는 전역 싱글턴 없이 인스턴스가 소유해(AGENTS.md 규칙 `no-singletons`), 한 프로세스에서 Runtime 여럿을 돌려 멀티플레이를 디버깅할 수 있습니다.
   CLI, Editor, 에이전트, 게임, 서버가 모두 같은 `Runtime`을 `RuntimeConfig`만 바꿔 돌리고, 서버는 렌더링·오디오·UI 초기화를 건너뜁니다.
   `plana::runtime`이 직접 등록하는 시스템은 모든 엔티티에 걸치는 것(시퀀스 재생, 씬 불러오기, 틱 시작 자세 기록)뿐이고, 애니메이션과 물리를 잇는 휴머노이드 연결(루트 모션 넘기기, 래그돌 전환, 물리 뒤 발 접지와 자세 맞추기)은 둘을 함께 보는 `plana::gameplay`가 맡아 `anim`과 `physics`는 서로 모르는 채로 남습니다.
   **모듈 등록 함수 (확정, 예정)**: 한 모듈 안에서 끝나는 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
-  `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `ui`·`render`·`audio`뿐이고, DLL 플러그인은 쓰지 않습니다.
+  `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `ui`·`render`·`audio`뿐이고, 따로 만든 DLL을 끼워 넣는 플러그인은 쓰지 않습니다.
 - **카메라 리그**: 장르 중립 리그(`ThirdPersonCamera`, `FirstPersonCamera`)의 값은 리그 컴포넌트 필드라 카메라마다 다르게 두고 프리팹으로 고칩니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** (예정 M23): 서버 권위와 클라이언트 예측·보간이고 Headless `Runtime`이 곧 서버입니다.
   목표가 NPC와 플레이어가 많은 오픈월드라 락스텝 대신 상태 동기화를 쓰고, 그래서 플랫폼 간 결정적 물리는 요구하지 않습니다(같은 빌드 결정성은 리플레이·테스트용).
@@ -391,7 +396,7 @@ flowchart TD
     되돌리기 기록은 등록부가 가진 `agent::UndoStack` 하나이고, 사람과 에이전트의 편집이 한 순서로 쌓여 최신 것부터 한 칸씩(`UndoStep`) 되돌아갑니다(`edit_undo`·`edit_redo`, `Ctrl+Z`·`Ctrl+Y`).
     명령 하나가 한 칸이고, 슬라이더 드래그와 AI 채팅 답변은 묶어서 한 칸입니다; 그 사이에 다른 쪽 편집이 끼면 시간 순서를 지키려고 앞뒤가 나뉩니다.
     에이전트는 자기 편집만 되돌리고, 사람이 드래그하고 있는 엔티티를 바꾸는 에이전트 명령은 실패합니다.
-    Editor 키·메뉴를 명령으로 옮기기(M21) 전까지 예외는 하나입니다: Editor 실행 제어가 `ShortcutCommand`로 `Runtime`을 직접 부르는 것입니다.
+    엔진을 바꾸는 Editor 키와 메뉴도 같은 명령을 부르고, `ShortcutCommand`에만 있는 동작은 화면만 바꾸는 키(창, 초점, 전체 화면, 새 채팅)입니다.
     Inspector는 리플렉션에서 자동으로 그리고 명령 검색창은 명령 등록부에서 나와, 컴포넌트·명령마다 패널을 손으로 만들지 않습니다.
   - **손으로 만드는 UI의 상한선**: 리플렉션 Inspector, `Tuning` 슬라이더, 진단, 뷰포트 피킹·기즈모, 복제·삭제, Content Browser, 되돌리기까지입니다.
     종류마다 따로 만든 프리뷰 패널, 지형·스플라인·노드 그래프 편집·시퀀서 같은 저작 UI는 두지 않습니다: 그 일은 AI가 텍스트로 더 잘하고, 손으로 만든 UI는 명령 대칭을 깨기 쉽기 때문입니다.
@@ -433,7 +438,7 @@ flowchart TD
 | **쿠킹** | fastgltf + stb + meshoptimizer + DirectXTex(BC 인코딩) (`cooker` feature) | 런타임과 분리된 결정적 쿠킹 |
 | **오디오** | miniaudio + libopus | 장치 없는 결정적 믹싱, 정적 링크 |
 | **게임 안 영상** | AV1 + dav1d, 쿠킹 때만 ffmpeg | 로열티 없는 공개 표준 코덱(BSD 디코더), 게임에는 디코더만 들어가고 나중에 같은 파일로 하드웨어 디코딩(Vulkan Video)으로 옮길 수 있음 |
-| **게임플레이 로직** | C++ 단일 언어(`STATIC` `IGameModule`) + `Tuning` JSON + Fast Restart | 스크립트 VM·바인딩·DLL ABI가 없고 AI가 한 언어로 디버깅 |
+| **게임플레이 로직** | C++ 단일 언어(`IGameModule`, 출시는 정적 링크, 개발 빌드는 바꿔 끼우는 DLL) + `Tuning` JSON + Fast Restart | 스크립트 VM·바인딩이 없고 AI가 한 언어로 디버깅, 개발 중 C++ 수정이 몇 초 안에 실행 중 게임에 들어감 |
 | **게임 UI** | 자체 ECS UI + Yoga + FreeType·HarfBuzz | 씬과 같은 형식이라 AI가 같은 도구로 다룸, 게임 월드와 분리 |
 | **Editor UI** | 게임 UI와 같은 `plana::ui` | 위젯·화면 파일·도구가 게임 UI와 하나라 따로 익힐 UI 라이브러리가 없음 |
 | **테스트 / 프로파일링** | Catch2, Tracy (`PLANA_ENABLE_TRACY`) | 유닛·통합·렌더 회귀, 끄면 비용 0 |

@@ -66,3 +66,30 @@ TEST_CASE("Motion history only advances on committed extractions", "[render][taa
     CHECK_FALSE(AfterClear.HasPreviousTransform);
     CHECK(History.FindPreviousMorphWeights(42u) == nullptr);
 }
+
+TEST_CASE("A read-only extraction keeps the last committed visible objects", "[render][taa]") {
+    render::MotionHistoryCache History;
+    History.BeginExtraction();
+    auto First = MakeObject(1.0);
+    History.TrackObject(First, 0u);
+    History.Commit();
+    CHECK(History.PreviousObjectCount() == 1u);
+    History.BeginExtraction(false);
+    auto Preview = MakeObject(2.0);
+    History.TrackObject(Preview, 0u);
+    REQUIRE(Preview.HasPreviousTransform);
+    CHECK(Preview.PreviousWorldPosition.X == 1.0);
+    History.Commit();
+    History.BeginExtraction();
+    auto Next = MakeObject(3.0);
+    History.TrackObject(Next, 0u);
+    CHECK(Next.PreviousWorldPosition.X == 1.0);
+    History.Commit();
+    History.BeginExtraction();
+    History.Commit();
+    CHECK(History.PreviousObjectCount() == 0u);
+    History.BeginExtraction();
+    auto Back = MakeObject(4.0);
+    History.TrackObject(Back, 0u);
+    CHECK_FALSE(Back.HasPreviousTransform);
+}

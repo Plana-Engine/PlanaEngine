@@ -40,7 +40,9 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListSceneRows() {
             .Item = EditorMenuItem{.Label = "editor.item.new_scene"},
             .Run =
                 [this] {
-                    RuntimePtr->ClearWorldScene("empty");
+                    if (!InvokeAsPerson("scene_clear", {{"scene_name", "empty"}})) {
+                        return;
+                    }
                     PauseIfEditorStart();
                     SetScenePathText("engine://scenes/untitled.scene.json");
                     StatusBanner = "Created new empty scene";
@@ -127,7 +129,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListSimulationRows() {
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.normal_speed", .Checked = RuntimePtr->GetPlaySpeed() == 1.0},
             .Run = [this] {
-                RuntimePtr->SetPlaySpeed(1.0);
+                (void)InvokeAsPerson("sim_set_speed", {{"speed", 1.0}});
             },
         },
     };
@@ -155,8 +157,8 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     ShellMenus[static_cast<usize>(ShellMenu::Scene)] = ListSceneRows();
     ShellMenus[static_cast<usize>(ShellMenu::LoadScene)] = ListLoadSceneRows();
     ShellMenus[static_cast<usize>(ShellMenu::Simulation)] = ListSimulationRows();
-    ShellMenus[static_cast<usize>(ShellMenu::Visualization)] = ListVisualizationRows(*RuntimePtr);
-    ShellMenus[static_cast<usize>(ShellMenu::Show)] = ListShowRows(*RuntimePtr);
+    ShellMenus[static_cast<usize>(ShellMenu::Visualization)] = ListVisualizationRows(*Commands);
+    ShellMenus[static_cast<usize>(ShellMenu::Show)] = ListShowRows(*Commands);
     ShellMenus[static_cast<usize>(ShellMenu::Panels)] = ListPanelsRows();
     ShellMenus[static_cast<usize>(ShellMenu::Help)] = {
         CommandRow("editor.item.shortcuts", ShortcutCommand::ShowShortcuts)

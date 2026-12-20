@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -548,5 +549,43 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         CHECK(SecondBulbHeight() == 1.0);
     }
 
+    Engine.Shutdown();
+}
+
+TEST_CASE("entity_duplicate makes another instance of a prefab and refuses a part of one", "[agent][undo]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_duplicate");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    std::ofstream(GameRoot.Path / "prefabs" / "lamp.prefab.json") << core::ToCanonicalJsonText(MakeLampPrefab());
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-agent-prefab-duplicate");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("duplicate");
+    agent::EditorCommandRegistry Commands(Engine);
+    const agent::EditSource Person = agent::EditSource::Human();
+    const world::World& WorldRef = Engine.GetWorld();
+
+    const core::Result<core::Json> Spawned =
+        Commands.Invoke("prefab_spawn", {{"prefab", "game://prefabs/lamp.prefab.json"}}, Person);
+    REQUIRE(Spawned.has_value());
+    const std::string Root = *(*Spawned)["entity_uuids"][0].AsString();
+    const std::string Bulb = *(*Spawned)["entity_uuids"][1].AsString();
+    CHECK_FALSE(Commands.Invoke("entity_duplicate", {{"uuid", Bulb}}, Person).has_value());
+
+    const usize EditedBefore = Engine.GetSceneEdits().GetEntityCount();
+    const core::Result<core::Json> Copied = Commands.Invoke("entity_duplicate", {{"uuid", Root}}, Person);
+    REQUIRE(Copied.has_value());
+    REQUIRE((*Copied)["entity_uuids"].Size() == 2u);
+    core::Uuid CopyId;
+    REQUIRE(core::Uuid::TryParse(*(*Copied)["entity_uuids"][0].AsString(), CopyId));
+    const std::vector<core::Uuid> Members =
+        world::ListPrefabInstanceMembers(WorldRef, WorldRef.FindEntityByUuid(CopyId));
+    REQUIRE(Members.size() == 1u);
+    CHECK(Members.front().ToString() == *(*Copied)["entity_uuids"][1].AsString());
+    CHECK(WorldRef.IsAlive(WorldRef.FindEntityByUuid(Members.front())));
+    // The scene names only the new instance's root; the prefab file brings the rest.
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == EditedBefore + 1u);
     Engine.Shutdown();
 }

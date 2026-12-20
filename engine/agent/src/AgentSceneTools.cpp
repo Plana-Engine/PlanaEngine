@@ -1,5 +1,6 @@
 // Agent scene tools: scene_load/save/reload/clear, tuning_patch and material_inspect/patch/reset.
 
+#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,8 +31,10 @@ const core::TypeDescriptor& SceneLoadParams::DescribeType() {
 const core::TypeDescriptor& SceneSaveParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneSaveParams>("SceneSaveParams")
                                                        .Field("Path", &SceneSaveParams::Path)
-                                                       .Required()
-                                                       .Describe("Logical VFS path inside a writable mount")
+                                                       .Describe(
+                                                           "Logical VFS path inside a writable mount; empty "
+                                                           "saves the loaded scene's own file"
+                                                       )
                                                        .Build();
     return Descriptor;
 }
@@ -81,8 +84,14 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneLoad(const SceneLoadP
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveParams& Params) {
-    const std::string& Path = Params.Path;
-    core::Result<std::string> PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path);
+    const std::string Path = Params.Path.empty() ? TargetRuntime.GetLoadedScenePath() : Params.Path;
+    if (Path.empty()) {
+        return core::Fail(core::ErrorCode::Refused, "no scene file is loaded; pass the 'path' to save it to");
+    }
+    // The loaded file may lie outside the mounts (opened by path at start); any other path must name a mount.
+    core::Result<std::string> PhysicalPath = Params.Path.empty()
+        ? core::Result<std::string>(TargetRuntime.GetVfs().ResolveWritePath(Path))
+        : ResolveAgentWritePath(TargetRuntime, Path);
     if (!PhysicalPath) {
         return core::Fail(std::move(PhysicalPath).error());
     }
@@ -174,6 +183,40 @@ core::Result<core::Json> EditorCommandRegistry::HandleTuningPatch(const TuningPa
     }
     RecordUndoStep().AfterTuningPatch(Domain, Before);
     return Patched;
+}
+
+const core::TypeDescriptor& TuningSaveParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<TuningSaveParams>("TuningSaveParams")
+                                                       .Field("Domain", &TuningSaveParams::Domain)
+                                                       .Required()
+                                                       .Describe("Tuning domain, as in tuning_patch")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleTuningSave(const TuningSaveParams& Params) {
+    const world::TuningSlot* const Slot = TargetRuntime.GetWorld().FindTuning(Params.Domain);
+    if (Slot == nullptr) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("no tuning domain '{}'", Params.Domain));
+    }
+    const std::string Path = world::TuningConfigPath(*Slot);
+    if (core::Result<void> Saved =
+            world::SaveTuningFile(TargetRuntime.GetWorld(), Slot->Name, TargetRuntime.GetVfs(), Path);
+        !Saved) {
+        return core::Fail(std::move(Saved).error());
+    }
+    return core::Json{{"domain", Params.Domain}, {"path", Path}};
+}
+
+const core::TypeDescriptor& ContentReloadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ContentReloadParams>("ContentReloadParams").Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleContentReload(const ContentReloadParams& /*Params*/) {
+    TargetRuntime.RequestFullReload();
+    return core::Json{{"requested", true}};
 }
 
 const core::TypeDescriptor& MaterialInspectParams::DescribeType() {

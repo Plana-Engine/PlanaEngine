@@ -72,6 +72,14 @@ const core::TypeDescriptor& SimStepParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SimSetPausedParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetPausedParams>("SimSetPausedParams")
+                                                       .Field("Paused", &SimSetPausedParams::Paused)
+                                                       .Required()
+                                                       .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& SimSetSpeedParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetSpeedParams>("SimSetSpeedParams")
                                                        .Field("Speed", &SimSetSpeedParams::Speed)
@@ -245,6 +253,12 @@ core::Json EditorCommandRegistry::BuildObservation(const SimObserveParams& Speci
         Out["capture"] = Captured ? std::move(Captured).value() : core::Json{{"error", Captured.error().Message}};
     }
     return Out;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSimSetPaused(const SimSetPausedParams& Params) {
+    const bool Previous = TargetRuntime.IsSimulationPaused();
+    TargetRuntime.SetSimulationPaused(Params.Paused);
+    return core::Json{{"paused", Params.Paused}, {"previous_paused", Previous}};
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimSetSpeed(const SimSetSpeedParams& Params) {

@@ -20,7 +20,11 @@ struct MotionMorphWeight {
 
 class MotionHistoryCache {
 public:
-    void BeginExtraction();
+    void BeginExtraction(bool RecordHistory = true);
+
+    [[nodiscard]] usize PreviousObjectCount() const noexcept {
+        return PreviousTransforms.size();
+    }
 
     void TrackObject(RenderObject& Object, u32 SubNodeIndex);
 
@@ -31,7 +35,7 @@ public:
     );
 
     [[nodiscard]] const std::vector<MotionMorphWeight>* FindPreviousMorphWeights(u64 Key) const;
-    [[nodiscard]] bool HasRecordedMorphWeights(u64 Key) const;
+    [[nodiscard]] bool NeedsMorphWeights(u64 Key) const;
     void RecordMorphWeights(u64 Key, std::vector<MotionMorphWeight> Weights);
 
     void Commit();
@@ -44,6 +48,7 @@ private:
         core::Vec3 Scale{1.0f, 1.0f, 1.0f};
     };
 
+    bool Recording = true;
     std::unordered_map<u64, CachedTransform> PreviousTransforms;
     std::unordered_map<u64, std::vector<core::Mat4>> PreviousBonePalettes;
     std::unordered_map<u64, std::vector<MotionMorphWeight>> PreviousMorphWeights;

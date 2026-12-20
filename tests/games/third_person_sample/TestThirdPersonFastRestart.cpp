@@ -1,5 +1,5 @@
-// Fast Restart (Runtime::WriteFastRestart / LoadFastRestart) on the Third Person Sample: the running game, written and
-// loaded into a fresh runtime, is the same game and goes on moving.
+// Fast Restart (Runtime::WriteFastRestart / LoadFastRestart, and Runtime::RebuildWorld inside one process) on the Third
+// Person Sample: the running game, written and loaded again, is the same game and goes on moving.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -109,4 +109,35 @@ TEST_CASE(
 
     Restarted.Shutdown();
     Original.Shutdown();
+}
+
+TEST_CASE(
+    "Third Person Sample: a world rebuilt in place keeps every field and the walk goes on",
+    "[third_person_sample][game_project]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Folder("plana_third_person_rebuild_world");
+
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
+    WalkForward(Engine, 60);
+    const core::Json Written = ReadSnapshot(Engine, (Folder.Path / "before.json").string());
+    const core::DVec3 Start = PlayerPosition(Engine);
+    const u64 Tick = Engine.GetStats().SimTicksExecuted;
+
+    const core::Result<std::vector<std::string>> Dropped = Engine.RebuildWorld();
+    REQUIRE(Dropped);
+    CHECK(Dropped->empty());
+    CHECK(Engine.GetStats().SimTicksExecuted == Tick);
+    CHECK(ReadSnapshot(Engine, (Folder.Path / "after.json").string()) == Written);
+
+    WalkForward(Engine, 1);
+    const core::DVec3 Step = PlayerPosition(Engine) - Start;
+    const f64 Length = std::sqrt(glm::dot(Step, Step));
+    INFO("step after the rebuild " << Length << " m");
+    CHECK(Length > 0.01);
+
+    Engine.Shutdown();
 }

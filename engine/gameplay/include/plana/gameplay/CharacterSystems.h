@@ -13,7 +13,7 @@ namespace plana::gameplay {
 //   Deciding when a hit should knock a character down is game logic (e.g. a car hitting a pedestrian), not the
 //   engine's.
 // - gameplay.humanoid_post_physics (PostPhysics): sends character movement and posture, and the limb poses of active
-//   ragdolls, to the animation, and solves physics-raycast Foot Placement IK (FootPlacementRuntimeComponent).
+//   ragdolls, to the animation, and answers Foot Placement's ground rays (anim::UpdateFootPlacement solves it).
 // - gameplay.locomotion_debug_draw (Extract): the locomotion debug lines (LocomotionDebugDraw.h).
 [[nodiscard]] core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems);
 

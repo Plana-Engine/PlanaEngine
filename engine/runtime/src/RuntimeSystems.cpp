@@ -49,42 +49,10 @@
 
 namespace plana::runtime {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-core::Result<void> Runtime::RegisterEngineSystems() {
-    (void)Self->Systems.RemoveSystemsWithPrefix("");
-    std::optional<core::Error> FirstFailure;
-    gameplay::IGameModule* const Module = Self->Config.GameModule;
+namespace {
 
-    const auto AddModule = [&](const core::Result<void>& Added) {
-        if (!Added) {
-            PLANA_LOG_ERROR("Engine system registration failed: {}", Added.error().Message);
-            if (!FirstFailure) {
-                FirstFailure = Added.error().WithContext("engine system registration");
-            }
-        }
-    };
-    Self->ActiveWorld.SetService(Self->Assets);
-    Self->ActiveWorld.SetService(Self->Jobs);
-    Self->ActiveWorld.SetService(Self->Extractor);
-    AddModule(world::AddWorldSystems(Self->Systems));
-    AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Self->Sounds));
-    AddModule(AddSequenceSystems(Self->Systems, Self->ActiveWorld, Self->Sequences));
-    AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
-    AddModule(gameplay::AddCameraRigSystems(Self->Systems));
-    AddModule(gameplay::AddGameStateSystems(Self->Systems));
-    AddModule(gameplay::AddPlayerJoinSystems(Self->Systems));
-    AddModule(gameplay::AddInteractionSystems(Self->Systems));
-    AddModule(gameplay::AddUiActionSystems(Self->Systems));
-    AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
-    AddModule(navigation::AddNavigationSystems(Self->Systems, Self->ActiveWorld, Self->Navigation));
-    AddModule(ai::AddPerceptionSystems(Self->Systems));
-    AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
-    AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
-    AddModule(gameplay::AddCharacterSystems(Self->Systems));
-    AddModule(AddInterpolationSystems(Self->Systems));
-    AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
-    AddModule(render_extract::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
-
+// The order the engine systems run in each tick.
+[[nodiscard]] std::vector<std::string> EngineSystemOrder() {
     std::vector<std::string> EngineOrder = {
         "audio.update",
         "world.sync_tick_start_transforms",
@@ -136,7 +104,47 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "gameplay.player_start_debug_draw",
          "render_extract.extract"}
     );
-    Self->Systems.SetEngineOrder(std::move(EngineOrder));
+    return EngineOrder;
+}
+
+}  // namespace
+
+core::Result<void> Runtime::RegisterEngineSystems() {
+    (void)Self->Systems.RemoveSystemsWithPrefix("");
+    std::optional<core::Error> FirstFailure;
+    gameplay::IGameModule* const Module = Self->Config.GameModule;
+
+    const auto AddModule = [&](const core::Result<void>& Added) {
+        if (!Added) {
+            PLANA_LOG_ERROR("Engine system registration failed: {}", Added.error().Message);
+            if (!FirstFailure) {
+                FirstFailure = Added.error().WithContext("engine system registration");
+            }
+        }
+    };
+    Self->ActiveWorld.SetService(Self->Assets);
+    Self->ActiveWorld.SetService(Self->Jobs);
+    Self->ActiveWorld.SetService(Self->Extractor);
+    AddModule(world::AddWorldSystems(Self->Systems));
+    AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Self->Sounds));
+    AddModule(AddSequenceSystems(Self->Systems, Self->ActiveWorld, Self->Sequences));
+    AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
+    AddModule(gameplay::AddCameraRigSystems(Self->Systems));
+    AddModule(gameplay::AddGameStateSystems(Self->Systems));
+    AddModule(gameplay::AddPlayerJoinSystems(Self->Systems));
+    AddModule(gameplay::AddInteractionSystems(Self->Systems));
+    AddModule(gameplay::AddUiActionSystems(Self->Systems));
+    AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
+    AddModule(navigation::AddNavigationSystems(Self->Systems, Self->ActiveWorld, Self->Navigation));
+    AddModule(ai::AddPerceptionSystems(Self->Systems));
+    AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
+    AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
+    AddModule(gameplay::AddCharacterSystems(Self->Systems));
+    AddModule(AddInterpolationSystems(Self->Systems));
+    AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
+    AddModule(render_extract::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
+
+    Self->Systems.SetEngineOrder(EngineSystemOrder());
 
     if (Module != nullptr) {
         Self->ActiveWorld.SetService(Self->GamePhysicsService);

@@ -21,6 +21,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 using namespace plana;
@@ -201,6 +202,27 @@ TEST_CASE("Undoing every kind of edit and redoing it gives the same world both w
     }
 }
 
+TEST_CASE("edit_undo names each kind of thing it put back, and only those", "[agent][undo]") {
+    YardEditor Yard;
+    const auto UndoSummary = [&Yard] {
+        return Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["summary"];
+    };
+    Yard.Move(PostUuid, 1.0, Yard.Person);
+    CHECK(UndoSummary() == "1 entities put back");
+    (void)Yard.Run("entity_spawn", {{"name", "Fence"}}, Yard.Person);
+    CHECK(UndoSummary() == "1 spawned entities removed");
+    const core::Json Tuning{{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}};
+    (void)Yard.Run("tuning_patch", Tuning, Yard.Person);
+    CHECK(UndoSummary() == "tuning 'animation' restored");
+
+    // One step of several kinds lists them all.
+    Yard.Undo.BeginGroup(Yard.Person);
+    (void)Yard.Run("tuning_patch", Tuning, Yard.Person);
+    (void)Yard.Run("prefab_create", {{"uuid", LampUuid}, {"path", "game://prefabs/lamp.prefab.json"}}, Yard.Person);
+    Yard.Undo.EndGroup(Yard.Person);
+    CHECK(UndoSummary() == "1 entities put back; tuning 'animation' restored; 1 prefab files restored");
+}
+
 TEST_CASE("An AI cannot edit an entity while the person drags one of its values", "[agent][undo]") {
     YardEditor Yard;
     core::Uuid Lamp;
@@ -257,4 +279,50 @@ TEST_CASE("A failed edit leaves no undo step and a loaded scene drops the old sc
     CHECK(Yard.Undo.GetSteps().size() == 1u);
     CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["problems"].IsEmpty());
     CHECK(Yard.Engine.GetWorld().TuningToJson("animation") == Before);
+}
+
+TEST_CASE("entity_duplicate copies a subtree and undo takes it back whole", "[agent][undo]") {
+    YardEditor Yard;
+    const core::Json Before = Yard.Capture();
+    const core::Json Copy = Yard.Run("entity_duplicate", {{"uuid", PostUuid}}, Yard.Person);
+    REQUIRE(Copy["entity_uuids"].Size() == 2u);
+    const std::string* const RootText = Copy["entity_uuids"].Element(0)->AsString();
+    const std::string* const LampText = Copy["entity_uuids"].Element(1)->AsString();
+    REQUIRE(RootText != nullptr);
+    REQUIRE(LampText != nullptr);
+    CHECK(*RootText != PostUuid);
+    core::Uuid LampId;
+    REQUIRE(core::Uuid::TryParse(*LampText, LampId));
+    const world::World& World = Yard.Engine.GetWorld();
+    const world::EntityId Lamp = World.FindEntityByUuid(LampId);
+    REQUIRE(World.IsAlive(Lamp));
+    CHECK(World.Get<world::ChildOfComponent>(Lamp).Parent.Id.ToString() == *RootText);
+    CHECK(World.Has<world::PointLightComponent>(Lamp));
+
+    const core::Json After = Yard.Capture();
+    (void)Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Yard.Capture() == Before);
+    (void)Yard.Run("edit_redo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Yard.Capture() == After);
+
+    (void)Yard.Run("scene_save", core::Json::MakeObject(), Yard.Person);
+    REQUIRE(Yard.Engine.LoadScene(ScenePath));
+    CHECK(World.IsAlive(World.FindEntityByUuid(LampId)));
+}
+
+TEST_CASE("sim_set_paused holds the simulation, and commands refuse unknown targets", "[agent]") {
+    YardEditor Yard;
+    (void)Yard.Run("sim_set_paused", {{"paused", true}}, Yard.Chat);
+    CHECK(Yard.Engine.IsSimulationPaused());
+    REQUIRE(Yard.Engine.StepFrames(3) == 3);
+    const world::World& World = Yard.Engine.GetWorld();
+    CHECK(World.TryGetResource<world::FixedTime>()->IsPaused());
+    (void)Yard.Run("sim_set_paused", {{"paused", false}}, Yard.Chat);
+    REQUIRE(Yard.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(World.TryGetResource<world::FixedTime>()->IsPaused());
+
+    CHECK(Yard.RefusalOf("tuning_save", {{"domain", "no_such"}}, Yard.Chat).contains("no_such"));
+    CHECK(
+        Yard.RefusalOf("entity_duplicate", {{"uuid", "018f3a10-0000-4000-8000-0000000000ff"}}, Yard.Chat).size() > 0u
+    );
 }

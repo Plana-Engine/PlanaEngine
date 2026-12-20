@@ -395,8 +395,7 @@ void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const
             continue;
         }
         if (!Before.Destroyed.IsNull()) {
-            world::PrefabInstanceInfo Instance;
-            if (!world::FindPrefabInstanceOf(RestoredWorld, Entity, Instance) || Instance.Root == Entity) {
+            if (!world::IsPrefabInstanceMember(RestoredWorld, Entity)) {
                 SceneEdits.RecordSpawn(RestoredWorld, Entity);  // a scene names only the root of an instance
             }
             continue;

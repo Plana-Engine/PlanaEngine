@@ -217,6 +217,14 @@ private:
     struct RunCondition {
         RunWhen When = RunWhen::Always;
         core::StringId State{};
+
+        [[nodiscard]] bool IsStateHook() const noexcept {
+            return When == RunWhen::OnEnter || When == RunWhen::OnExit;
+        }
+        // Runs only while the game is in State (or on entering or leaving it).
+        [[nodiscard]] bool InGameState() const noexcept {
+            return When == RunWhen::InState || IsStateHook();
+        }
     };
 
     template <typename GameWorldType>
@@ -247,6 +255,12 @@ private:
     static void ForEachJoinedPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
     void FailNoRun(const std::string& SystemName);
     void Keep(core::Result<void> Added);
+
+    // Fails when Placement breaks a rule for game systems: name prefix, fixed-tick stage, state hooks, known state.
+    [[nodiscard]] core::Result<void> CheckPlacement(
+        const world::SystemPlacement& Placement,
+        const RunCondition& Condition
+    ) const;
 
     using ErasedRun = std::function<void(world::World&)>;
     // Does nothing once an earlier Add failed.

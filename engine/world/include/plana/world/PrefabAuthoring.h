@@ -28,6 +28,13 @@ struct PrefabInstanceInfo {
 
 [[nodiscard]] bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceInfo& OutInfo);
 
+// True for an entity a prefab instance brought along, except the instance's root.
+[[nodiscard]] bool IsPrefabInstanceMember(const World& Source, EntityId Entity);
+
+// Copies an entity with its children, under the same parent and with new uuids; links between the copied entities point
+// to the copies. The copy of a prefab instance is an instance of the same prefab. Returns the copies, the root first.
+[[nodiscard]] core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root);
+
 struct PrefabPatchBack {
     core::PrefabPath Prefab;
     core::Json NewFile;

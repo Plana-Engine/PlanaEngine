@@ -445,12 +445,13 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
     };
 
     std::vector<render::RenderObject> CookedMeshObjects;
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::MeshComponent>(
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::MeshComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
-            const world::MeshComponent& Mesh) {
-            if (!Mesh.MeshAssetPath.IsSet() || Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity) ||
-                !world::IsShown(Context.ActiveWorld, Entity)) {
+            const world::MeshComponent& Mesh,
+            const world::GlobalVisibilityComponent& Visibility) {
+            if (!Visibility.Visible || !Mesh.MeshAssetPath.IsSet() ||
+                Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity)) {
                 return;
             }
             const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
@@ -787,9 +788,6 @@ void AppendSkinnedMeshObjects(
         Motion.TrackObject(Object, SubNodeIndex);
     };
 
-    if (!world::IsShown(Context.ActiveWorld, Entity)) {
-        return;
-    }
     PLANA_PROFILE_SCOPE("RenderExtract::BuildSkeletalRenderObjects");
     if (!Mesh.MeshAssetPath.IsSet()) {
         return;
@@ -814,7 +812,7 @@ void AppendSkinnedMeshObjects(
     const std::span<const render::MotionMorphWeight> PreviousMorphs = HasPreviousMorphHistory
         ? std::span<const render::MotionMorphWeight>(*PreviousMorphHistory)
         : std::span<const render::MotionMorphWeight>{};
-    if (!Motion.HasRecordedMorphWeights(PoseKey)) {
+    if (Motion.NeedsMorphWeights(PoseKey)) {
         std::vector<render::MotionMorphWeight> Recorded;
         Recorded.reserve(CurrentMorphs.size());
         for (const anim::ActiveMorphWeightEntry& Cm : CurrentMorphs) {
@@ -919,23 +917,29 @@ void ExtractSkinnedMeshes(
     const ToonComponent& SceneToon
 ) {
     std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::MeshComponent, anim::SkinnedMeshComponent>(
-        [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& Transform,
-            const world::MeshComponent& Mesh,
-            const anim::SkinnedMeshComponent& SkeletonMesh) {
-            AppendSkinnedMeshObjects(
-                Context,
-                Motion,
-                SceneToon,
-                SharedPalettesByOwner,
-                Entity,
-                Transform,
-                Mesh,
-                SkeletonMesh
-            );
+    Context.ActiveWorld.Each<
+        world::GlobalTransformComponent,
+        world::MeshComponent,
+        anim::SkinnedMeshComponent,
+        world::GlobalVisibilityComponent>([&](world::EntityId Entity,
+                                              const world::GlobalTransformComponent& Transform,
+                                              const world::MeshComponent& Mesh,
+                                              const anim::SkinnedMeshComponent& SkeletonMesh,
+                                              const world::GlobalVisibilityComponent& Visibility) {
+        if (!Visibility.Visible) {
+            return;
         }
-    );
+        AppendSkinnedMeshObjects(
+            Context,
+            Motion,
+            SceneToon,
+            SharedPalettesByOwner,
+            Entity,
+            Transform,
+            Mesh,
+            SkeletonMesh
+        );
+    });
 }
 
 void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions& Options) {
@@ -1047,7 +1051,6 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
 
 namespace {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options) {
     const bool WaitForAssets = Options.WaitForAssets;
     PLANA_PROFILE_SCOPE("RenderExtract::ExtractWorldRenderScene");
@@ -1152,6 +1155,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
         Scene.Environment.GroundColor = Environment.GroundColor;
         Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure;
+        Scene.Environment.SkyTexturePath = Environment.SkyTexturePath.GetPath();
+        Scene.Environment.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
     }
 
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
@@ -1162,14 +1167,13 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Scene.Volumetrics = Fog.ToRenderSettings();
 
     render::MotionHistoryCache& Motion = Extractor.MotionHistory;
-    Motion.BeginExtraction();
+    Motion.BeginExtraction(Options.CommitMotionHistory);
+    Scene.Objects.reserve(Motion.PreviousObjectCount());
 
     ExtractRigidMeshes(Context, Motion);
     ExtractSkinnedMeshes(Context, Motion, SceneToon);
 
-    if (Options.CommitMotionHistory) {
-        Motion.Commit();
-    }
+    Motion.Commit();
 
     AppendDebugLines(Context, Options);
     return Scene;
