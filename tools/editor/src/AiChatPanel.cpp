@@ -24,6 +24,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
+#include "plana/runtime/GameLibrary.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::editor {
@@ -44,8 +45,9 @@ constexpr std::string_view ChatInstructions =
     "replies short: the "
     "chat panel is small. Follow AGENTS.md. Save the scene only when the person asks. Do not call engine_quit unless "
     "the person asks. This executable is running, so do not build it yourself (the link would fail): after changing "
-    "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds, goes on where the game "
-    "was and sends you the build result. Actions that need approval show buttons to the person.";
+    "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds while the game runs, goes "
+    "on where the game was with the new code and sends you the build result. Actions that need approval show buttons "
+    "to the person.";
 
 // Who the chat's agent is among the agent sessions (EditSource).
 constexpr std::string_view AgentSessionId = "ai_chat";
@@ -191,12 +193,14 @@ std::filesystem::path GetDefaultAiChatStateDirectory() {
 AiChatPanel::AiChatPanel(
     agent::EditorCommandRegistry& InCommands,
     std::filesystem::path ChatStateDirectory,
-    bool ConnectAtStart
+    bool ConnectAtStart,
+    runtime::GameLibrary* GameLibrary
 )
     : Commands(InCommands)
     , RuntimePtr(&InCommands.GetRuntime())
     , StateDirectory(std::move(ChatStateDirectory))
-    , AutoConnect(ConnectAtStart) {
+    , AutoConnect(ConnectAtStart)
+    , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
     if (PendingRestartResult.has_value()) {
@@ -611,13 +615,102 @@ void AiChatPanel::UpdateRebuildRestart() {
         Chat.SetHoldQueuedTurns(true);
         Chat.AddNote(agent::AiChatEntryKind::Status, "Rebuild and restart: starts when the AI's reply ends");
     }
-    if (RestartRequested.has_value() && !Chat.IsAnswering()) {
+    if (RestartRequested.has_value() && !Rebuilding.has_value() && !SwapBuild.has_value() && !Chat.IsAnswering()) {
         const agent::RebuildRestartOptions Options = RestartRequested.value_or(agent::RebuildRestartOptions{});
         RestartRequested.reset();
-        if (!StartRebuildRestart(Options)) {
+        if (StartRebuild()) {
+            Rebuilding = Options;
+        } else {
             Chat.SetHoldQueuedTurns(false);
         }
     }
+    if (Rebuilding.has_value()) {
+        if (std::optional<agent::AiChatRebuildResult> Built = Rebuild.TakeResult()) {
+            FinishRebuild(*std::move(Built));
+        }
+    }
+}
+
+bool AiChatPanel::StartRebuild() {
+    const std::filesystem::path ExecutableDirectory = GetExecutableDirectory();
+    const std::filesystem::path RepositoryRoot = FindRepositoryRoot(ExecutableDirectory);
+    const std::string BuildDirectory = agent::FindBuildDirectory(ExecutableDirectory.string());
+    if (RepositoryRoot.empty() || BuildDirectory.empty()) {
+        Chat.AddNote(
+            agent::AiChatEntryKind::Error,
+            "Rebuild needs an executable inside the engine repository's build tree; rebuild and restart by hand"
+        );
+        return false;
+    }
+    const core::Result<void> Started = Rebuild.Start(
+        RepositoryRoot,
+        BuildDirectory,
+        platform::Utf8ToPath(platform::GetCurrentExecutablePath()),
+        StateDirectory / "rebuild.log"
+    );
+    if (!Started) {
+        Chat.AddNote(agent::AiChatEntryKind::Error, std::format("Rebuild did not start: {}", Started.error().Message));
+        return false;
+    }
+    Chat.AddNote(agent::AiChatEntryKind::Status, "Building; the game goes on meanwhile");
+    return true;
+}
+
+void AiChatPanel::FinishRebuild(agent::AiChatRebuildResult Build) {
+    const agent::RebuildRestartOptions Options =
+        std::exchange(Rebuilding, std::nullopt).value_or(agent::RebuildRestartOptions{});
+    if (Build.ExitCode != 0) {
+        RebuildNotice = agent::BuildAiChatBuildFailedMessage(Build);
+    } else if (Library != nullptr && !Build.EngineChanged && !Options.Fresh) {
+        SwapBuild = std::move(Build);
+    } else {
+        RestartEngine(Options);
+    }
+}
+
+void AiChatPanel::RestartEngine(agent::RebuildRestartOptions Options) {
+    if (!StartRebuildRestart(Options)) {
+        Chat.SetHoldQueuedTurns(false);
+    }
+}
+
+void AiChatPanel::SwapGameCode(std::vector<std::string> Lost) {
+    const agent::AiChatRebuildResult Build =
+        std::exchange(SwapBuild, std::nullopt).value_or(agent::AiChatRebuildResult{});
+    const gameplay::IGameModule* const OldModule = RuntimePtr->TryGetGameModule();
+    const auto Start = std::chrono::steady_clock::now();
+    const core::Result<std::vector<std::string>> Dropped = Library->Reload(*RuntimePtr);
+    if (!Dropped) {
+        Chat.AddNote(
+            agent::AiChatEntryKind::Error,
+            std::format("The new game code could not be swapped in, the engine restarts: {}", Dropped.error().Message)
+        );
+        // With the new module in place the old world is gone, so there is no state to go on with.
+        RestartEngine({.Fresh = RuntimePtr->TryGetGameModule() != OldModule});
+        return;
+    }
+    const f64 SwapMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
+    Lost.insert(Lost.end(), Dropped->begin(), Dropped->end());
+    PLANA_LOG_INFO(
+        "Game code swapped in: build {:.1f} s, swap {:.0f} ms, {} dropped",
+        Build.BuildSec,
+        SwapMs,
+        Lost.size()
+    );
+    RebuildNotice = agent::BuildAiChatSwapMessage(Build, SwapMs, Lost);
+}
+
+void AiChatPanel::SendRebuildNotice(const AiChatContextInfo& Info) {
+    if (RebuildNotice.empty()) {
+        return;
+    }
+    const std::string Notice = std::exchange(RebuildNotice, {});
+    FocusInput = true;
+    if (Chat.IsRunning() || StartChat()) {
+        (void)Chat.SendEngineNotice(Notice, MakeContextHeader(Info), agent::AiChatNoticeOrder::BeforeWaitingMessages);
+    }
+    Chat.SetHoldQueuedTurns(false);
+    UpdateTurnRecording();
 }
 
 bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
@@ -680,7 +773,7 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
         );
         return false;
     }
-    PLANA_LOG_INFO("AI chat: quitting to rebuild '{}' and restart", ExecutablePath);
+    PLANA_LOG_INFO("AI chat: quitting to restart '{}'", ExecutablePath);
     Chat.Stop();
     RuntimePtr->GetPlatform().RequestQuit();
     return true;
@@ -888,6 +981,7 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info, EditorShell&
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
     SendRestartResult(Info);
+    SendRebuildNotice(Info);
     UpdateTurnRecording();
     UpdateRebuildRestart();
     ConnectIfWanted();

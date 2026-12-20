@@ -212,7 +212,8 @@ void CheckValidationMessages(runtime::Runtime& EngineRuntime, const launch::Laun
 i32 RunCli(
     std::span<const std::string_view> Args,
     gameplay::IGameModule* GameModule,
-    const runtime::GameProjectConfig& Project
+    const runtime::GameProjectConfig& Project,
+    [[maybe_unused]] runtime::GameLibrary* Library
 ) {
     const core::Result<launch::LaunchOptions> Parsed = launch::ParseArgs(Args, launch::LaunchBuild::Development);
     if (!Parsed) {
@@ -269,6 +270,7 @@ i32 RunCli(
         editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.StartPaused = true;
+        ToolsConfig.GameLibrary = Library;
         if (!ActiveEditor->Initialize(Commands, ToolsConfig)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -370,7 +372,13 @@ i32 RunCli(
     return ExitCode;
 }
 
-i32 RunMain(i32 Argc, char** Argv, gameplay::IGameModule* GameModule, const runtime::GameProjectConfig& Project) {
+i32 RunMain(
+    i32 Argc,
+    char** Argv,
+    gameplay::IGameModule* GameModule,
+    const runtime::GameProjectConfig& Project,
+    runtime::GameLibrary* Library
+) {
 #if defined(PLANA_HEADLESS_ONLY)
     constexpr bool BareRunOpensWindow = false;
 #else
@@ -378,7 +386,7 @@ i32 RunMain(i32 Argc, char** Argv, gameplay::IGameModule* GameModule, const runt
 #endif
     const std::vector<std::string> Args = launch::ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
-    return RunCli(ArgViews, GameModule, Project);
+    return RunCli(ArgViews, GameModule, Project, Library);
 }
 
 }  // namespace plana::cli

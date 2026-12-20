@@ -15,6 +15,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::agent {
 
@@ -59,7 +60,140 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
     return Tail;
 }
 
+#if defined(_WIN32)
+// Windows cannot overwrite a running executable but can rename it: the engine goes on as `<name>.running_<process>` and
+// an identical copy takes its place for the linker. Deletes the ones whose process has ended.
+[[nodiscard]] core::Result<void> SetRunningExecutableAside(const std::filesystem::path& Executable) {
+    const std::string Prefix = platform::PathToUtf8(Executable.filename()) + ".running_";
+    std::error_code Ignored;
+    for (const std::filesystem::directory_entry& Entry :
+         std::filesystem::directory_iterator(Executable.parent_path(), Ignored)) {
+        if (platform::PathToUtf8(Entry.path().filename()).starts_with(Prefix)) {
+            std::filesystem::remove(Entry.path(), Ignored);
+        }
+    }
+    const std::filesystem::path Aside =
+        Executable.parent_path() / std::format("{}{}", Prefix, platform::GetCurrentProcessIdentifier());
+    std::error_code Error;
+    if (std::filesystem::exists(Aside, Error)) {
+        return {};  // an earlier build of this process did it
+    }
+    std::filesystem::rename(Executable, Aside, Error);
+    if (!Error) {
+        std::filesystem::copy_file(Aside, Executable, Error);
+    }
+    if (Error) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format(
+                "the running executable '{}' cannot be moved out of the build's way (error {})",
+                platform::PathToUtf8(Executable),
+                Error.value()
+            )
+        );
+    }
+    return {};
+}
+#endif
+
+[[nodiscard]] std::string DescribeDropped(const std::vector<std::string>& Dropped) {
+    std::string Text = " (each starts at its default; set it again if it matters):";
+    for (const std::string& Line : Dropped) {
+        Text += "\n- " + Line;
+    }
+    Text += "\n";
+    return Text;
+}
+
 }  // namespace
+
+core::Result<void> AiChatRebuild::Start(
+    const std::filesystem::path& RepositoryRoot,
+    std::string_view BuildDirectory,
+    const std::filesystem::path& InExecutable,
+    const std::filesystem::path& InLogPath
+) {
+    Executable = InExecutable;
+    LogPath = InLogPath;
+    StartTime = std::chrono::steady_clock::now();
+    std::error_code Error;
+    std::filesystem::create_directories(LogPath.parent_path(), Error);
+    platform::ProcessLaunchRequest Request;
+#if defined(_WIN32)
+    if (core::Result<void> Aside = SetRunningExecutableAside(Executable); !Aside) {
+        return Aside;
+    }
+    Request.ExecutablePath = platform::FindExecutableOnPath("powershell.exe");
+    Request.Arguments = {
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        platform::PathToUtf8(RepositoryRoot / "scripts" / "dev" / "build_while_running.ps1"),
+        std::string(BuildDirectory),
+        platform::PathToUtf8(LogPath),
+    };
+#else
+    Request.ExecutablePath = platform::FindExecutableOnPath("sh");
+    Request.Arguments = {
+        "-c",
+        R"(log="$1"; shift; exec cmake --build "$@" >"$log" 2>&1)",
+        "sh",
+        platform::PathToUtf8(LogPath),
+        std::string(BuildDirectory),
+        "--target",
+    };
+#endif
+    for (std::string& Target : RebuildTargetsForExecutable(platform::PathToUtf8(Executable.stem()))) {
+        Request.Arguments.push_back(std::move(Target));
+    }
+    ExecutableTime = std::filesystem::last_write_time(Executable, Error);
+    return Build.Start(Request, platform::PathToUtf8(RepositoryRoot));
+}
+
+std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
+    (void)Build.TakeOutputLines();  // the log has them
+    (void)Build.TakeErrorLines();
+    const std::optional<i32> ExitCode = Build.GetExitCode();
+    if (!ExitCode.has_value()) {
+        return std::nullopt;
+    }
+    Build.Terminate();
+    std::error_code Error;
+    return AiChatRebuildResult{
+        .ExitCode = *ExitCode,
+        .BuildSec = std::chrono::duration<f64>(std::chrono::steady_clock::now() - StartTime).count(),
+        .EngineChanged = std::filesystem::last_write_time(Executable, Error) != ExecutableTime,
+        .LogTail = ReadLogTail(LogPath),
+    };
+}
+
+std::string BuildAiChatBuildFailedMessage(const AiChatRebuildResult& Build) {
+    return std::format(
+        "The rebuild FAILED (exit code {}, {:.0f} s). The engine did not stop: the game goes on with the code it had. "
+        "Fix the errors, then call engine_rebuild_restart again. End of the build output:\n{}",
+        Build.ExitCode,
+        Build.BuildSec,
+        Build.LogTail.empty() ? std::string("(no build output)") : Build.LogTail
+    );
+}
+
+std::string BuildAiChatSwapMessage(
+    const AiChatRebuildResult& Build,
+    f64 SwapMs,
+    const std::vector<std::string>& Dropped
+) {
+    return std::format(
+        "The rebuild succeeded and the running game took over the new game code without a restart; {} Check your "
+        "change "
+        "in the running game and tell the person the result. Times: build {:.1f} s, swap {:.0f} ms.",
+        Dropped.empty()
+            ? std::string("everything carried over.")
+            : "it goes on where it was, except what this build could not take back" + DescribeDropped(Dropped),
+        Build.BuildSec,
+        SwapMs
+    );
+}
 
 std::vector<std::string> ReplaceSceneArgument(std::vector<std::string> Arguments, std::string_view ScenePath) {
     std::vector<std::string> Out;
@@ -221,12 +355,8 @@ std::string BuildAiChatRestartMessage(const AiChatRestartInfo& Info) {
     } else if (Info.Dropped.empty()) {
         Where = std::format("in {} where the game was; everything carried over", Scene);
     } else {
-        Where = std::format("in {} where the game was, except what this build could not take back (each starts", Scene);
-        Where += " at its default; set it again if it matters):";
-        for (const std::string& Line : Info.Dropped) {
-            Where += "\n- " + Line;
-        }
-        Where += "\n";
+        Where = std::format("in {} where the game was, except what this build could not take back", Scene);
+        Where += DescribeDropped(Info.Dropped);
     }
     const std::string Times = std::format(
         " Times: build {:.0f} s, start {:.1f} s, restore {:.0f} ms.",

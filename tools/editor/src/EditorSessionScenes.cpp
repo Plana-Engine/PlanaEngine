@@ -11,7 +11,9 @@
 #include <vector>
 
 #include "EditorSessionState.h"
+#include "ViewMenu.h"
 #include "plana/core/Log.h"
+#include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
@@ -156,6 +158,23 @@ std::vector<std::string> EditorSession::ImplState::ListLoadableScenes() const {
         }
     }
     return Scenes;
+}
+
+void EditorSession::ImplState::SwapGameCodeIfBuilt() {
+    if (ChatPanel == nullptr || !ChatPanel->IsSwapReady()) {
+        return;
+    }
+    // The world is made again: entities keep their uuids, not their ids, and tuning comes from its files.
+    const world::World& World = RuntimePtr->GetWorld();
+    const std::optional<core::Uuid> Selected =
+        World.IsAlive(SelectedEntity) ? std::optional(World.GetUuid(SelectedEntity)) : std::nullopt;
+    std::vector<std::string> Unsaved;
+    for (const std::string& Domain : std::exchange(DirtyTuningDomains, {})) {
+        Unsaved.push_back(std::format("unsaved tuning '{}'", Domain));
+    }
+    ChatPanel->SwapGameCode(std::move(Unsaved));
+    ShowPlayerStarts(*RuntimePtr);
+    SelectedEntity = Selected.has_value() ? World.FindEntityByUuid(*Selected) : world::EntityId{};
 }
 
 core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::string_view Path) {

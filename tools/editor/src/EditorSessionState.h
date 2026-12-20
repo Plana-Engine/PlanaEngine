@@ -141,6 +141,8 @@ struct EditorSession::ImplState {
     void PickSceneFromMenu(const std::string& ScenePath);
     void SetScenePathText(std::string_view PathText) noexcept;
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
+    // Between frames: the chat swaps in the game code it built.
+    void SwapGameCodeIfBuilt();
     core::Result<void> LoadSceneAndResetSelection(std::string_view Path);
     // Pauses and clears the selection for the scene just opened from this file.
     void ShowOpenedScene(const std::string& Path);

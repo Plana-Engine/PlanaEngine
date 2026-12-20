@@ -71,6 +71,12 @@ struct AiChatMode {
     std::string Name;
 };
 
+// BeforeWaitingMessages: the AI needs the notice to answer what the person wrote meanwhile (a build result).
+enum class AiChatNoticeOrder : u8 {
+    AfterWaitingMessages,
+    BeforeWaitingMessages,
+};
+
 [[nodiscard]] std::string StripAiChatContextLines(std::string_view Text);
 
 // One AI conversation backed by an ACP agent child process. Owner-thread only: call Poll() once per frame to turn the
@@ -87,7 +93,11 @@ public:
     void Stop();
 
     [[nodiscard]] bool Send(std::string_view UserText, std::string_view ContextHeader = {});
-    [[nodiscard]] bool SendEngineNotice(std::string_view NoticeText, std::string_view ContextHeader = {});
+    [[nodiscard]] bool SendEngineNotice(
+        std::string_view NoticeText,
+        std::string_view ContextHeader = {},
+        AiChatNoticeOrder Order = AiChatNoticeOrder::AfterWaitingMessages
+    );
     void AddNote(AiChatEntryKind Kind, std::string Text);
     void Interrupt();
     void AnswerPermission(std::size_t EntryIndex, std::string_view OptionId);
