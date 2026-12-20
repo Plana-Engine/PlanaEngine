@@ -236,6 +236,8 @@ struct EnvironmentComponent {
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
     core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
     f32 SkyLuminanceNits = 28000.0f;
+    core::TexturePath SkyTexturePath;
+    core::Degrees SkyYawDeg{0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

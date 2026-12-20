@@ -9,8 +9,14 @@ struct IblBakePushConstants {
     uint FaceIndex;
     uint SourceCubeBindless;
     uint SampleCount;
+    uint SkyTextureBindless;    // Mode 0: equirectangular HDR panorama, 0xFFFFFFFF = the gradient sky
+    float SkyYawRadians;
+    uint PanoramaCubeDimension; // Mode 0: width of the mip written; modes 1 and 2: width of the source cube's mip 0
+                                // when it holds a panorama, 0 = a smooth source sampled at fixed mips
+    uint Reserved0;
 };
 
+[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 
 [[vk::push_constant]] ConstantBuffer<IblBakePushConstants> Push;
@@ -47,6 +53,26 @@ float3 CubeFaceUvToDirection(uint FaceIndex, float2 Uv) {
         return normalize(float3(U, -V, 1.0));
     }
     return normalize(float3(-U, -V, -1.0));
+}
+
+// The panorama's center is toward -Z at yaw 0 and its right half toward +X. The mip whose texels match the written
+// cube texels keeps small bright lights from aliasing.
+float3 SamplePanorama(float3 Direction) {
+    uint Width;
+    uint Height;
+    BindlessTextures[NonUniformResourceIndex(Push.SkyTextureBindless)].GetDimensions(Width, Height);
+    float2 Uv = float2((atan2(Direction.x, -Direction.z) + Push.SkyYawRadians) / (2.0 * Pi) + 0.5,
+                       acos(clamp(Direction.y, -1.0, 1.0)) / Pi);
+    float Lod = max(log2(float(Width) / float(4u * Push.PanoramaCubeDimension)), 0.0);
+    return BindlessTextures[NonUniformResourceIndex(Push.SkyTextureBindless)].SampleLevel(Uv, Lod).rgb;
+}
+
+// Filtered importance sampling (Krivanek and Colbert 2008): the source mip whose texels cover the solid angle one
+// sample stands for, so a panorama's small bright lights do not turn into speckles.
+float FilteredSampleLod(float Pdf, uint Samples) {
+    float SampleSolidAngle = 1.0 / max(float(Samples) * Pdf, 1e-6);
+    float TexelSolidAngle = 4.0 * Pi / (6.0 * float(Push.PanoramaCubeDimension) * float(Push.PanoramaCubeDimension));
+    return max(0.5 * log2(SampleSolidAngle / TexelSolidAngle) + 1.0, 0.0);
 }
 
 float RadicalInverseVdC(uint Bits) {
@@ -139,6 +165,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Direction = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv);
 
     if (Push.Mode == 0u) {
+        if (Push.SkyTextureBindless != 0xFFFFFFFFu) {
+            return float4(SamplePanorama(Direction), 1.0);
+        }
         float3 Sky = EvaluateAnalyticalSky(Direction, Push.SunDirectionAndRoughness.xyz, Push.ZenithColor.rgb,
                                            Push.HorizonColor.rgb, Push.GroundColor.rgb);
         return float4(Sky, 1.0);
@@ -149,8 +178,12 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         for (uint Index = 0u; Index < Samples; ++Index) {
             float2 Xi = Hammersley(Index, Samples);
             float3 L = ImportanceSampleCosineHemisphere(Xi, Direction);
+            float Lod = 1.0;
+            if (Push.PanoramaCubeDimension > 0u) {
+                Lod = FilteredSampleLod(max(dot(Direction, L), 0.0) / Pi, Samples);
+            }
             float3 Radiance = BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)]
-                                  .SampleLevel(L, 1.0)
+                                  .SampleLevel(L, Lod)
                                   .rgb;
             Accumulated += min(Radiance, float3(16.0, 16.0, 16.0));
         }
@@ -169,9 +202,13 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         float3 L = normalize(2.0 * dot(V, H) * H - V);
         float NdotL = max(dot(N, L), 0.0);
         if (NdotL > 0.0) {
-            float MipBias = Roughness * 2.0;
+            float Lod = Roughness * 2.0;
+            if (Push.PanoramaCubeDimension > 0u) {
+                // With V = N the half vector's density D * NdotH / (4 * VdotH) is D / 4.
+                Lod = Roughness > 0.0 ? FilteredSampleLod(DistributionGgx(dot(N, H), Roughness) * 0.25, Samples) : 0.0;
+            }
             float3 SampleCol = BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)]
-                                   .SampleLevel(L, MipBias)
+                                   .SampleLevel(L, Lod)
                                    .rgb;
             Prefiltered += min(SampleCol, float3(24.0, 24.0, 24.0)) * NdotL;
             TotalWeight += NdotL;

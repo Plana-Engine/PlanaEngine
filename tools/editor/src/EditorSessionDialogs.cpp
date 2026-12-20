@@ -4,14 +4,19 @@
 #include <utility>
 
 #include "EditorSessionState.h"
+#include "plana/world/Components.h"
 
 namespace plana::editor {
 
 void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
     Dialog = Kind;
     if (Kind == EditorDialog::LoadPath || Kind == EditorDialog::SavePath) {
-        DialogPath = Kind == EditorDialog::SavePath ? std::string(ScenePathBuffer.data()) : std::string();
-        Shell.EditText("dialog_field", DialogPath);
+        DialogText = Kind == EditorDialog::SavePath ? std::string(ScenePathBuffer.data()) : std::string();
+        Shell.EditText("dialog_field", DialogText);
+    } else if (Kind == EditorDialog::Rename) {
+        const auto* const Name = std::as_const(RuntimePtr->GetWorld()).TryGet<world::NameComponent>(SelectedEntity);
+        DialogText = Name != nullptr ? Name->Name : std::string();
+        Shell.EditText("dialog_field", DialogText);
     }
 }
 
@@ -74,9 +79,16 @@ void EditorSession::ImplState::UpdateDialog() {
             Line(Saving ? "Save the scene to:" : "Load the scene at:");
             State.DialogShowField = true;
             State.DialogConfirm = Saving ? "Save" : "Load";
-            State.DialogConfirmDisabled = DialogPath.empty();
+            State.DialogConfirmDisabled = DialogText.empty();
             break;
         }
+        case EditorDialog::Rename:
+            State.DialogTitle = "Rename entity";
+            Line("New name:");
+            State.DialogShowField = true;
+            State.DialogConfirm = "Rename";
+            State.DialogConfirmDisabled = DialogText.empty();
+            break;
     }
 }
 
@@ -92,14 +104,19 @@ void EditorSession::ImplState::ConfirmDialog() {
             (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
             break;
         case EditorDialog::SavePath:
-            if (!DialogPath.empty()) {
-                SetScenePathText(DialogPath);
+            if (!DialogText.empty()) {
+                SetScenePathText(DialogText);
                 (void)SaveSceneAndModifiedTuning();
             }
             break;
         case EditorDialog::LoadPath:
-            if (!DialogPath.empty()) {
-                PickSceneFromMenu(DialogPath);
+            if (!DialogText.empty()) {
+                PickSceneFromMenu(DialogText);
+            }
+            break;
+        case EditorDialog::Rename:
+            if (!DialogText.empty()) {
+                EditSelectedComponent(world::NameComponent::DescribeType().Name, {{"name", DialogText}});
             }
             break;
     }
@@ -112,16 +129,17 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
     if (Action.Action == "editor.dialog_cancel"_id) {
         Dialog = EditorDialog::None;
     } else if (Action.Action == "editor.dialog_field"_id) {
-        DialogPath = Action.Text;
+        DialogText = Action.Text;
         // Enter in the field confirms; leaving it (Input 2) or typing (Input 0) does not.
         if (Action.Input == 1.0f) {
             ConfirmDialog();
         }
     } else if (Action.Action == "editor.dialog_confirm"_id) {
-        const bool NeedsPath = Dialog == EditorDialog::LoadPath || Dialog == EditorDialog::SavePath;
+        const bool NeedsText =
+            Dialog == EditorDialog::LoadPath || Dialog == EditorDialog::SavePath || Dialog == EditorDialog::Rename;
         const bool CanConfirm = Dialog == EditorDialog::Handoff
             ? FindHandoffExecutable(HandoffCandidateModule).has_value()
-            : !(NeedsPath && DialogPath.empty());
+            : !(NeedsText && DialogText.empty());
         if (CanConfirm) {
             ConfirmDialog();
         }

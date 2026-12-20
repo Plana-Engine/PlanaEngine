@@ -7,6 +7,7 @@
 #include <format>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <set>
 #include <string>
 #include <utility>
@@ -326,6 +327,63 @@ bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceIn
         Candidate = Source.Resolve(ChildOf->Parent);
     }
     return false;
+}
+
+bool IsPrefabInstanceMember(const World& Source, EntityId Entity) {
+    PrefabInstanceInfo Instance;
+    return FindPrefabInstanceOf(Source, Entity, Instance) && Instance.Root != Entity;
+}
+
+core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root) {
+    if (IsPrefabInstanceMember(Target, Root)) {
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            "this entity is a part of a prefab instance; duplicate the instance's root, or add the part to the prefab"
+        );
+    }
+    const std::vector<EntityId> Originals = Target.CollectWithDescendants(Root);
+    std::map<std::string, std::string, std::less<>> Renamed;
+    for (const EntityId Original : Originals) {
+        const core::Uuid Id = Target.GetUuid(Original);
+        // A part of an instance got its new uuid with the instance's root, which comes before it in the list.
+        const auto [Entry, Added] = Renamed.try_emplace(Id.ToString(), core::Uuid::NewRandom().ToString());
+        const auto* const Prefab = std::as_const(Target).TryGet<PrefabComponent>(Original);
+        const std::shared_ptr<const PrefabTemplate> Template =
+            Added && Prefab != nullptr ? Target.GetPrefabs().Find(Prefab->Path) : nullptr;
+        if (Template == nullptr) {
+            continue;
+        }
+        core::Uuid CopyId{};
+        (void)core::Uuid::TryParse(Entry->second, CopyId);
+        for (const PrefabEntity& Entity : Template->Entities | std::views::drop(1)) {
+            Renamed.emplace(
+                MakePrefabInstanceUuid(Id, *Template, Entity.LocalUuid).ToString(),
+                MakePrefabInstanceUuid(CopyId, *Template, Entity.LocalUuid).ToString()
+            );
+        }
+    }
+
+    std::vector<EntityId> Copies;
+    for (const EntityId Original : Originals) {
+        const core::Json Whole = Target.SerializeEntity(Original, core::FieldFilter::Saved);
+        const core::Json* const Found = Whole.Find("components");
+        core::Json Components = Found != nullptr ? *Found : core::Json::MakeObject();
+        SceneSerializer::ClearRuntimeLinks(Target, Components);
+        RenameStrings(Components, Renamed);
+        core::Uuid CopyId{};
+        (void)core::Uuid::TryParse(Renamed.at(Target.GetUuid(Original).ToString()), CopyId);
+        Copies.push_back(Target.SpawnWithUuid(Whole.StringOr("name"), CopyId));
+        if (core::Result<void> Applied =
+                Target.ApplyEntityComponentsJson(Copies.back(), Components, core::FieldFilter::Saved);
+            !Applied) {
+            for (const EntityId Copy : std::views::reverse(Copies)) {
+                (void)Target.Despawn(Copy);
+            }
+            return core::Fail(std::move(Applied).error());
+        }
+    }
+    Target.SyncTransforms();
+    return Copies;
 }
 
 core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(

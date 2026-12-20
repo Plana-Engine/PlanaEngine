@@ -5,12 +5,15 @@
 #include <functional>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "EditorShell.h"
 #include "Shortcuts.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -63,10 +66,23 @@ const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& E
     return Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
 }
 
-void EditRender(runtime::Runtime& Engine, const std::function<void(render_extract::RenderTuningParams&)>& Edit) {
-    render_extract::RenderTuningParams Copy = RenderParams(Engine);
+// Through the command agents call, so the change is an undo step like any other.
+void PatchTuning(agent::EditorCommandRegistry& Commands, std::string_view Domain, core::Json Patch) {
+    (void)Commands.Invoke(
+        "tuning_patch",
+        {{"domain", std::string(Domain)}, {"patch", std::move(Patch)}},
+        agent::EditSource::Human()
+    );
+}
+
+void EditRender(
+    agent::EditorCommandRegistry& Commands,
+    const std::function<void(render_extract::RenderTuningParams&)>& Edit
+) {
+    render_extract::RenderTuningParams Copy = RenderParams(Commands.GetRuntime());
     Edit(Copy);
-    (void)Engine.PatchTuning(
+    PatchTuning(
+        Commands,
         render_extract::RenderTuningParams::TuningName,
         render_extract::RenderTuningParams::DescribeType().ToJson(&Copy, core::FieldFilter::Editable)
     );
@@ -87,11 +103,11 @@ const char* ModeName(VisualizationMode Mode) {
     return "?";
 }
 
-void SetMode(runtime::Runtime& Engine, VisualizationMode Mode) {
-    if (RenderParams(Engine).VisualizationMode == Mode) {
+void SetMode(agent::EditorCommandRegistry& Commands, VisualizationMode Mode) {
+    if (RenderParams(Commands.GetRuntime()).VisualizationMode == Mode) {
         return;
     }
-    EditRender(Engine, [Mode](render_extract::RenderTuningParams& Params) {
+    EditRender(Commands, [Mode](render_extract::RenderTuningParams& Params) {
         Params.VisualizationMode = Mode;
     });
 }
@@ -105,18 +121,23 @@ bool IsListed(i64 Value) {
     return false;
 }
 
-ShellMenuRow ModeRow(runtime::Runtime& Engine, VisualizationMode Mode, std::string Keys, bool GroupStart) {
+ShellMenuRow ModeRow(
+    agent::EditorCommandRegistry& Commands,
+    VisualizationMode Mode,
+    std::string Keys,
+    bool GroupStart
+) {
     return ShellMenuRow{
         .Item =
             EditorMenuItem{
                 .Label = "editor.text",
                 .Text = ModeName(Mode),
                 .Keys = std::move(Keys),
-                .Checked = RenderParams(Engine).VisualizationMode == Mode,
+                .Checked = RenderParams(Commands.GetRuntime()).VisualizationMode == Mode,
                 .GroupStart = GroupStart,
             },
-        .Run = [&Engine, Mode] {
-            SetMode(Engine, Mode);
+        .Run = [&Commands, Mode] {
+            SetMode(Commands, Mode);
         },
     };
 }
@@ -125,32 +146,42 @@ const world::DebugDrawParams& ShownDebugDraw(const runtime::Runtime& Engine) {
     return Engine.GetWorld().GetTuning<world::DebugDrawParams>();
 }
 
-void SetDebugDraw(runtime::Runtime& Engine, const world::DebugDrawParams& Shown) {
-    (void)Engine.PatchTuning(
+void SetDebugDraw(agent::EditorCommandRegistry& Commands, const world::DebugDrawParams& Shown) {
+    PatchTuning(
+        Commands,
         world::DebugDrawParams::TuningName,
         world::DebugDrawParams::DescribeType().ToJson(&Shown, core::FieldFilter::Editable)
     );
 }
 
-ShellMenuRow ShowFlagRow(runtime::Runtime& Engine, const char* Label, bool world::DebugDrawParams::* Flag) {
+ShellMenuRow ShowFlagRow(
+    agent::EditorCommandRegistry& Commands,
+    const char* Label,
+    bool world::DebugDrawParams::* Flag
+) {
     return ShellMenuRow{
-        .Item = EditorMenuItem{.Label = "editor.text", .Text = Label, .Checked = ShownDebugDraw(Engine).*Flag},
-        .Run = [&Engine, Flag] {
-            world::DebugDrawParams Shown = ShownDebugDraw(Engine);
+        .Item =
+            EditorMenuItem{
+                .Label = "editor.text",
+                .Text = Label,
+                .Checked = ShownDebugDraw(Commands.GetRuntime()).*Flag
+            },
+        .Run = [&Commands, Flag] {
+            world::DebugDrawParams Shown = ShownDebugDraw(Commands.GetRuntime());
             Shown.*Flag = !(Shown.*Flag);
-            SetDebugDraw(Engine, Shown);
+            SetDebugDraw(Commands, Shown);
         },
     };
 }
 
 }  // namespace
 
-std::vector<ShellMenuRow> ListVisualizationRows(runtime::Runtime& Engine) {
+std::vector<ShellMenuRow> ListVisualizationRows(agent::EditorCommandRegistry& Commands) {
     std::vector<ShellMenuRow> Rows;
     Rows.reserve(MenuEntries.size());
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
         Rows.push_back(ModeRow(
-            Engine,
+            Commands,
             Entry.Mode,
             Entry.Key == platform::KeyCode::Count ? std::string{} : KeyChordLabel(ModeChord(Entry)),
             Entry.StartsGroup
@@ -165,34 +196,32 @@ std::vector<ShellMenuRow> ListVisualizationRows(runtime::Runtime& Engine) {
         if (IsListed(Option.Value)) {
             continue;
         }
-        Rows.push_back(ModeRow(Engine, static_cast<VisualizationMode>(Option.Value), {}, !GroupStarted));
+        Rows.push_back(ModeRow(Commands, static_cast<VisualizationMode>(Option.Value), {}, !GroupStarted));
         GroupStarted = true;
     }
     return Rows;
 }
 
-std::vector<ShellMenuRow> ListShowRows(runtime::Runtime& Engine) {
+std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
     using Params = world::DebugDrawParams;
     return {
-        ShowFlagRow(Engine, "Physics Colliders", &Params::PhysicsColliders),
-        ShowFlagRow(Engine, "Physics Contacts", &Params::PhysicsContacts),
-        ShowFlagRow(Engine, "Physics Velocities", &Params::PhysicsVelocities),
-        ShowFlagRow(Engine, "Physics Constraints", &Params::PhysicsConstraints),
-        ShowFlagRow(Engine, "Humanoid Skeleton", &Params::HumanoidSkeleton),
-        ShowFlagRow(Engine, "Locomotion Debug", &Params::Locomotion),
-        ShowFlagRow(Engine, "Player Starts", &Params::PlayerStarts),
-        ShowFlagRow(Engine, "World Origin Axes", &Params::WorldOriginAxes),
+        ShowFlagRow(Commands, "Physics Colliders", &Params::PhysicsColliders),
+        ShowFlagRow(Commands, "Physics Contacts", &Params::PhysicsContacts),
+        ShowFlagRow(Commands, "Physics Velocities", &Params::PhysicsVelocities),
+        ShowFlagRow(Commands, "Physics Constraints", &Params::PhysicsConstraints),
+        ShowFlagRow(Commands, "Humanoid Skeleton", &Params::HumanoidSkeleton),
+        ShowFlagRow(Commands, "Locomotion Debug", &Params::Locomotion),
+        ShowFlagRow(Commands, "Player Starts", &Params::PlayerStarts),
+        ShowFlagRow(Commands, "World Origin Axes", &Params::WorldOriginAxes),
     };
 }
 
 void ShowPlayerStarts(runtime::Runtime& Engine) {
-    world::DebugDrawParams Shown = ShownDebugDraw(Engine);
-    Shown.PlayerStarts = true;
-    SetDebugDraw(Engine, Shown);
+    (void)Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}});
 }
 
-void ToggleDebugDrawing(runtime::Runtime& Engine, world::DebugDrawParams& Hidden) {
-    const world::DebugDrawParams Shown = ShownDebugDraw(Engine);
+void ToggleDebugDrawing(agent::EditorCommandRegistry& Commands, world::DebugDrawParams& Hidden) {
+    const world::DebugDrawParams Shown = ShownDebugDraw(Commands.GetRuntime());
     const auto AnyOn = [](const world::DebugDrawParams& Flags) {
         return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.PhysicsConstraints ||
             Flags.HumanoidSkeleton || Flags.Locomotion || Flags.PlayerStarts || Flags.WorldOriginAxes;
@@ -206,22 +235,22 @@ void ToggleDebugDrawing(runtime::Runtime& Engine, world::DebugDrawParams& Hidden
         Next.PhysicsColliders = true;
         Next.HumanoidSkeleton = true;
     }
-    SetDebugDraw(Engine, Next);
+    SetDebugDraw(Commands, Next);
 }
 
-void CycleVisualizationMode(runtime::Runtime& Engine) {
-    const VisualizationMode Current = RenderParams(Engine).VisualizationMode;
+void CycleVisualizationMode(agent::EditorCommandRegistry& Commands) {
+    const VisualizationMode Current = RenderParams(Commands.GetRuntime()).VisualizationMode;
     const auto Found = std::ranges::find_if(MenuEntries, [Current](const VisualizationMenuEntry& Entry) {
         return Entry.Mode == Current;
     });
     const bool Last = Found == MenuEntries.end() || std::next(Found) == MenuEntries.end();
-    SetMode(Engine, Last ? MenuEntries.front().Mode : std::next(Found)->Mode);
+    SetMode(Commands, Last ? MenuEntries.front().Mode : std::next(Found)->Mode);
 }
 
-void HandleViewHotkeys(runtime::Runtime& Engine, const platform::InputFrame& Input) {
+void HandleViewHotkeys(agent::EditorCommandRegistry& Commands, const platform::InputFrame& Input) {
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
         if (Entry.Key != platform::KeyCode::Count && WasChordPressed(Input, ModeChord(Entry))) {
-            SetMode(Engine, Entry.Mode);
+            SetMode(Commands, Entry.Mode);
         }
     }
 }
