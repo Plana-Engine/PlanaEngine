@@ -462,6 +462,7 @@ powershell -ExecutionPolicy Bypass -File scripts/capture/benchmark.ps1
 # then connect the Tracy profiler (tracy-profiler.exe, same version as the vcpkg port) to the running plana.exe
 powershell -ExecutionPolicy Bypass -File scripts/dev/build.ps1 -Preset windows-profile -SkipTests
 
+# run_plana.bat alone builds if needed and opens the Editor; `run_plana.bat menu` opens the launcher menu.
 # Launcher (AI agents: pass -NonInteractive) and opening a game project in Editor
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/dev/launcher.ps1 -Action game:third_person_sample
@@ -556,6 +557,6 @@ PlanaEngine/
 │   └── cloud/             # 클라우드 세션 전용
 ├── tests/                 # 모듈별 Catch2 테스트, 테스트 씬, 골든 이미지
 ├── CMakeLists.txt, CMakePresets.json, vcpkg.json
-├── run_plana.bat          # Windows 대화형 실행기 진입점
+├── run_plana.bat          # Windows 진입점: 인자 없으면 빌드 후 에디터, menu면 대화형 실행기
 └── AGENTS.md              # AI 에이전트용 명령과 규칙 (모든 세션이 읽음)
 ```

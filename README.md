@@ -22,7 +22,8 @@
 ## 설치와 실행
 
 1. `git clone https://github.com/Plana-Engine/PlanaEngine.git`
-2. `run_plana.bat` 실행 → `[1] 씬 열기` (처음엔 자동 빌드, vcpkg 의존성 받느라 오래 걸림)
+2. `run_plana.bat` 실행 → 소스가 바뀌었으면 빌드한 뒤 에디터가 바로 열림 (처음 빌드는 vcpkg 의존성 받느라 오래 걸림).
+   씬 고르기·테스트·전체 빌드 메뉴는 `run_plana.bat menu`.
 
 ## Documentation
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
