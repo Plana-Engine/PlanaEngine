@@ -145,6 +145,10 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
     if (Fog.TemporalBlend > 0.0f) {
         VolumetricFog.CpuFogParams.Flags |= FogFlagXyJitter;
     }
+    const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
+    VolumetricFog.CpuFogParams.HistoryClampScale = Advanced.FogHistoryClampScale;
+    VolumetricFog.CpuFogParams.BeamShadowSegments = std::clamp(Advanced.FogBeamShadowSegments, 1u, 32u);
+    VolumetricFog.CpuFogParams.BeamShadowTaps = std::clamp(Advanced.FogBeamShadowTaps, 1u, 16u);
     VolumetricFog.CpuFogParams.FrameIndex = static_cast<u32>(TemporalFrame() & 0xFFFFFFFFULL);
     if (!VolumetricFog.FogParamsRing.Ensure(RhiDevice, sizeof(GpuFogParams), "FogParams")) {
         return false;

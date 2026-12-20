@@ -157,6 +157,66 @@ struct RenderScreenEffectSettings {
     f32 FilmGrainStrength = 0.0f;
 };
 
+// Fine quality and cost values of the single effects, the same for every scene. The defaults suit most scenes.
+struct RenderAdvancedSettings {
+    f32 SunShadowFilterScale = 1.25f;
+    f32 LocalShadowFilterScale = 1.0f;
+
+    u32 ContactShadowSteps = 24;
+    f32 ContactShadowThicknessM = 0.02f;
+    f32 ContactShadowThicknessPerM = 0.008f;
+
+    f32 TaaCurrentWeight = 0.10f;
+    f32 TaaMotionCurrentWeight = 0.25f;
+    f32 TaaHistoryClampScale = 1.25f;
+
+    u32 ScreenReflectionRefineSteps = 5;
+    f32 ScreenReflectionEdgeFadeFraction = 0.08f;
+    f32 ScreenReflectionThicknessPerM = 0.02f;
+
+    f32 MotionBlurDepthExtentM = 0.15f;
+
+    f32 ExposureMinMeteredRatio = 0.04f;
+    f32 ExposureMaxMeteredRatio = 16.0f;
+
+    f32 FogHistoryClampScale = 1.25f;
+    u32 FogBeamShadowSegments = 8;
+    u32 FogBeamShadowTaps = 4;
+
+    u32 GiRaysPerProbe = 128;
+    f32 GiFastHistoryWeight = 0.8f;
+    f32 GiSurfaceBiasFraction = 0.3f;
+
+    u32 SkyGradientCubeResolution = 128;
+    u32 SkyPanoramaCubeResolution = 1024;
+    u32 SkyLightSampleCount = 64;
+};
+
+// The curve constants of the tone mapping operators that have any; each operator reads only its own. The renderer
+// uploads this struct as it is: ToneCurveSettings in ToneMap.slang mirrors it.
+struct RenderToneCurveSettings {
+    f32 NeutralCompressionStartRatio = 0.76f;
+    f32 NeutralDesaturationStrength = 0.15f;
+
+    f32 AgxPunchyExponent = 1.35f;
+    f32 AgxPunchySaturation = 1.4f;
+
+    f32 GtContrast = 1.0f;
+    f32 GtLinearStartRatio = 0.22f;
+    f32 GtLinearLengthFraction = 0.4f;
+    f32 GtToeExponent = 1.33f;
+    f32 GtPedestalFraction = 0.0f;
+
+    f32 Gt7PaperWhiteNits = 250.0f;
+    f32 Gt7ShoulderAlpha = 0.25f;
+    f32 Gt7ToeEndRatio = 0.538f;
+    f32 Gt7LinearSectionFraction = 0.444f;
+    f32 Gt7ToeStrength = 1.28f;
+    f32 Gt7ChromaBlend = 0.6f;
+    f32 Gt7ChromaFadeStartRatio = 0.98f;
+    f32 Gt7ChromaFadeEndRatio = 1.16f;
+};
+
 struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Taa;
@@ -181,6 +241,8 @@ struct RenderPostProcessSettings {
     RenderScreenReflectionSettings ScreenReflections{};
     RenderGiSettings Gi{};
     RenderScreenEffectSettings ScreenEffects{};
+    RenderAdvancedSettings Advanced{};
+    RenderToneCurveSettings ToneCurve{};
 };
 
 struct RenderToonRampRow {

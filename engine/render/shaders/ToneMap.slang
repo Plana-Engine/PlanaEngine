@@ -1,8 +1,8 @@
 struct ToneMapPushConstants {
     uint HdrTextureBindless;
-    uint ExposureBufferBindless;
+    uint ExposureBufferBindless; // 0xFFFFFFFF = use ManualExposureScale
     uint ToneMapOperator;
-    uint UseExposureBuffer;
+    uint ToneCurveBufferBindless;
     float ManualExposureScale;
     float BloomIntensity;
     uint BloomTextureBindless; // 0xFFFFFFFF = bloom disabled
@@ -24,8 +24,29 @@ struct ToneMapPushConstants {
     uint FrameIndex;               // changes the grain every frame
 };
 
+struct ToneCurveSettings {
+    float NeutralCompressionStartRatio;
+    float NeutralDesaturationStrength;
+    float AgxPunchyExponent;
+    float AgxPunchySaturation;
+    float GtContrast;
+    float GtLinearStartRatio;
+    float GtLinearLengthFraction;
+    float GtToeExponent;
+    float GtPedestalFraction;
+    float Gt7PaperWhiteNits;
+    float Gt7ShoulderAlpha;
+    float Gt7ToeEndRatio;
+    float Gt7LinearSectionFraction;
+    float Gt7ToeStrength;
+    float Gt7ChromaBlend;
+    float Gt7ChromaFadeStartRatio;
+    float Gt7ChromaFadeEndRatio;
+};
+
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<ToneCurveSettings> ToneCurveBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ToneMapPushConstants> Push;
 
@@ -40,6 +61,10 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
     Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
     return Out;
+}
+
+ToneCurveSettings LoadToneCurve() {
+    return ToneCurveBuffers[NonUniformResourceIndex(Push.ToneCurveBufferBindless)][0];
 }
 
 float3 ToneMapAces(float3 Color) {
@@ -66,11 +91,11 @@ float3 AgxDefaultContrastApprox(float3 X) {
 }
 
 float3 AgxPunchyLook(float3 Value) {
-    const float Power = 1.35;
-    const float Saturation = 1.4;
+    ToneCurveSettings Curve = LoadToneCurve();
+    float Power = Curve.AgxPunchyExponent;
     Value = pow(max(Value, float3(0.0, 0.0, 0.0)), float3(Power, Power, Power));
     float Luma = dot(Value, float3(0.2126, 0.7152, 0.0722));
-    return Luma + Saturation * (Value - Luma);
+    return Luma + Curve.AgxPunchySaturation * (Value - Luma);
 }
 
 float3 ToneMapAgx(float3 Color, bool Punchy) {
@@ -98,8 +123,8 @@ float3 ToneMapAgx(float3 Color, bool Punchy) {
 }
 
 float3 ToneMapKhronosNeutral(float3 Color) {
-    const float StartCompression = 0.8 - 0.04;
-    const float Desaturation = 0.15;
+    ToneCurveSettings Curve = LoadToneCurve();
+    float StartCompression = Curve.NeutralCompressionStartRatio;
 
     float X = min(Color.r, min(Color.g, Color.b));
     float Offset = (X < 0.08) ? (X - 6.25 * X * X) : 0.04;
@@ -110,23 +135,22 @@ float3 ToneMapKhronosNeutral(float3 Color) {
         return saturate(Color);
     }
 
-    const float D = 1.0 - StartCompression;
+    float D = 1.0 - StartCompression;
     float NewPeak = 1.0 - D * D / (Peak + D - StartCompression);
     Color *= NewPeak / max(Peak, 1e-6);
 
-    float G = 1.0 - 1.0 / (Desaturation * (Peak - NewPeak) + 1.0);
+    float G = 1.0 - 1.0 / (Curve.NeutralDesaturationStrength * (Peak - NewPeak) + 1.0);
     return saturate(lerp(Color, float3(NewPeak, NewPeak, NewPeak), G));
 }
 
 float3 ToneMapGt(float3 Color) {
     const float MaxBrightness = 1.0;
-    const float ContrastA = 1.0;
-    const float LinearStart = 0.22;
-    const float LinearLength = 0.4;
-    const float BlackTightness = 1.33;
-    const float Pedestal = 0.0;
+    ToneCurveSettings Curve = LoadToneCurve();
+    float ContrastA = Curve.GtContrast;
+    float LinearStart = Curve.GtLinearStartRatio;
+    float BlackTightness = Curve.GtToeExponent;
 
-    float L0 = ((MaxBrightness - LinearStart) * LinearLength) / ContrastA;
+    float L0 = ((MaxBrightness - LinearStart) * Curve.GtLinearLengthFraction) / ContrastA;
     float S0 = LinearStart + L0;
     float S1 = LinearStart + ContrastA * L0;
     float C2 = (ContrastA * MaxBrightness) / (MaxBrightness - S1);
@@ -138,7 +162,7 @@ float3 ToneMapGt(float3 Color) {
     float3 W1 = 1.0 - W0 - W2;
 
     float3 Toe = LinearStart * pow(X / LinearStart, float3(BlackTightness, BlackTightness, BlackTightness)) +
-                 Pedestal;
+                 Curve.GtPedestalFraction;
     float3 Linear = LinearStart + ContrastA * (X - LinearStart);
     float3 Shoulder = MaxBrightness - (MaxBrightness - S1) * exp(Cp * (X - S0));
     return saturate(Toe * W0 + Linear * W1 + Shoulder * W2);
@@ -147,12 +171,11 @@ float3 ToneMapGt(float3 Color) {
 // ---------------------------------------------------------------------------------------------
 // GT7 tone mapping (Polyphony Digital, SIGGRAPH 2025 "Physically Based Shading" course sample,
 // gt7_tone_mapping.cpp). MIT License, Copyright (c) 2025 Polyphony Digital Inc.
-// SDR configuration: 250-nit paper white, ICtCp chroma mapping, blend 0.6, fade 0.98..1.16.
+// SDR configuration with ICtCp chroma mapping; the sample's constants are the ToneCurveSettings defaults.
 // GT7 measures frame-buffer values as 1.0 = 100 nits; Plana's exposure puts diffuse white near
 // 1.0, so the input is scaled by PaperWhite / 100 (mid-tones pass through 1:1).
 // ---------------------------------------------------------------------------------------------
 static const float Gt7ReferenceLuminance = 100.0;
-static const float Gt7PaperWhiteNits = 250.0;
 
 float Gt7EotfSt2084(float N) {
     const float M1 = 0.1593017578125;
@@ -198,21 +221,19 @@ float3 Gt7ICtCpToRgb2020(float3 Ictcp) {
                float3(0.0, 0.0, 0.0));
 }
 
-float Gt7Curve(float X, float Peak) {
-    const float Alpha = 0.25;
-    const float MidPoint = 0.538;
-    const float LinearSection = 0.444;
-    const float ToeStrength = 1.280;
-    const float K = (LinearSection - 1.0) / (Alpha - 1.0);
-    const float KA = Peak * LinearSection + Peak * K;
-    const float KB = -Peak * K * exp(LinearSection / K);
-    const float KC = -1.0 / (K * Peak);
+float Gt7Curve(ToneCurveSettings Curve, float X, float Peak) {
+    float MidPoint = Curve.Gt7ToeEndRatio;
+    float LinearSection = Curve.Gt7LinearSectionFraction;
+    float K = (LinearSection - 1.0) / (Curve.Gt7ShoulderAlpha - 1.0);
+    float KA = Peak * LinearSection + Peak * K;
+    float KB = -Peak * K * exp(LinearSection / K);
+    float KC = -1.0 / (K * Peak);
     if (X < 0.0) {
         return 0.0;
     }
     if (X < LinearSection * Peak) {
         float WeightLinear = smoothstep(0.0, MidPoint, X);
-        float Toe = MidPoint * pow(X / MidPoint, ToeStrength);
+        float Toe = MidPoint * pow(X / MidPoint, Curve.Gt7ToeStrength);
         return lerp(Toe, X, WeightLinear);
     }
     return KA + KB * exp(X * KC);
@@ -227,19 +248,18 @@ float3 ToneMapGt7(float3 Color) {
          1.660496, -0.587656, -0.072840,
         -0.124547,  1.132900, -0.008352,
         -0.018154, -0.100597,  1.118751);
-    const float BlendRatio = 0.6;
-    const float FadeStart = 0.98;
-    const float FadeEnd = 1.16;
 
-    const float Peak = Gt7PaperWhiteNits / Gt7ReferenceLuminance;
+    ToneCurveSettings Curve = LoadToneCurve();
+    float FadeEnd = max(Curve.Gt7ChromaFadeEndRatio, Curve.Gt7ChromaFadeStartRatio + 1e-3);
+    float Peak = Curve.Gt7PaperWhiteNits / Gt7ReferenceLuminance;
     float3 Rgb = mul(Rec709ToRec2020, max(Color, float3(0.0, 0.0, 0.0)) * Peak);
     float PeakI = Gt7Rgb2020ToICtCp(float3(Peak, Peak, Peak)).x;
     float3 Ucs = Gt7Rgb2020ToICtCp(Rgb);
-    float3 Skewed = float3(Gt7Curve(Rgb.r, Peak), Gt7Curve(Rgb.g, Peak), Gt7Curve(Rgb.b, Peak));
+    float3 Skewed = float3(Gt7Curve(Curve, Rgb.r, Peak), Gt7Curve(Curve, Rgb.g, Peak), Gt7Curve(Curve, Rgb.b, Peak));
     float3 SkewedUcs = Gt7Rgb2020ToICtCp(Skewed);
-    float ChromaScale = 1.0 - smoothstep(FadeStart, FadeEnd, Ucs.x / max(PeakI, 1e-8));
+    float ChromaScale = 1.0 - smoothstep(Curve.Gt7ChromaFadeStartRatio, FadeEnd, Ucs.x / max(PeakI, 1e-8));
     float3 Scaled = Gt7ICtCpToRgb2020(float3(SkewedUcs.x, Ucs.y * ChromaScale, Ucs.z * ChromaScale));
-    float3 Blended = lerp(Skewed, Scaled, BlendRatio);
+    float3 Blended = lerp(Skewed, Scaled, Curve.Gt7ChromaBlend);
     return saturate(mul(Rec2020ToRec709, min(Blended, float3(Peak, Peak, Peak)) / Peak));
 }
 
@@ -325,7 +345,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(Input.Uv, 0.0).rgb;
 
     float Exposure = Push.ManualExposureScale;
-    if (Push.UseExposureBuffer != 0u && Push.ExposureBufferBindless != 0xFFFFFFFFu) {
+    if (Push.ExposureBufferBindless != 0xFFFFFFFFu) {
         Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
     }
 

@@ -21,23 +21,22 @@ import PbrCommon;
 
 static const float GiBackFaceShare = 0.25;
 static const float GiDistanceLobePower = 50.0;
-static const float GiFastHysteresis = 0.8;
 
-groupshared float4 SharedRays[GiRaysPerProbe];
-groupshared float3 SharedDirections[GiRaysPerProbe];
+groupshared float4 SharedRays[GiMaxRaysPerProbe];
+groupshared float3 SharedDirections[GiMaxRaysPerProbe];
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
 }
 
 float4 LoadRay(uint Slot, uint RayIndex) {
-    return GiFloat4Buffers[NonUniformResourceIndex(Push.RayBufferBindless)][Slot * GiRaysPerProbe + RayIndex];
+    return GiFloat4Buffers[NonUniformResourceIndex(Push.RayBufferBindless)][Slot * Push.RaysPerProbe + RayIndex];
 }
 
 void LoadSharedRays(uint Slot, uint ThreadIndex, uint ThreadCount) {
-    for (uint RayIndex = ThreadIndex; RayIndex < GiRaysPerProbe; RayIndex += ThreadCount) {
+    for (uint RayIndex = ThreadIndex; RayIndex < Push.RaysPerProbe; RayIndex += ThreadCount) {
         SharedRays[RayIndex] = LoadRay(Slot, RayIndex);
-        SharedDirections[RayIndex] = GiRayDirection(RayIndex, Push.RayRotation);
+        SharedDirections[RayIndex] = GiRayDirection(RayIndex, Push.RaysPerProbe, Push.RayRotation);
     }
     GroupMemoryBarrierWithGroupSync();
 }
@@ -53,7 +52,7 @@ float IrradianceHysteresis(float4 State, float3 Old, float3 New) {
     float OldBrightness = MaxComponent(Old);
     float NewBrightness = MaxComponent(New);
     if (abs(NewBrightness - OldBrightness) > 0.5 * max(OldBrightness, NewBrightness)) {
-        return min(Push.HistoryWeight, GiFastHysteresis);
+        return min(Push.HistoryWeight, Push.FastHistoryWeight);
     }
     return Push.HistoryWeight;
 }
@@ -71,7 +70,7 @@ void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThr
     float3 TexelDirection = GiTexelDirection(LocalId.xy, GiIrradianceTexels);
     float3 Sum = float3(0.0, 0.0, 0.0);
     float WeightSum = 0.0;
-    for (uint RayIndex = 0u; RayIndex < GiRaysPerProbe; ++RayIndex) {
+    for (uint RayIndex = 0u; RayIndex < Push.RaysPerProbe; ++RayIndex) {
         float4 Ray = SharedRays[RayIndex];
         float Weight = max(dot(TexelDirection, SharedDirections[RayIndex]), 0.0);
         if (Ray.w < 0.0 || Weight <= 0.0) {
@@ -111,7 +110,7 @@ void BlendDistanceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThrea
     float3 TexelDirection = GiTexelDirection(LocalId.xy, GiDistanceTexels);
     float2 Sum = float2(0.0, 0.0);
     float WeightSum = 0.0;
-    for (uint RayIndex = 0u; RayIndex < GiRaysPerProbe; ++RayIndex) {
+    for (uint RayIndex = 0u; RayIndex < Push.RaysPerProbe; ++RayIndex) {
         float Cosine = max(dot(TexelDirection, SharedDirections[RayIndex]), 0.0);
         if (Cosine <= 0.0) {
             continue;
@@ -150,9 +149,9 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
     float3 ClosestBackDirection = float3(0.0, 0.0, 0.0);
     float ClosestFrontDistance = GiMissDistance;
     float3 ClosestFrontDirection = float3(0.0, 0.0, 0.0);
-    for (uint RayIndex = 0u; RayIndex < GiRaysPerProbe; ++RayIndex) {
+    for (uint RayIndex = 0u; RayIndex < Push.RaysPerProbe; ++RayIndex) {
         float Distance = LoadRay(Slot, RayIndex).w;
-        float3 Direction = GiRayDirection(RayIndex, Push.RayRotation);
+        float3 Direction = GiRayDirection(RayIndex, Push.RaysPerProbe, Push.RayRotation);
         if (Distance < 0.0) {
             ++BackFaceCount;
             float BackDistance = -Distance * 5.0;
@@ -169,7 +168,7 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
     float4 State = LoadGiProbeState(Globals, Probe);
     float3 Offset = State.xyz;
     float MinFrontDistance = 0.2 * GiMinSpacing(Volume);
-    bool InsideWall = float(BackFaceCount) > GiBackFaceShare * float(GiRaysPerProbe);
+    bool InsideWall = float(BackFaceCount) > GiBackFaceShare * float(Push.RaysPerProbe);
     if (InsideWall) {
         Offset += ClosestBackDirection * (ClosestBackDistance + 0.5 * MinFrontDistance);
     } else if (ClosestFrontDistance < MinFrontDistance) {

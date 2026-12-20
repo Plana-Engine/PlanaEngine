@@ -140,12 +140,13 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
     ProbeGi.ResetProbes = Keys != ProbeGi.LayoutKeys;
     ProbeGi.LayoutKeys = std::move(Keys);
     ProbeGi.TotalProbes = TotalProbes;
+    ProbeGi.RaysPerProbe = RoundGiRaysPerProbe(ActiveScene.PostProcess.Advanced.GiRaysPerProbe);
     ProbeGi.Update = ScheduleGiProbeUpdates(TotalProbes, Settings.ProbesPerFrame, RenderedFrames);
 
     const usize ProbeCount = TotalProbes;
     const usize IrradianceTexels = static_cast<usize>(interop::GiIrradianceTexels) * interop::GiIrradianceTexels;
     const usize DistanceTexels = static_cast<usize>(interop::GiDistanceTexels) * interop::GiDistanceTexels;
-    const usize Rays = static_cast<usize>(ProbeGi.Update.ProbeCount) * interop::GiRaysPerProbe;
+    const usize Rays = static_cast<usize>(ProbeGi.Update.ProbeCount) * ProbeGi.RaysPerProbe;
     const usize VolumeBytes = ProbeGi.CpuVolumes.size() * sizeof(GpuGiVolume);
     if (!EnsureProbeGiBuffer(ProbeGi.Irradiance, ProbeCount * IrradianceTexels * sizeof(core::Vec4), "GiIrradiance") ||
         !EnsureProbeGiBuffer(ProbeGi.Distance, ProbeCount * DistanceTexels * sizeof(core::Vec2), "GiDistance") ||
@@ -223,6 +224,8 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Push.ProbeCount = ProbeGi.Update.ProbeCount;
     Push.RayRotation = GiRayRotation(RenderedFrames);
     Push.HistoryWeight = ActiveScene.PostProcess.Gi.HistoryWeight;
+    Push.FastHistoryWeight = ActiveScene.PostProcess.Advanced.GiFastHistoryWeight;
+    Push.RaysPerProbe = ProbeGi.RaysPerProbe;
     const u32 ProbeCount = ProbeGi.Update.ProbeCount;
 
     if (ProbeGi.ResetProbes) {
@@ -260,7 +263,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
             PassCommand.BuildTopLevelAccelerationStructure(ProbeGi.TopLevel, ProbeGi.Instances);
             PassCommand.BindComputePipeline(Pipelines.GiTracePipeline);
             PassCommand.PushComputeConstants(Pipelines.GiTracePipeline, &Push, sizeof(Push), 0);
-            PassCommand.Dispatch(interop::GiRaysPerProbe / 32u, ProbeCount);
+            PassCommand.Dispatch(Push.RaysPerProbe / interop::GiRayGroupSize, ProbeCount);
         }
     );
     Graph.AddPass(

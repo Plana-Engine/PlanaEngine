@@ -185,6 +185,7 @@ void Renderer::Shutdown() {
     Impl->FrameBuffers.InstanceCapacity = 0;
     Impl->FrameBuffers.BonePaletteCapacity = 0;
     Impl->FrameBuffers.ActiveMorphCapacity = 0;
+    Impl->FrameBuffers.ToneCurveRing.Reset();
     Impl->LightClusters.LocalLightRing.Reset();
     Impl->Shadows.LocalShadowRing.Reset();
     Impl->Shadows.LocalShadowAtlasTexture = {};

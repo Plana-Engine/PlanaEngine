@@ -84,11 +84,12 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     }
     GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
     float Texel = Globals.LocalShadowAtlasTexel;
+    float FilterRadius = Globals.LocalShadowFilterScale;
     float TileTexels = max(Shadow.AtlasRect.z / max(Texel, 1e-8), 1.0);
     float TangentHalfFov = LocalShadowTangentHalfFov(Light, TileTexels);
     float Distance = length(Light.PositionAndRange.xyz - P);
     float TexelWorld = Distance * (2.0 * TangentHalfFov) / TileTexels;
-    float3 Biased = P + GeomN * (TexelWorld * 1.5);
+    float3 Biased = P + GeomN * (TexelWorld * (FilterRadius + 0.5));
 
     float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(Biased, 1.0));
     if (Clip.w <= 1e-5) {
@@ -100,8 +101,8 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
         return 1.0;
     }
     float2 AtlasUv = Shadow.AtlasRect.xy + Uv * Shadow.AtlasRect.zw;
-    float2 TileMin = Shadow.AtlasRect.xy + Texel * 1.5;
-    float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * 1.5;
+    float2 TileMin = Shadow.AtlasRect.xy + Texel * (FilterRadius + 0.5);
+    float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * (FilterRadius + 0.5);
     float RefDepth = saturate(Ndc.z - 0.00005);
 
     float Sum = 0.0;
@@ -109,7 +110,7 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     for (int Dy = -1; Dy <= 1; ++Dy) {
         [unroll]
         for (int Dx = -1; Dx <= 1; ++Dx) {
-            float2 SampleUv = clamp(AtlasUv + float2(float(Dx), float(Dy)) * Texel, TileMin, TileMax);
+            float2 SampleUv = clamp(AtlasUv + float2(float(Dx), float(Dy)) * (Texel * FilterRadius), TileMin, TileMax);
             Sum += BindlessShadowArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
                        .SampleCmpLevelZero(float3(SampleUv, 0.0), RefDepth);
         }

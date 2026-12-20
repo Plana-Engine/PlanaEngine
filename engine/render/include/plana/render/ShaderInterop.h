@@ -91,7 +91,8 @@ inline constexpr u32 IndirectViewMainLateSingleSided = IndirectViewProbeFace0 + 
 inline constexpr u32 IndirectViewMainLateDoubleSided = IndirectViewMainLateSingleSided + 1u;
 inline constexpr u32 IndirectViewCount = IndirectViewMainLateDoubleSided + 1u;
 
-inline constexpr u32 GiRaysPerProbe = 128u;
+inline constexpr u32 GiRayGroupSize = 32u;
+inline constexpr u32 GiMaxRaysPerProbe = 256u;
 inline constexpr u32 GiIrradianceTexels = 8u;
 inline constexpr u32 GiDistanceTexels = 16u;
 inline constexpr u32 GiMaxVolumes = 8u;

@@ -329,7 +329,12 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
         : rhi::Device::InvalidBindlessIndex;
     const bool SameSkyTexture =
         SkyTexture == Ibl.BakedSkyTexture && Environment.SkyYawRadians == Ibl.BakedSkyYawRadians;
-    if (!Ibl.IblDirty && Ibl.BrdfLutBaked && SameSkyTexture && !VectorDiff(SafeSunDirection, Ibl.BakedSunDirection) &&
+    const bool IsPanorama = SkyTexture != rhi::Device::InvalidBindlessIndex;
+    const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
+    const SkyCubeSizes Cubes = IsPanorama ? PanoramaSkyCubes(Advanced.SkyPanoramaCubeResolution)
+                                          : GradientSkyCubes(Advanced.SkyGradientCubeResolution);
+    if (!Ibl.IblDirty && Ibl.BrdfLutBaked && SameSkyTexture && Cubes == Ibl.CubeSizes &&
+        Advanced.SkyLightSampleCount == Ibl.BakedSampleCount && !VectorDiff(SafeSunDirection, Ibl.BakedSunDirection) &&
         !VectorDiff(Environment.SkyZenithColor, Ibl.BakedZenith) &&
         !VectorDiff(Environment.SkyHorizonColor, Ibl.BakedHorizon) &&
         !VectorDiff(Environment.GroundColor, Ibl.BakedGround)) {
@@ -337,11 +342,8 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     }
 
     PLANA_PROFILE_SCOPE("Renderer::BakeIblEnvironment");
-    const bool IsPanorama = SkyTexture != rhi::Device::InvalidBindlessIndex;
-    const bool WasPanorama = Ibl.BakedSkyTexture != rhi::Device::InvalidBindlessIndex;
-    const SkyCubeSizes& Cubes = IsPanorama ? PanoramaSkyCubes : GradientSkyCubes;
     const u32 PanoramaCubeDimension = IsPanorama ? Cubes.SkyDimension : 0u;
-    if (IsPanorama != WasPanorama && !CreateSkyCubes(Cubes)) {
+    if (Cubes != Ibl.CubeSizes && !CreateSkyCubes(Cubes)) {
         PLANA_LOG_ERROR("Failed to create the sky cubemaps");
         return;
     }
@@ -415,7 +417,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             Push.Mode = 1;
             Push.FaceIndex = Face;
             Push.SourceCubeBindless = Ibl.SkyCubeBindless;
-            Push.SampleCount = 64;
+            Push.SampleCount = Advanced.SkyLightSampleCount;
             Push.PanoramaCubeDimension = PanoramaCubeDimension;
             BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
             BakeCommand.Draw(3, 1, 0, 0);
@@ -458,7 +460,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Push.Mode = 2;
                 Push.FaceIndex = Face;
                 Push.SourceCubeBindless = Ibl.SkyCubeBindless;
-                Push.SampleCount = 64;
+                Push.SampleCount = Advanced.SkyLightSampleCount;
                 Push.PanoramaCubeDimension = PanoramaCubeDimension;
                 BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
                 BakeCommand.Draw(3, 1, 0, 0);
@@ -512,6 +514,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     Ibl.BakedGround = Environment.GroundColor;
     Ibl.BakedSkyTexture = SkyTexture;
     Ibl.BakedSkyYawRadians = Environment.SkyYawRadians;
+    Ibl.BakedSampleCount = Advanced.SkyLightSampleCount;
     Ibl.IblDirty = false;
 }
 
@@ -613,7 +616,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
 
 void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const std::array<f32, 20> Values{
+    const std::array<f32, 21> Values{
         SafeSun.x,
         SafeSun.y,
         SafeSun.z,
@@ -632,6 +635,7 @@ void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3&
         Environment.GroundColor.z,
         static_cast<f32>(Ibl.BakedSkyTexture),
         Ibl.BakedSkyYawRadians,
+        static_cast<f32>(ActiveScene.PostProcess.Advanced.SkyLightSampleCount),
         static_cast<f32>(ActiveScene.Objects.size()),
         static_cast<f32>(ActiveScene.LocalLights.size()),
     };
@@ -919,10 +923,10 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
             Push.Mode = Mode;
             Push.FaceIndex = Face;
             Push.SourceCubeBindless = SourceBindless;
-            Push.SampleCount = 64;
+            Push.SampleCount = ActiveScene.PostProcess.Advanced.SkyLightSampleCount;
             if (Ibl.BakedSkyTexture != rhi::Device::InvalidBindlessIndex) {
                 // The capture shows the panorama's small bright lights; its few mips need more samples to blur them.
-                Push.SampleCount = 256;
+                Push.SampleCount *= 4u;
                 Push.PanoramaCubeDimension = Probes.Resolution;
             }
             PassCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);

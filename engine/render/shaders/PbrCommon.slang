@@ -261,9 +261,9 @@ public struct GpuSceneGlobals {
     public uint GiIrradianceBindless;
     public uint GiDistanceBindless;
     public uint GiProbeStateBindless;
+    public float GiSurfaceBias;            // GI lookup offset from the surface, as a fraction of the probe spacing
+    public float LocalShadowFilterScale;
     public uint GiReserved0;
-    public uint GiReserved1;
-    public uint GiReserved2;
 
     public float4 PatternOriginAndTime;    // xyz = world position of the camera-relative origin, wrapped to
                                            // WorldPatternPeriodM per axis; w = elapsed seconds
