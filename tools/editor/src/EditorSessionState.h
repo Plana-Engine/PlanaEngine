@@ -205,7 +205,7 @@ struct EditorSession::ImplState {
     // The newest log lines while the Output Log page is shown.
     void UpdateOutputLogRows();
     // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
-    bool RunPanelAction(const ui::UiRequestedAction& Action);
+    [[nodiscard]] bool RunPanelAction(const ui::UiRequestedAction& Action);
 
     // The 3D view (EditorSessionViewport.cpp).
     // Spawns the prefab dropped on the 3D view where the pointer let go of it.
