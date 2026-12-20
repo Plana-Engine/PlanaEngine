@@ -4,7 +4,7 @@
 #include <cmath>
 #include <utility>
 
-#include "plana/asset/AssetTypes.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/world/Components.h"
 
 namespace plana::anim {
