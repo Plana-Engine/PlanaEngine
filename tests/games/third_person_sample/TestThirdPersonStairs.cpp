@@ -89,9 +89,10 @@ TEST_CASE(
         WorldRef.Get<world::TransformComponent>(Player).Position;
 
     const world::EntityId CameraWall = WorldRef.Spawn("CameraOccluderWall");
-    auto& CameraWallTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraWall);
+    world::TransformComponent CameraWallTransform{};
     CameraWallTransform.Position = PivotPosition.Translated(-LookDirection * (DesiredArm * 0.45f));
     CameraWallTransform.Rotation = glm::angleAxis(YawRad, core::Axis::Up);
+    WorldRef.AddOrReplace<world::TransformComponent>(CameraWall, CameraWallTransform);
     auto& CameraWallCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(CameraWall);
     CameraWallCollider.Shape = physics::ColliderShapeKind::Box;
     CameraWallCollider.HalfExtents = core::Vec3{0.9f, 0.6f, 0.15f};

@@ -23,7 +23,7 @@ using namespace plana;
 void SpawnLevel(world::World& World, f64 WallEndZ) {
     const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Position, core::Vec3 HalfExtents) {
         const world::EntityId Entity = World.Spawn(Name);
-        World.AddOrReplace<world::TransformComponent>(Entity).Position = Position;
+        World.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{.Position = Position});
         World.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtents = HalfExtents;
     };
     SpawnBox("Floor", {0.0, -0.1, 0.0}, {6.0f, 0.1f, 6.0f});
@@ -34,7 +34,7 @@ void SpawnLevel(world::World& World, f64 WallEndZ) {
 
 world::EntityId SpawnWalker(world::World& World, core::WorldPosition64 Position) {
     const world::EntityId Walker = World.Spawn("Walker");
-    World.AddOrReplace<world::TransformComponent>(Walker).Position = Position;
+    World.AddOrReplace<world::TransformComponent>(Walker, world::TransformComponent{.Position = Position});
     World.AddOrReplace<physics::CharacterControllerComponent>(Walker);
     World.AddOrReplace<physics::CharacterMoveInputComponent>(Walker).MoveSpeedMps = 4.0f;
     World.AddOrReplace<navigation::NavigationAgentComponent>(Walker);
@@ -82,7 +82,7 @@ TEST_CASE(
     const core::Vec3 From{-3.0f, 0.0f, -3.0f};
     const core::Vec3 To{3.0f, 0.0f, -3.0f};
     const world::EntityId Block = World.Spawn("Block");
-    World.AddOrReplace<world::TransformComponent>(Block).Position = {0.0, 1.0, 4.5};
+    World.AddOrReplace<world::TransformComponent>(Block, world::TransformComponent{.Position = {0.0, 1.0, 4.5}});
     World.AddOrReplace<physics::ColliderComponent>(Block).HalfExtents = {0.25f, 1.0f, 1.5f};
     World.SendRequest(navigation::NavigationRebuildRequest{});
     World.SendRequest(navigation::NavigationRebuildRequest{});
@@ -210,16 +210,20 @@ TEST_CASE(
     const navigation::NavigationService& Navigation = *Service;
     SpawnLevel(World, 3.0);
     const world::EntityId Door = World.Spawn("Door");
-    World.AddOrReplace<world::TransformComponent>(Door).Position = {3.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Door, world::TransformComponent{.Position = {3.0, 0.0, 0.0}});
     World.AddOrReplace<physics::ColliderComponent>(Door).HalfExtents = {0.03f, 1.0f, 1.0f};
     World.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     REQUIRE(Navigation.TryGetMesh() != nullptr);
     const u64 BuiltVersion = Navigation.GetMeshVersion();
 
-    World.Get<world::TransformComponent>(Door).Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
+    {
+        auto Edited = World.Get<world::TransformComponent>(Door);
+        Edited.Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
+        World.Set(Door, Edited);
+    }
     const world::EntityId Crate = World.Spawn("Crate");
-    World.AddOrReplace<world::TransformComponent>(Crate).Position = {-3.0, 0.5, 3.0};
+    World.AddOrReplace<world::TransformComponent>(Crate, world::TransformComponent{.Position = {-3.0, 0.5, 3.0}});
     World.AddOrReplace<physics::ColliderComponent>(Crate).HalfExtents = {0.5f, 0.5f, 0.5f};
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     CHECK(Navigation.GetMeshVersion() == BuiltVersion);
@@ -242,7 +246,7 @@ TEST_CASE("Moving a navigation obstacle changes routes only on affected ticks", 
     auto& World = Engine.GetWorld();
     SpawnLevel(World, 3.0);
     const auto Box = World.Spawn("Obstacle");
-    World.AddOrReplace<world::TransformComponent>(Box).Position = {0.0, 1.0, 4.5};
+    World.AddOrReplace<world::TransformComponent>(Box, world::TransformComponent{.Position = {0.0, 1.0, 4.5}});
     World.AddOrReplace<navigation::NavigationObstacleComponent>(Box).HalfExtentsM = {0.25f, 1.0f, 1.6f};
     REQUIRE(Engine.StepFrames(1) == 1u);
     const auto* Service = World.TryGetResource<navigation::NavigationService>();
@@ -254,7 +258,11 @@ TEST_CASE("Moving a navigation obstacle changes routes only on affected ticks", 
     const u64 Version = Service->GetMeshVersion();
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK(Service->GetMeshVersion() == Version);
-    World.Get<world::TransformComponent>(Box).Position = {20.0, 1.0, 4.5};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Box);
+        Edited.Position = {20.0, 1.0, 4.5};
+        World.Set(Box, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1u);
     CHECK(Service->GetMeshVersion() == Version + 1);
     REQUIRE(Service->TryGetMesh());

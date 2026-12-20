@@ -1921,7 +1921,10 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
 
         const plana::world::EntityId PostChild = LiveWorld.Spawn("PostLamp");
         (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild);
-        LiveWorld.AddOrReplace<plana::world::ChildOfComponent>(PostChild).Parent = LiveWorld.MakeRef(RestoredPost);
+        LiveWorld.AddOrReplace<plana::world::ChildOfComponent>(
+            PostChild,
+            plana::world::ChildOfComponent{.Parent = LiveWorld.MakeRef(RestoredPost)}
+        );
         const plana::core::Uuid PostChildUuid = LiveWorld.GetUuid(PostChild);
         Turn = Undo.BeginGroup(Session);
         const plana::core::Json DespawnResult =

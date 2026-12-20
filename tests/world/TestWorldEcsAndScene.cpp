@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -73,8 +74,9 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     Handles.reserve(2000);
     for (plana::u32 Index = 0; Index < 2000; ++Index) {
         const auto Entity = WorldA.Spawn("Entity_" + std::to_string(Index));
-        auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Entity);
+        plana::world::TransformComponent Transform{};
         Transform.Position = plana::core::WorldPosition64{static_cast<double>(Index), 1.0, -2.0};
+        WorldA.AddOrReplace<plana::world::TransformComponent>(Entity, Transform);
         if ((Index % 2u) == 0u) {
             WorldA.AddOrReplace<plana::world::TagComponent>(Entity).Tag = "Even";
         }
@@ -149,8 +151,12 @@ TEST_CASE("Each on a const World visits the same entities and locks iteration", 
     std::vector<plana::world::EntityId> WithBoth;
     for (plana::u32 Index = 0; Index < 6; ++Index) {
         const auto Entity = MutableWorld.Spawn("Entity_" + std::to_string(Index));
-        MutableWorld.AddOrReplace<plana::world::TransformComponent>(Entity).Position =
-            plana::core::WorldPosition64{static_cast<double>(Index), 0.0, 0.0};
+        MutableWorld.AddOrReplace<plana::world::TransformComponent>(
+            Entity,
+            plana::world::TransformComponent{
+                .Position = plana::core::WorldPosition64{static_cast<double>(Index), 0.0, 0.0}
+            }
+        );
         if ((Index % 3u) != 1u) {
             MutableWorld.AddOrReplace<plana::world::TagComponent>(Entity).Tag = std::to_string(Index);
             WithBoth.push_back(Entity);
@@ -160,7 +166,7 @@ TEST_CASE("Each on a const World visits the same entities and locks iteration", 
     std::vector<plana::world::EntityId> MutableVisits;
     MutableWorld.Each<plana::world::TransformComponent, plana::world::TagComponent>(
         [&](plana::world::EntityId Entity,
-            plana::world::TransformComponent& /*Transform*/,
+            const plana::world::TransformComponent& /*Transform*/,
             plana::world::TagComponent& /*Tag*/) {
             MutableVisits.push_back(Entity);
         }
@@ -221,8 +227,10 @@ TEST_CASE("Find returns the first matching entity and Get the component that mus
 TEST_CASE("Scene files hold only the fields that differ from a fresh component", "[world][scene]") {
     plana::world::World SourceWorld(0x5151ULL);
     const auto Crate = SourceWorld.Spawn("Crate");
-    SourceWorld.AddOrReplace<plana::world::TransformComponent>(Crate).Position =
-        plana::core::WorldPosition64{1.0, 2.0, 3.0};
+    SourceWorld.AddOrReplace<plana::world::TransformComponent>(
+        Crate,
+        plana::world::TransformComponent{.Position = plana::core::WorldPosition64{1.0, 2.0, 3.0}}
+    );
     SourceWorld.AddOrReplace<plana::world::MeshComponent>(Crate);
     SourceWorld.AddOrReplace<plana::world::MaterialOverrideComponent>(Crate).TintColor =
         plana::core::Vec4{0.5f, 0.5f, 0.5f, 1.0f};
@@ -259,17 +267,22 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     SourceWorld.SetSceneName("lwc_hierarchy_test");
 
     const auto Parent = SourceWorld.Spawn("ConvoyLead");
-    auto& ParentTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Parent);
+    plana::world::TransformComponent ParentTransform{};
     ParentTransform.Position = plana::core::WorldPosition64{250000.0, 120.0, -180000.0};
+    SourceWorld.AddOrReplace<plana::world::TransformComponent>(Parent, ParentTransform);
     SourceWorld.AddOrReplace<plana::world::MeshComponent>(Parent).MeshAssetPath =
         plana::core::MeshPath("engine://primitives/box");
     SourceWorld.AddOrReplace<plana::world::MaterialOverrideComponent>(Parent).TintColor =
         plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
 
     const auto Child = SourceWorld.Spawn("RoofBeacon");
-    auto& ChildTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Child);
-    SourceWorld.AddOrReplace<plana::world::ChildOfComponent>(Child).Parent = SourceWorld.MakeRef(Parent);
-    ChildTransform.Position = plana::core::WorldPosition64{0.0, 2.5, 0.0};  // Relative to the parent.
+    auto ChildTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Child);
+    SourceWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child,
+        plana::world::ChildOfComponent{.Parent = SourceWorld.MakeRef(Parent)}
+    );
+    ChildTransform.Position = plana::core::WorldPosition64{0.0, 2.5, 0.0};
+    SourceWorld.Set(Child, ChildTransform);  // Relative to the parent.
     SourceWorld.SyncTransforms();
     const auto* ChildGlobal = SourceWorld.TryGet<plana::world::GlobalTransformComponent>(Child);
     REQUIRE(ChildGlobal != nullptr);
@@ -343,9 +356,10 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     );
 
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
-    auto& CameraTransform = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
+    auto CameraTransform = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
     CameraTransform.Position = plana::core::WorldPosition64{250000.0, 123.0, -179992.0};
     CameraTransform.SetLookAt(plana::core::WorldPosition64{250000.0, 120.0, -180000.0});
+    EngineRuntime.GetWorld().Set(CameraEntity, CameraTransform);
     EngineRuntime.GetWorld().AddOrReplace<plana::world::CameraComponent>(CameraEntity);
 
     const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene();
@@ -442,10 +456,14 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     CHECK(ParentGlobal->Position.X == Catch::Approx(10.0));
 
     const world::EntityId Child = TestWorld.Spawn("Child");
-    auto& ChildTransform = TestWorld.AddOrReplace<world::TransformComponent>(Child);
-    TestWorld.AddOrReplace<world::ChildOfComponent>(Child).Parent = TestWorld.MakeRef(Parent);
+    auto ChildTransform = TestWorld.AddOrReplace<world::TransformComponent>(Child);
+    TestWorld.AddOrReplace<world::ChildOfComponent>(
+        Child,
+        world::ChildOfComponent{.Parent = TestWorld.MakeRef(Parent)}
+    );
     ChildTransform.Position = plana::core::WorldPosition64{0.0, 0.0, 1.0};
     ChildTransform.Scale = plana::core::Vec3{0.5f, 1.0f, 3.0f};
+    TestWorld.Set(Child, ChildTransform);
     TestWorld.SyncTransforms();
 
     const auto* ChildGlobal = TestWorld.TryGet<world::GlobalTransformComponent>(Child);
@@ -496,20 +514,34 @@ TEST_CASE("World ApplyCommands handles cascading destroys and deep hierarchy Syn
     const auto Child2 = TestWorld.Spawn("Child2");
     const auto Child3 = TestWorld.Spawn("Child3");
 
-    auto& T0 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
-    T0.Position = plana::core::WorldPosition64{10.0, 0.0, 0.0};
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(
+        Root,
+        plana::world::TransformComponent{.Position = plana::core::WorldPosition64{10.0, 0.0, 0.0}}
+    );
 
-    auto& T1 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child1);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child1).Parent = TestWorld.MakeRef(Root);
+    auto T1 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child1);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child1,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
+    );
     T1.Position = plana::core::WorldPosition64{1.0, 0.0, 0.0};
+    TestWorld.Set(Child1, T1);
 
-    auto& T2 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child2);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child2).Parent = TestWorld.MakeRef(Child1);
+    auto T2 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child2);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child2,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child1)}
+    );
     T2.Position = plana::core::WorldPosition64{2.0, 0.0, 0.0};
+    TestWorld.Set(Child2, T2);
 
-    auto& T3 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child3);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child3).Parent = TestWorld.MakeRef(Child2);
+    auto T3 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child3);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child3,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child2)}
+    );
     T3.Position = plana::core::WorldPosition64{4.0, 0.0, 0.0};
+    TestWorld.Set(Child3, T3);
 
     TestWorld.SyncTransforms();
     REQUIRE(TestWorld.Get<plana::world::GlobalTransformComponent>(Child3).Position.X == Catch::Approx(17.0));
@@ -531,14 +563,26 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
 
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Child);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child).Parent = TestWorld.MakeRef(Root);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
+    );
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Grandchild);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Grandchild).Parent = TestWorld.MakeRef(Child);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Grandchild,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child)}
+    );
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Sibling);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Sibling).Parent = TestWorld.MakeRef(Root);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Sibling,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
+    );
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherRoot);
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherChild);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(OtherChild).Parent = TestWorld.MakeRef(OtherRoot);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        OtherChild,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(OtherRoot)}
+    );
 
     const std::vector<plana::world::EntityId> Subtree = TestWorld.CollectWithDescendants(Root);
     REQUIRE(Subtree == std::vector<plana::world::EntityId>{Root, Child, Sibling, Grandchild});
@@ -631,12 +675,14 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE_FALSE(WorldA.IsAlive(FirstHandle));
     REQUIRE(WorldA.IsAlive(Reallocated));
 
-    auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Reallocated);
+    auto Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Reallocated);
     Transform.Position = plana::core::WorldPosition64{0.0, 0.0, 0.0};
     Transform.SetLookAt(plana::core::WorldPosition64{0.0, 10.0, 0.0});
+    WorldA.Set(Reallocated, Transform);
     REQUIRE(std::isfinite(Transform.Rotation.w));
     REQUIRE(Transform.GetForward().y == Catch::Approx(1.0f).margin(1e-4f));
     Transform.SetLookAt(plana::core::WorldPosition64{0.0, -10.0, 0.0});
+    WorldA.Set(Reallocated, Transform);
     REQUIRE(std::isfinite(Transform.Rotation.w));
     REQUIRE(Transform.GetForward().y == Catch::Approx(-1.0f).margin(1e-4f));
 
@@ -667,7 +713,11 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(LoadedHero.IsValid());
     REQUIRE(WorldB.Get<QuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(12.5f));
 
-    WorldB.Get<plana::world::TransformComponent>(LoadedHero).Position = plana::core::WorldPosition64{42.0, 7.0, -3.0};
+    {
+        auto Edited = WorldB.Get<plana::world::TransformComponent>(LoadedHero);
+        Edited.Position = plana::core::WorldPosition64{42.0, 7.0, -3.0};
+        WorldB.Set(LoadedHero, Edited);
+    }
     plana::core::Json EditedScene = SavedScene;
     REQUIRE(EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius"));
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
@@ -866,10 +916,14 @@ TEST_CASE(
 
         const auto TargetA = Engine.GetWorld().Spawn("TwinTarget");
         const auto TargetB = Engine.GetWorld().Spawn("TwinTarget");
-        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetA).Position =
-            plana::core::WorldPosition64{-50.0, 0.0, 0.0};
-        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetB).Position =
-            plana::core::WorldPosition64{50.0, 0.0, 0.0};
+        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(
+            TargetA,
+            plana::world::TransformComponent{.Position = plana::core::WorldPosition64{-50.0, 0.0, 0.0}}
+        );
+        Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(
+            TargetB,
+            plana::world::TransformComponent{.Position = plana::core::WorldPosition64{50.0, 0.0, 0.0}}
+        );
 
         const auto CameraEntity = Engine.GetWorld().Spawn("RigCamera");
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
@@ -948,9 +1002,17 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
             CHECK(FeatureToggles.size() <= 1u);
         }
 
-        plana::world::IComponentPool* ClonedPool = StagingWorld.FindPoolByName(Description->Name);
+        const auto* RegisteredPool = StagingWorld.FindPoolByName(Description->Name);
+        REQUIRE(RegisteredPool != nullptr);
+        auto ClonedPool = RegisteredPool->CloneEmpty();
         REQUIRE(ClonedPool != nullptr);
         REQUIRE(ClonedPool->EmplaceDefault(ProbeEntity) != nullptr);
+        if (!RegisteredPool->HasWriteOwner()) {
+            REQUIRE(StagingWorld.ApplyEntityComponentsJson(
+                ProbeEntity,
+                plana::core::Json{{Description->Name, plana::core::Json::MakeObject()}}
+            ));
+        }
 
         plana::core::Json DefaultSerialized;
         REQUIRE(ClonedPool->SerializeEntityJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Saved));
@@ -958,15 +1020,16 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Editable));
     }
 
-    plana::world::IComponentPool* PrefabPool = StagingWorld.FindPoolByName("Prefab");
+    const auto* PrefabPool = StagingWorld.FindPoolByName("Prefab");
     REQUIRE(PrefabPool != nullptr);
-    REQUIRE(PrefabPool->Remove(ProbeEntity));
+    REQUIRE(PrefabPool->Contains(ProbeEntity));
+    REQUIRE(StagingWorld.RemoveEntityComponentsByName(ProbeEntity, {"Prefab"}));
     for (const plana::core::TypeDescriptor* Description : Registered) {
         for (const std::string& Conflicting : Description->ConflictingComponents) {
-            plana::world::IComponentPool* ConflictingPool = StagingWorld.FindPoolByName(Conflicting);
+            const auto* ConflictingPool = StagingWorld.FindPoolByName(Conflicting);
             REQUIRE(ConflictingPool != nullptr);
             if (ConflictingPool->Contains(ProbeEntity)) {
-                REQUIRE(ConflictingPool->Remove(ProbeEntity));
+                REQUIRE(StagingWorld.RemoveEntityComponentsByName(ProbeEntity, {Conflicting}));
             }
         }
     }
@@ -1301,4 +1364,30 @@ TEST_CASE("Free slots and queries keep entity order after mixed reuse and clear"
         CHECK(Target.Spawn().Index == Index);
     }
     CHECK_FALSE(Target.IsAlive(First));
+}
+
+TEST_CASE("Component membership owns ordering through swaps, same-size changes and clear", "[world][ecs]") {
+    using namespace plana;
+    world::World World;
+    auto& Pool = World.RegisterComponent<world::TagComponent>();
+    const auto A = World.Spawn();
+    const auto B = World.Spawn();
+    const auto C = World.Spawn();
+    const auto D = World.Spawn();
+    for (const auto Entity : {C, A, B}) {
+        World.AddOrReplace<world::TagComponent>(Entity);
+    }
+    CHECK(std::ranges::equal(Pool.GetOrderedEntities(), std::array{A, B, C}));
+    const u64 Before = Pool.GetMembershipRevision();
+    World.AddOrReplace<world::TagComponent>(B).Tag = "updated";
+    CHECK(Pool.GetMembershipRevision() == Before);
+    REQUIRE(World.Remove<world::TagComponent>(C));
+    World.AddOrReplace<world::TagComponent>(D);
+    CHECK(Pool.GetMembershipRevision() != Before);
+    CHECK(std::ranges::equal(Pool.GetOrderedEntities(), std::array{A, B, D}));
+    World.Clear();
+    CHECK(Pool.GetOrderedEntities().empty());
+    const auto New = World.Spawn();
+    World.AddOrReplace<world::TagComponent>(New);
+    CHECK(std::ranges::equal(Pool.GetOrderedEntities(), std::array{New}));
 }

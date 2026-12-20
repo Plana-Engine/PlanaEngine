@@ -65,7 +65,32 @@ static_assert(std::is_same_v<
               const world::NameComponent*>);
 static_assert(std::is_same_v<
               decltype(std::declval<WideWorld&>().TryGet<world::TransformComponent>(world::EntityId{})),
-              world::TransformComponent*>);
+              const world::TransformComponent*>);
+template <typename ViewType, typename ComponentType>
+concept CanSet = requires(ViewType& View, ComponentType Value) { View.Set(world::EntityId{}, Value); };
+
+static_assert(std::same_as<
+              decltype(std::declval<world::World&>().Get<world::TransformComponent>(world::EntityId{})),
+              const world::TransformComponent&>);
+static_assert(std::same_as<
+              decltype(std::declval<WideWorld&>().Get<world::TransformComponent>(world::EntityId{})),
+              const world::TransformComponent&>);
+static_assert(CanSet<WideWorld, world::TransformComponent>);
+static_assert(!CanSet<NarrowWorld, world::TransformComponent>);
+static_assert(!CanSet<world::World, world::BoneSocketRuntimeComponent>);
+static_assert(!CanSet<WideWorld, world::NameComponent>);
+static_assert(std::same_as<
+              decltype(std::declval<world::World&>().GetOrAdd<world::ChildOfComponent>(world::EntityId{})),
+              const world::ChildOfComponent&>);
+static_assert(std::same_as<
+              decltype(std::declval<world::World&>().AddOrReplace<world::VisibilityComponent>(world::EntityId{})),
+              const world::VisibilityComponent&>);
+static_assert(std::same_as<
+              decltype(std::declval<world::World&>().FindPool<world::TransformComponent>()),
+              const world::ComponentPool<world::TransformComponent>*>);
+static_assert(
+    std::same_as<decltype(std::declval<world::World&>().FindPoolByName("Transform")), const world::IComponentPool*>
+);
 static_assert(!CanTryGet<WideWorld, world::CameraComponent>);
 static_assert(!HasWorldGetter<WideWorld>);
 static_assert(CanSend<WideWorld, NudgeRequest> && CanTake<WideWorld, NudgeRequest>);
@@ -97,7 +122,11 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
     (void)Target.AddOrReplace<world::TransformComponent>(Entity);
 
     const WideWorld View(Target);
-    View.Get<world::TransformComponent>(Entity).Position.X = 2.0;
+    {
+        auto Edited = View.Get<world::TransformComponent>(Entity);
+        Edited.Position.X = 2.0;
+        View.Set(Entity, Edited);
+    }
     ++View.GetResource<CounterService>().Calls;
     CHECK(&View.GetResource<CounterService>() == &Counter);
     CHECK(Counter.Calls == 1u);
@@ -108,8 +137,11 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
     CHECK(SeenX == 2.0);
 
     u32 Visited = 0;
-    View.Each<world::TransformComponent>([&](world::EntityId, world::TransformComponent& Transform) {
+    View.Each<world::TransformComponent>([&](world::EntityId Current, auto& Stored) {
+        static_assert(std::is_const_v<std::remove_reference_t<decltype(Stored)>>);
+        auto Transform = Stored;
         Transform.Position.Y = 1.0;
+        View.Set(Current, Transform);
         ++Visited;
     });
     CHECK(Visited == 1u);

@@ -57,15 +57,17 @@ struct SpawnWorld {
         const core::Quat& Rotation = {1.0f, 0.0f, 0.0f, 0.0f}
     ) {
         const world::EntityId Start = World.Spawn("Start");
-        World.AddOrReplace<world::TransformComponent>(Start) =
-            world::TransformComponent{.Position = Position, .Rotation = Rotation};
+        World.AddOrReplace<world::TransformComponent>(
+            Start,
+            world::TransformComponent{.Position = Position, .Rotation = Rotation}
+        );
         World.AddOrReplace<gameplay::PlayerStartComponent>(Start);
         return Start;
     }
 
     gameplay::PlayerComponent& AddPlayerAt(u32 Slot, const core::WorldPosition64& Position) {
         const world::EntityId Character = World.Spawn("Character");
-        World.AddOrReplace<world::TransformComponent>(Character).Position = Position;
+        World.AddOrReplace<world::TransformComponent>(Character, world::TransformComponent{.Position = Position});
         return World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("Player")) =
                    gameplay::PlayerComponent{.Slot = Slot, .Controlled = World.MakeRef(Character)};
     }
@@ -215,7 +217,10 @@ TEST_CASE(
     world::World& World = Engine.GetWorld();
     const auto AddCharacter = [&World](const char* Name, f64 X) {
         const world::EntityId Character = World.Spawn(Name);
-        World.AddOrReplace<world::TransformComponent>(Character).Position = core::WorldPosition64{X, 0.0, 0.0};
+        World.AddOrReplace<world::TransformComponent>(
+            Character,
+            world::TransformComponent{.Position = core::WorldPosition64{X, 0.0, 0.0}}
+        );
         return Character;
     };
     const world::EntityId First = AddCharacter("First", 0.0);
@@ -231,7 +236,10 @@ TEST_CASE(
     const world::EntityId Eyes = AddCamera("Eyes");
     World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Eyes).Target = World.MakeRef(First);
     const world::EntityId Idle = AddCamera("Idle");
-    World.AddOrReplace<world::TransformComponent>(Idle).Position = core::WorldPosition64{-40.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Idle,
+        world::TransformComponent{.Position = core::WorldPosition64{-40.0, 0.0, 0.0}}
+    );
     World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Idle);
 
     const auto XOf = [&World](world::EntityId Entity) {
@@ -268,7 +276,10 @@ TEST_CASE(
     world::World& World = Engine.GetWorld();
     const auto AddCharacter = [&World](const char* Name, f64 X) {
         const world::EntityId Character = World.Spawn(Name);
-        World.AddOrReplace<world::TransformComponent>(Character).Position = core::WorldPosition64{X, 0.0, 0.0};
+        World.AddOrReplace<world::TransformComponent>(
+            Character,
+            world::TransformComponent{.Position = core::WorldPosition64{X, 0.0, 0.0}}
+        );
         return Character;
     };
     const world::EntityId First = AddCharacter("First", 0.0);

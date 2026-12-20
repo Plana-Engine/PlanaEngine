@@ -473,8 +473,10 @@ void PlaceCamera(
     if (CameraTransform == nullptr || Camera == nullptr) {
         return;
     }
-    CameraTransform->Position = At.Anchor.Position.Translated(At.Anchor.Rotation * LocalPosition);
-    CameraTransform->Rotation = glm::normalize(At.Anchor.Rotation * LocalRotation);
+    auto Pose = *CameraTransform;
+    Pose.Position = At.Anchor.Position.Translated(At.Anchor.Rotation * LocalPosition);
+    Pose.Rotation = glm::normalize(At.Anchor.Rotation * LocalRotation);
+    At.World.Set(CameraEntity, Pose);
     auto* Projection = At.World.TryGet<world::ProjectionComponent>(CameraEntity);
     if (Projection != nullptr && FovYDeg.has_value() && std::isfinite(*FovYDeg) && *FovYDeg > 0.0f) {
         Projection->FovYDeg = std::clamp(core::Degrees{*FovYDeg}, world::CameraMinFovYDeg, world::CameraMaxFovYDeg);

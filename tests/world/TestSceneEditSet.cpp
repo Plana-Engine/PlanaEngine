@@ -75,11 +75,11 @@ TEST_CASE("A component removed and added back is saved whole, without the file's
 
     world::World World;
     const world::EntityId Statue = World.SpawnWithUuid("Statue", StatueUuid);
-    World.AddOrReplace<world::TransformComponent>(Statue).Position = {5.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Statue, world::TransformComponent{.Position = {5.0, 0.0, 0.0}});
     world::SceneEditSet Edits;
     REQUIRE(World.Remove<world::TransformComponent>(Statue));
     Edits.RecordComponentRemoved(StatueUuid, "Transform");
-    World.AddOrReplace<world::TransformComponent>(Statue).Scale = {2.0f, 2.0f, 2.0f};
+    World.AddOrReplace<world::TransformComponent>(Statue, world::TransformComponent{.Scale = {2.0f, 2.0f, 2.0f}});
     const std::vector<std::string> Fields{"scale"};
     Edits.RecordFields(World, Statue, "Transform", Fields);
 

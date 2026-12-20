@@ -48,7 +48,11 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     CHECK(BravoFoot->LeftFootTargetModel.y > BravoFoot->RightFootTargetModel.y + 0.12f);
 
     // 2. Move the mannequin onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
-    WorldRef.Get<world::TransformComponent>(Bravo).Position = core::WorldPosition64{3.2, 0.38, 1.0};
+    {
+        auto Edited = WorldRef.Get<world::TransformComponent>(Bravo);
+        Edited.Position = core::WorldPosition64{3.2, 0.38, 1.0};
+        WorldRef.Set(Bravo, Edited);
+    }
     REQUIRE(Engine.StepFrames(12) == 12ULL);
     CHECK(std::abs(BravoFoot->LeftFootNormalModel.z) > 0.12f);
     CHECK(BravoFoot->LeftFootNormalModel.y < 0.99f);

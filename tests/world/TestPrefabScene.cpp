@@ -277,7 +277,9 @@ TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and m
     Edits.RecordFields(World, Spotter, "DepthOfField", LensFields);
     auto* const BarrelTransform = World.TryGet<plana::world::TransformComponent>(Barrel);
     REQUIRE(BarrelTransform != nullptr);
-    BarrelTransform->Position.Y = 2.5;
+    auto Moved = *BarrelTransform;
+    Moved.Position.Y = 2.5;
+    World.Set(Barrel, Moved);
     const std::vector<std::string> PositionField = {"position"};
     Edits.RecordFields(World, Barrel, "Transform", PositionField);
     Edits.RecordComponentRemoved(World.GetUuid(Barrel), "ChildOf");

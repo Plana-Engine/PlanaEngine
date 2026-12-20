@@ -270,9 +270,10 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     Move.Writes = plana::world::Access<plana::world::TransformComponent>();
     Move.Run = [](SystemContext& Context) {
         const auto* ClockState = Context.TargetWorld->TryGetResource<StepClock>();
-        Context.TargetWorld->Each<plana::world::TransformComponent>([&](plana::world::EntityId /*Entity*/,
-                                                                        plana::world::TransformComponent& Transform) {
+        Context.TargetWorld->Each<plana::world::TransformComponent>([&](plana::world::EntityId Entity,
+                                                                        plana::world::TransformComponent Transform) {
             Transform.Position.X = static_cast<plana::f64>(ClockState->Ticks);
+            Context.TargetWorld->Set(Entity, Transform);
         });
     };
     const bool MoveAdded = Scheduler.AddSystem(std::move(Move)).has_value();
@@ -298,7 +299,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(Before->Ticks == 10);
     TargetWorld.Clear();
     CHECK(TargetWorld.HasResource<StepClock>());
-    CHECK(TargetWorld.Inspect().Find("resource_count")->AsU64() == 2u);  // StepClock and FixedTime
+    CHECK(TargetWorld.Inspect().Find("resource_count")->AsU64() == 3u);  // TransformSyncCache, StepClock and FixedTime
     CHECK(TargetWorld.RemoveResource<StepClock>());
     CHECK_FALSE(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);

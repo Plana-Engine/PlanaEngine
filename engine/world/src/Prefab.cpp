@@ -528,10 +528,11 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
     }
 
     const EntityId Root = Created.front();
-    auto& RootTransform = Target.GetOrAdd<TransformComponent>(Root);
+    auto RootTransform = Target.GetOrAdd<TransformComponent>(Root);
     RootTransform.Position = Spawn.Options.Position;
     RootTransform.Rotation = Spawn.Options.Rotation;
     RootTransform.Scale = Spawn.Options.Scale;
+    Target.Set(Root, RootTransform);
     Target.AddOrReplace<PrefabComponent>(Root, PrefabComponent{.Path = Spawn.Prefab});
     for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
         Setter(Target, Root);

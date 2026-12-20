@@ -125,7 +125,7 @@ void StepFirstPersonCameras(CameraRigStepWorld& TargetWorld, const PlayerInputs&
     const CameraRigStepWorld& ReadWorld = TargetWorld;
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
-            world::TransformComponent& CameraTransform,
+            world::TransformComponent CameraTransform,
             const world::CameraComponent& /*Camera*/,
             const FirstPersonCameraComponent& Rig) {
             auto* const Look = TargetWorld.TryGet<FirstPersonCameraRuntimeComponent>(CameraEntity);
@@ -163,6 +163,7 @@ void StepFirstPersonCameras(CameraRigStepWorld& TargetWorld, const PlayerInputs&
             }
             CameraTransform.Position = TargetTransform->Position.Translated(Rig.EyeOffsetM);
             AimFirstPersonCamera(CameraTransform, Look->YawDeg, Look->PitchDeg);
+            TargetWorld.Set(CameraEntity, CameraTransform);
         }
     );
 }
@@ -296,7 +297,7 @@ void StepCameraRigs(CameraRigStepWorld TargetWorld) {
     }
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
-            world::TransformComponent& CameraTransform,
+            world::TransformComponent CameraTransform,
             const world::CameraComponent& /*Camera*/,
             const ThirdPersonCameraComponent& Rig) {
             auto* const RigRunPtr = TargetWorld.TryGet<ThirdPersonCameraRuntimeComponent>(CameraEntity);
@@ -372,6 +373,7 @@ void StepCameraRigs(CameraRigStepWorld TargetWorld) {
 
             CameraTransform.Position = PivotWorld.Translated(-LookDirection * RigRun.CurrentArmLengthM);
             CameraTransform.SetLookAt(PivotWorld);
+            TargetWorld.Set(CameraEntity, CameraTransform);
         }
     );
 

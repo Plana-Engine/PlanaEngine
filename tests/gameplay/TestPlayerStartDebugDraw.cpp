@@ -47,10 +47,13 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-player-start-debug-draw")));
     world::World& World = Engine.GetWorld();
     const world::EntityId Start = World.Spawn("Start");
-    World.AddOrReplace<world::TransformComponent>(Start) = world::TransformComponent{
-        .Position = core::WorldPosition64{10.0, 2.0, 0.0},
-        .Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up),
-    };
+    World.AddOrReplace<world::TransformComponent>(
+        Start,
+        world::TransformComponent{
+            .Position = core::WorldPosition64{10.0, 2.0, 0.0},
+            .Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up),
+        }
+    );
     World.AddOrReplace<gameplay::PlayerStartComponent>(Start);
 
     CHECK(DrawPlayerStarts(World).LineCount == 0u);

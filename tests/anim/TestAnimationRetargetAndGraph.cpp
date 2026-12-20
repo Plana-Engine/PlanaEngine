@@ -254,13 +254,21 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     CHECK(std::abs(glm::dot(BaseChestRotation, AdditiveChestRotation)) < 0.999f);
 
     const world::EntityId Baton = World.Spawn("TestBaton");
-    World.AddOrReplace<world::TransformComponent>(Baton).Position = core::WorldPosition64{0.0, 0.10, 0.0};
-    World.AddOrReplace<world::ChildOfComponent>(Baton).Parent =
-        World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"));
+    World.AddOrReplace<world::TransformComponent>(
+        Baton,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.10, 0.0}}
+    );
+    World.AddOrReplace<world::ChildOfComponent>(
+        Baton,
+        world::ChildOfComponent{.Parent = World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"))}
+    );
     World.AddOrReplace<world::BoneSocketComponent>(Baton).SocketName = "RightHandSocket"_id;
     const world::EntityId Tip = World.Spawn("TestBatonTip");
-    World.AddOrReplace<world::TransformComponent>(Tip).Position = core::WorldPosition64{0.0, 0.20, 0.0};
-    World.AddOrReplace<world::ChildOfComponent>(Tip).Parent = World.MakeRef(Baton);
+    World.AddOrReplace<world::TransformComponent>(
+        Tip,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.20, 0.0}}
+    );
+    World.AddOrReplace<world::ChildOfComponent>(Tip, world::ChildOfComponent{.Parent = World.MakeRef(Baton)});
 
     bool SawLeftFootstep = false;
     bool SawRightFootstep = false;
@@ -761,7 +769,10 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
 
         const core::WorldPosition64 StartPosition{30.0, 0.0, 30.0};
         const world::EntityId WalkEntity = WorldRef.Spawn("TurnThenWalkEntity");
-        WorldRef.AddOrReplace<world::TransformComponent>(WalkEntity).Position = StartPosition;
+        WorldRef.AddOrReplace<world::TransformComponent>(
+            WalkEntity,
+            world::TransformComponent{.Position = StartPosition}
+        );
         WorldRef.AddOrReplace<world::MeshComponent>(WalkEntity);
         auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(WalkEntity);
         WalkSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_turn_walk_rig/skeleton");

@@ -13,7 +13,7 @@ namespace {
     const world::EntityId Entity = World.Spawn(Name);
     World.AddOrReplace<world::TransformComponent>(Entity);
     if (Parent.IsValid()) {
-        World.AddOrReplace<world::ChildOfComponent>(Entity).Parent = World.MakeRef(Parent);
+        World.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = World.MakeRef(Parent)});
     }
     return Entity;
 }
@@ -26,7 +26,10 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
     const world::EntityId Child = SpawnPlaced(World, "Child", Root);
     const world::EntityId Grandchild = SpawnPlaced(World, "Grandchild", Child);
     const world::EntityId Shown = SpawnPlaced(World, "Shown", Child);
-    World.AddOrReplace<world::VisibilityComponent>(Shown).Value = world::Visibility::Visible;
+    World.AddOrReplace<world::VisibilityComponent>(
+        Shown,
+        world::VisibilityComponent{.Value = world::Visibility::Visible}
+    );
 
     REQUIRE(World.Has<world::GlobalVisibilityComponent>(Root));
     World.SyncTransforms();
@@ -34,21 +37,30 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
         CHECK(World.IsVisible(Entity));
     }
 
-    World.AddOrReplace<world::VisibilityComponent>(Root).Value = world::Visibility::Hidden;
+    World.AddOrReplace<world::VisibilityComponent>(
+        Root,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     World.SyncTransforms();
     CHECK_FALSE(World.IsVisible(Root));
     CHECK_FALSE(World.IsVisible(Child));
     CHECK_FALSE(World.IsVisible(Grandchild));
     CHECK(World.IsVisible(Shown));
 
-    World.AddOrReplace<world::VisibilityComponent>(Child).Value = world::Visibility::Inherited;
+    World.AddOrReplace<world::VisibilityComponent>(
+        Child,
+        world::VisibilityComponent{.Value = world::Visibility::Inherited}
+    );
     REQUIRE(World.Remove<world::VisibilityComponent>(Root));
     World.SyncTransforms();
     CHECK(World.IsVisible(Child));
     CHECK(World.IsVisible(Grandchild));
 
     const world::EntityId Late = World.Spawn("Late");
-    World.AddOrReplace<world::VisibilityComponent>(Late).Value = world::Visibility::Hidden;
+    World.AddOrReplace<world::VisibilityComponent>(
+        Late,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     World.AddOrReplace<world::TransformComponent>(Late);
     CHECK_FALSE(World.IsVisible(Late));
     REQUIRE(World.Remove<world::TransformComponent>(Late));
@@ -59,7 +71,10 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
 TEST_CASE("GlobalVisibility is runtime only and refuses name-based writes", "[world][visibility]") {
     world::World World;
     const world::EntityId Entity = SpawnPlaced(World, "Lamp");
-    World.AddOrReplace<world::VisibilityComponent>(Entity).Value = world::Visibility::Hidden;
+    World.AddOrReplace<world::VisibilityComponent>(
+        Entity,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     World.SyncTransforms();
 
     const core::Json Saved = World.SerializeEntity(Entity);

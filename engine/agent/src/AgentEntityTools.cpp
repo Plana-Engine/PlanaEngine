@@ -460,8 +460,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(const EntitySp
     }
 
     if (HasLookAt) {
-        auto& Transform = WorldRef.GetOrAdd<world::TransformComponent>(Created);
+        auto Transform = WorldRef.GetOrAdd<world::TransformComponent>(Created);
         Transform.SetLookAt(*Params.LookAt);
+        WorldRef.Set(Created, Transform);
     }
 
     WorldRef.SyncTransforms();

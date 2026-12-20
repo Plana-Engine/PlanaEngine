@@ -27,14 +27,14 @@ world::EntityId SpawnObserver(world::World& World) {
 
 world::EntityId SpawnTarget(world::World& World, const char* Name, core::WorldPosition64 Position) {
     const world::EntityId Target = World.Spawn(Name);
-    World.AddOrReplace<world::TransformComponent>(Target).Position = Position;
+    World.AddOrReplace<world::TransformComponent>(Target, world::TransformComponent{.Position = Position});
     World.AddOrReplace<ai::PerceivableComponent>(Target);
     return Target;
 }
 
 void SpawnWall(world::World& World, f64 Z) {
     const world::EntityId Wall = World.Spawn("Wall");
-    World.AddOrReplace<world::TransformComponent>(Wall).Position = {0.0, 1.5, Z};
+    World.AddOrReplace<world::TransformComponent>(Wall, world::TransformComponent{.Position = {0.0, 1.5, Z}});
     World.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtents = {2.0f, 1.5f, 0.1f};
 }
 
@@ -72,7 +72,11 @@ TEST_CASE("An observer sees the nearest perceivable entity in its sight cone", "
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Near);
 
-    World.Get<world::TransformComponent>(Near).Position = {6.0, 0.0, -2.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Near);
+        Edited.Position = {6.0, 0.0, -2.0};
+        World.Set(Near, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Far);
     Engine.Shutdown();
@@ -89,7 +93,11 @@ TEST_CASE("A collider between an observer and a target hides the target", "[ai][
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK_FALSE(World.Resolve(Perception(World, Observer).Seen).IsValid());
 
-    World.Get<world::TransformComponent>(Target).Position = {5.0, 0.0, -8.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Target);
+        Edited.Position = {5.0, 0.0, -8.0};
+        World.Set(Target, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Target);
     Engine.Shutdown();
@@ -148,10 +156,18 @@ TEST_CASE("Sight includes range boundaries and resolves equal distances in entit
     SpawnTarget(World, "Distant", {100.0, 0.0, -4.0});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Left);
-    World.Get<world::TransformComponent>(Left).Position.Z = -200.0;
+    {
+        auto Edited = World.Get<world::TransformComponent>(Left);
+        Edited.Position.Z = -200.0;
+        World.Set(Left, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Right);
-    World.Get<world::TransformComponent>(Right).Position = {0.0, 0.0, -5.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Right);
+        Edited.Position = {0.0, 0.0, -5.0};
+        World.Set(Right, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Right);
     Senses.SightRangeM = 0.0f;

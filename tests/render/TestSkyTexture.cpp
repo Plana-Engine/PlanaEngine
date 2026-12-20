@@ -70,7 +70,10 @@ TEST_CASE("A sky texture is the visible sky and the ambient light, turned by its
 
     // Its visible face looks back at the camera, toward +Z.
     const world::EntityId Box = SimWorld.Spawn("Box");
-    SimWorld.AddOrReplace<world::TransformComponent>(Box).Position = core::WorldPosition64{0.0, 0.0, -4.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Box,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, -4.0}}
+    );
     SimWorld.AddOrReplace<world::MeshComponent>(Box).MeshAssetPath = core::MeshPath{"engine://primitives/box"};
 
     const world::EntityId Environment = SimWorld.Spawn("Environment");

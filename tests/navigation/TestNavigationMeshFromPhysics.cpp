@@ -32,7 +32,7 @@ TEST_CASE(
 
     const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Position, core::Vec3 HalfExtents) {
         const world::EntityId Entity = SimWorld.Spawn(Name);
-        SimWorld.AddOrReplace<world::TransformComponent>(Entity).Position = Position;
+        SimWorld.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{.Position = Position});
         SimWorld.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtents = HalfExtents;
         return Entity;
     };
@@ -40,9 +40,10 @@ TEST_CASE(
     const world::EntityId Wall = SpawnBox("Wall", {0.0, 0.0, -1.0}, {0.25f, 1.0f, 4.0f});
     SimWorld.Get<physics::ColliderComponent>(Wall).LocalOffset = {0.0f, 1.0f, 0.0f};
     const world::EntityId Ramp = SpawnBox("Ramp", {-4.0, 0.2, -4.0}, {0.5f, 0.5f, 0.5f});
-    auto& RampPlace = SimWorld.Get<world::TransformComponent>(Ramp);
+    auto RampPlace = SimWorld.Get<world::TransformComponent>(Ramp);
     RampPlace.Rotation = core::Quat{0.99254615f, 0.12186934f, 0.0f, 0.0f};
     RampPlace.Scale = core::Vec3{0.46f, 0.2f, 0.58f};
+    SimWorld.Set(Ramp, RampPlace);
     const world::EntityId Door = SpawnBox("Door", {0.0, 1.0, 4.0}, {0.25f, 1.0f, 1.0f});
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
     const world::EntityId Crate = SpawnBox("Crate", {-3.0, 0.5, 3.0}, {0.5f, 0.5f, 0.5f});
@@ -82,7 +83,7 @@ TEST_CASE(
     constexpr f64 TickSec = 1.0 / 60.0;
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = {0.0, -0.1, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor, world::TransformComponent{.Position = {0.0, -0.1, 0.0}});
     SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = {5.0f, 0.1f, 5.0f};
     const world::EntityId Door = SimWorld.Spawn("Door");
     SimWorld.AddOrReplace<world::TransformComponent>(Door);
@@ -93,7 +94,11 @@ TEST_CASE(
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
 
-    SimWorld.Get<world::TransformComponent>(Door).Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
+    {
+        auto Edited = SimWorld.Get<world::TransformComponent>(Door);
+        Edited.Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
+        SimWorld.Set(Door, Edited);
+    }
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});

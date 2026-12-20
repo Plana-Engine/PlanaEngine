@@ -334,10 +334,16 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     world::World& WorldRef = Engine.GetWorld();
 
     const world::EntityId Tower = WorldRef.Spawn("Tower");
-    WorldRef.AddOrReplace<world::TransformComponent>(Tower).Position = plana::core::WorldPosition64{5.0, 0.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Tower,
+        world::TransformComponent{.Position = plana::core::WorldPosition64{5.0, 0.0, 0.0}}
+    );
     const world::EntityId Flag = WorldRef.Spawn("Flag");
-    WorldRef.AddOrReplace<world::TransformComponent>(Flag).Position = plana::core::WorldPosition64{0.0, 3.0, 0.0};
-    WorldRef.AddOrReplace<world::ChildOfComponent>(Flag).Parent = WorldRef.MakeRef(Tower);
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Flag,
+        world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 3.0, 0.0}}
+    );
+    WorldRef.AddOrReplace<world::ChildOfComponent>(Flag, world::ChildOfComponent{.Parent = WorldRef.MakeRef(Tower)});
     const plana::core::Uuid TowerUuid = WorldRef.GetUuid(Tower);
     const plana::core::Uuid FlagUuid = WorldRef.GetUuid(Flag);
     WorldRef.SyncTransforms();
@@ -506,7 +512,7 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         CHECK(Info.Root == Root);
         CHECK(Info.LiveInstanceCount == 2u);
         const world::EntityId Sign = WorldRef.Spawn("Sign");
-        WorldRef.AddOrReplace<world::ChildOfComponent>(Sign).Parent = WorldRef.MakeRef(Root);
+        WorldRef.AddOrReplace<world::ChildOfComponent>(Sign, world::ChildOfComponent{.Parent = WorldRef.MakeRef(Root)});
         CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, Sign, Info));
         CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, WorldRef.Spawn("Loose"), Info));
         CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, world::EntityId{}, Info));

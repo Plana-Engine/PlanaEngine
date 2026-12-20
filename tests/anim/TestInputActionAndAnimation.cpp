@@ -649,7 +649,10 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         Animation.SetViewerWorldPosition(plana::core::WorldPosition64{0.0, 0.0, 0.0});
         for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
             const world::EntityId Npc = World.Spawn("ThrottledNpc");
-            World.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, DistanceM};
+            World.AddOrReplace<world::TransformComponent>(
+                Npc,
+                world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, DistanceM}}
+            );
             World.AddOrReplace<world::MeshComponent>(Npc);
             World.AddOrReplace<anim::SkinnedMeshComponent>(Npc).SkeletonAssetPath =
                 core::SkeletonPath("engine://models/mpfb2_human/skeleton");

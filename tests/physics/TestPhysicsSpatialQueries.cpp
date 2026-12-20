@@ -89,14 +89,20 @@ TEST_CASE(
 
     // Static weakpoint on enemy_hitbox: does not block dynamic default props, but collides with projectile bodies.
     const plana::world::EntityId WeakPoint = Harness.World.Spawn("WeakPoint");
-    Harness.World.AddOrReplace<plana::world::TransformComponent>(WeakPoint).Position = {0.0, 2.0, 0.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        WeakPoint,
+        plana::world::TransformComponent{.Position = {0.0, 2.0, 0.0}}
+    );
     auto& WeakCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(WeakPoint);
     WeakCollider.Shape = plana::physics::ColliderShapeKind::Box;
     WeakCollider.HalfExtents = {1.0f, 0.5f, 1.0f};
     WeakCollider.Layer = EnemyHitboxLayer;
 
     const plana::world::EntityId Prop = Harness.World.Spawn("FallingProp");
-    Harness.World.AddOrReplace<plana::world::TransformComponent>(Prop).Position = {-0.5, 3.5, 0.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Prop,
+        plana::world::TransformComponent{.Position = {-0.5, 3.5, 0.0}}
+    );
     Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Prop).MotionKind =
         plana::physics::BodyMotionKind::Dynamic;
     auto& PropCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Prop);
@@ -104,7 +110,10 @@ TEST_CASE(
     PropCollider.Radius = 0.25f;
 
     const plana::world::EntityId Bullet = Harness.World.Spawn("Projectile");
-    Harness.World.AddOrReplace<plana::world::TransformComponent>(Bullet).Position = {0.5, 3.5, 0.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Bullet,
+        plana::world::TransformComponent{.Position = {0.5, 3.5, 0.0}}
+    );
     Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Bullet).MotionKind =
         plana::physics::BodyMotionKind::Dynamic;
     auto& BulletCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Bullet);
@@ -114,7 +123,10 @@ TEST_CASE(
 
     // Sensor keeps its own Collider.Layer ("interactable") instead of being overwritten, and can filter DetectLayers.
     const plana::world::EntityId ProjectileSensor = Harness.World.Spawn("ProjectileOnlySensor");
-    Harness.World.AddOrReplace<plana::world::TransformComponent>(ProjectileSensor).Position = {0.0, 2.0, 0.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        ProjectileSensor,
+        plana::world::TransformComponent{.Position = {0.0, 2.0, 0.0}}
+    );
     auto& SensorCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(ProjectileSensor);
     SensorCollider.Shape = plana::physics::ColliderShapeKind::Box;
     SensorCollider.HalfExtents = {2.0f, 2.0f, 2.0f};
@@ -161,7 +173,10 @@ TEST_CASE(
                                  plana::physics::BodyMotionKind Motion,
                                  plana::core::StringId Layer = plana::physics::DefaultPhysicsLayer) {
         const plana::world::EntityId Entity = Harness.World.Spawn(Name);
-        Harness.World.AddOrReplace<plana::world::TransformComponent>(Entity).Position = Position;
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(
+            Entity,
+            plana::world::TransformComponent{.Position = Position}
+        );
         if (Motion != plana::physics::BodyMotionKind::Static) {
             auto& Body = Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Entity);
             Body.MotionKind = Motion;
@@ -195,7 +210,10 @@ TEST_CASE(
 
     // Triangle-mesh collider on multiple overlapping triangles to verify per-entity deduplication.
     const plana::world::EntityId MeshWall = Harness.World.Spawn("MeshWall");
-    Harness.World.AddOrReplace<plana::world::TransformComponent>(MeshWall).Position = {0.0, 1.0, -8.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        MeshWall,
+        plana::world::TransformComponent{.Position = {0.0, 1.0, -8.0}}
+    );
     auto& MeshCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(MeshWall);
     MeshCollider.Shape = plana::physics::ColliderShapeKind::StaticTriangleMesh;
     MeshCollider.MeshAssetPath = plana::core::MeshPath{"engine://primitives/box"};
@@ -288,13 +306,19 @@ TEST_CASE("GamePhysics answers every query the same as the physics world it read
     const plana::gameplay::GamePhysics GamePhysicsView(Harness.Physics);
 
     const plana::world::EntityId Wall = Harness.World.Spawn("Wall");
-    Harness.World.AddOrReplace<plana::world::TransformComponent>(Wall).Position = {0.0, 1.0, -3.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Wall,
+        plana::world::TransformComponent{.Position = {0.0, 1.0, -3.0}}
+    );
     auto& WallCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Wall);
     WallCollider.Shape = plana::physics::ColliderShapeKind::Sphere;
     WallCollider.Radius = 0.5f;
 
     const plana::world::EntityId Ball = Harness.World.Spawn("Ball");
-    Harness.World.AddOrReplace<plana::world::TransformComponent>(Ball).Position = {5.0, 1.0, 0.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Ball,
+        plana::world::TransformComponent{.Position = {5.0, 1.0, 0.0}}
+    );
     Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Ball).MotionKind =
         plana::physics::BodyMotionKind::Dynamic;
     auto& BallCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Ball);

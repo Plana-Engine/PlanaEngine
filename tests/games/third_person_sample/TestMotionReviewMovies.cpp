@@ -81,8 +81,11 @@ public:
         world::World& WorldRef = Session.Engine.GetWorld();
         auto* Transform = WorldRef.TryGet<world::TransformComponent>(Camera);
         REQUIRE(Transform != nullptr);
-        Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
-        Transform->Rotation = glm::angleAxis(YawRad, core::Axis::Up) * glm::angleAxis(PitchRad, -core::Axis::Right);
+        auto EditedTransform = *Transform;
+        EditedTransform.Position = core::WorldPosition64{Position.x, Position.y, Position.z};
+        EditedTransform.Rotation =
+            glm::angleAxis(YawRad, core::Axis::Up) * glm::angleAxis(PitchRad, -core::Axis::Right);
+        WorldRef.Set(Camera, EditedTransform);
         if (Snap) {
             WorldRef.Get<world::CameraComponent>(Camera).MarkCut();
         }

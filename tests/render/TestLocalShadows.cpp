@@ -181,11 +181,15 @@ TEST_CASE("Point light shadows keep a wall that reaches past the light", "[rende
     REQUIRE(Light.IsValid());
     auto* WallTransform = SimWorld.TryGet<world::TransformComponent>(Wall);
     REQUIRE(WallTransform != nullptr);
-    WallTransform->Position = core::WorldPosition64{1.4, 2.0, 0.0};
-    WallTransform->Scale = core::Vec3{0.1f, 4.0f, 8.0f};
+    auto EditedWallTransform = *WallTransform;
+    EditedWallTransform.Position = core::WorldPosition64{1.4, 2.0, 0.0};
+    EditedWallTransform.Scale = core::Vec3{0.1f, 4.0f, 8.0f};
+    SimWorld.Set(Wall, EditedWallTransform);
     auto* LightTransform = SimWorld.TryGet<world::TransformComponent>(Light);
     REQUIRE(LightTransform != nullptr);
-    LightTransform->Position = core::WorldPosition64{1.8, 2.2, 0.0};
+    auto EditedLightTransform = *LightTransform;
+    EditedLightTransform.Position = core::WorldPosition64{1.8, 2.2, 0.0};
+    SimWorld.Set(Light, EditedLightTransform);
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();

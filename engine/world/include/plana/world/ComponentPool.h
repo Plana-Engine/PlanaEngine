@@ -27,6 +27,13 @@ concept ReflectableComponent = std::is_class_v<ComponentType> && !std::is_const_
         { ComponentType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
+// Components with derived state expose only const storage. A value replacement is their write boundary.
+template <typename ComponentType>
+concept ValueComponent = requires { typename ComponentType::WriteByValue; };
+
+template <typename ComponentType>
+using ComponentAccess = std::conditional_t<ValueComponent<ComponentType>, const ComponentType, ComponentType>;
+
 template <typename ComponentType>
 concept OwnedComponent = requires { typename ComponentType::WriteKey; };
 
@@ -70,7 +77,7 @@ public:
 
     [[nodiscard]] virtual std::span<const EntityId> GetOrderedEntities() const = 0;
 
-    virtual void* EmplaceDefault(EntityId Entity) = 0;
+    virtual const void* EmplaceDefault(EntityId Entity) = 0;
     [[nodiscard]] virtual core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
@@ -93,6 +100,57 @@ public:
 
     virtual void LockIteration() const noexcept = 0;
     virtual void UnlockIteration() const noexcept = 0;
+};
+
+// Membership changes are the only way to invalidate the ordered view and its revision.
+class ComponentEntities {
+public:
+    [[nodiscard]] std::span<const EntityId> Dense() const noexcept {
+        return Values;
+    }
+
+    [[nodiscard]] std::span<const EntityId> Ordered() const {
+        if (DenseIsOrdered) {
+            return Values;
+        }
+        if (SortedRevision != Revision) {
+            Sorted = Values;
+            std::ranges::sort(Sorted);
+            SortedRevision = Revision;
+        }
+        return Sorted;
+    }
+
+    [[nodiscard]] u64 GetRevision() const noexcept {
+        return Revision;
+    }
+
+    void Append(EntityId Entity) {
+        Edit(Values.empty() || (DenseIsOrdered && Values.back() < Entity)).push_back(Entity);
+    }
+
+    void RemoveAt(u32 Index) {
+        auto& Entries = Edit(Values.size() <= 2 || (DenseIsOrdered && Index + 2u >= Values.size()));
+        Entries[Index] = Entries.back();
+        Entries.pop_back();
+    }
+
+    void Clear() {
+        Edit(true).clear();
+    }
+
+private:
+    std::vector<EntityId>& Edit(bool OrderedAfterEdit) noexcept {
+        DenseIsOrdered = OrderedAfterEdit;
+        ++Revision;
+        return Values;
+    }
+
+    std::vector<EntityId> Values;
+    bool DenseIsOrdered = true;
+    u64 Revision = 0;
+    mutable std::vector<EntityId> Sorted;
+    mutable u64 SortedRevision = 0;
 };
 
 template <ReflectableComponent ComponentType>
@@ -121,18 +179,11 @@ public:
             return false;
         }
         const u32 DenseIndex = LookupDenseIndex(Entity.Index);
-        return DenseIndex < DenseEntities.size() && DenseEntities[DenseIndex] == Entity;
+        return DenseIndex < Entities.Dense().size() && Entities.Dense()[DenseIndex] == Entity;
     }
 
-    [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
-        if (!Entity.IsValid()) {
-            return nullptr;
-        }
-        const u32 DenseIndex = LookupDenseIndex(Entity.Index);
-        if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
-            return nullptr;
-        }
-        return &DenseData[DenseIndex];
+    [[nodiscard]] ComponentAccess<ComponentType>* TryGet(EntityId Entity) noexcept {
+        return TryGetStorage(Entity);
     }
 
     [[nodiscard]] const ComponentType* TryGet(EntityId Entity) const noexcept {
@@ -140,7 +191,7 @@ public:
             return nullptr;
         }
         const u32 DenseIndex = LookupDenseIndex(Entity.Index);
-        if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
+        if (DenseIndex >= Entities.Dense().size() || Entities.Dense()[DenseIndex] != Entity) {
             return nullptr;
         }
         return &DenseData[DenseIndex];
@@ -155,22 +206,29 @@ public:
     }
 
     [[nodiscard]] std::span<const EntityId> GetDenseEntities() const noexcept override {
-        return DenseEntities;
+        return Entities.Dense();
     }
 
     [[nodiscard]] std::span<const EntityId> GetOrderedEntities() const override {
-        if (InEntityOrder) {
-            return DenseEntities;
-        }
-        if (OrderedEntities.empty()) {
-            OrderedEntities = DenseEntities;
-            std::ranges::sort(OrderedEntities);
-        }
-        return OrderedEntities;
+        return Entities.Ordered();
     }
 
-    [[nodiscard]] std::span<ComponentType> GetDenseComponents() noexcept {
-        return DenseData;
+    [[nodiscard]] u64 GetMembershipRevision() const noexcept {
+        return Entities.GetRevision();
+    }
+
+    [[nodiscard]] u64 GetRevision() const noexcept
+        requires ValueComponent<ComponentType>
+    {
+        return Entities.GetRevision() + ValueRevision;
+    }
+
+    void Set(EntityId Entity, const ComponentType& Value)
+        requires ValueComponent<ComponentType>
+    {
+        auto* Stored = TryGetStorage(Entity);
+        PLANA_VERIFY(Stored != nullptr, "entity has no {}", Descriptor.Name);
+        Assign(*Stored, Value);
     }
 
     [[nodiscard]] std::span<const ComponentType> GetDenseComponents() const noexcept {
@@ -178,10 +236,14 @@ public:
     }
 
     template <typename... Args>
-    ComponentType& EmplaceOrReplace(EntityId Entity, Args&&... InArgs) {
+    ComponentAccess<ComponentType>& EmplaceOrReplace(EntityId Entity, Args&&... InArgs) {
         PLANA_ASSERT(Entity.IsValid(), "Cannot emplace component onto an invalid EntityId");
-        if (ComponentType* Existing = TryGet(Entity)) {
-            *Existing = ComponentType(std::forward<Args>(InArgs)...);
+        if (auto* Existing = TryGetStorage(Entity)) {
+            if constexpr (ValueComponent<ComponentType>) {
+                Assign(*Existing, ComponentType(std::forward<Args>(InArgs)...));
+            } else {
+                *Existing = ComponentType(std::forward<Args>(InArgs)...);
+            }
             return *Existing;
         }
 
@@ -193,16 +255,14 @@ public:
 
         const auto NewDenseIndex = static_cast<u32>(DenseData.size());
         SetDenseIndex(Entity.Index, NewDenseIndex);
-        OrderedEntities.clear();
-        InEntityOrder = InEntityOrder && (DenseEntities.empty() || DenseEntities.back() < Entity);
-        DenseEntities.push_back(Entity);
+        Entities.Append(Entity);
         DenseData.emplace_back(std::forward<Args>(InArgs)...);
 
         return DenseData.back();
     }
 
-    void* EmplaceDefault(EntityId Entity) override {
-        if (ComponentType* Existing = TryGet(Entity)) {
+    const void* EmplaceDefault(EntityId Entity) override {
+        if (const auto* Existing = TryGet(Entity)) {
             return Existing;
         }
         return &EmplaceOrReplace(Entity);
@@ -222,16 +282,12 @@ public:
         const core::Json& Json,
         core::FieldFilter Filter = core::FieldFilter::All
     ) override {
-        ComponentType* Existing = TryGet(Entity);
+        const auto* Existing = TryGet(Entity);
         ComponentType Patched = Existing != nullptr ? *Existing : ComponentType{};
         if (core::Result<void> Written = Descriptor.PatchFromJson(&Patched, Json, Filter); !Written) {
             return Written;
         }
-        if (Existing != nullptr) {
-            *Existing = std::move(Patched);
-        } else {
-            EmplaceOrReplace(Entity, std::move(Patched));
-        }
+        EmplaceOrReplace(Entity, std::move(Patched));
         return {};
     }
 
@@ -267,22 +323,16 @@ public:
             return false;
         }
         const u32 DenseIndex = LookupDenseIndex(Entity.Index);
-        if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
+        if (DenseIndex >= Entities.Dense().size() || Entities.Dense()[DenseIndex] != Entity) {
             return false;
         }
 
         const auto LastIndex = static_cast<u32>(DenseData.size() - 1);
         if (DenseIndex != LastIndex) {
-            const EntityId MovedEntity = DenseEntities[LastIndex];
-            InEntityOrder = InEntityOrder && DenseIndex + 1u == LastIndex;
-            DenseEntities[DenseIndex] = MovedEntity;
+            SetDenseIndex(Entities.Dense()[LastIndex].Index, DenseIndex);
             DenseData[DenseIndex] = std::move(DenseData[LastIndex]);
-            SetDenseIndex(MovedEntity.Index, DenseIndex);
         }
-
-        OrderedEntities.clear();
-        DenseEntities.pop_back();
-        InEntityOrder = InEntityOrder || DenseEntities.size() < 2;
+        Entities.RemoveAt(DenseIndex);
         DenseData.pop_back();
         SetDenseIndex(Entity.Index, InvalidDenseIndex);
         return true;
@@ -290,9 +340,7 @@ public:
 
     void Clear() override {
         PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot clear a ComponentPool while iterating it in World::Each");
-        OrderedEntities.clear();
-        DenseEntities.clear();
-        InEntityOrder = true;
+        Entities.Clear();
         DenseData.clear();
         SparsePages.clear();
     }
@@ -306,6 +354,26 @@ public:
     }
 
 private:
+    void Assign(ComponentType& Stored, const ComponentType& Value)
+        requires ValueComponent<ComponentType>
+    {
+        if (Stored != Value) {
+            Stored = Value;
+            ++ValueRevision;
+        }
+    }
+
+    [[nodiscard]] ComponentType* TryGetStorage(EntityId Entity) noexcept {
+        if (!Entity.IsValid()) {
+            return nullptr;
+        }
+        const u32 DenseIndex = LookupDenseIndex(Entity.Index);
+        if (DenseIndex >= Entities.Dense().size() || Entities.Dense()[DenseIndex] != Entity) {
+            return nullptr;
+        }
+        return &DenseData[DenseIndex];
+    }
+
     using SparsePage = std::array<u32, PageSize>;
 
     [[nodiscard]] u32 LookupDenseIndex(u32 EntityIndex) const noexcept {
@@ -333,10 +401,9 @@ private:
 
     core::TypeDescriptor Descriptor{};
     std::vector<std::unique_ptr<SparsePage>> SparsePages;
-    std::vector<EntityId> DenseEntities;
+    ComponentEntities Entities;
+    u64 ValueRevision = 0;
     std::vector<ComponentType> DenseData;
-    mutable std::vector<EntityId> OrderedEntities;
-    bool InEntityOrder = true;
     mutable u32 ActiveIterationLocks = 0;
 };
 

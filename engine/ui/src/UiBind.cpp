@@ -227,10 +227,14 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
             }
             return;
         case UiBindTarget::Visibility:
-            if (auto* Visibility = World.TryGet<world::VisibilityComponent>(Entity);
-                Visibility != nullptr && Value.IsBool()) {
-                Visibility->Value =
-                    Value.AsBool().value_or(true) ? world::Visibility::Inherited : world::Visibility::Hidden;
+            if (World.Has<world::VisibilityComponent>(Entity) && Value.IsBool()) {
+                World.Set(
+                    Entity,
+                    world::VisibilityComponent{
+                        .Value =
+                            Value.AsBool().value_or(true) ? world::Visibility::Inherited : world::Visibility::Hidden
+                    }
+                );
             }
             return;
         case UiBindTarget::WorldAnchor:
@@ -589,12 +593,9 @@ void WriteToggles(
     for (const auto& [Toggle, Item] : FindToggles(Ui, RowItems(Ui, Rows))) {
         auto& Checkbox = Ui.Get<CheckboxComponent>(Toggle);
         Checkbox.Checked = std::ranges::binary_search(Expanded, Item);
-        auto& Visibility = Ui.Get<world::VisibilityComponent>(Toggle);
         const world::Visibility Wanted =
             HasChildren(Shape, Item) ? world::Visibility::Inherited : world::Visibility::Hidden;
-        if (Visibility.Value != Wanted) {
-            Visibility.Value = Wanted;
-        }
+        Ui.Set(Toggle, world::VisibilityComponent{.Value = Wanted});
     }
 }
 

@@ -211,6 +211,10 @@ flowchart TD
   시스템은 뷰 하나(`world::SystemWorld<Reads, Writes, Sends, Takes>`, 게임은 `gameplay::GameWorld`)를 받는 자유 함수라, 무엇을 읽고 쓰는지가 시그니처에 보이고 스케줄러의 접근 목록도 거기서 나옵니다(AGENTS.md 규칙 `scheduled-systems`).
   엔진 시스템의 순서는 `plana::runtime`의 단계 표 하나(`SystemScheduler::SetEngineOrder`)가 정해, 순서를 알려면 표 하나만 읽으면 됩니다.
   스케줄러는 월드 종류마다 자기 단계 enum을 받아(`world::BasicSystemScheduler<StageType>`), 다른 월드의 단계에 시스템을 올리면 컴파일 오류입니다.
+- **컴포넌트 쓰기**는 시스템이 선언한 `Writes`와 소유 모듈의 `WriteKey`로 제한합니다.
+  전역 좌표와 가시성 계산의 입력은 `WriteByValue`로 표시해 쓰기 권한이 있어도 읽기 전용 참조로만 노출하며, `Set`으로 값이 바뀌거나 구성원이 바뀌면 저장소의 변경 번호가 증가합니다.
+  동기화 시스템은 모든 입력의 변경 번호가 그대로면 순회를 건너뜁니다.
+  그 밖의 컴포넌트는 쓰기 권한이 있는 시스템이 제자리에서 갱신합니다.
 - **상태 배치(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(AGENTS.md 규칙 `ecs-state-placement`).
   엔진 서비스(`world::EngineService`)는 반사·저장·되감기에 들어가지 않으므로, 버려도 결과가 같은 캐시와 백엔드 객체만 둡니다.
   그래야 저장·되감기·복제가 엔티티만 보고도 완전합니다.

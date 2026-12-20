@@ -20,12 +20,19 @@ struct Tower {
     Tower() {
         plana::runtime::Runtime::RegisterEngineComponents(Target);
         Root = Target.Spawn("Tower");
-        Target.AddOrReplace<plana::world::TransformComponent>(Root).Position =
-            plana::core::WorldPosition64{5.0, 0.0, 0.0};
+        Target.AddOrReplace<plana::world::TransformComponent>(
+            Root,
+            plana::world::TransformComponent{.Position = plana::core::WorldPosition64{5.0, 0.0, 0.0}}
+        );
         Lens = Target.Spawn("Lens");
-        Target.AddOrReplace<plana::world::TransformComponent>(Lens).Position =
-            plana::core::WorldPosition64{0.0, 3.0, 0.0};
-        Target.AddOrReplace<plana::world::ChildOfComponent>(Lens).Parent = Target.MakeRef(Root);
+        Target.AddOrReplace<plana::world::TransformComponent>(
+            Lens,
+            plana::world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 3.0, 0.0}}
+        );
+        Target.AddOrReplace<plana::world::ChildOfComponent>(
+            Lens,
+            plana::world::ChildOfComponent{.Parent = Target.MakeRef(Root)}
+        );
         Target.AddOrReplace<plana::world::DepthOfFieldComponent>(Lens).FocusTarget = Target.MakeRef(Root);
     }
 };

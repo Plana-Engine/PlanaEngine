@@ -170,7 +170,10 @@ TEST_CASE(
     Control->CrouchSpeedMps = 0.5f;
 
     const world::EntityId Other = World.Spawn("OtherCharacter");
-    World.AddOrReplace<world::TransformComponent>(Other).Position = core::WorldPosition64{6.0, 1.0, 6.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Other,
+        world::TransformComponent{.Position = core::WorldPosition64{6.0, 1.0, 6.0}}
+    );
     World.AddOrReplace<physics::CharacterControllerComponent>(Other);
     World.AddOrReplace<physics::CharacterMoveInputComponent>(Other).MoveSpeedMps = 2.2f;
 
@@ -235,7 +238,10 @@ TEST_CASE(
     PlayerA->Controlled = World.MakeRef(CharacterA);
     const auto SpawnCharacter = [&World](std::string_view Name, f64 X) {
         const world::EntityId Entity = World.Spawn(Name);
-        World.AddOrReplace<world::TransformComponent>(Entity).Position = core::WorldPosition64{X, 1.0, 6.0};
+        World.AddOrReplace<world::TransformComponent>(
+            Entity,
+            world::TransformComponent{.Position = core::WorldPosition64{X, 1.0, 6.0}}
+        );
         World.AddOrReplace<physics::CharacterControllerComponent>(Entity);
         World.AddOrReplace<physics::CharacterMoveInputComponent>(Entity);
         return Entity;
