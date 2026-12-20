@@ -173,6 +173,18 @@ if(EXISTS "${_plana_default_gltf}")
                 --prefix "engine://lights/ies/${_plana_light_profile_name}"
         )
     endforeach()
+    # Engine HDR panoramas (content/skies/<name>/<name>.hdr -> cooked key engine://skies/<name>).
+    file(GLOB _plana_skies "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr")
+    set(_plana_sky_commands "")
+    foreach(_plana_sky IN LISTS _plana_skies)
+        get_filename_component(_plana_sky_name "${_plana_sky}" NAME_WE)
+        list(APPEND _plana_sky_commands
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --input "${_plana_sky}"
+                --output "${_plana_cooked_dir}"
+                --prefix "engine://skies/${_plana_sky_name}"
+        )
+    endforeach()
     add_custom_command(
         OUTPUT "${_plana_cooked_manifest}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_plana_cooked_dir}"
@@ -225,6 +237,7 @@ if(EXISTS "${_plana_default_gltf}")
         ${_plana_particle_texture_commands}
         ${_plana_light_cookie_commands}
         ${_plana_light_profile_commands}
+        ${_plana_sky_commands}
         ${_plana_stage_cooked_commands}
         DEPENDS
             plana_cooker
@@ -243,7 +256,8 @@ if(EXISTS "${_plana_default_gltf}")
             ${_plana_particle_textures}
             ${_plana_light_cookies}
             ${_plana_light_profiles}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass), the stage timeline clip, particle textures, light cookies and IES light profiles into ${_plana_cooked_dir}"
+            ${_plana_skies}
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass), the stage timeline clip, particle textures, light cookies, IES light profiles and HDR skies into ${_plana_cooked_dir}"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL
