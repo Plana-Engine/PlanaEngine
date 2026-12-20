@@ -1,7 +1,9 @@
 #include "plana/ai/Perception.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 #include <vector>
 
 #include "AiWriteKey.h"
@@ -93,22 +95,64 @@ struct Perceivable {
     core::WorldPosition64 Origin;
 };
 
+// Sort once along the widest horizontal axis, then narrow each sight query to its range.
+class SightTargets {
+public:
+    explicit SightTargets(std::vector<Perceivable> InTargets)
+        : Targets(std::move(InTargets)) {
+        if (Targets.empty()) {
+            return;
+        }
+        const auto Extent = [&](auto Coordinate) {
+            const auto Bounds = std::ranges::minmax_element(Targets, {}, Coordinate);
+            return Coordinate(*Bounds.max) - Coordinate(*Bounds.min);
+        };
+        const auto X = [](const Perceivable& Target) {
+            return Target.Center.X;
+        };
+        const auto Z = [](const Perceivable& Target) {
+            return Target.Center.Z;
+        };
+        if (Extent(Z) > Extent(X)) {
+            Axis = &core::WorldPosition64::Z;
+        }
+        std::ranges::sort(Targets, {}, [&](const Perceivable& Target) {
+            return Target.Center.*Axis;
+        });
+    }
+
+    [[nodiscard]] std::span<const Perceivable> InRange(const core::WorldPosition64& Eye, f64 RangeM) const {
+        if (RangeM <= 0.0) {
+            return {};
+        }
+        const auto Offset = [&](const Perceivable& Target) {
+            return Target.Center.*Axis - Eye.*Axis;
+        };
+        const auto First = std::ranges::lower_bound(Targets, -RangeM, {}, Offset);
+        const auto Last = std::ranges::upper_bound(First, Targets.end(), RangeM, {}, Offset);
+        return std::span{Targets}.subspan(
+            static_cast<usize>(First - Targets.begin()),
+            static_cast<usize>(Last - First)
+        );
+    }
+
+private:
+    std::vector<Perceivable> Targets;
+    f64 core::WorldPosition64::* Axis = &core::WorldPosition64::X;
+};
+
 bool IsClear(
     const physics::PhysicsWorld& Physics,
     const core::WorldPosition64& From,
-    const core::WorldPosition64& To,
+    const core::Vec3& Direction,
+    f64 Distance,
     world::EntityId Observer,
     world::EntityId Target
 ) {
-    const core::DVec3 Offset = To.ToDVec3() - From.ToDVec3();
-    const f64 Distance = glm::length(Offset);
-    if (Distance <= 0.0) {
-        return true;
-    }
     const std::array Ignore{Observer, Target};
     const physics::RaycastHit Hit = Physics.RaycastClosest({
         .Origin = From,
-        .Direction = core::Vec3{Offset / Distance},
+        .Direction = Direction,
         .MaxDistance = Distance,
         .Filter = {.IgnoreEntities = Ignore},
     });
@@ -152,7 +196,7 @@ void See(
     const PerceptionComponent& Senses,
     const core::WorldPosition64& Eye,
     const core::Vec3& Forward,
-    const std::vector<Perceivable>& Targets,
+    const SightTargets& Targets,
     PerceptionRuntimeComponent& Perception
 ) {
     const physics::PhysicsWorld& Physics = World.GetResource<physics::PhysicsWorld>();
@@ -160,19 +204,22 @@ void See(
     f64 NearestM = static_cast<f64>(Senses.SightRangeM);
     world::EntityId Nearest{};
     core::WorldPosition64 NearestOrigin{};
-    for (const Perceivable& Target : Targets) {
+    for (const Perceivable& Target : Targets.InRange(Eye, NearestM)) {
         if (Target.Entity == Observer) {
             continue;
         }
         const core::DVec3 Offset = Target.Center.ToDVec3() - Eye.ToDVec3();
         const f64 Distance = glm::length(Offset);
-        if (Distance > NearestM || Distance <= 0.0) {
+        // The original entity-order scan accepted the last visible target at an equal distance.
+        if (Distance > NearestM || Distance <= 0.0 ||
+            (Distance == NearestM && Nearest.IsValid() && Target.Entity < Nearest)) {
             continue;
         }
-        if (glm::dot(core::Vec3{Offset / Distance}, Forward) < CosHalfAngle) {
+        const core::Vec3 Direction{Offset / Distance};
+        if (glm::dot(Direction, Forward) < CosHalfAngle) {
             continue;
         }
-        if (!IsClear(Physics, Eye, Target.Center, Observer, Target.Entity)) {
+        if (!IsClear(Physics, Eye, Direction, Distance, Observer, Target.Entity)) {
             continue;
         }
         NearestM = Distance;
@@ -197,16 +244,16 @@ void Hear(
     Perception.HeardLevelFraction = 0.0f;
     Perception.HeardSource = {};
     for (const NoiseRequest& Noise : Noises) {
-        const world::EntityId Source = World.Resolve(Noise.Source);
-        if (Source.IsValid() && Source == Listener) {
-            continue;
-        }
         const f64 Distance = glm::length(Noise.Position.ToDVec3() - Ears.ToDVec3());
         if (Noise.RangeM <= 0.0f || Distance >= static_cast<f64>(Noise.RangeM)) {
             continue;
         }
         f32 Level = 1.0f - static_cast<f32>(Distance / static_cast<f64>(Noise.RangeM));
         if (Level <= Perception.HeardLevelFraction || Level < Senses.HearingThresholdFraction) {
+            continue;
+        }
+        const world::EntityId Source = World.Resolve(Noise.Source);
+        if (Source.IsValid() && Source == Listener) {
             continue;
         }
         const u32 Walls = CountWalls(Physics, Noise.Position, Ears, Listener, Source);
@@ -230,13 +277,14 @@ void Perceive(PerceiveWorld& World) {
             );
         }
     );
+    const SightTargets Sight(std::move(Targets));
     World.Each<PerceptionComponent, PerceptionRuntimeComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity,
             const PerceptionComponent& Senses,
             PerceptionRuntimeComponent& Perception,
             const world::GlobalTransformComponent& Place) {
             const core::WorldPosition64 Eye = Raised(Place.Position, Senses.EyeHeightM);
-            See(World, Entity, Senses, Eye, Place.GetForward(), Targets, Perception);
+            See(World, Entity, Senses, Eye, Place.GetForward(), Sight, Perception);
             Hear(World, Entity, Senses, Eye, Noises, Perception);
         }
     );

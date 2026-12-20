@@ -114,18 +114,10 @@ void GameSystemRegistrar::Keep(core::Result<void> Added) {
     }
 }
 
-// NOLINTNEXTLINE(readability-function-size): one check per placement rule, then the wrapped body.
-core::Result<void> GameSystemRegistrar::AddErased(
-    world::SystemPlacement Placement,
-    RunCondition Condition,
-    const world::SystemAccess& ReadNames,
-    world::SystemAccess WriteNames,
-    world::SystemAccess SendNames,
-    ErasedRun Run
-) {
-    if (!Outcome) {
-        return {};
-    }
+core::Result<void> GameSystemRegistrar::CheckPlacement(
+    const world::SystemPlacement& Placement,
+    const RunCondition& Condition
+) const {
     if (!Placement.Name.starts_with(NamePrefix) || Placement.Name.size() == NamePrefix.size()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -143,9 +135,7 @@ core::Result<void> GameSystemRegistrar::AddErased(
             )
         );
     }
-    const bool StateHook = Condition.When == RunWhen::OnEnter || Condition.When == RunWhen::OnExit;
-    const bool InGameState = Condition.When == RunWhen::InState || StateHook;
-    if (Placement.Stage == world::SystemStage::StateTransition && !StateHook) {
+    if (Placement.Stage == world::SystemStage::StateTransition && !Condition.IsStateHook()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
@@ -155,7 +145,7 @@ core::Result<void> GameSystemRegistrar::AddErased(
             )
         );
     }
-    if (InGameState && (States == nullptr || !States->Has(Condition.State))) {
+    if (Condition.InGameState() && (States == nullptr || !States->Has(Condition.State))) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
@@ -166,6 +156,24 @@ core::Result<void> GameSystemRegistrar::AddErased(
             )
         );
     }
+    return {};
+}
+
+core::Result<void> GameSystemRegistrar::AddErased(
+    world::SystemPlacement Placement,
+    RunCondition Condition,
+    const world::SystemAccess& ReadNames,
+    world::SystemAccess WriteNames,
+    world::SystemAccess SendNames,
+    ErasedRun Run
+) {
+    if (!Outcome) {
+        return {};
+    }
+    if (core::Result<void> Checked = CheckPlacement(Placement, Condition); !Checked) {
+        return Checked;
+    }
+    const bool InGameState = Condition.InGameState();
     world::SystemDescription EngineDescription{};
     EngineDescription.Name = std::move(Placement.Name);
     EngineDescription.Stage = Placement.Stage;

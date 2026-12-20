@@ -93,3 +93,34 @@ TEST_CASE("TryGet takes an EntityRef and finds nothing once its entity is gone",
     CHECK(World.Despawn(Entity));
     CHECK(World.TryGet<world::TransformComponent>(Ref) == nullptr);
 }
+
+TEST_CASE("Transform sync observes retained edits, reparenting and loss of a parent transform", "[world][hierarchy]") {
+    world::World World;
+    const auto Child = World.Spawn();
+    const auto Parent = World.Spawn();
+    const auto Root = World.Spawn();
+    World.AddOrReplace<world::TransformComponent>(Child).Position.X = 1.0;
+    World.AddOrReplace<world::TransformComponent>(Parent).Position.X = 2.0;
+    auto& Local = World.AddOrReplace<world::TransformComponent>(Root);
+    Local.Position.X = 3.0;
+    World.AddOrReplace<world::ChildOfComponent>(Child).Parent = World.MakeRef(Parent);
+    World.AddOrReplace<world::ChildOfComponent>(Parent).Parent = World.MakeRef(Root);
+    World.SyncTransforms();
+    const auto& Global = World.Get<world::GlobalTransformComponent>(Child);
+    CHECK(Global.Position.X == 6.0);
+    World.SyncTransforms();
+    Local.Position.X = 9.0;
+    Local.MarkTeleported();
+    World.AddOrReplace<world::VisibilityComponent>(Root).Value = world::Visibility::Hidden;
+    World.SyncTransforms();
+    CHECK(Global.Position.X == 12.0);
+    CHECK(Global.TeleportSerial == 1);
+    CHECK_FALSE(World.IsVisible(Child));
+    World.Get<world::ChildOfComponent>(Child).Parent = World.MakeRef(Root);
+    World.SyncTransforms();
+    CHECK(Global.Position.X == 10.0);
+    REQUIRE(World.Remove<world::TransformComponent>(Root));
+    World.SyncTransforms();
+    CHECK(World.Get<world::GlobalTransformComponent>(Child).Position.X == 1.0);
+    CHECK(World.IsVisible(Child));
+}

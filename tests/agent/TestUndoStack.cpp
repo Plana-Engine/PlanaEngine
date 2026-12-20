@@ -202,6 +202,27 @@ TEST_CASE("Undoing every kind of edit and redoing it gives the same world both w
     }
 }
 
+TEST_CASE("edit_undo names each kind of thing it put back, and only those", "[agent][undo]") {
+    YardEditor Yard;
+    const auto UndoSummary = [&Yard] {
+        return Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["summary"];
+    };
+    Yard.Move(PostUuid, 1.0, Yard.Person);
+    CHECK(UndoSummary() == "1 entities put back");
+    (void)Yard.Run("entity_spawn", {{"name", "Fence"}}, Yard.Person);
+    CHECK(UndoSummary() == "1 spawned entities removed");
+    const core::Json Tuning{{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}};
+    (void)Yard.Run("tuning_patch", Tuning, Yard.Person);
+    CHECK(UndoSummary() == "tuning 'animation' restored");
+
+    // One step of several kinds lists them all.
+    Yard.Undo.BeginGroup(Yard.Person);
+    (void)Yard.Run("tuning_patch", Tuning, Yard.Person);
+    (void)Yard.Run("prefab_create", {{"uuid", LampUuid}, {"path", "game://prefabs/lamp.prefab.json"}}, Yard.Person);
+    Yard.Undo.EndGroup(Yard.Person);
+    CHECK(UndoSummary() == "1 entities put back; tuning 'animation' restored; 1 prefab files restored");
+}
+
 TEST_CASE("An AI cannot edit an entity while the person drags one of its values", "[agent][undo]") {
     YardEditor Yard;
     core::Uuid Lamp;

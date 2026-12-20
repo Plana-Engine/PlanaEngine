@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -33,6 +34,7 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/SaveGame.h"
+#include "plana/gameplay/UiAction.h"
 #include "plana/gameplay/UiScreen.h"
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
@@ -40,6 +42,7 @@
 #include "plana/platform/JsonFileLibrary.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -415,7 +418,7 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
     return {};
 }
 
-core::Result<void> Runtime::WriteFastRestart(std::string_view LogicalOrPhysicalPath) const {
+core::Result<core::Json> Runtime::SaveFastRestart() const {
     if (GetLoadedScenePath().empty()) {
         return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a Fast Restart names the scene to load again");
     }
@@ -424,7 +427,11 @@ core::Result<void> Runtime::WriteFastRestart(std::string_view LogicalOrPhysicalP
         .Paused = Self->SimulationPaused,
         .SceneEdits = Self->SceneEdits.ToJson(),
     };
-    core::Result<core::Json> Save = gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
+    return gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
+}
+
+core::Result<void> Runtime::WriteFastRestart(std::string_view LogicalOrPhysicalPath) const {
+    core::Result<core::Json> Save = SaveFastRestart();
     if (!Save) {
         return core::Fail(std::move(Save).error());
     }
@@ -444,10 +451,14 @@ core::Result<std::vector<std::string>> Runtime::LoadFastRestart(std::string_view
             std::format("'{}': not valid JSON: {}", LogicalOrPhysicalPath, ParseError)
         );
     }
+    return RestoreFastRestart(*std::move(Root), LogicalOrPhysicalPath);
+}
+
+core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Root, std::string_view Source) {
     core::Result<gameplay::SaveGameContents> Contents =
-        gameplay::SaveGameFromJson(*std::move(Root), Self->ActiveWorld, gameplay::SaveScope::FastRestart);
+        gameplay::SaveGameFromJson(std::move(Root), Self->ActiveWorld, gameplay::SaveScope::FastRestart);
     if (!Contents) {
-        return core::Fail(std::move(Contents).error().WithContext(LogicalOrPhysicalPath));
+        return core::Fail(std::move(Contents).error().WithContext(Source));
     }
     std::vector<std::string> Dropped = std::move(Contents->Dropped);
     core::Result<world::SceneEditSet> Edits = world::SceneEditSet::FromJson(Contents->Run.SceneEdits);
@@ -455,7 +466,7 @@ core::Result<std::vector<std::string>> Runtime::LoadFastRestart(std::string_view
         Dropped.push_back(std::format("unsaved scene edits: {}", Edits.error().Message));
     }
     if (core::Result<void> Loaded = LoadSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
-        return core::Fail(std::move(Loaded).error().WithContext(LogicalOrPhysicalPath));
+        return core::Fail(std::move(Loaded).error().WithContext(Source));
     }
     if (Edits) {
         Self->SceneEdits = *std::move(Edits);
@@ -463,6 +474,30 @@ core::Result<std::vector<std::string>> Runtime::LoadFastRestart(std::string_view
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
     SetSimulationPaused(Contents->Run.Paused);
     return Dropped;
+}
+
+core::Result<std::vector<std::string>> Runtime::RebuildWorld() {
+    core::Result<core::Json> Saved = SaveFastRestart();
+    if (!Saved) {
+        return core::Fail(std::move(Saved).error().WithContext("rebuild world"));
+    }
+    // The world object is made again in place, so everything that holds the runtime's world (UI, extractor,
+    // services) still holds it. Nothing of the old world survives: pools, queues and resources are gone, so none can
+    // point into game code that is no longer loaded.
+    (void)Self->Systems.RemoveSystemsWithPrefix("");
+    std::destroy_at(&Self->ActiveWorld);
+    std::construct_at(&Self->ActiveWorld);
+    RegisterEngineComponents(Self->ActiveWorld);
+    if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
+        return core::Fail(std::move(Prepared).error().WithContext("rebuild world"));
+    }
+    if (Self->Ui != nullptr) {
+        if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
+            Actions != nullptr) {
+            Self->Ui->SetActionNames(Actions->Names);
+        }
+    }
+    return RestoreFastRestart(*std::move(Saved), "rebuilt world");
 }
 
 void Runtime::ApplyPendingSceneLoad() {

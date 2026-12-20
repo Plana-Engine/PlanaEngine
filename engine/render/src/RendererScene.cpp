@@ -4,6 +4,227 @@ namespace plana::render {
 
 namespace {
 
+// What every submesh of one RenderObject shares.
+struct ObjectFrame {
+    core::Mat4 CameraRelativeModel{1.0f};
+    core::Mat4 PreviousCameraRelativeModel{1.0f};
+    core::Vec3 RootCameraRelative{0.0f};
+    f32 MaxScale = 0.0f;
+};
+
+ObjectFrame MakeObjectFrame(
+    const RenderObject& Object,
+    const core::WorldPosition64& CameraOrigin,
+    const core::WorldPosition64& PreviousCameraOrigin
+) {
+    ObjectFrame Frame;
+    Frame.CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(CameraOrigin);
+    Frame.PreviousCameraRelativeModel = Object.BuildPreviousCameraRelativeModelMatrix(PreviousCameraOrigin);
+    Frame.RootCameraRelative = core::Vec3{Frame.CameraRelativeModel[3]};
+    const f32 ScaleX = glm::length(core::Vec3{Frame.CameraRelativeModel[0]});
+    const f32 ScaleY = glm::length(core::Vec3{Frame.CameraRelativeModel[1]});
+    const f32 ScaleZ = glm::length(core::Vec3{Frame.CameraRelativeModel[2]});
+    Frame.MaxScale = std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
+    return Frame;
+}
+
+// Camera-relative culling sphere of one submesh. Skinned meshes get a wider sphere around the root, since bones move
+// the vertices away from the rest pose.
+struct SliceBounds {
+    core::Vec3 Center{0.0f};
+    f32 Radius = 0.0f;
+    f32 RestRadius = 0.0f;
+};
+
+SliceBounds ComputeSliceBounds(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, const ObjectFrame& Frame) {
+    const core::Vec3 RestWorldCenter =
+        core::Vec3{Frame.CameraRelativeModel * core::Vec4{Slice.LocalSphereCenter, 1.0f}};
+    const f32 RestWorldRadius = Slice.LocalSphereRadius * Frame.MaxScale;
+    SliceBounds Bounds{.Center = RestWorldCenter, .Radius = RestWorldRadius, .RestRadius = RestWorldRadius};
+    if (Object.BoundsRadiusOverride > 0.0f) {
+        Bounds.Center = Frame.RootCameraRelative;
+        Bounds.Radius = std::max(
+            Object.BoundsRadiusOverride * Frame.MaxScale,
+            glm::length(RestWorldCenter - Frame.RootCameraRelative) + RestWorldRadius
+        );
+    } else if (Object.HasSkinning) {
+        Bounds.Radius = std::max(
+            RestWorldRadius * 1.25f,
+            glm::length(RestWorldCenter - Frame.RootCameraRelative) + 0.55f * Frame.MaxScale
+        );
+    }
+    return Bounds;
+}
+
+u32 ChooseSliceLod(
+    const RenderObject& Object,
+    const GpuSubmeshDrawSlice& Slice,
+    const ObjectFrame& Frame,
+    const SliceBounds& Bounds
+) {
+    if (Object.ForcedLodLevel >= 0) {
+        return std::min(static_cast<u32>(Object.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
+    }
+    if (Slice.LodCount > 1u) {
+        const f32 LodDistance =
+            Object.HasSkinning ? glm::length(Frame.RootCameraRelative) : MeshLodDistance(Bounds.Center, Bounds.Radius);
+        return SelectMeshLod(LodDistance, Object.LodBias, Slice.LodCount);
+    }
+    return 0u;
+}
+
+// Instance flags that follow from the object and the slice alone (not from the material's shading model).
+u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, u32 ChosenLod) {
+    u32 InstanceFlags = (Object.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
+    InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
+    InstanceFlags |= (ChosenLod & interop::InstanceLodLevelMask) << interop::InstanceLodLevelShift;
+    if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
+        const u32 OverrideModel = static_cast<u32>(Object.ShadingOverride) - 1u;
+        InstanceFlags |= interop::InstanceFlagOverrideShading |
+            ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
+    }
+    if (Slice.DoubleSided) {
+        InstanceFlags |= interop::InstanceFlagDoubleSided;
+    }
+    if (Slice.AlphaBlend) {
+        InstanceFlags |= interop::InstanceFlagAlphaBlend;
+    }
+    if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
+        InstanceFlags |= interop::InstanceFlagOutlineNormal;
+    }
+    return InstanceFlags;
+}
+
+struct SliceShading {
+    bool IsToon = false;
+    asset::MaterialPartRole PartRole = asset::MaterialPartRole::None;
+    u32 ToonFlags = 0u;
+
+    [[nodiscard]] bool IsEyeOrBrow() const noexcept {
+        return PartRole == asset::MaterialPartRole::Eye || PartRole == asset::MaterialPartRole::Brow;
+    }
+};
+
+SliceShading ClassifySliceShading(const RenderObject& Object, const GpuMaterialData* MaterialData) {
+    u32 EffectiveShadingModel = (MaterialData != nullptr) ? MaterialData->ShadingModel : 0u;
+    if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
+        EffectiveShadingModel = static_cast<u32>(Object.ShadingOverride) - 1u;
+    }
+    return SliceShading{
+        .IsToon = EffectiveShadingModel == static_cast<u32>(asset::ShadingModelId::Toon),
+        .PartRole = (MaterialData != nullptr) ? static_cast<asset::MaterialPartRole>(MaterialData->PartRole)
+                                              : asset::MaterialPartRole::None,
+        .ToonFlags = (MaterialData != nullptr) ? MaterialData->ToonFlags : 0u,
+    };
+}
+
+// The face frame Toon shading reads for the face SDF: the object's tracked face when it has one, else its root.
+void SetToonFaceFrame(
+    GpuInstanceData& Instance,
+    const RenderObject& Object,
+    const ObjectFrame& Frame,
+    f32 RestWorldRadius,
+    const core::WorldPosition64& CameraOrigin
+) {
+    core::Vec3 FaceCenter = Frame.RootCameraRelative;
+    core::Vec3 FaceForward = core::Mat3{Frame.CameraRelativeModel} * core::Axis::Forward;
+    core::Vec3 FaceRight = core::Mat3{Frame.CameraRelativeModel} * core::Axis::Right;
+    f32 FaceRadius = std::max(RestWorldRadius, 0.05f);
+    if (Object.HasFaceFrame) {
+        FaceCenter = Object.FaceCenterWorld.ToCameraRelative(CameraOrigin);
+        FaceForward = Object.FaceForward;
+        FaceRight = Object.FaceRight;
+        FaceRadius = std::max(Object.FaceRadius, 0.01f);
+    }
+    const auto SafeNormalize = [](const core::Vec3& Direction, const core::Vec3& Fallback) {
+        const f32 LengthSquared = glm::dot(Direction, Direction);
+        return (LengthSquared > 1e-10f && std::isfinite(LengthSquared)) ? (Direction / std::sqrt(LengthSquared))
+                                                                        : Fallback;
+    };
+    Instance.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
+    Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Axis::Forward), 0.0f};
+    Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), 0.0f};
+}
+
+// A scene morph channel's target: by name when the mesh has that name, else by index; -1 when neither fits.
+i32 ResolveMorphTarget(
+    const RenderMorphWeight& Source,
+    std::span<const std::string> MorphNames,
+    u32 MeshMorphTargetCount
+) {
+    i32 ResolvedTarget = -1;
+    if (!Source.TargetName.empty()) {
+        for (usize NameIndex = 0; NameIndex < MorphNames.size(); ++NameIndex) {
+            if (MorphNames[NameIndex] == Source.TargetName) {
+                ResolvedTarget = static_cast<i32>(NameIndex);
+                break;
+            }
+        }
+    }
+    if (ResolvedTarget < 0 && Source.TargetIndex >= 0 && std::cmp_less(Source.TargetIndex, MeshMorphTargetCount)) {
+        ResolvedTarget = Source.TargetIndex;
+    }
+    if (ResolvedTarget < 0 || std::cmp_greater_equal(ResolvedTarget, MeshMorphTargetCount)) {
+        return -1;
+    }
+    return ResolvedTarget;
+}
+
+// The mesh's default morph weights overridden by the scene's channels, one entry per target index.
+std::vector<GpuActiveMorphChannel> MergeMorphChannels(
+    std::span<const f32> DefaultWeights,
+    std::span<const RenderMorphWeight> SceneChannels,
+    std::span<const std::string> MorphNames,
+    u32 MeshMorphTargetCount
+) {
+    std::vector<GpuActiveMorphChannel> Deduped;
+    Deduped.reserve(std::min<usize>(MeshMorphTargetCount, DefaultWeights.size() + SceneChannels.size()));
+
+    const usize DefaultCount = std::min<usize>(DefaultWeights.size(), MeshMorphTargetCount);
+    for (usize DefaultIndex = 0; DefaultIndex < DefaultCount; ++DefaultIndex) {
+        const f32 DefaultWeight = DefaultWeights[DefaultIndex];
+        if (std::isfinite(DefaultWeight) && std::abs(DefaultWeight) > 1e-4f) {
+            Deduped.push_back(
+                GpuActiveMorphChannel{
+                    .TargetIndex = static_cast<u32>(DefaultIndex),
+                    .Weight = DefaultWeight,
+                    .PreviousWeight = DefaultWeight,
+                }
+            );
+        }
+    }
+
+    for (const RenderMorphWeight& Source : SceneChannels) {
+        if (!std::isfinite(Source.Weight) || !std::isfinite(Source.PreviousWeight)) {
+            continue;
+        }
+        const i32 ResolvedTarget = ResolveMorphTarget(Source, MorphNames, MeshMorphTargetCount);
+        if (ResolvedTarget < 0) {
+            continue;
+        }
+        const auto TargetIndexU32 = static_cast<u32>(ResolvedTarget);
+        bool MergedExisting = false;
+        for (GpuActiveMorphChannel& Existing : Deduped) {
+            if (Existing.TargetIndex == TargetIndexU32) {
+                Existing.Weight = std::clamp(Source.Weight, -2.0f, 2.0f);
+                Existing.PreviousWeight = std::clamp(Source.PreviousWeight, -2.0f, 2.0f);
+                MergedExisting = true;
+                break;
+            }
+        }
+        if (!MergedExisting && (std::abs(Source.Weight) > 1e-4f || std::abs(Source.PreviousWeight) > 1e-4f)) {
+            Deduped.push_back(
+                GpuActiveMorphChannel{
+                    .TargetIndex = TargetIndexU32,
+                    .Weight = std::clamp(Source.Weight, -2.0f, 2.0f),
+                    .PreviousWeight = std::clamp(Source.PreviousWeight, -2.0f, 2.0f),
+                }
+            );
+        }
+    }
+    return Deduped;
+}
+
 // Within half a period of 0 on each axis; the same pattern phase as the full position.
 [[nodiscard]] core::Vec3 WrapToWorldPatternPeriod(const core::WorldPosition64& Position) noexcept {
     constexpr auto Period = static_cast<f64>(interop::WorldPatternPeriodM);
@@ -15,7 +236,146 @@ namespace {
 
 }  // namespace
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+bool Renderer::ImplState::ResolveObjectSlices(
+    const RenderObject& Object,
+    std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
+) {
+    SubmeshSlices.clear();
+    if (!Object.CookedMeshPath.empty() && Assets != nullptr) {
+        return AssetCache.ResolveCookedMesh(
+            *Assets,
+            Object.CookedMeshPath,
+            Object.MaterialOverridePath,
+            Object.WaitForAssetLoad,
+            SubmeshSlices
+        );
+    }
+    GpuSubmeshDrawSlice ProceduralSlice = AssetCache.GetProceduralSlice(Object.MeshKind, Object.UseBindlessChecker);
+    if (!Object.MaterialOverridePath.empty() && Assets != nullptr) {
+        ProceduralSlice.MaterialIndex =
+            AssetCache.ResolveMaterial(*Assets, Object.MaterialOverridePath, Object.WaitForAssetLoad);
+        ProceduralSlice.DoubleSided = AssetCache.IsMaterialDoubleSided(ProceduralSlice.MaterialIndex);
+        ProceduralSlice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(ProceduralSlice.MaterialIndex);
+    }
+    SubmeshSlices.push_back(ProceduralSlice);
+    return true;
+}
+
+Renderer::ImplState::ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
+    FrameState& F,
+    const RenderObject& Object,
+    u32 MeshMorphTargetCount
+) {
+    if (MeshMorphTargetCount == 0u) {
+        return {};
+    }
+    const auto DefaultWeights = AssetCache.FindMeshDefaultMorphWeights(Object.CookedMeshPath);
+    const bool HasSceneMorphs = Object.MorphChannelCount > 0u &&
+        (static_cast<usize>(Object.MorphChannelOffset) + Object.MorphChannelCount <= ActiveScene.MorphChannels.size());
+    if (DefaultWeights.empty() && !HasSceneMorphs) {
+        return {};
+    }
+
+    const std::span<const RenderMorphWeight> SceneChannels = HasSceneMorphs
+        ? std::span<const RenderMorphWeight>(ActiveScene.MorphChannels)
+              .subspan(Object.MorphChannelOffset, Object.MorphChannelCount)
+        : std::span<const RenderMorphWeight>{};
+    const std::vector<GpuActiveMorphChannel> Deduped = MergeMorphChannels(
+        DefaultWeights,
+        SceneChannels,
+        AssetCache.FindMeshMorphTargetNames(Object.CookedMeshPath),
+        MeshMorphTargetCount
+    );
+
+    ActiveMorphRange Range{.Offset = static_cast<u32>(F.CpuActiveMorphs.size()), .Count = 0u};
+    for (const GpuActiveMorphChannel& Entry : Deduped) {
+        if (std::abs(Entry.Weight) > 1e-4f || std::abs(Entry.PreviousWeight) > 1e-4f) {
+            F.CpuActiveMorphs.push_back(Entry);
+            ++Range.Count;
+        }
+    }
+    return Range;
+}
+
+void Renderer::ImplState::AppendSliceDrawItems(
+    FrameState& F,
+    const RenderObject& Object,
+    const GpuSubmeshDrawSlice& Slice,
+    const GpuInstanceData& Instance,
+    u32 InstanceIndex,
+    u64 TieKey,
+    bool DrawSeeThrough,
+    const std::array<core::Vec4, 6>& PreparedFrustumPlanes
+) {
+    const bool AlphaBlend = Slice.AlphaBlend;
+    const bool DoubleSided = Slice.DoubleSided;
+    const std::string_view CustomShaderPath = AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex);
+    const core::Vec3 WorldCenter{Instance.BoundingSphere};
+    const auto InCpuFrustum = [&]() {
+        return !ActiveScene.PostProcess.GpuCullingEnabled ||
+            IsSphereInCpuFrustum(PreparedFrustumPlanes, Instance.BoundingSphere);
+    };
+
+    if (AlphaBlend) {
+        if (InCpuFrustum()) {
+            F.TransparentDraws.push_back(
+                TransparentDrawItem{
+                    .InstanceIndex = InstanceIndex,
+                    .FirstIndex = Instance.FirstIndex,
+                    .IndexCount = Instance.IndexCount,
+                    .BaseVertex = Slice.BaseVertex,
+                    .DoubleSided = DoubleSided,
+                    .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
+                    .TieKey = TieKey,
+                    .CustomShaderPath = std::string(CustomShaderPath),
+                }
+            );
+        }
+    } else if (!CustomShaderPath.empty()) {
+        if (InCpuFrustum()) {
+            F.CustomOpaqueDraws.push_back(
+                CustomOpaqueDrawItem{
+                    .InstanceIndex = InstanceIndex,
+                    .FirstIndex = Instance.FirstIndex,
+                    .IndexCount = Instance.IndexCount,
+                    .BaseVertex = Slice.BaseVertex,
+                    .DoubleSided = DoubleSided,
+                    .CustomShaderPath = std::string(CustomShaderPath),
+                }
+            );
+        }
+    }
+
+    if (DrawSeeThrough && InCpuFrustum()) {
+        F.SeeThroughDraws.push_back(
+            TransparentDrawItem{
+                .InstanceIndex = InstanceIndex,
+                .FirstIndex = Instance.FirstIndex,
+                .IndexCount = Instance.IndexCount,
+                .BaseVertex = Slice.BaseVertex,
+                .DoubleSided = DoubleSided,
+                .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
+                .TieKey = TieKey,
+            }
+        );
+    }
+
+    if (SelectedEntityId != 0ULL && Object.EntityId == SelectedEntityId) {
+        F.SelectedDraws.push_back(
+            SelectedOutlineDrawItem{
+                .CameraRelativeModel = Instance.CameraRelativeModel,
+                .FirstIndex = Instance.FirstIndex,
+                .IndexCount = Instance.IndexCount,
+                .BaseVertex = Slice.BaseVertex,
+                .MaterialIndex = Slice.MaterialIndex,
+                .UvScale = Object.UvScale,
+                .TintAlpha = Object.TintColor.w,
+                .InstanceIndex = InstanceIndex,
+            }
+        );
+    }
+}
+
 void Renderer::ImplState::AppendObjectInstances(
     FrameState& F,
     usize ObjectIndex,
@@ -23,220 +383,43 @@ void Renderer::ImplState::AppendObjectInstances(
     const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
     std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
 ) {
-    u32& TotalPbrTriangles = F.TotalPbrTriangles;
-    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
-    std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
-    std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
-    std::vector<TransparentDrawItem>& TransparentDraws = F.TransparentDraws;
-    std::vector<TransparentDrawItem>& SeeThroughDraws = F.SeeThroughDraws;
-    std::vector<SelectedOutlineDrawItem>& SelectedDraws = F.SelectedDraws;
-    u32& ToonInstanceCount = F.ToonInstanceCount;
-    u32& OutlineInstanceCount = F.OutlineInstanceCount;
-    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
-    RenderToonSettings& ToonConfig = F.ToonConfig;
-
     const RenderObject& Object = ActiveScene.Objects[ObjectIndex];
-    SubmeshSlices.clear();
-    if (!Object.CookedMeshPath.empty() && Assets != nullptr) {
-        const bool Ready = AssetCache.ResolveCookedMesh(
-            *Assets,
-            Object.CookedMeshPath,
-            Object.MaterialOverridePath,
-            Object.WaitForAssetLoad,
-            SubmeshSlices
-        );
-        if (!Ready) {
-            return;
-        }
-    } else {
-        GpuSubmeshDrawSlice ProceduralSlice = AssetCache.GetProceduralSlice(Object.MeshKind, Object.UseBindlessChecker);
-        if (!Object.MaterialOverridePath.empty() && Assets != nullptr) {
-            ProceduralSlice.MaterialIndex =
-                AssetCache.ResolveMaterial(*Assets, Object.MaterialOverridePath, Object.WaitForAssetLoad);
-            ProceduralSlice.DoubleSided = AssetCache.IsMaterialDoubleSided(ProceduralSlice.MaterialIndex);
-            ProceduralSlice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(ProceduralSlice.MaterialIndex);
-        }
-        SubmeshSlices.push_back(ProceduralSlice);
+    if (!ResolveObjectSlices(Object, SubmeshSlices)) {
+        return;
     }
+    const ObjectFrame Frame = MakeObjectFrame(Object, ActiveScene.Camera.WorldOrigin, EffectivePreviousCameraOrigin);
 
-    const core::Mat4 CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(ActiveScene.Camera.WorldOrigin);
-    const core::Mat4 PreviousCameraRelativeModel =
-        Object.BuildPreviousCameraRelativeModelMatrix(EffectivePreviousCameraOrigin);
-    const core::Vec3 ObjectRootCameraRelative{CameraRelativeModel[3]};
-    const f32 ScaleX = glm::length(core::Vec3{CameraRelativeModel[0]});
-    const f32 ScaleY = glm::length(core::Vec3{CameraRelativeModel[1]});
-    const f32 ScaleZ = glm::length(core::Vec3{CameraRelativeModel[2]});
-    const f32 MaxScale = std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
-
-    // Resolve sparse active morph channels once per RenderObject (including glTF default
-    // morph weights and deduplicating repeated target indices).
-    u32 ObjectActiveMorphOffset = 0;
-    u32 ObjectActiveMorphCount = 0;
-    bool ResolvedObjectMorphs = false;
-    const auto ResolveObjectMorphSlice = [&](u32 MeshMorphTargetCount) {
-        if (ResolvedObjectMorphs) {
-            return;
-        }
-        ResolvedObjectMorphs = true;
-        if (MeshMorphTargetCount == 0u) {
-            return;
-        }
-        const auto DefaultWeights = AssetCache.FindMeshDefaultMorphWeights(Object.CookedMeshPath);
-        const bool HasSceneMorphs = Object.MorphChannelCount > 0u &&
-            (static_cast<usize>(Object.MorphChannelOffset) + Object.MorphChannelCount <=
-             ActiveScene.MorphChannels.size());
-        if (DefaultWeights.empty() && !HasSceneMorphs) {
-            return;
-        }
-
-        const auto MorphNames = AssetCache.FindMeshMorphTargetNames(Object.CookedMeshPath);
-        std::vector<GpuActiveMorphChannel> Deduped;
-        Deduped.reserve(std::min<usize>(MeshMorphTargetCount, DefaultWeights.size() + Object.MorphChannelCount));
-
-        const usize DefaultCount = std::min<usize>(DefaultWeights.size(), MeshMorphTargetCount);
-        for (usize DefaultIndex = 0; DefaultIndex < DefaultCount; ++DefaultIndex) {
-            const f32 DefaultWeight = DefaultWeights[DefaultIndex];
-            if (std::isfinite(DefaultWeight) && std::abs(DefaultWeight) > 1e-4f) {
-                Deduped.push_back(
-                    GpuActiveMorphChannel{
-                        .TargetIndex = static_cast<u32>(DefaultIndex),
-                        .Weight = DefaultWeight,
-                        .PreviousWeight = DefaultWeight,
-                    }
-                );
-            }
-        }
-
-        if (HasSceneMorphs) {
-            for (u32 ChOffset = 0; ChOffset < Object.MorphChannelCount; ++ChOffset) {
-                const RenderMorphWeight& Source = ActiveScene.MorphChannels[Object.MorphChannelOffset + ChOffset];
-                if (!std::isfinite(Source.Weight) || !std::isfinite(Source.PreviousWeight)) {
-                    continue;
-                }
-                i32 ResolvedTarget = -1;
-                if (!Source.TargetName.empty()) {
-                    for (usize NameIndex = 0; NameIndex < MorphNames.size(); ++NameIndex) {
-                        if (MorphNames[NameIndex] == Source.TargetName) {
-                            ResolvedTarget = static_cast<i32>(NameIndex);
-                            break;
-                        }
-                    }
-                }
-                if (ResolvedTarget < 0 && Source.TargetIndex >= 0 &&
-                    std::cmp_less(Source.TargetIndex, MeshMorphTargetCount)) {
-                    ResolvedTarget = Source.TargetIndex;
-                }
-                if (ResolvedTarget < 0 || std::cmp_greater_equal(ResolvedTarget, MeshMorphTargetCount)) {
-                    continue;
-                }
-                const auto TargetIndexU32 = static_cast<u32>(ResolvedTarget);
-                bool MergedExisting = false;
-                for (GpuActiveMorphChannel& Existing : Deduped) {
-                    if (Existing.TargetIndex == TargetIndexU32) {
-                        Existing.Weight = std::clamp(Source.Weight, -2.0f, 2.0f);
-                        Existing.PreviousWeight = std::clamp(Source.PreviousWeight, -2.0f, 2.0f);
-                        MergedExisting = true;
-                        break;
-                    }
-                }
-                if (!MergedExisting && (std::abs(Source.Weight) > 1e-4f || std::abs(Source.PreviousWeight) > 1e-4f)) {
-                    Deduped.push_back(
-                        GpuActiveMorphChannel{
-                            .TargetIndex = TargetIndexU32,
-                            .Weight = std::clamp(Source.Weight, -2.0f, 2.0f),
-                            .PreviousWeight = std::clamp(Source.PreviousWeight, -2.0f, 2.0f),
-                        }
-                    );
-                }
-            }
-        }
-
-        ObjectActiveMorphOffset = static_cast<u32>(CpuActiveMorphs.size());
-        for (const GpuActiveMorphChannel& Entry : Deduped) {
-            if (std::abs(Entry.Weight) > 1e-4f || std::abs(Entry.PreviousWeight) > 1e-4f) {
-                CpuActiveMorphs.push_back(Entry);
-                ++ObjectActiveMorphCount;
-            }
-        }
-    };
+    // Sparse active morph channels, resolved once per RenderObject on first use.
+    std::optional<ActiveMorphRange> ObjectMorphs;
 
     for (usize SubIndex = 0; SubIndex < SubmeshSlices.size(); ++SubIndex) {
         const GpuSubmeshDrawSlice& Slice = SubmeshSlices[SubIndex];
         if (Slice.IndexCount == 0u) {
             continue;
         }
-        const core::Vec3 RestWorldCenter = core::Vec3{CameraRelativeModel * core::Vec4{Slice.LocalSphereCenter, 1.0f}};
-        const f32 RestWorldRadius = Slice.LocalSphereRadius * MaxScale;
-        core::Vec3 WorldCenter = RestWorldCenter;
-        f32 WorldRadius = RestWorldRadius;
-        if (Object.BoundsRadiusOverride > 0.0f) {
-            WorldCenter = ObjectRootCameraRelative;
-            WorldRadius = std::max(
-                Object.BoundsRadiusOverride * MaxScale,
-                glm::length(RestWorldCenter - ObjectRootCameraRelative) + RestWorldRadius
-            );
-        } else if (Object.HasSkinning) {
-            WorldRadius = std::max(
-                RestWorldRadius * 1.25f,
-                glm::length(RestWorldCenter - ObjectRootCameraRelative) + 0.55f * MaxScale
-            );
-        }
-
-        u32 ChosenLod = 0u;
-        if (Object.ForcedLodLevel >= 0) {
-            ChosenLod = std::min(static_cast<u32>(Object.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
-        } else if (Slice.LodCount > 1u) {
-            const f32 LodDistance =
-                Object.HasSkinning ? glm::length(ObjectRootCameraRelative) : MeshLodDistance(WorldCenter, WorldRadius);
-            ChosenLod = SelectMeshLod(LodDistance, Object.LodBias, Slice.LodCount);
-        }
+        const SliceBounds Bounds = ComputeSliceBounds(Object, Slice, Frame);
+        const u32 ChosenLod = ChooseSliceLod(Object, Slice, Frame, Bounds);
         const u32 LodFirstIndex = Slice.Lods[ChosenLod].FirstIndex;
         const u32 LodIndexCount = Slice.Lods[ChosenLod].IndexCount;
         if (LodIndexCount == 0u) {
             continue;
         }
 
-        u32 InstanceFlags = (Object.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
-        InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
-        InstanceFlags |= (ChosenLod & interop::InstanceLodLevelMask) << interop::InstanceLodLevelShift;
-        if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
-            const u32 OverrideModel = static_cast<u32>(Object.ShadingOverride) - 1u;
-            InstanceFlags |= interop::InstanceFlagOverrideShading |
-                ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
+        u32 InstanceFlags = SliceInstanceFlags(Object, Slice, ChosenLod);
+        if (Slice.DoubleSided && !Slice.AlphaBlend) {
+            F.HasDoubleSidedInstances = true;
         }
-        if (Slice.DoubleSided) {
-            InstanceFlags |= interop::InstanceFlagDoubleSided;
-            if (!Slice.AlphaBlend) {
-                HasDoubleSidedInstances = true;
-            }
-        }
-        if (Slice.AlphaBlend) {
-            InstanceFlags |= interop::InstanceFlagAlphaBlend;
-        }
-
-        const GpuMaterialData* MaterialData = AssetCache.FindMaterialData(Slice.MaterialIndex);
-        u32 EffectiveShadingModel = (MaterialData != nullptr) ? MaterialData->ShadingModel : 0u;
-        if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
-            EffectiveShadingModel = static_cast<u32>(Object.ShadingOverride) - 1u;
-        }
-        const bool IsToon = EffectiveShadingModel == static_cast<u32>(asset::ShadingModelId::Toon);
-        const auto PartRole = (MaterialData != nullptr) ? static_cast<asset::MaterialPartRole>(MaterialData->PartRole)
-                                                        : asset::MaterialPartRole::None;
-        const u32 MaterialToonFlags = (MaterialData != nullptr) ? MaterialData->ToonFlags : 0u;
-        const bool IsEyeOrBrow = PartRole == asset::MaterialPartRole::Eye || PartRole == asset::MaterialPartRole::Brow;
-        if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
-            InstanceFlags |= interop::InstanceFlagOutlineNormal;
-        }
-        if (IsToon) {
-            ++ToonInstanceCount;
-            if (ToonConfig.Shading.OutlineEnabled && !Slice.AlphaBlend && !IsEyeOrBrow &&
-                (MaterialToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
+        const SliceShading Shading = ClassifySliceShading(Object, AssetCache.FindMaterialData(Slice.MaterialIndex));
+        if (Shading.IsToon) {
+            ++F.ToonInstanceCount;
+            if (F.ToonConfig.Shading.OutlineEnabled && !Slice.AlphaBlend && !Shading.IsEyeOrBrow() &&
+                (Shading.ToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
                 InstanceFlags |= interop::InstanceFlagOutline;
-                ++OutlineInstanceCount;
+                ++F.OutlineInstanceCount;
             }
-            if (PartRole == asset::MaterialPartRole::Hair && !Slice.AlphaBlend) {
+            if (Shading.PartRole == asset::MaterialPartRole::Hair && !Slice.AlphaBlend) {
                 InstanceFlags |= interop::InstanceFlagHairStencil;
-                ++HairStencilInstanceCount;
+                ++F.HairStencilInstanceCount;
             }
         }
 
@@ -255,27 +438,26 @@ void Renderer::ImplState::AppendObjectInstances(
             ? (PreviousPaletteBase + Object.PreviousBonePaletteOffset)
             : Object.BonePaletteOffset;
 
-        u32 SubActiveMorphOffset = 0u;
-        u32 SubActiveMorphCount = 0u;
+        ActiveMorphRange SubMorphs{};
         if (Slice.MorphTargetCount > 0u && ChosenLod < 2u) {
-            ResolveObjectMorphSlice(Slice.MorphTargetCount);
-            SubActiveMorphOffset = ObjectActiveMorphOffset;
-            SubActiveMorphCount = ObjectActiveMorphCount;
-            if (SubActiveMorphCount > 0u) {
+            if (!ObjectMorphs) {
+                ObjectMorphs = AppendObjectMorphChannels(F, Object, Slice.MorphTargetCount);
+            }
+            SubMorphs = *ObjectMorphs;
+            if (SubMorphs.Count > 0u) {
                 InstanceFlags |= interop::InstanceFlagHasMorph;
             }
         }
 
-        const std::string_view CustomShaderPath = AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex);
-        if (!Slice.AlphaBlend && !CustomShaderPath.empty()) {
+        if (!Slice.AlphaBlend && !AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex).empty()) {
             InstanceFlags |= interop::InstanceFlagCustomShader;
         }
 
-        const auto CurrentInstanceIndex = static_cast<u32>(CpuInstances.size());
+        const auto CurrentInstanceIndex = static_cast<u32>(F.CpuInstances.size());
         GpuInstanceData Instance{};
-        Instance.CameraRelativeModel = CameraRelativeModel;
-        Instance.PreviousCameraRelativeModel = PreviousCameraRelativeModel;
-        Instance.BoundingSphere = core::Vec4{WorldCenter, WorldRadius};
+        Instance.CameraRelativeModel = Frame.CameraRelativeModel;
+        Instance.PreviousCameraRelativeModel = Frame.PreviousCameraRelativeModel;
+        Instance.BoundingSphere = core::Vec4{Bounds.Center, Bounds.Radius};
         Instance.TintColor = Object.TintColor;
         Instance.ShaderParams = Object.ShaderParams;
         Instance.FirstIndex = LodFirstIndex;
@@ -291,94 +473,27 @@ void Renderer::ImplState::AppendObjectInstances(
         Instance.BoneCount = UseMeshSkinning ? Object.BoneCount : 0u;
         Instance.MorphDeltaBase = Slice.MorphDeltaBase;
         Instance.MorphVertexStride = Slice.MorphVertexStride;
-        Instance.ActiveMorphOffset = SubActiveMorphOffset;
-        Instance.ActiveMorphCount = SubActiveMorphCount;
-        if (IsToon) {
-            core::Vec3 FaceCenter = ObjectRootCameraRelative;
-            core::Vec3 FaceForward = core::Mat3{CameraRelativeModel} * core::Axis::Forward;
-            core::Vec3 FaceRight = core::Mat3{CameraRelativeModel} * core::Axis::Right;
-            f32 FaceRadius = std::max(RestWorldRadius, 0.05f);
-            if (Object.HasFaceFrame) {
-                FaceCenter = Object.FaceCenterWorld.ToCameraRelative(ActiveScene.Camera.WorldOrigin);
-                FaceForward = Object.FaceForward;
-                FaceRight = Object.FaceRight;
-                FaceRadius = std::max(Object.FaceRadius, 0.01f);
-            }
-            const auto SafeNormalize = [](const core::Vec3& Direction, const core::Vec3& Fallback) {
-                const f32 LengthSquared = glm::dot(Direction, Direction);
-                return (LengthSquared > 1e-10f && std::isfinite(LengthSquared)) ? (Direction / std::sqrt(LengthSquared))
-                                                                                : Fallback;
-            };
-            Instance.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
-            Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Axis::Forward), 0.0f};
-            Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), 0.0f};
+        Instance.ActiveMorphOffset = SubMorphs.Offset;
+        Instance.ActiveMorphCount = SubMorphs.Count;
+        if (Shading.IsToon) {
+            SetToonFaceFrame(Instance, Object, Frame, Bounds.RestRadius, ActiveScene.Camera.WorldOrigin);
         }
-        CpuInstances.push_back(Instance);
-        TotalPbrTriangles += LodIndexCount / 3u;
+        F.CpuInstances.push_back(Instance);
+        F.TotalPbrTriangles += LodIndexCount / 3u;
 
-        if (Slice.AlphaBlend) {
-            if (!ActiveScene.PostProcess.GpuCullingEnabled ||
-                IsSphereInCpuFrustum(PreparedFrustumPlanes, Instance.BoundingSphere)) {
-                TransparentDraws.push_back(
-                    TransparentDrawItem{
-                        .InstanceIndex = CurrentInstanceIndex,
-                        .FirstIndex = LodFirstIndex,
-                        .IndexCount = LodIndexCount,
-                        .BaseVertex = Slice.BaseVertex,
-                        .DoubleSided = Slice.DoubleSided,
-                        .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
-                        .TieKey = (static_cast<u64>(ObjectIndex) << 16u) | (static_cast<u64>(SubIndex) & 0xFFFFULL),
-                        .CustomShaderPath = std::string(CustomShaderPath),
-                    }
-                );
-            }
-        } else if (!CustomShaderPath.empty()) {
-            if (!ActiveScene.PostProcess.GpuCullingEnabled ||
-                IsSphereInCpuFrustum(PreparedFrustumPlanes, Instance.BoundingSphere)) {
-                F.CustomOpaqueDraws.push_back(
-                    CustomOpaqueDrawItem{
-                        .InstanceIndex = CurrentInstanceIndex,
-                        .FirstIndex = LodFirstIndex,
-                        .IndexCount = LodIndexCount,
-                        .BaseVertex = Slice.BaseVertex,
-                        .DoubleSided = Slice.DoubleSided,
-                        .CustomShaderPath = std::string(CustomShaderPath),
-                    }
-                );
-            }
-        }
-
-        if (IsToon && IsEyeOrBrow && ToonConfig.Shading.SeeThroughEnabled &&
-            (MaterialToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u &&
-            (!ActiveScene.PostProcess.GpuCullingEnabled ||
-             IsSphereInCpuFrustum(PreparedFrustumPlanes, Instance.BoundingSphere))) {
-            SeeThroughDraws.push_back(
-                TransparentDrawItem{
-                    .InstanceIndex = CurrentInstanceIndex,
-                    .FirstIndex = LodFirstIndex,
-                    .IndexCount = LodIndexCount,
-                    .BaseVertex = Slice.BaseVertex,
-                    .DoubleSided = Slice.DoubleSided,
-                    .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
-                    .TieKey = (static_cast<u64>(ObjectIndex) << 16u) | (static_cast<u64>(SubIndex) & 0xFFFFULL),
-                }
-            );
-        }
-
-        if (SelectedEntityId != 0ULL && Object.EntityId == SelectedEntityId) {
-            SelectedDraws.push_back(
-                SelectedOutlineDrawItem{
-                    .CameraRelativeModel = CameraRelativeModel,
-                    .FirstIndex = LodFirstIndex,
-                    .IndexCount = LodIndexCount,
-                    .BaseVertex = Slice.BaseVertex,
-                    .MaterialIndex = Slice.MaterialIndex,
-                    .UvScale = Object.UvScale,
-                    .TintAlpha = Object.TintColor.w,
-                    .InstanceIndex = CurrentInstanceIndex,
-                }
-            );
-        }
+        const bool DrawSeeThrough = Shading.IsToon && Shading.IsEyeOrBrow() && F.ToonConfig.Shading.SeeThroughEnabled &&
+            (Shading.ToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u;
+        const u64 TieKey = (static_cast<u64>(ObjectIndex) << 16u) | (static_cast<u64>(SubIndex) & 0xFFFFULL);
+        AppendSliceDrawItems(
+            F,
+            Object,
+            Slice,
+            Instance,
+            CurrentInstanceIndex,
+            TieKey,
+            DrawSeeThrough,
+            PreparedFrustumPlanes
+        );
     }
 }
 

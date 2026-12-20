@@ -259,6 +259,10 @@ public:
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
+    // Fast Restart inside this process: saves the running game, throws the whole world and every system away, makes
+    // them again (engine and game module types, resources, tunings, systems) and loads the save back. Window, GPU and
+    // assets stay. Returns what the save held that the new types no longer have. Call it between frames.
+    [[nodiscard]] core::Result<std::vector<std::string>> RebuildWorld();
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     u32 PollHotReload();
@@ -361,7 +365,17 @@ private:
         bool PlatformUp = false;
     };
     void TearDown(const StartedServices& Started);
+    // Initialize's steps, in order.
+    [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
+    [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
+    void LoadTuningConfigs();
+    [[nodiscard]] core::Result<void> StartGraphics();
+    [[nodiscard]] core::Result<void> StartUi();
+    [[nodiscard]] core::Result<void> LoadInitialContent();
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
+    [[nodiscard]] core::Result<void> PrepareWorld();
+    [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
+    [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void HandleUiInput(platform::InputFrame& Input);
     void SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels);
     void RunUiFrame(f64 DeltaSec);

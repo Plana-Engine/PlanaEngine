@@ -69,7 +69,7 @@
           "path": "engine://prefabs/lookdev_day/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [-36.8936, -136.5208, 0.0]
+          "rotation": [-45.44, -136.52, 0.0]
         }
       }
     },

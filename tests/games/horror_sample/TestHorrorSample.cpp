@@ -472,6 +472,42 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Horror Sample: a world rebuilt in place keeps the opened door, the game state and the tick",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    Session.StartRound();
+    world::World& World = Session.Engine.GetWorld();
+    Session.Step(40, {{"keys", {"KeyW"}}});
+    Session.Step(20);
+    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(60);
+    const core::Json Before = Session.GameState();
+    const core::Json* OpenedBefore = FindByName(Before["doors"], "LobbyDoor");
+    REQUIRE(OpenedBefore != nullptr);
+    REQUIRE((*OpenedBefore)["open"] == true);
+    const u64 TickBefore = Session.Engine.GetStats().SimTicksExecuted;
+    const u64 GenerationBefore = Session.Engine.GetSceneGeneration();
+
+    const core::Result<std::vector<std::string>> Dropped = Session.Engine.RebuildWorld();
+    REQUIRE(Dropped);
+    CHECK(Dropped->empty());
+    CHECK(&Session.Engine.GetWorld() == &World);
+    CHECK(Session.Engine.GetSceneGeneration() > GenerationBefore);
+    CHECK(Session.Engine.GetStats().SimTicksExecuted == TickBefore);
+    CHECK(Session.GameState() == Before);
+
+    Session.Step(30);
+    const core::Json After = Session.GameState();
+    const core::Json* OpenedAfter = FindByName(After["doors"], "LobbyDoor");
+    REQUIRE(OpenedAfter != nullptr);
+    CHECK((*OpenedAfter)["open"] == true);
+    CHECK(Session.Engine.GetStats().SimTicksExecuted == TickBefore + 30u);
+}
+
+TEST_CASE(
     "Horror Sample: the office stays locked until the agent brings the office key from the bar",
     "[horror_sample][game_project]"
 ) {
@@ -612,15 +648,17 @@ TEST_CASE("Horror Sample: a search goes on to the next spot only once the walk t
         .Status = navigation::NavigationAgentStatus::Arrived,
         .Destination = Spot
     };
-    CHECK(HasArrivedAt(&Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(&Walk, {8.0, 0.0, 5.0}));
+    const ChaserComponent Chaser{};
+    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, {8.0, 0.0, 5.0}));
+    CHECK(HasArrivedAt(ChaserComponent{.RetargetM = 1.5}, &Walk, {8.0, 0.0, 5.0}));
     Walk.Status = navigation::NavigationAgentStatus::Unreachable;
-    CHECK(HasArrivedAt(&Walk, Spot));
+    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Moving;
-    CHECK_FALSE(HasArrivedAt(&Walk, Spot));
+    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Idle;
-    CHECK_FALSE(HasArrivedAt(&Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(nullptr, Spot));
+    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasArrivedAt(Chaser, nullptr, Spot));
 }
 
 TEST_CASE(

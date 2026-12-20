@@ -89,6 +89,9 @@ struct CharacterControllerRuntimeComponent {
     core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
     f32 HorizontalSpeedMps = 0.0f;
     bool IsGrounded = false;
+    // Off the ground only for a step down: still within coyote time, with ground at most StickToFloorStepDownM below.
+    // Animation keeps walking through it instead of starting a fall.
+    bool SteppingDown = false;
     SurfaceType GroundSurface = SurfaceType::Default;
     f32 StateTimerSec = 0.0f;
     f32 RecoveryDurationSec = 0.85f;

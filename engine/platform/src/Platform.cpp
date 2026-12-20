@@ -9,8 +9,10 @@
 #include <format>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -292,6 +294,38 @@ struct Platform::ImplState {
     TextInputFrame Text;
     bool TextInputOn = false;
 
+    // The next queued injected frame (AI input, replay) stamped for this tick, if any.
+    [[nodiscard]] std::optional<InputFrame> TakeInjectedFrame(u64 Tick, f32 DeltaSec) {
+        std::scoped_lock Lock(InjectedMutex);
+        if (InjectedFrames.empty()) {
+            return std::nullopt;
+        }
+        InputFrame Queued = InjectedFrames.front();
+        InjectedFrames.pop_front();
+        Queued.Tick = Tick;
+        Queued.DeltaSec = DeltaSec;
+        Queued.Injected = true;
+        Queued.AddKeyDownChanges(PreviousKeysDownMask);
+        PreviousKeysDownMask = Queued.KeysDownMask;
+        CurrentKeysDownMask = Queued.KeysDownMask;
+        if (Queued.QuitRequested) {
+            QuitRequested = true;
+        }
+        return Queued;
+    }
+
+    // Merges keyboard, mouse and gamepad keys into the frame and records which keys changed since the last frame.
+    void FinishFrame(InputFrame& Frame) {
+        for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
+            CurrentKeysDownMask[Word] = KeyboardMouseKeysDownMask[Word] | GamepadKeysDownMask[Word];
+        }
+        Frame.KeysDownMask = CurrentKeysDownMask;
+        Frame.AddKeyDownChanges(PreviousKeysDownMask);
+        PreviousKeysDownMask = Frame.KeysDownMask;
+        Frame.PointerPosition = PointerPosition;
+        Frame.QuitRequested = QuitRequested;
+    }
+
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
     SDL_Gamepad* ActiveGamepad = nullptr;
@@ -327,6 +361,91 @@ struct Platform::ImplState {
             ActiveGamepadId = 0;
             GamepadKeysDownMask = {};
         }
+    }
+
+    void RefreshPixelSize() {
+        i32 PixelWidth = 0;
+        i32 PixelHeight = 0;
+        SDL_GetWindowSizeInPixels(SdlWindow, &PixelWidth, &PixelHeight);
+        Width = PixelWidth > 0 ? static_cast<u32>(PixelWidth) : 0u;
+        Height = PixelHeight > 0 ? static_cast<u32>(PixelHeight) : 0u;
+    }
+
+    // Updates held keys, text-edit presses and the frame's key events from a key press or release.
+    void RecordKeyEvent(const SDL_KeyboardEvent& Key, bool Down, InputFrame& Frame) {
+        const KeyCode MappedKey = MapSdlScancodeToKeyCode(Key.scancode);
+        if (Down && TextInputOn && IsTextEditKey(MappedKey)) {
+            Text.Presses.push_back(
+                TextEditKeyPress{
+                    .Key = MappedKey,
+                    .Shift = (Key.mod & SDL_KMOD_SHIFT) != 0,
+                    .Control = (Key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0,
+                }
+            );
+        }
+        if (MappedKey != KeyCode::Count) {
+            SetKeyBit(KeyboardMouseKeysDownMask, MappedKey, Down);
+            if (!Key.repeat) {
+                Frame.RecordKeyEvent(MappedKey, Down);
+            }
+        }
+    }
+
+    // Updates held mouse buttons; the mouse stays captured outside the window while a main button is held.
+    void RecordMouseButton(const SDL_MouseButtonEvent& Event, bool Down, InputFrame& Frame) {
+        const KeyCode Button = MapSdlMouseButtonToKeyCode(Event.button);
+        if (Button != KeyCode::Count) {
+            SetKeyBit(KeyboardMouseKeysDownMask, Button, Down);
+            Frame.RecordKeyEvent(Button, Down);
+        }
+        const auto IsHeld = [&](KeyCode Key) {
+            const auto BitIndex = static_cast<usize>(Key);
+            return (KeyboardMouseKeysDownMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
+        };
+        (void)SDL_CaptureMouse(IsHeld(KeyCode::MouseLeft) || IsHeld(KeyCode::MouseRight));
+    }
+
+    // Reads the active gamepad's buttons into the held gamepad keys and its sticks and triggers into the frame.
+    void ReadGamepad(InputFrame& Frame) {
+        std::array<u64, KeyBitWordCount> GamepadKeysMask{};
+        const auto MapGamepadKey = [&](SDL_GamepadButton SdlButton, KeyCode Key) {
+            if (SDL_GetGamepadButton(ActiveGamepad, SdlButton)) {
+                SetKeyBit(GamepadKeysMask, Key, true);
+            }
+        };
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_SOUTH, KeyCode::GamepadSouth);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_EAST, KeyCode::GamepadEast);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_WEST, KeyCode::GamepadWest);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_NORTH, KeyCode::GamepadNorth);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, KeyCode::GamepadLeftShoulder);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, KeyCode::GamepadRightShoulder);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_LEFT_STICK, KeyCode::GamepadLeftStick);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_RIGHT_STICK, KeyCode::GamepadRightStick);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_START, KeyCode::GamepadStart);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_BACK, KeyCode::GamepadBack);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_UP, KeyCode::GamepadDpadUp);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_DOWN, KeyCode::GamepadDpadDown);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_LEFT, KeyCode::GamepadDpadLeft);
+        MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, KeyCode::GamepadDpadRight);
+        GamepadKeysDownMask = GamepadKeysMask;
+
+        const auto NormalizeStick = [](Sint16 Value) noexcept -> f32 {
+            return std::clamp(static_cast<f32>(Value) / 32767.0f, -1.0f, 1.0f);
+        };
+        const auto NormalizeTrigger = [](Sint16 Value) noexcept -> f32 {
+            return std::clamp(static_cast<f32>(Value) / 32767.0f, 0.0f, 1.0f);
+        };
+        Frame.RawLeftStick = core::Vec2{
+            NormalizeStick(SDL_GetGamepadAxis(ActiveGamepad, SDL_GAMEPAD_AXIS_LEFTX)),
+            -NormalizeStick(SDL_GetGamepadAxis(ActiveGamepad, SDL_GAMEPAD_AXIS_LEFTY)),
+        };
+        Frame.RawRightStick = core::Vec2{
+            NormalizeStick(SDL_GetGamepadAxis(ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHTX)),
+            NormalizeStick(SDL_GetGamepadAxis(ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHTY)),
+        };
+        Frame.RawLeftTrigger = NormalizeTrigger(SDL_GetGamepadAxis(ActiveGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
+        Frame.RawRightTrigger = NormalizeTrigger(SDL_GetGamepadAxis(ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
+        Frame.HasGamepadAnalog = true;
     }
 #endif
 };
@@ -461,26 +580,10 @@ bool Platform::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
     Impl->LastPolledTick = Tick;
-
-    {
-        std::scoped_lock Lock(Impl->InjectedMutex);
-        if (!Impl->InjectedFrames.empty()) {
-            InputFrame Queued = Impl->InjectedFrames.front();
-            Impl->InjectedFrames.pop_front();
-            Queued.Tick = Tick;
-            Queued.DeltaSec = DeltaSec;
-            Queued.Injected = true;
-            Queued.AddKeyDownChanges(Impl->PreviousKeysDownMask);
-            Impl->PreviousKeysDownMask = Queued.KeysDownMask;
-            Impl->CurrentKeysDownMask = Queued.KeysDownMask;
-            if (Queued.QuitRequested) {
-                Impl->QuitRequested = true;
-            }
-            return Queued;
-        }
+    if (std::optional<InputFrame> Queued = Impl->TakeInjectedFrame(Tick, DeltaSec)) {
+        return *Queued;
     }
 
     InputFrame Frame{};
@@ -489,6 +592,13 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->Config.Mode == PlatformMode::Window && Impl->SdlWindow != nullptr) {
+        // A key or button released while the window is minimized or unfocused never arrives, so let go of all.
+        const auto ReleaseHeldInput = [this] {
+            Impl->KeyboardMouseKeysDownMask = {};
+            Impl->GamepadKeysDownMask = {};
+            (void)SDL_CaptureMouse(false);
+            (void)SetMouseLocked(false);
+        };
         SDL_Event Event{};
         while (SDL_PollEvent(&Event)) {
             switch (Event.type) {
@@ -500,28 +610,17 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_WINDOW_MINIMIZED:
                     Impl->Width = 0;
                     Impl->Height = 0;
-                    Impl->KeyboardMouseKeysDownMask = {};
-                    Impl->GamepadKeysDownMask = {};
-                    (void)SDL_CaptureMouse(false);
-                    (void)SetMouseLocked(false);
+                    ReleaseHeldInput();
                     break;
 
                 case SDL_EVENT_WINDOW_MAXIMIZED:
                 case SDL_EVENT_WINDOW_RESTORED:
-                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
-                    i32 PixelWidth = 0;
-                    i32 PixelHeight = 0;
-                    SDL_GetWindowSizeInPixels(Impl->SdlWindow, &PixelWidth, &PixelHeight);
-                    Impl->Width = PixelWidth > 0 ? static_cast<u32>(PixelWidth) : 0u;
-                    Impl->Height = PixelHeight > 0 ? static_cast<u32>(PixelHeight) : 0u;
+                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                    Impl->RefreshPixelSize();
                     break;
-                }
 
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
-                    Impl->KeyboardMouseKeysDownMask = {};
-                    Impl->GamepadKeysDownMask = {};
-                    (void)SDL_CaptureMouse(false);
-                    (void)SetMouseLocked(false);
+                    ReleaseHeldInput();
                     break;
 
                 case SDL_EVENT_GAMEPAD_ADDED:
@@ -544,30 +643,15 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_KEY_DOWN:
                 case SDL_EVENT_KEY_UP: {
                     const bool Down = (Event.type == SDL_EVENT_KEY_DOWN);
-                    if (Down && !Event.key.repeat &&
+                    const bool Pressed = Down && !Event.key.repeat;
+                    if (Pressed &&
                         (Event.key.scancode == SDL_SCANCODE_PRINTSCREEN || Event.key.scancode == SDL_SCANCODE_F12)) {
                         Impl->ScreenshotKeyPressed = true;
                     }
-                    if (Down && !Event.key.repeat && Event.key.scancode == SDL_SCANCODE_F11 &&
-                        Impl->FullScreenKeyEnabled) {
+                    if (Pressed && Event.key.scancode == SDL_SCANCODE_F11 && Impl->FullScreenKeyEnabled) {
                         (void)SetWindowFullScreen(!IsWindowFullScreen());
                     }
-                    const KeyCode MappedKey = MapSdlScancodeToKeyCode(Event.key.scancode);
-                    if (Down && Impl->TextInputOn && IsTextEditKey(MappedKey)) {
-                        Impl->Text.Presses.push_back(
-                            TextEditKeyPress{
-                                .Key = MappedKey,
-                                .Shift = (Event.key.mod & SDL_KMOD_SHIFT) != 0,
-                                .Control = (Event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0,
-                            }
-                        );
-                    }
-                    if (MappedKey != KeyCode::Count) {
-                        SetKeyBit(Impl->KeyboardMouseKeysDownMask, MappedKey, Down);
-                        if (!Event.key.repeat) {
-                            Frame.RecordKeyEvent(MappedKey, Down);
-                        }
-                    }
+                    Impl->RecordKeyEvent(Event.key, Down, Frame);
                     break;
                 }
 
@@ -594,83 +678,21 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     break;
 
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                case SDL_EVENT_MOUSE_BUTTON_UP: {
-                    const bool Down = (Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
-                    const KeyCode Button = MapSdlMouseButtonToKeyCode(Event.button.button);
-                    if (Button != KeyCode::Count) {
-                        SetKeyBit(Impl->KeyboardMouseKeysDownMask, Button, Down);
-                        Frame.RecordKeyEvent(Button, Down);
-                    }
-                    const auto IsHeld = [&](KeyCode Key) {
-                        const auto BitIndex = static_cast<usize>(Key);
-                        return (Impl->KeyboardMouseKeysDownMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
-                    };
-                    (void)SDL_CaptureMouse(IsHeld(KeyCode::MouseLeft) || IsHeld(KeyCode::MouseRight));
+                case SDL_EVENT_MOUSE_BUTTON_UP:
+                    Impl->RecordMouseButton(Event.button, Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN, Frame);
                     break;
-                }
 
                 default:
                     break;
             }
         }
-
         if (Impl->ActiveGamepad != nullptr) {
-            std::array<u64, KeyBitWordCount> GamepadKeysMask{};
-            auto MapGamepadKey = [&](SDL_GamepadButton SdlButton, KeyCode Key) {
-                if (SDL_GetGamepadButton(Impl->ActiveGamepad, SdlButton)) {
-                    SetKeyBit(GamepadKeysMask, Key, true);
-                }
-            };
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_SOUTH, KeyCode::GamepadSouth);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_EAST, KeyCode::GamepadEast);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_WEST, KeyCode::GamepadWest);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_NORTH, KeyCode::GamepadNorth);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, KeyCode::GamepadLeftShoulder);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, KeyCode::GamepadRightShoulder);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_LEFT_STICK, KeyCode::GamepadLeftStick);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_RIGHT_STICK, KeyCode::GamepadRightStick);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_START, KeyCode::GamepadStart);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_BACK, KeyCode::GamepadBack);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_UP, KeyCode::GamepadDpadUp);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_DOWN, KeyCode::GamepadDpadDown);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_LEFT, KeyCode::GamepadDpadLeft);
-            MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, KeyCode::GamepadDpadRight);
-            Impl->GamepadKeysDownMask = GamepadKeysMask;
-
-            const auto NormalizeStick = [](Sint16 Value) noexcept -> f32 {
-                return std::clamp(static_cast<f32>(Value) / 32767.0f, -1.0f, 1.0f);
-            };
-            const auto NormalizeTrigger = [](Sint16 Value) noexcept -> f32 {
-                return std::clamp(static_cast<f32>(Value) / 32767.0f, 0.0f, 1.0f);
-            };
-
-            Frame.RawLeftStick = core::Vec2{
-                NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_LEFTX)),
-                -NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_LEFTY)),
-            };
-            Frame.RawRightStick = core::Vec2{
-                NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHTX)),
-                NormalizeStick(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHTY)),
-            };
-            Frame.RawLeftTrigger =
-                NormalizeTrigger(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
-            Frame.RawRightTrigger =
-                NormalizeTrigger(SDL_GetGamepadAxis(Impl->ActiveGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
-            Frame.HasGamepadAnalog = true;
+            Impl->ReadGamepad(Frame);
         }
     }
 #endif
 
-    for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
-        Impl->CurrentKeysDownMask[Word] = Impl->KeyboardMouseKeysDownMask[Word] | Impl->GamepadKeysDownMask[Word];
-    }
-    Frame.KeysDownMask = Impl->CurrentKeysDownMask;
-    Frame.AddKeyDownChanges(Impl->PreviousKeysDownMask);
-    Impl->PreviousKeysDownMask = Frame.KeysDownMask;
-    Frame.PointerPosition = Impl->PointerPosition;
-
-    Frame.QuitRequested = Impl->QuitRequested;
-
+    Impl->FinishFrame(Frame);
     return Frame;
 }
 

@@ -362,56 +362,40 @@ bool ShaderCompiler::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) {
-    CompiledShaderBlob Result{};
-    Result.Reflection.EntryPoint = Request.EntryPoint;
-    Result.Reflection.Stage = Request.Stage;
+namespace {
 
-    if (!IsInitialized()) {
-        Result.Diagnostics = "ShaderCompiler is not initialized";
-        ++Impl->FailedCount;
-        return Result;
+// Reads the source file when the request names one without text; its folder joins the include search paths.
+[[nodiscard]] bool ReadShaderSourceFile(
+    const ShaderCompileRequest& Request,
+    std::string& SourceText,
+    std::vector<std::string>& SearchPaths,
+    std::string& Diagnostics
+) {
+    std::ifstream File(Request.SourcePath, std::ios::binary);
+    if (!File.is_open()) {
+        Diagnostics = "Failed to open shader source file: " + Request.SourcePath;
+        PLANA_LOG_ERROR("{}", Diagnostics);
+        return false;
     }
+    std::ostringstream Stream;
+    Stream << File.rdbuf();
+    SourceText = Stream.str();
 
-    std::string SourceText = Request.SourceCode;
-    std::string VirtualPath = Request.SourcePath.empty() ? (Request.ModuleName + ".slang") : Request.SourcePath;
-    std::vector<std::string> OwnedSearchPaths = Request.SearchPaths;
-
-    if (SourceText.empty() && !Request.SourcePath.empty()) {
-        std::ifstream File(Request.SourcePath, std::ios::binary);
-        if (!File.is_open()) {
-            Result.Diagnostics = "Failed to open shader source file: " + Request.SourcePath;
-            PLANA_LOG_ERROR("{}", Result.Diagnostics);
-            ++Impl->FailedCount;
-            return Result;
-        }
-        std::ostringstream Stream;
-        Stream << File.rdbuf();
-        SourceText = Stream.str();
-
-        const std::filesystem::path ParentDirectory = std::filesystem::path(Request.SourcePath).parent_path();
-        if (!ParentDirectory.empty()) {
-            OwnedSearchPaths.push_back(ParentDirectory.string());
-        }
+    const std::filesystem::path ParentDirectory = std::filesystem::path(Request.SourcePath).parent_path();
+    if (!ParentDirectory.empty()) {
+        SearchPaths.push_back(ParentDirectory.string());
     }
+    return true;
+}
 
-    const shader_cache::SourceFile MainSource{.Path = VirtualPath, .ContentHash = shader_cache::HashText(SourceText)};
-    std::filesystem::path CachePath;
-    if (!Impl->CacheDirectory.empty()) {
-        CachePath = shader_cache::EntryPath(Impl->CacheDirectory, Request, Impl->BuildTag);
-        if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(CachePath, MainSource)) {
-            Result.SpirvWords = std::move(Cached->SpirvWords);
-            Result.Reflection = std::move(Cached->Reflection);
-            Result.Success = true;
-            ++Impl->CacheHitCount;
-            return Result;
-        }
-    }
-
+// A session that compiles to SPIR-V 1.5 with scalar buffer layout, column-major matrices and entry point names kept.
+[[nodiscard]] Slang::ComPtr<slang::ISession> CreateSpirvSession(
+    slang::IGlobalSession& GlobalSession,
+    const std::vector<std::string>& SearchPaths
+) {
     std::vector<const char*> RawSearchPaths;
-    RawSearchPaths.reserve(OwnedSearchPaths.size());
-    for (const std::string& PathString : OwnedSearchPaths) {
+    RawSearchPaths.reserve(SearchPaths.size());
+    for (const std::string& PathString : SearchPaths) {
         RawSearchPaths.push_back(PathString.c_str());
     }
 
@@ -427,7 +411,7 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     slang::TargetDesc Target{};
     Target.structureSize = sizeof(slang::TargetDesc);
     Target.format = SLANG_SPIRV;
-    Target.profile = Impl->GlobalSession->findProfile("spirv_1_5");
+    Target.profile = GlobalSession.findProfile("spirv_1_5");
     Target.forceGLSLScalarBufferLayout = true;
     Target.compilerOptionEntries = TargetOptions.data();
     Target.compilerOptionEntryCount = static_cast<u32>(TargetOptions.size());
@@ -441,81 +425,93 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     SessionDesc.searchPathCount = static_cast<SlangInt>(RawSearchPaths.size());
 
     Slang::ComPtr<slang::ISession> Session;
-    if (SLANG_FAILED(Impl->GlobalSession->createSession(SessionDesc, Session.writeRef())) || Session == nullptr) {
-        Result.Diagnostics = "Failed to create Slang compilation session";
-        ++Impl->FailedCount;
-        return Result;
+    if (SLANG_FAILED(GlobalSession.createSession(SessionDesc, Session.writeRef()))) {
+        return nullptr;
     }
+    return Session;
+}
 
+// Loads the module, finds the entry point and links them into one program; null on failure (Diagnostics says why).
+[[nodiscard]] Slang::ComPtr<slang::IComponentType> LoadAndLinkProgram(
+    slang::ISession& Session,
+    const ShaderCompileRequest& Request,
+    const std::string& VirtualPath,
+    const std::string& SourceText,
+    slang::IModule*& OutModule,
+    std::string& Diagnostics
+) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
-    slang::IModule* Module = Session->loadModuleFromSourceString(
+    OutModule = Session.loadModuleFromSourceString(
         Request.ModuleName.c_str(),
         VirtualPath.c_str(),
         SourceText.c_str(),
         DiagnosticsBlob.writeRef()
     );
-    AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
-    if (Module == nullptr) {
-        PLANA_LOG_ERROR("Slang module load failed ({}): {}", Request.ModuleName, Result.Diagnostics);
-        ++Impl->FailedCount;
-        return Result;
+    AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
+    if (OutModule == nullptr) {
+        PLANA_LOG_ERROR("Slang module load failed ({}): {}", Request.ModuleName, Diagnostics);
+        return nullptr;
     }
 
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IEntryPoint> EntryPoint;
-    const SlangResult EntryPointResult = Module->findAndCheckEntryPoint(
+    const SlangResult EntryPointResult = OutModule->findAndCheckEntryPoint(
         Request.EntryPoint.c_str(),
         ToSlangStage(Request.Stage),
         EntryPoint.writeRef(),
         DiagnosticsBlob.writeRef()
     );
-    AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
+    AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
     if (SLANG_FAILED(EntryPointResult) || EntryPoint == nullptr) {
         PLANA_LOG_ERROR(
             "Slang entry point '{}' not found in '{}': {}",
             Request.EntryPoint,
             Request.ModuleName,
-            Result.Diagnostics
+            Diagnostics
         );
-        ++Impl->FailedCount;
-        return Result;
+        return nullptr;
     }
 
-    const std::array<slang::IComponentType*, 2> Components = {Module, EntryPoint.get()};
+    const std::array<slang::IComponentType*, 2> Components = {OutModule, EntryPoint.get()};
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IComponentType> Composite;
-    const SlangResult ComponentResult = Session->createCompositeComponentType(
+    const SlangResult ComponentResult = Session.createCompositeComponentType(
         Components.data(),
         static_cast<SlangInt>(Components.size()),
         Composite.writeRef(),
         DiagnosticsBlob.writeRef()
     );
-    AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
+    AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
     if (SLANG_FAILED(ComponentResult) || Composite == nullptr) {
-        ++Impl->FailedCount;
-        return Result;
+        return nullptr;
     }
 
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IComponentType> LinkedProgram;
     const SlangResult LinkResult = Composite->link(LinkedProgram.writeRef(), DiagnosticsBlob.writeRef());
-    AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
+    AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
     if (SLANG_FAILED(LinkResult) || LinkedProgram == nullptr) {
-        PLANA_LOG_ERROR("Slang link failed ({}): {}", Request.ModuleName, Result.Diagnostics);
-        ++Impl->FailedCount;
-        return Result;
+        PLANA_LOG_ERROR("Slang link failed ({}): {}", Request.ModuleName, Diagnostics);
+        return nullptr;
     }
+    return LinkedProgram;
+}
 
-    DiagnosticsBlob = nullptr;
+// Copies the program's SPIR-V words and entry point name into Result; false when code generation failed.
+[[nodiscard]] bool ExtractSpirv(
+    slang::IComponentType& LinkedProgram,
+    const ShaderCompileRequest& Request,
+    CompiledShaderBlob& Result
+) {
+    Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
     Slang::ComPtr<slang::IBlob> SpirvBlob;
     const SlangResult CodeResult =
-        LinkedProgram->getEntryPointCode(0, 0, SpirvBlob.writeRef(), DiagnosticsBlob.writeRef());
+        LinkedProgram.getEntryPointCode(0, 0, SpirvBlob.writeRef(), DiagnosticsBlob.writeRef());
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (SLANG_FAILED(CodeResult) || SpirvBlob == nullptr || SpirvBlob->getBufferSize() == 0 ||
         (SpirvBlob->getBufferSize() % sizeof(u32)) != 0) {
         PLANA_LOG_ERROR("Slang SPIR-V codegen failed ({}): {}", Request.ModuleName, Result.Diagnostics);
-        ++Impl->FailedCount;
-        return Result;
+        return false;
     }
 
     const usize WordCount = SpirvBlob->getBufferSize() / sizeof(u32);
@@ -524,82 +520,141 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 
     const std::string ParsedEntryName = ExtractSpirvOpEntryPointName(Result.SpirvWords);
     Result.Reflection.SpirvEntryPoint = ParsedEntryName.empty() ? Request.EntryPoint : ParsedEntryName;
+    return true;
+}
 
-    // Extract Slang reflection layout (global + entry-point parameters, vertex inputs, compute WG).
-    DiagnosticsBlob = nullptr;
-    slang::ProgramLayout* Layout = LinkedProgram->getLayout(0, DiagnosticsBlob.writeRef());
-    AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
-    if (Layout != nullptr) {
-        const u32 GlobalParamCount = Layout->getParameterCount();
-        for (u32 Index = 0; Index < GlobalParamCount; ++Index) {
-            ExtractParameterReflection(Layout->getParameterByIndex(Index), Result.Reflection);
+// Adds a vertex shader's varying input (one field of its input struct, or the parameter itself) to the reflection.
+void CollectVertexInput(slang::VariableLayoutReflection* Var, usize BaseLocation, ShaderReflection& Reflection) {
+    const slang::ParameterCategory Cat = Var->getCategory();
+    if (Cat != slang::ParameterCategory::VaryingInput) {
+        return;
+    }
+    slang::TypeReflection* TypeRef = Var->getType();
+    u32 Scalars = 1;
+    if (TypeRef != nullptr && TypeRef->getKind() == slang::TypeReflection::Kind::Vector) {
+        Scalars = static_cast<u32>(TypeRef->getElementCount());
+    }
+    Reflection.VertexInputs.push_back(
+        ReflectedVertexInput{
+            .Name = Var->getName() != nullptr ? Var->getName() : "",
+            .SemanticName = Var->getSemanticName() != nullptr ? Var->getSemanticName() : "",
+            .SemanticIndex = static_cast<u32>(Var->getSemanticIndex()),
+            .Location = static_cast<u32>(BaseLocation + Var->getOffset(SLANG_PARAMETER_CATEGORY_VARYING_INPUT)),
+            .ScalarCount = Scalars,
         }
+    );
+}
 
-        if (Layout->getEntryPointCount() > 0) {
-            slang::EntryPointReflection* EntryPointLayout = Layout->getEntryPointByIndex(0);
-            if (EntryPointLayout != nullptr) {
-                if (Request.Stage == ShaderStage::Compute) {
-                    std::array<SlangUInt, 3> GroupDimensions{1, 1, 1};
-                    EntryPointLayout->getComputeThreadGroupSize(3, GroupDimensions.data());
-                    Result.Reflection.ThreadGroupSize = {
-                        static_cast<u32>(GroupDimensions[0]),
-                        static_cast<u32>(GroupDimensions[1]),
-                        static_cast<u32>(GroupDimensions[2]),
-                    };
-                }
-
-                const u32 EntryPointParamCount = EntryPointLayout->getParameterCount();
-                for (u32 Index = 0; Index < EntryPointParamCount; ++Index) {
-                    slang::VariableLayoutReflection* EntryPointParam = EntryPointLayout->getParameterByIndex(Index);
-                    if (EntryPointParam == nullptr) {
-                        continue;
-                    }
-                    ExtractParameterReflection(EntryPointParam, Result.Reflection);
-
-                    if (Request.Stage == ShaderStage::Vertex) {
-                        auto CollectVarying = [&](slang::VariableLayoutReflection* Var, usize BaseLocation) {
-                            const slang::ParameterCategory Cat = Var->getCategory();
-                            if (Cat != slang::ParameterCategory::VaryingInput) {
-                                return;
-                            }
-                            slang::TypeReflection* TypeRef = Var->getType();
-                            u32 Scalars = 1;
-                            if (TypeRef != nullptr && TypeRef->getKind() == slang::TypeReflection::Kind::Vector) {
-                                Scalars = static_cast<u32>(TypeRef->getElementCount());
-                            }
-                            Result.Reflection.VertexInputs.push_back(
-                                ReflectedVertexInput{
-                                    .Name = Var->getName() != nullptr ? Var->getName() : "",
-                                    .SemanticName = Var->getSemanticName() != nullptr ? Var->getSemanticName() : "",
-                                    .SemanticIndex = static_cast<u32>(Var->getSemanticIndex()),
-                                    .Location = static_cast<u32>(
-                                        BaseLocation + Var->getOffset(SLANG_PARAMETER_CATEGORY_VARYING_INPUT)
-                                    ),
-                                    .ScalarCount = Scalars,
-                                }
-                            );
-                        };
-
-                        slang::TypeLayoutReflection* EntryPointType = EntryPointParam->getTypeLayout();
-                        if (EntryPointType != nullptr &&
-                            EntryPointType->getKind() == slang::TypeReflection::Kind::Struct) {
-                            const usize BaseLocation =
-                                EntryPointParam->getOffset(SLANG_PARAMETER_CATEGORY_VARYING_INPUT);
-                            const u32 StructFields = EntryPointType->getFieldCount();
-                            for (u32 FIndex = 0; FIndex < StructFields; ++FIndex) {
-                                slang::VariableLayoutReflection* Field = EntryPointType->getFieldByIndex(FIndex);
-                                if (Field != nullptr) {
-                                    CollectVarying(Field, BaseLocation);
-                                }
-                            }
-                        } else {
-                            CollectVarying(EntryPointParam, 0);
-                        }
-                    }
-                }
-            }
+void CollectVertexInputs(slang::VariableLayoutReflection* EntryPointParam, ShaderReflection& Reflection) {
+    slang::TypeLayoutReflection* EntryPointType = EntryPointParam->getTypeLayout();
+    if (EntryPointType == nullptr || EntryPointType->getKind() != slang::TypeReflection::Kind::Struct) {
+        CollectVertexInput(EntryPointParam, 0, Reflection);
+        return;
+    }
+    const usize BaseLocation = EntryPointParam->getOffset(SLANG_PARAMETER_CATEGORY_VARYING_INPUT);
+    const u32 StructFields = EntryPointType->getFieldCount();
+    for (u32 FIndex = 0; FIndex < StructFields; ++FIndex) {
+        slang::VariableLayoutReflection* Field = EntryPointType->getFieldByIndex(FIndex);
+        if (Field != nullptr) {
+            CollectVertexInput(Field, BaseLocation, Reflection);
         }
     }
+}
+
+// Fills the reflection from the linked program's layout: global and entry point parameters, the compute thread group
+// size and the vertex inputs.
+void ReflectProgramLayout(
+    slang::IComponentType& LinkedProgram,
+    const ShaderCompileRequest& Request,
+    CompiledShaderBlob& Result
+) {
+    Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
+    slang::ProgramLayout* Layout = LinkedProgram.getLayout(0, DiagnosticsBlob.writeRef());
+    AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
+    if (Layout == nullptr) {
+        return;
+    }
+    const u32 GlobalParamCount = Layout->getParameterCount();
+    for (u32 Index = 0; Index < GlobalParamCount; ++Index) {
+        ExtractParameterReflection(Layout->getParameterByIndex(Index), Result.Reflection);
+    }
+
+    slang::EntryPointReflection* EntryPointLayout =
+        Layout->getEntryPointCount() > 0 ? Layout->getEntryPointByIndex(0) : nullptr;
+    if (EntryPointLayout == nullptr) {
+        return;
+    }
+    if (Request.Stage == ShaderStage::Compute) {
+        std::array<SlangUInt, 3> GroupDimensions{1, 1, 1};
+        EntryPointLayout->getComputeThreadGroupSize(3, GroupDimensions.data());
+        Result.Reflection.ThreadGroupSize = {
+            static_cast<u32>(GroupDimensions[0]),
+            static_cast<u32>(GroupDimensions[1]),
+            static_cast<u32>(GroupDimensions[2]),
+        };
+    }
+    const u32 EntryPointParamCount = EntryPointLayout->getParameterCount();
+    for (u32 Index = 0; Index < EntryPointParamCount; ++Index) {
+        slang::VariableLayoutReflection* EntryPointParam = EntryPointLayout->getParameterByIndex(Index);
+        if (EntryPointParam == nullptr) {
+            continue;
+        }
+        ExtractParameterReflection(EntryPointParam, Result.Reflection);
+        if (Request.Stage == ShaderStage::Vertex) {
+            CollectVertexInputs(EntryPointParam, Result.Reflection);
+        }
+    }
+}
+
+}  // namespace
+
+CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) {
+    CompiledShaderBlob Result{};
+    Result.Reflection.EntryPoint = Request.EntryPoint;
+    Result.Reflection.Stage = Request.Stage;
+
+    if (!IsInitialized()) {
+        Result.Diagnostics = "ShaderCompiler is not initialized";
+        ++Impl->FailedCount;
+        return Result;
+    }
+
+    std::string SourceText = Request.SourceCode;
+    std::string VirtualPath = Request.SourcePath.empty() ? (Request.ModuleName + ".slang") : Request.SourcePath;
+    std::vector<std::string> OwnedSearchPaths = Request.SearchPaths;
+    if (SourceText.empty() && !Request.SourcePath.empty() &&
+        !ReadShaderSourceFile(Request, SourceText, OwnedSearchPaths, Result.Diagnostics)) {
+        ++Impl->FailedCount;
+        return Result;
+    }
+
+    const shader_cache::SourceFile MainSource{.Path = VirtualPath, .ContentHash = shader_cache::HashText(SourceText)};
+    std::filesystem::path CachePath;
+    if (!Impl->CacheDirectory.empty()) {
+        CachePath = shader_cache::EntryPath(Impl->CacheDirectory, Request, Impl->BuildTag);
+        if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(CachePath, MainSource)) {
+            Result.SpirvWords = std::move(Cached->SpirvWords);
+            Result.Reflection = std::move(Cached->Reflection);
+            Result.Success = true;
+            ++Impl->CacheHitCount;
+            return Result;
+        }
+    }
+
+    Slang::ComPtr<slang::ISession> Session = CreateSpirvSession(*Impl->GlobalSession, OwnedSearchPaths);
+    if (Session == nullptr) {
+        Result.Diagnostics = "Failed to create Slang compilation session";
+        ++Impl->FailedCount;
+        return Result;
+    }
+    slang::IModule* Module = nullptr;
+    Slang::ComPtr<slang::IComponentType> LinkedProgram =
+        LoadAndLinkProgram(*Session, Request, VirtualPath, SourceText, Module, Result.Diagnostics);
+    if (LinkedProgram == nullptr || !ExtractSpirv(*LinkedProgram, Request, Result)) {
+        ++Impl->FailedCount;
+        return Result;
+    }
+    ReflectProgramLayout(*LinkedProgram, Request, Result);
 
     Result.Success = true;
     ++Impl->CompiledCount;
