@@ -67,6 +67,9 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
                 Name.empty() ? std::format("Entity #{}", Entity.Index) : std::format("{} [{}]", Name, Entity.Index);
         }
         Row.Style = Entity == SelectedEntity ? "editor_selected" : "row";
+        const auto* Visibility = WorldRef.TryGet<world::VisibilityComponent>(Entity);
+        const bool Hidden = Visibility != nullptr && Visibility->Value == world::Visibility::Hidden;
+        Row.VisibilityIcon = Hidden ? "editor.icon.eye_off" : "editor.icon.eye";
     }
     Rows.resize(Shown);
     const std::string& ScenePath = RuntimePtr->GetLoadedScenePath();
@@ -342,6 +345,32 @@ void EditorSession::ImplState::UpdateOutputLogRows() {
                                      : std::string("Info and above");
 }
 
+void EditorSession::ImplState::ToggleVisibility(const ui::UiRequestedAction& Action) {
+    const std::vector<EditorEntityItem>& Rows = Shell.GetResource().Entities;
+    if (!Action.Item.has_value() || *Action.Item >= Rows.size()) {
+        return;
+    }
+    world::World& WorldRef = RuntimePtr->GetWorld();
+    const world::EntityId Entity = WorldRef.Resolve(Rows[*Action.Item].Target);
+    if (!WorldRef.IsAlive(Entity)) {
+        return;
+    }
+    const auto* Visibility = WorldRef.TryGet<world::VisibilityComponent>(Entity);
+    const bool Hidden = Visibility != nullptr && Visibility->Value == world::Visibility::Hidden;
+    // Through entity_patch, the edit command agents use (AGENTS.md rule `shared-editor-commands`).
+    const core::Json Params{
+        {"uuid", WorldRef.GetUuid(Entity).ToString()},
+        {"components",
+         core::Json{
+             {world::VisibilityComponent::DescribeType().Name, core::Json{{"value", Hidden ? "Inherited" : "Hidden"}}}
+         }},
+    };
+    if (core::Result<core::Json> Patched = Commands->Invoke("entity_patch", Params, agent::EditSource::Human());
+        !Patched) {
+        StatusBanner = std::format("Visibility: {}", Patched.error().Message);
+    }
+}
+
 bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.outliner_search"_id) {
         OutlinerSearch = Action.Text;
@@ -349,6 +378,8 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
         DetailsSearch = Action.Text;
         // World Settings rows are kept until a tuning changes; the new search rebuilds them.
         ShownTuningRevisions.clear();
+    } else if (Action.Action == "editor.toggle_visibility"_id) {
+        ToggleVisibility(Action);
     } else if (Action.Action == "editor.output_log_clear"_id) {
         OutputLogClearedAfter = RuntimePtr->GetLogHistory().GetLastSequence();
         OutputLogShownSequence.reset();

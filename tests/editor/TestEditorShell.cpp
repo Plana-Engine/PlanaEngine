@@ -328,6 +328,32 @@ TEST_CASE("plana::editor Outliner and Details search fields filter their rows", 
     CHECK(World.Get<world::VisibilityComponent>(Lamp).Value == world::Visibility::Hidden);
 }
 
+TEST_CASE("plana::editor Outliner eye hides an entity and shows it again", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Lamp = World.Spawn("lamp");
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Session.SelectEntity({});
+
+    // The eye is the 26 px button at the right end of the 22 px row; it does not select the row.
+    const ui::UiNodeRect Rows = Test.Node("outliner_rows");
+    const core::Vec2 Eye{Rows.MinPixels.x + Rows.SizePixels.x - 13.0f, Rows.MinPixels.y + 11.0f};
+    Test.Click(Eye);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    REQUIRE(World.Has<world::VisibilityComponent>(Lamp));
+    CHECK(World.Get<world::VisibilityComponent>(Lamp).Value == world::Visibility::Hidden);
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+
+    Test.Click(Eye);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.Get<world::VisibilityComponent>(Lamp).Value == world::Visibility::Inherited);
+}
+
 TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {

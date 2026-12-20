@@ -42,13 +42,15 @@ struct EditorMenuItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One row of the Outliner: the entity's name and the row's panel style (selected or not).
+// One row of the Outliner: the entity's name, the row's panel style (selected or not) and the string key of its eye
+// icon (shown or hidden).
 struct EditorEntityItem {
     // The click target and the label travel together when rows move.
     world::EntityRef Target;
     std::string Name;
     std::string Text;
     std::string Style = "row";
+    std::string VisibilityIcon = "editor.icon.eye";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

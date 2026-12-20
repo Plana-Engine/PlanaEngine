@@ -752,15 +752,26 @@
       }
     },
     {
+      "name": "play_pause_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "play_pause"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
       "name": "play_pause_icon",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "play_pause"
+          "parent": "play_pause_icon_box"
         },
         "Text": {
           "key": "editor.icon.play",
-          "style": "editor_body"
+          "style": "editor_icon"
         },
         "UiBind": {
           "bindings": [
@@ -853,15 +864,26 @@
       }
     },
     {
+      "name": "stop_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "stop"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
       "name": "stop_icon",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "stop"
+          "parent": "stop_icon_box"
         },
         "Text": {
           "key": "editor.icon.stop",
-          "style": "editor_body"
+          "style": "editor_icon"
         }
       }
     },
@@ -942,15 +964,26 @@
       }
     },
     {
+      "name": "step_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "step"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
       "name": "step_icon",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "step"
+          "parent": "step_icon_box"
         },
         "Text": {
           "key": "editor.icon.step",
-          "style": "editor_body"
+          "style": "editor_icon"
         }
       }
     },
@@ -1015,6 +1048,9 @@
         "Node": {
           "flex_direction": "Row",
           "flex_grow_factor": 1
+        },
+        "Panel": {
+          "style": "editor_page"
         }
       }
     },
@@ -1148,6 +1184,8 @@
           "parent": "tools_tab_row"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "padding_left": "12px",
@@ -1158,6 +1196,33 @@
         },
         "TabButton": {
           "page": "content_browser"
+        }
+      }
+    },
+    {
+      "name": "tab_content_browser_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_content_browser"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_content_browser_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_content_browser_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.content_browser",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1189,6 +1254,8 @@
           "parent": "tools_tab_row"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "padding_left": "12px",
@@ -1199,6 +1266,33 @@
         },
         "TabButton": {
           "page": "output_log"
+        }
+      }
+    },
+    {
+      "name": "tab_output_log_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_output_log"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_output_log_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_output_log_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.output_log",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1230,6 +1324,8 @@
           "parent": "tools_tab_row"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "padding_left": "12px",
@@ -1240,6 +1336,33 @@
         },
         "TabButton": {
           "page": "profiler"
+        }
+      }
+    },
+    {
+      "name": "tab_profiler_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_profiler"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_profiler_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_profiler_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.profiler",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1271,6 +1394,8 @@
           "parent": "tools_tab_row"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "padding_left": "12px",
@@ -1281,6 +1406,33 @@
         },
         "TabButton": {
           "page": "diagnostics"
+        }
+      }
+    },
+    {
+      "name": "tab_diagnostics_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_diagnostics"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_diagnostics_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_diagnostics_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.diagnostics",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1594,6 +1746,8 @@
           "parent": "status_bar"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "height": "20px",
           "justify_content": "Center",
@@ -1606,6 +1760,33 @@
         },
         "UiAction": {
           "name": "editor.bottom_panel_content_browser"
+        }
+      }
+    },
+    {
+      "name": "status_content_browser_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "status_content_browser"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "status_content_browser_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "status_content_browser_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.content_browser",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1637,6 +1818,8 @@
           "parent": "status_bar"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "height": "20px",
           "justify_content": "Center",
@@ -1649,6 +1832,33 @@
         },
         "UiAction": {
           "name": "editor.bottom_panel_output_log"
+        }
+      }
+    },
+    {
+      "name": "status_output_log_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "status_output_log"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "status_output_log_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "status_output_log_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.output_log",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1680,6 +1890,8 @@
           "parent": "status_bar"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "height": "20px",
           "justify_content": "Center",
@@ -1692,6 +1904,33 @@
         },
         "UiAction": {
           "name": "editor.bottom_panel_profiler"
+        }
+      }
+    },
+    {
+      "name": "status_profiler_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "status_profiler"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "status_profiler_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "status_profiler_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.profiler",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1723,6 +1962,8 @@
           "parent": "status_bar"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "height": "20px",
           "justify_content": "Center",
@@ -1735,6 +1976,33 @@
         },
         "UiAction": {
           "name": "editor.bottom_panel_diagnostics"
+        }
+      }
+    },
+    {
+      "name": "status_diagnostics_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "status_diagnostics"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "status_diagnostics_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "status_diagnostics_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.diagnostics",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1886,6 +2154,8 @@
           "parent": "outliner_tab_row"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "padding_left": "12px",
@@ -1896,6 +2166,33 @@
         },
         "TabButton": {
           "page": "outliner"
+        }
+      }
+    },
+    {
+      "name": "tab_outliner_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_outliner"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_outliner_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_outliner_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.outliner",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -1999,6 +2296,8 @@
           "parent": "details_tab_row"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "padding_left": "12px",
@@ -2009,6 +2308,33 @@
         },
         "TabButton": {
           "page": "details"
+        }
+      }
+    },
+    {
+      "name": "tab_details_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_details"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_details_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_details_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.details",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -2040,6 +2366,8 @@
           "parent": "details_tab_row"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "padding_left": "12px",
@@ -2050,6 +2378,33 @@
         },
         "TabButton": {
           "page": "world_settings"
+        }
+      }
+    },
+    {
+      "name": "tab_world_settings_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_world_settings"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_world_settings_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_world_settings_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.world_settings",
+          "style": "editor_icon_muted"
         }
       }
     },
@@ -2238,6 +2593,8 @@
           "parent": "chat_tab_row"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "padding_left": "12px",
@@ -2248,6 +2605,33 @@
         },
         "TabButton": {
           "page": "ai_chat"
+        }
+      }
+    },
+    {
+      "name": "tab_ai_chat_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_ai_chat"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_ai_chat_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_ai_chat_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.ai_chat",
+          "style": "editor_icon_muted"
         }
       }
     },

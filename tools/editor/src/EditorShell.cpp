@@ -36,6 +36,7 @@ const core::TypeDescriptor& EditorEntityItem::DescribeType() {
         core::TypeBuilder<EditorEntityItem>("EditorEntityItem", "One row of the Editor's Outliner")
             .Field("Text", &EditorEntityItem::Text)
             .Field("Style", &EditorEntityItem::Style)
+            .Field("VisibilityIcon", &EditorEntityItem::VisibilityIcon)
             .Build();
     return Descriptor;
 }
@@ -223,6 +224,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.outliner_search"_id,
         "editor.details_search"_id,
         "editor.output_log_clear"_id,
+        "editor.toggle_visibility"_id,
     };
     return Names;
 }

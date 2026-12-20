@@ -140,7 +140,7 @@
         "text": "editor_body"
       },
       "pressed": {
-        "panel": "editor_selected",
+        "panel": "editor_page",
         "text": "editor_body"
       }
     },
@@ -220,23 +220,24 @@
   "palette": {
     "accent": [0.35, 0.6, 1.0, 1.0],
     "accent_pressed": [0.25, 0.45, 0.8, 1.0],
-    "editor_bar": [0.09, 0.1, 0.12, 1.0],
-    "editor_border": [0.26, 0.28, 0.33, 1.0],
+    "editor_bar": [0.11, 0.114, 0.122, 1.0],
+    "editor_border": [0.24, 0.25, 0.27, 1.0],
     "editor_chat_ai": [0.55, 0.9, 0.6, 1.0],
     "editor_chat_user": [0.55, 0.75, 1.0, 1.0],
     "editor_dim": [0.0, 0.0, 0.0, 0.45],
     "editor_error": [1.0, 0.45, 0.35, 1.0],
-    "editor_field": [0.1, 0.11, 0.13, 1.0],
+    "editor_field": [0.09, 0.094, 0.1, 1.0],
     "editor_hint": [0.0, 0.0, 0.0, 0.55],
-    "editor_hover": [0.25, 0.38, 0.58, 0.85],
+    "editor_hover": [0.28, 0.29, 0.31, 1.0],
+    "editor_page": [0.145, 0.149, 0.157, 1.0],
     "editor_paused": [0.9, 0.62, 0.15, 1.0],
     "editor_playing": [0.25, 0.7, 0.3, 1.0],
-    "editor_popup": [0.13, 0.14, 0.17, 1.0],
+    "editor_popup": [0.17, 0.175, 0.185, 1.0],
     "editor_question": [1.0, 0.8, 0.3, 1.0],
-    "editor_selected": [0.22, 0.35, 0.54, 1.0],
-    "editor_text": [0.92, 0.93, 0.95, 1.0],
-    "editor_text_muted": [0.58, 0.61, 0.67, 1.0],
-    "editor_tool": [0.2, 0.32, 0.5, 0.85],
+    "editor_selected": [0.16, 0.32, 0.55, 1.0],
+    "editor_text": [0.88, 0.89, 0.91, 1.0],
+    "editor_text_muted": [0.56, 0.58, 0.62, 1.0],
+    "editor_tool": [0.21, 0.215, 0.23, 1.0],
     "panel": [0.08, 0.09, 0.11, 0.92],
     "panel_border": [0.3, 0.32, 0.36, 1.0],
     "selection": [0.35, 0.6, 1.0, 0.4],
@@ -299,6 +300,9 @@
     },
     "editor_hover": {
       "background_color": "editor_hover"
+    },
+    "editor_page": {
+      "background_color": "editor_page"
     },
     "editor_popup": {
       "background_color": "editor_popup",
@@ -436,6 +440,16 @@
       "color": "accent",
       "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
+    },
+    "editor_icon": {
+      "color": "editor_text",
+      "font": "engine://fonts/lucide/LucideEditorIcons.ttf",
+      "size_pixels": 15
+    },
+    "editor_icon_muted": {
+      "color": "editor_text_muted",
+      "font": "engine://fonts/lucide/LucideEditorIcons.ttf",
+      "size_pixels": 15
     },
     "editor_muted": {
       "color": "editor_text_muted",
