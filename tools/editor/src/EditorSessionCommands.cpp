@@ -87,7 +87,8 @@ void EditorSession::ImplState::StepOneTick() {
         SetPaused(true);
         return;
     }
-    StepRequested = true;
+    // The running engine takes the tick on its next frame: no frame runs inside this call.
+    (void)InvokeAsPerson("sim_step", {{"frames", 1}, {"queue", true}});
     PlayedSinceOpen = true;
 }
 

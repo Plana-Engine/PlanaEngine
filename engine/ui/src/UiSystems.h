@@ -174,6 +174,14 @@ struct UiTextures {
 };
 
 // A press on a DragSource: it becomes a drag once the pointer moves a few pixels, and a drop on release.
+// The scroll bar thumb the pointer holds: its Node, and where on the thumb (display pixels from its top) it was taken.
+struct UiScrollBarDrag {
+    static constexpr std::string_view ResourceName = "UiScrollBarDrag";
+
+    world::EntityRef Node{};
+    f32 GrabPixels = 0.0f;
+};
+
 struct UiDrag {
     static constexpr std::string_view ResourceName = "UiDrag";
 
@@ -225,6 +233,23 @@ struct SliderTrack {
 };
 
 [[nodiscard]] SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale);
+
+// A scrolling Node's bar along its right edge (display pixels), or nothing while its content fits its box.
+struct ScrollBarPlace {
+    core::Vec2 TrackMin{0.0f, 0.0f};
+    core::Vec2 TrackSize{0.0f, 0.0f};
+    core::Vec2 ThumbMin{0.0f, 0.0f};
+    core::Vec2 ThumbSize{0.0f, 0.0f};
+    // How far the thumb can move, and how far the content can scroll, in display pixels.
+    f32 TravelPixels = 0.0f;
+    f32 ReachPixels = 0.0f;
+};
+
+[[nodiscard]] std::optional<ScrollBarPlace> PlaceScrollBar(
+    const NodeRuntimeComponent& Placed,
+    const UiScrollBarStyle& Style,
+    f32 Scale
+);
 
 // The x of a caret before Byte (or after the last stop at or before it), from the text's left edge.
 [[nodiscard]] f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte);

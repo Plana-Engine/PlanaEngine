@@ -29,6 +29,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/Time.h"
 
 namespace {
 
@@ -460,7 +461,10 @@ TEST_CASE("plana::editor StartPaused opens every scene paused until Play", "[edi
     Engine.Shutdown();
 }
 
-TEST_CASE("plana::editor draws from the viewer camera until Play and again after Stop", "[editor][camera]") {
+TEST_CASE(
+    "plana::editor draws from the viewer camera until Play and again after Stop, not while paused",
+    "[editor][camera]"
+) {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-viewer-camera-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -486,6 +490,26 @@ TEST_CASE("plana::editor draws from the viewer camera until Play and again after
 
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
+
+    // Pause keeps drawing from the game's camera, and one step moves the game one tick in that view.
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F8);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Paused);
+    CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
+    // The paused engine still runs its ticks with no time passing; a step lets exactly one of them move time.
+    const auto MovingTicks = [&Engine](plana::i32 Frames) {
+        plana::i32 Moving = 0;
+        for (plana::i32 Frame = 0; Frame < Frames; ++Frame) {
+            REQUIRE(Engine.StepFrames(1) == 1);
+            const auto* Time = Engine.GetWorld().TryGetResource<plana::world::FixedTime>();
+            Moving += (Time != nullptr && Time->DeltaSec > 0.0f) ? 1 : 0;
+        }
+        return Moving;
+    };
+    CHECK(MovingTicks(3) == 0);
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F9);
+    CHECK(MovingTicks(3) == 1);
     CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
 
     plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::Escape);

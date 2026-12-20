@@ -70,8 +70,6 @@ struct EditorSession::ImplState {
     bool PointerDown = false;
     bool DraggingSlider = false;
     bool PlayedSinceOpen = true;
-    // sim_step runs whole frames, so a step asked for during a frame waits for the gap before the next one.
-    bool StepRequested = false;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};

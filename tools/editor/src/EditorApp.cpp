@@ -69,7 +69,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         InitialSelectionDone = true;
     }
     WasRunning = Running;
-    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != EditorPlayState::Playing);
+    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
     if (!Typing) {
         HandleViewHotkeys(*Commands, Keys);
     }
@@ -140,7 +140,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || SaveChordHeld;
     RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
     RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
-    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != EditorPlayState::Playing);
+    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
     world::World& WorldRef = RuntimePtr->GetWorld();
     if (!WorldRef.IsAlive(SelectedEntity)) {
         return;
@@ -208,7 +208,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     if (Impl->ChatPanel->IsContinuingGame()) {
         Impl->PlayedSinceOpen = true;
     }
-    TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() != EditorPlayState::Playing);
+    TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() == EditorPlayState::Editing);
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
     Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);
 
@@ -240,12 +240,8 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         }
     );
 
-    Impl->StepRequested = false;
     Impl->BetweenFramesCallbackId = TargetRuntime.RegisterFrameBoundaryHook([this] {
         Impl->SwapGameCodeIfBuilt();
-        if (std::exchange(Impl->StepRequested, false) && Impl->RuntimePtr->IsSimulationPaused()) {
-            (void)Impl->InvokeAsPerson("sim_step", {{"frames", 1}});
-        }
     });
 
     Impl->Initialized = true;

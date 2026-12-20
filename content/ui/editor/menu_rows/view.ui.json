@@ -6,7 +6,8 @@
       "name": "item",
       "components": {
         "Node": {
-          "flex_direction": "Column"
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0
         }
       }
     },

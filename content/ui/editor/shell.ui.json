@@ -205,7 +205,13 @@
           "parent": "menu_load_scene_popup"
         },
         "Node": {
-          "flex_direction": "Column"
+          "flex_direction": "Column",
+          "max_height": "420px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.load_scene_menu",
@@ -2875,7 +2881,6 @@
     {
       "name": "chat_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_ai_chat"
         },
@@ -2886,6 +2891,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.chat_rows",
@@ -3105,7 +3113,6 @@
     {
       "name": "output_log_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_output_log"
         },
@@ -3115,6 +3122,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.output_log_rows",
@@ -3171,7 +3181,6 @@
     {
       "name": "undo_history_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_undo_history"
         },
@@ -3181,6 +3190,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.history_rows",
@@ -3237,7 +3249,6 @@
     {
       "name": "activity_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_activity"
         },
@@ -3247,6 +3258,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.activity_rows",
@@ -4307,7 +4321,6 @@
     {
       "name": "outliner_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_outliner"
         },
@@ -4317,6 +4330,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.entities",
@@ -4375,7 +4391,6 @@
     {
       "name": "inspector_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_details"
         },
@@ -4385,6 +4400,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.inspector_rows",
@@ -4397,7 +4415,6 @@
     {
       "name": "tuning_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_world_settings"
         },
@@ -4407,6 +4424,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.tuning_rows",
@@ -4419,7 +4439,6 @@
     {
       "name": "diagnostics_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_diagnostics"
         },
@@ -4429,6 +4448,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.diagnostics_rows",
@@ -4464,7 +4486,6 @@
     {
       "name": "performance_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_profiler"
         },
@@ -4474,6 +4495,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.performance_rows",
@@ -4909,7 +4933,6 @@
     {
       "name": "content_tiles",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "page_content_browser"
         },
@@ -4921,6 +4944,9 @@
           "flex_wrap": "Wrap",
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.content_tiles",
@@ -5368,7 +5394,6 @@
     {
       "name": "shortcuts_rows",
       "components": {
-        "ScrollPosition": {},
         "ChildOf": {
           "parent": "shortcuts_window"
         },
@@ -5379,6 +5404,9 @@
           "flex_shrink_factor": 1,
           "overflow_x": "Clip",
           "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "EditorShell.shortcut_rows",

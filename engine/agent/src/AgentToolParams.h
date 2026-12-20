@@ -90,6 +90,8 @@ struct SimObserveParams {
 
 struct SimStepParams {
     u64 Frames = 1;
+    // Paused only: hand the ticks to the running engine's next frames and return without running a frame.
+    bool Queue = false;
     std::vector<SimInputFrameParams> Inputs;
     std::optional<SimObserveParams> Observe;
 

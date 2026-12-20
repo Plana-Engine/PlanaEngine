@@ -1,6 +1,7 @@
 // Virtual UiList: a scrolling list of a long game array makes only the rows in view, scrolls with the mouse wheel and
 // follows the focus moved by navigation.
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <format>
 #include <optional>
@@ -42,7 +43,7 @@ constexpr const char* BrowserScreen = R"({
     {"name": "files", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
                "overflow_y": "Scroll"},
-      "ScrollPosition": {},
+      "ScrollPosition": {"bar": "scroll_bar"},
       "UiList": {"from": "Content.files", "template": "game://ui/file_row.ui.json", "virtual": true}}}
   ]
 })";
@@ -236,6 +237,72 @@ TEST_CASE("The mouse wheel scrolls a virtual list and its rows follow", "[ui][li
     }
 }
 
+namespace {
+
+// Whether anything is drawn in the list's right-most 10 px, where its scroll bar sits (the rows draw no box there).
+bool DrawsScrollBar(const BrowserWorld& Test) {
+    return std::ranges::any_of(Test.Ui.GetDrawList().Vertices, [](const core::UiVertex& Vertex) {
+        return Vertex.Position.x > 689.0f && Vertex.Position.x < 701.0f;
+    });
+}
+
+ui::UiInput PointerAt(core::Vec2 At, bool Pressed, bool Down, bool Released) {
+    return ui::UiInput{
+        .PointerPresent = true,
+        .PointerPixels = At,
+        .PointerPressed = Pressed,
+        .PointerDown = Down,
+        .PointerReleased = Released,
+    };
+}
+
+}  // namespace
+
+TEST_CASE("A scrolling list draws its scroll bar only while its rows overflow it", "[ui][list][scroll_bar]") {
+    BrowserWorld Test;
+    Test.Open();
+    CHECK(DrawsScrollBar(Test));
+
+    Test.Files().resize(3);
+    Test.Update();
+    Test.Update();
+    CHECK_FALSE(DrawsScrollBar(Test));
+}
+
+TEST_CASE("The scroll bar's thumb drags the list, and a press on its track jumps there", "[ui][list][scroll_bar]") {
+    BrowserWorld Test;
+    Test.Open();
+    // The bar is 10 px wide at the list's right edge (x 690-700) over its 400 px; 400 of 40000 px in view gives a
+    // thumb of the style's 32 px minimum, travelling 368 px for 39600 px of scrolling.
+    const f32 Reach = (1000.0f * 40.0f) - 400.0f;
+
+    const ui::UiInputUse Pressed = Test.Input(PointerAt(core::Vec2{695.0f, 480.0f}, true, true, false));
+    CHECK(Pressed.PointerUsed);
+    // The thumb's middle went under the pointer: its top at 480 - 16 - 100 = 364 of 368 px.
+    CHECK(Test.ScrollOffset() == (364.0f / 368.0f) * Reach);
+    CHECK(Pressed.Actions.empty());
+
+    (void)Test.Input(PointerAt(core::Vec2{695.0f, 300.0f}, false, true, false));
+    CHECK(Test.ScrollOffset() == (184.0f / 368.0f) * Reach);
+    (void)Test.Input(PointerAt(core::Vec2{695.0f, 20.0f}, false, true, false));
+    CHECK(Test.ScrollOffset() == 0.0f);
+    const ui::UiInputUse Released = Test.Input(PointerAt(core::Vec2{695.0f, 20.0f}, false, false, true));
+    CHECK(Released.Actions.empty());
+
+    SECTION("letting go ends the drag") {
+        (void)Test.Input(PointerAt(core::Vec2{695.0f, 300.0f}, false, false, false));
+        CHECK(Test.ScrollOffset() == 0.0f);
+    }
+
+    SECTION("a press on the thumb keeps the point it took") {
+        // The thumb is at the top (100-132); taken 10 px into it and moved 92 px down: its top at 92 of 368 px.
+        (void)Test.Input(PointerAt(core::Vec2{695.0f, 110.0f}, true, true, false));
+        CHECK(Test.ScrollOffset() == 0.0f);
+        (void)Test.Input(PointerAt(core::Vec2{695.0f, 202.0f}, false, true, false));
+        CHECK(Test.ScrollOffset() == (92.0f / 368.0f) * Reach);
+    }
+}
+
 TEST_CASE("Moving the focus down a virtual list scrolls to the focused row", "[ui][list]") {
     BrowserWorld Test;
     Test.Open();
@@ -274,7 +341,10 @@ TEST_CASE("A virtual list that cannot scroll or has no fixed row height is refus
         "game://ui/browser.ui.json",
         Edited(BrowserScreen, R"("overflow_y": "Scroll")", R"("overflow_y": "Clip")")
     ));
-    CHECK_FALSE(Test.Ui.LoadScreen("game://ui/browser.ui.json", Edited(BrowserScreen, R"("ScrollPosition": {},)", "")));
+    CHECK_FALSE(Test.Ui.LoadScreen(
+        "game://ui/browser.ui.json",
+        Edited(BrowserScreen, R"("ScrollPosition": {"bar": "scroll_bar"},)", "")
+    ));
     Test.Template = Replaced(RowTemplate, R"("height": "40px")", R"("height": "10%")");
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/browser.ui.json", Parse(BrowserScreen)));
 }

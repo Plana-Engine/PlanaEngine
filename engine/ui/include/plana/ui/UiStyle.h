@@ -97,6 +97,16 @@ struct UiSliderStyle {
     f32 BorderPixels = 0.0f;
 };
 
+// The bar a scrolling Node (ScrollPosition.Bar) draws along its right edge while its content is taller than its box.
+struct UiScrollBarStyle {
+    core::StringId Track;
+    core::StringId Thumb;
+    core::StringId ThumbDragged;
+    f32 WidthPixels = 8.0f;
+    f32 MinThumbPixels = 24.0f;
+    f32 CornerRadiusPixels = 0.0f;
+};
+
 struct UiTextInputStyle {
     core::StringId Caret;
     core::StringId Selection;
@@ -115,6 +125,7 @@ struct UiStyles {
     std::unordered_map<core::StringId, UiCheckboxStyle, core::StringIdHasher> CheckboxStyles;
     std::unordered_map<core::StringId, UiSliderStyle, core::StringIdHasher> SliderStyles;
     std::unordered_map<core::StringId, UiTextInputStyle, core::StringIdHasher> TextInputStyles;
+    std::unordered_map<core::StringId, UiScrollBarStyle, core::StringIdHasher> ScrollBarStyles;
 
     [[nodiscard]] const UiTextStyle* FindText(core::StringId Name) const;
     [[nodiscard]] const UiPanelStyle* FindPanel(core::StringId Name) const;
@@ -122,6 +133,7 @@ struct UiStyles {
     [[nodiscard]] const UiCheckboxStyle* FindCheckbox(core::StringId Name) const;
     [[nodiscard]] const UiSliderStyle* FindSlider(core::StringId Name) const;
     [[nodiscard]] const UiTextInputStyle* FindTextInput(core::StringId Name) const;
+    [[nodiscard]] const UiScrollBarStyle* FindScrollBar(core::StringId Name) const;
 
     [[nodiscard]] static core::Result<UiStyles> FromJson(std::span<const core::Json> Files);
 };

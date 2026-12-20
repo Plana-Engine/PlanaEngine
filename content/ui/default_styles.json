@@ -308,6 +308,15 @@
       "background_color": "editor_popup",
       "border_color": "editor_border"
     },
+    "editor_scroll_thumb": {
+      "background_color": "editor_hover"
+    },
+    "editor_scroll_thumb_dragged": {
+      "background_color": "editor_text_muted"
+    },
+    "editor_scroll_track": {
+      "background_color": "editor_field"
+    },
     "editor_selected": {
       "background_color": "editor_selected"
     },
@@ -339,6 +348,15 @@
     "row_hovered": {
       "background_color": "surface_hovered"
     },
+    "scroll_thumb": {
+      "background_color": "text"
+    },
+    "scroll_thumb_dragged": {
+      "background_color": "accent"
+    },
+    "scroll_track": {
+      "background_color": "surface"
+    },
     "slider_fill": {
       "background_color": "accent"
     },
@@ -361,6 +379,24 @@
     },
     "text_selection": {
       "background_color": "selection"
+    }
+  },
+  "scroll_bar_styles": {
+    "editor_scroll_bar": {
+      "corner_radius_pixels": 4,
+      "min_thumb_pixels": 24,
+      "thumb": "editor_scroll_thumb",
+      "thumb_dragged": "editor_scroll_thumb_dragged",
+      "track": "editor_scroll_track",
+      "width_pixels": 8
+    },
+    "scroll_bar": {
+      "corner_radius_pixels": 5,
+      "min_thumb_pixels": 32,
+      "thumb": "scroll_thumb",
+      "thumb_dragged": "scroll_thumb_dragged",
+      "track": "scroll_track",
+      "width_pixels": 10
     }
   },
   "slider_styles": {
