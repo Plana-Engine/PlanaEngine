@@ -16,6 +16,7 @@
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Assert.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
@@ -223,6 +224,74 @@ UndoSummary UndoStep::Summarize(const runtime::Runtime& TargetRuntime) const {
         .PrefabFileCount = static_cast<u32>(PrefabFilesBefore.size()),
         .SceneReplaced = !Entities.empty() && !IsOfCurrentScene(TargetRuntime),
     };
+}
+
+std::vector<UndoChange> UndoStep::ListChanges(const runtime::Runtime& TargetRuntime) const {
+    const world::World& SourceWorld = TargetRuntime.GetWorld();
+    const bool SameScene = IsOfCurrentScene(TargetRuntime);
+    std::vector<UndoChange> Changes;
+    for (const EntityBefore& Before : Entities) {
+        const world::EntityId Entity = SameScene ? SourceWorld.FindEntityByUuid(Before.Id) : world::EntityId{};
+        const bool Alive = SourceWorld.IsAlive(Entity);
+        const auto* Name = Alive ? SourceWorld.TryGet<world::NameComponent>(Entity) : nullptr;
+        std::string Target = Name != nullptr && !Name->Name.empty() ? Name->Name : Before.Id.ToString();
+        if (!Alive && !Before.Destroyed.IsNull()) {
+            Target = Before.Destroyed.StringOr("name", Target);
+        }
+        if (!Before.Existed) {
+            Changes.push_back({.Target = Target, .What = "spawned", .Before = "-", .Now = Alive ? "exists" : "gone"});
+            continue;
+        }
+        if (!Before.Destroyed.IsNull()) {
+            Changes.push_back(
+                {.Target = Target, .What = "removed", .Before = "exists", .Now = Alive ? "exists" : "gone"}
+            );
+            continue;
+        }
+        if (Before.Name.has_value()) {
+            Changes.push_back(
+                {.Target = Target, .What = "name", .Before = *Before.Name, .Now = Name != nullptr ? Name->Name : "-"}
+            );
+        }
+        for (const auto& [Component, Values] : Before.Components) {
+            const core::Json Now = Alive ? ReadComponent(SourceWorld, Entity, Component) : core::Json{};
+            if (!Values.Existed) {
+                Changes.push_back(
+                    {.Target = Target, .What = Component, .Before = "-", .Now = Now.IsNull() ? "-" : "added"}
+                );
+                continue;
+            }
+            if (!Values.Removed.IsNull()) {
+                Changes.push_back(
+                    {.Target = Target,
+                     .What = Component,
+                     .Before = "present",
+                     .Now = Now.IsNull() ? "removed" : "present"}
+                );
+                continue;
+            }
+            for (const auto& [Field, Value] : Values.Fields.Members()) {
+                Changes.push_back({
+                    .Target = Target,
+                    .What = std::format("{}.{}", Component, Field),
+                    .Before = core::ToCompactJsonText(Value),
+                    .Now = Now.Contains(Field) ? core::ToCompactJsonText(Now[Field]) : "-",
+                });
+            }
+        }
+    }
+    for (const auto& [Domain, Before] : TuningBefore) {
+        Changes.push_back({.Target = "tuning", .What = Domain, .Before = "before", .Now = "changed"});
+    }
+    if (MaterialsBefore.has_value()) {
+        Changes.push_back({.Target = "materials", .What = "looks", .Before = "before", .Now = "changed"});
+    }
+    for (const auto& [Path, Before] : PrefabFilesBefore) {
+        Changes.push_back(
+            {.Target = "prefab file", .What = Path, .Before = Before.has_value() ? "written" : "-", .Now = "changed"}
+        );
+    }
+    return Changes;
 }
 
 UndoStep UndoStep::MakeInverse(const runtime::Runtime& TargetRuntime) const {
@@ -506,6 +575,30 @@ UndoResult UndoStack::Undo(runtime::Runtime& TargetRuntime) {
 
 UndoResult UndoStack::Redo(runtime::Runtime& TargetRuntime) {
     return RestoreNewest(Undone, Steps, TargetRuntime);
+}
+
+UndoResult UndoStack::Revert(usize Index, runtime::Runtime& TargetRuntime, const EditSource& By) {
+    if (Index >= Steps.size()) {
+        return {};
+    }
+    UndoResult Result;
+    if (Steps[Index].Summarize(TargetRuntime).SceneReplaced) {
+        Result.Problems.emplace_back(
+            "A scene was loaded, reloaded or cleared since, so the entity changes of that edit cannot be taken back"
+        );
+        return Result;
+    }
+    UndoStep Inverse = Steps[Index].Restore(TargetRuntime, Result);
+    // Inside By's open group (a command, an AI reply) it is part of that group's undo.
+    const auto Open = std::ranges::find(OpenGroups, By, &OpenGroup::Source);
+    Inverse.Source = By;
+    Inverse.Group = Open != OpenGroups.end() ? Open->Id : ++LastGroup;
+    Undone.clear();
+    if (Steps.size() == MaxSteps) {
+        Steps.erase(Steps.begin());
+    }
+    Steps.push_back(std::move(Inverse));
+    return Result;
 }
 
 UndoResult UndoStack::RestoreNewest(
