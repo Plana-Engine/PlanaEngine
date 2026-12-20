@@ -87,11 +87,11 @@ struct FieldRows {
     std::vector<FieldRowSource> Sources;
 
     // Adds a section's header and returns whether its rows are to follow.
-    bool AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections);
+    [[nodiscard]] bool AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections);
     // Adds a section's header and, when it is open, one row per field of Instance: first the plain fields, then the
     // "Group.Field" ones under a closable row per group (no such row when all fields are in one group). The rows are
     // read-only when Editable is false or the field is not editable. Returns whether the section is open.
-    bool AddSection(
+    [[nodiscard]] bool AddSection(
         const FieldSection& Section,
         const core::TypeDescriptor& Type,
         const void* Instance,

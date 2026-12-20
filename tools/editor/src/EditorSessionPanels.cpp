@@ -133,7 +133,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(SelectedEntity)) {
         const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
         // A component another module writes shows its values but takes no edits.
-        InspectorRows.AddSection(
+        (void)InspectorRows.AddSection(
             FieldSection{
                 .Section = Component.Name,
                 .Label = Component.Name,
@@ -232,7 +232,7 @@ void EditorSession::ImplState::AddSceneLookRows() {
             if (!std::ranges::contains(Components, Component.Name)) {
                 continue;
             }
-            WorldSettingsRows.AddSection(
+            (void)WorldSettingsRows.AddSection(
                 FieldSection{
                     .Section = std::format("Scene Look/{}", Component.Name),
                     .Label = std::format(
