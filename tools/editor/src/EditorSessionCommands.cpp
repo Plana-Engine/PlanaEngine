@@ -3,6 +3,7 @@
 #include <optional>
 #include <string_view>
 
+#include "ContentBrowser.h"
 #include "EditorSessionState.h"
 #include "FocusSelection.h"
 #include "ViewMenu.h"
@@ -188,6 +189,20 @@ void EditorSession::ImplState::DuplicateSelected() {
         (void)core::Uuid::TryParse(Copy->StringOr("uuid"), CopyId);
         SelectedEntity = RuntimePtr->GetWorld().FindEntityByUuid(CopyId);
         StatusBanner = std::format("Duplicated '{}'", Copy->StringOr("name"));
+    }
+}
+
+void EditorSession::ImplState::CreateEntity(std::string_view Name, core::Json Components) {
+    const core::WorldPosition64 Point =
+        FindViewportPoint(*RuntimePtr, 0.0f, 0.0f).value_or(core::WorldPosition64{0.0, 0.0, 0.0});
+    Components["Transform"] = core::Json{{"position", {Point.X, Point.Y, Point.Z}}};
+    const core::Json Params{{"name", Name}, {"components", std::move(Components)}};
+    if (const core::Result<core::Json> Spawned = InvokeAsPerson("entity_spawn", Params)) {
+        core::Uuid Id{};
+        (void)core::Uuid::TryParse(Spawned->StringOr("uuid"), Id);
+        SelectedEntity = RuntimePtr->GetWorld().FindEntityByUuid(Id);
+        InitialSelectionDone = true;
+        StatusBanner = std::format("Created '{}'", Name);
     }
 }
 

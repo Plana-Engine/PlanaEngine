@@ -14,6 +14,8 @@ set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
 set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
+set(_PLANA_GAME_LIBRARY_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameLibraryMain.cpp.in")
+set(_PLANA_ENGINE_EXPORTS_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/WriteEngineExports.cmake")
 
 function(_plana_game_project_get OUT_VAR JSON_TEXT DESCRIPTOR KEY)
     string(JSON _value ERROR_VARIABLE _err GET "${JSON_TEXT}" "${KEY}")
@@ -73,7 +75,68 @@ function(_plana_json_quote OUT_VAR VALUE)
     set(${OUT_VAR} "\"${_escaped}\"" PARENT_SCOPE)
 endfunction()
 
+# PLANA_GAME_MODULE_DLL: an executable that links plana_engine_exports holds and exports every engine module game code
+# may use (plana::gameplay and its PUBLIC links).
+function(_plana_add_engine_exports)
+    get_target_property(_modules plana_gameplay INTERFACE_LINK_LIBRARIES)
+    list(FILTER _modules INCLUDE REGEX "^plana::")
+    set(_objects "$<TARGET_OBJECTS:plana_gameplay>")
+    foreach(_module IN LISTS _modules)
+        list(APPEND _objects "$<TARGET_OBJECTS:${_module}>")
+    endforeach()
+    add_library(plana_engine_exports INTERFACE)
+    if(NOT WIN32)
+        target_link_libraries(plana_engine_exports INTERFACE ${_objects})
+        return()
+    endif()
+    set(_definition "${CMAKE_CURRENT_BINARY_DIR}/plana_engine_exports.def")
+    set(_object_list "${CMAKE_CURRENT_BINARY_DIR}/plana_engine_exports.txt")
+    file(GENERATE OUTPUT "${_object_list}" CONTENT "$<JOIN:${_objects},\n>\n")
+    add_custom_command(
+        OUTPUT "${_definition}"
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPLANA_OBJECT_LIST=${_object_list}"
+            "-DPLANA_OUTPUT_FILE=${_definition}"
+            -P "${_PLANA_ENGINE_EXPORTS_SCRIPT}"
+        DEPENDS ${_objects} "${_object_list}" "${_PLANA_ENGINE_EXPORTS_SCRIPT}"
+        COMMENT "Listing the engine functions game DLLs may use"
+        VERBATIM
+    )
+    add_custom_target(plana_engine_exports_definition DEPENDS "${_definition}")
+    add_dependencies(plana_engine_exports plana_engine_exports_definition)
+    target_link_options(plana_engine_exports INTERFACE "/DEF:${_definition}")
+    set_target_properties(plana_engine_exports PROPERTIES INTERFACE_LINK_DEPENDS "${_definition}")
+endfunction()
+
+# Builds LIBRARY, the game module MODULE_TARGET as a DLL beside EXECUTABLE, which loads it (runtime::GameLibrary). A DLL
+# takes the engine from the one executable it was linked against.
+function(plana_add_game_library LIBRARY EXECUTABLE MODULE_TARGET MODULE_HEADER MODULE_CLASS)
+    set(PLANA_GP_MODULE_HEADER "${MODULE_HEADER}")
+    set(PLANA_GP_MODULE_CLASS "${MODULE_CLASS}")
+    target_link_libraries(${EXECUTABLE} PRIVATE plana_engine_exports)
+    set_target_properties(${EXECUTABLE} PROPERTIES ENABLE_EXPORTS ON)
+    set(_source "${CMAKE_CURRENT_BINARY_DIR}/generated/${LIBRARY}.cpp")
+    configure_file("${_PLANA_GAME_LIBRARY_TEMPLATE}" "${_source}" @ONLY)
+    # Object files only, so the DLL compiles like the game and links no static library: that would be a second engine.
+    add_library(${LIBRARY}_entry OBJECT "${_source}")
+    target_link_libraries(${LIBRARY}_entry PRIVATE plana::compiler_options ${MODULE_TARGET})
+    set_target_properties(${LIBRARY}_entry PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    add_library(${LIBRARY} MODULE "$<TARGET_OBJECTS:${LIBRARY}_entry>" "$<TARGET_OBJECTS:${MODULE_TARGET}>")
+    target_link_libraries(${LIBRARY} PRIVATE ${EXECUTABLE})
+    set_target_properties(${LIBRARY} PROPERTIES
+        PREFIX ""
+        LINKER_LANGUAGE CXX
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    if(MSVC)
+        # Debuggers and crash reports then read the PDB copied beside the DLL's copy, not the one the next build writes.
+        target_link_options(${LIBRARY} PRIVATE "/PDBALTPATH:%_PDB%")
+    endif()
+endfunction()
+
 function(plana_add_game_projects)
+    if(PLANA_GAME_MODULE_DLL)
+        _plana_add_engine_exports()
+    endif()
     file(GLOB _descriptors CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/games/*/plana_project.json"
     )
@@ -346,6 +409,15 @@ function(plana_add_game_project)
     set(_main "${CMAKE_CURRENT_BINARY_DIR}/generated/${_name}_GameMain.cpp")
     configure_file("${_PLANA_GAME_MAIN_TEMPLATE}" "${_main}" @ONLY)
 
+    if(PLANA_GAME_MODULE_DLL)
+        # The DLL links the executable, so a target with the game's name builds both.
+        set(_game_library "${_executable}_game")
+        add_custom_target(${_executable} DEPENDS ${_game_library})
+        set(_executable "${_executable}_host")
+        set(_game_links "")
+    else()
+        set(_game_links ${_module_target})
+    endif()
     add_executable(${_executable} "${_main}")
     plana_add_windows_exe_resources(${_executable})
     if(PLANA_SHIPPING)
@@ -357,9 +429,21 @@ function(plana_add_game_project)
     target_link_libraries(${_executable}
         PRIVATE
             plana::compiler_options
-            ${_module_target}
+            ${_game_links}
             ${_entry_library}
     )
+    if(PLANA_GAME_MODULE_DLL)
+        string(REGEX REPLACE "_host$" "" _output_name "${_executable}")
+        set_target_properties(${_executable} PROPERTIES OUTPUT_NAME "${_output_name}")
+        target_compile_definitions(${_executable} PRIVATE PLANA_GAME_LIBRARY="$<TARGET_FILE_NAME:${_game_library}>")
+        if(NOT WIN32)
+            set_target_properties(${_module_target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+            # A library with GNU unique symbols is never unloaded.
+            target_compile_options(${_module_target} PRIVATE $<$<CXX_COMPILER_ID:GNU>:-fno-gnu-unique>)
+        endif()
+        plana_add_game_library(
+            ${_game_library} ${_executable} ${_module_target} "${_module_header}" "${_module_class}")
+    endif()
 
     set(_content_dir "")
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/content")

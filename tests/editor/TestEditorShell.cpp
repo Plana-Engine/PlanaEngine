@@ -1,6 +1,7 @@
 // The Editor shell (engine://ui/editor/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
 // panel regions with their tabs and splitters, and the status bar, driven by clicks the way a person uses them.
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 
 #if !defined(PLANA_HEADLESS_ONLY)
@@ -141,24 +142,28 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     const ui::UiNodeRect Bar = Test.Node("menu_bar");
     CHECK(Bar.MinPixels == core::Vec2{0.0f, 0.0f});
     CHECK(Bar.SizePixels.x == 1280.0f);
-    for (const std::string_view Page : {"page_outliner", "page_details", "page_content_browser", "page_ai_chat"}) {
+    for (const std::string_view Page : {"page_outliner", "page_details", "page_ai_chat"}) {
         const ui::UiNodeRect Rect = Test.Node(Page);
         CHECK(Rect.MinPixels.y > Bar.SizePixels.y);
         CHECK(Rect.SizePixels.x > 100.0f);
         CHECK(Rect.SizePixels.y > 100.0f);
     }
-    // The view has no tab row: it starts right under the menu bar.
+    // The Main Toolbar spans the width under the menu bar; the view has no tab row and starts right under it.
+    const ui::UiNodeRect Toolbar = Test.Node("toolbar");
+    CHECK(Toolbar.MinPixels.y == Bar.SizePixels.y);
+    CHECK(Toolbar.SizePixels.x == 1280.0f);
     const ui::UiNodeRect View = Test.Node("page_viewport");
-    CHECK(View.MinPixels.y == Bar.SizePixels.y);
+    CHECK(View.MinPixels.y == Toolbar.MinPixels.y + Toolbar.SizePixels.y);
     CHECK(View.SizePixels.x > 100.0f);
     CHECK(View.SizePixels.y > 100.0f);
+    CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_world_settings").has_value());
-    CHECK_FALSE(Test.Session.FindShellNode("menu_scene_popup").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("menu_file_popup").has_value());
     // The status bar spans the bottom edge under the regions.
     const ui::UiNodeRect Status = Test.Node("status_bar");
     CHECK(Status.SizePixels.x == 1280.0f);
-    CHECK(Status.MinPixels.y > Test.Node("page_content_browser").MinPixels.y);
+    CHECK(Status.MinPixels.y > Test.Node("page_ai_chat").MinPixels.y);
     CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
 }
 
@@ -191,17 +196,90 @@ TEST_CASE("plana::editor shell menus open on click and close on a click elsewher
 
     const core::Vec2 OnInspector = ShellTestEditor::Center(Test.Node("page_details"));
 
-    const ui::UiNodeRect Scene = Test.Node("menu_scene");
+    const ui::UiNodeRect Scene = Test.Node("menu_file");
     Test.Click(ShellTestEditor::Center(Scene));
-    const ui::UiNodeRect Popup = Test.Node("menu_scene_popup");
+    const ui::UiNodeRect Popup = Test.Node("menu_file_popup");
     CHECK(Popup.MinPixels == Scene.MinPixels + core::Vec2{0.0f, Scene.SizePixels.y});
     CHECK(Popup.SizePixels.y > 24.0f * 4.0f);
 
     Test.Click(OnInspector);
-    CHECK_FALSE(Test.Session.FindShellNode("menu_scene_popup").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("menu_file_popup").has_value());
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     Test.Click(ShellTestEditor::Center(Scene));
-    CHECK(Test.Node("menu_scene_popup").SizePixels == Popup.SizePixels);
+    CHECK(Test.Node("menu_file_popup").SizePixels == Popup.SizePixels);
+}
+
+TEST_CASE("plana::editor Create menu spawns an entity and the toolbar undoes and redoes it", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    world::World& World = Test.Engine.GetWorld();
+    const usize Before = World.GetAliveEntityCount();
+
+    // Each menu item is a 24 px row under a 7 px separator slot; Cube is the second, below the popup's 1 px border
+    // and 4 px padding.
+    Test.Click(ShellTestEditor::Center(Test.Node("menu_create")));
+    const ui::UiNodeRect Popup = Test.Node("menu_create_popup");
+    Test.Click(Popup.MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 31.0f + 7.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const world::EntityId Cube = Test.Session.GetSelectedEntity();
+    REQUIRE(World.IsAlive(Cube));
+    CHECK(World.GetAliveEntityCount() == Before + 1u);
+    CHECK(World.Get<world::NameComponent>(Cube).Name == "Cube");
+    CHECK(World.Get<world::MeshComponent>(Cube).MeshAssetPath.GetPath() == "engine://primitives/box");
+    const core::Uuid Id = World.GetUuid(Cube);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("toolbar_undo")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(World.IsAlive(World.FindEntityByUuid(Id)));
+    CHECK(World.GetAliveEntityCount() == Before);
+    Test.Click(ShellTestEditor::Center(Test.Node("toolbar_redo")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.IsAlive(World.FindEntityByUuid(Id)));
+}
+
+TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    world::World& World = Test.Engine.GetWorld();
+
+    // Rows start under the popup's border and padding; a row that starts a group has a separator line above it.
+    constexpr std::array<std::string_view, 8> Names =
+        {"Entity", "Cube", "Sphere", "Plane", "Point Light", "Spot Light", "Directional Light", "Camera"};
+    for (usize Row = 0; Row < Names.size(); ++Row) {
+        Test.Click(ShellTestEditor::Center(Test.Node("menu_create")));
+        const ui::UiNodeRect Popup = Test.Node("menu_create_popup");
+        const f32 Top = 1.0f + 4.0f + (31.0f * static_cast<f32>(Row)) + 7.0f + 12.0f;
+        Test.Click(Popup.MinPixels + core::Vec2{40.0f, Top});
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        INFO(Names[Row]);
+        const world::EntityId Made = Test.Session.GetSelectedEntity();
+        REQUIRE(World.IsAlive(Made));
+        CHECK(World.Get<world::NameComponent>(Made).Name == Names[Row]);
+    }
+}
+
+TEST_CASE("plana::editor play options drop-down changes the play speed", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // Slower, Faster, Normal Speed: Faster is the second row.
+    Test.Click(ShellTestEditor::Center(Test.Node("menu_play_options")));
+    const ui::UiNodeRect Popup = Test.Node("menu_play_options_popup");
+    Test.Click(Popup.MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 31.0f + 7.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Test.Engine.GetPlaySpeed() > 1.0);
 }
 
 TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", "[editor][shell]") {
@@ -245,9 +323,10 @@ TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it 
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     const f32 ViewHeight = Test.Node("viewport_image").SizePixels.y;
+    CHECK(Test.Session.FindShellNode("page_ai_chat").has_value());
     Test.Click(ShellTestEditor::Center(Test.Node("bottom_hide")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_ai_chat").has_value());
     CHECK(Test.Node("viewport_image").SizePixels.y > ViewHeight + 200.0f);
 
     // A status bar button opens the panel on its page; the button of the page in front closes it again.
@@ -258,6 +337,9 @@ TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it 
     Test.Click(ShellTestEditor::Center(Test.Node("status_profiler")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("status_ai_chat")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Test.Session.FindShellNode("page_ai_chat").has_value());
 
     // Bringing a bottom page to the front also shows the panel.
     Test.Session.BringContentBrowserToFront();
@@ -326,6 +408,32 @@ TEST_CASE("plana::editor Outliner and Details search fields filter their rows", 
     Test.Click(core::Vec2{ValueX, Fields.MinPixels.y + 24.0f + 12.0f + 10.0f + 3.0f + (22.0f * 2.0f) + 11.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(World.Get<world::VisibilityComponent>(Lamp).Value == world::Visibility::Hidden);
+}
+
+TEST_CASE("plana::editor Outliner eye hides an entity and shows it again", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Lamp = World.Spawn("lamp");
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Session.SelectEntity({});
+
+    // The eye is the 26 px button at the right end of the 22 px row; it does not select the row.
+    const ui::UiNodeRect Rows = Test.Node("outliner_rows");
+    const core::Vec2 Eye{Rows.MinPixels.x + Rows.SizePixels.x - 13.0f, Rows.MinPixels.y + 11.0f};
+    Test.Click(Eye);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    REQUIRE(World.Has<world::VisibilityComponent>(Lamp));
+    CHECK(World.Get<world::VisibilityComponent>(Lamp).Value == world::Visibility::Hidden);
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+
+    Test.Click(Eye);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.Get<world::VisibilityComponent>(Lamp).Value == world::Visibility::Inherited);
 }
 
 TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "[editor][shell]") {
@@ -532,10 +640,10 @@ TEST_CASE("plana::editor Load from path dialog waits for a path and Escape close
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
-    // Each Scene menu item is a 24 px row under a 7 px separator slot; "Load from path..." is the second, below the
+    // Each File menu item is a 24 px row under a 7 px separator slot; "Load from path..." is the second, below the
     // popup's 1 px border and 4 px padding.
-    Test.Click(ShellTestEditor::Center(Test.Node("menu_scene")));
-    const ui::UiNodeRect Popup = Test.Node("menu_scene_popup");
+    Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
+    const ui::UiNodeRect Popup = Test.Node("menu_file_popup");
     Test.Click(Popup.MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 31.0f + 7.0f + 12.0f});
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Test.Session.FindShellNode("dialog_box").has_value());

@@ -95,7 +95,19 @@ struct EditorSession::ImplState {
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     EditorShell Shell;
     // The shell's menus; each frame's rows answer the next frame's clicks.
-    enum class ShellMenu : u8 { Scene, LoadScene, Simulation, Visualization, Show, Panels, Help, Count };
+    enum class ShellMenu : u8 {
+        File,
+        LoadScene,
+        Edit,
+        Create,
+        View,
+        Visualization,
+        Show,
+        Window,
+        Help,
+        PlayOptions,
+        Count
+    };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
@@ -165,16 +177,22 @@ struct EditorSession::ImplState {
     [[nodiscard]] core::Json SelectedEntityParams() const;
     void DuplicateSelected();
     void DeleteSelected();
+    // Create menu: spawns an entity with these components where the middle of the 3D view hits the scene, and
+    // selects it.
+    void CreateEntity(std::string_view Name, core::Json Components);
     // Runs edit_undo or edit_redo and says in the status bar what changed.
     void TakeBackEdit(std::string_view CommandName, std::string_view Label);
     void SetImmersive(bool On);
 
     // Shell menus and buttons (EditorSessionMenus.cpp).
     [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
-    [[nodiscard]] std::vector<ShellMenuRow> ListSceneRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListFileRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListLoadSceneRows();
-    [[nodiscard]] std::vector<ShellMenuRow> ListSimulationRows();
-    [[nodiscard]] std::vector<ShellMenuRow> ListPanelsRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListEditRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListCreateRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListViewRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
     void UpdateMenus(EditorShellResource& State);
     void UpdateShellState();
     void RunShellAction(const ui::UiRequestedAction& Action);
@@ -206,6 +224,8 @@ struct EditorSession::ImplState {
     void UpdateOutputLogRows();
     // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
     [[nodiscard]] bool RunPanelAction(const ui::UiRequestedAction& Action);
+    // The eye of an Outliner row: hides the row's entity or shows it again, through entity_patch.
+    void ToggleVisibility(const ui::UiRequestedAction& Action);
 
     // The 3D view (EditorSessionViewport.cpp).
     // Spawns the prefab dropped on the 3D view where the pointer let go of it.

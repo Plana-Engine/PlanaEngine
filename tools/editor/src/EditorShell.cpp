@@ -20,13 +20,14 @@
 namespace plana::editor {
 
 const core::TypeDescriptor& EditorMenuItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorMenuItem>("One row of an Editor shell menu")
-                                                       .Field("Label", &EditorMenuItem::Label)
-                                                       .Field("Text", &EditorMenuItem::Text)
-                                                       .Field("Keys", &EditorMenuItem::Keys)
-                                                       .Field("Checked", &EditorMenuItem::Checked)
-                                                       .Field("GroupStart", &EditorMenuItem::GroupStart)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorMenuItem>("One row of an Editor shell menu")
+            .Field("Label", &EditorMenuItem::Label)
+            .Field("Text", &EditorMenuItem::Text)
+            .Field("Keys", &EditorMenuItem::Keys)
+            .Field("Checked", &EditorMenuItem::Checked)
+            .Field("GroupStart", &EditorMenuItem::GroupStart)
+            .Build();
     return Descriptor;
 }
 
@@ -35,6 +36,7 @@ const core::TypeDescriptor& EditorEntityItem::DescribeType() {
         core::TypeBuilder<EditorEntityItem>("One row of the Editor's Outliner")
             .Field("Text", &EditorEntityItem::Text)
             .Field("Style", &EditorEntityItem::Style)
+            .Field("VisibilityIcon", &EditorEntityItem::VisibilityIcon)
             .Build();
     return Descriptor;
 }
@@ -74,33 +76,42 @@ const core::TypeDescriptor& EditorContentItem::DescribeType() {
 }
 
 const core::TypeDescriptor& EditorChatItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorChatItem>("One row of the Editor's AI Chat")
-                                                       .Field("Template", &EditorChatItem::Template)
-                                                       .Field("Title", &EditorChatItem::Title)
-                                                       .Field("Text", &EditorChatItem::Text)
-                                                       .Field("Style", &EditorChatItem::Style)
-                                                       .Field("Choice0", &EditorChatItem::Choice0)
-                                                       .Field("Choice1", &EditorChatItem::Choice1)
-                                                       .Field("Choice2", &EditorChatItem::Choice2)
-                                                       .Field("Choice3", &EditorChatItem::Choice3)
-                                                       .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
-                                                       .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
-                                                       .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
-                                                       .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorChatItem>("One row of the Editor's AI Chat")
+            .Field("Template", &EditorChatItem::Template)
+            .Field("Title", &EditorChatItem::Title)
+            .Field("Text", &EditorChatItem::Text)
+            .Field("Style", &EditorChatItem::Style)
+            .Field("Choice0", &EditorChatItem::Choice0)
+            .Field("Choice1", &EditorChatItem::Choice1)
+            .Field("Choice2", &EditorChatItem::Choice2)
+            .Field("Choice3", &EditorChatItem::Choice3)
+            .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
+            .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
+            .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
+            .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
+            .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorShellResource>("What the Editor shell screen shows")
-            .Field("SceneMenu", &EditorShellResource::SceneMenu)
+            .Field("FileMenu", &EditorShellResource::FileMenu)
             .Field("LoadSceneMenu", &EditorShellResource::LoadSceneMenu)
-            .Field("SimulationMenu", &EditorShellResource::SimulationMenu)
+            .Field("EditMenu", &EditorShellResource::EditMenu)
+            .Field("CreateMenu", &EditorShellResource::CreateMenu)
+            .Field("ViewMenu", &EditorShellResource::ViewMenu)
             .Field("VisualizationMenu", &EditorShellResource::VisualizationMenu)
             .Field("ShowMenu", &EditorShellResource::ShowMenu)
-            .Field("PanelsMenu", &EditorShellResource::PanelsMenu)
+            .Field("WindowMenu", &EditorShellResource::WindowMenu)
             .Field("HelpMenu", &EditorShellResource::HelpMenu)
+            .Field("PlayOptionsMenu", &EditorShellResource::PlayOptionsMenu)
+            .Field("SaveKeys", &EditorShellResource::SaveKeys)
+            .Field("UndoKeys", &EditorShellResource::UndoKeys)
+            .Field("RedoKeys", &EditorShellResource::RedoKeys)
+            .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
+            .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
             .Field("PlayIcon", &EditorShellResource::PlayIcon)
             .Field("PlayTip", &EditorShellResource::PlayTip)
             .Field("PlayKeys", &EditorShellResource::PlayKeys)
@@ -170,13 +181,19 @@ constexpr std::string_view BottomPanelTabs = "tools";
 // Every action the shell screen sends; EditorSession handles each one.
 const std::vector<core::StringId>& ShellActions() {
     static const std::vector<core::StringId> Names = {
-        "editor.scene_menu"_id,
+        "editor.file_menu"_id,
         "editor.load_scene"_id,
-        "editor.simulation_menu"_id,
+        "editor.edit_menu"_id,
+        "editor.create_menu"_id,
+        "editor.view_menu"_id,
         "editor.visualization"_id,
         "editor.show"_id,
-        "editor.panels_menu"_id,
+        "editor.window_menu"_id,
         "editor.help_menu"_id,
+        "editor.play_options_menu"_id,
+        "editor.save"_id,
+        "editor.undo"_id,
+        "editor.redo"_id,
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
@@ -214,6 +231,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.dialog_field"_id,
         "editor.shortcuts_close"_id,
         "editor.bottom_panel_hide"_id,
+        "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,
         "editor.bottom_panel_output_log"_id,
         "editor.bottom_panel_profiler"_id,
@@ -221,6 +239,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.outliner_search"_id,
         "editor.details_search"_id,
         "editor.output_log_clear"_id,
+        "editor.toggle_visibility"_id,
     };
     return Names;
 }
@@ -472,7 +491,8 @@ void EditorShell::SelectPage(std::string_view Page) {
 }
 
 bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, std::string_view>, 4> PanelButtons = {{
+    static constexpr std::array<std::pair<core::StringId, std::string_view>, 5> PanelButtons = {{
+        {"editor.bottom_panel_ai_chat"_id, "page_ai_chat"},
         {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
         {"editor.bottom_panel_output_log"_id, "page_output_log"},
         {"editor.bottom_panel_profiler"_id, "page_profiler"},
