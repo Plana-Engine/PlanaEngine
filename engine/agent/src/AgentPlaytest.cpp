@@ -268,22 +268,64 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
     return "equals";
 }
 
+[[nodiscard]] core::Json BuildFrameBudgetJson(const core::Json& Performance, f64 FrameSec) {
+    const core::Json* const Wall = Performance.Find("frame_wall_time_ms");
+    const core::Json* const Ticks = Performance.Find("ticks");
+    const auto ReadNumber = [](const core::Json* Object, std::string_view Key) {
+        const core::Json* const Found = (Object != nullptr && Object->IsObject()) ? Object->Find(Key) : nullptr;
+        return Found != nullptr ? Found->AsF64().value_or(0.0) : 0.0;
+    };
+    const auto ReadCount = [](const core::Json* Object, std::string_view Key) {
+        const core::Json* const Found = (Object != nullptr && Object->IsObject()) ? Object->Find(Key) : nullptr;
+        return Found != nullptr ? Found->AsU64().value_or(0u) : 0u;
+    };
+    return core::Json{
+        {"target_frame_ms", FrameSec * 1000.0},
+        {"long_frame_threshold_ms", ReadNumber(Wall, "long_frame_threshold_ms")},
+        {"timed_frames", ReadCount(Wall, "timed_frames")},
+        {"long_frames", ReadCount(Wall, "long_frames")},
+        {"average_frame_ms", ReadNumber(Wall, "avg_ms")},
+        {"p95_frame_ms", ReadNumber(Wall, "recent_p95_ms")},
+        {"p99_frame_ms", ReadNumber(Wall, "recent_p99_ms")},
+        {"max_frame_ms", ReadNumber(Wall, "max_ms")},
+        {"tick_budget_ms", ReadNumber(Ticks, "tick_budget_ms")},
+        {"average_tick_ms", ReadNumber(Ticks, "avg_tick_ms")},
+        {"max_tick_ms", ReadNumber(Ticks, "max_tick_ms")},
+        {"dropped_sim_time_sec", ReadNumber(Ticks, "dropped_sim_time_sec")},
+    };
+}
+
 class PlaytestRun final {
 public:
-    PlaytestRun(AgentDispatcher& InDispatcher, const runtime::Runtime& Engine)
+    PlaytestRun(AgentDispatcher& InDispatcher, const runtime::Runtime& InEngine)
         : Dispatcher(InDispatcher)
-        , FrameSec(Engine.GetConfig().GetDeterministicFrameSec()) {}
+        , Engine(InEngine)
+        , FrameSec(InEngine.GetConfig().GetDeterministicFrameSec()) {}
 
-    [[nodiscard]] core::Json Play(const PlaytestScenario& Scenario) {
+    [[nodiscard]] core::Json PlayOnce(const PlaytestScenario& Scenario, std::string_view ReloadScene) {
+        FramesRun = 0;
         const auto WallStart = std::chrono::steady_clock::now();
         core::Json Steps = core::Json::MakeArray();
         std::optional<std::string> Failure;
         usize FailedStep = 0;
-        if (!Scenario.Scene.empty()) {
-            if (core::Result<core::Json> Loaded = Call("scene_load", {{"path", Scenario.Scene}}); !Loaded) {
+        const std::string_view SceneToLoad = !ReloadScene.empty() ? ReloadScene : std::string_view(Scenario.Scene);
+        if (!SceneToLoad.empty()) {
+            if (core::Result<core::Json> Loaded = Call("scene_load", {{"path", std::string(SceneToLoad)}}); !Loaded) {
                 Failure = std::format("scene_load: {}", Loaded.error().Message);
-            } else if (core::Result<core::Json> Joined = Call("sim_step", {{"frames", 1}}); !Joined) {
-                Failure = std::format("scene_load: {}", Joined.error().Message);
+            } else if (!ReloadScene.empty()) {
+                if (core::Result<core::Json> Game = Call("engine_state", {{"subsystem", "game"}})) {
+                    const std::string InitialState = Game->StringOr("initial_game_state");
+                    const std::string CurrentState = Game->StringOr("game_state");
+                    if (!InitialState.empty() && !CurrentState.empty() && CurrentState != InitialState) {
+                        if (core::Result<core::Json> ResetState = Call(
+                                "world_send_request",
+                                {{"type", "GameStateChangeRequest"}, {"fields", {{"next", InitialState}}}}
+                            );
+                            !ResetState) {
+                            Failure = std::format("GameStateChangeRequest: {}", ResetState.error().Message);
+                        }
+                    }
+                }
             }
         }
         FailIf = &Scenario.FailIf;
@@ -337,6 +379,7 @@ public:
             {"frames", FramesRun},
             {"sim_sec", static_cast<f64>(FramesRun) * FrameSec},
             {"wall_sec", std::chrono::duration<f64>(std::chrono::steady_clock::now() - WallStart).count()},
+            {"alive_entities", Engine.GetWorld().GetAliveEntityCount()},
             {"steps", std::move(Steps)},
             {"goal", std::move(Goal)},
         };
@@ -346,9 +389,82 @@ public:
             Report["failure"] = core::Json{{"reason", "the steps ran but the goal was not reached"}};
         }
         if (core::Result<core::Json> Performance = Call("perf_inspect", core::Json::MakeObject())) {
+            Report["frame_budget"] = BuildFrameBudgetJson(*Performance, FrameSec);
             Report["performance"] = std::move(*Performance);
         }
         return Report;
+    }
+
+    [[nodiscard]] core::Json Play(const PlaytestScenario& Scenario, u32 RequestedRuns) {
+        if (RequestedRuns <= 1u) {
+            return PlayOnce(Scenario, {});
+        }
+        const std::string StartScene = !Scenario.Scene.empty() ? Scenario.Scene : Engine.GetLoadedScenePath();
+        const auto SoakStart = std::chrono::steady_clock::now();
+        core::Json RunsArray = core::Json::MakeArray();
+        core::Json LastReport = core::Json::MakeObject();
+        u64 TotalFrames = 0;
+        u32 PassedRuns = 0;
+        std::optional<usize> BaselineEntities;
+        usize FinalEntities = 0;
+        bool EntityCountStable = true;
+
+        for (u32 RunIndex = 0; RunIndex < RequestedRuns; ++RunIndex) {
+            LastReport = PlayOnce(Scenario, StartScene);
+            const bool RunPassed = LastReport["passed"].AsBool().value_or(false);
+            const u64 RunFrames = LastReport["frames"].AsU64().value_or(0u);
+            const f64 RunSimSec = LastReport["sim_sec"].AsF64().value_or(0.0);
+            const f64 RunWallSec = LastReport["wall_sec"].AsF64().value_or(0.0);
+            FinalEntities = Engine.GetWorld().GetAliveEntityCount();
+            TotalFrames += RunFrames;
+            if (!BaselineEntities.has_value()) {
+                BaselineEntities = FinalEntities;
+            } else if (FinalEntities != *BaselineEntities) {
+                EntityCountStable = false;
+            }
+            core::Json Summary{
+                {"run", RunIndex + 1u},
+                {"passed", RunPassed},
+                {"frames", RunFrames},
+                {"sim_sec", RunSimSec},
+                {"wall_sec", RunWallSec},
+                {"alive_entities", FinalEntities},
+            };
+            if (const core::Json* const Failure = LastReport.Find("failure")) {
+                Summary["failure"] = *Failure;
+            }
+            RunsArray.PushBack(std::move(Summary));
+            if (!RunPassed) {
+                break;
+            }
+            ++PassedRuns;
+        }
+
+        const bool AllPassed = PassedRuns == RequestedRuns && EntityCountStable;
+        LastReport["passed"] = AllPassed;
+        LastReport["frames"] = TotalFrames;
+        LastReport["sim_sec"] = static_cast<f64>(TotalFrames) * FrameSec;
+        LastReport["wall_sec"] = std::chrono::duration<f64>(std::chrono::steady_clock::now() - SoakStart).count();
+        if (!EntityCountStable && !LastReport.Contains("failure")) {
+            LastReport["failure"] = core::Json{
+                {"reason",
+                 std::format(
+                     "soak alive_entities drifted from {} after run 1 to {}",
+                     BaselineEntities.value_or(0u),
+                     FinalEntities
+                 )},
+            };
+        }
+        LastReport["soak"] = core::Json{
+            {"runs_requested", RequestedRuns},
+            {"runs_completed", RunsArray.Size()},
+            {"runs_passed", PassedRuns},
+            {"entity_count_stable", EntityCountStable},
+            {"baseline_alive_entities", BaselineEntities.value_or(0u)},
+            {"final_alive_entities", FinalEntities},
+            {"runs", std::move(RunsArray)},
+        };
+        return LastReport;
     }
 
 private:
@@ -700,6 +816,7 @@ private:
     }
 
     AgentDispatcher& Dispatcher;
+    const runtime::Runtime& Engine;
     const f64 FrameSec;
     u64 FramesRun = 0;
     const std::vector<PlaytestCheck>* FailIf = nullptr;
@@ -708,10 +825,15 @@ private:
 }  // namespace
 
 const core::TypeDescriptor& PlaytestRunParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PlaytestRunParams>("PlaytestRunParams")
-                                                       .Field("Path", &PlaytestRunParams::Path)
-                                                       .Required()
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PlaytestRunParams>("PlaytestRunParams")
+            .Field("Path", &PlaytestRunParams::Path)
+            .Describe("Logical path to a .playtest.json scenario, such as game://playtests/escape.playtest.json")
+            .Required()
+            .Field("Runs", &PlaytestRunParams::Runs)
+            .Describe("Consecutive runs in the same process for soak testing (reloads the scene on each run)")
+            .Range(1.0, 10000.0)
+            .Build();
     return Descriptor;
 }
 
@@ -740,7 +862,13 @@ core::Result<core::Json> AgentDispatcher::HandlePlaytestRun(const PlaytestRunPar
     if (!Scenario) {
         return core::Fail(std::move(Scenario).error());
     }
-    core::Json Report = PlaytestRun(*this, TargetRuntime).Play(*Scenario);
+    if (Params.Runs > 1u && Scenario->Scene.empty() && TargetRuntime.GetLoadedScenePath().empty()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between runs"
+        );
+    }
+    core::Json Report = PlaytestRun(*this, TargetRuntime).Play(*Scenario, Params.Runs);
     Report["scenario"] = Path;
     return Report;
 }
