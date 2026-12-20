@@ -149,8 +149,8 @@ flowchart TD
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table, shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge, AI chat |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio`, video -> AV1 + Opus (ffmpeg at cook time) |
-| `plana::editor` | `tools/editor` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` | Editor: every panel and dialog in `plana::ui`, shortcuts from `platform::InputFrame` (`!PLANA_HEADLESS_ONLY`) |
-| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` (window builds) | Development entry point of `plana` and game executables |
+| `plana::editor` | `tools/editor` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` | Editor: every panel and dialog in `plana::ui`, shortcuts from `platform::InputFrame` (`PLANA_BUILD_EDITOR`) |
+| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` (`PLANA_BUILD_EDITOR`) | Development entry point of `plana` and game executables |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person sample |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person sample |
 | `plana::games::horror_sample` | `games/horror_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Horror sample |
@@ -390,7 +390,8 @@ flowchart TD
   엔진은 LLM을 직접 부르지 않고 API 키도 다루지 않습니다.
 - **IPC 인증 & 경로 제한**: 실행마다 만든 토큰이 첫 메시지여야 하고, RPC의 파일 경로는 VFS 안의 논리 경로만 받습니다.
   위협 모델은 웹 페이지와 다른 OS 계정입니다.
-- **Editor 경계 & Scope Cap (`plana::editor`)**: Editor는 실행 중인 게임 위에서 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 보고 고치는 곳이고, `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠집니다.
+- **Editor 경계 & Scope Cap (`plana::editor`)**: Editor는 실행 중인 게임 위에서 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 보고 고치는 곳이고, `PLANA_BUILD_EDITOR=OFF` 빌드(`PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING`이면 늘 OFF)에서 빠집니다.
+  이 옵션을 끄면 창 모드 엔진·게임·엔진 테스트는 그대로 빌드되므로, Editor 컴파일 오류가 엔진 작업을 막지 않습니다.
   대규모 저작은 에이전트(씬 JSON, 편집 명령)와 Blender(에셋만)가 맡습니다.
   - **에디터 명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 MCP 도구가 같은 명령을 부르므로, AI가 할 수 있는 것은 사람도 할 수 있고 반대도 같습니다.
     명령은 프로세스에 하나인 `agent::EditorCommandRegistry`에 `EditorCommand`로 등록되고, Editor는 직접, 에이전트(IPC·MCP·`--rpc`)는 `AgentDispatcher`를 거쳐 같은 인스턴스를 부릅니다.

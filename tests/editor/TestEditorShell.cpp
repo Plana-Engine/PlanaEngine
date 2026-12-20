@@ -4,7 +4,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
 #include <algorithm>
 #include <optional>
 #include <string>

@@ -32,7 +32,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/editor/EditorApp.h"
 #endif
@@ -440,7 +440,7 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-#if !defined(PLANA_HEADLESS_ONLY)
+#if defined(PLANA_BUILD_EDITOR)
 TEST_CASE(
     "First Person Sample: Editor hides the runtime crosshair before Play, while paused, and after Stop",
     "[first_person_sample][editor][ui]"
