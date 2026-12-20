@@ -1,5 +1,6 @@
 // Device pipelines: graphics and compute pipeline creation and destruction.
 
+#include <array>
 #include <vector>
 
 #include "DeviceInternal.h"
@@ -7,7 +8,107 @@
 
 namespace plana::rhi {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+namespace {
+
+// A layout with the bindless descriptor set and, when the pipeline has any, one push-constant range for Stages.
+[[nodiscard]] VkPipelineLayout CreateBindlessPipelineLayout(
+    const DeviceImplState& State,
+    VkShaderStageFlags Stages,
+    u32 PushConstantBytes
+) {
+    VkPushConstantRange PushRange{};
+    PushRange.stageFlags = Stages;
+    PushRange.offset = 0;
+    PushRange.size = PushConstantBytes;
+
+    VkPipelineLayoutCreateInfo LayoutInfo{};
+    LayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    LayoutInfo.setLayoutCount = 1;
+    LayoutInfo.pSetLayouts = &State.BindlessLayout;
+    if (PushConstantBytes > 0) {
+        LayoutInfo.pushConstantRangeCount = 1;
+        LayoutInfo.pPushConstantRanges = &PushRange;
+    }
+
+    VkPipelineLayout Layout = VK_NULL_HANDLE;
+    if (vkCreatePipelineLayout(State.LogicalDevice, &LayoutInfo, nullptr, &Layout) != VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    return Layout;
+}
+
+[[nodiscard]] VkPipelineRasterizationStateCreateInfo MakeRasterizationState(
+    const GraphicsPipelineDescription& Description,
+    bool SupportsDepthClamp
+) {
+    VkPipelineRasterizationStateCreateInfo Raster{};
+    Raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    Raster.depthClampEnable = (Description.DepthClampEnable && SupportsDepthClamp) ? VK_TRUE : VK_FALSE;
+    Raster.rasterizerDiscardEnable = VK_FALSE;
+    Raster.polygonMode = Description.Wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
+    Raster.cullMode = ToVkCullMode(Description.Cull);
+    Raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    Raster.depthBiasEnable = Description.DepthBiasEnable ? VK_TRUE : VK_FALSE;
+    Raster.depthBiasConstantFactor = Description.DepthBiasConstantFactor;
+    Raster.depthBiasSlopeFactor = Description.DepthBiasSlopeFactor;
+    Raster.lineWidth = 1.0f;
+    return Raster;
+}
+
+[[nodiscard]] VkPipelineDepthStencilStateCreateInfo MakeDepthStencilState(
+    const GraphicsPipelineDescription& Description
+) {
+    VkPipelineDepthStencilStateCreateInfo DepthStencil{};
+    DepthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+    DepthStencil.depthTestEnable = Description.DepthTestEnable ? VK_TRUE : VK_FALSE;
+    DepthStencil.depthWriteEnable = Description.DepthWriteEnable ? VK_TRUE : VK_FALSE;
+    DepthStencil.depthCompareOp = ToVkCompareOp(Description.DepthCompare);
+    if (Description.Stencil.Enable) {
+        const VkStencilOpState StencilFace{
+            .failOp = ToVkStencilOp(Description.Stencil.FailOp),
+            .passOp = ToVkStencilOp(Description.Stencil.PassOp),
+            .depthFailOp = ToVkStencilOp(Description.Stencil.DepthFailOp),
+            .compareOp = ToVkCompareOp(Description.Stencil.Compare),
+            .compareMask = Description.Stencil.ReadMask,
+            .writeMask = Description.Stencil.WriteMask,
+            .reference = Description.Stencil.Reference,
+        };
+        DepthStencil.stencilTestEnable = VK_TRUE;
+        DepthStencil.front = StencilFace;
+        DepthStencil.back = StencilFace;
+    }
+    return DepthStencil;
+}
+
+// Every color attachment blends the same way: alpha blending, transmittance (multiply by source alpha), or none.
+[[nodiscard]] VkPipelineColorBlendAttachmentState MakeBlendAttachment(const GraphicsPipelineDescription& Description) {
+    VkPipelineColorBlendAttachmentState BlendAttachment{};
+    BlendAttachment.colorWriteMask =
+        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    if (Description.AlphaBlendEnable) {
+        BlendAttachment.blendEnable = VK_TRUE;
+        BlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        BlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        BlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+        BlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        BlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        BlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+    } else if (Description.TransmittanceBlendEnable) {
+        BlendAttachment.blendEnable = VK_TRUE;
+        BlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        BlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        BlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+        BlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        BlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        BlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+    } else {
+        BlendAttachment.blendEnable = VK_FALSE;
+    }
+    return BlendAttachment;
+}
+
+}  // namespace
+
 GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDescription& Description) {
     if (!IsInitialized()) {
         return {};
@@ -25,22 +126,12 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
         return {};
     }
 
-    VkPushConstantRange PushRange{};
-    PushRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    PushRange.offset = 0;
-    PushRange.size = Description.PushConstantBytes;
-
-    VkPipelineLayoutCreateInfo LayoutInfo{};
-    LayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    LayoutInfo.setLayoutCount = 1;
-    LayoutInfo.pSetLayouts = &Impl->BindlessLayout;
-    if (Description.PushConstantBytes > 0) {
-        LayoutInfo.pushConstantRangeCount = 1;
-        LayoutInfo.pPushConstantRanges = &PushRange;
-    }
-
-    VkPipelineLayout Layout = VK_NULL_HANDLE;
-    if (vkCreatePipelineLayout(Impl->LogicalDevice, &LayoutInfo, nullptr, &Layout) != VK_SUCCESS) {
+    VkPipelineLayout Layout = CreateBindlessPipelineLayout(
+        *Impl,
+        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+        Description.PushConstantBytes
+    );
+    if (Layout == VK_NULL_HANDLE) {
         return {};
     }
 
@@ -100,43 +191,15 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     ViewportState.viewportCount = 1;
     ViewportState.scissorCount = 1;
 
-    VkPipelineRasterizationStateCreateInfo Raster{};
-    Raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    Raster.depthClampEnable =
-        (Description.DepthClampEnable && Impl->Properties.SupportsDepthClamp) ? VK_TRUE : VK_FALSE;
-    Raster.rasterizerDiscardEnable = VK_FALSE;
-    Raster.polygonMode = Description.Wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
-    Raster.cullMode = ToVkCullMode(Description.Cull);
-    Raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-    Raster.depthBiasEnable = Description.DepthBiasEnable ? VK_TRUE : VK_FALSE;
-    Raster.depthBiasConstantFactor = Description.DepthBiasConstantFactor;
-    Raster.depthBiasSlopeFactor = Description.DepthBiasSlopeFactor;
-    Raster.lineWidth = 1.0f;
+    const VkPipelineRasterizationStateCreateInfo Raster =
+        MakeRasterizationState(Description, Impl->Properties.SupportsDepthClamp);
 
     VkPipelineMultisampleStateCreateInfo Multisample{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
         .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
     };
 
-    VkPipelineDepthStencilStateCreateInfo DepthStencil{};
-    DepthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    DepthStencil.depthTestEnable = Description.DepthTestEnable ? VK_TRUE : VK_FALSE;
-    DepthStencil.depthWriteEnable = Description.DepthWriteEnable ? VK_TRUE : VK_FALSE;
-    DepthStencil.depthCompareOp = ToVkCompareOp(Description.DepthCompare);
-    if (Description.Stencil.Enable) {
-        const VkStencilOpState StencilFace{
-            .failOp = ToVkStencilOp(Description.Stencil.FailOp),
-            .passOp = ToVkStencilOp(Description.Stencil.PassOp),
-            .depthFailOp = ToVkStencilOp(Description.Stencil.DepthFailOp),
-            .compareOp = ToVkCompareOp(Description.Stencil.Compare),
-            .compareMask = Description.Stencil.ReadMask,
-            .writeMask = Description.Stencil.WriteMask,
-            .reference = Description.Stencil.Reference,
-        };
-        DepthStencil.stencilTestEnable = VK_TRUE;
-        DepthStencil.front = StencilFace;
-        DepthStencil.back = StencilFace;
-    }
+    const VkPipelineDepthStencilStateCreateInfo DepthStencil = MakeDepthStencilState(Description);
 
     std::vector<VkFormat> ColorFormats;
     std::vector<VkPipelineColorBlendAttachmentState> BlendAttachments;
@@ -144,29 +207,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     BlendAttachments.reserve(Description.ColorAttachmentFormats.size());
     for (Format ColorFormat : Description.ColorAttachmentFormats) {
         ColorFormats.push_back(ToVkFormat(ColorFormat));
-        VkPipelineColorBlendAttachmentState BlendAttachment{};
-        BlendAttachment.colorWriteMask =
-            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        if (Description.AlphaBlendEnable) {
-            BlendAttachment.blendEnable = VK_TRUE;
-            BlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-            BlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            BlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
-            BlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-            BlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            BlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
-        } else if (Description.TransmittanceBlendEnable) {
-            BlendAttachment.blendEnable = VK_TRUE;
-            BlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
-            BlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-            BlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
-            BlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
-            BlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-            BlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
-        } else {
-            BlendAttachment.blendEnable = VK_FALSE;
-        }
-        BlendAttachments.push_back(BlendAttachment);
+        BlendAttachments.push_back(MakeBlendAttachment(Description));
     }
 
     VkPipelineColorBlendStateCreateInfo ColorBlend{};
@@ -275,22 +316,9 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescrip
         return {};
     }
 
-    VkPushConstantRange PushRange{};
-    PushRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
-    PushRange.offset = 0;
-    PushRange.size = Description.PushConstantBytes;
-
-    VkPipelineLayoutCreateInfo LayoutInfo{};
-    LayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    LayoutInfo.setLayoutCount = 1;
-    LayoutInfo.pSetLayouts = &Impl->BindlessLayout;
-    if (Description.PushConstantBytes > 0) {
-        LayoutInfo.pushConstantRangeCount = 1;
-        LayoutInfo.pPushConstantRanges = &PushRange;
-    }
-
-    VkPipelineLayout Layout = VK_NULL_HANDLE;
-    if (vkCreatePipelineLayout(Impl->LogicalDevice, &LayoutInfo, nullptr, &Layout) != VK_SUCCESS) {
+    VkPipelineLayout Layout =
+        CreateBindlessPipelineLayout(*Impl, VK_SHADER_STAGE_COMPUTE_BIT, Description.PushConstantBytes);
+    if (Layout == VK_NULL_HANDLE) {
         return {};
     }
 

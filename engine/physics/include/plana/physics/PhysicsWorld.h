@@ -64,7 +64,8 @@ using PhysicsSourceWorld = world::SystemWorld<
         CharacterControllerComponent,
         CharacterExternalControlComponent,
         RagdollComponent,
-        SurfaceMaterialsTuningParams>,
+        SurfaceMaterialsTuningParams,
+        PhysicsLayersTuningParams>,
     world::Writes<
         world::TransformComponent,
         RigidBodyRuntimeComponent,
@@ -131,7 +132,7 @@ public:
     // system is rebuilt, so the next scene simulates exactly as it would in a freshly initialized world.
     void ResetSimulationState();
 
-    // Humanoid Jolt Ragdoll activation (character.ragdoll_activation, from the animated pose), recovery transition, and
+    // Humanoid Jolt Ragdoll activation (gameplay.ragdoll_activation, from the animated pose), recovery transition, and
     // live world-space limb query. A character's CharacterControllerRuntime follows the activation in the next
     // physics.sync_from_world (state Ragdoll, the inherited velocity).
     [[nodiscard]] bool ActivateRagdoll(
@@ -154,10 +155,19 @@ public:
 
     void SyncToWorld(PhysicsResultWorld TargetWorld);
 
+    [[nodiscard]] u32 LayerBit(core::StringId Layer) const;
+    [[nodiscard]] u32 LayerMask(std::initializer_list<core::StringId> Layers) const;
+    [[nodiscard]] u32 LayerMask(std::span<const core::StringId> Layers) const;
+
     [[nodiscard]] RaycastHit RaycastClosest(const RaycastQuery& Query) const;
     [[nodiscard]] std::vector<RaycastHit> RaycastAll(const RaycastQuery& Query) const;
     [[nodiscard]] SweepHit SweepSphereClosest(const SphereSweepQuery& Query) const;
+    [[nodiscard]] std::vector<SweepHit> SweepSphereAll(const SphereSweepQuery& Query) const;
     [[nodiscard]] SweepHit SweepCapsuleClosest(const CapsuleSweepQuery& Query) const;
+    [[nodiscard]] std::vector<SweepHit> SweepCapsuleAll(const CapsuleSweepQuery& Query) const;
+    [[nodiscard]] std::vector<OverlapHit> OverlapSphere(const SphereOverlapQuery& Query) const;
+    [[nodiscard]] std::vector<OverlapHit> OverlapBox(const BoxOverlapQuery& Query) const;
+    [[nodiscard]] std::vector<OverlapHit> OverlapCapsule(const CapsuleOverlapQuery& Query) const;
     // The level a navigation mesh is built from: every static, non-sensor collider's triangles. Kinematic bodies
     // (doors, drawers) never count, so a closed door is walked through and an open one is not walked around.
     [[nodiscard]] std::vector<core::Vec3> CollectNavigationTriangles() const;

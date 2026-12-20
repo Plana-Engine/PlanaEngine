@@ -9,6 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
@@ -130,7 +131,7 @@ TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[runt
     const std::string Text = R"({"scene": "game://scenes/무대.scene.json", "version": 1})";
 
     REQUIRE(render::SavePng(Path, Image, Text));
-    CHECK(render::ReadPngCaptureMetadata(Path).value_or("") == Text);
+    CHECK(test::ValueOf(render::ReadPngCaptureMetadata(Path)) == Text);
 
     const core::Result<render::ImageRgba8> Decoded = render::LoadPng(Path);
     REQUIRE(Decoded);
@@ -155,7 +156,8 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
     {
         CaptureSceneFixture Fixture("plana_capture_restore");
         REQUIRE(Fixture.Start());
-        agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        agent::EditorCommandRegistry Commands(Fixture.Engine);
+        agent::AgentDispatcher Dispatcher(Commands, "test");
 
         Fixture.CameraTransform().Position = core::WorldPosition64{3.0, 2.0, 1.0};
         (void)Invoke(
@@ -180,7 +182,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["tuning"]["render"]["tone_mapper"] == "Aces");
         CHECK(Metadata["tuning"]["render"]["visualization_mode"] == "WorldNormal");
         CHECK(Metadata["tuning"]["animation"].Contains("lod_half_rate_distance_m"));
-        CHECK(Metadata["tuning"]["render"]["local_shadow_max_lights"].AsI64().value_or(0) == 8);
+        CHECK(Metadata["tuning"]["render"]["local_shadow_max_lights"] == 8);
 
         const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("capture/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
@@ -239,7 +241,8 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     CaptureSceneFixture Fixture("plana_capture_restore_fallbacks");
     REQUIRE(Fixture.Start());
-    agent::AgentDispatcher Dispatcher(Fixture.Engine);
+    agent::EditorCommandRegistry Commands(Fixture.Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& WorldRef = Fixture.Engine.GetWorld();
     constexpr const char* HeldShot = "engine://sequences/held_shot.sequence.json";
     std::filesystem::create_directories(Fixture.TemporaryRoot / "content" / "sequences");
@@ -249,6 +252,7 @@ TEST_CASE(
         R"({"time_sec": 0, "position": [0, 1.5, -4]}, {"time_sec": 10, "position": [0, 1.5, -4]}]}]})"
     ));
     const world::EntityId SequenceEntity = WorldRef.Spawn("Sequence");
+    WorldRef.AddOrReplace<world::TransformComponent>(SequenceEntity);
     auto& Player = WorldRef.AddOrReplace<world::SequencePlayerComponent>(SequenceEntity);
     Player.Sequence = core::SequencePath(HeldShot);
     Player.PlayOnStart = true;
@@ -266,7 +270,7 @@ TEST_CASE(
         Invoke(Dispatcher, "capture_restore", {{"path", "capture/fallback_test.png"}, {"load_scene", false}});
     CHECK(Restored["scene_loaded"] == false);
     CHECK(Restored["sequences_seeked"] == 1);
-    CHECK(Restored["frames_stepped"].AsU32().value_or(0u) >= 1u);
+    CHECK(test::ValueOf(Restored["frames_stepped"].AsU32()) >= 1u);
     CHECK(Restored["camera_restored"] == true);
     CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
     CHECK(Restored["warnings"].Size() == 2u);

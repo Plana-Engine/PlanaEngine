@@ -403,53 +403,20 @@ void DestroyAllTrackedRagdolls(JoltSimulationState& Sim) {
     Sim.NextRagdollGroupId = 1u;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-bool PhysicsWorld::ActivateRagdoll(
-    RagdollActivationWorld TargetWorld,
-    world::EntityId Entity,
-    const asset::HumanoidAvatarData* Avatar,
-    std::span<const core::Mat4> ModelSpaceMatrices,
-    const core::Vec3& InheritedVelocity,
-    const core::Vec3& InitialImpulseNs
-) {
-    if (!IsInitialized() || !TargetWorld.IsAlive(Entity)) {
-        return false;
-    }
-    const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
-    if (Transform == nullptr) {
-        return false;
-    }
-    const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
-    if (Ragdoll != nullptr && !Ragdoll->Enabled) {
-        return false;
-    }
+namespace {
 
-    JoltSimulationState& Sim = *Impl->Sim;
-    DestroyTrackedRagdoll(Sim, Entity);
-
-    const RagdollComponent Tuning = Ragdoll != nullptr ? *Ragdoll : RagdollComponent{};
-    const core::WorldPosition64 EntityOrigin = Transform->Position;
-    const core::Quat EntityRotation = SafeNormalizeQuat(Transform->Rotation);
-    const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
-
-    SetTrackedCharacterPresence(Sim, Entity, false);
-    Sim.StartedRagdolls.insert_or_assign(Entity, InheritedVelocity);
-
-    auto Record = std::make_unique<TrackedRagdollRecord>();
-    Record->Entity = Entity;
-    Record->GroupId = Sim.NextRagdollGroupId++;
-    Record->ActiveTuning = Tuning;
-    Record->ReferenceHipsHeightM = (Avatar != nullptr && Avatar->ReferenceHipsHeightM > 0.15f)
-        ? (Avatar->ReferenceHipsHeightM * AbsoluteScale.y)
-        : (0.94f * AbsoluteScale.y);
-
+[[nodiscard]] JPH::Ref<JPH::Skeleton> BuildRagdollSkeleton() {
     JPH::Ref<JPH::Skeleton> JoltSkeleton = new JPH::Skeleton();
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
         (void)
             JoltSkeleton->AddJoint(RagdollPartDescriptions[Index].Name, RagdollPartDescriptions[Index].ParentPartIndex);
     }
     JoltSkeleton->CalculateParentJointIndices();
+    return JoltSkeleton;
+}
 
+// Limbs that touch at rest do not collide with each other: each with its parent, plus a few neighbours.
+[[nodiscard]] JPH::Ref<JPH::GroupFilterTable> BuildRagdollGroupFilter() {
     JPH::Ref<JPH::GroupFilterTable> GroupFilter = new JPH::GroupFilterTable(static_cast<JPH::uint>(RagdollLimbCount));
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
         const i32 ParentIndex = RagdollPartDescriptions[Index].ParentPartIndex;
@@ -465,55 +432,79 @@ bool PhysicsWorld::ActivateRagdoll(
     GroupFilter->DisableCollision(3u, 0u);
     GroupFilter->DisableCollision(5u, 0u);
     GroupFilter->DisableCollision(3u, 5u);
+    return GroupFilter;
+}
 
-    struct ResolvedLimbFrame {
-        i32 SkeletonJointIndex = -1;
-        core::WorldPosition64 StartWorld{};
-        core::WorldPosition64 EndWorld{};
-        core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
-        core::Quat CharacterFromTPoseWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    };
-    std::array<ResolvedLimbFrame, RagdollLimbCount> Frames{};
+// Where one limb starts and ends in the world at activation, and how it is turned from the T-pose.
+struct ResolvedLimbFrame {
+    i32 SkeletonJointIndex = -1;
+    core::WorldPosition64 StartWorld{};
+    core::WorldPosition64 EndWorld{};
+    core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Quat CharacterFromTPoseWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+using ResolvedLimbFrames = std::array<ResolvedLimbFrame, RagdollLimbCount>;
 
-    const auto ResolveBoneJointAndTPose =
-        [&](asset::HumanoidBoneId Primary, asset::HumanoidBoneId Fallback, core::Quat& OutTPoseRotation) -> i32 {
-        OutTPoseRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        if (Avatar == nullptr) {
-            return -1;
-        }
-        const i32 IndexA = Avatar->FindJointIndex(Primary);
-        if (IndexA >= 0 && std::cmp_less(IndexA, ModelSpaceMatrices.size())) {
-            if (static_cast<usize>(Primary) < Avatar->Bones.size()) {
-                OutTPoseRotation = SafeNormalizeQuat(Avatar->Bones[static_cast<usize>(Primary)].TPoseModelRotation);
-            }
-            return IndexA;
-        }
-        const i32 IndexB = Avatar->FindJointIndex(Fallback);
-        if (IndexB >= 0 && std::cmp_less(IndexB, ModelSpaceMatrices.size())) {
-            if (static_cast<usize>(Fallback) < Avatar->Bones.size()) {
-                OutTPoseRotation = SafeNormalizeQuat(Avatar->Bones[static_cast<usize>(Fallback)].TPoseModelRotation);
-            }
-            return IndexB;
-        }
+// The skeleton joint of Primary (else Fallback) that the pose covers, and that bone's T-pose model rotation; -1 and
+// identity when neither is mapped.
+[[nodiscard]] i32 ResolveBoneJointAndTPose(
+    const asset::HumanoidAvatarData* Avatar,
+    std::span<const core::Mat4> ModelSpaceMatrices,
+    asset::HumanoidBoneId Primary,
+    asset::HumanoidBoneId Fallback,
+    core::Quat& OutTPoseRotation
+) {
+    OutTPoseRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    if (Avatar == nullptr) {
         return -1;
-    };
-
-    if (Avatar != nullptr && Avatar->FindJointIndex(asset::HumanoidBoneId::Hips) >= 0) {
-        Record->HipsTPoseModelRotation =
-            SafeNormalizeQuat(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)].TPoseModelRotation);
-    } else {
-        Record->HipsTPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
+    const i32 IndexA = Avatar->FindJointIndex(Primary);
+    if (IndexA >= 0 && std::cmp_less(IndexA, ModelSpaceMatrices.size())) {
+        if (static_cast<usize>(Primary) < Avatar->Bones.size()) {
+            OutTPoseRotation = SafeNormalizeQuat(Avatar->Bones[static_cast<usize>(Primary)].TPoseModelRotation);
+        }
+        return IndexA;
+    }
+    const i32 IndexB = Avatar->FindJointIndex(Fallback);
+    if (IndexB >= 0 && std::cmp_less(IndexB, ModelSpaceMatrices.size())) {
+        if (static_cast<usize>(Fallback) < Avatar->Bones.size()) {
+            OutTPoseRotation = SafeNormalizeQuat(Avatar->Bones[static_cast<usize>(Fallback)].TPoseModelRotation);
+        }
+        return IndexB;
+    }
+    return -1;
+}
 
+// Places every limb on the character's current pose (default proportions where the avatar has no bone) and records
+// the limb poses and T-pose rotations on the ragdoll record.
+[[nodiscard]] ResolvedLimbFrames ResolveLimbFrames(
+    const asset::HumanoidAvatarData* Avatar,
+    std::span<const core::Mat4> ModelSpaceMatrices,
+    const core::WorldPosition64& EntityOrigin,
+    const core::Quat& EntityRotation,
+    const core::Vec3& AbsoluteScale,
+    TrackedRagdollRecord& Record
+) {
+    ResolvedLimbFrames Frames{};
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
         const RagdollPartDescription& PartDescription = RagdollPartDescriptions[Index];
         core::Quat TPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
         core::Quat UnusedEndTPose{1.0f, 0.0f, 0.0f, 0.0f};
-        const i32 JointIndex =
-            ResolveBoneJointAndTPose(PartDescription.Bone, PartDescription.FallbackBone, TPoseModelRotation);
-        const i32 EndJointIndex =
-            ResolveBoneJointAndTPose(PartDescription.EndBone, PartDescription.EndBone, UnusedEndTPose);
-        Record->LimbTPoseModelRotations[Index] = TPoseModelRotation;
+        const i32 JointIndex = ResolveBoneJointAndTPose(
+            Avatar,
+            ModelSpaceMatrices,
+            PartDescription.Bone,
+            PartDescription.FallbackBone,
+            TPoseModelRotation
+        );
+        const i32 EndJointIndex = ResolveBoneJointAndTPose(
+            Avatar,
+            ModelSpaceMatrices,
+            PartDescription.EndBone,
+            PartDescription.EndBone,
+            UnusedEndTPose
+        );
+        Record.LimbTPoseModelRotations[Index] = TPoseModelRotation;
 
         core::Vec3 StartModel = PartDescription.DefaultStartModel * AbsoluteScale;
         core::Quat ModelRotation = TPoseModelRotation;
@@ -544,112 +535,207 @@ bool PhysicsWorld::ActivateRagdoll(
             .WorldRotation = SafeNormalizeQuat(EntityRotation * ModelRotation),
             .CharacterFromTPoseWorldRotation = SafeNormalizeQuat(EntityRotation * CanonicalDeltaModelRotation),
         };
-        Record->LimbPoses[Index] = RagdollLimbPose{
+        Record.LimbPoses[Index] = RagdollLimbPose{
             .Bone = PartDescription.Bone,
             .SkeletonJointIndex = JointIndex,
             .WorldPosition = Frames[Index].StartWorld,
             .WorldRotation = Frames[Index].WorldRotation,
         };
     }
+    return Frames;
+}
+
+// The joint between limb Index and its parent: swing-twist for spine, neck, shoulders and hips, a hinge for elbows
+// and knees, with limits from the tuning.
+[[nodiscard]] JPH::Ref<JPH::TwoBodyConstraintSettings> MakeLimbConstraint(
+    const RagdollComponent& Tuning,
+    usize Index,
+    const ResolvedLimbFrame& Frame,
+    const ResolvedLimbFrame& ParentFrame
+) {
+    const RagdollPartDescription& PartDescription = RagdollPartDescriptions[Index];
+    const core::Quat ParentBasis = ParentFrame.CharacterFromTPoseWorldRotation;
+    const core::Quat ChildBasis = Frame.CharacterFromTPoseWorldRotation;
+
+    const core::Vec3 Axis1 = glm::normalize(ParentBasis * PartDescription.ParentTPoseAxis);
+    const core::Vec3 Sec1 = BuildOrthogonalUnitAxis(Axis1, ParentBasis * PartDescription.ParentTPoseSecondaryAxis);
+    const core::Vec3 Axis2 = glm::normalize(ChildBasis * PartDescription.ChildTPoseAxis);
+    const core::Vec3 Sec2 = BuildOrthogonalUnitAxis(Axis2, ChildBasis * PartDescription.ChildTPoseSecondaryAxis);
+
+    if (PartDescription.ConstraintKind == LimbConstraintKind::SwingTwist) {
+        core::Degrees ConeDeg = Tuning.SpineConeDeg;
+        core::Degrees TwistDeg = Tuning.SpineTwistDeg;
+        if (Index == 2u) {
+            ConeDeg = Tuning.NeckConeDeg;
+            TwistDeg = Tuning.NeckTwistDeg;
+        } else if (Index == 3u || Index == 5u) {
+            ConeDeg = Tuning.ShoulderConeDeg;
+            TwistDeg = Tuning.ShoulderTwistDeg;
+        } else if (Index == 7u || Index == 9u) {
+            ConeDeg = Tuning.HipConeDeg;
+            TwistDeg = Tuning.HipTwistDeg;
+        }
+
+        JPH::Ref<JPH::SwingTwistConstraintSettings> St = new JPH::SwingTwistConstraintSettings();
+        St->mSpace = JPH::EConstraintSpace::WorldSpace;
+        St->mPosition1 = ToJoltRVec3(Frame.StartWorld);
+        St->mPosition2 = ToJoltRVec3(Frame.StartWorld);
+        St->mTwistAxis1 = ToJoltVec3(Axis1);
+        St->mTwistAxis2 = ToJoltVec3(Axis2);
+        St->mPlaneAxis1 = ToJoltVec3(Sec1);
+        St->mPlaneAxis2 = ToJoltVec3(Sec2);
+        const f32 ConeRad = core::ToRadians(ConeDeg).Value;
+        const f32 TwistRad = core::ToRadians(TwistDeg).Value;
+        St->mNormalHalfConeAngle = ConeRad;
+        St->mPlaneHalfConeAngle = ConeRad;
+        St->mTwistMinAngle = -TwistRad;
+        St->mTwistMaxAngle = TwistRad;
+        St->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm;
+        return St.GetPtr();
+    }
+
+    JPH::Ref<JPH::HingeConstraintSettings> Hinge = new JPH::HingeConstraintSettings();
+    Hinge->mSpace = JPH::EConstraintSpace::WorldSpace;
+    Hinge->mPoint1 = ToJoltRVec3(Frame.StartWorld);
+    Hinge->mPoint2 = ToJoltRVec3(Frame.StartWorld);
+
+    core::Degrees MaxBendDeg = Tuning.KneeMaxBendDeg;
+    if (PartDescription.ConstraintKind == LimbConstraintKind::HingeLeftElbow ||
+        PartDescription.ConstraintKind == LimbConstraintKind::HingeRightElbow) {
+        MaxBendDeg = Tuning.ElbowMaxBendDeg;
+    }
+    Hinge->mHingeAxis1 = ToJoltVec3(Axis1);
+    Hinge->mHingeAxis2 = ToJoltVec3(Axis2);
+    Hinge->mNormalAxis1 = ToJoltVec3(Sec1);
+    Hinge->mNormalAxis2 = ToJoltVec3(Sec2);
+    Hinge->mLimitsMin = core::ToRadians(Tuning.HingeMinAngleDeg).Value;
+    Hinge->mLimitsMax = core::ToRadians(MaxBendDeg).Value;
+    Hinge->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm * Tuning.HingeFrictionScale;
+    Hinge->mNumPositionStepsOverride = 16;
+    return Hinge.GetPtr();
+}
+
+// The body of limb Index: a capsule along the limb segment, its mass share, surface and collision group.
+void SetUpRagdollPart(
+    JoltSimulationState& Sim,
+    const RagdollComponent& Tuning,
+    usize Index,
+    const ResolvedLimbFrame& Frame,
+    const core::Vec3& AbsoluteScale,
+    u64 EntityKey,
+    const JPH::CollisionGroup& CollisionGroup,
+    JPH::RagdollSettings::Part& Part
+) {
+    const RagdollPartDescription& PartDescription = RagdollPartDescriptions[Index];
+    const core::DVec3 WorldSegmentD = Frame.EndWorld.OffsetFrom(Frame.StartWorld);
+    const core::Vec3 WorldSegment{
+        static_cast<f32>(WorldSegmentD.x),
+        static_cast<f32>(WorldSegmentD.y),
+        static_cast<f32>(WorldSegmentD.z)
+    };
+    const core::Vec3 LocalSegment = glm::inverse(Frame.WorldRotation) * WorldSegment;
+    const f32 Radius = GetLimbRadius(Tuning, Index) * std::max(AbsoluteScale.x, AbsoluteScale.z);
+
+    Part.SetShape(BuildLimbSegmentShape(Sim, LocalSegment, Radius));
+    Part.mPosition = ToJoltRVec3(Frame.StartWorld);
+    Part.mRotation = ToJoltQuat(Frame.WorldRotation);
+    Part.mMotionType = JPH::EMotionType::Dynamic;
+    Part.mMotionQuality = JPH::EMotionQuality::LinearCast;
+    Part.mObjectLayer = EncodeObjectLayer(CompiledPhysicsLayers::RagdollIndex, /*IsMoving=*/true);
+    Part.mUserData = EntityKey;
+    Part.mFriction = Tuning.Friction;
+    Part.mRestitution = Tuning.Restitution;
+    Part.mLinearDamping = Tuning.LinearDamping;
+    Part.mAngularDamping = Tuning.AngularDamping;
+    Part.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+    Part.mMassPropertiesOverride.mMass = std::max(0.5f, Tuning.TotalMassKg * PartDescription.MassFraction);
+    Part.mCollisionGroup = CollisionGroup;
+}
+
+// Splits the activation impulse: TorsoImpulseFraction over the two torso bodies, the rest spread over every limb.
+void ApplyActivationImpulse(
+    JoltSimulationState& Sim,
+    JPH::Ragdoll& Instance,
+    const RagdollComponent& Tuning,
+    const core::Vec3& InitialImpulseNs
+) {
+    const f32 TorsoFraction = Tuning.TorsoImpulseFraction;
+    const f32 LimbTotalFraction = 1.0f - TorsoFraction;
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    const JPH::Vec3 TorsoImpulse = ToJoltVec3(InitialImpulseNs * (0.5f * TorsoFraction));
+    if (Instance.GetBodyCount() >= 2u) {
+        BodyInterface.AddImpulse(Instance.GetBodyID(0), TorsoImpulse);
+        BodyInterface.AddImpulse(Instance.GetBodyID(1), TorsoImpulse);
+    }
+    const JPH::Vec3 PerLimbImpulse =
+        ToJoltVec3(InitialImpulseNs * (LimbTotalFraction / static_cast<f32>(RagdollLimbCount)));
+    Instance.AddImpulse(PerLimbImpulse);
+}
+
+}  // namespace
+
+bool PhysicsWorld::ActivateRagdoll(
+    RagdollActivationWorld TargetWorld,
+    world::EntityId Entity,
+    const asset::HumanoidAvatarData* Avatar,
+    std::span<const core::Mat4> ModelSpaceMatrices,
+    const core::Vec3& InheritedVelocity,
+    const core::Vec3& InitialImpulseNs
+) {
+    if (!IsInitialized() || !TargetWorld.IsAlive(Entity)) {
+        return false;
+    }
+    const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
+    if (Transform == nullptr) {
+        return false;
+    }
+    const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
+    if (Ragdoll != nullptr && !Ragdoll->Enabled) {
+        return false;
+    }
+
+    JoltSimulationState& Sim = *Impl->Sim;
+    DestroyTrackedRagdoll(Sim, Entity);
+
+    const RagdollComponent Tuning = Ragdoll != nullptr ? *Ragdoll : RagdollComponent{};
+    const core::Quat EntityRotation = SafeNormalizeQuat(Transform->Rotation);
+    const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
+
+    SetTrackedCharacterPresence(Sim, Entity, false);
+    Sim.StartedRagdolls.insert_or_assign(Entity, InheritedVelocity);
+
+    auto Record = std::make_unique<TrackedRagdollRecord>();
+    Record->Entity = Entity;
+    Record->GroupId = Sim.NextRagdollGroupId++;
+    Record->ActiveTuning = Tuning;
+    Record->ReferenceHipsHeightM = (Avatar != nullptr && Avatar->ReferenceHipsHeightM > 0.15f)
+        ? (Avatar->ReferenceHipsHeightM * AbsoluteScale.y)
+        : (0.94f * AbsoluteScale.y);
+    if (Avatar != nullptr && Avatar->FindJointIndex(asset::HumanoidBoneId::Hips) >= 0) {
+        Record->HipsTPoseModelRotation =
+            SafeNormalizeQuat(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)].TPoseModelRotation);
+    } else {
+        Record->HipsTPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    const ResolvedLimbFrames Frames =
+        ResolveLimbFrames(Avatar, ModelSpaceMatrices, Transform->Position, EntityRotation, AbsoluteScale, *Record);
 
     JPH::Ref<JPH::RagdollSettings> Settings = new JPH::RagdollSettings();
-    Settings->mSkeleton = JoltSkeleton;
+    Settings->mSkeleton = BuildRagdollSkeleton();
     Settings->mParts.resize(RagdollLimbCount);
-
+    const JPH::Ref<JPH::GroupFilterTable> GroupFilter = BuildRagdollGroupFilter();
     const u64 EntityKey = Entity.Pack64();
-
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
-        const RagdollPartDescription& PartDescription = RagdollPartDescriptions[Index];
-        const ResolvedLimbFrame& Frame = Frames[Index];
-        const core::DVec3 WorldSegmentD = Frame.EndWorld.OffsetFrom(Frame.StartWorld);
-        const core::Vec3 WorldSegment{
-            static_cast<f32>(WorldSegmentD.x),
-            static_cast<f32>(WorldSegmentD.y),
-            static_cast<f32>(WorldSegmentD.z)
-        };
-        const core::Vec3 LocalSegment = glm::inverse(Frame.WorldRotation) * WorldSegment;
-        const f32 Radius = GetLimbRadius(Tuning, Index) * std::max(AbsoluteScale.x, AbsoluteScale.z);
-
         JPH::RagdollSettings::Part& Part = Settings->mParts[Index];
-        Part.SetShape(BuildLimbSegmentShape(Sim, LocalSegment, Radius));
-        Part.mPosition = ToJoltRVec3(Frame.StartWorld);
-        Part.mRotation = ToJoltQuat(Frame.WorldRotation);
-        Part.mMotionType = JPH::EMotionType::Dynamic;
-        Part.mMotionQuality = JPH::EMotionQuality::LinearCast;
-        Part.mObjectLayer = ToObjectLayer(PhysicsLayer::Ragdoll);
-        Part.mUserData = EntityKey;
-        Part.mFriction = Tuning.Friction;
-        Part.mRestitution = Tuning.Restitution;
-        Part.mLinearDamping = Tuning.LinearDamping;
-        Part.mAngularDamping = Tuning.AngularDamping;
-        Part.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-        Part.mMassPropertiesOverride.mMass = std::max(0.5f, Tuning.TotalMassKg * PartDescription.MassFraction);
-        Part.mCollisionGroup =
-            JPH::CollisionGroup(GroupFilter, Record->GroupId, static_cast<JPH::CollisionGroup::SubGroupID>(Index));
-
-        if (PartDescription.ParentPartIndex >= 0) {
-            const ResolvedLimbFrame& ParentFrame = Frames[static_cast<usize>(PartDescription.ParentPartIndex)];
-            const core::Quat ParentBasis = ParentFrame.CharacterFromTPoseWorldRotation;
-            const core::Quat ChildBasis = Frame.CharacterFromTPoseWorldRotation;
-
-            const core::Vec3 Axis1 = glm::normalize(ParentBasis * PartDescription.ParentTPoseAxis);
-            const core::Vec3 Sec1 =
-                BuildOrthogonalUnitAxis(Axis1, ParentBasis * PartDescription.ParentTPoseSecondaryAxis);
-            const core::Vec3 Axis2 = glm::normalize(ChildBasis * PartDescription.ChildTPoseAxis);
-            const core::Vec3 Sec2 =
-                BuildOrthogonalUnitAxis(Axis2, ChildBasis * PartDescription.ChildTPoseSecondaryAxis);
-
-            if (PartDescription.ConstraintKind == LimbConstraintKind::SwingTwist) {
-                core::Degrees ConeDeg = Tuning.SpineConeDeg;
-                core::Degrees TwistDeg = Tuning.SpineTwistDeg;
-                if (Index == 2u) {
-                    ConeDeg = Tuning.NeckConeDeg;
-                    TwistDeg = Tuning.NeckTwistDeg;
-                } else if (Index == 3u || Index == 5u) {
-                    ConeDeg = Tuning.ShoulderConeDeg;
-                    TwistDeg = Tuning.ShoulderTwistDeg;
-                } else if (Index == 7u || Index == 9u) {
-                    ConeDeg = Tuning.HipConeDeg;
-                    TwistDeg = Tuning.HipTwistDeg;
-                }
-
-                JPH::Ref<JPH::SwingTwistConstraintSettings> St = new JPH::SwingTwistConstraintSettings();
-                St->mSpace = JPH::EConstraintSpace::WorldSpace;
-                St->mPosition1 = ToJoltRVec3(Frame.StartWorld);
-                St->mPosition2 = ToJoltRVec3(Frame.StartWorld);
-                St->mTwistAxis1 = ToJoltVec3(Axis1);
-                St->mTwistAxis2 = ToJoltVec3(Axis2);
-                St->mPlaneAxis1 = ToJoltVec3(Sec1);
-                St->mPlaneAxis2 = ToJoltVec3(Sec2);
-                const f32 ConeRad = core::ToRadians(ConeDeg).Value;
-                const f32 TwistRad = core::ToRadians(TwistDeg).Value;
-                St->mNormalHalfConeAngle = ConeRad;
-                St->mPlaneHalfConeAngle = ConeRad;
-                St->mTwistMinAngle = -TwistRad;
-                St->mTwistMaxAngle = TwistRad;
-                St->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm;
-                Part.mToParent = St;
-            } else {
-                JPH::Ref<JPH::HingeConstraintSettings> Hinge = new JPH::HingeConstraintSettings();
-                Hinge->mSpace = JPH::EConstraintSpace::WorldSpace;
-                Hinge->mPoint1 = ToJoltRVec3(Frame.StartWorld);
-                Hinge->mPoint2 = ToJoltRVec3(Frame.StartWorld);
-
-                core::Degrees MaxBendDeg = Tuning.KneeMaxBendDeg;
-                if (PartDescription.ConstraintKind == LimbConstraintKind::HingeLeftElbow ||
-                    PartDescription.ConstraintKind == LimbConstraintKind::HingeRightElbow) {
-                    MaxBendDeg = Tuning.ElbowMaxBendDeg;
-                }
-                Hinge->mHingeAxis1 = ToJoltVec3(Axis1);
-                Hinge->mHingeAxis2 = ToJoltVec3(Axis2);
-                Hinge->mNormalAxis1 = ToJoltVec3(Sec1);
-                Hinge->mNormalAxis2 = ToJoltVec3(Sec2);
-                Hinge->mLimitsMin = core::ToRadians(Tuning.HingeMinAngleDeg).Value;
-                Hinge->mLimitsMax = core::ToRadians(MaxBendDeg).Value;
-                Hinge->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm * Tuning.HingeFrictionScale;
-                Hinge->mNumPositionStepsOverride = 16;
-                Part.mToParent = Hinge;
-            }
+        const JPH::CollisionGroup CollisionGroup(
+            GroupFilter,
+            Record->GroupId,
+            static_cast<JPH::CollisionGroup::SubGroupID>(Index)
+        );
+        SetUpRagdollPart(Sim, Tuning, Index, Frames[Index], AbsoluteScale, EntityKey, CollisionGroup, Part);
+        const i32 ParentIndex = RagdollPartDescriptions[Index].ParentPartIndex;
+        if (ParentIndex >= 0) {
+            Part.mToParent = MakeLimbConstraint(Tuning, Index, Frames[Index], Frames[static_cast<usize>(ParentIndex)]);
         }
     }
 
@@ -665,17 +751,7 @@ bool PhysicsWorld::ActivateRagdoll(
     Instance->AddToPhysicsSystem(JPH::EActivation::Activate);
     Instance->SetLinearAndAngularVelocity(ToJoltVec3(InheritedVelocity), JPH::Vec3::sZero());
     if (glm::dot(InitialImpulseNs, InitialImpulseNs) > 1e-6f) {
-        const f32 TorsoFraction = Tuning.TorsoImpulseFraction;
-        const f32 LimbTotalFraction = 1.0f - TorsoFraction;
-        JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-        const JPH::Vec3 TorsoImpulse = ToJoltVec3(InitialImpulseNs * (0.5f * TorsoFraction));
-        if (Instance->GetBodyCount() >= 2u) {
-            BodyInterface.AddImpulse(Instance->GetBodyID(0), TorsoImpulse);
-            BodyInterface.AddImpulse(Instance->GetBodyID(1), TorsoImpulse);
-        }
-        const JPH::Vec3 PerLimbImpulse =
-            ToJoltVec3(InitialImpulseNs * (LimbTotalFraction / static_cast<f32>(RagdollLimbCount)));
-        Instance->AddImpulse(PerLimbImpulse);
+        ApplyActivationImpulse(Sim, *Instance, Tuning, InitialImpulseNs);
     }
 
     Record->Settings = std::move(Settings);
@@ -724,8 +800,8 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld,
     FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.85f, 0.0f});
     FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
     FloorRay.MaxDistance = 2.60;
-    FloorRay.LayerMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
-    FloorRay.IgnoreEntity1 = Entity;
+    FloorRay.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
+    FloorRay.Filter.IgnoreEntities = std::span<const world::EntityId>(&Entity, 1u);
     const RaycastHit FloorHit = RaycastClosest(FloorRay);
     if (FloorHit.Hit) {
         GroundOrigin = FloorHit.Position;
@@ -954,8 +1030,8 @@ void SyncRagdollsToWorld(
         FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.75f, 0.0f});
         FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
         FloorRay.MaxDistance = 2.00;
-        FloorRay.LayerMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
-        FloorRay.IgnoreEntity1 = Record.Entity;
+        FloorRay.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
+        FloorRay.Filter.IgnoreEntities = std::span<const world::EntityId>(&Record.Entity, 1u);
         const RaycastHit FloorHit = Physics.RaycastClosest(FloorRay);
         if (FloorHit.Hit) {
             GroundedOrigin = FloorHit.Position;

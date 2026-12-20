@@ -333,6 +333,10 @@ const core::TypeDescriptor& LoadGameRequest::DescribeType() {
     return Descriptor;
 }
 
+std::span<const core::SchemaUpgradeStep> GetSaveUpgradeSteps() noexcept {
+    return SaveUpgradeSteps;
+}
+
 i32 GetSaveSchemaVersion() noexcept {
     return core::CurrentSchemaVersion(SaveUpgradeSteps);
 }
@@ -363,8 +367,13 @@ core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_
     return Root;
 }
 
-core::Result<SaveGameContents> SaveGameFromJson(core::Json Root, const world::World& Target, SaveScope Scope) {
-    if (core::Result<void> Upgraded = core::UpgradeSchemaVersion(Root, SaveUpgradeSteps); !Upgraded) {
+core::Result<SaveGameContents> SaveGameFromJson(
+    core::Json Root,
+    const world::World& Target,
+    SaveScope Scope,
+    std::span<const core::SchemaUpgradeStep> UpgradeSteps
+) {
+    if (core::Result<void> Upgraded = core::UpgradeSchemaVersion(Root, UpgradeSteps); !Upgraded) {
         return core::Fail(std::move(Upgraded).error().WithContext("save"));
     }
     const core::Json* const ScopeJson = Root.Find("scope");
@@ -438,6 +447,10 @@ core::Result<SaveGameContents> SaveGameFromJson(core::Json Root, const world::Wo
         return core::Fail(std::move(Read).error());
     }
     return Contents;
+}
+
+core::Result<SaveGameContents> SaveGameFromJson(core::Json Root, const world::World& Target, SaveScope Scope) {
+    return SaveGameFromJson(std::move(Root), Target, Scope, GetSaveUpgradeSteps());
 }
 
 void RegisterSaveGameTypes(world::World& TargetWorld) {

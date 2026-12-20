@@ -10,7 +10,9 @@
 //     {"type": "Audio", "sound": "game://audio/sting.wav", "offset_sec": 0.0}]}
 // Track types, and what each moves on the entity its name is linked to (SequencePlayerComponent::Bindings):
 //   Camera     the view while the sequence runs; moved by `keys` (position, rotation, fov_y_deg) or by `clip`, a cooked
-//              camera clip (MMD camera motion: its CameraOrbit channel). At most one per sequence.
+//              camera clip (MMD camera motion: its CameraOrbit channel). At most one per sequence. Positions and
+//              rotations are relative to the player entity (its world position and rotation), so the same shot plays
+//              wherever the player stands.
 //   Animation  a character's pose from `clip`, over its own animation for as long as the sequence runs.
 //   Light      a directional light's color / rotation from `clip`'s DirectionalLight.color / Transform.rotation
 //   channels. Audio      `sound` (music, a sting) started `offset_sec` into the file; needs no entity.

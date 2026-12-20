@@ -1,4 +1,4 @@
-// Agent replay_save / replay_play / replay_inspect / replay_stop (ARCHITECTURE 3.6, Input Replay).
+// Agent replay_save / replay_play / replay_inspect / replay_stop (ARCHITECTURE 3.7, Input Replay).
 
 #include <chrono>
 #include <ctime>
@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -92,17 +92,17 @@ const core::TypeDescriptor& ReplayStopParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleReplayInspect(const ReplayInspectParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleReplayInspect(const ReplayInspectParams& /*Params*/) {
     return TargetRuntime.InspectReplay();
 }
 
-core::Result<core::Json> AgentDispatcher::HandleReplayStop(const ReplayStopParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleReplayStop(const ReplayStopParams& /*Params*/) {
     const bool WasActive = TargetRuntime.IsReplayActive();
     TargetRuntime.StopReplay();
     return core::Json{{"stopped", WasActive}};
 }
 
-core::Result<core::Json> AgentDispatcher::HandleReplaySave(const ReplaySaveParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleReplaySave(const ReplaySaveParams& Params) {
     const std::string Path = Params.Path.empty() ? MakeDefaultReplayPath(TargetRuntime) : Params.Path;
     if (!EndsWith(Path, ReplayFileSuffix)) {
         return core::Fail(
@@ -144,7 +144,7 @@ core::Result<core::Json> AgentDispatcher::HandleReplaySave(const ReplaySaveParam
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleReplayPlay(const ReplayPlayParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleReplayPlay(const ReplayPlayParams& Params) {
     const std::string& Path = Params.Path;
     const bool RunToEnd = Params.RunToEnd;
     if (RunToEnd && Params.WatchLastSec.has_value()) {

@@ -12,7 +12,7 @@ name: Auto-merge
 #
 # Only PRs that target the default branch qualify: another PR's branch is unprotected, so auto-merge would land
 # a PR there at once, failing checks included. A stacked PR targets the default branch too, as a draft until the
-# PR below it merges (scripts/check_pr_stack.py); `ready_for_review` turns auto-merge on then. `edited` covers a
+# PR below it merges (scripts/check/check_pr_stack.py); `ready_for_review` turns auto-merge on then. `edited` covers a
 # PR retargeted to the default branch.
 on:
   pull_request:

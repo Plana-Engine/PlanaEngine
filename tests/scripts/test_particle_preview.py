@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Test for scripts/particle_preview.py (CTest `plana_particle_preview_test`): the once/looping guess, the clip length,
-the camera placement, where an effect file is played from, the preview scene and the ffmpeg commands. Standard library
-only; runs neither the engine nor ffmpeg."""
+"""Test for scripts/capture/particle_preview.py (CTest `plana_particle_preview_test`): the once/looping guess, the clip
+length, the camera placement, where an effect file is played from, the preview scene and the ffmpeg commands. Standard
+library only; runs neither the engine nor ffmpeg."""
 
 import argparse
 import json
@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "capture"))
 import particle_preview  # noqa: E402
 
 

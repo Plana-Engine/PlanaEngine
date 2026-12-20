@@ -41,7 +41,7 @@ constexpr const char* NameScreen = R"({
   "screen": "name_entry",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "e3000000-0000-4000-8000-000000000001", "name": "name", "components": {
+    {"name": "name", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
                "overflow_x": "Scroll"},
       "Panel": {"style": "text_input"},
@@ -50,12 +50,12 @@ constexpr const char* NameScreen = R"({
       "ScrollPosition": {},
       "UiAction": {"name": "profile.name"},
       "UiBind": {"bindings": [{"to": "TextInput.text", "from": "Profile.name"}]}}},
-    {"uuid": "e3000000-0000-4000-8000-000000000002", "name": "value", "components": {
+    {"name": "value", "components": {
       "Node": {"flex_shrink_factor": 0},
       "Text": {"key": "profile.name_placeholder", "style": "body"},
       "TextLayout": {"line_break": "NoWrap"},
-      "ChildOf": {"parent": "e3000000-0000-4000-8000-000000000001"}}},
-    {"uuid": "e3000000-0000-4000-8000-000000000003", "name": "ok", "components": {
+      "ChildOf": {"parent": "name"}}},
+    {"name": "ok", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
       "Button": {"style": "button"}}}
   ]
@@ -209,6 +209,35 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
         }));
         CHECK_FALSE(Test.Type("x").TextEditing);
         CHECK(Test.Text() == "Mina");
+    }
+
+    SECTION("moving the pointer away keeps editing, and clicking empty space ends editing as left") {
+        Test.Game.TryGetResource<ProfileResource>()->Name = "Mina";
+        (void)Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = {900.0f, 500.0f}});
+        Test.Update();
+        CHECK(Test.State().Editing);
+        CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Test.NameField()).Style == "text_input_hovered"_id);
+
+        Test.Click({900.0f, 500.0f});
+        Test.Update();
+        CHECK_FALSE(Test.State().Editing);
+        CHECK_FALSE(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused).IsValid());
+        CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Test.NameField()).Style == "text_input"_id);
+        CHECK(std::ranges::any_of(Test.Actions, [](const ui::UiRequestedAction& Action) {
+            return Action.Action == "profile.name"_id && Action.Input == 2.0f;
+        }));
+    }
+
+    SECTION("ending editing on a game screen clears the input focus") {
+        REQUIRE(Test.Ui.LoadScreen("game://ui/name_entry.ui.json", Edited(R"("input_mode": "menu",)", "")));
+        Test.Update();
+        Test.Click(Test.Center("name"));
+        CHECK(Test.State().Editing);
+        (void)Test.Press(ui::UiEditKey::Cancel);
+        Test.Update();
+        CHECK_FALSE(Test.State().Editing);
+        CHECK_FALSE(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused).IsValid());
+        CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Test.NameField()).Style == "text_input"_id);
     }
 }
 

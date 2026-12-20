@@ -661,7 +661,7 @@ void BuildMotionQuery(
 
 void RecordMotionRootHistory(
     MotionRootHistory& History,
-    const core::Vec2& PositionM,
+    const core::DVec2& PositionM,
     f32 YawRad,
     f32 DeltaSec
 ) noexcept {
@@ -692,10 +692,7 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
     auto At = [&](usize Age) -> const MotionRootHistory::Sample& {
         return History.Samples[(History.Newest + MotionRootHistory::Capacity - Age) % MotionRootHistory::Capacity];
     };
-    const MotionRoot Root{
-        .PositionM = core::Vec3{Newest.PositionM.x, 0.0f, Newest.PositionM.y},
-        .YawRad = Newest.YawRad
-    };
+    const MotionRoot Root{.YawRad = Newest.YawRad};
     for (usize Point = 0; Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
         const f32 WantedSec = Newest.TimeSec - MotionTrajectoryPastTimesSec[Point];
         MotionRootHistory::Sample Found = At(History.Count - 1);
@@ -705,15 +702,14 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
                 const MotionRootHistory::Sample& Newer = At(Age - 1);
                 const f32 Span = Newer.TimeSec - Older.TimeSec;
                 const f32 Alpha = Span > 1e-6f ? std::clamp((WantedSec - Older.TimeSec) / Span, 0.0f, 1.0f) : 0.0f;
-                Found.PositionM = glm::mix(Older.PositionM, Newer.PositionM, Alpha);
+                Found.PositionM = glm::mix(Older.PositionM, Newer.PositionM, static_cast<f64>(Alpha));
                 Found.YawRad = Older.YawRad + core::WrapSignedRad(Newer.YawRad - Older.YawRad) * Alpha;
                 break;
             }
         }
-        const core::Vec3 Offset = ToRootFrame(
-            Root,
-            core::Vec3{Found.PositionM.x - Newest.PositionM.x, 0.0f, Found.PositionM.y - Newest.PositionM.y}
-        );
+        const core::DVec2 Back = Found.PositionM - Newest.PositionM;
+        const core::Vec3 Offset =
+            ToRootFrame(Root, core::Vec3{static_cast<f32>(Back.x), 0.0f, static_cast<f32>(Back.y)});
         const f32 RelativeYaw = Found.YawRad - Newest.YawRad;
         Query.PastPositionsM[Point] = core::Vec2{Offset.x, Offset.z};
         Query.PastDirections[Point] = core::YawForwardXz(RelativeYaw);

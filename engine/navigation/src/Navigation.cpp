@@ -25,6 +25,18 @@ const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& NavigationObstacleComponent::DescribeType() {
+    static const auto Descriptor = core::TypeBuilder<NavigationObstacleComponent>(
+                                       "NavigationObstacle",
+                                       "Blocks walking inside a world-axis box centered at the entity's global position"
+    )
+                                       .Field("HalfExtentsM", &NavigationObstacleComponent::HalfExtentsM)
+                                       .Describe("World half-extents in meters, independent of rotation and scale")
+                                       .AtLeast(0.0)
+                                       .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& NavigationAgentComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationAgentComponent>(
@@ -89,14 +101,34 @@ struct NavigationService::PendingBuild {
     std::optional<core::Result<NavigationMesh>> Result;
 };
 
+void NavigationService::UpdateObstacles(std::vector<NavigationObstacle> Boxes) {
+    if (!Mesh || Mesh->HasObstacles(Boxes)) {
+        return;
+    }
+    auto Changed = Mesh->WithObstacles(std::move(Boxes));
+    if (!Changed) {
+        PLANA_LOG_WARN("Navigation obstacle update failed: {}", Changed.error().Message);
+        return;
+    }
+    if (Changed->GetRebuiltTileCount() != 0) {
+        ++MeshVersion;
+    }
+    Mesh = std::make_shared<NavigationMesh>(std::move(*Changed));
+}
+
+void NavigationService::SetCookedTiles(std::vector<u8> Bytes) {
+    CookedTiles = std::move(Bytes);
+}
+
 void NavigationService::Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs) {
+    const auto Cooked = std::exchange(CookedTiles, {});
     Reset();
     Built = true;
     if (Triangles.empty()) {
         PLANA_LOG_WARN("No navigation mesh: the scene has no static colliders");
         return;
     }
-    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config, Jobs);
+    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config, Jobs, nullptr, Cooked);
     if (!Made) {
         PLANA_LOG_WARN("No navigation mesh: {}", Made.error().Message);
         return;
@@ -131,8 +163,8 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
         }
         Mesh.reset();
     } else {
-        // A removed island can change connectivity even when no remaining tile needed baking.
-        if (Mesh && Made->GetRebuiltTileCount() == 0 && Made->GetTileCount() == Mesh->GetTileCount()) {
+        // Compare the shared static tiles. Obstacles can hide whole tiles or split them into several layers.
+        if (Mesh && Made->ReusesStaticTilesOf(*Mesh)) {
             return;
         }
         Mesh = std::make_shared<NavigationMesh>(std::move(*Made));
@@ -142,6 +174,7 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
 
 void NavigationService::Reset() noexcept {
     ++MeshVersion;
+    CookedTiles.clear();
     Pending.reset();
     Mesh.reset();
     Built = false;
@@ -149,6 +182,7 @@ void NavigationService::Reset() noexcept {
 
 void RegisterNavigationTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<NavigationSurfaceComponent>();
+    TargetWorld.RegisterComponent<NavigationObstacleComponent>();
     TargetWorld.RegisterComponent<NavigationAgentComponent>();
     TargetWorld.RegisterComponent<NavigationAgentRuntimeComponent>();
     TargetWorld.RegisterRequest<NavigationRebuildRequest>();
@@ -158,8 +192,18 @@ void RegisterNavigationTypes(world::World& TargetWorld) {
 
 namespace {
 
+// Recast/Detour work in float world positions: exact enough for the 4 km test world; planned tile streaming gives
+// navigation a local origin.
+[[nodiscard]] core::Vec3 ToNavigationSpace(const core::WorldPosition64& Position) noexcept {
+    return core::Vec3{Position.ToDVec3()};  // NOLINT(custom-world-position-float64): see above
+}
+
 using BuildNavigationMeshWorld = world::SystemWorld<
-    world::Reads<physics::PhysicsWorld, NavigationSurfaceComponent>,
+    world::Reads<
+        physics::PhysicsWorld,
+        NavigationSurfaceComponent,
+        NavigationObstacleComponent,
+        world::GlobalTransformComponent>,
     world::Writes<NavigationService, core::JobSystem>,
     world::Sends<>,
     world::Takes<NavigationRebuildRequest>>;
@@ -186,6 +230,15 @@ void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
     } else if (Rebuild) {
         Navigation.BeginRebuild(World.GetResource<physics::PhysicsWorld>().CollectNavigationTriangles(), Jobs);
     }
+    std::vector<NavigationObstacle> Boxes;
+    World.Each<NavigationObstacleComponent, world::GlobalTransformComponent>(
+        [&](world::EntityId,
+            const NavigationObstacleComponent& Obstacle,
+            const world::GlobalTransformComponent& Place) {
+            Boxes.push_back({.Center = ToNavigationSpace(Place.Position), .HalfExtents = Obstacle.HalfExtentsM});
+        }
+    );
+    Navigation.UpdateObstacles(std::move(Boxes));
 }
 
 template <typename RequestType>
@@ -214,7 +267,7 @@ void Steer(
 ) {
     if (Agent.PlannedMeshVersion != MeshVersion) {
         Agent.PlannedMeshVersion = MeshVersion;
-        Agent.Corners = Mesh.FindPath(Position, core::Vec3{Agent.Destination.ToDVec3()});
+        Agent.Corners = Mesh.FindPath(Position, ToNavigationSpace(Agent.Destination));
         Agent.NextCorner = 1;
         if (Agent.Corners.empty()) {
             Agent.Status = NavigationAgentStatus::Unreachable;
@@ -287,12 +340,12 @@ void FollowPaths(FollowPathsWorld& World) {
             if (Agent.Status != NavigationAgentStatus::Moving) {
                 return;
             }
-            const NavigationMesh* Mesh = Navigation.GetMesh();
+            const NavigationMesh* Mesh = Navigation.TryGetMesh();
             if (Mesh == nullptr) {
                 Halt(MoveInput);
                 return;
             }
-            Steer(Agent, Settings, *Mesh, Navigation.GetMeshVersion(), core::Vec3{Place.Position.ToDVec3()}, MoveInput);
+            Steer(Agent, Settings, *Mesh, Navigation.GetMeshVersion(), ToNavigationSpace(Place.Position), MoveInput);
         }
     );
 }

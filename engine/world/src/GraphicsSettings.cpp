@@ -1,13 +1,19 @@
 #include "plana/world/GraphicsSettings.h"
 
-#include <format>
-#include <optional>
+#include <array>
 #include <string>
+#include <utility>
 
-#include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/JsonObjectReader.h"
 
 namespace plana::world {
+
+namespace {
+
+constexpr std::array<core::SchemaUpgradeStep, 0> PlayerSettingsUpgradeSteps{};
+
+}  // namespace
 
 const core::TypeDescriptor& GraphicsSettingsResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -39,28 +45,60 @@ core::Json GraphicsSettingsToJson(const GraphicsSettingsResource& Settings) {
 }
 
 core::Result<GraphicsSettingsResource> GraphicsSettingsFromJson(const core::Json& Section) {
-    if (!Section.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "\"graphics\" is an object");
-    }
     GraphicsSettingsResource Settings{};
-    const core::Json* Quality = Section.Find("quality");
-    if (Quality == nullptr) {
-        return Settings;
+    core::JsonObjectReader Reader(Section, "graphics");
+    Reader.Read("quality", Settings.Quality);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    const std::string* Name = Quality->AsString();
-    const std::optional<GraphicsQuality> Read =
-        Name != nullptr ? core::EnumFromName<GraphicsQuality>(*Name) : std::nullopt;
-    if (!Read.has_value()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(
-                R"("graphics"."quality" is "Low", "Medium" or "High", not {})",
-                core::ToCompactJsonText(*Quality)
-            )
-        );
-    }
-    Settings.Quality = *Read;
     return Settings;
+}
+
+std::span<const core::SchemaUpgradeStep> GetPlayerSettingsUpgradeSteps() noexcept {
+    return PlayerSettingsUpgradeSteps;
+}
+
+i32 GetPlayerSettingsSchemaVersion() noexcept {
+    return core::CurrentSchemaVersion(PlayerSettingsUpgradeSteps);
+}
+
+core::Json PlayerSettingsToJson(const PlayerSettings& Settings) {
+    return core::Json{
+        {"schema_version", GetPlayerSettingsSchemaVersion()},
+        {"graphics", GraphicsSettingsToJson(Settings.Graphics)},
+    };
+}
+
+core::Result<PlayerSettings> PlayerSettingsFromJson(
+    core::Json Root,
+    std::span<const core::SchemaUpgradeStep> UpgradeSteps
+) {
+    if (core::Result<void> Upgraded = core::UpgradeSchemaVersion(Root, UpgradeSteps); !Upgraded) {
+        return core::Fail(std::move(Upgraded).error().WithContext("settings"));
+    }
+    PlayerSettings Settings{};
+    i32 Version = 0;
+    core::Json GraphicsSection;
+    core::JsonObjectReader Reader(Root, "settings");
+    Reader.Read("schema_version", Version);
+    if (!Reader.Has("graphics")) {
+        Reader.Fail("graphics", "is required");
+    } else {
+        Reader.ReadRaw("graphics", GraphicsSection);
+    }
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    core::Result<GraphicsSettingsResource> Graphics = GraphicsSettingsFromJson(GraphicsSection);
+    if (!Graphics) {
+        return core::Fail(std::move(Graphics).error().WithContext("settings"));
+    }
+    Settings.Graphics = *std::move(Graphics);
+    return Settings;
+}
+
+core::Result<PlayerSettings> PlayerSettingsFromJson(core::Json Root) {
+    return PlayerSettingsFromJson(std::move(Root), GetPlayerSettingsUpgradeSteps());
 }
 
 }  // namespace plana::world

@@ -8,9 +8,10 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
+#include "TestValueOf.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
@@ -299,7 +300,7 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(Resolved.GetAxis("throttle"_id) == Catch::Approx(0.4f));
     const plana::core::Json Last = ActionMap.InspectLastResolved();
     CHECK(Last["active_context"] == "Vehicle");
-    CHECK(Last["axes"]["throttle"].AsF32().value_or(0.0f) == Catch::Approx(0.4f));
+    CHECK(test::ValueOf(Last["axes"]["throttle"].AsF32()) == Catch::Approx(0.4f));
 
     platform::InputFrame Untouched{};
     const core::Result<core::StringId> UnknownAction =
@@ -376,14 +377,14 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Player);
     GraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
-    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Player).LocomotionSpeedMps = 0.0f;
+    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Player).LocomotionSpeedMps = 0.0f;
 
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.1f);
     const auto IdlePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(IdlePalette.size() == JointCount);
     const plana::core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
-    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Player).LocomotionSpeedMps =
+    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Player).LocomotionSpeedMps =
         5.5f;  // Run blend region
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.25f);
     const auto RunPalette = plana::anim::FindSkinningPalette(World, Player);
@@ -657,7 +658,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
                 core::AnimationGraphPath(test::BlendSpaceGraph);
         }
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-        CHECK(Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u) == 0u);
+        CHECK(Animation.Inspect()["last_throttled_entities"] == 0u);
 
         u32 ThrottledSum = 0;
         for (i32 Tick = 0; Tick < 4; ++Tick) {
@@ -665,11 +666,11 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             ThrottledSum += Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u);
         }
         CHECK(ThrottledSum == 5u);
-        CHECK(Animation.Inspect()["steps_executed"].AsU64().value_or(0ULL) == 5ULL);
+        CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
 
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
-        CHECK(Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u) == 0u);
-        CHECK(Animation.Inspect()["steps_executed"].AsU64().value_or(0ULL) == 5ULL);
+        CHECK(Animation.Inspect()["last_throttled_entities"] == 0u);
+        CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
     }
 
     SECTION("stage order") {

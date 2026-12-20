@@ -99,7 +99,7 @@ TEST_CASE(
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     render::ImageRgba8 Lit{};
@@ -143,7 +143,8 @@ TEST_CASE(
     }
 
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;

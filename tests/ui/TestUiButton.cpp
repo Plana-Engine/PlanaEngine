@@ -35,21 +35,21 @@ constexpr const char* Menu = R"({
   "input_mode": "menu",
   "cancel_action": "menu.resume",
   "entities": [
-    {"uuid": "7a000000-0000-4000-8000-000000000001", "name": "resume", "components": {
+    {"name": "resume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
       "UiAction": {"name": "menu.resume"}}},
-    {"uuid": "7a000000-0000-4000-8000-000000000002", "name": "resume_label", "components": {
+    {"name": "resume_label", "components": {
       "Node": {},
       "Text": {"key": "menu.resume", "style": "button"},
-      "ChildOf": {"parent": "7a000000-0000-4000-8000-000000000001"}}},
-    {"uuid": "7a000000-0000-4000-8000-000000000003", "name": "quit", "components": {
+      "ChildOf": {"parent": "resume"}}},
+    {"name": "quit", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
       "UiAction": {"name": "menu.quit"}}},
-    {"uuid": "7a000000-0000-4000-8000-000000000004", "name": "locked", "components": {
+    {"name": "locked", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "500px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button", "disabled": true},
@@ -231,7 +231,7 @@ TEST_CASE("A screen loads only the UI actions the game handles and the button st
     CHECK(Ui.LoadScreen("game://ui/menu.ui.json", Parse(Menu)));
 
     constexpr const char* UnknownStyle = R"({"schema_version": 5, "screen": "menu", "entities": [
-      {"components": {"Node": {}, "Button": {"style": "no_such_style"}}}]})";
+      {"name": "a", "components": {"Node": {}, "Button": {"style": "no_such_style"}}}]})";
     CHECK_FALSE(Ui.LoadScreen("game://ui/other.ui.json", Parse(UnknownStyle)));
 }
 
@@ -257,6 +257,10 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Release.PointerUsed);
     CHECK(Release.Actions == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
+    CHECK_FALSE(Test.Focused().IsValid());
+    (void)Test.Pointer(OnNothing, false, false, false);
+    Test.Update();
+    CHECK(Test.PanelStyleOf("resume") == "button"_id);
 
     CHECK(Release.Sounds.empty());
 
@@ -312,8 +316,18 @@ TEST_CASE(
     (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(Test.Focused() == Test.Find("resume"));
 
+    (void)Test.Pointer(OnNothing, false, false, false);
+    CHECK(Test.Focused() == Test.Find("resume"));
+    (void)Test.Pointer(OnQuit, false, false, false);
+    CHECK_FALSE(Test.Focused().IsValid());
+    Test.Update();
+    CHECK(Test.PanelStyleOf("resume") == "button"_id);
+    CHECK(Test.PanelStyleOf("quit") == "button_hovered"_id);
+
+    (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
+    CHECK(Test.Focused() == Test.Find("resume"));
     (void)Test.Pointer(OnQuit, true, true, false);
-    CHECK(Test.Focused() == Test.Find("quit"));
+    CHECK_FALSE(Test.Focused().IsValid());
 
     CHECK(
         Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
@@ -371,7 +385,7 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
             )
         );
     }
-    Engine.GetUi()->GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound =
+    Engine.TryGetUi()->GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound =
         core::SoundCuePath("engine://audio/blip.soundcue.json");
     const auto Log = [&Engine]() -> const MenuLogResource& {
         return *std::as_const(Engine.GetWorld()).TryGetResource<MenuLogResource>();
@@ -425,11 +439,11 @@ TEST_CASE("The game opens a menu screen with a request and closes it when the me
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic(MenuPath, Menu));
     REQUIRE(Engine.StepFrames(2) == 2);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
 
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Escape));
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(std::as_const(Engine.GetWorld()).TryGetResource<ScreenFlowResource>()->Resumed == 1u);
-    CHECK(Engine.GetUi()->GetOpenScreens().empty());
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
     Engine.Shutdown();
 }

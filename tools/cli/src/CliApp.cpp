@@ -12,6 +12,7 @@
 #include "ScreenshotKey.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcServer.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/CanonicalJson.h"
@@ -106,7 +107,7 @@ i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& 
         return 1;
     }
     PLANA_LOG_INFO(
-        "Wrote {} frames and {} audio frames to '{}' (MP4: python scripts/encode_movie.py {})",
+        "Wrote {} frames and {} audio frames to '{}' (MP4: python scripts/capture/encode_movie.py {})",
         Movie->FramesWritten,
         Movie->AudioFramesWritten,
         Options.MovieDirectory,
@@ -115,9 +116,99 @@ i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& 
     return 0;
 }
 
+// Runs each --rpc command in order; 5 at the first one that fails (its response is still printed), else 0.
+i32 RunBatchCommands(agent::EditorCommandRegistry& Commands, const std::vector<std::string>& BatchCommands) {
+    agent::AgentDispatcher Dispatcher(Commands, "rpc");
+    for (const std::string& Command : BatchCommands) {
+        const std::string Response = Dispatcher.ExecuteRequestText(Command);
+        if (!Response.empty()) {
+            std::cout << Response << '\n';
+        }
+        if (!CheckRpcResponseSucceeded(Response)) {
+            return 5;
+        }
+    }
+    return 0;
+}
+
+// --capture and --golden: renders one offscreen frame, saves it and compares it with the golden image.
+void CaptureAndCompare(
+    runtime::Runtime& EngineRuntime,
+    const launch::LaunchOptions& Options,
+    core::Json& InspectJson,
+    i32& ExitCode
+) {
+    if (Options.CapturePath.empty() && Options.GoldenPath.empty()) {
+        return;
+    }
+    render::ImageRgba8 Captured{};
+    if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
+        PLANA_LOG_ERROR("Failed to capture offscreen frame");
+        ExitCode = 1;
+    } else {
+        if (!Options.CapturePath.empty()) {
+            const core::Result<void> Saved = render::SavePng(
+                Options.CapturePath,
+                Captured,
+                core::ToCanonicalJsonText(EngineRuntime.BuildCaptureMetadata())
+            );
+            if (!Saved) {
+                PLANA_LOG_ERROR("{}", Saved.error().Message);
+                ExitCode = 1;
+            }
+        }
+
+        if (!Options.GoldenPath.empty()) {
+            const core::Result<render::ImageRgba8> LoadedGolden = render::LoadPng(Options.GoldenPath);
+            if (!LoadedGolden) {
+                PLANA_LOG_ERROR("Golden image: {}", LoadedGolden.error().Message);
+                ExitCode = 3;
+            } else {
+                const render::ImageRgba8& Expected = *LoadedGolden;
+                render::ImageRgba8 DiffHeatmap{};
+                const render::ImageDiffResult Diff = render::CompareGoldenImage(
+                    Captured,
+                    Expected,
+                    render::GoldenDiffThresholds{},
+                    Options.GoldenDiffPath.empty() ? nullptr : &DiffHeatmap
+                );
+                if (!Options.GoldenDiffPath.empty() && DiffHeatmap.IsValid()) {
+                    if (const core::Result<void> Saved = render::SavePng(Options.GoldenDiffPath, DiffHeatmap); !Saved) {
+                        PLANA_LOG_WARN("Golden diff image: {}", Saved.error().Message);
+                    }
+                }
+                if (Options.PrintInspectJson) {
+                    InspectJson["golden_diff"] = Diff.ToJson();
+                }
+                if (!Diff.Passed) {
+                    PLANA_LOG_ERROR("Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})", Diff.Rmse, Diff.Ssim);
+                    ExitCode = 3;
+                }
+            }
+        }
+    }
+}
+
+// --validation: a Vulkan validation error or warning fails a run that succeeded otherwise.
+void CheckValidationMessages(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& Options, i32& ExitCode) {
+    if (!EngineRuntime.IsGraphicsActive() || !Options.EnableValidation) {
+        return;
+    }
+    const rhi::ValidationStats Value = EngineRuntime.TryGetRenderer()->GetDevice().GetValidationStats();
+    if (Value.ErrorCount > 0 || Value.WarningCount > 0) {
+        PLANA_LOG_ERROR(
+            "Vulkan Validation Layers reported {} errors, {} warnings",
+            Value.ErrorCount,
+            Value.WarningCount
+        );
+        if (ExitCode == 0) {
+            ExitCode = 4;
+        }
+    }
+}
+
 }  // namespace
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 i32 RunCli(
     std::span<const std::string_view> Args,
     gameplay::IGameModule* GameModule,
@@ -170,7 +261,7 @@ i32 RunCli(
         return 1;
     }
 
-    std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart;
+    agent::EditorCommandRegistry Commands(EngineRuntime);
 #if !defined(PLANA_HEADLESS_ONLY)
     std::unique_ptr<editor::EditorSession> ActiveEditor;
     if (Parsed->LaunchEditor) {
@@ -178,12 +269,11 @@ i32 RunCli(
         editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.StartPaused = true;
-        if (!ActiveEditor->Initialize(EngineRuntime, ToolsConfig)) {
+        if (!ActiveEditor->Initialize(Commands, ToolsConfig)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
-        RebuildRestart = ActiveEditor->GetRebuildRestartSwitch();
     }
 #endif
 
@@ -198,7 +288,7 @@ i32 RunCli(
 
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
     if (Parsed->AgentPort.has_value()) {
-        IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
+        IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, "agent_port");
         if (const core::Result<void> Started =
                 IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort});
             !Started) {
@@ -213,22 +303,10 @@ i32 RunCli(
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
-        IpcServer->GetDispatcher().SetRebuildRestartSwitch(RebuildRestart);
     }
 
     if (!BatchCommands.empty()) {
-        agent::AgentDispatcher Dispatcher(EngineRuntime);
-        Dispatcher.SetRebuildRestartSwitch(RebuildRestart);
-        for (const std::string& Command : BatchCommands) {
-            const std::string Response = Dispatcher.ExecuteRequestText(Command);
-            if (!Response.empty()) {
-                std::cout << Response << '\n';
-            }
-            if (!CheckRpcResponseSucceeded(Response)) {
-                ExitCode = 5;
-                break;
-            }
-        }
+        ExitCode = RunBatchCommands(Commands, BatchCommands);
     }
 
     if (ExitCode == 0) {
@@ -237,8 +315,7 @@ i32 RunCli(
             (void)_setmode(_fileno(stdin), _O_BINARY);
             (void)_setmode(_fileno(stdout), _O_BINARY);
 #endif
-            agent::AgentDispatcher Dispatcher(EngineRuntime);
-            Dispatcher.SetRebuildRestartSwitch(RebuildRestart);
+            agent::AgentDispatcher Dispatcher(Commands, "mcp_stdio");
             agent::McpServerBridge Bridge(Dispatcher);
             ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
         } else if (!Parsed->MovieDirectory.empty()) {
@@ -257,70 +334,9 @@ i32 RunCli(
         }
     }
 
-    const bool NeedCapture = !Parsed->CapturePath.empty() || !Parsed->GoldenPath.empty();
-    if (NeedCapture) {
-        render::ImageRgba8 Captured{};
-        if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
-            PLANA_LOG_ERROR("Failed to capture offscreen frame");
-            ExitCode = 1;
-        } else {
-            if (!Parsed->CapturePath.empty()) {
-                const core::Result<void> Saved = render::SavePng(
-                    Parsed->CapturePath,
-                    Captured,
-                    core::ToCanonicalJsonText(EngineRuntime.BuildCaptureMetadata())
-                );
-                if (!Saved) {
-                    PLANA_LOG_ERROR("{}", Saved.error().Message);
-                    ExitCode = 1;
-                }
-            }
+    CaptureAndCompare(EngineRuntime, *Parsed, InspectJson, ExitCode);
 
-            if (!Parsed->GoldenPath.empty()) {
-                const core::Result<render::ImageRgba8> LoadedGolden = render::LoadPng(Parsed->GoldenPath);
-                if (!LoadedGolden) {
-                    PLANA_LOG_ERROR("Golden image: {}", LoadedGolden.error().Message);
-                    ExitCode = 3;
-                } else {
-                    const render::ImageRgba8& Expected = *LoadedGolden;
-                    render::ImageRgba8 DiffHeatmap{};
-                    const render::ImageDiffResult Diff = render::CompareGoldenImage(
-                        Captured,
-                        Expected,
-                        render::GoldenDiffThresholds{},
-                        Parsed->GoldenDiffPath.empty() ? nullptr : &DiffHeatmap
-                    );
-                    if (!Parsed->GoldenDiffPath.empty() && DiffHeatmap.IsValid()) {
-                        if (const core::Result<void> Saved = render::SavePng(Parsed->GoldenDiffPath, DiffHeatmap);
-                            !Saved) {
-                            PLANA_LOG_WARN("Golden diff image: {}", Saved.error().Message);
-                        }
-                    }
-                    if (Parsed->PrintInspectJson) {
-                        InspectJson["golden_diff"] = Diff.ToJson();
-                    }
-                    if (!Diff.Passed) {
-                        PLANA_LOG_ERROR("Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})", Diff.Rmse, Diff.Ssim);
-                        ExitCode = 3;
-                    }
-                }
-            }
-        }
-    }
-
-    if (EngineRuntime.IsGraphicsActive() && Parsed->EnableValidation) {
-        const rhi::ValidationStats Value = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
-        if (Value.ErrorCount > 0 || Value.WarningCount > 0) {
-            PLANA_LOG_ERROR(
-                "Vulkan Validation Layers reported {} errors, {} warnings",
-                Value.ErrorCount,
-                Value.WarningCount
-            );
-            if (ExitCode == 0) {
-                ExitCode = 4;
-            }
-        }
-    }
+    CheckValidationMessages(EngineRuntime, *Parsed, ExitCode);
 
     if (Parsed->PrintInspectJson) {
         if (InspectJson.IsEmpty()) {

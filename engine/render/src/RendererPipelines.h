@@ -106,6 +106,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle PrepassSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassHairStencilPipeline{};
+    rhi::GraphicsPipelineHandle HairDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessHairStencilPipeline{};

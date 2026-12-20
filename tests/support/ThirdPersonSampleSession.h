@@ -68,7 +68,7 @@ public:
                 test::StepJoinTick(Engine);
                 Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
             }
-            Dispatcher.emplace(Engine);
+            Dispatcher.emplace(Commands, "test");
         }
     }
     explicit ThirdPersonSampleSession(SampleSessionStart Start)
@@ -164,13 +164,15 @@ public:
     }
 
     [[nodiscard]] std::optional<f64> GroundHeightBelow(const core::WorldPosition64& Position) const {
+        const physics::PhysicsWorld& Physics = Engine.GetPhysicsWorld();
         physics::RaycastQuery Ray{};
         Ray.Origin = Position.Translated(core::Vec3{0.0f, 0.5f, 0.0f});
         Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
         Ray.MaxDistance = 4.0;  // reaches the ground from a foot at the top of a jump
-        Ray.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
-        Ray.IgnoreEntity1 = Player;
-        const physics::RaycastHit Hit = Engine.GetPhysicsWorld().RaycastClosest(Ray);
+        Ray.Filter.LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer);
+        Ray.Filter.MotionMask = physics::StaticBodyMotionMask;
+        Ray.Filter.IgnoreEntities = std::span<const world::EntityId>(&Player, 1u);
+        const physics::RaycastHit Hit = Physics.RaycastClosest(Ray);
         if (!Hit.Hit) {
             return std::nullopt;
         }
@@ -210,6 +212,7 @@ private:
     }
 
     bool PreviousConsole = false;
+    agent::EditorCommandRegistry Commands{Engine};
     std::optional<agent::AgentDispatcher> Dispatcher;
 };
 

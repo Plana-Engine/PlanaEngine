@@ -68,6 +68,36 @@ CustomChecks:
       - BindName: Var
         Message: "mutable global/static state in game code is invisible to save, rewind and network sync; keep it in a component or Tuning (AGENTS.md rule `multiplayer-ready`)"
         Level: Warning
+  # custom-world-position-float64 (AGENTS.md rule `world-position-float64`): a WorldPosition64 coordinate made float
+  # keeps only about 1 mm at 10 km, so a world position becomes float only as a difference from a nearby origin
+  # (ToCameraRelative/OffsetFrom, then the cast). Matched on a float cast or conversion of one X/Y/Z field or of
+  # ToDVec3(); a difference computed in double first passes.
+  - Name: world-position-float64
+    Query: |
+      match expr(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games|tests)[/\\\\]"),
+          anyOf(
+              castExpr(
+                  hasType(hasCanonicalType(asString("float"))),
+                  unless(hasParent(castExpr())),
+                  hasSourceExpression(ignoringParenImpCasts(memberExpr(member(fieldDecl(
+                      hasAnyName("X", "Y", "Z"), hasParent(cxxRecordDecl(hasName("::plana::core::WorldPosition64")))
+                  )))))
+              ),
+              cxxConstructExpr(
+                  hasType(hasCanonicalType(hasDeclaration(classTemplateSpecializationDecl(
+                      hasName("::glm::vec"), hasTemplateArgument(1, refersToType(asString("float")))
+                  )))),
+                  hasArgument(0, ignoringParenImpCasts(cxxMemberCallExpr(callee(cxxMethodDecl(
+                      hasName("ToDVec3"), ofClass(hasName("::plana::core::WorldPosition64"))
+                  )))))
+              )
+          )
+      ).bind("Narrowed")
+    Diagnostic:
+      - BindName: Narrowed
+        Message: "a world position made float loses precision far from the origin; subtract a nearby origin in double first (WorldPosition64::ToCameraRelative / OffsetFrom) and convert the difference (AGENTS.md rule `world-position-float64`)"
+        Level: Warning
   # custom-enum-switch-default (AGENTS.md rule `enum-switch-no-default`): a switch over an engine enum lists every enumerator and has no `default:`, so adding
   # an enumerator makes the compiler (-Wswitch, MSVC C4062) point at every switch that must handle it. A value that
   # can come from outside (a file, a cast) is checked where it is read, not by a `default:`.
@@ -104,3 +134,45 @@ CustomChecks:
     Diagnostic:
       - BindName: Type
         Message: "spell the integer width: i8/i16/i32/i64, u8/u16/u32/u64 or usize from plana/core/Types.h, not int/unsigned/short/long (AGENTS.md rule `names`)"
+  # custom-pointer-getter-name (AGENTS.md rule `absence-in-type`): a `Get*` name reads as "always there", so a function
+  # returning a pointer is named `Find*`/`TryGet*` and its caller checks for null; one that is never null returns `T&`.
+  # Matched on in-class and free declarations (an out-of-line member definition and an override repeat the declared
+  # name), for pointers to objects; `char*`, `void*` (miniaudio's `ma_data_source*` included) and function pointers
+  # are strings or foreign handles. Smart pointers own what they point to and are not matched.
+  - Name: pointer-getter-name
+    Query: |
+      match functionDecl(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games|tests)[/\\\\]"),
+          unless(isImplicit()),
+          unless(isInstantiated()),
+          unless(cxxMethodDecl(isOverride())),
+          unless(cxxMethodDecl(unless(anyOf(
+              hasParent(cxxRecordDecl()), hasParent(functionTemplateDecl(hasParent(cxxRecordDecl())))
+          )))),
+          matchesName("::Get[A-Z][^:]*$"),
+          returns(pointerType(unless(pointee(anyOf(
+              qualType(voidType()), qualType(isAnyCharacter()), qualType(ignoringParens(functionType()))
+          )))))
+      ).bind("Function")
+    Diagnostic:
+      - BindName: Function
+        Message: "a Get* function returns a pointer, which reads as always present; return T& if it is never null, or name it TryGet*/Find* so callers check for null (AGENTS.md rule `absence-in-type`)"
+        Level: Warning
+  # custom-assertion-value-or (AGENTS.md rule `absence-in-type`): a Catch2 check never reads an optional or core::Result
+  # with `value_or`: when the value is missing, a fallback that satisfies the check (`value_or(0) == 0`) lets the test
+  # pass. Matched on any `value_or` call inside the expression of a check (CHECK, REQUIRE, their _FALSE and _THAT forms).
+  # Compare an exact JSON value through the field itself (`CHECK(Json["count"] == 3u)`), or read the value with
+  # test::ValueOf (tests/support/TestValueOf.h), which fails the check when there is none.
+  - Name: assertion-value-or
+    Query: |
+      match cxxMemberCallExpr(
+          isExpansionInFileMatching("(^|[/\\\\])tests[/\\\\]"),
+          callee(cxxMethodDecl(hasName("value_or"))),
+          hasAncestor(cxxMemberCallExpr(callee(cxxMethodDecl(
+              hasName("handleExpr"), ofClass(hasName("::Catch::AssertionHandler"))
+          ))))
+      ).bind("Call")
+    Diagnostic:
+      - BindName: Call
+        Message: "a check reads a value with value_or, so a missing value can pass; compare the JSON field itself or read it with test::ValueOf (tests/support/TestValueOf.h), which fails when there is none (AGENTS.md rule `absence-in-type`)"
+        Level: Warning

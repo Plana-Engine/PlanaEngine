@@ -1,7 +1,9 @@
 #pragma once
 
-// The Editor's frame drawn with plana::ui: the menu bar with the play controls, and the fixed panel regions (tab rows
-// and splitters) from engine://ui/editor/shell.ui.json. It has its own UiWorld, which reads EditorShellResource from a
+// The Editor's frame drawn with plana::ui: the menu bar with the play controls, the fixed panel regions (tab rows
+// and splitters) and the status bar from engine://ui/editor/shell.ui.json. The 3D view fills the center over the
+// bottom panel (Content Browser, Profiler, Diagnostics), which can be hidden; the right column stacks Outliner,
+// Details / World Settings and AI Chat. It has its own UiWorld, which reads EditorShellResource from a
 // small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a
 // TextureNode, and the dialogs and the Shortcuts window lie over the regions.
 
@@ -40,7 +42,7 @@ struct EditorMenuItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One row of Scene Hierarchy: the entity's name and the row's panel style (selected or not).
+// One row of the Outliner: the entity's name and the row's panel style (selected or not).
 struct EditorEntityItem {
     // The click target and the label travel together when rows move.
     world::EntityRef Target;
@@ -51,7 +53,7 @@ struct EditorEntityItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One row of a report page (Diagnostics, Performance). Template names its row file, empty for a line of text; a meter
+// One row of a report page (Diagnostics, Profiler). Template names its row file, empty for a line of text; a meter
 // row fills Fill (a length such as "40%") of its track, a columns row shows Label, Value, Third and Fourth.
 struct EditorReportItem {
     std::string Template;
@@ -65,7 +67,7 @@ struct EditorReportItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One bar of the Performance frame graph: its height in the graph ("40%") and its panel style.
+// One bar of the Profiler frame graph: its height in the graph ("40%") and its panel style.
 struct EditorBarItem {
     std::string Height = "0%";
     std::string Style = "editor_bar_fill";
@@ -147,6 +149,8 @@ struct EditorShellResource {
     std::string ReleaseKeys;
     std::string ImmersiveKeys;
     bool Immersive = false;
+    // The bottom panel under the 3D view: its Hide button and the status bar's panel buttons take it out of the layout.
+    bool BottomPanelShown = true;
     std::vector<EditorContentItem> ContentTiles;
     // String key of the line shown when no prefab is listed.
     std::string ContentNote = "editor.field.empty";
@@ -224,7 +228,11 @@ public:
     [[nodiscard]] std::optional<ui::UiNodeRect> FindNode(std::string_view Name) const;
     // Current selection, including tab changes since the last layout.
     [[nodiscard]] core::StringId GetSelectedTab(std::string_view Name) const;
+    // Brings a page's tab to the front; a page of the bottom panel also shows the panel.
     void SelectPage(std::string_view Page);
+    // Runs the shell's own layout actions (the bottom panel's Hide and the status bar's panel buttons); false for an
+    // action EditorSession handles.
+    [[nodiscard]] bool RunLayoutAction(const ui::UiRequestedAction& Action);
     [[nodiscard]] bool IsMenuOpen() const noexcept;
 
 private:

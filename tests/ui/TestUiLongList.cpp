@@ -39,7 +39,7 @@ constexpr const char* BrowserScreen = R"({
   "screen": "browser",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "e1000000-0000-4000-8000-000000000001", "name": "files", "components": {
+    {"name": "files", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
                "overflow_y": "Scroll"},
       "ScrollPosition": {},
@@ -51,14 +51,14 @@ constexpr const char* RowTemplate = R"({
   "schema_version": 5,
   "screen": "file_row",
   "entities": [
-    {"uuid": "e1000000-0000-4000-8000-0000000000a1", "name": "row", "components": {
+    {"name": "row", "components": {
       "Node": {"height": "40px"},
       "Button": {"style": "row"}}},
-    {"uuid": "e1000000-0000-4000-8000-0000000000a2", "name": "label", "components": {
+    {"name": "label", "components": {
       "Node": {},
       "Text": {"key": "file", "style": "body"},
       "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item"}]},
-      "ChildOf": {"parent": "e1000000-0000-4000-8000-0000000000a1"}}}
+      "ChildOf": {"parent": "row"}}}
   ]
 })";
 
@@ -277,4 +277,115 @@ TEST_CASE("A virtual list that cannot scroll or has no fixed row height is refus
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/browser.ui.json", Edited(BrowserScreen, R"("ScrollPosition": {},)", "")));
     Test.Template = Replaced(RowTemplate, R"("height": "40px")", R"("height": "10%")");
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/browser.ui.json", Parse(BrowserScreen)));
+}
+
+namespace {
+
+struct CountedFileItem {
+    std::string Label;
+    mutable u32 Reads = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = [] {
+            auto Type = core::TypeBuilder<CountedFileItem>("CountedFileItem", "Counted virtual list row")
+                            .Field("Label", &CountedFileItem::Label)
+                            .Build();
+            auto& Read = Type.Fields.front().ReadJson;
+            Read = [Original = Read](const void* Instance) {
+                ++static_cast<const CountedFileItem*>(Instance)->Reads;
+                return Original(Instance);
+            };
+            return Type;
+        }();
+        return Descriptor;
+    }
+};
+
+struct CountedContentResource {
+    static constexpr std::string_view ResourceName = "CountedContent";
+    std::vector<CountedFileItem> Files;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<CountedContentResource>("CountedContent", "Counted file list")
+                .Field("Files", &CountedContentResource::Files)
+                .Build();
+        return Descriptor;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A virtual list reads only the elements of the rows in view", "[ui][list]") {
+    world::World Game;
+    Game.RegisterGameResource<CountedContentResource>();
+    std::vector<CountedFileItem>& Files = Game.TryGetResource<CountedContentResource>()->Files;
+    Files.resize(1000);
+    for (u32 Index = 0; Index < 1000; ++Index) {
+        Files[Index].Label = std::format("file_{}", Index);
+    }
+
+    const std::string CountedRow = Replaced(RowTemplate, R"("from": "item")", R"("from": "item.label")");
+    ui::UiWorld Ui{ui::UiWorldConfig{
+        .ReadFile = [&CountedRow](std::string_view Path) -> core::Result<std::vector<u8>> {
+            if (Path == "game://ui/file_row.ui.json") {
+                return std::vector<u8>(CountedRow.begin(), CountedRow.end());
+            }
+            return test::MakeContentFileReader()(Path);
+        },
+    }};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+    REQUIRE(Ui.LoadScreen(
+        "game://ui/browser.ui.json",
+        Edited(BrowserScreen, R"("from": "Content.files")", R"("from": "CountedContent.files")")
+    ));
+
+    const auto Update = [&] {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+        ));
+    };
+    const auto ResetReads = [&] {
+        for (CountedFileItem& Item : Files) {
+            Item.Reads = 0;
+        }
+    };
+    const auto TotalReads = [&] {
+        u32 Sum = 0;
+        for (const CountedFileItem& Item : Files) {
+            Sum += Item.Reads;
+        }
+        return Sum;
+    };
+
+    // Before the first layout pass the list uses the 1080 px display height (rows 0-27), then settles to its 400 px
+    // laid-out height (rows 0-10); rows 28-999 are never serialized at all.
+    Update();
+    Update();
+    CHECK(TotalReads() == 39u);
+    CHECK(Files[28].Reads == 0u);
+    CHECK(Files[999].Reads == 0u);
+
+    ResetReads();
+    Update();
+    CHECK(TotalReads() == 11u);
+    for (u32 Index = 0; Index <= 10u; ++Index) {
+        CHECK(Files[Index].Reads == 1u);
+    }
+    CHECK(Files[11].Reads == 0u);
+
+    (void)Ui.HandleInput(
+        ui::UiInput{.PointerPresent = true, .PointerPixels = core::Vec2{200.0f, 150.0f}, .WheelSteps = -5.0f}
+    );
+    Update();
+    ResetReads();
+    Update();
+    CHECK(TotalReads() == 12u);
+    CHECK(Files[10].Reads == 0u);
+    for (u32 Index = 11u; Index <= 22u; ++Index) {
+        CHECK(Files[Index].Reads == 1u);
+    }
+    CHECK(Files[23].Reads == 0u);
 }

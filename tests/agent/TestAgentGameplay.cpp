@@ -29,7 +29,8 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         plana::test::MakeHeadlessConfig("plana-agent-tuning", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
     Config.GameModule = &plana::test::SharedPlayerInputGameModule();
     REQUIRE(Engine.Initialize(Config));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     for (const char* Subsystem : {"physics", "anim", "input", "camera_rig"}) {
         const core::Json Response = Dispatcher.ExecuteRequest({
@@ -116,7 +117,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
          }},
     });
     REQUIRE(StepResponse.Contains("result"));
-    CHECK(StepResponse["result"]["frames_executed"].AsU64().value_or(0) == 120ULL);
+    CHECK(StepResponse["result"]["frames_executed"] == 120ULL);
     CHECK(Engine.GetWorld().Get<world::TransformComponent>(Hero).Position.DistanceSquaredTo(StartPosition) > 1.0);
 
     Engine.Shutdown();
@@ -137,7 +138,8 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     test::StepJoinTick(Engine);
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     const auto Call = [&Dispatcher](const char* Method, core::Json Params) {
         return Dispatcher.ExecuteRequest({
@@ -193,7 +195,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     );
     REQUIRE(Step.Contains("result"));
     const core::Json& Result = Step["result"];
-    CHECK(Result["frames_executed"].AsU64().value_or(0) == 120ULL);
+    CHECK(Result["frames_executed"] == 120ULL);
     CHECK(Result["resolved_inputs"]["actions"]["jump"] == "Default");
 
     const core::Json& Observed = Result["observe"];

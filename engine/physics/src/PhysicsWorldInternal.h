@@ -5,8 +5,11 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
+#include <span>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "JoltHeaders.h"
@@ -64,16 +67,69 @@ using core::SafeNormalizeQuat;
     return SafeNormalizeQuat(core::Quat{Normalized.GetW(), Normalized.GetX(), Normalized.GetY(), Normalized.GetZ()});
 }
 
-[[nodiscard]] constexpr JPH::ObjectLayer ToObjectLayer(PhysicsLayer Layer) noexcept {
-    return static_cast<JPH::ObjectLayer>(Layer);
+inline constexpr JPH::ObjectLayer ObjectLayerIndexMask = 0x1Fu;
+inline constexpr JPH::ObjectLayer ObjectLayerMovingBit = 0x20u;
+
+[[nodiscard]] constexpr JPH::ObjectLayer EncodeObjectLayer(u8 LayerIndex, bool IsMoving) noexcept {
+    return static_cast<JPH::ObjectLayer>(
+        (static_cast<JPH::ObjectLayer>(LayerIndex) & ObjectLayerIndexMask) | (IsMoving ? ObjectLayerMovingBit : 0u)
+    );
 }
 
-[[nodiscard]] constexpr PhysicsLayer FromObjectLayer(JPH::ObjectLayer Layer) noexcept {
-    if (Layer < static_cast<JPH::ObjectLayer>(PhysicsLayer::Count)) {
-        return static_cast<PhysicsLayer>(Layer);
-    }
-    return PhysicsLayer::StaticWorld;
+[[nodiscard]] constexpr u8 DecodeLayerIndex(JPH::ObjectLayer Layer) noexcept {
+    return static_cast<u8>(Layer & ObjectLayerIndexMask);
 }
+
+[[nodiscard]] constexpr bool DecodeLayerIsMoving(JPH::ObjectLayer Layer) noexcept {
+    return (Layer & ObjectLayerMovingBit) != 0u;
+}
+
+[[nodiscard]] constexpr BodyMotionKind FromJoltMotionType(JPH::EMotionType Kind) noexcept {
+    switch (Kind) {
+        case JPH::EMotionType::Static:
+            return BodyMotionKind::Static;
+        case JPH::EMotionType::Kinematic:
+            return BodyMotionKind::Kinematic;
+        case JPH::EMotionType::Dynamic:
+            return BodyMotionKind::Dynamic;
+    }
+    return BodyMotionKind::Static;
+}
+
+struct CompiledPhysicsLayers {
+    static constexpr u8 DefaultIndex = 0;
+    static constexpr u8 CharacterIndex = 1;
+    static constexpr u8 DebrisIndex = 2;
+    static constexpr u8 RagdollIndex = 3;
+    static constexpr u8 HitboxIndex = 4;
+
+    usize Count = 0;
+    std::array<core::StringId, MaxPhysicsLayers> Names{};
+    PhysicsLayerMap<u8> IndexByName{};
+    std::array<u32, MaxPhysicsLayers> CollisionMasks{};
+    u32 DefaultSensorDetectMask = 0;
+
+    [[nodiscard]] static CompiledPhysicsLayers Compile(const PhysicsLayersTuningParams& Tuning);
+
+    [[nodiscard]] std::optional<u8> FindIndex(core::StringId Name) const noexcept {
+        const auto Found = IndexByName.find(Name);
+        if (Found == IndexByName.end()) {
+            return std::nullopt;
+        }
+        return Found->second;
+    }
+
+    [[nodiscard]] core::StringId NameOf(u8 Index) const noexcept {
+        if (Index < Count) {
+            return Names[Index];
+        }
+        return DefaultPhysicsLayer;
+    }
+
+    [[nodiscard]] core::StringId NameFromObjectLayer(JPH::ObjectLayer ObjectLayer) const noexcept {
+        return NameOf(DecodeLayerIndex(ObjectLayer));
+    }
+};
 
 class SurfacePhysicsMaterial final : public JPH::PhysicsMaterial {
 public:
@@ -96,26 +152,12 @@ struct BroadPhaseLayers {
 
 class BroadPhaseLayerMap final : public JPH::BroadPhaseLayerInterface {
 public:
-    BroadPhaseLayerMap() {
-        LayerMap[static_cast<usize>(PhysicsLayer::StaticWorld)] = BroadPhaseLayers::NonMoving;
-        LayerMap[static_cast<usize>(PhysicsLayer::DynamicProp)] = BroadPhaseLayers::Moving;
-        LayerMap[static_cast<usize>(PhysicsLayer::Character)] = BroadPhaseLayers::Moving;
-        LayerMap[static_cast<usize>(PhysicsLayer::TriggerSensor)] = BroadPhaseLayers::Moving;
-        LayerMap[static_cast<usize>(PhysicsLayer::Debris)] = BroadPhaseLayers::Moving;
-        LayerMap[static_cast<usize>(PhysicsLayer::Ragdoll)] = BroadPhaseLayers::Moving;
-        LayerMap[static_cast<usize>(PhysicsLayer::Hitbox)] = BroadPhaseLayers::Moving;
-    }
-
     [[nodiscard]] JPH::uint GetNumBroadPhaseLayers() const override {
         return BroadPhaseLayers::Count;
     }
 
     [[nodiscard]] JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer Layer) const override {
-        const auto Index = static_cast<usize>(Layer);
-        if (Index < LayerMap.size()) {
-            return LayerMap[Index];
-        }
-        return BroadPhaseLayers::NonMoving;
+        return DecodeLayerIsMoving(Layer) ? BroadPhaseLayers::Moving : BroadPhaseLayers::NonMoving;
     }
 
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
@@ -126,46 +168,50 @@ public:
         return "Moving";
     }
 #endif
-
-private:
-    std::array<JPH::BroadPhaseLayer, static_cast<usize>(PhysicsLayer::Count)> LayerMap{};
 };
 
 class ObjectVsBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter {
 public:
+    explicit ObjectVsBroadPhaseFilter(const CompiledPhysicsLayers* InLayers) noexcept
+        : Layers(InLayers) {}
+
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer1, JPH::BroadPhaseLayer Layer2) const override {
-        const PhysicsLayer EngineLayer = FromObjectLayer(Layer1);
-        if (EngineLayer == PhysicsLayer::StaticWorld) {
+        const u8 Index = DecodeLayerIndex(Layer1);
+        if (Layers != nullptr && Index < Layers->Count && Layers->CollisionMasks[Index] == 0u) {
+            return false;
+        }
+        if (!DecodeLayerIsMoving(Layer1)) {
             return Layer2 == BroadPhaseLayers::Moving;
         }
         return true;
     }
+
+private:
+    const CompiledPhysicsLayers* Layers = nullptr;
 };
 
 class ObjectLayerPairCollisionFilter final : public JPH::ObjectLayerPairFilter {
 public:
+    explicit ObjectLayerPairCollisionFilter(const CompiledPhysicsLayers* InLayers) noexcept
+        : Layers(InLayers) {}
+
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Object1, JPH::ObjectLayer Object2) const override {
-        const PhysicsLayer LayerA = FromObjectLayer(Object1);
-        const PhysicsLayer LayerB = FromObjectLayer(Object2);
-        if (LayerA == PhysicsLayer::Hitbox || LayerB == PhysicsLayer::Hitbox) {
+        if (!DecodeLayerIsMoving(Object1) && !DecodeLayerIsMoving(Object2)) {
             return false;
         }
-        if (LayerA == PhysicsLayer::StaticWorld && LayerB == PhysicsLayer::StaticWorld) {
+        if (Layers == nullptr) {
             return false;
         }
-        if (LayerA == PhysicsLayer::TriggerSensor && LayerB == PhysicsLayer::TriggerSensor) {
+        const u8 Index1 = DecodeLayerIndex(Object1);
+        const u8 Index2 = DecodeLayerIndex(Object2);
+        if (Index1 >= Layers->Count || Index2 >= Layers->Count) {
             return false;
         }
-        if ((LayerA == PhysicsLayer::TriggerSensor && LayerB == PhysicsLayer::StaticWorld) ||
-            (LayerB == PhysicsLayer::TriggerSensor && LayerA == PhysicsLayer::StaticWorld)) {
-            return false;
-        }
-        if (LayerA == PhysicsLayer::Character || LayerB == PhysicsLayer::Character) {
-            const PhysicsLayer Other = (LayerA == PhysicsLayer::Character) ? LayerB : LayerA;
-            return Other == PhysicsLayer::TriggerSensor;
-        }
-        return true;
+        return (Layers->CollisionMasks[Index1] & (1u << Index2)) != 0u;
     }
+
+private:
+    const CompiledPhysicsLayers* Layers = nullptr;
 };
 
 class MaskedObjectLayerFilter final : public JPH::ObjectLayerFilter {
@@ -174,57 +220,62 @@ public:
         : LayerMask(InLayerMask) {}
 
     [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer) const override {
-        const PhysicsLayer EngineLayer = FromObjectLayer(Layer);
-        return (LayerMask & LayerBit(EngineLayer)) != 0;
+        const u8 Index = DecodeLayerIndex(Layer);
+        return (LayerMask & (1u << Index)) != 0u;
     }
 
 private:
     u32 LayerMask = AllPhysicsLayersMask;
 };
 
+class MovingOnlyBroadPhaseFilter final : public JPH::BroadPhaseLayerFilter {
+public:
+    [[nodiscard]] bool ShouldCollide(JPH::BroadPhaseLayer Layer) const override {
+        return Layer == BroadPhaseLayers::Moving;
+    }
+};
+
 class QueryBodyExclusionFilter final : public JPH::BodyFilter {
 public:
-    QueryBodyExclusionFilter(
-        JPH::BodyID InIgnore1,
-        JPH::BodyID InIgnore2,
-        bool InIgnoreSensors,
-        const JPH::BodyLockInterface* InLockInterface,
-        u64 InIgnoreEntityKey1 = 0ULL,
-        u64 InIgnoreEntityKey2 = 0ULL
+    explicit QueryBodyExclusionFilter(
+        const PhysicsQueryFilter& InFilter,
+        JPH::BodyID InIgnoreBody = JPH::BodyID{}
     ) noexcept
-        : Ignore1(InIgnore1)
-        , Ignore2(InIgnore2)
-        , IgnoreEntityKey1(InIgnoreEntityKey1)
-        , IgnoreEntityKey2(InIgnoreEntityKey2)
-        , IgnoreSensors(InIgnoreSensors)
-        , LockInterface(InLockInterface) {}
+        : IgnoreBody(InIgnoreBody)
+        , IgnoreEntities(InFilter.IgnoreEntities)
+        , MotionMask(InFilter.MotionMask)
+        , IgnoreSensors(InFilter.IgnoreSensors) {}
 
     [[nodiscard]] bool ShouldCollide(const JPH::BodyID& BodyId) const override {
-        return BodyId != Ignore1 && BodyId != Ignore2;
+        return IgnoreBody.IsInvalid() || BodyId != IgnoreBody;
     }
 
     [[nodiscard]] bool ShouldCollideLocked(const JPH::Body& Body) const override {
-        if (Body.GetID() == Ignore1 || Body.GetID() == Ignore2) {
-            return false;
-        }
-        const u64 BodyUserKey = Body.GetUserData();
-        if ((IgnoreEntityKey1 != 0ULL && BodyUserKey == IgnoreEntityKey1) ||
-            (IgnoreEntityKey2 != 0ULL && BodyUserKey == IgnoreEntityKey2)) {
+        if (!IgnoreBody.IsInvalid() && Body.GetID() == IgnoreBody) {
             return false;
         }
         if (IgnoreSensors && Body.IsSensor()) {
             return false;
         }
+        if ((MotionMask & MotionBit(FromJoltMotionType(Body.GetMotionType()))) == 0u) {
+            return false;
+        }
+        if (!IgnoreEntities.empty()) {
+            const world::EntityId BodyEntity = world::EntityId::Unpack64(Body.GetUserData());
+            for (const world::EntityId Ignored : IgnoreEntities) {
+                if (Ignored.IsValid() && Ignored == BodyEntity) {
+                    return false;
+                }
+            }
+        }
         return true;
     }
 
 private:
-    JPH::BodyID Ignore1{};
-    JPH::BodyID Ignore2{};
-    u64 IgnoreEntityKey1 = 0ULL;
-    u64 IgnoreEntityKey2 = 0ULL;
+    JPH::BodyID IgnoreBody{};
+    std::span<const world::EntityId> IgnoreEntities{};
+    u8 MotionMask = AllBodyMotionsMask;
     bool IgnoreSensors = true;
-    [[maybe_unused]] const JPH::BodyLockInterface* LockInterface = nullptr;
 };
 
 enum class BodyOwnerKind : u8 {
@@ -250,7 +301,8 @@ struct TrackedBodyRecord {
     world::EntityId Entity{};
     JPH::BodyID BodyId{};
     BodyMotionKind MotionKind = BodyMotionKind::Static;
-    PhysicsLayer Layer = PhysicsLayer::StaticWorld;
+    core::StringId Layer = DefaultPhysicsLayer;
+    u8 LayerIndex = CompiledPhysicsLayers::DefaultIndex;
     SurfaceType Surface = SurfaceType::Default;
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
@@ -339,6 +391,7 @@ struct TrackedRagdollRecord {
 struct JoltSimulationState {
     core::JobSystem* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
+    u64 AppliedLayersRevision = 0;
     u32 NextCharacterId = 1u;
     u32 NextRagdollGroupId = 1u;
     std::set<std::string, std::less<>> WarnedColliderMeshes;
@@ -353,6 +406,10 @@ struct JoltSimulationState {
     WorldContactListener ContactCollector;
     CharacterPushContactListener CharacterContactCollector;
     JPH::CharacterVsCharacterCollisionSimple CharacterVsCharacter;
+
+    explicit JoltSimulationState(const CompiledPhysicsLayers* InCompiledLayers) noexcept
+        : ObjectVsBroadPhaseLayerFilterInstance(InCompiledLayers)
+        , ObjectPairFilter(InCompiledLayers) {}
 
     std::unique_ptr<JPH::TempAllocatorImpl> TempAllocator;
     JoltJobSystemAdapter JobAdapter;
@@ -382,7 +439,15 @@ struct PhysicsWorld::ImplState {
     PhysicsWorldConfig Config{};
     SurfaceMaterialsTuningParams Surfaces{};
     u64 SurfacesRevision = 0;
+    PhysicsLayersTuningParams LayerTuning{};
+    CompiledPhysicsLayers CompiledLayers = CompiledPhysicsLayers::Compile(PhysicsLayersTuningParams{});
+    u64 LayersRevision = 0;
+    mutable std::mutex WarnedLayersMutex;
+    mutable std::unordered_set<core::StringId, core::StringIdHasher> WarnedUnknownLayers;
     std::unique_ptr<JoltSimulationState> Sim;
+
+    [[nodiscard]] u8 ResolveLayerIndex(core::StringId Layer) const;
+    [[nodiscard]] u32 ResolveLayerBit(core::StringId Layer) const;
 };
 
 [[nodiscard]] SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept;

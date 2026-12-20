@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -285,15 +286,15 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetrics test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels > 0u);
     const core::Json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
-    CHECK(VolumeJson["enabled"].AsBool().value_or(false));
-    CHECK(VolumeJson["temporal_history"].AsBool().value_or(false));
+    CHECK(VolumeJson["enabled"] == true);
+    CHECK(VolumeJson["temporal_history"] == true);
     render::ImageRgba8 Hybrid{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hybrid, true));
 
@@ -307,7 +308,7 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);
-    CHECK_FALSE(TargetRenderer->Inspect()["volumetrics"]["enabled"].AsBool().value_or(false));
+    CHECK(TargetRenderer->Inspect()["volumetrics"]["enabled"] == false);
     render::ImageRgba8 Clear{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
@@ -373,7 +374,7 @@ TEST_CASE("Volumetric beam golden image", "[render][volumetrics][golden]") {
     test::CheckGoldenImage(
         "volumetric_beams_320x240.png",
         Captured,
-        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
     );
 
     Engine.Shutdown();
@@ -476,9 +477,9 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
         }
         PlaceCamera(Engine, CutView, Cut);
         REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
-        const render::Renderer* TargetRenderer = Engine.GetRenderer();
+        const render::Renderer* TargetRenderer = Engine.TryGetRenderer();
         REQUIRE(TargetRenderer != nullptr);
-        OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(0);
+        OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(std::numeric_limits<u64>::max());
         Engine.Shutdown();
         return true;
     };
@@ -514,7 +515,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping analytic beam shadow test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     world::World& World = Engine.GetWorld();
@@ -577,7 +578,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     world::World& World = Engine.GetWorld();
@@ -613,7 +614,7 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam method test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     SetFogProfile(Engine, "");

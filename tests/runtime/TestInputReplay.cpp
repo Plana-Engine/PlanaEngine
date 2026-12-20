@@ -16,6 +16,7 @@
 #include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationTuning.h"
@@ -281,7 +282,8 @@ TEST_CASE(
     {
         test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
-        agent::AgentDispatcher Dispatcher(Session.Engine);
+        agent::EditorCommandRegistry Commands(Session.Engine);
+        agent::AgentDispatcher Dispatcher(Commands, "test");
         const ScopedReplayFile File(Session.Engine, "third_person_replay");
 
         CHECK(
@@ -338,11 +340,13 @@ TEST_CASE(
         CHECK(Played["status"]["result"]["matches"] == true);
         CHECK(Session.Engine.ComputeSimulationStateHash() == RecordedHash);
         CHECK(Session.Engine.IsSimulationPaused());
-        CHECK(Session.Engine.GetStats().SimTicksExecuted == Saved["start_tick"].AsU64().value_or(0) + Frames);
+        REQUIRE(Saved["start_tick"].IsNumber());
+        CHECK(Session.Engine.GetStats().SimTicksExecuted == test::ValueOf(Saved["start_tick"].AsU64()) + Frames);
 
         Session.Engine.SetSimulationPaused(false);
         const core::Json Watched = Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"watch_last_sec", 0.5}});
-        CHECK(Watched["watch_from_tick"] == Watched["start_tick"].AsU64().value_or(0) + Frames - 30u);
+        REQUIRE(Watched["start_tick"].IsNumber());
+        CHECK(Watched["watch_from_tick"] == test::ValueOf(Watched["start_tick"].AsU64()) + Frames - 30u);
         CHECK(Session.Engine.IsReplayActive());
         REQUIRE(Session.Engine.StepFrame());
         CHECK(Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject())["tick"] == Frames - 30u);
@@ -382,7 +386,8 @@ TEST_CASE(
     {
         test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
-        agent::AgentDispatcher Dispatcher(Session.Engine);
+        agent::EditorCommandRegistry Commands(Session.Engine);
+        agent::AgentDispatcher Dispatcher(Commands, "test");
         const ScopedReplayFile File(Session.Engine, "third_person_replay_copy");
         REQUIRE(Session.Engine.GetVfs().WriteTextAtomic(File.Logical, RecordingText));
         const core::Json Played = Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"run_to_end", true}});
@@ -527,7 +532,8 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     const core::Json& Changes = Recording["unrepeated_changes"];
     REQUIRE(Changes.Size() == 1u);
     CHECK(Changes[0]["change"] == "scene_edit");
-    CHECK(Changes[0]["tick"] == Recording["start_tick"].AsU64().value_or(0) + 10u);
+    REQUIRE(Recording["start_tick"].IsNumber());
+    CHECK(Changes[0]["tick"] == test::ValueOf(Recording["start_tick"].AsU64()) + 10u);
     REQUIRE(Recording["repeated_changes"].Size() == 1u);
     CHECK(Recording["repeated_changes"][0]["domain"] == "animation");
 

@@ -169,6 +169,8 @@ struct CachedGpuMaterial {
     std::string FaceSdfPath;
     std::string MatCapPath;
     std::string DetailNormalPath;
+    std::string ToonControlPath;
+    std::string CustomShaderPath;
     bool FullyResolved = false;
     u64 LastUseMark = 0;
 };
@@ -205,6 +207,16 @@ struct CachedGpuMesh {
     std::vector<f32> DefaultMorphWeights;
     bool Uploaded = false;
     u64 LastUseMark = 0;
+};
+
+// How a geometry arena's GPU buffer grows when an allocation does not fit.
+struct ArenaGrowth {
+    u32 MinSlack = 0;
+    usize ElementBytes = 0;
+    bool IsStorageBuffer = false;
+    rhi::BufferUsage Usage{};
+    rhi::ResourceState SteadyState{};
+    const char* DebugName = "";
 };
 
 struct GpuAssetCache::ImplState {
@@ -262,6 +274,7 @@ struct GpuAssetCache::ImplState {
     static constexpr u32 BuiltinMaterialCount = 3;
 
     std::vector<GpuMaterialData> MaterialCpuTable;
+    std::vector<std::string> MaterialCustomShaderPaths;
     std::vector<u32> FreeMaterialSlots;
     bool MaterialsDirty = true;
 
@@ -281,6 +294,12 @@ struct GpuAssetCache::ImplState {
         bool IsStorageBuffer,
         u32& OutNewCap
     ) const noexcept;
+
+    // Initialize's steps, in order.
+    [[nodiscard]] bool CreateArenaBuffers();
+    [[nodiscard]] bool CreateDefaultTextures();
+    void ResetBuiltinMaterials();
+    [[nodiscard]] bool UploadProceduralGeometry();
 
     void RetireMeshRanges(const CachedGpuMesh& Mesh);
 
@@ -309,6 +328,24 @@ struct GpuAssetCache::ImplState {
         rhi::ResourceState SteadyState,
         const char* DebugName,
         u32* OptionalBindlessSlot
+    );
+
+    // Allocates Count elements in Arena, growing Buffer when the arena is full.
+    [[nodiscard]] bool AllocateGrowing(
+        LinearWithFreeListAllocator& Arena,
+        rhi::BufferHandle& Buffer,
+        u32* BindlessSlot,
+        const ArenaGrowth& Growth,
+        u32 Count,
+        u32& OutOffset
+    );
+
+    // Copies a loaded mesh into the arenas and fills MeshEntry; false (nothing kept) when the frame's upload budget
+    // or an arena runs out.
+    [[nodiscard]] bool UploadCookedMesh(
+        CachedGpuMesh& MeshEntry,
+        const asset::MeshAssetData& CpuMesh,
+        bool ForceImmediate
     );
 
     static void LogTextureFallback(CachedGpuTexture& Entry, std::string_view Path, std::string_view Reason);

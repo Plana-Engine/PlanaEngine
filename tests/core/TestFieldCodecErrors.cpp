@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 #include "TestResult.h"
+#include "TestValueOf.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -84,11 +85,11 @@ TEST_CASE("Field codecs refuse values of the wrong type or range by name", "[cor
     CHECK(FailureMessage(FieldCodec<i64>::FromJson(Json("7"))) == "expected 64-bit signed integer");
     CHECK(FailureMessage(FieldCodec<u64>::FromJson(Json(-1))) == "expected non-negative 64-bit integer");
     CHECK(FailureMessage(FieldCodec<u64>::FromJson(Json(0.5))) == "expected non-negative 64-bit integer");
-    CHECK(FieldCodec<u64>::FromJson(Json(u64{1} << 40u)).value_or(0u) == (u64{1} << 40u));
+    CHECK(plana::test::ValueOf(FieldCodec<u64>::FromJson(Json(u64{1} << 40u))) == (u64{1} << 40u));
 
     CHECK(FailureMessage(FieldCodec<plana::core::Degrees>::FromJson(Json("90"))) == "expected angle number");
     CHECK(FailureMessage(FieldCodec<plana::core::Radians>::FromJson(Json(1.0e300))) == "expected finite angle number");
-    CHECK(FieldCodec<plana::core::Radians>::FromJson(Json(0.5)).value_or(plana::core::Radians{0.0f}).Value == 0.5f);
+    CHECK(plana::test::ValueOf(FieldCodec<plana::core::Radians>::FromJson(Json(0.5))).Value == 0.5f);
 
     CHECK(FailureMessage(FieldCodec<f32>::FromJson(Json(1.0e300))) == "expected finite float32 number");
     CHECK(FailureMessage(FieldCodec<f64>::FromJson(Json(true))) == "expected float64 number");
@@ -118,7 +119,7 @@ TEST_CASE("Field codecs refuse values of the wrong type or range by name", "[cor
     CHECK(
         FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json("identity"))) ==
         "expected [pitch, yaw, roll] in degrees (x, y, z axes, applied yaw, then pitch, then roll); a 4-number "
-        "quaternion is not accepted (convert old files with python scripts/migrate_scenes.py)"
+        "quaternion is not accepted (convert old files with python scripts/content/migrate_scenes.py)"
     );
     CHECK(
         FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({0.0, 0.0, 1.0e300}))) ==
@@ -301,7 +302,7 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         CHECK_FALSE(Empty->has_value());
         const plana::core::Result<OptionalLimb> Held = FieldCodec<OptionalLimb>::FromJson(Json{{"length_m", 3.0f}});
         REQUIRE(Held);
-        CHECK(Held->value_or(LimbProbe{}).LengthM == 3.0f);
+        CHECK(plana::test::ValueOf(*Held).LengthM == 3.0f);
         CHECK(
             FailureMessage(FieldCodec<OptionalLimb>::FromJson(Json{{"length_m", -3.0f}})).find("length_m") !=
             std::string::npos

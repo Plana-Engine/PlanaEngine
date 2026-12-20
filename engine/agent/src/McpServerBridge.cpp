@@ -206,7 +206,7 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
             Output.flush();
         }
 
-        if (Dispatcher.IsQuitRequested()) {
+        if (Dispatcher.GetCommands().IsQuitRequested()) {
             break;
         }
     }
@@ -244,15 +244,15 @@ core::Json McpServerBridge::HandleToolsList(const core::Json& Id) const {
 
 core::Json McpServerBridge::BuildToolList() const {
     core::Json ToolsArray = core::Json::MakeArray();
-    for (const AgentToolSpecification& Specification : Dispatcher.BuildToolCatalog()) {
+    for (const EditorCommand& Command : Dispatcher.GetCommands().ListCommands()) {
         ToolsArray.PushBack({
-            {"name", std::string(Specification.Name)},
-            {"description", Specification.Description},
-            {"inputSchema", Specification.InputSchema},
+            {"name", std::string(Command.Name)},
+            {"description", Command.Description},
+            {"inputSchema", Command.InputSchema},
             {"annotations",
              {
-                 {"readOnlyHint", Specification.Kind == AgentToolKind::Query},
-                 {"destructiveHint", Specification.Kind != AgentToolKind::Query},
+                 {"readOnlyHint", Command.Kind == EditorCommandKind::Query},
+                 {"destructiveHint", Command.Kind != EditorCommandKind::Query},
              }},
         });
     }

@@ -13,9 +13,9 @@ add_library(plana_agent STATIC
     src/AgentReplay.cpp
     src/AgentSceneTools.cpp
     src/AgentSimTools.cpp
-    src/AgentToolCatalog.cpp
+    src/EditorCommandRegistry.cpp
     src/AgentToolParams.cpp
-    src/AgentUndoJournal.cpp
+    src/UndoStack.cpp
     src/JsonRpcFraming.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp

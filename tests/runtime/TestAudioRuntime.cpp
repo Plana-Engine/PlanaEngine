@@ -6,6 +6,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -88,8 +89,8 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
 
     const core::Json Json = Engine.Inspect();
     const core::Json& Audio = Json["audio"];
-    CHECK(Audio["initialized"].AsBool().value_or(false));
-    CHECK_FALSE(Audio["device_open"].AsBool().value_or(false));
+    CHECK(Audio["initialized"] == true);
+    CHECK(Audio["device_open"] == false);
     CHECK(Audio["clock"]["frames"] == ClockFrames(Engine));
     CHECK(Audio["clock"]["sample_rate"] == 48000u);
     REQUIRE(Audio["streams"].Size() == 1u);
@@ -97,7 +98,7 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     const core::Json& InputStage = Json["systems"]["stages"]["Input"];
     REQUIRE_FALSE(InputStage.IsEmpty());
     CHECK(InputStage[0]["name"] == "audio.update");
-    CHECK(InputStage[0]["run_count"].AsU64().value_or(0) > 0u);
+    CHECK(plana::test::ValueOf(InputStage[0]["run_count"].AsU64()) > 0u);
 
     Engine.Shutdown();
     CHECK_FALSE(Engine.GetAudioEngine().IsInitialized());

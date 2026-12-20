@@ -1,0 +1,240 @@
+#include <algorithm>
+#include <format>
+#include <optional>
+#include <string_view>
+
+#include "EditorSessionState.h"
+#include "FocusSelection.h"
+#include "ViewMenu.h"
+#include "plana/core/Uuid.h"
+#include "plana/world/SceneEditSet.h"
+
+namespace plana::editor {
+
+core::Result<core::Json> EditorSession::ImplState::InvokeAsPerson(
+    std::string_view CommandName,
+    const core::Json& Params
+) {
+    core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
+    if (!Done) {
+        StatusBanner = std::format("{}: {}", CommandName, Done.error().Message);
+    }
+    return Done;
+}
+
+void EditorSession::ImplState::SetPaused(bool Paused) {
+    (void)InvokeAsPerson("sim_set_paused", {{"paused", Paused}});
+}
+
+void EditorSession::ImplState::StopPlay() {
+    ViewportFocused = false;
+    if (CurrentPlayState() == EditorPlayState::Editing) {
+        return;
+    }
+    if (!RuntimePtr->GetSceneEdits().IsEmpty()) {
+        OpenDialog(EditorDialog::Stop);
+        return;
+    }
+    ReopenSceneStopped();
+}
+
+void EditorSession::ImplState::ReopenSceneStopped() {
+    const std::string Path = RuntimePtr->GetLoadedScenePath();
+    if (!Path.empty() && InvokeAsPerson("scene_reload")) {
+        ShowOpenedScene(Path);
+    }
+    SetPaused(true);
+    PlayedSinceOpen = false;
+    if (Path.empty()) {
+        StatusBanner = "Stopped (this scene has no file to reopen)";
+    }
+}
+
+void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
+    const f64 Current = RuntimePtr->GetPlaySpeed();
+    f64 Next = Current;
+    if (Faster) {
+        const auto Found = std::ranges::find_if(PlaySpeedSteps, [Current](f64 Step) {
+            return Step > Current + 1.0e-6;
+        });
+        Next = (Found != PlaySpeedSteps.end()) ? *Found : PlaySpeedSteps.back();
+    } else {
+        const auto Found = std::ranges::find_if(PlaySpeedSteps.rbegin(), PlaySpeedSteps.rend(), [Current](f64 Step) {
+            return Step < Current - 1.0e-6;
+        });
+        Next = (Found != PlaySpeedSteps.rend()) ? *Found : PlaySpeedSteps.front();
+    }
+    (void)InvokeAsPerson("sim_set_speed", {{"speed", Next}});
+}
+
+void EditorSession::ImplState::PauseIfEditorStart() {
+    if (Config.StartPaused) {
+        SetPaused(true);
+        PlayedSinceOpen = false;
+    }
+}
+
+EditorPlayState EditorSession::ImplState::CurrentPlayState() const {
+    if (!RuntimePtr->IsSimulationPaused()) {
+        return EditorPlayState::Playing;
+    }
+    return PlayedSinceOpen ? EditorPlayState::Paused : EditorPlayState::Editing;
+}
+
+void EditorSession::ImplState::StepOneTick() {
+    if (!RuntimePtr->IsSimulationPaused()) {
+        SetPaused(true);
+        return;
+    }
+    StepRequested = true;
+    PlayedSinceOpen = true;
+}
+
+void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
+    switch (Command) {
+        case ShortcutCommand::ShowShortcuts:
+            ShowShortcuts = !ShowShortcuts;
+            return;
+        case ShortcutCommand::SaveScene:
+            (void)SaveSceneAndModifiedTuning();
+            return;
+        case ShortcutCommand::TogglePause:
+            SetPaused(!RuntimePtr->IsSimulationPaused());
+            PlayedSinceOpen = true;
+            return;
+        case ShortcutCommand::StopPlay:
+            StopPlay();
+            return;
+        case ShortcutCommand::ReloadAll:
+            if (InvokeAsPerson("content_reload")) {
+                StatusBanner = "Reloading every watched file";
+            }
+            return;
+        case ShortcutCommand::StepOneTick:
+            StepOneTick();
+            return;
+        case ShortcutCommand::CycleVisualization:
+            CycleVisualizationMode(*Commands);
+            return;
+        case ShortcutCommand::ToggleDebugDraw:
+            ToggleDebugDrawing(*Commands, HiddenDebugDraw);
+            return;
+        case ShortcutCommand::FocusSelection:
+            FocusSelection();
+            return;
+        case ShortcutCommand::StepBackOneTick:
+            return;
+        case ShortcutCommand::RenameSelected:
+            if (RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+                OpenDialog(EditorDialog::Rename);
+            }
+            return;
+        case ShortcutCommand::DuplicateSelected:
+            DuplicateSelected();
+            return;
+        case ShortcutCommand::DeleteSelected:
+            DeleteSelected();
+            return;
+        case ShortcutCommand::Undo:
+            TakeBackEdit("edit_undo", "Undo");
+            return;
+        case ShortcutCommand::Redo:
+            TakeBackEdit("edit_redo", "Redo");
+            return;
+        case ShortcutCommand::PlaySlower:
+            ChangePlaySpeed(false);
+            return;
+        case ShortcutCommand::PlayFaster:
+            ChangePlaySpeed(true);
+            return;
+        case ShortcutCommand::NewAiChat:
+            if (ChatPanel != nullptr) {
+                SetImmersive(false);
+                Shell.SelectPage("page_ai_chat");
+                ViewportFocused = false;
+                ChatPanel->StartNewChatAndFocus();
+            }
+            return;
+        case ShortcutCommand::ReleaseViewportFocus:
+            ViewportFocused = false;
+            return;
+        case ShortcutCommand::ToggleImmersive:
+            SetImmersive(!Immersive);
+            return;
+    }
+}
+
+void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::string_view Label) {
+    const core::Result<core::Json> Done = InvokeAsPerson(CommandName);
+    if (!Done) {
+        return;
+    }
+    StatusBanner = std::format("{}: {}", Label, Done->StringOr("summary"));
+    for (const core::Json& Problem : (*Done)["problems"].Elements()) {
+        StatusBanner += std::format("; {}", *Problem.AsString());
+    }
+}
+
+core::Json EditorSession::ImplState::SelectedEntityParams() const {
+    return core::Json{{"uuid", RuntimePtr->GetWorld().GetUuid(SelectedEntity).ToString()}};
+}
+
+void EditorSession::ImplState::DuplicateSelected() {
+    if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+        return;
+    }
+    if (const core::Result<core::Json> Copy = InvokeAsPerson("entity_duplicate", SelectedEntityParams())) {
+        core::Uuid CopyId{};
+        (void)core::Uuid::TryParse(Copy->StringOr("uuid"), CopyId);
+        SelectedEntity = RuntimePtr->GetWorld().FindEntityByUuid(CopyId);
+        StatusBanner = std::format("Duplicated '{}'", Copy->StringOr("name"));
+    }
+}
+
+void EditorSession::ImplState::DeleteSelected() {
+    if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+        return;
+    }
+    if (const core::Result<core::Json> Removed = InvokeAsPerson("entity_despawn", SelectedEntityParams())) {
+        SelectedEntity = {};
+        InitialSelectionDone = true;
+        StatusBanner = std::format(
+            "Deleted {} entities ({} takes it back)",
+            (*Removed)["despawned_uuids"].Size(),
+            ShortcutLabel(ShortcutCommand::Undo)
+        );
+    }
+}
+
+void EditorSession::ImplState::FocusSelection() {
+    // While playing, F belongs to the game (and the game camera draws the view).
+    if (!RuntimePtr->GetViewerCameraInfo().Enabled) {
+        return;
+    }
+    if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+        StatusBanner = "Focus: select an entity in Scene Hierarchy first";
+        return;
+    }
+    const std::optional<EntityBounds> Bounds = MeasureEntityBounds(*RuntimePtr, SelectedEntity);
+    if (!Bounds.has_value()) {
+        StatusBanner = "Focus: the selected entity has no position";
+        return;
+    }
+    RuntimePtr->FocusViewerCamera(Bounds->Center, Bounds->RadiusM);
+}
+
+void EditorSession::ImplState::SetImmersive(bool On) {
+    if (On == Immersive) {
+        return;
+    }
+    platform::Platform& Window = RuntimePtr->GetPlatform();
+    if (On) {
+        WindowFullScreenBeforeImmersive = Window.IsWindowFullScreen();
+        (void)Window.SetWindowFullScreen(true);
+    } else {
+        (void)Window.SetWindowFullScreen(WindowFullScreenBeforeImmersive);
+    }
+    Immersive = On;
+}
+
+}  // namespace plana::editor

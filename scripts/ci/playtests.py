@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Plays every sample game's AI playtests (games/<game>/content/playtests/*.playtest.json) and leaves a report.
 
-    python3 scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests [--video-sec 18]
+    python3 scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests [--runs 3]
 
-For each scenario: runs `plana_<game> --rpc playtest_run` headless, saves its input as a replay (replay_save) and the
-report as <output>/<game>/<scenario>/report.json. With --video-sec, replays the last seconds of that input into a short
-640x360 MP4 (--write-movie, then scripts/encode_movie.py; needs ffmpeg), for passed and failed runs alike. Prints one
+For each scenario: runs `plana_<game> --rpc playtest_run` headless (with `runs > 1` for back-to-back soak runs in one
+process), saves its input as a replay (replay_save) and the report (including frame_budget and soak stability) as
+<output>/<game>/<scenario>/report.json. With --video-sec, replays the last seconds of that input into a short 640x360
+MP4 (--write-movie, then scripts/capture/encode_movie.py; needs ffmpeg), for passed and failed runs alike. Prints one
 line per scenario, appends a Markdown table to --summary (CI: $GITHUB_STEP_SUMMARY) and exits 1 when any scenario did
 not pass. The nightly CI run calls it; the runs need nothing but the built games.
 """
@@ -60,20 +61,29 @@ def report_from(responses: dict[int, dict]) -> dict:
     return response["result"]
 
 
-def row(game: str, scenario: str, report: dict, video: str) -> dict:
+def row(game: str, scenario: str, report: dict, video: str, requested_runs: int = 1) -> dict:
+    budget = report.get("frame_budget", {})
     frame_ms = report.get("performance", {}).get("frame_wall_time_ms", {})
+    soak = report.get("soak", {})
     failure = report.get("failure", {})
     reason = failure.get("reason", "")
     if "step" in failure:
         reason = f"step {failure['step']}: {reason}"
+    runs_passed = int(soak.get("runs_passed", 1 if report.get("passed", False) else 0))
+    runs_total = int(soak.get("runs_requested", requested_runs))
     return {
         "game": game,
         "scenario": scenario,
         "passed": bool(report.get("passed", False)),
+        "runs": f"{runs_passed}/{runs_total}",
         "sim_sec": round(float(report.get("sim_sec", 0.0)), 1),
         "wall_sec": round(float(report.get("wall_sec", 0.0)), 1),
-        "avg_frame_ms": round(float(frame_ms.get("avg_ms", 0.0)), 2),
-        "max_frame_ms": round(float(frame_ms.get("max_ms", 0.0)), 1),
+        "avg_frame_ms": round(float(budget.get("average_frame_ms", frame_ms.get("avg_ms", 0.0))), 2),
+        "p95_frame_ms": round(float(budget.get("p95_frame_ms", frame_ms.get("recent_p95_ms", 0.0))), 2),
+        "max_frame_ms": round(float(budget.get("max_frame_ms", frame_ms.get("max_ms", 0.0))), 1),
+        "long_frames": int(budget.get("long_frames", frame_ms.get("long_frames", 0))),
+        "timed_frames": int(budget.get("timed_frames", frame_ms.get("timed_frames", 0))),
+        "dropped_sim_sec": round(float(budget.get("dropped_sim_time_sec", 0.0)), 3),
         "reason": reason,
         "video": video,
     }
@@ -82,23 +92,29 @@ def row(game: str, scenario: str, report: dict, video: str) -> dict:
 def line(entry: dict) -> str:
     verdict = "passed" if entry["passed"] else f"FAILED ({entry['reason']})"
     return (
-        f"{entry['game']}/{entry['scenario']}: {verdict}, {entry['sim_sec']} s played in {entry['wall_sec']} s, "
-        f"frame avg {entry['avg_frame_ms']} ms max {entry['max_frame_ms']} ms"
+        f"{entry['game']}/{entry['scenario']} (runs {entry['runs']}): {verdict}, "
+        f"{entry['sim_sec']} s played in {entry['wall_sec']} s, "
+        f"frame avg {entry['avg_frame_ms']} ms p95 {entry['p95_frame_ms']} ms max {entry['max_frame_ms']} ms "
+        f"(long frames {entry['long_frames']}/{entry['timed_frames']})"
     )
 
 
 def markdown(entries: list[dict]) -> str:
+    header = (
+        "| Game | Scenario | Runs | Result | Played (s) | Wall (s) | Frame avg / p95 / max (ms) | Long frames | Video |"
+    )
     lines = [
-        "### AI playtests",
+        "### AI playtests & soak frame budget",
         "",
-        "| Game | Scenario | Result | Played (s) | Wall (s) | Frame avg / max (ms) | Video |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        header,
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for entry in entries:
         result = "✅ passed" if entry["passed"] else f"❌ {entry['reason']}"
         lines.append(
-            f"| {entry['game']} | {entry['scenario']} | {result} | {entry['sim_sec']} | {entry['wall_sec']} | "
-            f"{entry['avg_frame_ms']} / {entry['max_frame_ms']} | {entry['video'] or '-'} |"
+            f"| {entry['game']} | {entry['scenario']} | {entry['runs']} | {result} | {entry['sim_sec']} | "
+            f"{entry['wall_sec']} | {entry['avg_frame_ms']} / {entry['p95_frame_ms']} / {entry['max_frame_ms']} | "
+            f"{entry['long_frames']}/{entry['timed_frames']} | {entry['video'] or '-'} |"
         )
     return "\n".join(lines) + "\n\n"
 
@@ -139,7 +155,7 @@ def make_video(executable: Path, folder: Path, replay: str, duration_sec: float)
         [
             sys.executable,
             "-B",
-            str(REPO_ROOT / "scripts" / "encode_movie.py"),
+            str(REPO_ROOT / "scripts" / "capture" / "encode_movie.py"),
             str(frames),
             "--output",
             str(folder / "video.mp4"),
@@ -152,20 +168,23 @@ def make_video(executable: Path, folder: Path, replay: str, duration_sec: float)
     return "video.mp4" if encoded.returncode == 0 else ""
 
 
-def play(binaries: Path, output: Path, game: str, scenario: str, video_sec: float) -> dict:
+def play(binaries: Path, output: Path, game: str, scenario: str, runs: int, video_sec: float) -> dict:
     executable = binaries / f"plana_{game}"
     if not executable.exists() and executable.with_suffix(".exe").exists():
         executable = executable.with_suffix(".exe")
     folder = output / game / scenario
     folder.mkdir(parents=True, exist_ok=True)
     replay = f"capture/{scenario}.replay.json"
+    params: dict = {"path": f"game://playtests/{scenario}.playtest.json"}
+    if runs > 1:
+        params["runs"] = runs
     completed = run_game(
         executable,
         [
             "--capture-dir",
             str(folder),
             "--rpc",
-            rpc(1, "playtest_run", {"path": f"game://playtests/{scenario}.playtest.json"}),
+            rpc(1, "playtest_run", params),
             "--rpc",
             rpc(2, "replay_save", {"path": replay}),
         ],
@@ -176,22 +195,34 @@ def play(binaries: Path, output: Path, game: str, scenario: str, video_sec: floa
     video = ""
     if video_sec > 0 and (folder / f"{scenario}.replay.json").exists():
         video = make_video(executable, folder, replay, video_sec)
-    return row(game, scenario, report, video)
+    return row(game, scenario, report, video, runs)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bin", type=Path, required=True, help="folder of the built plana_<game> executables")
     parser.add_argument("--output", type=Path, required=True, help="reports, replays and videos go here")
+    parser.add_argument(
+        "--runs",
+        type=int,
+        default=1,
+        help="consecutive runs per scenario in one process for soak testing (default: 1)",
+    )
     parser.add_argument("--video-sec", type=float, default=0.0, help="seconds of video per scenario (0: none)")
     parser.add_argument("--summary", type=Path, help="append the Markdown report here")
     args = parser.parse_args()
+    if args.runs < 1:
+        print("--runs must be at least 1", file=sys.stderr)
+        return 2
 
     scenarios = find_scenarios(REPO_ROOT / "games")
     if not scenarios:
         print("no games/*/content/playtests/*.playtest.json found", file=sys.stderr)
         return 1
-    entries = [play(args.bin.resolve(), args.output.resolve(), game, name, args.video_sec) for game, name in scenarios]
+    entries = [
+        play(args.bin.resolve(), args.output.resolve(), game, name, args.runs, args.video_sec)
+        for game, name in scenarios
+    ]
     for entry in entries:
         print(line(entry))
     if args.summary:

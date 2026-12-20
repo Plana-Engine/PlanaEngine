@@ -27,7 +27,7 @@ constexpr const char* Menu = R"({
   "screen": "menu",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "7b000000-0000-4000-8000-000000000001", "name": "resume", "components": {
+    {"name": "resume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
@@ -87,7 +87,8 @@ TEST_CASE("Without graphics the agent's UI queries say there is no UI", "[agent]
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-agent-ui-headless")));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     CHECK(Call(Dispatcher, "world_query", {{"world", "ui"}}).Contains("error"));
     const core::Json State = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
@@ -121,7 +122,8 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
     REQUIRE(Engine.LoadUiScreen("engine://ui/menu.ui.json"));
     REQUIRE(Engine.StepFrame());
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     const core::Json State = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
     REQUIRE(State.Contains("result"));
@@ -152,6 +154,18 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     );
     REQUIRE(Click.Contains("result"));
     CHECK(Engine.GetWorld().TryGetResource<ResumeCountResource>()->Resumed == 1u);
+    const core::Json AfterClick = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
+    CHECK(AfterClick["result"]["focus"].IsNull());
+
+    const core::Json Navigate = Call(
+        Dispatcher,
+        "sim_step",
+        {
+            {"frames", 2},
+            {"inputs", core::Json::MakeArray({core::Json{{"actions", core::Json::MakeArray({"ui_down"})}}})},
+        }
+    );
+    REQUIRE(Navigate.Contains("result"));
     const core::Json Focused = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
     CHECK(Focused["result"]["focus"]["name"] == "resume");
     Engine.Shutdown();

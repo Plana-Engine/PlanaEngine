@@ -86,6 +86,24 @@ class Report(unittest.TestCase):
         self.assertIn("✅ passed", rows[0])
         self.assertIn("❌ step 7", rows[1])
 
+    def test_rows_carry_soak_runs_and_frame_budget(self) -> None:
+        soaked = {
+            "passed": True,
+            "sim_sec": 89.04,
+            "wall_sec": 11.2,
+            "soak": {"runs_requested": 3, "runs_passed": 3},
+            "frame_budget": {
+                "average_frame_ms": 2.15,
+                "p95_frame_ms": 3.4,
+                "max_frame_ms": 9.8,
+                "long_frames": 2,
+                "timed_frames": 5340,
+            },
+        }
+        entry = playtests.row("horror_sample", "escape", soaked, "video.mp4", 3)
+        self.assertEqual((entry["runs"], entry["p95_frame_ms"], entry["long_frames"]), ("3/3", 3.4, 2))
+        self.assertIn("runs 3/3", playtests.line(entry))
+
 
 if __name__ == "__main__":
     unittest.main()

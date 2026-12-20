@@ -37,15 +37,15 @@ constexpr const char* PromptScreen = R"({
   "schema_version": 5,
   "screen": "prompt",
   "entities": [
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000c1", "name": "prompt", "components": {
+    {"name": "prompt", "components": {
       "Node": {"position_type": "Absolute", "width": "100px", "height": "40px"},
       "Panel": {"style": "panel"},
       "UiWorldAnchor": {"max_distance_m": 10.0},
       "UiBind": {"bindings": [{"to": "UiWorldAnchor.position", "from": "Prompt.position"}]}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000c2", "name": "icon", "components": {
+    {"name": "icon", "components": {
       "Node": {"position_type": "Absolute", "left": "10px", "top": "10px", "width": "20px", "height": "20px"},
       "Panel": {"style": "button"},
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000c1"}}}
+      "ChildOf": {"parent": "prompt"}}}
   ]
 })";
 
@@ -162,7 +162,7 @@ TEST_CASE("A world anchor binds only a position", "[ui][anchor][bind]") {
       "schema_version": 5,
       "screen": "prompt",
       "entities": [
-        {"uuid": "6f6b0c64-0000-4000-8000-0000000000d1", "name": "prompt", "components": {
+        {"name": "prompt", "components": {
           "Node": {"position_type": "Absolute"},
           "UiWorldAnchor": {},
           "UiBind": {"bindings": [{"to": "UiWorldAnchor.position", "from": "Prompt.open"}]}}}

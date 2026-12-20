@@ -42,46 +42,46 @@ constexpr const char* LanguageMenu = R"({
   "input_mode": "menu",
   "cancel_action": "settings.close",
   "entities": [
-    {"uuid": "d0000000-0000-4000-8000-000000000010", "name": "row", "components": {
+    {"name": "row", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
                "overflow_x": "Clip", "overflow_y": "Clip"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000011", "name": "language", "components": {
+    {"name": "language", "components": {
       "Node": {"width": "400px", "height": "60px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
       "Dropdown": {},
       "UiAction": {"name": "settings.language"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000010"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000012", "name": "face", "components": {
+      "ChildOf": {"parent": "row"}}},
+    {"name": "face", "components": {
       "Node": {},
       "Text": {"key": "lang.none", "style": "body"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000011"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000013", "name": "popup", "components": {
+      "ChildOf": {"parent": "language"}}},
+    {"name": "popup", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "100%",
                "flex_direction": "Column"},
       "Panel": {"style": "panel"},
       "Popup": {},
       "GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000011"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000014", "name": "english", "components": {
+      "ChildOf": {"parent": "language"}}},
+    {"name": "english", "components": {
       "Node": {"height": "60px"}, "Button": {"style": "row"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000013"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000015", "components": {
+      "ChildOf": {"parent": "popup"}}},
+    {"name": "english_text", "components": {
       "Node": {}, "Text": {"key": "lang.en", "style": "body"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000014"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000016", "name": "korean", "components": {
+      "ChildOf": {"parent": "english"}}},
+    {"name": "korean", "components": {
       "Node": {"height": "60px"}, "Button": {"style": "row"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000013"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000017", "components": {
+      "ChildOf": {"parent": "popup"}}},
+    {"name": "korean_text", "components": {
       "Node": {}, "Text": {"key": "lang.ko", "style": "body", "args": {"region": "KR"}},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000016"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000018", "name": "japanese", "components": {
+      "ChildOf": {"parent": "korean"}}},
+    {"name": "japanese", "components": {
       "Node": {"height": "60px"}, "Button": {"style": "row"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000013"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000019", "components": {
+      "ChildOf": {"parent": "popup"}}},
+    {"name": "japanese_text", "components": {
       "Node": {}, "Text": {"key": "lang.ja", "style": "body"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000018"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000020", "name": "apply", "components": {
+      "ChildOf": {"parent": "japanese"}}},
+    {"name": "apply", "components": {
       "Node": {"position_type": "Absolute", "left": "250px", "top": "200px", "width": "400px", "height": "60px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
@@ -182,9 +182,7 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Test.Open());
     Test.Update();
     CHECK(Test.Placed("popup").Shown);
-    CHECK(Test.Focused() == Test.Find("language"));
-    (void)Test.Keys(ui::UiInput{});
-    CHECK(Test.Focused() == Test.Find("english"));
+    CHECK_FALSE(Test.Focused().IsValid());
     CHECK(Test.Placed("korean").PositionPixels == core::Vec2{100.0f, 220.0f});
     CHECK(Test.Placed("popup").ClipMaxPixels == core::Vec2{1920.0f, 1080.0f});
     CHECK(Test.Placed("korean").StackIndex > Test.Placed("apply").StackIndex);
@@ -193,7 +191,7 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Chosen.Actions == Actions{{.Action = "settings.language"_id, .Input = 1.0f}});
     CHECK_FALSE(Test.Open());
     CHECK(Test.Selected() == 1u);
-    CHECK(Test.Focused() == Test.Find("language"));
+    CHECK_FALSE(Test.Focused().IsValid());
     Test.Update();
     CHECK_FALSE(Test.Placed("popup").Shown);
     CHECK(Test.Face().Key == "lang.ko"_id);
@@ -206,11 +204,16 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     LanguageWorld Test;
 
     (void)Test.Click(OnDropdown);
+    Test.Update();
+    (void)Test.Keys(ui::UiInput{.DownPressed = true});
+    CHECK(Test.Focused() == Test.Find("english"));
     const ui::UiInputUse Outside = Test.Click(OnApplyUncovered);
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
     CHECK_FALSE(Test.Open());
+    CHECK_FALSE(Test.Focused().IsValid());
 
+    (void)Test.Keys(ui::UiInput{.DownPressed = true});
     REQUIRE(Test.Focused() == Test.Find("language"));
     (void)Test.Keys(ui::UiInput{.ConfirmPressed = true});
     Test.Update();
@@ -226,6 +229,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     CHECK(Cancelled.Actions.empty());
     CHECK_FALSE(Test.Open());
     CHECK(Test.Selected() == 0u);
+    CHECK(Test.Focused() == Test.Find("language"));
     CHECK(Test.Keys(ui::UiInput{.CancelPressed = true}).Actions == Actions{{.Action = "settings.close"_id}});
 
     (void)Test.Keys(ui::UiInput{.ConfirmPressed = true});
@@ -236,6 +240,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
         Actions{{.Action = "settings.language"_id, .Input = 1.0f}}
     );
     CHECK_FALSE(Test.Open());
+    CHECK(Test.Focused() == Test.Find("language"));
 }
 
 TEST_CASE("A bound dropdown shows the game's choice", "[ui][dropdown][bind]") {
@@ -262,9 +267,9 @@ TEST_CASE("A dropdown loads only with one list child, and a list only under a dr
         Path,
         Edited(
             R"("GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000011"})",
+      "ChildOf": {"parent": "language"})",
             R"("GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000010"})"
+      "ChildOf": {"parent": "row"})"
         )
     ));
     CHECK(Test.Ui.LoadScreen(Path, Parse(LanguageMenu)));
@@ -305,7 +310,7 @@ constexpr const char* SettingsScreen = R"({
   "screen": "settings",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "d0000000-0000-4000-8000-000000000030", "name": "rows", "components": {
+    {"name": "rows", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "flex_direction": "Column"},
       "UiList": {"from": "Settings.rows", "template": "game://ui/setting_row.ui.json"}}}
   ]
@@ -315,30 +320,30 @@ constexpr const char* SettingRowTemplate = R"({
   "schema_version": 5,
   "screen": "setting_row",
   "entities": [
-    {"uuid": "d0000000-0000-4000-8000-000000000031", "name": "setting", "components": {
+    {"name": "setting", "components": {
       "Node": {"width": "400px", "height": "40px"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000032", "name": "choice", "components": {
+    {"name": "choice", "components": {
       "Node": {"width": "400px", "height": "40px"},
       "Panel": {"style": "button"},
       "Button": {"style": "button"},
       "Dropdown": {},
       "UiAction": {"name": "settings.pick"},
       "UiBind": {"bindings": [{"to": "Dropdown.selected", "from": "item.selected"}]},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000031"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000033", "name": "face", "components": {
+      "ChildOf": {"parent": "setting"}}},
+    {"name": "face", "components": {
       "Node": {},
       "Text": {"key": "{name}", "style": "body"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000032"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000034", "name": "popup", "components": {
+      "ChildOf": {"parent": "choice"}}},
+    {"name": "popup", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "100%", "flex_direction": "Column"},
       "Panel": {"style": "panel"},
       "Popup": {},
       "GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000032"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000035", "name": "options", "components": {
+      "ChildOf": {"parent": "choice"}}},
+    {"name": "options", "components": {
       "Node": {"flex_direction": "Column"},
       "UiList": {"from": "item.options", "template": "game://ui/setting_option.ui.json"},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000034"}}}
+      "ChildOf": {"parent": "popup"}}}
   ]
 })";
 
@@ -346,14 +351,14 @@ constexpr const char* SettingOptionTemplate = R"({
   "schema_version": 5,
   "screen": "setting_option",
   "entities": [
-    {"uuid": "d0000000-0000-4000-8000-000000000036", "name": "option", "components": {
+    {"name": "option", "components": {
       "Node": {"height": "30px"},
       "Button": {"style": "row"}}},
-    {"uuid": "d0000000-0000-4000-8000-000000000037", "components": {
+    {"name": "option_text", "components": {
       "Node": {},
       "Text": {"key": "{name}", "style": "body"},
       "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item"}]},
-      "ChildOf": {"parent": "d0000000-0000-4000-8000-000000000036"}}}
+      "ChildOf": {"parent": "option"}}}
   ]
 })";
 
@@ -442,7 +447,7 @@ TEST_CASE("A dropdown in a list row lists its own row's options", "[ui][dropdown
         }
     );
     Test.Update();
-    (void)Test.Ui.HandleInput(ui::UiInput{});
+    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     const ui::UiInputUse Chosen = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(

@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -23,6 +24,7 @@
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
@@ -147,6 +149,7 @@ struct Stage {
         World.AddOrReplace<world::TransformComponent>(Sun);
         World.AddOrReplace<world::DirectionalLightComponent>(Sun);
         Player = World.Spawn("Sequence");
+        World.AddOrReplace<world::TransformComponent>(Player);
         auto& Sequence = World.AddOrReplace<world::SequencePlayerComponent>(Player);
         Sequence.Sequence = core::SequencePath(StagePath);
         Sequence.Bindings.emplace("Camera"_id, World.MakeRef(Camera));
@@ -191,11 +194,7 @@ struct Stage {
     [[nodiscard]] core::Vec3 CameraPosition() {
         const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(Camera);
         REQUIRE(Transform != nullptr);
-        return core::Vec3{
-            static_cast<f32>(Transform->Position.X),
-            static_cast<f32>(Transform->Position.Y),
-            static_cast<f32>(Transform->Position.Z),
-        };
+        return Transform->Position.ToCameraRelative(core::WorldPosition64{});
     }
 
     [[nodiscard]] usize FinishedMessages() {
@@ -313,7 +312,7 @@ TEST_CASE("Sequence keys blend between keys and jump at a cut", "[runtime][seque
     CHECK(runtime::SampleSequenceKeys(Keys, 0.0f).Position.x == 0.0f);
     const runtime::SampledKey Middle = runtime::SampleSequenceKeys(Keys, 2.0f);
     CHECK(Middle.Position.x == Catch::Approx(1.0f));
-    CHECK(Middle.FovYDeg.value_or(0.0f) == Catch::Approx(50.0f));
+    CHECK(test::ValueOf(Middle.FovYDeg) == Catch::Approx(50.0f));
     CHECK(core::PitchYawRollDegOf(Middle.Rotation).y == Catch::Approx(45.0f).margin(1e-3f));
     CHECK(runtime::SampleSequenceKeys(Keys, 3.0f).Position.x == 10.0f);
     CHECK(runtime::SampleSequenceKeys(Keys, 9.0f).Position.x == 10.0f);
@@ -436,10 +435,11 @@ TEST_CASE("Sequence seek that pauses also pauses the music", "[runtime][sequence
     S.Play(0.0f, true);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK(MusicState()["playing"] == false);
-    const u64 HeldCursor = MusicState()["cursor_frames"].AsU64().value_or(0);
+    const core::Json HeldCursor = MusicState()["cursor_frames"];
+    REQUIRE(HeldCursor.IsNumber());
     REQUIRE(S.Engine.StepFrames(30) == 30ULL);
     CHECK(MusicState()["playing"] == false);
-    CHECK(MusicState()["cursor_frames"].AsU64().value_or(0) == HeldCursor);
+    CHECK(MusicState()["cursor_frames"] == HeldCursor);
     CHECK(S.GetRun().TimeSec == 0.0f);
 
     S.Play(0.0f);
@@ -510,7 +510,7 @@ TEST_CASE("Sequence music with a negative offset starts that much later", "[runt
     const auto Cursor = [&S]() {
         const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
         REQUIRE(Streams.Size() == 1u);
-        return Streams[0]["cursor_frames"].AsU64().value_or(0);
+        return Streams[0]["cursor_frames"].AsU64().value_or(std::numeric_limits<u64>::max());
     };
 
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
@@ -627,6 +627,32 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
 }
 
+TEST_CASE("A camera track's shot is placed from the player entity, wherever it stands", "[runtime][sequence]") {
+    const test::ScopedConsoleSilence Quiet;
+    Stage S(
+        R"({"schema_version": 1, "tracks": [
+            {"name": "Camera", "type": "Camera", "keys": [
+                {"time_sec": 0.0, "position": [1, 2, 6], "rotation": [-10, 0, 0]},
+                {"time_sec": 5.0, "position": [1, 2, 6], "rotation": [-10, 0, 0]}]}]})",
+        false
+    );
+    world::World& World = S.Engine.GetWorld();
+    auto& Anchor = World.Get<world::TransformComponent>(S.Player);
+    Anchor.Position = core::WorldPosition64{30000.25, 5.0, -20000.5};
+    Anchor.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 90.0f, 0.0f});
+    REQUIRE(S.Engine.StepFrames(1) == 1ULL);
+
+    S.Play(0.0f);
+    REQUIRE(S.Engine.StepFrames(2) == 2ULL);
+    const auto& Shot = World.Get<world::TransformComponent>(S.Camera);
+    // Turned 90 degrees left (yaw), the shot's +z (behind) points along +x and its +x (right) along -z.
+    CHECK(Shot.Position.X == Catch::Approx(30006.25).margin(1e-5));
+    CHECK(Shot.Position.Y == Catch::Approx(7.0).margin(1e-5));
+    CHECK(Shot.Position.Z == Catch::Approx(-20001.5).margin(1e-5));
+    const core::Quat Expected = core::QuatFromPitchYawRollDeg(core::Vec3{-10.0f, 90.0f, 0.0f});
+    CHECK(std::abs(glm::dot(Shot.Rotation, Expected)) == Catch::Approx(1.0f).margin(1e-5f));
+}
+
 TEST_CASE(
     "A cutscene takes the view and the players' input, and gives both back at its end",
     "[runtime][sequence][gameplay]"
@@ -708,7 +734,8 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
         StageSequence(R"(, {"name": "Performer", "type": "Animation", "clip": "engine://test_sequence/stage_clip"})"),
         false
     );
-    agent::AgentDispatcher Dispatcher(S.Engine);
+    agent::EditorCommandRegistry Commands(S.Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     i32 NextId = 1;
     const auto Call = [&Dispatcher, &NextId](const char* Method, const core::Json& Params) {
         return Dispatcher.ExecuteRequest({
@@ -741,9 +768,9 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
             const core::Json& Bindings = Player["bindings"];
             Sequences.PushBack({
                 {"uuid", Entity["uuid"]},
-                {"playing", Run["playing"].AsBool().value_or(false)},
-                {"time_sec", Run["time_sec"].AsF64().value_or(0.0)},
-                {"clips_ready", Run["clips_ready"].AsBool().value_or(false)},
+                {"playing", Run["playing"]},
+                {"time_sec", Run["time_sec"]},
+                {"clips_ready", Run["clips_ready"]},
                 {"camera", Names.NameOf(Bindings["Camera"])},
                 {"sun_resolved", Names.Resolves(Bindings["Sun"])},
                 {"performer_bound", Bindings.Contains("Performer")},
@@ -757,10 +784,10 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
 
     const core::Json First = InspectSequences()["sequences"][usize{0}];
     CHECK(First["uuid"] == PlayerUuid);
-    CHECK(First["time_sec"].AsF32().value_or(-1.0f) == 0.0f);
+    CHECK(First["time_sec"] == 0.0);
     CHECK(First["camera"] == "TimelineCamera");
-    CHECK(First["sun_resolved"].AsBool().value_or(false));
-    CHECK_FALSE(First["performer_bound"].AsBool().value_or(true));
+    CHECK(First["sun_resolved"] == true);
+    CHECK(First["performer_bound"] == false);
 
     REQUIRE(Call(
                 "entity_patch",
@@ -768,17 +795,17 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     ).Contains("result"));
     REQUIRE(S.Engine.StepFrames(61) == 61ULL);
     const core::Json Inspect = InspectSequences();
-    CHECK(Inspect["sequences"][usize{0}]["playing"].AsBool().value_or(false));
-    CHECK(Inspect["sequences"][usize{0}]["time_sec"].AsF32().value_or(0.0f) == 1.0f);
-    CHECK(Inspect["sequences"][usize{0}]["clips_ready"].AsBool().value_or(false));
-    CHECK(Inspect["audio_clock"]["sample_rate"].AsU32().value_or(0) == 48000u);
-    CHECK(Inspect["audio_clock"]["frames"].AsU64().value_or(0) > 0u);
+    CHECK(Inspect["sequences"][usize{0}]["playing"] == true);
+    CHECK(Inspect["sequences"][usize{0}]["time_sec"].AsF32() == 1.0f);
+    CHECK(Inspect["sequences"][usize{0}]["clips_ready"] == true);
+    CHECK(Inspect["audio_clock"]["sample_rate"] == 48000u);
+    CHECK(test::ValueOf(Inspect["audio_clock"]["frames"].AsU64()) > 0u);
 
     REQUIRE(SendPlay(3.0, true).Contains("result"));
     REQUIRE(S.Engine.StepFrames(5) == 5ULL);
     CHECK(S.GetRun().TimeSec == 3.0f);
     CHECK(S.GetRun().SeekCount == 1u);
-    CHECK_FALSE(InspectSequences()["sequences"][usize{0}]["playing"].AsBool().value_or(true));
+    CHECK(InspectSequences()["sequences"][usize{0}]["playing"] == false);
 
     REQUIRE(SendPlay(std::nullopt, false).Contains("result"));
     REQUIRE(S.Engine.StepFrames(6) == 6ULL);

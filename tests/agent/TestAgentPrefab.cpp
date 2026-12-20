@@ -5,14 +5,15 @@
 #include <fstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -71,7 +72,8 @@ TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns wi
     Config.GameContentRootDirectory = GameRoot.Path.string();
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
 
@@ -195,7 +197,8 @@ TEST_CASE("prefab_thumbnail needs rendering", "[agent]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-agent-prefab-thumbnail-headless")));
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
         {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
@@ -234,7 +237,8 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping prefab thumbnail test");
     }
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
     const world::EntityId Camera = world::SelectActiveCamera(Engine.GetWorld()).Entity;
@@ -247,8 +251,8 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     );
     REQUIRE(Response.Contains("result"));
     const plana::core::Json& Result = Response["result"];
-    CHECK(Result["bounds_min"][1].AsF64().value_or(0.0) == Catch::Approx(-0.5));
-    CHECK(Result["bounds_max"][1].AsF64().value_or(0.0) == Catch::Approx(1.5));
+    CHECK(test::ValueOf(Result["bounds_min"][1].AsF64()) == Catch::Approx(-0.5));
+    CHECK(test::ValueOf(Result["bounds_max"][1].AsF64()) == Catch::Approx(1.5));
 
     const plana::core::Result<plana::render::ImageRgba8> ImageLoaded =
         plana::render::LoadPng(*Result["output_path"].AsString());
@@ -273,7 +277,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
             {{"prefab", "game://prefabs/bare.prefab.json"}, {"output_path", "capture/thumbnails/bare.png"}}
         );
         REQUIRE(Bare.Contains("result"));
-        CHECK(Bare["result"]["bounds_max"][1].AsF64().value_or(0.0) == Catch::Approx(0.5));
+        CHECK(test::ValueOf(Bare["result"]["bounds_max"][1].AsF64()) == Catch::Approx(0.5));
     }
     SECTION("a mesh that cannot be read counts as a 1 m box") {
         const plana::core::Json Unread = CallThumbnail(
@@ -281,7 +285,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
             {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"output_path", "capture/thumbnails/unread.png"}}
         );
         REQUIRE(Unread.Contains("result"));
-        CHECK(Unread["result"]["bounds_min"][1].AsF64().value_or(0.0) == Catch::Approx(-0.5));
+        CHECK(test::ValueOf(Unread["result"]["bounds_min"][1].AsF64()) == Catch::Approx(-0.5));
     }
     SECTION("bad requests are refused and change nothing") {
         std::filesystem::create_directories(GameRoot.Path / "captures" / "taken.png");
@@ -323,9 +327,10 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("prefab_create");
-    agent::AgentDispatcher Dispatcher(Engine);
-    agent::AgentUndoJournal Journal;
-    Dispatcher.SetUndoJournal(&Journal);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    agent::UndoStack& Undo = Commands.GetUndoStack();
+    const agent::EditSource Session = agent::EditSource::Agent("test");
     world::World& WorldRef = Engine.GetWorld();
 
     const world::EntityId Tower = WorldRef.Spawn("Tower");
@@ -346,10 +351,11 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         });
     };
 
-    Journal.BeginTurn(Engine);
+    const u64 Turn = Undo.BeginGroup(Session);
     const plana::core::Json Created =
         Create({{"uuid", TowerUuid.ToString()}, {"path", "game://prefabs/tower.prefab.json"}});
-    REQUIRE(Journal.EndTurn());
+    Undo.EndGroup(Session);
+    REQUIRE(Undo.HasStepOf(Turn));
     REQUIRE(Created.Contains("result"));
     CHECK(std::filesystem::exists(GameRoot.Path / "prefabs" / "tower.prefab.json"));
     REQUIRE(Created["result"]["entity_uuids"].Size() == 2u);
@@ -361,7 +367,7 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     CHECK(WorldRef.Get<world::TransformComponent>(Instance).Position.X == 5.0);
     CHECK_FALSE(WorldRef.FindEntityByUuid(FlagUuid).IsValid());
     REQUIRE(world::ListPrefabInstanceMembers(WorldRef, Instance).size() == 1u);
-    CHECK(Journal.GetLastTurnSummary().PrefabFileCount == 1u);
+    CHECK(Undo.TryGetNextUndo()->Summarize(Engine).PrefabFileCount == 1u);
 
     SECTION("refusals change nothing") {
         const usize Alive = WorldRef.GetAliveEntityCount();
@@ -375,7 +381,7 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "prefabs" / "again.prefab.json"));
     }
     SECTION("undo deletes the file and brings back the tower and its flag") {
-        const agent::AgentUndoResult Undone = Journal.UndoLastTurn(Engine);
+        const agent::UndoResult Undone = Undo.Undo(Engine);
         CHECK(Undone.Problems.empty());
         CHECK(Undone.PrefabFilesRestored == 1u);
         CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "prefabs" / "tower.prefab.json"));
@@ -408,9 +414,10 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("patch_back");
-    agent::AgentDispatcher Dispatcher(Engine);
-    agent::AgentUndoJournal Journal;
-    Dispatcher.SetUndoJournal(&Journal);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    agent::UndoStack& Undo = Commands.GetUndoStack();
+    const agent::EditSource Session = agent::EditSource::Agent("test");
     world::World& WorldRef = Engine.GetWorld();
     const auto Request = [&](const char* Method, const plana::core::Json& Params) {
         return Dispatcher.ExecuteRequest({{"jsonrpc", "2.0"}, {"id", 1}, {"method", Method}, {"params", Params}});
@@ -431,7 +438,7 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         return Placement != nullptr ? Placement->Position.Y : -1.0;
     };
 
-    Journal.BeginTurn(Engine);
+    const u64 Turn = Undo.BeginGroup(Session);
     const plana::core::Json Patched = Request(
         "entity_patch",
         {{"uuid", FirstBulb}, {"components", {{"Transform", {{"position", {0.0, 2.0, 0.0}}}}}}}
@@ -452,7 +459,8 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
                        {"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}}
         ).Contains("result"));
         const plana::core::Json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
-        REQUIRE(Journal.EndTurn());
+        Undo.EndGroup(Session);
+        REQUIRE(Undo.HasStepOf(Turn));
         REQUIRE(Saved.Contains("result"));
         REQUIRE(Saved["result"]["prefabs"].Size() == 1u);
         CHECK(Saved["result"]["prefabs"][0]["path"] == "game://prefabs/lamp.prefab.json");
@@ -477,14 +485,15 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         }
         CHECK(Engine.GetSceneEdits().IsEmpty() == false);  // saved to a new file: the scene edits stay
 
-        const agent::AgentUndoResult Undone = Journal.UndoLastTurn(Engine);
+        const agent::UndoResult Undone = Undo.Undo(Engine);
         CHECK(Undone.PrefabFilesRestored == 1u);
         CHECK(ReadJson(LampFile)["entities"][1]["components"]["Transform"]["position"][1] == 1.0);
     }
     SECTION("deleting a part removes it from the prefab and from every instance") {
         REQUIRE(Request("entity_despawn", {{"uuid", FirstBulb}}).Contains("result"));
         REQUIRE(Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}}).Contains("result"));
-        REQUIRE(Journal.EndTurn());
+        Undo.EndGroup(Session);
+        REQUIRE(Undo.HasStepOf(Turn));
         CHECK(ReadJson(LampFile)["entities"].Size() == 1u);
         CHECK_FALSE(WorldRef.FindEntityByUuid(SecondBulbUuid).IsValid());
     }
@@ -501,7 +510,8 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, Sign, Info));
         CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, WorldRef.Spawn("Loose"), Info));
         CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, world::EntityId{}, Info));
-        REQUIRE(Journal.EndTurn());
+        Undo.EndGroup(Session);
+        REQUIRE(Undo.HasStepOf(Turn));
     }
     SECTION("a prefab file that cannot take the edits refuses the save") {
         plana::core::Json NoBulb = MakeLampPrefab();
@@ -517,7 +527,8 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
             CHECK(Saved["error"]["message"].AsString()->find("lamp.prefab.json") != std::string::npos);
         }
         CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "scenes" / "lamps.scene.json"));
-        REQUIRE(Journal.EndTurn());
+        Undo.EndGroup(Session);
+        REQUIRE(Undo.HasStepOf(Turn));
     }
     SECTION("a link out of the instance is refused and nothing is written") {
         const world::EntityId Outside = WorldRef.Spawn("Beacon");
@@ -529,7 +540,8 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
                        {"DepthOfField", {{"focus_target", WorldRef.GetUuid(Outside).ToString()}}}}}}
         ).Contains("result"));
         const plana::core::Json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
-        REQUIRE(Journal.EndTurn());
+        Undo.EndGroup(Session);
+        REQUIRE(Undo.HasStepOf(Turn));
         REQUIRE(Saved.Contains("error"));
         CHECK(Saved["error"]["message"].AsString()->find("lamp.prefab.json") != std::string::npos);
         CHECK(ReadJson(LampFile) == MakeLampPrefab());
@@ -537,5 +549,43 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         CHECK(SecondBulbHeight() == 1.0);
     }
 
+    Engine.Shutdown();
+}
+
+TEST_CASE("entity_duplicate makes another instance of a prefab and refuses a part of one", "[agent][undo]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_duplicate");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    std::ofstream(GameRoot.Path / "prefabs" / "lamp.prefab.json") << core::ToCanonicalJsonText(MakeLampPrefab());
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-agent-prefab-duplicate");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("duplicate");
+    agent::EditorCommandRegistry Commands(Engine);
+    const agent::EditSource Person = agent::EditSource::Human();
+    const world::World& WorldRef = Engine.GetWorld();
+
+    const core::Result<core::Json> Spawned =
+        Commands.Invoke("prefab_spawn", {{"prefab", "game://prefabs/lamp.prefab.json"}}, Person);
+    REQUIRE(Spawned.has_value());
+    const std::string Root = *(*Spawned)["entity_uuids"][0].AsString();
+    const std::string Bulb = *(*Spawned)["entity_uuids"][1].AsString();
+    CHECK_FALSE(Commands.Invoke("entity_duplicate", {{"uuid", Bulb}}, Person).has_value());
+
+    const usize EditedBefore = Engine.GetSceneEdits().GetEntityCount();
+    const core::Result<core::Json> Copied = Commands.Invoke("entity_duplicate", {{"uuid", Root}}, Person);
+    REQUIRE(Copied.has_value());
+    REQUIRE((*Copied)["entity_uuids"].Size() == 2u);
+    core::Uuid CopyId;
+    REQUIRE(core::Uuid::TryParse(*(*Copied)["entity_uuids"][0].AsString(), CopyId));
+    const std::vector<core::Uuid> Members =
+        world::ListPrefabInstanceMembers(WorldRef, WorldRef.FindEntityByUuid(CopyId));
+    REQUIRE(Members.size() == 1u);
+    CHECK(Members.front().ToString() == *(*Copied)["entity_uuids"][1].AsString());
+    CHECK(WorldRef.IsAlive(WorldRef.FindEntityByUuid(Members.front())));
+    // The scene names only the new instance's root; the prefab file brings the rest.
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == EditedBefore + 1u);
     Engine.Shutdown();
 }

@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "item",
-      "uuid": "ed170004-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "flex_direction": "Column"
@@ -13,10 +12,9 @@
     },
     {
       "name": "line",
-      "uuid": "ed170004-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed170004-0000-4000-8000-000000000001"
+          "parent": "item"
         },
         "Node": {
           "height": "1px",
@@ -41,13 +39,12 @@
     },
     {
       "name": "row",
-      "uuid": "ed170004-0000-4000-8000-000000000003",
       "components": {
         "Button": {
           "style": "editor_item"
         },
         "ChildOf": {
-          "parent": "ed170004-0000-4000-8000-000000000001"
+          "parent": "item"
         },
         "Node": {
           "align_items": "Center",
@@ -66,10 +63,9 @@
     },
     {
       "name": "check",
-      "uuid": "ed170004-0000-4000-8000-000000000004",
       "components": {
         "ChildOf": {
-          "parent": "ed170004-0000-4000-8000-000000000003"
+          "parent": "row"
         },
         "Node": {
           "width": "18px"
@@ -93,10 +89,9 @@
     },
     {
       "name": "label",
-      "uuid": "ed170004-0000-4000-8000-000000000005",
       "components": {
         "ChildOf": {
-          "parent": "ed170004-0000-4000-8000-000000000003"
+          "parent": "row"
         },
         "Node": {
           "flex_grow_factor": 1,
@@ -122,11 +117,10 @@
     },
     {
       "name": "keys",
-      "uuid": "ed170004-0000-4000-8000-000000000006",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "ed170004-0000-4000-8000-000000000003"
+          "parent": "row"
         },
         "Text": {
           "key": "editor.text",

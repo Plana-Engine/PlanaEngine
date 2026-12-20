@@ -133,6 +133,7 @@ struct MaterialAssetData {
     std::string FaceSdfTexturePath;
     std::string MatCapTexturePath;
     std::string DetailNormalTexturePath;
+    std::string ToonControlTexturePath;
     std::string CustomShaderPath;
 };
 
@@ -145,7 +146,7 @@ struct SkeletonJointDescription {
     core::Mat4 InverseBindMatrix{1.0f};
 };
 
-// MMD rig of a skeleton converted from PMX (scripts/convert_pmx_to_gltf.py `extras.mmd`, cooked into
+// MMD rig of a skeleton converted from PMX (scripts/content/convert_pmx_to_gltf.py `extras.mmd`, cooked into
 // ChunkSkeletonMmdRig). Joint indices refer to SkeletonAssetData::Joints; angles are radians in the engine frame.
 struct MmdIkLinkDescription {
     u32 Joint = 0;

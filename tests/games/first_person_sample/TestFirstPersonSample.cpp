@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -10,6 +11,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
@@ -20,14 +22,20 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
+#if !defined(PLANA_HEADLESS_ONLY)
+#include "plana/agent/EditorCommandRegistry.h"
+#include "plana/editor/EditorApp.h"
+#endif
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -82,7 +90,7 @@ public:
         Initialized = Engine.Initialize(MakeSampleConfig(Module)).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
-            Dispatcher.emplace(Engine);
+            Dispatcher.emplace(Commands, "test");
         }
     }
     ~SampleSession() {
@@ -127,7 +135,8 @@ public:
             Call("world_query", {{"with_components", {"Projectile", "Transform"}}})["result"]["entities"];
         for (const Json& Entity : ProjectileEntities.Elements()) {
             const Json& Projectile = Entity["components"]["Projectile"];
-            if (Projectile["remaining_lifetime_sec"].AsF64().value_or(0.0) <= 0.0) {
+            if (Projectile["remaining_lifetime_sec"].AsF64().value_or(std::numeric_limits<plana::f64>::infinity()) <=
+                0.0) {
                 continue;
             }
             Projectiles.PushBack({
@@ -147,6 +156,7 @@ public:
 
 private:
     bool PreviousConsole = false;
+    plana::agent::EditorCommandRegistry Commands{Engine};
     std::optional<plana::agent::AgentDispatcher> Dispatcher;
 };
 
@@ -399,20 +409,103 @@ TEST_CASE(
     const std::vector<std::string> CrosshairOnly{"game://ui/crosshair.ui.json"};
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    REQUIRE(Engine.GetUi() != nullptr);
-    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+    REQUIRE(Engine.TryGetUi() != nullptr);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
 
-    world::World& UiEntities = Engine.GetUi()->GetWorld();
+    world::World& UiEntities = Engine.TryGetUi()->GetWorld();
     const auto* Crosshair = UiEntities.TryGet<ui::NodeRuntimeComponent>(UiEntities.FindEntityByName("crosshair"));
     REQUIRE(Crosshair != nullptr);
     const core::Vec2 Center = Crosshair->PositionPixels + Crosshair->SizePixels * 0.5f;
     CHECK(std::abs(Center.x - 320.0f) < 0.5f);
     CHECK(std::abs(Center.y - 180.0f) < 0.5f);
     CHECK(Crosshair->SizePixels.x > 0.0f);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+
+    Engine.SetViewerCameraEnabled(true);
+    REQUIRE(Engine.StepFrame());
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls == 0u);
+    Engine.SetViewerCameraEnabled(false);
+    REQUIRE(Engine.StepFrame());
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+
+    Engine.GetWorld().SendRequest(gameplay::SceneLoadRequest{});
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
 
     REQUIRE(Engine.LoadScene(ScenePath));
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
     Engine.Shutdown();
 }
+
+#if !defined(PLANA_HEADLESS_ONLY)
+TEST_CASE(
+    "First Person Sample: Editor hides the runtime crosshair before Play, while paused, and after Stop",
+    "[first_person_sample][editor][ui]"
+) {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    constexpr std::string_view ScenePath = "game://scenes/first_person_sample.scene.json";
+    games::first_person_sample::FirstPersonSampleModule Module;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-first-person-editor-ui", ScenePath, 960, 540);
+    Config.WorkerThreads = 2;
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping First Person Sample Editor UI test");
+    }
+
+    agent::EditorCommandRegistry Commands(Engine);
+    editor::EditorSession Session;
+    REQUIRE(Session.Initialize(Commands, editor::EditorConfig{.StartPaused = true}));
+
+    const auto HasScheduledPass = [&Engine](std::string_view PassName) {
+        for (const core::Json& Pass :
+             Engine.TryGetRenderer()->Inspect()["render_graph"]["scheduled_passes"].Elements()) {
+            if (Pass["name"] == PassName) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const std::vector<std::string> CrosshairOnly{"game://ui/crosshair.ui.json"};
+
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CHECK(Session.GetPlayState() == editor::EditorPlayState::Editing);
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
+    CHECK(HasScheduledPass("Overlay2DPass"));
+    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+
+    // Even if one tick is stepped while paused (F9), the Editor viewer camera stays clear of runtime UI.
+    test::PressKey(Engine.GetPlatform(), platform::KeyCode::F9);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CHECK(Session.GetPlayState() == editor::EditorPlayState::Paused);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
+    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+
+    // Play (F8) shows the runtime crosshair in the 3D viewport.
+    test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CHECK(Session.GetPlayState() == editor::EditorPlayState::Playing);
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
+    CHECK(HasScheduledPass("GameUi2DPass"));
+
+    // Pause (F8) returns to the Editor viewer camera and hides the runtime crosshair.
+    test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CHECK(Session.GetPlayState() == editor::EditorPlayState::Paused);
+    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+
+    // Stop (Escape) reopens the scene in Editing with all runtime UI closed.
+    test::PressKey(Engine.GetPlatform(), platform::KeyCode::Escape);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CHECK(Session.GetPlayState() == editor::EditorPlayState::Editing);
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
+    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+
+    Session.Shutdown();
+    Engine.Shutdown();
+}
+#endif

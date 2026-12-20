@@ -7,6 +7,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/anim/AnimationTypes.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Json.h"
@@ -61,7 +62,7 @@ TEST_CASE(
     const core::Json Started = OnlyStream(Engine);
     CHECK(Started["playing"] == true);
     CHECK(Started["pan"].AsF32() == 1.0f);
-    CHECK(Started["gain"].AsF32().value_or(0.0f) == Catch::Approx((1.0f / 3.0f) * (27.0f / 29.0f)));
+    CHECK(test::ValueOf(Started["gain"].AsF32()) == Catch::Approx((1.0f / 3.0f) * (27.0f / 29.0f)));
 
     World.Get<world::TransformComponent>(Emitter).Position = {0.0, 0.0, -2.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -94,7 +95,7 @@ TEST_CASE("A sound keeps playing where its emitter was; one without an emitter o
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const core::Json Kept = OnlyStream(Engine);
     CHECK(Kept["pan"].AsF32() == -1.0f);
-    CHECK(Kept["gain"].AsF32().value_or(0.0f) == Catch::Approx(0.5f * (28.0f / 29.0f)));
+    CHECK(test::ValueOf(Kept["gain"].AsF32()) == Catch::Approx(0.5f * (28.0f / 29.0f)));
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
     World.SendRequest(
@@ -191,16 +192,16 @@ TEST_CASE("A sound behind a wall plays quieter and muffled, and clears when the 
     REQUIRE(Engine.StepFrames(10) == 10ULL);
     const core::Json Behind = OnlyStream(Engine);
     const f32 OpenGain = 0.25f * (26.0f / 29.0f);
-    CHECK(Behind["gain"].AsF32().value_or(0.0f) == Catch::Approx(OpenGain * 0.251189f));
-    CHECK(Behind["low_pass_hz"].AsF32().value_or(0.0f) == Catch::Approx(1000.0f));
-    CHECK(Starting["gain"].AsF32().value_or(0.0f) < OpenGain);
-    CHECK(Starting["gain"].AsF32().value_or(0.0f) > OpenGain * 0.251189f);
+    CHECK(test::ValueOf(Behind["gain"].AsF32()) == Catch::Approx(OpenGain * 0.251189f));
+    CHECK(test::ValueOf(Behind["low_pass_hz"].AsF32()) == Catch::Approx(1000.0f));
+    CHECK(test::ValueOf(Starting["gain"].AsF32()) < OpenGain);
+    CHECK(test::ValueOf(Starting["gain"].AsF32()) > OpenGain * 0.251189f);
 
     REQUIRE(World.Despawn(Wall));
     REQUIRE(Engine.StepFrames(12) == 12ULL);
     const core::Json Open = OnlyStream(Engine);
-    CHECK(Open["gain"].AsF32().value_or(0.0f) == Catch::Approx(OpenGain));
-    CHECK(Open["low_pass_hz"].AsF32().value_or(0.0f) > 15000.0f);
+    CHECK(test::ValueOf(Open["gain"].AsF32()) == Catch::Approx(OpenGain));
+    CHECK(test::ValueOf(Open["low_pass_hz"].AsF32()) > 15000.0f);
     Engine.Shutdown();
 }
 
@@ -229,14 +230,14 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
 
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Reverb()["decay_sec"].AsF32() == 2.5f);
-    CHECK(Reverb()["wet_gain"].AsF32().value_or(1.0f) < 0.501187f);
+    CHECK(test::ValueOf(Reverb()["wet_gain"].AsF32()) < 0.501187f);
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    CHECK(Reverb()["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.501187f));
+    CHECK(test::ValueOf(Reverb()["wet_gain"].AsF32()) == Catch::Approx(0.501187f));
 
     World.Get<world::TransformComponent>(Camera).Position = {5.0, 0.0, 0.0};
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(Reverb()["decay_sec"].AsF32() == 0.4f);
-    CHECK(Reverb()["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.251189f));
+    CHECK(test::ValueOf(Reverb()["wet_gain"].AsF32()) == Catch::Approx(0.251189f));
 
     World.Get<world::TransformComponent>(Camera).Position = {6.2, 0.0, 0.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -328,7 +329,7 @@ TEST_CASE(
     const auto Reverb = [&Engine] {
         return Engine.GetAudioEngine().Inspect()["effects_reverb"];
     };
-    REQUIRE(Reverb()["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.501187f));
+    REQUIRE(test::ValueOf(Reverb()["wet_gain"].AsF32()) == Catch::Approx(0.501187f));
 
     REQUIRE_FALSE(Engine.LoadScene("engine://scenes/missing.scene.json"));
     REQUIRE(Engine.StepFrames(1) == 1ULL);

@@ -34,6 +34,11 @@ struct NavigationSurfaceComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct NavigationObstacleComponent {
+    core::Vec3 HalfExtentsM{0.5f};
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct NavigationAgentComponent {
     f32 ArriveDistanceM = 0.3f;
 
@@ -81,7 +86,7 @@ class NavigationService {
 public:
     static constexpr std::string_view ServiceName = "NavigationService";
 
-    [[nodiscard]] const NavigationMesh* GetMesh() const noexcept {
+    [[nodiscard]] const NavigationMesh* TryGetMesh() const noexcept {
         return Mesh.get();
     }
     [[nodiscard]] u64 GetMeshVersion() const noexcept {
@@ -92,12 +97,15 @@ public:
     }
     // Builds the scene's mesh from the level's triangles; no triangles, or none walkable, leaves no mesh.
     void Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs = nullptr);
+    void UpdateObstacles(std::vector<NavigationObstacle> Boxes);
+    void SetCookedTiles(std::vector<u8> Bytes);
     void BeginRebuild(std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
     void FinishRebuild(core::JobSystem& Jobs);
     // Forgets the mesh when the scene is replaced, so the next scene builds its own.
     void Reset() noexcept;
 
 private:
+    std::vector<u8> CookedTiles;
     NavigationMeshConfig Config{};
     struct PendingBuild;
     std::shared_ptr<PendingBuild> Pending;

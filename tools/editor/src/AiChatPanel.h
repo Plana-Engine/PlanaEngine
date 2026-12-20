@@ -8,12 +8,11 @@
 #include <string_view>
 #include <vector>
 
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcServer.h"
-#include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
@@ -42,16 +41,19 @@ struct AiChatContextInfo {
 
 class AiChatPanel {
 public:
-    AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path ChatStateDirectory, bool ConnectAtStart);
+    static constexpr std::size_t MaxShownEntries = 120;
+
+    AiChatPanel(
+        agent::EditorCommandRegistry& InCommands,
+        std::filesystem::path ChatStateDirectory,
+        bool ConnectAtStart
+    );
     ~AiChatPanel();
 
     AiChatPanel(const AiChatPanel&) = delete;
     AiChatPanel& operator=(const AiChatPanel&) = delete;
 
     [[nodiscard]] bool IsConnected() const noexcept;
-    [[nodiscard]] const std::shared_ptr<agent::RebuildRestartSwitch>& GetRebuildRestartSwitch() const noexcept {
-        return RebuildRestart;
-    }
     [[nodiscard]] bool IsContinuingGame() const noexcept {
         return ContinuesGame;
     }
@@ -72,7 +74,7 @@ private:
     void SelectAgent(std::size_t Index);
     void SaveSessionIdIfChanged();
     void UpdateToolbar(EditorShellResource& State);
-    void UpdateRows(EditorShellResource& State) const;
+    void UpdateRows(EditorShellResource& State);
     void UpdateRebuildRestart();
     [[nodiscard]] bool StartRebuildRestart(agent::RebuildRestartOptions Options);
     void LoadRestartedGame(agent::AiChatRestartInfo& Info);
@@ -84,27 +86,33 @@ private:
     void UndoLastReply();
     void ForgetUndoTurns();
     void SaveCodeCheckpoints();
-    [[nodiscard]] std::string DescribeLastUndoTurn() const;
-
+    // One reply that changed something: its world edits are the undo steps of Group, its files are in Code.
     struct UndoTurn {
-        bool HasWorldEdits = false;
+        u64 Group = 0;
         std::optional<agent::AiChatCodeCheckpoint> Code;
     };
+    // False once its steps were undone with Ctrl+Z.
+    [[nodiscard]] bool HasWorldEdits(const UndoTurn& Turn) const;
+    // The newest reply with anything left to undo.
+    [[nodiscard]] UndoTurn* TryGetTurnToUndo();
+    // Someone edited after the reply, and edits undo newest first.
+    [[nodiscard]] bool IsUnderNewerEdit(const UndoTurn& Turn) const;
+    [[nodiscard]] std::string DescribeUndo(const UndoTurn& Turn) const;
 
+    agent::EditorCommandRegistry& Commands;
     runtime::Runtime* RuntimePtr = nullptr;
     std::filesystem::path StateDirectory;
     bool AutoConnect = false;
     bool AutoConnectDone = false;
-    agent::AgentUndoJournal UndoJournal;
     std::vector<UndoTurn> UndoTurns;
     bool TurnOpen = false;
+    u64 OpenGroup = 0;
     std::optional<agent::AiChatCodeCheckpoint> OpenCodeCheckpoint;
     u64 NextCheckpointNumber = 1;
     std::string PendingNotice;
     u64 LogSequenceSeen = 0;
     agent::AiChatSession Chat;
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
-    std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart = std::make_shared<agent::RebuildRestartSwitch>();
     std::vector<agent::AiChatAgentConfig> Agents;
     std::size_t SelectedAgent = 0;
     bool AgentsLoaded = false;
@@ -116,6 +124,7 @@ private:
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     // Rows (entry indexes) whose tool details are opened.
     std::set<std::size_t> OpenDetails;
+    std::optional<u64> ShownEntriesRevision;
 };
 
 }  // namespace plana::editor

@@ -1,4 +1,4 @@
-// Locomotion debug draw (character.locomotion_debug_draw, world::DebugDrawParams::Locomotion): the lines a person tunes
+// Locomotion debug draw (gameplay.locomotion_debug_draw, world::DebugDrawParams::Locomotion): the lines a person tunes
 // locomotion by.
 
 #include <catch2/catch_test_macros.hpp>
@@ -9,6 +9,7 @@
 
 #include "LocomotionDebugDraw.h"
 #include "MotionVariant.h"
+#include "TestValueOf.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/world/DebugDrawBuffer.h"
 
@@ -26,12 +27,9 @@ std::vector<FlatLine> LinesOfColor(const world::DebugDrawBuffer& Debug, const co
     std::vector<FlatLine> Lines;
     for (const world::DebugLineCommand& Line : Debug.GetLines()) {
         if (glm::length(Line.Color - Color) < 1e-4f) {
-            Lines.push_back(
-                FlatLine{
-                    .StartM = core::Vec2{static_cast<f32>(Line.Start.X), static_cast<f32>(Line.Start.Z)},
-                    .EndM = core::Vec2{static_cast<f32>(Line.End.X), static_cast<f32>(Line.End.Z)},
-                }
-            );
+            const core::Vec3 Start = Line.Start.ToCameraRelative(core::WorldPosition64{});
+            const core::Vec3 End = Line.End.ToCameraRelative(core::WorldPosition64{});
+            Lines.push_back(FlatLine{.StartM = core::Vec2{Start.x, Start.z}, .EndM = core::Vec2{End.x, End.z}});
         }
     }
     return Lines;
@@ -41,8 +39,8 @@ std::vector<FlatLine> DrawLocomotion(ThirdPersonSampleSession& Session) {
     world::World& World = Session.Engine.GetWorld();
     World.GetDebugDraw().Clear();
     REQUIRE(Session.Engine.PatchTuning("debug_draw", core::Json{{"locomotion", true}}));
-    character::LocomotionDebugDrawWorld View(World);
-    character::EmitLocomotionDebugDraw(View);
+    gameplay::LocomotionDebugDrawWorld View(World);
+    gameplay::EmitLocomotionDebugDraw(View);
     return LinesOfColor(World.GetDebugDraw(), core::Vec4{0.25f, 0.55f, 1.0f, 1.0f});
 }
 
@@ -62,7 +60,7 @@ TEST_CASE(
     );
     INFO(Error);
     REQUIRE(Variant.has_value());
-    REQUIRE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant.value_or(test::MotionVariant{}), Error));
+    REQUIRE(test::ApplyMotionVariant(Session.Engine, Session.Player, test::ValueOf(Variant), Error));
 
     Session.Step(30);
     CHECK(DrawLocomotion(Session).empty());

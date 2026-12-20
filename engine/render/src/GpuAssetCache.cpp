@@ -115,7 +115,225 @@ GpuAssetCache::~GpuAssetCache() {
     Shutdown();
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+bool GpuAssetCache::ImplState::CreateArenaBuffers() {
+    VertexBuffer = Device->CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = static_cast<u64>(InitialMaxVertices) * sizeof(asset::PbrStaticVertex),
+            .Usage = VertexArenaUsage | rhi::BufferUsage::StagingSource,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = "GlobalPbrVertexArena",
+        }
+    );
+    ExtraVertexBuffer = Device->CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = static_cast<u64>(InitialMaxExtraVertices) * sizeof(asset::ExtraMeshVertex),
+            .Usage =
+                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = "GlobalExtraVertexArena",
+        }
+    );
+    SkinVertexBuffer = Device->CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = static_cast<u64>(InitialMaxSkinVertices) * sizeof(asset::SkinnedVertexBinary),
+            .Usage =
+                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = "GlobalSkinVertexArena",
+        }
+    );
+    MorphDeltaBuffer = Device->CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = static_cast<u64>(InitialMaxMorphDeltas) * sizeof(asset::MorphDeltaVertexBinary),
+            .Usage =
+                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = "GlobalMorphDeltaArena",
+        }
+    );
+    IndexBuffer = Device->CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = static_cast<u64>(InitialMaxIndices) * sizeof(u32),
+            .Usage = IndexArenaUsage | rhi::BufferUsage::StagingSource,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = "GlobalPbrIndexArena",
+        }
+    );
+    MaterialBuffer = Device->CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = static_cast<u64>(MaxMaterials) * sizeof(GpuMaterialData),
+            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = "GlobalPbrMaterialTable",
+        }
+    );
+
+    if (!VertexBuffer.IsValid() || !ExtraVertexBuffer.IsValid() || !SkinVertexBuffer.IsValid() ||
+        !MorphDeltaBuffer.IsValid() || !IndexBuffer.IsValid() || !MaterialBuffer.IsValid()) {
+        return false;
+    }
+
+    VertexBindlessIndex = Device->RegisterBindlessStorageBuffer(VertexBuffer);
+    IndexBindlessIndex = Device->RegisterBindlessStorageBuffer(IndexBuffer);
+    ExtraVertexBindlessIndex = Device->RegisterBindlessStorageBuffer(ExtraVertexBuffer);
+    SkinVertexBindlessIndex = Device->RegisterBindlessStorageBuffer(SkinVertexBuffer);
+    MorphDeltaBindlessIndex = Device->RegisterBindlessStorageBuffer(MorphDeltaBuffer);
+    MaterialBindlessIndex = Device->RegisterBindlessStorageBuffer(MaterialBuffer);
+    return true;
+}
+
+bool GpuAssetCache::ImplState::CreateDefaultTextures() {
+    auto Make1x1Texture =
+        [&](std::array<u8, 4> Rgba, rhi::Format PixelFormat, const char* Name, u32& OutBindless) -> rhi::TextureHandle {
+        const rhi::TextureHandle Texture = Device->CreateTexture(
+            rhi::TextureDescription{
+                .Width = 1,
+                .Height = 1,
+                .PixelFormat = PixelFormat,
+                .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+                .DebugName = Name,
+            }
+        );
+        if (!Texture.IsValid() ||
+            !Device->UploadTextureData(Texture, Rgba.data(), Rgba.size(), rhi::ResourceState::ShaderRead)) {
+            return {};
+        }
+        OutBindless = Device->RegisterBindlessTexture(Texture, MaterialSampler);
+        return Texture;
+    };
+
+    DefaultWhiteTexture =
+        Make1x1Texture({255, 255, 255, 255}, rhi::Format::RGBA8Srgb, "DefaultWhiteTexture", DefaultWhiteBindless);
+    DefaultBlackTexture =
+        Make1x1Texture({0, 0, 0, 255}, rhi::Format::RGBA8Srgb, "DefaultBlackTexture", DefaultBlackBindless);
+    DefaultFlatNormalTexture = Make1x1Texture(
+        {128, 128, 255, 255},
+        rhi::Format::RGBA8Unorm,
+        "DefaultFlatNormalTexture",
+        DefaultFlatNormalBindless
+    );
+    DefaultOrmTexture =
+        Make1x1Texture({255, 255, 255, 255}, rhi::Format::RGBA8Unorm, "DefaultOrmTexture", DefaultOrmBindless);
+
+    const std::vector<std::vector<u8>> CheckerMips = BuildCheckerMipChain();
+    CheckerTexture = Device->CreateTexture(
+        rhi::TextureDescription{
+            .Width = CheckerTextureDimension,
+            .Height = CheckerTextureDimension,
+            .MipLevels = static_cast<u32>(CheckerMips.size()),
+            .PixelFormat = rhi::Format::RGBA8Srgb,
+            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+            .DebugName = "PbrCheckerTexture",
+        }
+    );
+    std::vector<rhi::TextureUploadSlice> CheckerSlices;
+    CheckerSlices.reserve(CheckerMips.size());
+    for (usize Mip = 0; Mip < CheckerMips.size(); ++Mip) {
+        CheckerSlices.push_back(
+            rhi::TextureUploadSlice{
+                .MipLevel = static_cast<u32>(Mip),
+                .Pixels = CheckerMips[Mip].data(),
+                .SizeBytes = CheckerMips[Mip].size(),
+            }
+        );
+    }
+    if (!CheckerTexture.IsValid() ||
+        !Device->UploadTextureSubresources(CheckerTexture, CheckerSlices, rhi::ResourceState::ShaderRead)) {
+        return false;
+    }
+    CheckerBindless = Device->RegisterBindlessTexture(CheckerTexture, MaterialSampler);
+    return true;
+}
+
+void GpuAssetCache::ImplState::ResetBuiltinMaterials() {
+    MaterialCpuTable.clear();
+    MaterialCustomShaderPaths.clear();
+    FreeMaterialSlots.clear();
+    GpuMaterialData SolidMaterial{};
+    SolidMaterial.PbrFactors = core::Vec4{0.05f, 0.55f, 1.0f, 0.5f};
+    SolidMaterial.AlbedoBindlessIndex = DefaultWhiteBindless;
+    SolidMaterial.NormalBindlessIndex = DefaultFlatNormalBindless;
+    SolidMaterial.OrmBindlessIndex = DefaultOrmBindless;
+    SolidMaterial.EmissiveBindlessIndex = DefaultBlackBindless;
+    SolidMaterial.CustomBindlessIndex = DefaultWhiteBindless;
+    DefaultSolidMaterialIndex = 0;
+    MaterialCpuTable.push_back(SolidMaterial);
+    MaterialCustomShaderPaths.emplace_back();
+
+    GpuMaterialData CheckerMaterial = SolidMaterial;
+    CheckerMaterial.AlbedoBindlessIndex = CheckerBindless;
+    DefaultCheckerMaterialIndex = 1;
+    MaterialCpuTable.push_back(CheckerMaterial);
+    MaterialCustomShaderPaths.emplace_back();
+
+    GpuMaterialData GridMaterial = CheckerMaterial;
+    GridMaterial.MaterialFlags = interop::MaterialFlagWorldGrid;
+    DefaultGridMaterialIndex = 2;
+    MaterialCpuTable.push_back(GridMaterial);
+    MaterialCustomShaderPaths.emplace_back();
+    MaterialsDirty = true;
+}
+
+bool GpuAssetCache::ImplState::UploadProceduralGeometry() {
+    const ProceduralGeometryAtlas Atlas = BuildProceduralGeometryAtlas();
+    std::vector<asset::PbrStaticVertex> ProceduralVertices(Atlas.Vertices.size());
+    for (usize Index = 0; Index < Atlas.Vertices.size(); ++Index) {
+        const StaticMeshVertex& Source = Atlas.Vertices[Index];
+        const core::Vec3 Normal =
+            glm::length(Source.Normal) > 1e-5f ? glm::normalize(Source.Normal) : core::Vec3{0.0f, 1.0f, 0.0f};
+        const core::Vec3 Axis =
+            (std::abs(Normal.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
+        const core::Vec3 Tangent = glm::normalize(glm::cross(Axis, Normal));
+        ProceduralVertices[Index].Position = {Source.Position.x, Source.Position.y, Source.Position.z};
+        ProceduralVertices[Index].Normal = {Normal.x, Normal.y, Normal.z};
+        ProceduralVertices[Index].Tangent = {Tangent.x, Tangent.y, Tangent.z, 1.0f};
+        ProceduralVertices[Index].Uv0 = {Source.Uv.x, Source.Uv.y};
+    }
+
+    u32 ProceduralVertexOffset = 0;
+    u32 ProceduralIndexOffset = 0;
+    (void)VertexArena.Allocate(static_cast<u32>(ProceduralVertices.size()), ProceduralVertexOffset);
+    (void)IndexArena.Allocate(static_cast<u32>(Atlas.Indices.size()), ProceduralIndexOffset);
+
+    if (!Device->UploadBufferData(
+            VertexBuffer,
+            ProceduralVertices.data(),
+            ProceduralVertices.size() * sizeof(asset::PbrStaticVertex),
+            static_cast<usize>(ProceduralVertexOffset) * sizeof(asset::PbrStaticVertex)
+        ) ||
+        !Device->UploadBufferData(
+            IndexBuffer,
+            Atlas.Indices.data(),
+            Atlas.Indices.size() * sizeof(u32),
+            static_cast<usize>(ProceduralIndexOffset) * sizeof(u32)
+        )) {
+        return false;
+    }
+
+    constexpr std::array<f32, RenderMeshKindCount> ProceduralRadii = {0.9f, 0.6f, 0.75f, 1.05f, 0.75f, 0.75f, 0.9f};
+    for (usize KindIndex = 0; KindIndex < RenderMeshKindCount; ++KindIndex) {
+        const MeshSlice& Slice = Atlas.Slices[KindIndex];
+        GpuSubmeshDrawSlice ProceduralSlice{
+            .FirstIndex = ProceduralIndexOffset + Slice.FirstIndex,
+            .IndexCount = Slice.IndexCount,
+            .BaseVertex = static_cast<i32>(ProceduralVertexOffset) + Slice.VertexOffset,
+            .ExtraVertexBase = 0,
+            .MaterialIndex = DefaultCheckerMaterialIndex,
+            .VertexFlags = 0,
+            .LodCount = 1,
+            .LocalSphereCenter = core::Vec3{0.0f, 0.0f, 0.0f},
+            .LocalSphereRadius = ProceduralRadii[KindIndex],
+        };
+        ProceduralSlice.Lods[0] = GpuLodDrawRange{
+            .FirstIndex = ProceduralSlice.FirstIndex,
+            .IndexCount = ProceduralSlice.IndexCount,
+            .ScreenError = 0.0f,
+        };
+        ProceduralSlices[KindIndex] = ProceduralSlice;
+    }
+    return true;
+}
+
 bool GpuAssetCache::Initialize(
     rhi::Device& InDevice,
     rhi::SamplerHandle MaterialSampler,
@@ -138,211 +356,16 @@ bool GpuAssetCache::Initialize(
     Impl->MorphArena.Reset(ImplState::InitialMaxMorphDeltas);
     Impl->IndexArena.Reset(ImplState::InitialMaxIndices);
 
-    Impl->VertexBuffer = InDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(ImplState::InitialMaxVertices) * sizeof(asset::PbrStaticVertex),
-            .Usage = VertexArenaUsage | rhi::BufferUsage::StagingSource,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalPbrVertexArena",
-        }
-    );
-    Impl->ExtraVertexBuffer = InDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(ImplState::InitialMaxExtraVertices) * sizeof(asset::ExtraMeshVertex),
-            .Usage =
-                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalExtraVertexArena",
-        }
-    );
-    Impl->SkinVertexBuffer = InDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(ImplState::InitialMaxSkinVertices) * sizeof(asset::SkinnedVertexBinary),
-            .Usage =
-                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalSkinVertexArena",
-        }
-    );
-    Impl->MorphDeltaBuffer = InDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(ImplState::InitialMaxMorphDeltas) * sizeof(asset::MorphDeltaVertexBinary),
-            .Usage =
-                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalMorphDeltaArena",
-        }
-    );
-    Impl->IndexBuffer = InDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(ImplState::InitialMaxIndices) * sizeof(u32),
-            .Usage = IndexArenaUsage | rhi::BufferUsage::StagingSource,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalPbrIndexArena",
-        }
-    );
-    Impl->MaterialBuffer = InDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(ImplState::MaxMaterials) * sizeof(GpuMaterialData),
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalPbrMaterialTable",
-        }
-    );
-
-    if (!Impl->VertexBuffer.IsValid() || !Impl->ExtraVertexBuffer.IsValid() || !Impl->SkinVertexBuffer.IsValid() ||
-        !Impl->MorphDeltaBuffer.IsValid() || !Impl->IndexBuffer.IsValid() || !Impl->MaterialBuffer.IsValid()) {
+    if (!Impl->CreateArenaBuffers() || !Impl->CreateDefaultTextures()) {
         Shutdown();
         return false;
     }
 
-    Impl->VertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->VertexBuffer);
-    Impl->IndexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->IndexBuffer);
-    Impl->ExtraVertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->ExtraVertexBuffer);
-    Impl->SkinVertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->SkinVertexBuffer);
-    Impl->MorphDeltaBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->MorphDeltaBuffer);
-    Impl->MaterialBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->MaterialBuffer);
+    Impl->ResetBuiltinMaterials();
 
-    auto Make1x1Texture =
-        [&](std::array<u8, 4> Rgba, rhi::Format PixelFormat, const char* Name, u32& OutBindless) -> rhi::TextureHandle {
-        const rhi::TextureHandle Texture = InDevice.CreateTexture(
-            rhi::TextureDescription{
-                .Width = 1,
-                .Height = 1,
-                .PixelFormat = PixelFormat,
-                .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-                .DebugName = Name,
-            }
-        );
-        if (!Texture.IsValid() ||
-            !InDevice.UploadTextureData(Texture, Rgba.data(), Rgba.size(), rhi::ResourceState::ShaderRead)) {
-            return {};
-        }
-        OutBindless = InDevice.RegisterBindlessTexture(Texture, MaterialSampler);
-        return Texture;
-    };
-
-    Impl->DefaultWhiteTexture =
-        Make1x1Texture({255, 255, 255, 255}, rhi::Format::RGBA8Srgb, "DefaultWhiteTexture", Impl->DefaultWhiteBindless);
-    Impl->DefaultBlackTexture =
-        Make1x1Texture({0, 0, 0, 255}, rhi::Format::RGBA8Srgb, "DefaultBlackTexture", Impl->DefaultBlackBindless);
-    Impl->DefaultFlatNormalTexture = Make1x1Texture(
-        {128, 128, 255, 255},
-        rhi::Format::RGBA8Unorm,
-        "DefaultFlatNormalTexture",
-        Impl->DefaultFlatNormalBindless
-    );
-    Impl->DefaultOrmTexture =
-        Make1x1Texture({255, 255, 255, 255}, rhi::Format::RGBA8Unorm, "DefaultOrmTexture", Impl->DefaultOrmBindless);
-
-    const std::vector<std::vector<u8>> CheckerMips = BuildCheckerMipChain();
-    Impl->CheckerTexture = InDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = CheckerTextureDimension,
-            .Height = CheckerTextureDimension,
-            .MipLevels = static_cast<u32>(CheckerMips.size()),
-            .PixelFormat = rhi::Format::RGBA8Srgb,
-            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = "PbrCheckerTexture",
-        }
-    );
-    std::vector<rhi::TextureUploadSlice> CheckerSlices;
-    CheckerSlices.reserve(CheckerMips.size());
-    for (usize Mip = 0; Mip < CheckerMips.size(); ++Mip) {
-        CheckerSlices.push_back(
-            rhi::TextureUploadSlice{
-                .MipLevel = static_cast<u32>(Mip),
-                .Pixels = CheckerMips[Mip].data(),
-                .SizeBytes = CheckerMips[Mip].size(),
-            }
-        );
-    }
-    if (!Impl->CheckerTexture.IsValid() ||
-        !InDevice.UploadTextureSubresources(Impl->CheckerTexture, CheckerSlices, rhi::ResourceState::ShaderRead)) {
+    if (!Impl->UploadProceduralGeometry()) {
         Shutdown();
         return false;
-    }
-    Impl->CheckerBindless = InDevice.RegisterBindlessTexture(Impl->CheckerTexture, MaterialSampler);
-
-    Impl->MaterialCpuTable.clear();
-    Impl->FreeMaterialSlots.clear();
-    GpuMaterialData SolidMaterial{};
-    SolidMaterial.PbrFactors = core::Vec4{0.05f, 0.55f, 1.0f, 0.5f};
-    SolidMaterial.AlbedoBindlessIndex = Impl->DefaultWhiteBindless;
-    SolidMaterial.NormalBindlessIndex = Impl->DefaultFlatNormalBindless;
-    SolidMaterial.OrmBindlessIndex = Impl->DefaultOrmBindless;
-    SolidMaterial.EmissiveBindlessIndex = Impl->DefaultBlackBindless;
-    SolidMaterial.CustomBindlessIndex = Impl->DefaultWhiteBindless;
-    Impl->DefaultSolidMaterialIndex = 0;
-    Impl->MaterialCpuTable.push_back(SolidMaterial);
-
-    GpuMaterialData CheckerMaterial = SolidMaterial;
-    CheckerMaterial.AlbedoBindlessIndex = Impl->CheckerBindless;
-    Impl->DefaultCheckerMaterialIndex = 1;
-    Impl->MaterialCpuTable.push_back(CheckerMaterial);
-
-    GpuMaterialData GridMaterial = CheckerMaterial;
-    GridMaterial.MaterialFlags = interop::MaterialFlagWorldGrid;
-    Impl->DefaultGridMaterialIndex = 2;
-    Impl->MaterialCpuTable.push_back(GridMaterial);
-    Impl->MaterialsDirty = true;
-
-    const ProceduralGeometryAtlas Atlas = BuildProceduralGeometryAtlas();
-    std::vector<asset::PbrStaticVertex> ProceduralVertices(Atlas.Vertices.size());
-    for (usize Index = 0; Index < Atlas.Vertices.size(); ++Index) {
-        const StaticMeshVertex& Source = Atlas.Vertices[Index];
-        const core::Vec3 Normal =
-            glm::length(Source.Normal) > 1e-5f ? glm::normalize(Source.Normal) : core::Vec3{0.0f, 1.0f, 0.0f};
-        const core::Vec3 Axis =
-            (std::abs(Normal.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
-        const core::Vec3 Tangent = glm::normalize(glm::cross(Axis, Normal));
-        ProceduralVertices[Index].Position = {Source.Position.x, Source.Position.y, Source.Position.z};
-        ProceduralVertices[Index].Normal = {Normal.x, Normal.y, Normal.z};
-        ProceduralVertices[Index].Tangent = {Tangent.x, Tangent.y, Tangent.z, 1.0f};
-        ProceduralVertices[Index].Uv0 = {Source.Uv.x, Source.Uv.y};
-    }
-
-    u32 ProceduralVertexOffset = 0;
-    u32 ProceduralIndexOffset = 0;
-    (void)Impl->VertexArena.Allocate(static_cast<u32>(ProceduralVertices.size()), ProceduralVertexOffset);
-    (void)Impl->IndexArena.Allocate(static_cast<u32>(Atlas.Indices.size()), ProceduralIndexOffset);
-
-    if (!InDevice.UploadBufferData(
-            Impl->VertexBuffer,
-            ProceduralVertices.data(),
-            ProceduralVertices.size() * sizeof(asset::PbrStaticVertex),
-            static_cast<usize>(ProceduralVertexOffset) * sizeof(asset::PbrStaticVertex)
-        ) ||
-        !InDevice.UploadBufferData(
-            Impl->IndexBuffer,
-            Atlas.Indices.data(),
-            Atlas.Indices.size() * sizeof(u32),
-            static_cast<usize>(ProceduralIndexOffset) * sizeof(u32)
-        )) {
-        Shutdown();
-        return false;
-    }
-
-    constexpr std::array<f32, RenderMeshKindCount> ProceduralRadii = {0.9f, 0.6f, 0.75f, 1.05f, 0.75f, 0.75f, 0.9f};
-    for (usize KindIndex = 0; KindIndex < RenderMeshKindCount; ++KindIndex) {
-        const MeshSlice& Slice = Atlas.Slices[KindIndex];
-        GpuSubmeshDrawSlice ProceduralSlice{
-            .FirstIndex = ProceduralIndexOffset + Slice.FirstIndex,
-            .IndexCount = Slice.IndexCount,
-            .BaseVertex = static_cast<i32>(ProceduralVertexOffset) + Slice.VertexOffset,
-            .ExtraVertexBase = 0,
-            .MaterialIndex = Impl->DefaultCheckerMaterialIndex,
-            .VertexFlags = 0,
-            .LodCount = 1,
-            .LocalSphereCenter = core::Vec3{0.0f, 0.0f, 0.0f},
-            .LocalSphereRadius = ProceduralRadii[KindIndex],
-        };
-        ProceduralSlice.Lods[0] = GpuLodDrawRange{
-            .FirstIndex = ProceduralSlice.FirstIndex,
-            .IndexCount = ProceduralSlice.IndexCount,
-            .ScreenError = 0.0f,
-        };
-        Impl->ProceduralSlices[KindIndex] = ProceduralSlice;
     }
 
     Impl->Initialized = true;
@@ -511,7 +534,8 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
                   &Material.RampPath,
                   &Material.FaceSdfPath,
                   &Material.MatCapPath,
-                  &Material.DetailNormalPath}) {
+                  &Material.DetailNormalPath,
+                  &Material.ToonControlPath}) {
                 KeepTexture(*Path);
             }
         }
@@ -592,6 +616,13 @@ u32 GpuAssetCache::GetMaterialBindlessIndex() const noexcept {
 
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {
     return Impl ? Impl->DefaultWhiteBindless : rhi::Device::InvalidBindlessIndex;
+}
+
+std::string_view GpuAssetCache::GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept {
+    if (Impl && MaterialIndex < Impl->MaterialCustomShaderPaths.size()) {
+        return Impl->MaterialCustomShaderPaths[MaterialIndex];
+    }
+    return {};
 }
 
 usize GpuAssetCache::GetLastFrameUploadedBytes() const noexcept {

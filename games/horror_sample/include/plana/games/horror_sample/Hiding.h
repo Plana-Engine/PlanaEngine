@@ -3,7 +3,7 @@
 // Hiding: a wardrobe is a hiding spot, a sensor box (physics::SensorComponent) filling its inside, with a door
 // (Doors.h). A player inside with the door shut is out of the chaser's sight, and the chaser catches only what it sees
 // (Chaser.h), so it walks past. But a chaser that saw the player inside remembers the spot: while it chases or
-// searches and stands within OpenReachM of it, it opens the door (DoorBlocksChaserMessage), sees the player and
+// searches and stands within OpenReachM of it, it opens the door (gameplay::InteractRequest), sees the player and
 // catches them. Until it sees them, it hunts in front of the spot (its LastKnownPosition), out of the door's swing, and
 // once the door is open it steps toward the inside. The
 // spot faces out through its door (its local -Z). It forgets once nobody is inside.

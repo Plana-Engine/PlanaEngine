@@ -146,7 +146,8 @@ TEST_CASE("Scene files name entities: a uuid comes from the name and a link may 
     const plana::world::EntityId Desk = World.FindEntityByName("Desk");
     REQUIRE((Lobby.IsValid() && Desk.IsValid()));
     CHECK(World.GetUuid(Lobby) == plana::core::Uuid::FromName("Lobby"));
-    CHECK(World.GetUuid(Lobby).ToString() == "e1dec2c7-2bcb-5693-9859-a75c67bec62f");  // = scripts/entity_uuid.py
+    // Same value as scripts/content/entity_uuid.py.
+    CHECK(World.GetUuid(Lobby).ToString() == "e1dec2c7-2bcb-5693-9859-a75c67bec62f");
     CHECK(World.GetUuid(Desk) == plana::core::Uuid::FromName("Desk"));
     const auto* const DeskParent = World.TryGet<plana::world::ChildOfComponent>(Desk);
     REQUIRE(DeskParent != nullptr);
@@ -166,6 +167,21 @@ TEST_CASE("Scene files name entities: a uuid comes from the name and a link may 
             CHECK(Entry["components"]["ChildOf"]["parent"] == "Renamed");
         }
     }
+
+    Json Scoped = MakeScene(
+        Json::MakeArray({
+            Json{{"name", "root"}},
+            Json{{"name", "title"}, {"components", {{"ChildOf", {{"parent", "root"}}}}}},
+        })
+    );
+    REQUIRE(plana::world::SceneSerializer::ResolveFileNames(World, Scoped, "game://ui/hud.ui.json#"));
+    const std::string ExpectedRoot = plana::core::Uuid::FromName("game://ui/hud.ui.json#root").ToString();
+    CHECK(Scoped["entities"][0]["uuid"] == ExpectedRoot);
+    CHECK(Scoped["entities"][1]["components"]["ChildOf"]["parent"] == ExpectedRoot);
+    plana::world::SceneSerializer::ToFileForm(World, Scoped, "game://ui/hud.ui.json#");
+    CHECK_FALSE(Scoped["entities"][0].Contains("uuid"));
+    CHECK_FALSE(Scoped["entities"][1].Contains("uuid"));
+    CHECK(Scoped["entities"][1]["components"]["ChildOf"]["parent"] == "root");
 }
 
 TEST_CASE(

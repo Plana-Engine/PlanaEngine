@@ -8,6 +8,7 @@
       "components": {
         "CharacterMoveInput": {},
         "Interactor": {},
+        "InteractorAffordances": {},
         "KeyRing": {},
         "MemoLog": {},
         "Perceivable": {},

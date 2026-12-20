@@ -62,6 +62,7 @@ public:
         if (Live == nullptr) {
             return;
         }
+        Live->LoadJob = {};
         if (Data == nullptr) {
             Live->State = AssetLoadState::Failed;
             return;

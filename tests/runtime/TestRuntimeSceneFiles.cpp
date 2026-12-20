@@ -6,6 +6,7 @@
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Result.h"
 #include "plana/platform/FileSystem.h"
@@ -135,7 +136,7 @@ TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps 
     const plana::core::Result<std::string> SavedRead = Vfs.ReadText(ScenePath);
     REQUIRE(SavedRead);
     const std::string& Saved = *SavedRead;
-    REQUIRE(world::SceneSerializer::FromJson(Reloaded, core::Json::Parse(Saved).value_or(core::Json())));
+    REQUIRE(world::SceneSerializer::FromJson(Reloaded, test::ValueOf(core::Json::Parse(Saved))));
     const auto* SavedA = Reloaded.TryGet<world::NameComponent>(Reloaded.FindEntityByUuid(UuidA));
     REQUIRE(SavedA != nullptr);
     CHECK(SavedA->Name == "Renamed");

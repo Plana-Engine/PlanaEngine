@@ -20,7 +20,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
-#include "plana/particles/ParticleComponents.h"
+#include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/world/ActiveCamera.h"
@@ -1051,7 +1051,6 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
 
 namespace {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options) {
     const bool WaitForAssets = Options.WaitForAssets;
     PLANA_PROFILE_SCOPE("RenderExtract::ExtractWorldRenderScene");
@@ -1067,6 +1066,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Scene.FrameIndex = From.FramesExecuted;
     Scene.SimTick = From.SimTicksExecuted;
     Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
+    Scene.ElapsedSec = static_cast<f32>(static_cast<f64>(Scene.SimTick) * From.Config.FixedTimestepSec);
     RenderParams.ApplyTo(Scene.PostProcess);
     Scene.MaterialOverrides = From.MaterialOverrides;
 
@@ -1155,6 +1155,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
         Scene.Environment.GroundColor = Environment.GroundColor;
         Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure;
+        Scene.Environment.SkyTexturePath = Environment.SkyTexturePath.GetPath();
+        Scene.Environment.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
     }
 
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);

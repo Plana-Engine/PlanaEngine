@@ -19,8 +19,10 @@ import unittest
 import zlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SCRIPTS_DIRECTORY = os.path.join(ROOT, "scripts")
-sys.path.insert(0, SCRIPTS_DIRECTORY)
+CAPTURE_DIRECTORY = os.path.join(ROOT, "scripts", "capture")
+sys.path.insert(0, os.path.join(ROOT, "scripts", "content"))
+sys.path.insert(0, CAPTURE_DIRECTORY)
+import fetch_material_samples  # noqa: E402
 import generate_lookdev_kit  # noqa: E402
 import lookdev_capture  # noqa: E402
 
@@ -52,7 +54,7 @@ class LookDevGeneratorsTest(unittest.TestCase):
             for name in ("lookdev_kit.gltf", "lookdev_kit.bin"):
                 self.assertTrue(
                     filecmp.cmp(os.path.join(temporary_directory, name), os.path.join(original, name), shallow=False),
-                    f"{name} differs; rerun scripts/generate_lookdev_kit.py",
+                    f"{name} differs; rerun scripts/content/generate_lookdev_kit.py",
                 )
 
     def test_kit_has_color_chart_and_balls(self):
@@ -98,6 +100,37 @@ class LookDevCaptureTest(unittest.TestCase):
         self.assertEqual(active, [cameras["kit"]])
 
 
+class MaterialSamplesTest(unittest.TestCase):
+    def test_mesh_triangles_face_outward(self):
+        positions, normals, uvs, indices = fetch_material_samples.sample_mesh(2)
+        self.assertEqual(len(positions), len(uvs))
+        self.assertAlmostEqual(min(p[1] for p in positions), 0.0)
+        for first in range(0, len(indices), 3):
+            a, b, c = (positions[index] for index in indices[first : first + 3])
+            ab = [b[i] - a[i] for i in range(3)]
+            ac = [c[i] - a[i] for i in range(3)]
+            cross = [ab[(i + 1) % 3] * ac[(i + 2) % 3] - ab[(i + 2) % 3] * ac[(i + 1) % 3] for i in range(3)]
+            self.assertGreaterEqual(sum(cross[i] * normals[indices[first]][i] for i in range(3)), -1e-9)
+
+    def test_levels_show_every_material_and_are_captured(self):
+        self.assertEqual(set(lookdev_capture.LOCAL_PRESETS), set(fetch_material_samples.LEVELS))
+        for level_name in fetch_material_samples.LEVELS:
+            scene = fetch_material_samples.build_scene(level_name)
+            shown = [entity["components"].get("Mesh", {}).get("mesh_asset_path") for entity in scene["entities"]]
+            for material in fetch_material_samples.MATERIALS:
+                self.assertEqual(shown.count(f"engine://materials/{material.name}"), 1)
+            with tempfile.TemporaryDirectory() as content_root:
+                logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", level_name)
+                self.assertEqual(
+                    os.path.join(ROOT, "content", logical.removeprefix("engine://")).replace("\\", "/"),
+                    (fetch_material_samples.SCENES_DIRECTORY / f"{level_name}.scene.json").as_posix(),
+                )
+                os.makedirs(os.path.dirname(physical))
+                with open(physical, "w", encoding="utf-8") as handle:
+                    json.dump(scene, handle)
+                self.assertEqual(len(lookdev_capture.shot_cameras(physical, content_root)), 8)
+
+
 class LookDevCompareTest(unittest.TestCase):
     def test_page_lists_both_runs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -122,7 +155,7 @@ class LookDevCompareTest(unittest.TestCase):
                 [
                     sys.executable,
                     "-B",
-                    os.path.join(SCRIPTS_DIRECTORY, "lookdev_compare.py"),
+                    os.path.join(CAPTURE_DIRECTORY, "lookdev_compare.py"),
                     "--before",
                     os.path.join(temporary_directory, "before"),
                     "--after",

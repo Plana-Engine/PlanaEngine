@@ -12,6 +12,7 @@
 #include "TestUiFiles.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/ui/UiComponents.h"
@@ -26,96 +27,96 @@ constexpr const char* EditorScreen = R"({
   "schema_version": 5,
   "screen": "editor",
   "entities": [
-    {"uuid": "e0000000-0000-4000-8000-000000000001", "name": "bar", "components": {
+    {"name": "bar", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "600px", "height": "40px"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000002", "name": "scene_menu", "components": {
+    {"name": "scene_menu", "components": {
       "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
-      "Menu": {}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000001"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000003", "name": "scene_popup", "components": {
+      "Menu": {}, "ChildOf": {"parent": "bar"}}},
+    {"name": "scene_popup", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
                "flex_direction": "Column"},
       "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000002"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000004", "name": "save", "components": {
+      "ChildOf": {"parent": "scene_menu"}}},
+    {"name": "save", "components": {
       "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.save"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000003"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000005", "name": "recent", "components": {
+      "ChildOf": {"parent": "scene_popup"}}},
+    {"name": "recent", "components": {
       "Node": {"height": "40px"}, "Button": {"style": "row"}, "Menu": {},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000003"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000006", "name": "recent_popup", "components": {
+      "ChildOf": {"parent": "scene_popup"}}},
+    {"name": "recent_popup", "components": {
       "Node": {"position_type": "Absolute", "left": "100%", "top": "0px", "width": "200px",
                "flex_direction": "Column"},
       "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 2},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000005"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000007", "name": "open_a", "components": {
+      "ChildOf": {"parent": "recent"}}},
+    {"name": "open_a", "components": {
       "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.open_a"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000006"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000008", "name": "view_menu", "components": {
+      "ChildOf": {"parent": "recent_popup"}}},
+    {"name": "view_menu", "components": {
       "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
-      "Menu": {}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000001"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000009", "name": "view_popup", "components": {
+      "Menu": {}, "ChildOf": {"parent": "bar"}}},
+    {"name": "view_popup", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
                "flex_direction": "Column"},
       "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000008"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000010", "name": "grid", "components": {
+      "ChildOf": {"parent": "view_menu"}}},
+    {"name": "grid", "components": {
       "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.grid"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000009"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000011", "name": "snap_item", "components": {
-      "Node": {"height": "40px"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000009"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000012", "name": "snap", "components": {
+      "ChildOf": {"parent": "view_popup"}}},
+    {"name": "snap_item", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "view_popup"}}},
+    {"name": "snap", "components": {
       "Node": {"height": "40px", "width": "100%"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.snap"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000011"}}},
+      "ChildOf": {"parent": "snap_item"}}},
 
-    {"uuid": "e0000000-0000-4000-8000-000000000020", "name": "play", "components": {
+    {"name": "play", "components": {
       "Node": {"position_type": "Absolute", "left": "1500px", "top": "0px", "width": "100px", "height": "40px"},
       "Panel": {"style": "button"}, "Button": {"style": "button"}, "UiAction": {"name": "editor.play"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000021", "name": "play_tip", "components": {
+    {"name": "play_tip", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px", "height": "40px"},
       "Panel": {"style": "panel"}, "Tooltip": {}, "GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000020"}}},
+      "ChildOf": {"parent": "play"}}},
 
-    {"uuid": "e0000000-0000-4000-8000-000000000030", "name": "tabs", "components": {
+    {"name": "tabs", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "200px", "width": "400px", "height": "300px",
                "flex_direction": "Column"},
       "Tabs": {"selected": "hierarchy"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000031", "name": "tab_row", "components": {
-      "Node": {"height": "40px"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000030"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000032", "name": "tab_hierarchy", "components": {
+    {"name": "tab_row", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "tabs"}}},
+    {"name": "tab_hierarchy", "components": {
       "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
-      "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000031"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000033", "name": "tab_inspector", "components": {
+      "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "tab_row"}}},
+    {"name": "tab_inspector", "components": {
       "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
       "TabButton": {"page": "inspector"}, "UiAction": {"name": "editor.tab"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000031"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000034", "name": "page_hierarchy", "components": {
+      "ChildOf": {"parent": "tab_row"}}},
+    {"name": "page_hierarchy", "components": {
       "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "hierarchy"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000030"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000035", "name": "page_inspector", "components": {
+      "ChildOf": {"parent": "tabs"}}},
+    {"name": "page_inspector", "components": {
       "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "inspector"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000030"}}},
+      "ChildOf": {"parent": "tabs"}}},
 
-    {"uuid": "e0000000-0000-4000-8000-000000000040", "name": "panes", "components": {
+    {"name": "panes", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "600px", "width": "1000px", "height": "200px"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000041", "name": "left_pane", "components": {
-      "Node": {"width": "300px"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000042", "name": "left_splitter", "components": {
+    {"name": "left_pane", "components": {
+      "Node": {"width": "300px"}, "ChildOf": {"parent": "panes"}}},
+    {"name": "left_splitter", "components": {
       "Node": {"width": "8px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
-      "Splitter": {"target": "e0000000-0000-4000-8000-000000000041", "min_pixels": 64},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000043", "name": "middle_pane", "components": {
-      "Node": {"flex_grow_factor": 1}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000044", "name": "right_splitter", "components": {
+      "Splitter": {"target": "left_pane", "min_pixels": 64},
+      "ChildOf": {"parent": "panes"}}},
+    {"name": "middle_pane", "components": {
+      "Node": {"flex_grow_factor": 1}, "ChildOf": {"parent": "panes"}}},
+    {"name": "right_splitter", "components": {
       "Node": {"width": "8px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
-      "Splitter": {"target": "e0000000-0000-4000-8000-000000000045"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000045", "name": "right_pane", "components": {
-      "Node": {"width": "200px"}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"}}},
+      "Splitter": {"target": "right_pane"},
+      "ChildOf": {"parent": "panes"}}},
+    {"name": "right_pane", "components": {
+      "Node": {"width": "200px"}, "ChildOf": {"parent": "panes"}}},
 
-    {"uuid": "e0000000-0000-4000-8000-000000000050", "name": "view", "components": {
+    {"name": "view", "components": {
       "Node": {"position_type": "Absolute", "left": "1200px", "top": "600px", "width": "320px", "height": "180px"},
       "TextureNode": {"texture": "viewport"}, "DropTarget": {"action": "editor.drop"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000051", "name": "asset", "components": {
+    {"name": "asset", "components": {
       "Node": {"position_type": "Absolute", "left": "1200px", "top": "100px", "width": "200px", "height": "40px"},
       "Panel": {"style": "button"}, "Button": {"style": "button"}, "UiAction": {"name": "editor.pick"},
       "DragSource": {"payload": "engine://prefabs/crate.prefab.json"}}}
@@ -247,13 +248,19 @@ TEST_CASE("A menu bar opens a menu on click and another on pointing at it", "[ui
     CHECK(Test.Open("view_menu"));
     CHECK(Test.Placed("view_popup").Shown);
     CHECK_FALSE(Test.Placed("scene_popup").Shown);
+    CHECK(Test.PanelStyle("scene_menu") == "button"_id);
+    CHECK(Test.PanelStyle("view_menu") == "button_pressed"_id);
 
     (void)Test.Point(OnSceneMenu);
     CHECK(Test.Open("scene_menu"));
     CHECK_FALSE(Test.Open("view_menu"));
+    CHECK(Test.PanelStyle("scene_menu") == "button_pressed"_id);
+    CHECK(Test.PanelStyle("view_menu") == "button"_id);
 
     CHECK(Test.Click(OnSceneMenu).Actions.empty());
     CHECK_FALSE(Test.Open("scene_menu"));
+    (void)Test.Point(OnNothing);
+    CHECK(Test.PanelStyle("scene_menu") == "button"_id);
     (void)Test.Point(OnViewMenu);
     CHECK_FALSE(Test.Open("view_menu"));
 }
@@ -270,6 +277,7 @@ TEST_CASE("A menu item asks for its action and closes every open menu", "[ui][me
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
     CHECK_FALSE(Test.Open("scene_menu"));
+    CHECK(Test.PanelStyle("scene_menu") == "button"_id);
 }
 
 TEST_CASE("A menu item wrapped in a row node (a list item) asks for its action too", "[ui][menu]") {
@@ -319,13 +327,21 @@ TEST_CASE("Tabs show the selected page, which takes the room of the others", "[u
     CHECK(Test.PanelStyle("tab_hierarchy") == "button_pressed"_id);
     CHECK(Test.PanelStyle("tab_inspector") == "button"_id);
 
+    (void)Test.Click({50.0f, 220.0f});
     const ui::UiInputUse Chosen = Test.Click({150.0f, 220.0f});
     CHECK(Chosen.Actions == Actions{{.Action = "editor.tab"_id, .Input = 0.0f, .Text = "inspector"}});
     CHECK(Test.Ui.GetWorld().Get<ui::TabsComponent>(Test.Find("tabs")).Selected == "inspector"_id);
     CHECK_FALSE(Test.Placed("page_hierarchy").Shown);
     CHECK(Test.Placed("page_inspector").Shown);
     CHECK(Test.Placed("page_inspector").PositionPixels == core::Vec2{0.0f, 240.0f});
+    (void)Test.Point(OnNothing);
+    CHECK(Test.PanelStyle("tab_hierarchy") == "button"_id);
     CHECK(Test.PanelStyle("tab_inspector") == "button_pressed"_id);
+
+    Test.Ui.GetWorld().Get<ui::TabsComponent>(Test.Find("tabs")).Selected = "hierarchy"_id;
+    Test.Update();
+    CHECK(Test.PanelStyle("tab_hierarchy") == "button_pressed"_id);
+    CHECK(Test.PanelStyle("tab_inspector") == "button"_id);
 }
 
 TEST_CASE("Dragging a splitter resizes its target, kept at least its smallest size", "[ui][splitter]") {
@@ -395,24 +411,214 @@ TEST_CASE("Editor widgets load only where they belong", "[ui][menu][tabs][splitt
     };
     CHECK(Loads(R"("Tooltip": {},)", R"("Tooltip": {},)"));
     CHECK_FALSE(Loads(
-        R"("Menu": {}, "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000001"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000003")",
-        R"("ChildOf": {"parent": "e0000000-0000-4000-8000-000000000001"}}},
-    {"uuid": "e0000000-0000-4000-8000-000000000003")"
+        R"("Menu": {}, "ChildOf": {"parent": "bar"}}},
+    {"name": "scene_popup")",
+        R"("ChildOf": {"parent": "bar"}}},
+    {"name": "scene_popup")"
     ));
-    CHECK_FALSE(Loads(
-        R"("ChildOf": {"parent": "e0000000-0000-4000-8000-000000000020"})",
-        R"("ChildOf": {"parent": "e0000000-0000-4000-8000-000000000031"})"
-    ));
+    CHECK_FALSE(Loads(R"("ChildOf": {"parent": "play"})", R"("ChildOf": {"parent": "tab_row"})"));
     CHECK_FALSE(Loads(
         R"("TabPage": {"name": "inspector"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000030"})",
+      "ChildOf": {"parent": "tabs"})",
         R"("TabPage": {"name": "inspector"},
-      "ChildOf": {"parent": "e0000000-0000-4000-8000-000000000040"})"
+      "ChildOf": {"parent": "panes"})"
     ));
-    CHECK_FALSE(Loads(
-        R"("target": "e0000000-0000-4000-8000-000000000041")",
-        R"("target": "e0000000-0000-4000-8000-000000000050")"
-    ));
+    CHECK_FALSE(Loads(R"("target": "left_pane")", R"("target": "view")"));
+    CHECK_FALSE(Loads(R"("target": "left_pane")", R"("target": "no_such_pane")"));
     CHECK_FALSE(Loads(R"("action": "editor.drop")", R"("action": "editor.unknown")"));
+}
+
+namespace {
+
+struct CountedWidgetItem {
+    std::string Label;
+    mutable u32 Reads = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = [] {
+            auto Type = core::TypeBuilder<CountedWidgetItem>("CountedWidgetItem", "Counted widget row")
+                            .Field("Label", &CountedWidgetItem::Label)
+                            .Build();
+            auto& Read = Type.Fields.front().ReadJson;
+            Read = [Original = Read](const void* Instance) {
+                ++static_cast<const CountedWidgetItem*>(Instance)->Reads;
+                return Original(Instance);
+            };
+            return Type;
+        }();
+        return Descriptor;
+    }
+};
+
+struct HiddenListsResource {
+    static constexpr std::string_view ResourceName = "HiddenLists";
+    std::vector<CountedWidgetItem> TabItems;
+    std::vector<CountedWidgetItem> MenuItems;
+    std::vector<CountedWidgetItem> NoneItems;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<HiddenListsResource>("HiddenLists", "Lists inside inactive subtrees")
+                .Field("TabItems", &HiddenListsResource::TabItems)
+                .Field("MenuItems", &HiddenListsResource::MenuItems)
+                .Field("NoneItems", &HiddenListsResource::NoneItems)
+                .Build();
+        return Descriptor;
+    }
+};
+
+constexpr const char* HiddenListsScreen = R"({
+  "schema_version": 5,
+  "screen": "hidden_lists",
+  "entities": [
+    {"name": "bar", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "height": "40px"}}},
+    {"name": "scene_menu", "components": {
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Menu": {}, "ChildOf": {"parent": "bar"}}},
+    {"name": "scene_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "scene_menu"}}},
+    {"name": "menu_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.menu_items", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "scene_popup"}}},
+
+    {"name": "tabs", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "200px", "width": "400px", "height": "300px",
+               "flex_direction": "Column"},
+      "Tabs": {"selected": "hierarchy"}}},
+    {"name": "tab_row", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "tabs"}}},
+    {"name": "tab_hierarchy", "components": {
+      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "tab_row"}}},
+    {"name": "tab_inspector", "components": {
+      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "TabButton": {"page": "inspector"}, "ChildOf": {"parent": "tab_row"}}},
+    {"name": "page_hierarchy", "components": {
+      "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "hierarchy"},
+      "ChildOf": {"parent": "tabs"}}},
+    {"name": "page_inspector", "components": {
+      "Node": {"flex_grow_factor": 1, "flex_direction": "Column"}, "TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "tabs"}}},
+    {"name": "inspector_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.tab_items", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "page_inspector"}}},
+
+    {"name": "none_box", "components": {
+      "Node": {"display": "None", "flex_direction": "Column"}}},
+    {"name": "none_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.none_items", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "none_box"}}}
+  ]
+})";
+
+constexpr std::string_view WidgetRowTemplate = R"({
+  "schema_version": 5,
+  "screen": "widget_row",
+  "entities": [
+    {"name": "row", "components": {
+      "Node": {"height": "24px"},
+      "Text": {"key": "file", "style": "body"},
+      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item.label"}]}}}
+  ]
+})";
+
+[[nodiscard]] u32 SumReads(const std::vector<CountedWidgetItem>& Items) {
+    u32 Sum = 0;
+    for (const CountedWidgetItem& Item : Items) {
+        Sum += Item.Reads;
+    }
+    return Sum;
+}
+
+void ClearReads(std::vector<CountedWidgetItem>& Items) {
+    for (CountedWidgetItem& Item : Items) {
+        Item.Reads = 0;
+    }
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Lists inside unselected tab pages, closed menus or hidden nodes skip reading and spawning rows",
+    "[ui][menu][tabs][list]"
+) {
+    world::World Game;
+    Game.RegisterGameResource<HiddenListsResource>();
+    auto& State = *Game.TryGetResource<HiddenListsResource>();
+    State.TabItems = {{.Label = "a"}, {.Label = "b"}, {.Label = "c"}};
+    State.MenuItems = {{.Label = "save"}, {.Label = "load"}};
+    State.NoneItems = {{.Label = "hidden"}};
+
+    ui::UiWorld Ui{ui::UiWorldConfig{
+        .ReadFile = [](std::string_view Path) -> core::Result<std::vector<u8>> {
+            if (Path == "game://ui/widget_row.ui.json") {
+                return std::vector<u8>(WidgetRowTemplate.begin(), WidgetRowTemplate.end());
+            }
+            return test::MakeContentFileReader()(Path);
+        },
+    }};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+    REQUIRE(Ui.LoadScreen("game://ui/hidden_lists.ui.json", Parse(HiddenListsScreen)));
+
+    const auto Update = [&] {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+        ));
+    };
+    const auto Click = [&](core::Vec2 At) {
+        (void)Ui.HandleInput(
+            ui::UiInput{
+                .PointerPresent = true,
+                .PointerPixels = At,
+                .PointerPressed = true,
+                .PointerDown = false,
+                .PointerReleased = true,
+            }
+        );
+        Update();
+    };
+    const auto SpawnedCount = [&](std::string_view ListName) -> usize {
+        const auto* Runtime =
+            Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Ui.GetWorld().FindEntityByName(ListName));
+        return Runtime != nullptr ? Runtime->Items.size() : 0u;
+    };
+
+    Update();
+    CHECK(SpawnedCount("inspector_list") == 0u);
+    CHECK(SpawnedCount("menu_list") == 0u);
+    CHECK(SpawnedCount("none_list") == 0u);
+    CHECK(SumReads(State.TabItems) == 0u);
+    CHECK(SumReads(State.MenuItems) == 0u);
+    CHECK(SumReads(State.NoneItems) == 0u);
+
+    Click({150.0f, 220.0f});
+    CHECK(SpawnedCount("inspector_list") == 3u);
+    CHECK(SumReads(State.TabItems) == 3u);
+    CHECK(SumReads(State.MenuItems) == 0u);
+    CHECK(SumReads(State.NoneItems) == 0u);
+
+    Click({50.0f, 220.0f});
+    CHECK(SpawnedCount("inspector_list") == 0u);
+    ClearReads(State.TabItems);
+    Update();
+    CHECK(SumReads(State.TabItems) == 0u);
+
+    Click(OnSceneMenu);
+    CHECK(SpawnedCount("menu_list") == 2u);
+    CHECK(SumReads(State.MenuItems) == 2u);
+
+    Click(OnSceneMenu);
+    CHECK(SpawnedCount("menu_list") == 0u);
+    ClearReads(State.MenuItems);
+    Update();
+    CHECK(SumReads(State.MenuItems) == 0u);
 }

@@ -1,6 +1,7 @@
 #include "PerformancePanel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <string>
 #include <string_view>
@@ -33,6 +34,18 @@ const runtime::FrameSample* FindFrame(const runtime::FrameHistory& Frames, u64 F
 
 std::string Percent(f64 Fraction) {
     return std::format("{:.1f}%", std::clamp(Fraction, 0.0, 1.0) * 100.0);
+}
+
+std::string BarHeightPercent(f64 Fraction) {
+    return std::format("{}%", std::lround(std::clamp(Fraction, 0.0, 1.0) * 100.0));
+}
+
+usize MaxShownBars(f32 GraphWidthPixels) {
+    if (!(GraphWidthPixels > 0.0f)) {
+        return PerformancePanel::MaxBarCount;
+    }
+    const auto Fitted = static_cast<usize>(GraphWidthPixels / PerformancePanel::MinBarPitchPixels);
+    return std::clamp<usize>(Fitted, 1u, PerformancePanel::MaxBarCount);
 }
 
 EditorReportItem Line(std::string Text, std::string Style = "editor_body") {
@@ -71,7 +84,7 @@ void AddFrameBreakdown(const runtime::FrameSample& Frame, bool Picked, std::vect
 
 }  // namespace
 
-void PerformancePanel::Update(const runtime::Runtime& Engine, EditorShellResource& State) {
+void PerformancePanel::Update(const runtime::Runtime& Engine, f32 GraphWidthPixels, EditorShellResource& State) {
     const runtime::FrameHistory& Frames = Engine.GetFrameHistory();
     const runtime::RuntimeStats& Stats = Engine.GetStats();
     const f64 Average = Stats.AverageFrameTimeMs;
@@ -90,17 +103,22 @@ void PerformancePanel::Update(const runtime::Runtime& Engine, EditorShellResourc
         )
     ));
 
+    const usize TotalFrames = Frames.GetCount();
+    const usize ShownBars = std::min(TotalFrames, MaxShownBars(GraphWidthPixels));
+    const usize FirstBarFrame = TotalFrames - ShownBars;
     f64 Peak = Engine.GetLongFrameThresholdMs();
-    for (usize Index = 0; Index < Frames.GetCount(); ++Index) {
+    for (usize Index = FirstBarFrame; Index < TotalFrames; ++Index) {
         Peak = std::max(Peak, Frames.Get(Index).WallMs);
     }
     State.FrameBars.clear();
+    State.FrameBars.reserve(ShownBars);
     BarFrames.clear();
-    for (usize Index = 0; Index < Frames.GetCount(); ++Index) {
+    BarFrames.reserve(ShownBars);
+    for (usize Index = FirstBarFrame; Index < TotalFrames; ++Index) {
         const runtime::FrameSample& Frame = Frames.Get(Index);
         State.FrameBars.push_back(
             EditorBarItem{
-                .Height = Percent(Peak > 0.0 ? Frame.WallMs / Peak : 0.0),
+                .Height = BarHeightPercent(Peak > 0.0 ? Frame.WallMs / Peak : 0.0),
                 .Style = Frame.FrameIndex == PickedFrame              ? "editor_bar_picked"
                     : Frame.WallMs > Engine.GetLongFrameThresholdMs() ? "editor_bar_long"
                                                                       : "editor_bar_fill",
@@ -144,7 +162,7 @@ void PerformancePanel::Update(const runtime::Runtime& Engine, EditorShellResourc
         );
     }
 
-    if (const render::Renderer* const Renderer = Engine.GetRenderer(); Renderer != nullptr) {
+    if (const render::Renderer* const Renderer = Engine.TryGetRenderer(); Renderer != nullptr) {
         const rhi::Device& Device = Renderer->GetDevice();
         Rows.push_back(Line(
             std::format("GPU frame {:.2f} ms (last measured frame)", Device.GetLastGpuFrameTimeMs()),

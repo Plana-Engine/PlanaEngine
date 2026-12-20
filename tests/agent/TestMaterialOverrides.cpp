@@ -6,7 +6,6 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/Json.h"
@@ -127,14 +126,15 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
-    agent::AgentDispatcher Dispatcher(Engine);
-    agent::AgentUndoJournal Journal;
-    Dispatcher.SetUndoJournal(&Journal);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    agent::UndoStack& Undo = Commands.GetUndoStack();
+    const agent::EditSource Session = agent::EditSource::Agent("test");
     const std::string Cloth = "engine://models/toon_test_kit/mat_5";
 
     REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Hair"}}).has_value());
 
-    Journal.BeginTurn(Engine);
+    const u64 Turn = Undo.BeginGroup(Session);
     const core::Json Listed = Invoke(Dispatcher, "material_inspect", {{"target", "engine://models/toon_test_kit"}});
     std::string Other;
     for (const core::Json& Entry : Listed["materials"].Elements()) {
@@ -149,10 +149,11 @@ TEST_CASE(
     CHECK(OtherPatched["values"]["outline"] == false);
     CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 1);
     CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 0);  // no override left there
-    REQUIRE(Journal.EndTurn());
-    CHECK(Journal.GetLastTurnSummary().ChangedMaterials);
+    Undo.EndGroup(Session);
+    REQUIRE(Undo.HasStepOf(Turn));
+    CHECK(Undo.TryGetNextUndo()->Summarize(Engine).ChangedMaterials);
 
-    const agent::AgentUndoResult Undone = Journal.UndoLastTurn(Engine);
+    const agent::UndoResult Undone = Undo.Undo(Engine);
     CHECK(Undone.MaterialsRestored);
     CHECK(Undone.Problems.empty());
     const core::Json After = agent::CaptureMaterialOverrides(Engine);
@@ -170,6 +171,27 @@ TEST_CASE(
     CHECK(PartlyRestored.error().Message.find("no_such_mat") != std::string::npos);
     CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Cloth");
 
-    Dispatcher.SetUndoJournal(nullptr);
+    Engine.Shutdown();
+}
+
+TEST_CASE("material_reset is an undo step only when it took an override off", "[agent][material][undo]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const agent::UndoStack& Undo = Commands.GetUndoStack();
+    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
+
+    CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 0);
+    CHECK(Undo.GetSteps().empty());
+
+    (void)Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
+    CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 1);
+    REQUIRE(Undo.GetSteps().size() == 2u);
+    CHECK(Invoke(Dispatcher, "edit_undo", core::Json::MakeObject())["summary"] == "material looks restored");
+    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
+
     Engine.Shutdown();
 }

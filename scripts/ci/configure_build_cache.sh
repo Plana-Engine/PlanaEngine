@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI only: routes compiles through sccache and turns on the clang-tidy result cache (scripts/clang_tidy_cache.py),
+# CI only: routes compiles through sccache and turns on the clang-tidy result cache (scripts/check/clang_tidy_cache.py),
 # both in job-local directories that .github/workflows/ci.yml restores and saves with actions/cache.
 set -euo pipefail
 

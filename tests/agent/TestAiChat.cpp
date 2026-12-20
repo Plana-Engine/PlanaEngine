@@ -15,6 +15,7 @@
 
 #include "TestJsonText.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
@@ -78,7 +79,7 @@ plana::agent::AiChatConfig MakeFakeConfig(std::vector<std::string> ExtraArgument
     };
     Config.WorkingDirectory = std::filesystem::current_path().string();
     Config.McpServers = {
-        plana::agent::MakeEngineMcpServer("C:/Python/python.exe", "C:/Plana/scripts/plana_mcp.py", 45123)
+        plana::agent::MakeEngineMcpServer("C:/Python/python.exe", "C:/Plana/scripts/dev/plana_mcp.py", 45123)
     };
     return Config;
 }
@@ -187,6 +188,59 @@ TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
     CHECK(Session.GetEntries().size() == Count);
 }
 
+TEST_CASE("AI chat entries revision advances only when entries change", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    CHECK(Session.GetEntriesRevision() == 0u);
+    Session.ClearEntries();
+    CHECK(Session.GetEntriesRevision() == 0u);
+    Session.ApplyOutputLine("not json");
+    CHECK(Session.GetEntriesRevision() == 0u);
+
+    Session.AddNote(AiChatEntryKind::Status, "Connected");
+    const plana::u64 AfterNote = Session.GetEntriesRevision();
+    CHECK(AfterNote > 0u);
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+        R"("sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}})"
+    );
+    const plana::u64 AfterFirstChunk = Session.GetEntriesRevision();
+    CHECK(AfterFirstChunk > AfterNote);
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+        R"("sessionUpdate":"agent_message_chunk","content":{"type":"text","text":""}}}})"
+    );
+    CHECK(Session.GetEntriesRevision() == AfterFirstChunk);
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
+        R"("sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" world"}}}})"
+    );
+    const plana::u64 AfterSecondChunk = Session.GetEntriesRevision();
+    CHECK(AfterSecondChunk > AfterFirstChunk);
+
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","id":7,"method":"session/request_permission","params":{"sessionId":"s",)"
+        R"("toolCall":{"toolCallId":"t1","title":"edit"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}})"
+    );
+    const plana::u64 AfterPermission = Session.GetEntriesRevision();
+    CHECK(AfterPermission > AfterSecondChunk);
+
+    const std::size_t PermissionIndex = IndexOfLastPermissionRequest(Session);
+    Session.AnswerPermission(PermissionIndex, "no_such_option");
+    CHECK(Session.GetEntriesRevision() == AfterPermission);
+    Session.AnswerPermission(PermissionIndex, "allow");
+    const plana::u64 AfterAnswer = Session.GetEntriesRevision();
+    CHECK(AfterAnswer > AfterPermission);
+
+    Session.ClearEntries();
+    const plana::u64 AfterClear = Session.GetEntriesRevision();
+    CHECK(AfterClear > AfterAnswer);
+    Session.ClearEntries();
+    CHECK(Session.GetEntriesRevision() == AfterClear);
+}
+
 TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
     plana::agent::AiChatConfig Config = MakeFakeConfig();
@@ -229,7 +283,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     CHECK(Setup["mcpServers"][0]["command"] == "C:/Python/python.exe");
     CHECK(
         Setup["mcpServers"][0]["args"] ==
-        plana::core::Json::MakeArray({"-B", "C:/Plana/scripts/plana_mcp.py", "--port", "45123"})
+        plana::core::Json::MakeArray({"-B", "C:/Plana/scripts/dev/plana_mcp.py", "--port", "45123"})
     );
     CHECK(Setup["mcpServers"][0]["env"] == plana::core::Json::MakeArray());
 
@@ -454,7 +508,7 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 0, "engine_stopped": true})";
     const std::optional<plana::agent::AiChatRestartInfo> Stopped = plana::agent::TakeAiChatRestartResult(PlanPath);
     REQUIRE(Stopped.has_value());
-    CHECK(Stopped.value_or(plana::agent::AiChatRestartInfo{}).EngineStopped);
+    CHECK(plana::test::ValueOf(Stopped).EngineStopped);
     const std::string Success =
         plana::agent::BuildAiChatRestartMessage(Stopped.value_or(plana::agent::AiChatRestartInfo{}));
     CHECK(Success.find("succeeded") != std::string::npos);
@@ -468,7 +522,7 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     Switch.Request({.Fresh = true});
     const std::optional<plana::agent::RebuildRestartOptions> Requested = Switch.TakeRequest();
     REQUIRE(Requested.has_value());
-    CHECK(Requested.value_or(plana::agent::RebuildRestartOptions{}).Fresh);
+    CHECK(plana::test::ValueOf(Requested).Fresh);
 
     const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_fast_restart");
     std::filesystem::create_directories(Directory);

@@ -93,10 +93,10 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
                 CHECK(Mean > 0.04);
                 CHECK(Mean < 0.85);
                 if (Shot == "Shot_Medium" || Shot == "Shot_Full" || Shot == "Shot_Face") {
-                    CHECK(Engine.GetRenderer()->GetLastFrameStats().ToonInstances > 0u);
+                    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().ToonInstances > 0u);
                 }
             }
-            CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+            CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         }
     }
 }
@@ -122,7 +122,7 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             test::TurnOffAntiAliasingForGolden(Engine);
             MakeActive(Engine.GetWorld(), Item.Shot);
             REQUIRE(Engine.StepFrames(8) == 8ULL);
-            render::Renderer* TargetRenderer = Engine.GetRenderer();
+            render::Renderer* TargetRenderer = Engine.TryGetRenderer();
             REQUIRE(TargetRenderer != nullptr);
             CHECK(TargetRenderer->GetLastFrameStats().ToonInstances > 0u);
             CHECK(TargetRenderer->GetLastFrameStats().OutlineInstances > 0u);
@@ -167,7 +167,7 @@ TEST_CASE("Look-dev day golden image with the content read from a .pak", "[rende
     test::TurnOffAntiAliasingForGolden(Engine);
     MakeActive(Engine.GetWorld(), "Shot_Medium");
     REQUIRE(Engine.StepFrames(8) == 8ULL);
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     CHECK(TargetRenderer->GetLastFrameStats().ToonInstances > 0u);
 
@@ -228,8 +228,8 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
     REQUIRE(Engine.PatchTuning("render", core::Json{{"screen_reflection_quality", "High"}}));
     MakeShotActive("Shot_Floor");
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    CHECK(Engine.GetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);
-    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 
 TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][antialiasing]") {
@@ -257,7 +257,7 @@ TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][
             REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", core::EnumName(Item.Mode)}}));
             MakeActive(Engine.GetWorld(), "Shot_Medium");
             REQUIRE(Engine.StepFrames(16) == 16ULL);
-            render::Renderer* TargetRenderer = Engine.GetRenderer();
+            render::Renderer* TargetRenderer = Engine.TryGetRenderer();
             REQUIRE(TargetRenderer != nullptr);
 
             render::ImageRgba8 Captured{};

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Test for scripts/generate_particle_textures.py (CTest `plana_generate_particle_textures_test`): every texture the
-generator lists is committed under content/particles/textures, the tiling noise repeats, and small builds return
+"""Test for scripts/content/generate_particle_textures.py (CTest `plana_generate_particle_textures_test`): every texture
+the generator lists is committed under content/particles/textures, the tiling noise repeats, and small builds return
 images of the asked size. Standard library only; writes nothing."""
 
 import os
@@ -8,7 +8,7 @@ import sys
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "content"))
 import generate_particle_textures as textures  # noqa: E402
 
 

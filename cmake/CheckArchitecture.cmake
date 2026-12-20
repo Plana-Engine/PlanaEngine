@@ -360,7 +360,7 @@ endif()
 # NOLINTNEXTLINE(readability-function-size) marker. The marker count may not go up: a new marker means a new
 # long function, so split it instead. Removing a marker needs no edit here (pull requests run side by side, and
 # each lowering the same number broke the others); lower the number now and then to the current count.
-set(FUNCTION_SIZE_MARKER_MAX 36)
+set(FUNCTION_SIZE_MARKER_MAX 1)
 set(FUNCTION_SIZE_MARKER_COUNT 0)
 set(FUNCTION_SIZE_MARKER_FILES "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
@@ -549,7 +549,7 @@ set(MILESTONE_NAME_REGEX "(^|[^A-Za-z0-9])m[0-9][0-9]?[_-][A-Za-z]|[a-z]M[0-9][0
 set(MILESTONE_PROSE_REGEX "(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
 set(MILESTONE_LABEL_ERRORS "")
 foreach(FILE_PATH IN LISTS MILESTONE_SCAN_FILES)
-    if(FILE_PATH MATCHES "/(cmake/CheckArchitecture\\.cmake|scripts/migrate_scenes\\.py|tests/scripts/test_migrate_scenes\\.py)$")
+    if(FILE_PATH MATCHES "/(cmake/CheckArchitecture\\.cmake|scripts/content/migrate_scenes\\.py|tests/scripts/test_migrate_scenes\\.py)$")
         continue()
     endif()
     file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
@@ -570,7 +570,7 @@ if(MILESTONE_LABEL_ERRORS)
     string(JOIN "\n" MILESTONE_LABEL_TEXT ${MILESTONE_LABEL_ERRORS})
     message(FATAL_ERROR
         "Name the feature instead of a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`; write \"planned\" for "
-        "unbuilt work; a renamed scene asset or field also needs a step in scripts/migrate_scenes.py):\n${MILESTONE_LABEL_TEXT}")
+        "unbuilt work; a renamed scene asset or field also needs a step in scripts/content/migrate_scenes.py):\n${MILESTONE_LABEL_TEXT}")
 endif()
 
 set(TYPE_SUFFIX_ERRORS "")
@@ -623,7 +623,7 @@ endif()
 file(STRINGS "${SOURCE_ROOT}/cmake/VerifyModuleDag.cmake" EXTRACT_DEPENDENCY_LINE REGEX "^ *\"plana::render_extract\\|")
 string(REGEX REPLACE "^ *\"plana::render_extract\\|([^\"]*)\".*$" "\\1" EXTRACT_FEATURE_MODULES "${EXTRACT_DEPENDENCY_LINE}")
 string(REPLACE " " ";" EXTRACT_FEATURE_MODULES "${EXTRACT_FEATURE_MODULES}")
-list(REMOVE_ITEM EXTRACT_FEATURE_MODULES core platform asset render world)
+list(REMOVE_ITEM EXTRACT_FEATURE_MODULES core platform asset render particles world)
 if(NOT EXTRACT_FEATURE_MODULES)
     message(FATAL_ERROR "cmake/VerifyModuleDag.cmake has no plana::render_extract entry with feature modules to check.")
 endif()
@@ -647,7 +647,7 @@ if(EXTRACT_OWNER_ERRORS)
     message(FATAL_ERROR
         "render_extract reads only the feature modules' data headers (*Component.h, *Components.h); compute the value "
         "in its owner module's system and keep it on a component or resource (AGENTS.md rule `write-owner`, the owner "
-        "test in ARCHITECTURE 3.5):\n${EXTRACT_OWNER_TEXT}")
+        "test in ARCHITECTURE 3.6):\n${EXTRACT_OWNER_TEXT}")
 endif()
 
 set(TEMP_PATH_ERRORS "")

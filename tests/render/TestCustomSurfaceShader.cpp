@@ -1,0 +1,152 @@
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "TestConsoleSilence.h"
+#include "TestGpu.h"
+#include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
+#include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/platform/FileUtility.h"
+#include "plana/render/GoldenImage.h"
+#include "plana/render/Renderer.h"
+#include "plana/rhi/Device.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+#if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/MaterialCooker.h"
+#endif
+
+namespace {
+
+using namespace plana;
+
+void WriteTextFile(const std::filesystem::path& FilePath, std::string_view Text) {
+    std::error_code Ec;
+    std::filesystem::create_directories(FilePath.parent_path(), Ec);
+    std::ofstream Output(FilePath, std::ios::binary | std::ios::trunc);
+    REQUIRE(Output.is_open());
+    Output << Text;
+}
+
+[[nodiscard]] f64 CenterRegionBrightness(const render::ImageRgba8& Image) {
+    if (Image.Width == 0u || Image.Height == 0u) {
+        return 0.0;
+    }
+    const u32 StartX = Image.Width * 3u / 8u;
+    const u32 EndX = Image.Width * 5u / 8u;
+    const u32 StartY = Image.Height * 3u / 8u;
+    const u32 EndY = Image.Height * 5u / 8u;
+    f64 Sum = 0.0;
+    u64 Count = 0;
+    for (u32 Y = StartY; Y < EndY; ++Y) {
+        for (u32 X = StartX; X < EndX; ++X) {
+            const usize Offset = (static_cast<usize>(Y) * Image.Width + X) * 4u;
+            Sum += static_cast<f64>(Image.Pixels[Offset]) + static_cast<f64>(Image.Pixels[Offset + 1u]) +
+                static_cast<f64>(Image.Pixels[Offset + 2u]);
+            ++Count;
+        }
+    }
+    return (Count > 0u) ? (Sum / (static_cast<f64>(Count) * 3.0 * 255.0)) : 0.0;
+}
+
+}  // namespace
+
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("Custom Slang ISurfaceMaterial evaluates per-entity ShaderParams", "[render][shader][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_shader");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::filesystem::path CookedDirectory = GameContentRoot / "cooked";
+    const std::filesystem::path ShaderFile = GameContentRoot / "shaders" / "PulseSurface.slang";
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "pulse.material.json";
+
+    WriteTextFile(
+        ShaderFile,
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.Emissive += float3(Input.ShaderParams.x, Input.ShaderParams.y, Input.ShaderParams.z);
+        return Out;
+    }
+};
+)"
+    );
+    WriteTextFile(
+        MaterialFile,
+        R"({
+            "schema_version": 1,
+            "base_color": [0.05, 0.05, 0.05, 1.0],
+            "roughness": 0.8,
+            "custom_shader": "game://shaders/PulseSurface.slang"
+        })"
+    );
+
+    const core::Result<cooker::MaterialCookSummary> Cooked = cooker::CookMaterialFile(
+        platform::PathToUtf8(MaterialFile),
+        platform::PathToUtf8(CookedDirectory),
+        cooker::MaterialCookOptions{.LogicalKey = "game://materials/pulse"}
+    );
+    REQUIRE(Cooked);
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface shader test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+
+    auto& BoxTransform = World.Get<world::TransformComponent>(Box);
+    BoxTransform.Position = core::WorldPosition64{0.0, 1.0, 0.0};
+    BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+    auto& CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 1.0, 4.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 0.0f, 0.0f});
+
+    auto& Material = World.Get<world::MaterialOverrideComponent>(Box);
+    Material.MaterialAssetPath = core::MaterialPath("game://materials/pulse");
+
+    const auto CaptureWithParams = [&](const core::Vec4& Params) {
+        World.Get<world::MaterialOverrideComponent>(Box).ShaderParams = Params;
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+
+    const render::ImageRgba8 DarkImage = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+    const render::ImageRgba8 BrightImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+
+    const f64 DarkBrightness = CenterRegionBrightness(DarkImage);
+    const f64 BrightBrightness = CenterRegionBrightness(BrightImage);
+    const f64 Difference = plana::test::MeanAbsoluteDifference(DarkImage, BrightImage);
+    INFO(
+        "dark brightness: " << DarkBrightness << ", bright brightness: " << BrightBrightness << ", diff: " << Difference
+    );
+    CHECK(BrightBrightness > DarkBrightness + 0.25);
+    CHECK(Difference > 0.05);
+
+    const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+    Engine.Shutdown();
+}
+#endif

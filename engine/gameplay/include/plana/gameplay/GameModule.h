@@ -23,7 +23,7 @@
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/physics/PhysicsRequests.h"
-#include "plana/physics/PhysicsWorld.h"
+#include "plana/physics/PhysicsTypes.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/world/Components.h"
 #include "plana/world/EntityRef.h"
@@ -33,39 +33,44 @@
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
+namespace plana::physics {
+class PhysicsWorld;
+}  // namespace plana::physics
+
 namespace plana::gameplay {
 
+// Read-only physics queries for game code: the one engine service a game system may list in Reads<>.
+// Holds the physics world as const, so game code can ask but never step, reset or change bodies.
 class GamePhysics {
 public:
     static constexpr std::string_view ServiceName = "GamePhysics";
 
     GamePhysics() = default;
-    explicit GamePhysics(physics::PhysicsWorld& InWorld) noexcept
+    explicit GamePhysics(const physics::PhysicsWorld& InWorld) noexcept
         : World(&InWorld) {}
 
     [[nodiscard]] bool IsValid() const noexcept {
         return World != nullptr;
     }
 
-    [[nodiscard]] physics::RaycastHit RaycastClosest(const physics::RaycastQuery& Query) const {
-        return World->RaycastClosest(Query);
-    }
-    [[nodiscard]] std::vector<physics::RaycastHit> RaycastAll(const physics::RaycastQuery& Query) const {
-        return World->RaycastAll(Query);
-    }
-    [[nodiscard]] physics::SweepHit SweepSphereClosest(const physics::SphereSweepQuery& Query) const {
-        return World->SweepSphereClosest(Query);
-    }
-    [[nodiscard]] physics::SweepHit SweepCapsuleClosest(const physics::CapsuleSweepQuery& Query) const {
-        return World->SweepCapsuleClosest(Query);
-    }
+    [[nodiscard]] u32 LayerBit(core::StringId Layer) const;
+    [[nodiscard]] u32 LayerMask(std::initializer_list<core::StringId> Layers) const;
+    [[nodiscard]] u32 LayerMask(std::span<const core::StringId> Layers) const;
 
-    [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const {
-        return World->IsBodyActive(Entity);
-    }
+    [[nodiscard]] physics::RaycastHit RaycastClosest(const physics::RaycastQuery& Query) const;
+    [[nodiscard]] std::vector<physics::RaycastHit> RaycastAll(const physics::RaycastQuery& Query) const;
+    [[nodiscard]] physics::SweepHit SweepSphereClosest(const physics::SphereSweepQuery& Query) const;
+    [[nodiscard]] std::vector<physics::SweepHit> SweepSphereAll(const physics::SphereSweepQuery& Query) const;
+    [[nodiscard]] physics::SweepHit SweepCapsuleClosest(const physics::CapsuleSweepQuery& Query) const;
+    [[nodiscard]] std::vector<physics::SweepHit> SweepCapsuleAll(const physics::CapsuleSweepQuery& Query) const;
+    [[nodiscard]] std::vector<physics::OverlapHit> OverlapSphere(const physics::SphereOverlapQuery& Query) const;
+    [[nodiscard]] std::vector<physics::OverlapHit> OverlapBox(const physics::BoxOverlapQuery& Query) const;
+    [[nodiscard]] std::vector<physics::OverlapHit> OverlapCapsule(const physics::CapsuleOverlapQuery& Query) const;
+
+    [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;
 
 private:
-    physics::PhysicsWorld* World = nullptr;
+    const physics::PhysicsWorld* World = nullptr;
 };
 
 template <typename AccessType>
@@ -212,6 +217,14 @@ private:
     struct RunCondition {
         RunWhen When = RunWhen::Always;
         core::StringId State{};
+
+        [[nodiscard]] bool IsStateHook() const noexcept {
+            return When == RunWhen::OnEnter || When == RunWhen::OnExit;
+        }
+        // Runs only while the game is in State (or on entering or leaving it).
+        [[nodiscard]] bool InGameState() const noexcept {
+            return When == RunWhen::InState || IsStateHook();
+        }
     };
 
     template <typename GameWorldType>
@@ -242,6 +255,12 @@ private:
     static void ForEachJoinedPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
     void FailNoRun(const std::string& SystemName);
     void Keep(core::Result<void> Added);
+
+    // Fails when Placement breaks a rule for game systems: name prefix, fixed-tick stage, state hooks, known state.
+    [[nodiscard]] core::Result<void> CheckPlacement(
+        const world::SystemPlacement& Placement,
+        const RunCondition& Condition
+    ) const;
 
     using ErasedRun = std::function<void(world::World&)>;
     // Does nothing once an earlier Add failed.

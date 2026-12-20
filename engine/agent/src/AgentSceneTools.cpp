@@ -1,19 +1,20 @@
 // Agent scene tools: scene_load/save/reload/clear, tuning_patch and material_inspect/patch/reset.
 
+#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
-#include "plana/agent/AgentUndoJournal.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -30,10 +31,26 @@ const core::TypeDescriptor& SceneLoadParams::DescribeType() {
 const core::TypeDescriptor& SceneSaveParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneSaveParams>("SceneSaveParams")
                                                        .Field("Path", &SceneSaveParams::Path)
-                                                       .Required()
-                                                       .Describe("Logical VFS path inside a writable mount")
+                                                       .Describe(
+                                                           "Logical VFS path inside a writable mount; empty "
+                                                           "saves the loaded scene's own file"
+                                                       )
                                                        .Build();
     return Descriptor;
+}
+
+const core::TypeDescriptor& NavigationBakeParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<NavigationBakeParams>("NavigationBakeParams").Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleNavigationBake(const NavigationBakeParams&) {
+    const auto Path = TargetRuntime.CookNavigation();
+    if (!Path) {
+        return core::Fail(Path.error());
+    }
+    return core::Json{{"path", *Path}};
 }
 
 const core::TypeDescriptor& SceneReloadParams::DescribeType() {
@@ -49,7 +66,7 @@ const core::TypeDescriptor& SceneClearParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleSceneLoad(const SceneLoadParams& Params) {
     const std::string& Path = Params.Path;
     if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
         return core::Fail(std::move(Physical).error());
@@ -66,21 +83,27 @@ core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const SceneLoadParams&
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneSave(const SceneSaveParams& Params) {
-    const std::string& Path = Params.Path;
-    core::Result<std::string> PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path);
+core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveParams& Params) {
+    const std::string Path = Params.Path.empty() ? TargetRuntime.GetLoadedScenePath() : Params.Path;
+    if (Path.empty()) {
+        return core::Fail(core::ErrorCode::Refused, "no scene file is loaded; pass the 'path' to save it to");
+    }
+    // The loaded file may lie outside the mounts (opened by path at start); any other path must name a mount.
+    core::Result<std::string> PhysicalPath = Params.Path.empty()
+        ? core::Result<std::string>(TargetRuntime.GetVfs().ResolveWritePath(Path))
+        : ResolveAgentWritePath(TargetRuntime, Path);
     if (!PhysicalPath) {
         return core::Fail(std::move(PhysicalPath).error());
     }
     const usize EditedEntities = TargetRuntime.GetSceneEdits().GetEntityCount();
-    if (UndoJournal != nullptr) {
+    // Saving is not an edit of its own: only a step that is still open (an AI reply) also takes back the prefab files
+    // it saved.
+    if (UndoStep* const Step = Undo.TryGetOpenStep(*RunningSource)) {
         world::SceneEditSet Preview = TargetRuntime.GetSceneEdits();
         if (const core::Result<std::vector<world::PrefabPatchBack>> Planned =
                 world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Preview)) {
             for (const world::PrefabPatchBack& Patch : *Planned) {
-                UndoJournal->BeforePrefabFileWrite(
-                    TargetRuntime.GetVfs().ResolveMountedWritePath(Patch.Prefab.GetPath())
-                );
+                Step->BeforePrefabFileWrite(TargetRuntime.GetVfs().ResolveMountedWritePath(Patch.Prefab.GetPath()));
             }
         }
     }
@@ -106,7 +129,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const SceneSaveParams&
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneReload(const SceneReloadParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleSceneReload(const SceneReloadParams& /*Params*/) {
     const std::string Path = TargetRuntime.GetLoadedScenePath();
     if (Path.empty()) {
         return core::Fail(
@@ -128,7 +151,7 @@ core::Result<core::Json> AgentDispatcher::HandleSceneReload(const SceneReloadPar
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSceneClear(const SceneClearParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleSceneClear(const SceneClearParams& Params) {
     const std::string& NewName = Params.SceneName;
     TargetRuntime.ClearWorldScene(NewName);
     return core::Json{
@@ -151,16 +174,49 @@ const core::TypeDescriptor& TuningPatchParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const TuningPatchParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleTuningPatch(const TuningPatchParams& Params) {
     const std::string& Domain = Params.Domain;
-    if (UndoJournal != nullptr) {
-        UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
-    }
+    const core::Json Before = world::TuningFileJson(TargetRuntime.GetWorld(), Domain);
     core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params.Patch);
     if (!Patched) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
+    RecordUndoStep().AfterTuningPatch(Domain, Before);
     return Patched;
+}
+
+const core::TypeDescriptor& TuningSaveParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<TuningSaveParams>("TuningSaveParams")
+                                                       .Field("Domain", &TuningSaveParams::Domain)
+                                                       .Required()
+                                                       .Describe("Tuning domain, as in tuning_patch")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleTuningSave(const TuningSaveParams& Params) {
+    const world::TuningSlot* const Slot = TargetRuntime.GetWorld().FindTuning(Params.Domain);
+    if (Slot == nullptr) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("no tuning domain '{}'", Params.Domain));
+    }
+    const std::string Path = world::TuningConfigPath(*Slot);
+    if (core::Result<void> Saved =
+            world::SaveTuningFile(TargetRuntime.GetWorld(), Slot->Name, TargetRuntime.GetVfs(), Path);
+        !Saved) {
+        return core::Fail(std::move(Saved).error());
+    }
+    return core::Json{{"domain", Params.Domain}, {"path", Path}};
+}
+
+const core::TypeDescriptor& ContentReloadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ContentReloadParams>("ContentReloadParams").Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleContentReload(const ContentReloadParams& /*Params*/) {
+    TargetRuntime.RequestFullReload();
+    return core::Json{{"requested", true}};
 }
 
 const core::TypeDescriptor& MaterialInspectParams::DescribeType() {
@@ -193,22 +249,26 @@ const core::TypeDescriptor& MaterialResetParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleMaterialInspect(const MaterialInspectParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialInspect(const MaterialInspectParams& Params) {
     return InspectMaterials(TargetRuntime, Params.Target);
 }
 
-core::Result<core::Json> AgentDispatcher::HandleMaterialPatch(const MaterialPatchParams& Params) {
-    if (UndoJournal != nullptr) {
-        UndoJournal->BeforeMaterialChange(TargetRuntime);
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialPatch(const MaterialPatchParams& Params) {
+    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    core::Result<core::Json> Patched = PatchMaterial(TargetRuntime, Params.Path, Params.Fields);
+    if (Patched) {
+        RecordUndoStep().AfterMaterialChange(std::move(Before));
     }
-    return PatchMaterial(TargetRuntime, Params.Path, Params.Fields);
+    return Patched;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleMaterialReset(const MaterialResetParams& Params) {
-    if (UndoJournal != nullptr) {
-        UndoJournal->BeforeMaterialChange(TargetRuntime);
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialReset(const MaterialResetParams& Params) {
+    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    const u32 ResetCount = ResetMaterialOverrides(TargetRuntime, Params.Path);
+    if (ResetCount > 0u) {
+        RecordUndoStep().AfterMaterialChange(std::move(Before));
     }
-    return core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Params.Path)}};
+    return core::Json{{"reset", ResetCount}};
 }
 
 }  // namespace plana::agent

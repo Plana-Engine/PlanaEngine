@@ -6,6 +6,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/physics/PhysicsTypes.h"
 
@@ -13,7 +14,6 @@ namespace plana::physics {
 
 struct RigidBodyComponent {
     BodyMotionKind MotionKind = BodyMotionKind::Dynamic;
-    PhysicsLayer Layer = PhysicsLayer::DynamicProp;
     f32 MassKg = 25.0f;
     f32 LinearDamping = 0.05f;
     f32 AngularDamping = 0.05f;
@@ -53,6 +53,7 @@ struct RigidBodyRuntimeComponent {
 
 struct ColliderComponent {
     ColliderShapeKind Shape = ColliderShapeKind::Box;
+    core::StringId Layer = DefaultPhysicsLayer;
     core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
     f32 Radius = 0.5f;
     f32 HalfHeight = 0.5f;
@@ -68,6 +69,8 @@ struct ColliderComponent {
 };
 
 struct SensorComponent {
+    std::vector<core::StringId> DetectLayers;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

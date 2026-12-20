@@ -155,12 +155,14 @@ struct UiBindingFrame {
     void Begin(const world::World* InGame) {
         Rows.clear();
         Fields.clear();
+        ArrayElements.clear();
         Game = InGame;
     }
 
     const world::World* Game = nullptr;
     // Read each source once. Rows point into immutable field values, stable across unordered_map rehashes.
     std::unordered_map<const core::FieldDescriptor*, core::Json> Fields;
+    std::unordered_map<const core::FieldDescriptor*, std::unordered_map<usize, core::Json>> ArrayElements;
     std::unordered_map<u64, const core::Json*> Rows;
 };
 
@@ -178,6 +180,13 @@ struct UiDrag {
     world::EntityRef Source{};
     core::Vec2 StartPixels{0.0f, 0.0f};
     bool Dragging = false;
+};
+
+// Where the pointer stood on the last frame that had one, so only real pointer motion clears keyboard focus.
+struct UiPointer {
+    static constexpr std::string_view ResourceName = "UiPointer";
+
+    std::optional<core::Vec2> LastPixels;
 };
 
 struct UiPreviewItem {
@@ -226,7 +235,11 @@ struct SliderTrack {
 [[nodiscard]] core::Result<void> AddTextInputSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
+// Progress T (0..1) shaped by Easing, for UiTransition and UiClip.
+[[nodiscard]] f32 Ease(UiEasing Easing, f32 T);
+
 [[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddTransitionSystems(UiScheduler& Systems);
+[[nodiscard]] core::Result<void> AddClipSystems(UiScheduler& Systems);
 
 }  // namespace plana::ui

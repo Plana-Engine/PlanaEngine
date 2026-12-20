@@ -88,7 +88,7 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 15> NamedTargets = {{
+constexpr std::array<BindTargetName, 16> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
@@ -101,6 +101,7 @@ constexpr std::array<BindTargetName, 15> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.text"},
     {.Target = ui::UiBindTarget::NodeWidth, .Name = "Node.width"},
     {.Target = ui::UiBindTarget::NodeHeight, .Name = "Node.height"},
+    {.Target = ui::UiBindTarget::NodeDisplay, .Name = "Node.display"},
     {.Target = ui::UiBindTarget::ButtonDisabled, .Name = "Button.disabled"},
     {.Target = ui::UiBindTarget::DragPayload, .Name = "DragSource.payload"},
     {.Target = ui::UiBindTarget::Texture, .Name = "TextureNode.texture"},
@@ -156,6 +157,95 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
         return Fail(std::move(From).error());
     }
     Parsed.From = std::move(*From);
+    return Parsed;
+}
+
+Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
+    Json Out = Json::MakeObject();
+    Out["time_sec"] = FieldCodec<f32>::ToJson(Value.TimeSec);
+    Out["translation_pixels"] = FieldCodec<Vec2>::ToJson(Value.TranslationPixels);
+    Out["scale"] = FieldCodec<Vec2>::ToJson(Value.Scale);
+    Out["rotation"] = FieldCodec<Degrees>::ToJson(Value.Rotation);
+    Out["opacity"] = FieldCodec<f32>::ToJson(Value.Opacity);
+    for (const auto& [Name, Color] : {
+             std::pair{"fill_color", &Value.FillColor},
+             std::pair{"border_color", &Value.BorderColor},
+             std::pair{"text_color", &Value.TextColor},
+         }) {
+        if (Color->has_value()) {
+            Out[Name] = FieldCodec<Vec4>::ToJson(**Color);
+        }
+    }
+    Out["easing"] = FieldCodec<ui::UiEasing>::ToJson(Value.Easing);
+    return Out;
+}
+
+namespace {
+
+template <typename ValueType>
+Result<void> ReadClipKeyField(const Json& Key, std::string_view Name, ValueType& Out) {
+    if (!Key.Contains(Name)) {
+        return {};
+    }
+    Result<ValueType> Read = FieldCodec<ValueType>::FromJson(Key[Name]);
+    if (!Read) {
+        return Fail(std::move(Read).error().WithContext(std::format("UiClip key '{}'", Name)));
+    }
+    Out = *std::move(Read);
+    return {};
+}
+
+}  // namespace
+
+Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
+    constexpr std::array<std::string_view, 9> Known{
+        "time_sec",
+        "translation_pixels",
+        "scale",
+        "rotation",
+        "opacity",
+        "fill_color",
+        "border_color",
+        "text_color",
+        "easing"
+    };
+    if (!Value.IsObject()) {
+        return Fail(
+            ErrorCode::InvalidData,
+            R"(expected a key such as {"time_sec": 1, "translation_pixels": [100, 0]})"
+        );
+    }
+    for (const auto& [Name, Field] : Value.Members()) {
+        if (std::ranges::find(Known, std::string_view(Name)) == Known.end()) {
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format(
+                    "UiClip key has no field '{}' (known: time_sec, translation_pixels, scale, rotation, opacity, "
+                    "fill_color, border_color, text_color, easing)",
+                    Name
+                )
+            );
+        }
+    }
+    ui::UiClipKey Parsed;
+    for (const Result<void>& Read : {
+             ReadClipKeyField(Value, "time_sec", Parsed.TimeSec),
+             ReadClipKeyField(Value, "translation_pixels", Parsed.TranslationPixels),
+             ReadClipKeyField(Value, "scale", Parsed.Scale),
+             ReadClipKeyField(Value, "rotation", Parsed.Rotation),
+             ReadClipKeyField(Value, "opacity", Parsed.Opacity),
+             ReadClipKeyField(Value, "fill_color", Parsed.FillColor),
+             ReadClipKeyField(Value, "border_color", Parsed.BorderColor),
+             ReadClipKeyField(Value, "text_color", Parsed.TextColor),
+             ReadClipKeyField(Value, "easing", Parsed.Easing),
+         }) {
+        if (!Read) {
+            return Fail(Read.error());
+        }
+    }
+    if (Parsed.TimeSec < 0.0f || Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
+        return Fail(ErrorCode::InvalidData, "UiClip key: time_sec is at least 0 and opacity is from 0 to 1");
+    }
     return Parsed;
 }
 
@@ -528,6 +618,27 @@ const core::TypeDescriptor& UiTransitionRuntimeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& UiClipComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiClipComponent>("UiClip", "Keyframes that move, scale, turn and fade a Node on the UI clock")
+            .Requires<NodeComponent>()
+            .Field("Keys", &UiClipComponent::Keys)
+            .Describe("In time order")
+            .Field("Loop", &UiClipComponent::Loop)
+            .Describe("Start over after the last key; otherwise hold it")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiClipRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiClipRuntimeComponent>("UiClipRuntime", "Where a UiClip is")
+            .MarkRuntimeOnly()
+            .Field("StartSec", &UiClipRuntimeComponent::StartSec)
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& ButtonComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ButtonComponent>("Button", "A Node players press: click, or confirm while focused")
@@ -695,7 +806,7 @@ const core::TypeDescriptor& SplitterComponent::DescribeType() {
             .Requires<ButtonComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent, MenuComponent>()
             .Field("Target", &SplitterComponent::Target)
-            .Describe("UUID of the sibling Node it resizes")
+            .Describe("Sibling Node it resizes (its name in .ui.json, or UUID)")
             .Field("MinPixels", &SplitterComponent::MinPixels)
             .Describe("Smallest size of Target, reference pixels")
             .AtLeast(0.0)

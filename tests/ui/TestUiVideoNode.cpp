@@ -20,7 +20,7 @@ constexpr const char* Popup = R"({
   "schema_version": 5,
   "screen": "tutorial",
   "entities": [
-    {"uuid": "7b000000-0000-4000-8000-000000000001", "name": "clip", "components": {
+    {"name": "clip", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "640px", "height": "360px"},
       "VideoNode": {"video": "game://videos/tutorial", "loop": true, "finished_action": "tutorial.done"}}}
   ]

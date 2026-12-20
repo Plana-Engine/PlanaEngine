@@ -9,6 +9,7 @@
 
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
+#include "TestValueOf.h"
 #include "ThirdPersonCourseState.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
@@ -73,7 +74,8 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
     test::StepJoinTick(Engine);
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
 
     const auto Call = [&Dispatcher](const char* Method, const plana::core::Json& Params) {
         return Dispatcher.ExecuteRequest({
@@ -124,7 +126,7 @@ TEST_CASE(
     CHECK(Runner["finished"] == true);
     CHECK(Runner["finished_goal"] == "CourseGoal");
     CHECK(Runner["finished_sim_tick"].IsInteger());
-    CHECK(Runner["position"][2].AsF64().value_or(0.0) < -4.0);
+    CHECK(test::ValueOf(Runner["position"][2].AsF64()) < -4.0);
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -188,7 +190,8 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
     test::StepJoinTick(Engine);
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& World = Engine.GetWorld();
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());

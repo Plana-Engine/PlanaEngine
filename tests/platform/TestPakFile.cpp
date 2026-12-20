@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/PakFile.h"
@@ -50,7 +51,7 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     REQUIRE(Vfs.Initialize());
     REQUIRE(Vfs.MountPak(PakPath, 200));
 
-    CHECK(Vfs.ReadText("engine://pak_test/a.scene.json").value_or("") == "{\"a\":1}");
+    CHECK(plana::test::ValueOf(Vfs.ReadText("engine://pak_test/a.scene.json")) == "{\"a\":1}");
     const plana::core::Result<std::vector<u8>> Bytes = Vfs.ReadBytes("cooked/pak_test_asset.passet");
     REQUIRE(Bytes);
     CHECK(std::string(Bytes->begin(), Bytes->end()) == "cooked bytes");
@@ -83,7 +84,7 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     const std::filesystem::path Loose = Root / "loose";
     WriteTestFile(Loose / "pak_test" / "a.scene.json", "{\"loose\":true}");
     REQUIRE(Vfs.MountDirectory("engine", Loose.generic_string(), 300));
-    CHECK(Vfs.ReadText("engine://pak_test/a.scene.json").value_or("") == "{\"loose\":true}");
+    CHECK(plana::test::ValueOf(Vfs.ReadText("engine://pak_test/a.scene.json")) == "{\"loose\":true}");
 
     std::filesystem::remove_all(Root, Ec);
 }
@@ -131,7 +132,7 @@ TEST_CASE("VFS reads say which file failed and why", "[platform][vfs]") {
     plana::platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize({.CustomContentRoot = Root.Path.generic_string()}));
 
-    CHECK(Vfs.ReadText("engine://empty.txt").value_or("x").empty());
+    CHECK(plana::test::ValueOf(Vfs.ReadText("engine://empty.txt")).empty());
     const plana::core::Result<std::string> Missing = Vfs.ReadText("engine://absent.txt");
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == plana::core::ErrorCode::NotFound);

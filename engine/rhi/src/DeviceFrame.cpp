@@ -92,7 +92,7 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
         return false;
     }
 
-    CommandList Command(this, Impl->ImmediateCommand);
+    CommandList Command(*this, Impl->ImmediateCommand);
     RecordFunction(Command);
 
     if (vkEndCommandBuffer(Impl->ImmediateCommand) != VK_SUCCESS) {
@@ -239,7 +239,7 @@ bool Device::BeginFrame(CommandList& OutCommand) {
     }
 
     Impl->FrameActive = true;
-    OutCommand = CommandList(this, Frame.CommandBuffer);
+    OutCommand = CommandList(*this, Frame.CommandBuffer);
     return true;
 }
 

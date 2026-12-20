@@ -14,7 +14,7 @@ namespace {
 
 using UseDrawersWorld = gameplay::GameWorld<
     world::Reads<gameplay::InteractionMessage, gameplay::KinematicMoverRuntimeComponent>,
-    world::Writes<DrawerComponent>,
+    world::Writes<DrawerComponent, gameplay::InteractableComponent>,
     world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest>>;
 
 void UseDrawers(UseDrawersWorld& World) {
@@ -25,12 +25,18 @@ void UseDrawers(UseDrawersWorld& World) {
         if (Drawer == nullptr || Rest == nullptr || !Rest->HasRest) {
             continue;
         }
-        const bool ShowContents = OperateDrawer(*Drawer);
+        const DrawerActionResult Result = ApplyDrawerAction(*Drawer, Interaction.Action);
+        if (Result == DrawerActionResult::Ignored) {
+            continue;
+        }
+        if (auto* Interactable = World.TryGet<gameplay::InteractableComponent>(Entity)) {
+            SyncDrawerAffordances(*Interactable, *Drawer);
+        }
         World.SendRequest(DrawerMove(Interaction.Target, *Drawer, Rest->RestRotation));
         if (Drawer->SlideSound.IsSet()) {
             World.SendRequest(world::SoundPlayRequest{.Cue = Drawer->SlideSound, .Emitter = Interaction.Target});
         }
-        if (ShowContents && Drawer->Contents.IsSet()) {
+        if (Result == DrawerActionResult::OpenedFirstTime && Drawer->Contents.IsSet()) {
             World.GetCommands().SpawnPrefab(
                 Drawer->Contents,
                 world::PrefabSpawnOptions{
@@ -49,8 +55,8 @@ const core::TypeDescriptor& DrawerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<DrawerComponent>(
             "Drawer",
-            "Horror sample drawer (a KinematicMover with its origin in the middle of its top face): interact slides it "
-            "out toward its front or back; its Contents appear the first time it opens."
+            "Horror sample drawer (a KinematicMover with its origin in the middle of its top face): open and close "
+            "affordances slide it; its Contents appear the first time it opens."
         )
             .Field("OpenDistanceM", &DrawerComponent::OpenDistanceM)
             .AtLeast(0.0)
@@ -64,11 +70,37 @@ const core::TypeDescriptor& DrawerComponent::DescribeType() {
     return Descriptor;
 }
 
-bool OperateDrawer(DrawerComponent& Drawer) {
-    Drawer.Open = !Drawer.Open;
-    const bool FirstOpening = Drawer.Open && !Drawer.Emptied;
-    Drawer.Emptied = Drawer.Emptied || Drawer.Open;
-    return FirstOpening;
+DrawerActionResult ApplyDrawerAction(DrawerComponent& Drawer, core::StringId Action) {
+    if (Action == OpenDrawerAction) {
+        if (Drawer.Open) {
+            return DrawerActionResult::Ignored;
+        }
+        Drawer.Open = true;
+        const bool FirstOpening = !Drawer.Emptied;
+        Drawer.Emptied = true;
+        return FirstOpening ? DrawerActionResult::OpenedFirstTime : DrawerActionResult::Opened;
+    }
+    if (Action == CloseDrawerAction) {
+        if (!Drawer.Open) {
+            return DrawerActionResult::Ignored;
+        }
+        Drawer.Open = false;
+        return DrawerActionResult::Closed;
+    }
+    return DrawerActionResult::Ignored;
+}
+
+void SyncDrawerAffordances(gameplay::InteractableComponent& Interactable, const DrawerComponent& Drawer) {
+    gameplay::SetInteractionActionAvailability(
+        Interactable,
+        OpenDrawerAction,
+        Drawer.Open ? gameplay::InteractionAvailability::Hidden : gameplay::InteractionAvailability::Available
+    );
+    gameplay::SetInteractionActionAvailability(
+        Interactable,
+        CloseDrawerAction,
+        Drawer.Open ? gameplay::InteractionAvailability::Available : gameplay::InteractionAvailability::Hidden
+    );
 }
 
 core::Vec3 DrawerOpenOffsetM(const DrawerComponent& Drawer, const core::Quat& RestRotation) {
@@ -95,7 +127,7 @@ void RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems) {
         HorrorState::Playing,
         {.Name = "horror_sample.use_drawers",
          .Stage = world::SystemStage::PostPhysics,
-         .After = {"gameplay.interaction"}},
+         .After = {"gameplay.interaction", "horror_sample.use_doors"}},
         UseDrawers
     );
 }

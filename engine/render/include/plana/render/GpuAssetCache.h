@@ -41,7 +41,7 @@ struct GpuMaterialData {
     u32 DetailNormalBindlessIndex = 0xFFFFFFFFu;
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
-    u32 Reserved0 = 0;
+    u32 ToonControlBindlessIndex = 0xFFFFFFFFu;
 
     constexpr bool operator==(const GpuMaterialData&) const noexcept = default;
 };
@@ -138,6 +138,7 @@ public:
     [[nodiscard]] u32 GetMorphDeltaBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetMaterialBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
+    [[nodiscard]] std::string_view GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept;
 
     [[nodiscard]] usize GetLastFrameUploadedBytes() const noexcept;
     [[nodiscard]] core::Json Inspect() const;

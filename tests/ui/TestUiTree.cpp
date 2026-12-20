@@ -52,7 +52,7 @@ constexpr const char* OutlineScreen = R"({
   "screen": "outline",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "e2000000-0000-4000-8000-000000000001", "name": "outline", "components": {
+    {"name": "outline", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
                "overflow_y": "Scroll"},
       "ScrollPosition": {},
@@ -65,20 +65,20 @@ constexpr const char* RowTemplate = R"({
   "schema_version": 5,
   "screen": "outline_row",
   "entities": [
-    {"uuid": "e2000000-0000-4000-8000-0000000000a1", "name": "row", "components": {
+    {"name": "row", "components": {
       "Node": {"height": "40px", "flex_direction": "Row"}}},
-    {"uuid": "e2000000-0000-4000-8000-0000000000a2", "name": "toggle", "components": {
+    {"name": "toggle", "components": {
       "Node": {"width": "40px", "height": "40px"},
       "Button": {"style": "row"},
       "Checkbox": {"style": "checkbox"},
       "TreeToggle": {},
       "Visibility": {"value": "Inherited"},
-      "ChildOf": {"parent": "e2000000-0000-4000-8000-0000000000a1"}}},
-    {"uuid": "e2000000-0000-4000-8000-0000000000a3", "name": "label", "components": {
+      "ChildOf": {"parent": "row"}}},
+    {"name": "label", "components": {
       "Node": {},
       "Text": {"key": "file", "style": "body"},
       "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item.name"}]},
-      "ChildOf": {"parent": "e2000000-0000-4000-8000-0000000000a1"}}}
+      "ChildOf": {"parent": "row"}}}
   ]
 })";
 

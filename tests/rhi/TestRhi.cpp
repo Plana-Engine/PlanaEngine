@@ -276,12 +276,12 @@ TEST_CASE(
 
         REQUIRE(WindowRuntime.Initialize(WindowConfig));
         REQUIRE(WindowRuntime.IsGraphicsActive());
-        REQUIRE(WindowRuntime.GetRenderer()->GetDevice().HasSwapchain());
+        REQUIRE(WindowRuntime.TryGetRenderer()->GetDevice().HasSwapchain());
 
         const auto WinStats = WindowRuntime.Run();
         REQUIRE(WinStats.FramesExecuted == 5);
 
-        const auto WindowValidationStats = WindowRuntime.GetRenderer()->GetDevice().GetValidationStats();
+        const auto WindowValidationStats = WindowRuntime.TryGetRenderer()->GetDevice().GetValidationStats();
         INFO(
             "Window Validation Errors=" << WindowValidationStats.ErrorCount
                                         << " Warnings=" << WindowValidationStats.WarningCount

@@ -194,7 +194,11 @@ u32 CountSequenceKeyCutsCrossed(const std::vector<SequenceKey>& Keys, f32 FromSe
 namespace {
 
 using SequenceWorld = world::SystemWorld<
-    world::Reads<world::AudioClock, world::SequencePlayerComponent, world::DirectionalLightComponent>,
+    world::Reads<
+        world::AudioClock,
+        world::SequencePlayerComponent,
+        world::GlobalTransformComponent,
+        world::DirectionalLightComponent>,
     world::Writes<
         world::SequencePlayerRuntimeComponent,
         world::DirectionalLightRuntimeComponent,
@@ -220,6 +224,7 @@ struct SequenceTick {
 struct PlayerTick {
     SequenceWorld& World;
     const world::SequencePlayerComponent& Player;
+    const world::GlobalTransformComponent& Anchor;
     world::SequencePlayerRuntimeComponent& Run;
     SequencePlayerCache& Cache;
     const SequenceDescription& Sequence;
@@ -242,8 +247,12 @@ struct PlayerTick {
     if (!Path.IsSet()) {
         return nullptr;
     }
-    if (!Lease.IsValid()) {
+    const asset::AssetLoadState State =
+        Lease.IsValid() ? Assets.GetAnimationState(Lease) : asset::AssetLoadState::Unloaded;
+    if (State == asset::AssetLoadState::Unloaded) {
         Lease = SyncAssets ? Assets.LoadAnimationSync(Path.GetPath()) : Assets.LoadAnimationAsync(Path.GetPath());
+    } else if (SyncAssets && State == asset::AssetLoadState::Loading) {
+        Assets.Wait(Lease);
     }
     if (Assets.GetAnimationState(Lease) != asset::AssetLoadState::Ready) {
         return nullptr;
@@ -450,11 +459,12 @@ void SyncTrackMusic(
     }
 }
 
+// The shot's pose is in the player entity's frame (its world position and rotation, not its scale).
 void PlaceCamera(
     const PlayerTick& At,
     world::EntityId CameraEntity,
-    const core::Vec3& Position,
-    const core::Quat& Rotation,
+    const core::Vec3& LocalPosition,
+    const core::Quat& LocalRotation,
     std::optional<f32> FovYDeg,
     u32 CutsCrossed
 ) {
@@ -463,12 +473,8 @@ void PlaceCamera(
     if (CameraTransform == nullptr || Camera == nullptr) {
         return;
     }
-    CameraTransform->Position = core::WorldPosition64{
-        static_cast<f64>(Position.x),
-        static_cast<f64>(Position.y),
-        static_cast<f64>(Position.z),
-    };
-    CameraTransform->Rotation = Rotation;
+    CameraTransform->Position = At.Anchor.Position.Translated(At.Anchor.Rotation * LocalPosition);
+    CameraTransform->Rotation = glm::normalize(At.Anchor.Rotation * LocalRotation);
     auto* Projection = At.World.TryGet<world::ProjectionComponent>(CameraEntity);
     if (Projection != nullptr && FovYDeg.has_value() && std::isfinite(*FovYDeg) && *FovYDeg > 0.0f) {
         Projection->FovYDeg = std::clamp(core::Degrees{*FovYDeg}, world::CameraMinFovYDeg, world::CameraMaxFovYDeg);
@@ -670,6 +676,7 @@ void StepPlayer(
     const PlayerTick At{
         .World = World,
         .Player = Player,
+        .Anchor = World.Get<world::GlobalTransformComponent>(Entity),
         .Run = Run,
         .Cache = Cache,
         .Sequence = *Loaded,

@@ -71,7 +71,7 @@ TEST_CASE("Canonical JSON text is stable and line-local", "[world][core][json]")
 
     const plana::core::Json Reparsed = plana::test::ParseJsonText(Expected);
     CHECK(ToCanonicalJsonText(Reparsed) == Expected);
-    CHECK(Reparsed["components"]["Transform"]["position"][0].AsF32().value_or(0.0f) == 0.1f);
+    CHECK(Reparsed["components"]["Transform"]["position"][0].AsF32() == 0.1f);
 }
 
 TEST_CASE("Committed content JSON files are in canonical form", "[world][core][json][content]") {

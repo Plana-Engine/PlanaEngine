@@ -112,6 +112,26 @@ struct TransparentDrawItem {
     bool DoubleSided = false;
     f32 CameraDepthSquared = 0.0f;
     u64 TieKey = 0;
+    std::string CustomShaderPath;
+};
+
+struct CustomOpaqueDrawItem {
+    u32 InstanceIndex = 0;
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    i32 BaseVertex = 0;
+    bool DoubleSided = false;
+    std::string CustomShaderPath;
+};
+
+struct CustomSurfacePipelineSet {
+    rhi::ShaderHandle OpaqueFs{};
+    rhi::ShaderHandle TransparentFs{};
+    rhi::GraphicsPipelineHandle OpaqueSingleSided{};
+    rhi::GraphicsPipelineHandle OpaqueDoubleSided{};
+    rhi::GraphicsPipelineHandle TransparentSingleSided{};
+    rhi::GraphicsPipelineHandle TransparentDoubleSided{};
+    bool Failed = false;
 };
 
 [[nodiscard]] inline bool IsSphereInCpuFrustum(
@@ -312,15 +332,21 @@ struct Renderer::ImplState {
     static constexpr u32 MaxShadowCascades = 4;
     static constexpr u32 MaxBloomMips = 6;
     static constexpr u32 ToonRampAtlasWidth = 256;
+    static constexpr u32 ToonRampAtlasHeight = ToonRampRowCount * 2u;
     static constexpr u32 ToonMatCapDimension = 128;
     static constexpr usize InitialMaxDebugLineVertices = 16384;
     static constexpr usize InitialMaxInstances = 4096;
     static constexpr usize InitialOverlayVertices = 16384;
     static constexpr usize InitialOverlayIndices = 32768;
-    static constexpr u32 SkyCubeDimension = 128;
-    static constexpr u32 SkyCubeMips = 4;
+    struct SkyCubeSizes {
+        u32 SkyDimension = 0;
+        u32 SkyMips = 0;
+        u32 PrefilterDimension = 0;
+    };
+    static constexpr SkyCubeSizes GradientSkyCubes{.SkyDimension = 128, .SkyMips = 4, .PrefilterDimension = 64};
+    static constexpr SkyCubeSizes PanoramaSkyCubes{.SkyDimension = 1024, .SkyMips = 8, .PrefilterDimension = 256};
     static constexpr u32 IrradianceCubeDimension = 32;
-    static constexpr u32 PrefilterCubeDimension = 64;
+    static constexpr u32 ProbePrefilterCubeDimension = 64;
     static constexpr u32 PrefilterCubeMips = 5;
     static constexpr u32 BrdfLutDimension = 128;
 
@@ -331,6 +357,7 @@ struct Renderer::ImplState {
     PipelineRegistry PipelineRecipes;
     RendererShaders Shaders;
     RendererPipelines Pipelines;
+    std::map<std::string, CustomSurfacePipelineSet, std::less<>> CustomSurfacePipelines;
     u64 ShaderReloadAttempts = 0;
     u64 ShaderReloadsApplied = 0;
     bool LastShaderReloadOk = true;
@@ -570,6 +597,9 @@ struct Renderer::ImplState {
             rhi::Device::InvalidBindlessIndex,
         };
         u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::TextureHandle ToonHairDepth{};
+        rhi::ResourceState ToonHairDepthState = rhi::ResourceState::Undefined;
+        u32 ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
         rhi::TextureHandle PrepassNormalRoughness{};
         rhi::ResourceState PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
         u32 PrepassNormalRoughnessBindless = rhi::Device::InvalidBindlessIndex;
@@ -598,6 +628,8 @@ struct Renderer::ImplState {
         u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
         u32 ColorLutBindless = rhi::Device::InvalidBindlessIndex;
         std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
+        core::Vec3 BakedToonCoolTint{0.78f, 0.84f, 1.0f};
+        f32 BakedToonCoolBlend = 0.0f;
         u64 ToonRampBakeCount = 0;
         u64 UploadedLutRevision = 0;
         u32 UploadedLutSize = 0;
@@ -622,6 +654,8 @@ struct Renderer::ImplState {
         core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
         core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
         core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
+        u32 BakedSkyTexture = rhi::Device::InvalidBindlessIndex;
+        f32 BakedSkyYawRadians = 0.0f;
     };
     IblState Ibl{};
 
@@ -890,6 +924,9 @@ struct Renderer::ImplState {
 
     void EnsureTonyLut();
 
+    [[nodiscard]] const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view CustomShaderPath);
+    void DestroyCustomSurfacePipelines();
+
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
     [[nodiscard]] bool EnsureDebugLineBufferCapacity(usize NeededVertices);
@@ -949,6 +986,8 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 
+    void DestroyViewportTargets();
+    void CreateViewportPrepassTargets(u32 NewViewW, u32 NewViewH);
     [[nodiscard]] bool RecreateViewportTargets(u32 NewViewW, u32 NewViewH);
 
     [[nodiscard]] bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight);
@@ -993,6 +1032,7 @@ struct Renderer::ImplState {
         std::vector<GpuInstanceData> CpuInstances{};
         std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
         std::vector<TransparentDrawItem> TransparentDraws{};
+        std::vector<CustomOpaqueDrawItem> CustomOpaqueDraws{};
         std::vector<TransparentRun> TransparentRuns{};
         std::vector<TransparentDrawItem> SeeThroughDraws{};
         std::vector<SelectedOutlineDrawItem> SelectedDraws{};
@@ -1000,6 +1040,7 @@ struct Renderer::ImplState {
         u32 OutlineInstanceCount{0};
         u32 HairStencilInstanceCount{0};
         bool RunDepthPrepass{false};
+        bool RunHairDepth{false};
         bool RunOcclusionCulling{false};
         bool RunSeeThrough{false};
         bool RunScreenOcclusion{false};
@@ -1045,6 +1086,7 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphParticleRefractionShift{};
         RenderGraphTextureHandle RenderGraphRefractedHdr{};
         RenderGraphTextureHandle RenderGraphPrepassDepth{};
+        RenderGraphTextureHandle RenderGraphToonHairDepth{};
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
         RenderGraphTextureHandle RenderGraphPrepassNormalRoughness{};
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenReflection{};
@@ -1089,8 +1131,30 @@ struct Renderer::ImplState {
         const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
         std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
     );
+    // AppendObjectInstances's steps.
+    struct ActiveMorphRange {
+        u32 Offset = 0u;
+        u32 Count = 0u;
+    };
+    [[nodiscard]] bool ResolveObjectSlices(const RenderObject& Object, std::vector<GpuSubmeshDrawSlice>& SubmeshSlices);
+    [[nodiscard]] ActiveMorphRange AppendObjectMorphChannels(
+        FrameState& F,
+        const RenderObject& Object,
+        u32 MeshMorphTargetCount
+    );
+    void AppendSliceDrawItems(
+        FrameState& F,
+        const RenderObject& Object,
+        const GpuSubmeshDrawSlice& Slice,
+        const GpuInstanceData& Instance,
+        u32 InstanceIndex,
+        u64 TieKey,
+        bool DrawSeeThrough,
+        const std::array<core::Vec4, 6>& PreparedFrustumPlanes
+    );
     void CreateSharedSamplers();
     [[nodiscard]] bool CreateIblTextures();
+    [[nodiscard]] bool CreateSkyCubes(const SkyCubeSizes& Sizes);
     [[nodiscard]] bool CreateFrameRingBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
     [[nodiscard]] core::Result<void> LoadShadersAndPipelines();
@@ -1106,6 +1170,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool PrepareDebugLinesAndOverlay(FrameState& F);
     void UploadDebugLinesAndOverlay(FrameState& F);
     void UploadInstanceBuffers(const FrameState& F);
+    void PopulateToonSceneGlobals(const FrameState& F, f32 PixelScale, GpuSceneGlobals& Globals) const;
     [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
     void ImportPbrResources(FrameState& F);
     void AddCullPasses(FrameState& F);
@@ -1122,6 +1187,7 @@ struct Renderer::ImplState {
     void AddOcclusionCullEarlyPass(FrameState& F);
 
     void AddOcclusionCullLatePasses(FrameState& F);
+    void AddToonHairDepthPass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
     struct PrepassPipelineSet {
         rhi::GraphicsPipelineHandle SingleSided{};

@@ -414,7 +414,7 @@ struct BoundBone {
     std::string JointName;
     core::Vec3 BindTranslation{0.0f};
     // A joint with no joint above it: the glTF cooker turned its bind pose to face the engine's forward (PMX models
-    // converted by scripts/convert_pmx_to_gltf.py face glTF +Z), so its motion takes the same turn.
+    // converted by scripts/content/convert_pmx_to_gltf.py face glTF +Z), so its motion takes the same turn.
     bool IsRootJoint = false;
 };
 
@@ -537,7 +537,7 @@ struct BindModelSource {
     if (!Out.HasRig) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "model has no extras.mmd rig table (convert it with scripts/convert_pmx_to_gltf.py)"
+            "model has no extras.mmd rig table (convert it with scripts/content/convert_pmx_to_gltf.py)"
         );
     }
     return Out;

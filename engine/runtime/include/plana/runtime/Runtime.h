@@ -253,9 +253,16 @@ public:
     );
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
+    // Grows each time a scene is loaded, reloaded or cleared: entities remembered from before are another scene's.
+    [[nodiscard]] u64 GetSceneGeneration() const noexcept;
+    [[nodiscard]] core::Result<std::string> CookNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
+    // Fast Restart inside this process: saves the running game, throws the whole world and every system away, makes
+    // them again (engine and game module types, resources, tunings, systems) and loads the save back. Window, GPU and
+    // assets stay. Returns what the save held that the new types no longer have. Call it between frames.
+    [[nodiscard]] core::Result<std::vector<std::string>> RebuildWorld();
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     u32 PollHotReload();
@@ -295,7 +302,7 @@ public:
     void SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept;
     [[nodiscard]] std::shared_ptr<const render::MaterialOverrideMap> GetMaterialOverrides() const noexcept;
 
-    [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
+    [[nodiscard]] gameplay::IGameModule* TryGetGameModule() const noexcept;
     [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept;
 
     [[nodiscard]] const platform::InputActionMap& GetInputActionMap() const noexcept;
@@ -312,10 +319,10 @@ public:
     [[nodiscard]] world::SystemScheduler& GetSystemScheduler() noexcept;
     [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
 
-    [[nodiscard]] render::Renderer* GetRenderer() noexcept;
-    [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
-    [[nodiscard]] ui::UiWorld* GetUi() noexcept;
-    [[nodiscard]] const world::World* GetUiWorld() const noexcept;
+    [[nodiscard]] render::Renderer* TryGetRenderer() noexcept;
+    [[nodiscard]] const render::Renderer* TryGetRenderer() const noexcept;
+    [[nodiscard]] ui::UiWorld* TryGetUi() noexcept;
+    [[nodiscard]] const world::World* TryGetUiWorld() const noexcept;
     [[nodiscard]] core::Result<void> LoadUiScreen(std::string_view Path);
 
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
@@ -358,7 +365,17 @@ private:
         bool PlatformUp = false;
     };
     void TearDown(const StartedServices& Started);
+    // Initialize's steps, in order.
+    [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
+    [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
+    void LoadTuningConfigs();
+    [[nodiscard]] core::Result<void> StartGraphics();
+    [[nodiscard]] core::Result<void> StartUi();
+    [[nodiscard]] core::Result<void> LoadInitialContent();
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
+    [[nodiscard]] core::Result<void> PrepareWorld();
+    [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
+    [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void HandleUiInput(platform::InputFrame& Input);
     void SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels);
     void RunUiFrame(f64 DeltaSec);
@@ -416,6 +433,7 @@ private:
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
+    void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadUiScreenFile(std::string_view Path);
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
     void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);

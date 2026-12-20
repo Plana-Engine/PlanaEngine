@@ -18,6 +18,7 @@
 #include "plana/core/Log.h"
 #include "plana/launch/Launch.h"
 #if !defined(PLANA_HEADLESS_ONLY)
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/editor/SceneHandoff.h"
 #endif
@@ -161,7 +162,7 @@ TEST_CASE(
         INFO("descriptor: " << DescriptorPath.string());
         const plana::core::Json Description = ReadJsonFile(DescriptorPath);
         REQUIRE(Description.IsObject());
-        CHECK(Description["schema_version"].AsI32().value_or(0) == 1);
+        CHECK(Description["schema_version"] == 1);
         for (const char* Key :
              {"name",
               "display_name",
@@ -347,8 +348,9 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
 
         editor::EditorConfig ToolsConfig{};
         ToolsConfig.ProjectRegistryPath = (TemporaryDirectory / "projects.json").string();
+        agent::EditorCommandRegistry Commands(Engine);
         editor::EditorSession Session;
-        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+        REQUIRE(Session.Initialize(Commands, ToolsConfig));
 
         const core::Result<void> SameProcess = Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json");
         REQUIRE_FALSE(SameProcess);

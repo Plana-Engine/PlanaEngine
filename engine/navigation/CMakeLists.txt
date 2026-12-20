@@ -20,4 +20,5 @@ target_link_libraries(plana_navigation
         plana::physics
         RecastNavigation::Recast
         RecastNavigation::Detour
+        RecastNavigation::DetourTileCache
 )

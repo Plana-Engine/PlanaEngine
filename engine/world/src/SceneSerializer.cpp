@@ -37,7 +37,7 @@ core::Result<SceneHeader> ValidateSceneHeader(const core::Json& RootJson) {
             core::ErrorCode::InvalidData,
             std::format(
                 "scene schema_version must be {} (found {}); convert an older scene with python "
-                "scripts/migrate_scenes.py",
+                "scripts/content/migrate_scenes.py",
                 SceneSerializer::CurrentSchemaVersion,
                 RootJson.Contains("schema_version") ? core::ToCompactJsonText(RootJson["schema_version"])
                                                     : std::string("none")
@@ -88,7 +88,7 @@ core::Result<SceneEntry> ParseEntityEntry(const core::Json& EntryJson) {
     if (EntryJson.Contains("tag")) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "entity 'tag' is now the Tag component; run scripts/migrate_scenes.py on the scene"
+            "entity 'tag' is now the Tag component; run scripts/content/migrate_scenes.py on the scene"
         );
     }
     Entry.Name = EntryJson.Contains("name") ? *EntryJson["name"].AsString() : std::string{};
@@ -155,7 +155,7 @@ void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& Runt
                 core::ErrorCode::InvalidData,
                 std::format(
                     "entity {} holds the runtime-only component {}, which the engine makes while the game runs and "
-                    "a scene never holds; run scripts/migrate_scenes.py on the scene",
+                    "a scene never holds; run scripts/content/migrate_scenes.py on the scene",
                     Id.ToString(),
                     Description->Name
                 )
@@ -377,9 +377,14 @@ void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFun
     return core::Uuid::TryParse(Text, Parsed);
 }
 
+[[nodiscard]] core::Uuid ScopedEntityUuid(std::string_view NamePrefix, std::string_view Name) {
+    return NamePrefix.empty() ? core::Uuid::FromName(Name)
+                              : core::Uuid::FromName(std::format("{}{}", NamePrefix, Name));
+}
+
 }  // namespace
 
-void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document) {
+void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix) {
     core::Json* const Entities = Document.Find("entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return;
@@ -395,7 +400,7 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
             continue;
         }
         NameOfUuid.emplace(UuidText, Name);
-        if (UuidText == core::Uuid::FromName(Name).ToString()) {
+        if (UuidText == ScopedEntityUuid(NamePrefix, Name).ToString()) {
             (void)Entry.Erase("uuid");
         }
     }
@@ -410,7 +415,11 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
     }
 }
 
-core::Result<void> SceneSerializer::ResolveFileNames(const World& ComponentSource, core::Json& Document) {
+core::Result<void> SceneSerializer::ResolveFileNames(
+    const World& ComponentSource,
+    core::Json& Document,
+    std::string_view NamePrefix
+) {
     core::Json* const Entities = Document.Find("entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return {};
@@ -426,7 +435,7 @@ core::Result<void> SceneSerializer::ResolveFileNames(const World& ComponentSourc
             continue;
         }
         if (!Entry.Contains("uuid")) {
-            Entry["uuid"] = core::Uuid::FromName(Name).ToString();
+            Entry["uuid"] = ScopedEntityUuid(NamePrefix, Name).ToString();
         }
         if (const std::string* UuidText = Entry["uuid"].AsString(); UuidText != nullptr) {
             UuidOfName.emplace(Name, *UuidText);

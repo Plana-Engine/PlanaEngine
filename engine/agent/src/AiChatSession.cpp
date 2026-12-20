@@ -281,6 +281,7 @@ struct AiChatSession::ImplState {
     platform::ChildProcess Process;
     AiChatConfig Config;
     std::vector<AiChatEntry> Entries;
+    u64 EntriesRevision = 0;
     std::string SessionId;
     std::string AgentTitle;
     std::vector<AiChatMode> Modes;
@@ -321,6 +322,7 @@ struct AiChatSession::ImplState {
                 .AnswerName = {}
             }
         );
+        ++EntriesRevision;
     }
 
     [[nodiscard]] const std::string& AgentName() const noexcept {
@@ -581,14 +583,19 @@ struct AiChatSession::ImplState {
     }
 
     void CancelUnansweredPermissions(bool Reply) {
+        bool Changed = false;
         for (auto& [EntryIndex, RequestId] : PermissionRequestIds) {
             if (EntryIndex < Entries.size()) {
                 Entries[EntryIndex].Answered = true;
                 Entries[EntryIndex].AnswerName = "Cancelled";
+                Changed = true;
             }
             if (Reply && Running) {
                 Write({{"jsonrpc", "2.0"}, {"id", RequestId}, {"result", {{"outcome", {{"outcome", "cancelled"}}}}}});
             }
+        }
+        if (Changed) {
+            ++EntriesRevision;
         }
         PermissionRequestIds.clear();
     }
@@ -599,7 +606,10 @@ struct AiChatSession::ImplState {
             StreamingEntry.reset();
             const std::string Shown = StripAiChatContextLines(Text);
             if (ReplayUserEntry.has_value() && *ReplayUserEntry + 1u == Entries.size()) {
-                Entries[*ReplayUserEntry].Text += Shown;
+                if (!Shown.empty()) {
+                    Entries[*ReplayUserEntry].Text += Shown;
+                    ++EntriesRevision;
+                }
             } else if (!Shown.empty()) {
                 Push(AiChatEntryKind::User, Shown);
                 ReplayUserEntry = Entries.size() - 1u;
@@ -611,7 +621,10 @@ struct AiChatSession::ImplState {
             Push(AiChatEntryKind::Assistant, {});
             StreamingEntry = Entries.size() - 1u;
         }
-        Entries[*StreamingEntry].Text += Text;
+        if (!Text.empty()) {
+            Entries[*StreamingEntry].Text += Text;
+            ++EntriesRevision;
+        }
     }
 
     void ApplyToolCall(const core::Json& Update) {
@@ -826,6 +839,7 @@ void AiChatSession::AnswerPermission(std::size_t EntryIndex, std::string_view Op
     }
     Entry.Answered = true;
     Entry.AnswerName = Option->Name;
+    ++Impl->EntriesRevision;
     const core::Json RequestId = Found->second;
     Impl->PermissionRequestIds.erase(Found);
     if (Impl->Running) {
@@ -946,6 +960,10 @@ const std::vector<AiChatEntry>& AiChatSession::GetEntries() const noexcept {
     return Impl->Entries;
 }
 
+u64 AiChatSession::GetEntriesRevision() const noexcept {
+    return Impl->EntriesRevision;
+}
+
 const std::string& AiChatSession::GetSessionId() const noexcept {
     return Impl->SessionId;
 }
@@ -963,7 +981,10 @@ const std::string& AiChatSession::GetCurrentModeId() const noexcept {
 }
 
 void AiChatSession::ClearEntries() noexcept {
-    Impl->Entries.clear();
+    if (!Impl->Entries.empty()) {
+        Impl->Entries.clear();
+        ++Impl->EntriesRevision;
+    }
     Impl->StreamingEntry.reset();
     Impl->ReplayUserEntry.reset();
     Impl->ToolTitles.clear();

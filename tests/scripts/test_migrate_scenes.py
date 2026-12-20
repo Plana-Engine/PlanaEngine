@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Test for scripts/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once, with a
-backup, current scenes stay untouched, a scene on an older schema_version is refused, and --into-prefabs moves inline
-entities into prefab files."""
+"""Test for scripts/content/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once,
+with a backup, current scenes stay untouched, a scene on an older schema_version is refused, and --into-prefabs moves
+inline entities into prefab files."""
 
 import json
 import os
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "content"))
 import migrate_scenes  # noqa: E402
 
 
@@ -38,6 +38,56 @@ class MigrateScenesTest(unittest.TestCase):
         for version in (1, 4, "5"):
             with self.assertRaises(ValueError):
                 migrate_scenes.check_schema_version({"schema_version": version, "entities": [crate]})
+
+    def test_moves_rigid_body_layer_to_collider_layer(self):
+        scene = {
+            "schema_version": 5,
+            "entities": [
+                {
+                    "name": "Prop",
+                    "components": {
+                        "Collider": {"shape": "Box"},
+                        "RigidBody": {"layer": "DynamicProp", "mass_kg": 10.0},
+                    },
+                },
+                {
+                    "name": "WeakPoint",
+                    "components": {
+                        "Collider": {"shape": "Sphere"},
+                        "RigidBody": {"layer": "Hitbox", "motion_kind": "Kinematic"},
+                    },
+                },
+            ],
+        }
+        migrate_scenes.migrate_collider_layers(scene)
+        self.assertEqual(
+            scene["entities"][0]["components"],
+            {"Collider": {"shape": "Box"}, "RigidBody": {"mass_kg": 10.0}},
+        )
+        self.assertEqual(
+            scene["entities"][1]["components"],
+            {
+                "Collider": {"shape": "Sphere", "layer": "hitbox"},
+                "RigidBody": {"motion_kind": "Kinematic"},
+            },
+        )
+
+    def test_interactable_prompt_becomes_an_action_entry(self):
+        old = {
+            "schema_version": 5,
+            "entities": [{"name": "Door", "components": {"Interactable": {"max_distance_m": 2.5, "prompt": "p.door"}}}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            scene = Path(directory) / "door.prefab.json"
+            scene.write_text(json.dumps(old), encoding="utf-8")
+            backups = Path(directory) / "backups"
+            self.assertTrue(migrate_scenes.migrate(scene, backups))
+            self.assertFalse(migrate_scenes.migrate(scene, backups))
+            interactable = json.loads(scene.read_text(encoding="utf-8"))["entities"][0]["components"]["Interactable"]
+            self.assertEqual(
+                interactable,
+                {"max_distance_m": 2.5, "actions": [{"action": "interact", "prompt": "p.door"}]},
+            )
 
     def test_timeline_becomes_a_sequence_player_and_file(self):
         timeline = {

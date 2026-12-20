@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
@@ -278,7 +278,7 @@ const core::TypeDescriptor& PerformanceInspectParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const RenderCaptureParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const RenderCaptureParams& Params) {
     if (!TargetRuntime.IsGraphicsActive()) {
         return core::Fail(
             core::ErrorCode::Unsupported,
@@ -397,7 +397,7 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const RenderCaptur
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleCaptureRead(const CaptureReadParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleCaptureRead(const CaptureReadParams& Params) {
     core::Result<core::Json> Metadata = ReadCaptureMetadata(Params.Path);
     if (!Metadata) {
         return core::Fail(std::move(Metadata).error());
@@ -405,7 +405,7 @@ core::Result<core::Json> AgentDispatcher::HandleCaptureRead(const CaptureReadPar
     return core::Json{{"metadata", std::move(Metadata).value()}};
 }
 
-core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const CaptureRestoreParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandleCaptureRestore(const CaptureRestoreParams& Params) {
     core::Result<core::Json> ReadMetadata = ReadCaptureMetadata(Params.Path);
     if (!ReadMetadata) {
         return core::Fail(std::move(ReadMetadata).error());
@@ -463,7 +463,7 @@ core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const CaptureRest
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::ReadCaptureMetadata(const std::string& Path) {
+core::Result<core::Json> EditorCommandRegistry::ReadCaptureMetadata(const std::string& Path) {
     const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
     if (!Physical) {
         return core::Fail(Physical.error());
@@ -490,7 +490,7 @@ core::Result<core::Json> AgentDispatcher::ReadCaptureMetadata(const std::string&
     return Metadata;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePerformanceSnapshot(const PerformanceInspectParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandlePerformanceSnapshot(const PerformanceInspectParams& Params) {
     return TargetRuntime.CapturePerformanceSnapshot(
         runtime::PerformanceSnapshotOptions{.ResetPeaks = Params.ResetPeaks, .TopSystems = Params.TopSystems}
     );

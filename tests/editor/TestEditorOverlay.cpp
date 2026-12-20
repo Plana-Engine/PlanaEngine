@@ -20,6 +20,7 @@
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Types.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
@@ -56,13 +57,14 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor composition test");
     }
 
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine));
-    REQUIRE(Engine.GetRenderer()->IsViewportCompositionMode());
+    REQUIRE(Session.Initialize(Commands));
+    REQUIRE(Engine.TryGetRenderer()->IsViewportCompositionMode());
 
     REQUIRE(Engine.StepFrames(3) == 3);
     REQUIRE(Session.GetBuiltFrames() == 3);
-    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    REQUIRE(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
     const plana::world::EntityId MeshEntity = Engine.GetWorld().Find<plana::world::MeshComponent>();
     REQUIRE(MeshEntity.IsValid());
@@ -72,9 +74,9 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
     REQUIRE(Engine.RenderAndCaptureOffscreen(EditorCapture, true));
     REQUIRE(EditorCapture.Width == 960);
     REQUIRE(EditorCapture.Height == 540);
-    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    REQUIRE(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
-    const auto GraphJson = Engine.GetRenderer()->GetLastRenderGraph().Inspect();
+    const auto GraphJson = Engine.TryGetRenderer()->GetLastRenderGraph().Inspect();
     bool FoundSelectionOutlinePass = false;
     for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
         if (PassEntry.StringOr("name") == "SelectionOutlinePass") {
@@ -84,10 +86,10 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
     }
     REQUIRE(FoundSelectionOutlinePass);
 
-    const plana::u32 InitialViewBindless = Engine.GetRenderer()->GetViewportBindlessTextureIndex();
-    Engine.GetRenderer()->SetViewportSize(640, 360);
+    const plana::u32 InitialViewBindless = Engine.TryGetRenderer()->GetViewportBindlessTextureIndex();
+    Engine.TryGetRenderer()->SetViewportSize(640, 360);
     REQUIRE(Engine.StepFrames(2) == 2);
-    REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
+    REQUIRE(Engine.TryGetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
     Engine.SetPlaySpeed(1.25);
     Engine.SetSimulationPaused(true);
@@ -115,11 +117,11 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
                 .BindlessTextureIndex = plana::core::UiNoTexture,
             }
         );
-        Engine.GetRenderer()->SetUiDrawList(plana::render::UiDrawLayer::Tools, std::move(HeavyOverlay));
-        REQUIRE(Engine.GetRenderer()->RenderFrame(false));
+        Engine.TryGetRenderer()->SetUiDrawList(plana::render::UiDrawLayer::Tools, std::move(HeavyOverlay));
+        REQUIRE(Engine.TryGetRenderer()->RenderFrame(false));
     }
 
-    const auto Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const auto Value = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(Value.ErrorCount == 0);
     REQUIRE(Value.WarningCount == 0);
 
@@ -143,8 +145,9 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
         plana::runtime::Runtime SaveEngine;
         REQUIRE(SaveEngine.Initialize(SaveConfig));
 
+        plana::agent::EditorCommandRegistry SaveCommands(SaveEngine);
         plana::editor::EditorSession SaveSession;
-        REQUIRE(SaveSession.Initialize(SaveEngine));
+        REQUIRE(SaveSession.Initialize(SaveCommands));
         SaveSession.SetScenePath("engine://scenes/saved_via_ctrl_s.scene.json");
         REQUIRE(SaveEngine.StepFrames(1) == 1);
         REQUIRE(SaveSession.GetSavedOperationsCount() == 0ULL);
@@ -182,8 +185,9 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shortcuts test");
     }
 
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine));
+    REQUIRE(Session.Initialize(Commands));
 
     const std::vector<plana::editor::ShortcutInfo> Rows = Session.ListShortcuts();
     const auto HasRow = [&](std::string_view Group, std::string_view Keys) {
@@ -232,14 +236,14 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
     REQUIRE(Session.IsShortcutsWindowOpen());
     plana::render::ImageRgba8 Capture{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    REQUIRE(Engine.TryGetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
     (void)plana::test::SaveTestImage("editor_shortcuts_window", Capture);
 
     plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F1);
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsShortcutsWindowOpen());
 
-    const auto Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const auto Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(Validation.ErrorCount == 0);
     REQUIRE(Validation.WarningCount == 0);
 
@@ -263,8 +267,9 @@ TEST_CASE("plana::editor viewport focus: game input only after a viewport click,
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport focus test");
     }
 
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine));
+    REQUIRE(Session.Initialize(Commands));
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsViewportFocused());
 
@@ -302,11 +307,12 @@ TEST_CASE(
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor Immersive mode test");
     }
 
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine));
+    REQUIRE(Session.Initialize(Commands));
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsImmersive());
-    const plana::render::Renderer& TargetRenderer = *Engine.GetRenderer();
+    const plana::render::Renderer& TargetRenderer = *Engine.TryGetRenderer();
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
     REQUIRE(TargetRenderer.GetViewportHeight() < Config.Window.Height);
 
@@ -324,7 +330,7 @@ TEST_CASE(
     REQUIRE_FALSE(Session.IsImmersive());
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
 
-    const auto Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const auto Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(Validation.ErrorCount == 0);
     REQUIRE(Validation.WarningCount == 0);
 
@@ -349,8 +355,9 @@ TEST_CASE("plana::editor Load Scene menu lists scenes and loads the chosen one",
     }
     Engine.ClearWorldScene("empty");
 
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine));
+    REQUIRE(Session.Initialize(Commands));
     REQUIRE(Session.GetScenePath() == "engine://scenes/untitled.scene.json");
     REQUIRE(Engine.StepFrames(1) == 1);
 
@@ -409,16 +416,18 @@ TEST_CASE("plana::editor StartPaused opens every scene paused until Play", "[edi
     }
 
     {
+        plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
-        REQUIRE(Session.Initialize(Engine));
+        REQUIRE(Session.Initialize(Commands));
         CHECK_FALSE(Engine.IsSimulationPaused());
         Session.Shutdown();
     }
 
     plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.StartPaused = true;
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+    REQUIRE(Session.Initialize(Commands, ToolsConfig));
     CHECK(Engine.IsSimulationPaused());
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.IsSimulationPaused());
@@ -467,8 +476,9 @@ TEST_CASE("plana::editor draws from the viewer camera until Play and again after
     }
     plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.StartPaused = true;
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+    REQUIRE(Session.Initialize(Commands, ToolsConfig));
 
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.GetViewerCameraInfo().Enabled);
@@ -503,8 +513,9 @@ TEST_CASE("plana::editor F moves the viewer camera to the selected entity", "[ed
     }
     plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.StartPaused = true;
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+    REQUIRE(Session.Initialize(Commands, ToolsConfig));
     REQUIRE(Engine.StepFrames(2) == 2);
 
     plana::world::EntityId Target{};
@@ -582,8 +593,9 @@ TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai
         plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
-        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+        REQUIRE(Session.Initialize(Commands, ToolsConfig));
 
         bool Connected = false;
         for (plana::i32 Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
@@ -616,8 +628,9 @@ TEST_CASE("plana::editor AI chat Connect button starts the agent", "[editor][ai_
     {
         plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
-        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+        REQUIRE(Session.Initialize(Commands, ToolsConfig));
         REQUIRE(Engine.StepFrames(2) == 2);
         REQUIRE_FALSE(Session.IsAiChatConnected());
 
@@ -668,8 +681,9 @@ void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_v
     plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.ConnectAiChatAtStart = true;
     ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+    plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
-    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+    REQUIRE(Session.Initialize(Commands, ToolsConfig));
     bool Connected = false;
     for (plana::i32 Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
         REQUIRE(Engine.StepFrames(1) == 1);
@@ -741,8 +755,9 @@ TEST_CASE(
         plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
-        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+        REQUIRE(Session.Initialize(Commands, ToolsConfig));
 
         const plana::u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
         REQUIRE(Engine.StepFrames(5) == 5);
@@ -793,8 +808,9 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     {
         plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.ThumbnailRendererPath = PLANA_TEST_CLI_PATH;
+        plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
-        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+        REQUIRE(Session.Initialize(Commands, ToolsConfig));
 
         const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
         while (Session.CountShownPrefabThumbnails() == 0u && std::chrono::steady_clock::now() < Deadline) {

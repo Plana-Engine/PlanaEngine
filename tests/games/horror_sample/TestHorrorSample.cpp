@@ -14,6 +14,7 @@
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
@@ -85,7 +86,7 @@ public:
             Engine.Initialize(MakeSampleConfig(Module, WorkerThreads, SaveDirectory.value_or(Saves.Path))).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
-            Dispatcher.emplace(Engine);
+            Dispatcher.emplace(Commands, "test");
         }
     }
     ~SampleSession() {
@@ -171,6 +172,7 @@ public:
 
 private:
     bool PreviousConsole = false;
+    plana::agent::EditorCommandRegistry Commands{Engine};
     std::optional<plana::agent::AgentDispatcher> Dispatcher;
 };
 
@@ -250,7 +252,8 @@ void PressInteract(SampleSession& Session) {
 
 [[nodiscard]] std::vector<std::string> SoundsPlaying(SampleSession& Session) {
     std::vector<std::string> Names;
-    for (const plana::core::Json& Stream : Session.Engine.GetAudioEngine().Inspect()["streams"].Elements()) {
+    const plana::core::Json Inspected = Session.Engine.GetAudioEngine().Inspect();
+    for (const plana::core::Json& Stream : Inspected["streams"].Elements()) {
         if (Stream["playing"] != true) {
             continue;  // Opened ahead and paused, such as a cutscene's sound before the cutscene plays.
         }
@@ -353,23 +356,27 @@ TEST_CASE("Horror Sample: a key goes on the ring once and opens only its own loc
 
     DoorComponent Plain{};
     const KeyRingComponent NoKeys{};
-    CHECK(OperateDoor(Plain, NoKeys));
+    CHECK(ApplyDoorAction(Plain, OpenDoorAction, NoKeys) == DoorActionResult::Opened);
     CHECK(Plain.Open);
-    CHECK(OperateDoor(Plain, NoKeys));
+    // A second open intent on an already-open door is ignored and never closes it.
+    CHECK(ApplyDoorAction(Plain, OpenDoorAction, NoKeys) == DoorActionResult::Ignored);
+    CHECK(Plain.Open);
+    CHECK(ApplyDoorAction(Plain, CloseDoorAction, NoKeys) == DoorActionResult::Closed);
     CHECK_FALSE(Plain.Open);
     CHECK_FALSE(Plain.Unlocked);
+    CHECK(ApplyDoorAction(Plain, CloseDoorAction, NoKeys) == DoorActionResult::Ignored);
 
     DoorComponent Kitchen{.RequiredKey = "access_card"_id};
     CHECK_FALSE(CanOperateDoor(Kitchen, NoKeys));
-    CHECK_FALSE(OperateDoor(Kitchen, Ring));
+    CHECK(ApplyDoorAction(Kitchen, OpenDoorAction, Ring) == DoorActionResult::Locked);
     CHECK_FALSE(Kitchen.Open);
     CHECK_FALSE(Kitchen.Unlocked);
 
     DoorComponent Office{.RequiredKey = "office_key"_id};
-    CHECK(OperateDoor(Office, Ring));
+    CHECK(ApplyDoorAction(Office, OpenDoorAction, Ring) == DoorActionResult::Opened);
     CHECK(Office.Open);
     CHECK(Office.Unlocked);
-    CHECK(OperateDoor(Office, NoKeys));
+    CHECK(ApplyDoorAction(Office, CloseDoorAction, NoKeys) == DoorActionResult::Closed);
     CHECK_FALSE(Office.Open);
 }
 
@@ -401,7 +408,7 @@ TEST_CASE(
     Session.Step(30);
     const core::Json Reverb = Session.Engine.GetAudioEngine().Inspect()["effects_reverb"];
     CHECK(Reverb["decay_sec"].AsF32() == 0.6f);
-    CHECK(Reverb["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.158489f));
+    CHECK(test::ValueOf(Reverb["wet_gain"].AsF32()) == Catch::Approx(0.158489f));
     CHECK(State["state"] == "Title");
 
     world::World& World = Session.Engine.GetWorld();
@@ -446,7 +453,8 @@ TEST_CASE(
                           << NameOf(World, World.Resolve(Focus->Focused)) << "'"
     );
     REQUIRE(World.Resolve(Focus->Focused) == Door);
-    CHECK(Focus->Prompt == "prompt.door");
+    CHECK(Focus->SelectedAction == "open"_id);
+    CHECK(Focus->Prompt == "prompt.open_door");
     Session.Step(1, {{"actions", {"interact"}}});
     CHECK(SoundsPlaying(Session) == std::vector<std::string>{"game://audio/door_open.wav"});
     Session.Step(60);
@@ -457,6 +465,46 @@ TEST_CASE(
     CHECK((*Opened)["open"] == true);
     const core::Quat OpenRotation = World.Get<world::TransformComponent>(Door).Rotation;
     CHECK(std::abs(glm::dot(OpenRotation, ClosedRotation)) < 0.9f);
+    if (World.Resolve(Focus->Focused) == Door) {
+        CHECK(Focus->SelectedAction == "close"_id);
+        CHECK(Focus->Prompt == "prompt.close_door");
+    }
+}
+
+TEST_CASE(
+    "Horror Sample: a world rebuilt in place keeps the opened door, the game state and the tick",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    Session.StartRound();
+    world::World& World = Session.Engine.GetWorld();
+    Session.Step(40, {{"keys", {"KeyW"}}});
+    Session.Step(20);
+    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(60);
+    const core::Json Before = Session.GameState();
+    const core::Json* OpenedBefore = FindByName(Before["doors"], "LobbyDoor");
+    REQUIRE(OpenedBefore != nullptr);
+    REQUIRE((*OpenedBefore)["open"] == true);
+    const u64 TickBefore = Session.Engine.GetStats().SimTicksExecuted;
+    const u64 GenerationBefore = Session.Engine.GetSceneGeneration();
+
+    const core::Result<std::vector<std::string>> Dropped = Session.Engine.RebuildWorld();
+    REQUIRE(Dropped);
+    CHECK(Dropped->empty());
+    CHECK(&Session.Engine.GetWorld() == &World);
+    CHECK(Session.Engine.GetSceneGeneration() > GenerationBefore);
+    CHECK(Session.Engine.GetStats().SimTicksExecuted == TickBefore);
+    CHECK(Session.GameState() == Before);
+
+    Session.Step(30);
+    const core::Json After = Session.GameState();
+    const core::Json* OpenedAfter = FindByName(After["doors"], "LobbyDoor");
+    REQUIRE(OpenedAfter != nullptr);
+    CHECK((*OpenedAfter)["open"] == true);
+    CHECK(Session.Engine.GetStats().SimTicksExecuted == TickBefore + 30u);
 }
 
 TEST_CASE(
@@ -476,7 +524,10 @@ TEST_CASE(
     REQUIRE(KeyItem.IsValid());
 
     REQUIRE(StandAndAimAt(Session, Character, -9.0, -4.9, OfficeDoor));
-    PressInteract(Session);
+    CHECK(World.Get<gameplay::InteractorRuntimeComponent>(Character).Prompt == "prompt.open_door");
+    Session.Step(1, {{"actions", {"interact"}}});
+    CHECK(SoundsPlaying(Session) == std::vector<std::string>{"game://audio/door_locked.wav"});
+    Session.Step(60);
     CHECK_FALSE(World.Get<DoorComponent>(OfficeDoor).Open);
 
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
@@ -487,6 +538,7 @@ TEST_CASE(
     CHECK(games::horror_sample::HasKey(*Ring, "office_key"_id));
 
     REQUIRE(StandAndAimAt(Session, Character, -9.0, -4.9, OfficeDoor));
+    CHECK(World.Get<gameplay::InteractorRuntimeComponent>(Character).Prompt == "prompt.unlock_door");
     PressInteract(Session);
     const auto* Door = World.TryGet<DoorComponent>(OfficeDoor);
     CHECK(Door->Open);
@@ -501,12 +553,13 @@ TEST_CASE(
     using namespace plana::games::horror_sample;
 
     DrawerComponent Drawer{};
-    CHECK(OperateDrawer(Drawer));
+    CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::OpenedFirstTime);
     CHECK(Drawer.Open);
     CHECK(Drawer.Emptied);
-    CHECK_FALSE(OperateDrawer(Drawer));
+    CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::Ignored);
+    CHECK(ApplyDrawerAction(Drawer, CloseDrawerAction) == DrawerActionResult::Closed);
     CHECK_FALSE(Drawer.Open);
-    CHECK_FALSE(OperateDrawer(Drawer));
+    CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::Opened);
     CHECK(Drawer.Open);
 
     MemoLogComponent Log{};
@@ -595,15 +648,17 @@ TEST_CASE("Horror Sample: a search goes on to the next spot only once the walk t
         .Status = navigation::NavigationAgentStatus::Arrived,
         .Destination = Spot
     };
-    CHECK(HasArrivedAt(&Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(&Walk, {8.0, 0.0, 5.0}));
+    const ChaserComponent Chaser{};
+    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, {8.0, 0.0, 5.0}));
+    CHECK(HasArrivedAt(ChaserComponent{.RetargetM = 1.5}, &Walk, {8.0, 0.0, 5.0}));
     Walk.Status = navigation::NavigationAgentStatus::Unreachable;
-    CHECK(HasArrivedAt(&Walk, Spot));
+    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Moving;
-    CHECK_FALSE(HasArrivedAt(&Walk, Spot));
+    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Idle;
-    CHECK_FALSE(HasArrivedAt(&Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(nullptr, Spot));
+    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasArrivedAt(Chaser, nullptr, Spot));
 }
 
 TEST_CASE(
@@ -1242,14 +1297,14 @@ TEST_CASE(
     }
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    REQUIRE(Engine.GetUi() != nullptr);
-    world::World& UiEntities = Engine.GetUi()->GetWorld();
+    REQUIRE(Engine.TryGetUi() != nullptr);
+    world::World& UiEntities = Engine.TryGetUi()->GetWorld();
     const auto ShownText = [&](const char* Name) {
         const auto* Text = UiEntities.TryGet<ui::TextRuntimeComponent>(UiEntities.FindEntityByName(Name));
         REQUIRE(Text != nullptr);
         return Text->String;
     };
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
     CHECK(ShownText("title_heading") == "불 꺼진 호텔");
     CHECK(ShownText("howto_heading") == "조작법");
 
@@ -1258,17 +1313,17 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(2) == 2u);
     };
     Enter(HorrorState::Playing);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/hud.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/hud.ui.json"});
     CHECK(ShownText("keys_heading") == "가진 것");
     const auto* Prompt = UiEntities.TryGet<ui::NodeRuntimeComponent>(UiEntities.FindEntityByName("prompt"));
     REQUIRE(Prompt != nullptr);
     CHECK_FALSE(Prompt->Shown);
 
     Enter(HorrorState::Caught);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/caught.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/caught.ui.json"});
     CHECK(ShownText("caught_heading") == "잡혔습니다");
     Enter(HorrorState::Escaped);
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/escaped.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/escaped.ui.json"});
     CHECK(ShownText("ending_skip") == "Esc 건너뛰기");
 
     // The ending video's end (or Esc) sends horror.ending_done, which loads the scene again at the title.
@@ -1277,7 +1332,7 @@ TEST_CASE(
     const auto* State = std::as_const(Engine.GetWorld()).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
     CHECK(State->IsIn(HorrorState::Title));
-    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
     Engine.Shutdown();
 }
 
@@ -1383,7 +1438,7 @@ TEST_CASE(
     );
     REQUIRE(Engine.StepFrames(30) == 30u);
 
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     render::ImageRgba8 Captured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -1424,6 +1479,13 @@ TEST_CASE(
     };
     REQUIRE(RevealRunning());
     CHECK(World.Get<world::CameraComponent>(RevealCamera).IsActive);
+    // The first shot's keys are relative to ChaserStart (13, 0, 0, turned 180 degrees): it looks down the corridor at
+    // the marker from 4.8 m to 3.9 m in front of it.
+    const world::TransformComponent& Shot = World.Get<world::TransformComponent>(RevealCamera);
+    CHECK(Shot.Position.X == Catch::Approx(13.0).margin(1e-4));
+    CHECK(Shot.Position.Z > 3.9);
+    CHECK(Shot.Position.Z < 4.8);
+    CHECK(Shot.GetForward().z < -0.9f);
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
     REQUIRE(Chaser.IsValid());
     CHECK(World.Get<world::SequencePlayerComponent>(Start).Bindings.at("Chaser"_id).Id == World.GetUuid(Chaser));

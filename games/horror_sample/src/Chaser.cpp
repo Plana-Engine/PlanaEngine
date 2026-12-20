@@ -3,11 +3,13 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <span>
 
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/games/horror_sample/Checkpoints.h"
@@ -53,7 +55,8 @@ using OpenDoorsWorld = gameplay::GameWorld<
         world::TransformComponent,
         navigation::NavigationAgentRuntimeComponent,
         gameplay::GamePhysics>,
-    world::Writes<DoorBlocksChaserMessage>>;
+    world::Writes<>,
+    world::Sends<gameplay::InteractRequest>>;
 using CatchWorld = gameplay::GameWorld<
     world::Reads<
         ai::AiControllerComponent,
@@ -124,11 +127,7 @@ void SpawnChaser(SpawnChaserWorld& World) {
     return Reveal == nullptr || !Reveal->Started || Reveal->IsRunning();
 }
 
-constexpr f64 ChaseRetargetM = 0.5;
 constexpr u32 SearchSpotsAround = 4;
-constexpr f64 RetargetM = 0.05;
-constexpr f64 DoorReachM = 1.0;
-constexpr f64 DoorHandleHeightM = 1.0;
 
 [[nodiscard]] world::EntityId NearestPatrolStop(SteerWorld& World, const core::WorldPosition64& From) {
     world::EntityId Nearest{};
@@ -174,8 +173,8 @@ void SteerChaser(SteerWorld& World) {
             const auto* Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Body);
             const bool Walking = Walk != nullptr && Walk->Status != navigation::NavigationAgentStatus::Idle;
             core::WorldPosition64 Destination = Chaser.LastKnownPosition;
-            f64 ToleranceM = State == ChaserState::Chase ? ChaseRetargetM : RetargetM;
-            const bool AtSpot = HasArrivedAt(Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
+            f64 ToleranceM = State == ChaserState::Chase ? Chaser.ChaseRetargetM : Chaser.RetargetM;
+            const bool AtSpot = HasArrivedAt(Chaser, Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
             Chaser.SearchSpot = NextSearchSpot(State, Chaser.SearchSpot, AtSpot);
             if (State == ChaserState::Search) {
                 Destination = SearchSpotPosition(Chaser, Chaser.SearchSpot);
@@ -189,7 +188,7 @@ void SteerChaser(SteerWorld& World) {
                 if (StopPlace == nullptr) {
                     return;
                 }
-                const bool AtStop = HasArrivedAt(Walk, StopPlace->Position);
+                const bool AtStop = HasArrivedAt(Chaser, Walk, StopPlace->Position);
                 if (const auto* Point = World.TryGet<ChaserPatrolPointComponent>(Stop);
                     AtStop && Point != nullptr && World.Resolve(Point->Next).IsValid()) {
                     Stop = World.Resolve(Point->Next);
@@ -200,7 +199,7 @@ void SteerChaser(SteerWorld& World) {
                 }
                 Chaser.PatrolStop = World.MakeRef(Stop);
                 Destination = StopPlace->Position;
-                ToleranceM = RetargetM;
+                ToleranceM = Chaser.RetargetM;
             }
             if (!Walking || Walk->Destination.DistanceTo(Destination) > ToleranceM) {
                 World.SendRequest(
@@ -224,7 +223,7 @@ void OpenDoorsForChaser(OpenDoorsWorld& World) {
     const KeyRingComponent NoKeys{};
     World.Each<ai::AiControllerComponent, ChaserComponent>([&](world::EntityId /*Controller*/,
                                                                const ai::AiControllerComponent& Steers,
-                                                               const ChaserComponent& /*Chaser*/) {
+                                                               const ChaserComponent& Chaser) {
         const world::EntityId Body = World.Resolve(Steers.Controlled);
         const auto* Transform = World.TryGet<world::TransformComponent>(Body);
         const auto* Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Body);
@@ -242,15 +241,19 @@ void OpenDoorsForChaser(OpenDoorsWorld& World) {
             return;
         }
         const physics::RaycastHit Hit = Physics.RaycastClosest({
-            .Origin = {Transform->Position.X, Transform->Position.Y + DoorHandleHeightM, Transform->Position.Z},
+            .Origin = {Transform->Position.X, Transform->Position.Y + Chaser.DoorHandleHeightM, Transform->Position.Z},
             .Direction = glm::normalize(Toward),
-            .MaxDistance = DoorReachM,
-            .IgnoreEntity1 = Body,
+            .MaxDistance = Chaser.DoorReachM,
+            .Filter = {.IgnoreEntities = std::span<const world::EntityId>(&Body, 1u)},
         });
         const auto* Door = Hit.Hit ? World.TryGet<DoorComponent>(Hit.Entity) : nullptr;
         if (Door != nullptr && !Door->Open && CanOperateDoor(*Door, NoKeys) && !ShutsHidingSpot(World, Hit.Entity)) {
-            World.WriteMessage(
-                DoorBlocksChaserMessage{.Chaser = World.MakeRef(Body), .Door = World.MakeRef(Hit.Entity)}
+            World.SendRequest(
+                gameplay::InteractRequest{
+                    .Interactor = World.MakeRef(Body),
+                    .Target = World.MakeRef(Hit.Entity),
+                    .Action = OpenDoorAction,
+                }
             );
         }
     });
@@ -327,6 +330,20 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("SearchSpotDistanceM", &ChaserComponent::SearchSpotDistanceM)
             .AtLeast(0.0)
+            .Field("ChaseRetargetM", &ChaserComponent::ChaseRetargetM)
+            .Describe("Chasing: how far the target may move from the walk's destination before a new walk starts.")
+            .AtLeast(0.0)
+            .Field("RetargetM", &ChaserComponent::RetargetM)
+            .Describe(
+                "Patrolling or searching: how far the destination may move before a new walk starts, and how close "
+                "a stopped walk must have ended to its place to count as there."
+            )
+            .AtLeast(0.0)
+            .Field("DoorReachM", &ChaserComponent::DoorReachM)
+            .Describe("How far ahead along its path the chaser finds a closed door to open.")
+            .AtLeast(0.0)
+            .Field("DoorHandleHeightM", &ChaserComponent::DoorHandleHeightM)
+            .Describe("Height above the body's origin of the ray that looks for a door.")
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
             .Field("PatrolStop", &ChaserComponent::PatrolStop)
             .ReadOnly()
@@ -382,9 +399,14 @@ u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot) {
     return ArrivedAtSpot ? Spot % SearchSpotsAround + 1u : Spot;
 }
 
-bool HasArrivedAt(const navigation::NavigationAgentRuntimeComponent* Walk, const core::WorldPosition64& Place) {
+bool HasArrivedAt(
+    const ChaserComponent& Chaser,
+    const navigation::NavigationAgentRuntimeComponent* Walk,
+    const core::WorldPosition64& Place
+) {
     return Walk != nullptr && Walk->Status != navigation::NavigationAgentStatus::Idle &&
-        Walk->Status != navigation::NavigationAgentStatus::Moving && Walk->Destination.DistanceTo(Place) <= RetargetM;
+        Walk->Status != navigation::NavigationAgentStatus::Moving &&
+        Walk->Destination.DistanceTo(Place) <= Chaser.RetargetM;
 }
 
 bool IsCatching(

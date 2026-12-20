@@ -8,11 +8,12 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestValueOf.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"
@@ -884,7 +885,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
-        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
@@ -944,7 +945,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
     Result.DatabaseFrames = Inspect["motion_matching"]["database_frames"].AsU32().value_or(0u);
     const core::Json& BestCosts = Inspect["motion_matching"]["last_search"]["best"];
     REQUIRE(BestCosts.IsObject());
-    CHECK(BestCosts["total"].AsF32().value_or(-1.0f) >= 0.0f);
+    CHECK(test::ValueOf(BestCosts["total"].AsF32()) >= 0.0f);
     CHECK(Run->Trajectory.Predicted);
     CHECK(Run->MotionMatching.CurrentFrame >= 0);
     CHECK_FALSE(Run->MotionMatching.JumpPending);
@@ -1124,7 +1125,7 @@ TEST_CASE(
         const f32 HeightM = InAir ? AirTimeSec * (JumpUpMps - 0.5f * GravityMps2 * AirTimeSec) : 0.0f;
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{0.0, HeightM, -Distance};
-        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
         Motion.LocomotionSpeedMps = Speed;

@@ -15,8 +15,7 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentDispatcher.h"
-#include "plana/agent/AgentUndoJournal.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
@@ -153,7 +152,7 @@ const core::TypeDescriptor& PrefabThumbnailParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const PrefabSpawnParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(const PrefabSpawnParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
     world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(Params.Prefab)};
@@ -192,10 +191,8 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const PrefabSpawnPar
     }
     WorldRef.SyncTransforms();
 
+    RecordUndoStep().BeforeEntitySpawned(Spawn.RootUuid);
     TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Root);
-    if (UndoJournal != nullptr) {
-        UndoJournal->AfterEntitySpawned(WorldRef, Root);
-    }
     core::Json EntityUuids = core::Json::MakeArray({Spawn.RootUuid.ToString()});
     for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Root)) {
         EntityUuids.PushBack(Member.ToString());
@@ -213,7 +210,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const PrefabSpawnPar
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const PrefabThumbnailParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const PrefabThumbnailParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& PrefabText = Params.Prefab;
     const std::string& OutputPath = Params.OutputPath;
@@ -286,7 +283,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const PrefabThum
     };
 }
 
-core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateParams& Params) {
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(const PrefabCreateParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& PathText = Params.Path;
     core::Uuid RootUuid{};
@@ -302,6 +299,12 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateP
     const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
     if (!WorldRef.IsAlive(Root)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", RootUuid.ToString()));
+    }
+    const std::vector<world::EntityId> Selection = WorldRef.CollectWithDescendants(Root);
+    for (const world::EntityId Entity : Selection) {
+        if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+            return core::Fail(std::move(Free).error());
+        }
     }
     const std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(PathText);
     if (Physical.empty()) {
@@ -337,9 +340,8 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateP
     }
 
     world::SceneSerializer::ToFileForm(WorldRef, Prefab);
-    if (UndoJournal != nullptr) {
-        UndoJournal->BeforePrefabFileWrite(Physical);
-    }
+    UndoStep& Step = RecordUndoStep();
+    Step.BeforePrefabFileWrite(Physical);
     if (core::Result<void> Written =
             TargetRuntime.GetVfs().WriteTextAtomic(PathText, core::ToCanonicalJsonText(Prefab));
         !Written) {
@@ -350,11 +352,8 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateP
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
     }
 
-    const std::vector<world::EntityId> Selection = WorldRef.CollectWithDescendants(Root);
     for (const world::EntityId Entity : Selection) {
-        if (UndoJournal != nullptr) {
-            UndoJournal->BeforeEntityDestroyed(WorldRef, Entity);
-        }
+        Step.BeforeEntityDestroyed(WorldRef, Entity);
         TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Entity));
     }
     (void)WorldRef.Despawn(Root);
@@ -362,7 +361,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateP
         return core::Fail(
             Spawned.error().Code,
             std::format(
-                "'{}' was written but the instance could not replace the selection (undo the reply to get it back): {}",
+                "'{}' was written but the instance could not replace the selection (undo to get it back): {}",
                 PathText,
                 Spawned.error().Message
             )
@@ -371,9 +370,6 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const PrefabCreateP
     const world::EntityId Instance = WorldRef.FindEntityByUuid(RootUuid);
     WorldRef.SyncTransforms();
     TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Instance);
-    if (UndoJournal != nullptr) {
-        UndoJournal->AfterEntitySpawned(WorldRef, Instance);
-    }
 
     core::Json EntityUuids = core::Json::MakeArray({RootUuid.ToString()});
     for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Instance)) {

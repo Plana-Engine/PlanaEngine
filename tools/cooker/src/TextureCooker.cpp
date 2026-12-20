@@ -560,7 +560,8 @@ core::Result<CookedTexture> CookImageSource(
 
 bool IsImageSourceExtension(std::string_view Extension) {
     const std::string Lower = ToLowerAscii(Extension);
-    return Lower == ".png" || Lower == ".jpg" || Lower == ".jpeg" || Lower == ".tga" || Lower == ".ies";
+    return Lower == ".png" || Lower == ".jpg" || Lower == ".jpeg" || Lower == ".tga" || Lower == ".hdr" ||
+        Lower == ".ies";
 }
 
 core::Result<ImageCookSummary> CookImageFile(

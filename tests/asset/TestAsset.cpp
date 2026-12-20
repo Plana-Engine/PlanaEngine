@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
 #include <filesystem>
+#include <latch>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -138,6 +139,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
     Cooked.ShadingModel = plana::asset::ShadingModelId::Toon;
     Cooked.PartRole = plana::asset::MaterialPartRole::Hair;
     Cooked.MatCapTextureHash = {0x1234u, 0x5678u};
+    Cooked.ToonControlTextureHash = {0x9ABCu, 0xDEF0u};
     Cooked.Ior = 1.33f;
     Cooked.ClearcoatFactor = 0.8f;
     std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDescription));
@@ -149,6 +151,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
         CHECK(Decoded.ShadingModel == Cooked.ShadingModel);
         CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
+        CHECK(Decoded.ToonControlTextureHash == Cooked.ToonControlTextureHash);
         CHECK(Decoded.Ior == Cooked.Ior);
         CHECK(Decoded.ClearcoatFactor == Cooked.ClearcoatFactor);
     }
@@ -174,6 +177,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         CHECK(Decoded.ClearcoatRoughnessFactor == Defaults.ClearcoatRoughnessFactor);
         CHECK(Decoded.DetailNormalTextureHash == Defaults.DetailNormalTextureHash);
         CHECK(Decoded.DetailUvScale == Defaults.DetailUvScale);
+        CHECK(Decoded.ToonControlTextureHash == Defaults.ToonControlTextureHash);
     }
 
     SECTION("too short or larger than this build's layout is rejected") {
@@ -850,6 +854,7 @@ struct AssetKindApi {
     LeaseType (plana::asset::AssetManager::*RegisterMemory)(std::string_view, DataType);
     LeaseType (plana::asset::AssetManager::*LoadAsync)(std::string_view);
     LeaseType (plana::asset::AssetManager::*LoadSync)(std::string_view);
+    void (plana::asset::AssetManager::*Wait)(HandleType);
     plana::asset::AssetLoadState (plana::asset::AssetManager::*GetState)(HandleType) const;
     plana::u32 (plana::asset::AssetManager::*GetRefCount)(HandleType) const;
 };
@@ -892,10 +897,12 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
 
     const std::string MissingKey = std::string("engine://missing/") + Api.Name;
     {
-        const LeaseType Missing = (Assets.*Api.LoadSync)(MissingKey);
+        (Assets.*Api.Wait)(HandleType{});
+        const LeaseType Missing = (Assets.*Api.LoadAsync)(MissingKey);
         REQUIRE(Missing.IsValid());
+        (Assets.*Api.Wait)(Missing.Get());
         CHECK((Assets.*Api.GetState)(Missing.Get()) == AssetLoadState::Failed);
-        const LeaseType MissingAgain = (Assets.*Api.LoadAsync)(MissingKey);
+        const LeaseType MissingAgain = (Assets.*Api.LoadSync)(MissingKey);
         CHECK(MissingAgain.Get() == Missing.Get());
         CHECK((Assets.*Api.GetRefCount)(Missing.Get()) == 2u);
         CHECK(Assets.CollectUnreferenced() == 0u);
@@ -926,6 +933,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryMesh,
             .LoadAsync = &AssetManager::LoadMeshAsync,
             .LoadSync = &AssetManager::LoadMeshSync,
+            .Wait = static_cast<void (AssetManager::*)(plana::asset::MeshAssetHandle)>(&AssetManager::Wait),
             .GetState = &AssetManager::GetMeshState,
             .GetRefCount = &AssetManager::GetMeshRefCount,
         }
@@ -937,6 +945,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryTexture,
             .LoadAsync = &AssetManager::LoadTextureAsync,
             .LoadSync = &AssetManager::LoadTextureSync,
+            .Wait = static_cast<void (AssetManager::*)(plana::asset::TextureAssetHandle)>(&AssetManager::Wait),
             .GetState = &AssetManager::GetTextureState,
             .GetRefCount = &AssetManager::GetTextureRefCount,
         }
@@ -948,6 +957,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryMaterial,
             .LoadAsync = &AssetManager::LoadMaterialAsync,
             .LoadSync = &AssetManager::LoadMaterialSync,
+            .Wait = static_cast<void (AssetManager::*)(plana::asset::MaterialAssetHandle)>(&AssetManager::Wait),
             .GetState = &AssetManager::GetMaterialState,
             .GetRefCount = &AssetManager::GetMaterialRefCount,
         }
@@ -959,6 +969,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemorySkeleton,
             .LoadAsync = &AssetManager::LoadSkeletonAsync,
             .LoadSync = &AssetManager::LoadSkeletonSync,
+            .Wait = static_cast<void (AssetManager::*)(plana::asset::SkeletonAssetHandle)>(&AssetManager::Wait),
             .GetState = &AssetManager::GetSkeletonState,
             .GetRefCount = &AssetManager::GetSkeletonRefCount,
         }
@@ -970,6 +981,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryAnimation,
             .LoadAsync = &AssetManager::LoadAnimationAsync,
             .LoadSync = &AssetManager::LoadAnimationSync,
+            .Wait = static_cast<void (AssetManager::*)(plana::asset::AnimationAssetHandle)>(&AssetManager::Wait),
             .GetState = &AssetManager::GetAnimationState,
             .GetRefCount = &AssetManager::GetAnimationRefCount,
         }
@@ -1162,4 +1174,82 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
+}
+
+TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jobs and reads once", "[asset]") {
+    using namespace plana::asset;
+    using plana::core::BytesOf;
+    using plana::core::BytesOfArray;
+
+    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_single_wait_test");
+    plana::platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()}));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    const plana::core::ScopeExit ShutDown([&] {
+        Assets.Shutdown();
+        Jobs.Shutdown();
+        Vfs.Shutdown();
+    });
+
+    MeshHeaderBinaryDescription MeshHdr{};
+    MeshHdr.TotalVertexCount = 3u;
+    MeshHdr.TotalIndexCount = 3u;
+    MeshHdr.SubmeshCount = 1u;
+    SubmeshBinaryDescription Submesh{};
+    Submesh.VertexCount = 3u;
+    Submesh.Lods[0] = {.FirstIndex = 0u, .IndexCount = 3u, .ScreenError = 0.0f};
+    const std::vector<PbrStaticVertex> Vertices(3u);
+    const std::vector<plana::u32> Indices = {0u, 1u, 2u};
+    const std::array<AssetChunkWriteInput, 4> Chunks = {{
+        {.ChunkId = ChunkMeshHeader, .Payload = BytesOf(MeshHdr)},
+        {.ChunkId = ChunkSubmeshTable, .Payload = BytesOf(Submesh)},
+        {.ChunkId = ChunkVertexBase, .Payload = BytesOfArray(Vertices)},
+        {.ChunkId = ChunkIndexU32, .Payload = BytesOfArray(Indices)},
+    }};
+    const plana::core::Result<SerializedAssetContainer> Container =
+        SerializeAssetContainer(AssetKind::Mesh, plana::core::Uuid::FromName("single_read_mesh"), Chunks);
+    REQUIRE(Container.has_value());
+    REQUIRE(Vfs.WriteBytesAtomic("cooked/single_read_mesh.passet", Container->Bytes));
+    const plana::core::Json Manifest = {
+        {"schema_version", AssetManifestSchemaVersion},
+        {"assets", {{"engine://test/single_read_mesh", {{"cooked_path", "cooked/single_read_mesh.passet"}}}}},
+    };
+    REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCanonicalJsonText(Manifest)));
+    REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
+
+    std::latch BlockerStarted(1);
+    std::latch ReleaseBlocker(1);
+    const plana::core::JobHandle UnrelatedChunkJob =
+        Assets
+            .ReadChunkAsync("cooked/single_read_mesh.passet", 0, sizeof(AssetContainerHeader), [&](ChunkReadResult&&) {
+                BlockerStarted.count_down();
+                ReleaseBlocker.wait();
+            });
+    REQUIRE(UnrelatedChunkJob.IsValid());
+    BlockerStarted.wait();
+
+    const std::optional<plana::u64> ReadsBefore = Vfs.Inspect()["read_count"].AsU64();
+    const std::optional<plana::u64> RangeReadsBefore = Vfs.Inspect()["range_read_count"].AsU64();
+    REQUIRE(ReadsBefore.has_value());
+    REQUIRE(RangeReadsBefore.has_value());
+    if (!ReadsBefore.has_value() || !RangeReadsBefore.has_value()) {
+        return;
+    }
+
+    const MeshLease Mesh = Assets.LoadMeshAsync("engine://test/single_read_mesh");
+    REQUIRE(Mesh.IsValid());
+    Assets.Wait(Mesh);
+
+    CHECK(Assets.GetMeshState(Mesh) == AssetLoadState::Ready);
+    CHECK(Assets.GetMesh(Mesh) != nullptr);
+    CHECK_FALSE(UnrelatedChunkJob.IsComplete());
+    CHECK(Vfs.Inspect()["read_count"].AsU64() == *ReadsBefore + 1u);
+    CHECK(Vfs.Inspect()["range_read_count"].AsU64() == *RangeReadsBefore);
+
+    ReleaseBlocker.count_down();
+    Assets.WaitAllPending();
+    CHECK(UnrelatedChunkJob.IsComplete());
 }

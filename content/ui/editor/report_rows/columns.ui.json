@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "row",
-      "uuid": "ed17c002-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "align_items": "Center",
@@ -15,10 +14,9 @@
     },
     {
       "name": "first",
-      "uuid": "ed17c002-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed17c002-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_basis": "0px",
@@ -49,10 +47,9 @@
     },
     {
       "name": "second",
-      "uuid": "ed17c002-0000-4000-8000-000000000003",
       "components": {
         "ChildOf": {
-          "parent": "ed17c002-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_basis": "0px",
@@ -83,10 +80,9 @@
     },
     {
       "name": "third",
-      "uuid": "ed17c002-0000-4000-8000-000000000004",
       "components": {
         "ChildOf": {
-          "parent": "ed17c002-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_basis": "0px",
@@ -117,10 +113,9 @@
     },
     {
       "name": "fourth",
-      "uuid": "ed17c002-0000-4000-8000-000000000005",
       "components": {
         "ChildOf": {
-          "parent": "ed17c002-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_basis": "0px",

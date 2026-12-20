@@ -1,0 +1,544 @@
+#include "plana/agent/UndoStack.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plana/agent/MaterialOverrides.h"
+#include "plana/core/Assert.h"
+#include "plana/core/ByteIo.h"
+#include "plana/core/Json.h"
+#include "plana/core/JsonObjectReader.h"
+#include "plana/core/Uuid.h"
+#include "plana/platform/FileUtility.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/ComponentPool.h"
+#include "plana/world/Components.h"
+#include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
+#include "plana/world/SceneEditSet.h"
+#include "plana/world/TuningFile.h"
+#include "plana/world/World.h"
+
+namespace plana::agent {
+
+namespace {
+
+[[nodiscard]] core::Json ReadComponent(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    std::string_view Component
+) {
+    const world::IComponentPool* Pool = SourceWorld.FindPoolByName(Component);
+    core::Json Value;
+    if (Pool == nullptr || !Pool->Contains(Entity) ||
+        !Pool->SerializeEntityJson(Entity, Value, core::FieldFilter::Editable)) {
+        return core::Json{};
+    }
+    return Value;
+}
+
+std::optional<std::string> ReadWholeFile(const std::string& Path) {
+    std::ifstream Stream(platform::Utf8ToPath(Path), std::ios::binary);
+    if (!Stream) {
+        return std::nullopt;
+    }
+    return std::string(std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>());
+}
+
+core::Result<void> RestoreFile(const std::string& Path, const std::optional<std::string>& Before) {
+    const std::filesystem::path Physical = platform::Utf8ToPath(Path);
+    if (Before.has_value()) {
+        return platform::WriteFileAtomic(Physical, core::TextBytes(*Before));
+    }
+    std::error_code Error;
+    std::filesystem::remove(Physical, Error);
+    if (std::filesystem::exists(Physical, Error)) {
+        return core::Fail(core::ErrorCode::IoFailed, "it cannot be removed");
+    }
+    return {};
+}
+
+}  // namespace
+
+std::string UndoResult::Describe() const {
+    std::vector<std::string> Done;
+    if (EntitiesRestored > 0u) {
+        Done.push_back(std::format("{} entities put back", EntitiesRestored));
+    }
+    if (EntitiesRemoved > 0u) {
+        Done.push_back(std::format("{} spawned entities removed", EntitiesRemoved));
+    }
+    for (const std::string& Domain : TuningDomainsRestored) {
+        Done.push_back(std::format("tuning '{}' restored", Domain));
+    }
+    if (MaterialsRestored) {
+        Done.emplace_back("material looks restored");
+    }
+    if (PrefabFilesRestored > 0u) {
+        Done.push_back(std::format("{} prefab files restored", PrefabFilesRestored));
+    }
+    std::string Text = Done.empty() ? std::string("nothing left to change") : Done.front();
+    for (usize Index = 1; Index < Done.size(); ++Index) {
+        Text += "; " + Done[Index];
+    }
+    return Text;
+}
+
+UndoStep::UndoStep(EditSource InSource, u64 InGroup, const runtime::Runtime& SourceRuntime)
+    : Source(std::move(InSource))
+    , Group(InGroup)
+    , SceneGeneration(SourceRuntime.GetSceneGeneration())
+    , SceneEditsBefore(SourceRuntime.GetSceneEdits()) {}
+
+UndoStep::EntityBefore& UndoStep::Touch(const core::Uuid& Id) {
+    const auto Found = std::ranges::find(Entities, Id, &EntityBefore::Id);
+    return Found != Entities.end() ? *Found : Entities.emplace_back(EntityBefore{.Id = Id});
+}
+
+void UndoStep::BeforeComponentFields(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    std::string_view Component,
+    std::span<const std::string> Fields
+) {
+    EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
+    if (!Record.Existed) {
+        return;  // spawned in this step: undo removes it whole
+    }
+    auto [Iterator, Inserted] = Record.Components.try_emplace(std::string(Component));
+    ComponentBefore& Before = Iterator->second;
+    const core::Json Value = ReadComponent(SourceWorld, Entity, Component);
+    if (Inserted) {
+        Before.Existed = !Value.IsNull();
+    }
+    if (!Before.Existed || !Before.Removed.IsNull()) {
+        return;  // undo removes it, or puts the whole removed component back
+    }
+    core::JsonObjectReader Reader(Value, std::string(Component), core::JsonObjectReader::UnknownKeys::Allow);
+    for (const std::string& Field : Fields) {
+        if (Reader.Has(Field) && !Before.Fields.Contains(Field)) {
+            Reader.ReadRaw(Field, Before.Fields[Field]);
+        }
+    }
+}
+
+void UndoStep::BeforeComponentRemoved(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    std::string_view Component
+) {
+    EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
+    if (!Record.Existed) {
+        return;
+    }
+    auto [Iterator, Inserted] = Record.Components.try_emplace(std::string(Component));
+    ComponentBefore& Before = Iterator->second;
+    const core::Json Value = ReadComponent(SourceWorld, Entity, Component);
+    if (Inserted) {
+        Before.Existed = !Value.IsNull();
+    }
+    if (Before.Existed && Before.Removed.IsNull() && !Value.IsNull()) {
+        Before.Removed = Value;  // field changes recorded earlier in this step still apply on top
+    }
+}
+
+void UndoStep::BeforeName(const world::World& SourceWorld, world::EntityId Entity) {
+    EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
+    if (!Record.Existed || Record.Name.has_value()) {
+        return;
+    }
+    const auto* Name = SourceWorld.TryGet<world::NameComponent>(Entity);
+    Record.Name = Name != nullptr ? Name->Name : std::string();
+}
+
+void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity) {
+    EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
+    if (!Record.Existed || !Record.Destroyed.IsNull()) {
+        return;
+    }
+    core::Json Whole = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
+    const core::Json Live = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Editable);
+    core::JsonObjectReader LiveReader(Live, "entity", core::JsonObjectReader::UnknownKeys::Allow);
+    core::Json LiveComponents = core::Json::MakeObject();
+    LiveReader.ReadRaw("components", LiveComponents);
+    if (LiveComponents.IsObject()) {
+        for (const auto& [Component, Values] : LiveComponents.Members()) {
+            if (!Whole["components"].Contains(Component)) {
+                continue;  // runtime-only components come back from their systems
+            }
+            core::Json& Target = Whole["components"][Component];
+            for (const auto& [Field, Value] : Values.Members()) {
+                Target[Field] = Value;
+            }
+        }
+    }
+    Record.Destroyed = std::move(Whole);
+}
+
+void UndoStep::BeforeEntitySpawned(const core::Uuid& Id) {
+    if (std::ranges::find(Entities, Id, &EntityBefore::Id) == Entities.end()) {
+        Entities.push_back(EntityBefore{.Id = Id, .Existed = false});
+    }
+}
+
+void UndoStep::AfterTuningPatch(std::string_view Domain, const core::Json& Before) {
+    TuningBefore.try_emplace(std::string(Domain), Before);
+}
+
+void UndoStep::AfterMaterialChange(core::Json OverridesBefore) {
+    if (!MaterialsBefore.has_value()) {
+        MaterialsBefore = std::move(OverridesBefore);
+    }
+}
+
+void UndoStep::BeforePrefabFileWrite(const std::string& PhysicalPath) {
+    if (!PrefabFilesBefore.contains(PhysicalPath)) {
+        PrefabFilesBefore.emplace(PhysicalPath, ReadWholeFile(PhysicalPath));
+    }
+}
+
+bool UndoStep::IsEmpty() const noexcept {
+    return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && PrefabFilesBefore.empty();
+}
+
+bool UndoStep::IsOfCurrentScene(const runtime::Runtime& TargetRuntime) const noexcept {
+    return SceneGeneration == TargetRuntime.GetSceneGeneration();
+}
+
+UndoSummary UndoStep::Summarize(const runtime::Runtime& TargetRuntime) const {
+    return UndoSummary{
+        .EntityCount = static_cast<u32>(Entities.size()),
+        .TuningDomainCount = static_cast<u32>(TuningBefore.size()),
+        .ChangedMaterials = MaterialsBefore.has_value(),
+        .PrefabFileCount = static_cast<u32>(PrefabFilesBefore.size()),
+        .SceneReplaced = !Entities.empty() && !IsOfCurrentScene(TargetRuntime),
+    };
+}
+
+UndoStep UndoStep::MakeInverse(const runtime::Runtime& TargetRuntime) const {
+    const world::World& SourceWorld = TargetRuntime.GetWorld();
+    UndoStep Inverse(Source, Group, TargetRuntime);
+    for (const EntityBefore& Before : Entities) {
+        const world::EntityId Entity = SourceWorld.FindEntityByUuid(Before.Id);
+        if (!SourceWorld.IsAlive(Entity)) {
+            if (!Before.Destroyed.IsNull()) {
+                Inverse.BeforeEntitySpawned(Before.Id);
+            }
+            continue;
+        }
+        if (!Before.Existed || !Before.Destroyed.IsNull()) {
+            for (const world::EntityId Member : SourceWorld.CollectWithDescendants(Entity)) {
+                Inverse.BeforeEntityDestroyed(SourceWorld, Member);
+            }
+            continue;
+        }
+        for (const auto& [Component, Values] : Before.Components) {
+            if (!Values.Existed || !Values.Removed.IsNull()) {
+                Inverse.BeforeComponentRemoved(SourceWorld, Entity, Component);
+                continue;
+            }
+            std::vector<std::string> Fields;
+            for (const auto& [Field, Value] : Values.Fields.Members()) {
+                Fields.push_back(Field);
+            }
+            Inverse.BeforeComponentFields(SourceWorld, Entity, Component, Fields);
+        }
+        if (Before.Name.has_value()) {
+            Inverse.BeforeName(SourceWorld, Entity);
+        }
+    }
+    for (const auto& [Domain, Before] : TuningBefore) {
+        Inverse.AfterTuningPatch(Domain, world::TuningFileJson(SourceWorld, Domain));
+    }
+    if (MaterialsBefore.has_value()) {
+        Inverse.AfterMaterialChange(CaptureMaterialOverrides(TargetRuntime));
+    }
+    for (const auto& [Path, Before] : PrefabFilesBefore) {
+        Inverse.BeforePrefabFileWrite(Path);
+    }
+    return Inverse;
+}
+
+void UndoStep::RestoreComponent(
+    runtime::Runtime& TargetRuntime,
+    world::EntityId Entity,
+    const std::string& Component,
+    const ComponentBefore& Before,
+    UndoResult& Result
+) {
+    world::World& TargetWorld = TargetRuntime.GetWorld();
+    const std::string EntityText = TargetWorld.GetUuid(Entity).ToString();
+    const world::IComponentPool* Pool = TargetWorld.FindPoolByName(Component);
+    if (Pool == nullptr) {
+        return;
+    }
+    if (!Before.Existed) {
+        if (Pool->Contains(Entity)) {
+            const std::vector<std::string> Names{Component};
+            if (const core::Result<void> Removed = TargetWorld.RemoveEntityComponentsByName(Entity, Names); !Removed) {
+                Result.Problems.push_back(
+                    std::format(
+                        "Could not remove {} from entity {}: {}",
+                        Component,
+                        EntityText,
+                        Removed.error().Message
+                    )
+                );
+            }
+        }
+        return;
+    }
+    core::Json Patch = Before.Removed.IsNull() ? core::Json::MakeObject() : Before.Removed;
+    if (!Pool->Contains(Entity) && Patch.IsEmpty()) {
+        Result.Problems.push_back(std::format("{} of entity {} is gone", Component, EntityText));
+        return;
+    }
+    for (const auto& [Field, Value] : Before.Fields.Members()) {
+        Patch[Field] = Value;
+    }
+    if (Patch.IsEmpty()) {
+        return;
+    }
+    if (const core::Result<void> Applied =
+            TargetRuntime
+                .EditEntityComponents(Entity, core::Json{{Component, std::move(Patch)}}, core::FieldFilter::All);
+        !Applied) {
+        Result.Problems.push_back(std::format("{} of entity {}: {}", Component, EntityText, Applied.error().Message));
+    }
+}
+
+void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result) {
+    world::World& TargetWorld = TargetRuntime.GetWorld();
+    world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
+    if (!Before.Existed) {
+        if (TargetWorld.IsAlive(Entity) && TargetWorld.Despawn(Entity)) {
+            ++Result.EntitiesRemoved;
+        }
+        return;
+    }
+
+    if (!TargetWorld.IsAlive(Entity)) {
+        if (Before.Destroyed.IsNull()) {
+            Result.Problems.push_back(
+                std::format("Entity {} is gone (the game removed it), so its changes stay undone", Before.Id.ToString())
+            );
+            return;
+        }
+        core::JsonObjectReader DestroyedReader(Before.Destroyed, "entity", core::JsonObjectReader::UnknownKeys::Allow);
+        std::string Name;
+        core::Json Components;
+        DestroyedReader.Read("name", Name);
+        DestroyedReader.ReadRaw("components", Components);
+        Entity = TargetWorld.SpawnWithUuid(Name, Before.Id);
+        if (!Entity.IsValid()) {
+            Result.Problems.push_back(
+                std::format("Entity {} cannot come back: another entity has its uuid now", Before.Id.ToString())
+            );
+            return;
+        }
+        if (!Components.IsNull()) {
+            if (const core::Result<void> Applied = TargetWorld.ApplyEntityComponentsJson(Entity, Components);
+                !Applied) {
+                Result.Problems.push_back(
+                    std::format("Entity {} came back incomplete: {}", Name, Applied.error().Message)
+                );
+            }
+        }
+    }
+
+    for (const auto& [Component, Values] : Before.Components) {
+        RestoreComponent(TargetRuntime, Entity, Component, Values, Result);
+    }
+    if (Before.Name.has_value()) {
+        TargetWorld.AddOrReplace<world::NameComponent>(Entity).Name = *Before.Name;
+    }
+    ++Result.EntitiesRestored;
+}
+
+void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
+    world::World& TargetWorld = TargetRuntime.GetWorld();
+    for (const EntityBefore& Before : Entities) {
+        const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);
+        if (Before.Existed && !Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
+            (void)TargetWorld.Despawn(Replacement);
+        }
+    }
+    for (const EntityBefore& Before : std::views::reverse(Entities)) {
+        RestoreEntity(TargetRuntime, Before, Result);
+    }
+    TargetWorld.SyncTransforms();
+    // The scene file was saved since: it holds the edit, so what was put back is a new unsaved change.
+    if (SceneEditsBefore.GetFileRevision() != TargetRuntime.GetSceneEdits().GetFileRevision()) {
+        RecordRestoredAsSceneEdits(TargetRuntime);
+    } else {
+        TargetRuntime.GetSceneEdits() = SceneEditsBefore;
+    }
+}
+
+void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const {
+    const world::World& RestoredWorld = TargetRuntime.GetWorld();
+    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    for (const EntityBefore& Before : Entities) {
+        const world::EntityId Entity = RestoredWorld.FindEntityByUuid(Before.Id);
+        if (!RestoredWorld.IsAlive(Entity)) {
+            SceneEdits.RecordDestroyed(Before.Id);
+            continue;
+        }
+        if (!Before.Destroyed.IsNull()) {
+            if (!world::IsPrefabInstanceMember(RestoredWorld, Entity)) {
+                SceneEdits.RecordSpawn(RestoredWorld, Entity);  // a scene names only the root of an instance
+            }
+            continue;
+        }
+        for (const auto& [Component, Values] : Before.Components) {
+            if (!Values.Existed) {
+                SceneEdits.RecordComponentRemoved(Before.Id, Component);
+                continue;
+            }
+            std::vector<std::string> Fields;
+            for (const core::Json* const Changed : {&Values.Fields, &Values.Removed}) {
+                if (Changed->IsObject()) {
+                    for (const auto& [Field, Value] : Changed->Members()) {
+                        Fields.push_back(Field);
+                    }
+                }
+            }
+            SceneEdits.RecordFields(RestoredWorld, Entity, Component, Fields);
+        }
+        if (Before.Name.has_value()) {
+            SceneEdits.RecordName(RestoredWorld, Entity);
+        }
+    }
+}
+
+UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
+    UndoStep Inverse = MakeInverse(TargetRuntime);
+    if (!Entities.empty()) {
+        RestoreEntities(TargetRuntime, Result);
+    }
+    for (const auto& [Domain, Snapshot] : TuningBefore) {
+        if (const core::Result<void> Restored = TargetRuntime.ReplaceTuning(Domain, Snapshot); !Restored) {
+            Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
+        } else {
+            Result.TuningDomainsRestored.push_back(Domain);
+        }
+    }
+    if (MaterialsBefore.has_value()) {
+        const core::Result<void> Restored = RestoreMaterialOverrides(TargetRuntime, *MaterialsBefore);
+        Result.MaterialsRestored = Restored.has_value();
+        if (!Restored) {
+            Result.Problems.push_back(std::format("Materials: {}", Restored.error().Message));
+        }
+    }
+    for (const auto& [Path, Before] : PrefabFilesBefore) {
+        if (const core::Result<void> Restored = RestoreFile(Path, Before); Restored) {
+            ++Result.PrefabFilesRestored;
+        } else {
+            Result.Problems.push_back(
+                std::format("Prefab file '{}' could not be put back: {}", Path, Restored.error().Message)
+            );
+        }
+    }
+    if (!PrefabFilesBefore.empty()) {
+        TargetRuntime.GetWorld().GetPrefabs().Clear();
+    }
+    return Inverse;
+}
+
+u64 UndoStack::BeginGroup(const EditSource& Source, std::optional<core::Uuid> HeldEntity) {
+    EndGroup(Source);
+    OpenGroups.push_back(OpenGroup{.Source = Source, .Id = ++LastGroup, .HeldEntity = HeldEntity});
+    return LastGroup;
+}
+
+void UndoStack::EndGroup(const EditSource& Source) {
+    std::erase_if(OpenGroups, [&Source](const OpenGroup& Group) {
+        return Group.Source == Source;
+    });
+}
+
+bool UndoStack::HasOpenGroup(const EditSource& Source) const {
+    return std::ranges::find(OpenGroups, Source, &OpenGroup::Source) != OpenGroups.end();
+}
+
+bool UndoStack::IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const {
+    return std::ranges::any_of(OpenGroups, [&](const OpenGroup& Group) {
+        return Group.HeldEntity == Entity && Group.Source != Source;
+    });
+}
+
+UndoStep* UndoStack::TryGetOpenStep(const EditSource& Source) {
+    const auto Group = std::ranges::find(OpenGroups, Source, &OpenGroup::Source);
+    return Group != OpenGroups.end() && !Steps.empty() && Steps.back().GetGroup() == Group->Id ? &Steps.back()
+                                                                                               : nullptr;
+}
+
+UndoStep& UndoStack::RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime) {
+    Undone.clear();
+    if (UndoStep* const Open = TryGetOpenStep(Source); Open != nullptr && Open->IsOfCurrentScene(SourceRuntime)) {
+        return *Open;
+    }
+    const auto Group = std::ranges::find(OpenGroups, Source, &OpenGroup::Source);
+    PLANA_ASSERT(Group != OpenGroups.end(), "An edit is recorded only inside its source's open group");
+    if (Steps.size() == MaxSteps) {
+        Steps.erase(Steps.begin());
+    }
+    return Steps.emplace_back(Source, Group->Id, SourceRuntime);
+}
+
+bool UndoStack::HasStepOf(u64 Group) const {
+    return std::ranges::contains(Steps, Group, &UndoStep::GetGroup);
+}
+
+UndoResult UndoStack::Undo(runtime::Runtime& TargetRuntime) {
+    return RestoreNewest(Steps, Undone, TargetRuntime);
+}
+
+UndoResult UndoStack::Redo(runtime::Runtime& TargetRuntime) {
+    return RestoreNewest(Undone, Steps, TargetRuntime);
+}
+
+UndoResult UndoStack::RestoreNewest(
+    std::vector<UndoStep>& From,
+    std::vector<UndoStep>& To,
+    runtime::Runtime& TargetRuntime
+) {
+    if (From.empty()) {
+        return {};
+    }
+    UndoStep Step = std::move(From.back());
+    From.pop_back();
+    UndoResult Result;
+    if (Step.Summarize(TargetRuntime).SceneReplaced) {
+        Result.Problems.emplace_back(
+            "A scene was loaded, reloaded or cleared, so entity changes made before that cannot be undone"
+        );
+        Step.ForgetEntities();
+        for (std::vector<UndoStep>* const Others : {&From, &To}) {
+            for (UndoStep& Other : *Others) {
+                if (!Other.IsOfCurrentScene(TargetRuntime)) {
+                    Other.ForgetEntities();
+                }
+            }
+            std::erase_if(*Others, [](const UndoStep& Other) {
+                return Other.IsEmpty();
+            });
+        }
+    }
+    if (!Step.IsEmpty()) {
+        To.push_back(Step.Restore(TargetRuntime, Result));
+    }
+    return Result;
+}
+
+}  // namespace plana::agent

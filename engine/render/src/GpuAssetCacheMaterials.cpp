@@ -33,6 +33,9 @@ void GpuAssetCache::ImplState::RetireMaterialSlot(const CachedGpuMaterial& Mater
     const u32 SlotIndex = Material.MaterialSlotIndex;
     if (SlotIndex >= BuiltinMaterialCount && SlotIndex < MaterialCpuTable.size()) {
         MaterialCpuTable[SlotIndex] = MaterialCpuTable[0];
+        if (SlotIndex < MaterialCustomShaderPaths.size()) {
+            MaterialCustomShaderPaths[SlotIndex].clear();
+        }
         FreeMaterialSlots.push_back(SlotIndex);
         MaterialsDirty = true;
     }
@@ -73,20 +76,25 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
             NewMaterial.MaterialSlotIndex = FreeMaterialSlots.back();
             FreeMaterialSlots.pop_back();
             MaterialCpuTable[NewMaterial.MaterialSlotIndex] = Placeholder;
+            if (NewMaterial.MaterialSlotIndex < MaterialCustomShaderPaths.size()) {
+                MaterialCustomShaderPaths[NewMaterial.MaterialSlotIndex].clear();
+            }
         } else {
             NewMaterial.MaterialSlotIndex = static_cast<u32>(MaterialCpuTable.size());
             MaterialCpuTable.push_back(Placeholder);
+            MaterialCustomShaderPaths.emplace_back();
         }
         MaterialsDirty = true;
 
         It = MaterialsByPath.emplace(Key, std::move(NewMaterial)).first;
-    } else if (
-        !It->second.CpuLease.IsValid() ||
-        Assets.GetMaterialState(It->second.CpuLease) == asset::AssetLoadState::Unloaded
-    ) {
-        It->second.CpuLease = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.LoadMaterialAsync(Key);
-    } else if (WaitIfLoading && Assets.GetMaterialState(It->second.CpuLease) == asset::AssetLoadState::Loading) {
-        Assets.WaitAllPending();
+    } else {
+        const asset::AssetLoadState State = It->second.CpuLease.IsValid() ? Assets.GetMaterialState(It->second.CpuLease)
+                                                                          : asset::AssetLoadState::Unloaded;
+        if (State == asset::AssetLoadState::Unloaded) {
+            It->second.CpuLease = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.LoadMaterialAsync(Key);
+        } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {
+            Assets.Wait(It->second.CpuLease);
+        }
     }
 
     CachedGpuMaterial& Entry = It->second;
@@ -105,6 +113,11 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     Entry.FaceSdfPath = CpuMaterial->FaceSdfTexturePath;
     Entry.MatCapPath = CpuMaterial->MatCapTexturePath;
     Entry.DetailNormalPath = CpuMaterial->DetailNormalTexturePath;
+    Entry.ToonControlPath = CpuMaterial->ToonControlTexturePath;
+    Entry.CustomShaderPath = CpuMaterial->CustomShaderPath;
+    if (Entry.MaterialSlotIndex < MaterialCustomShaderPaths.size()) {
+        MaterialCustomShaderPaths[Entry.MaterialSlotIndex] = Entry.CustomShaderPath;
+    }
 
     const u32 AlbedoIndex = ResolveTextureBindless(Assets, Entry.AlbedoPath, DefaultWhiteBindless, WaitIfLoading);
     const u32 NormalIndex = ResolveTextureBindless(Assets, Entry.NormalPath, DefaultFlatNormalBindless, WaitIfLoading);
@@ -120,6 +133,7 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     const u32 FaceSdfIndex = ResolveOptional(Entry.FaceSdfPath);
     const u32 MatCapIndex = ResolveOptional(Entry.MatCapPath);
     const u32 DetailNormalIndex = ResolveOptional(Entry.DetailNormalPath);
+    const u32 ToonControlIndex = ResolveOptional(Entry.ToonControlPath);
 
     const asset::MaterialBinaryDescription* Override = nullptr;
     if (MaterialOverrides) {
@@ -179,6 +193,7 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     Updated.DetailNormalBindlessIndex = DetailNormalIndex;
     Updated.DetailUvScale = Description.DetailUvScale;
     Updated.DetailNormalScale = Description.DetailNormalScale;
+    Updated.ToonControlBindlessIndex = ToonControlIndex;
 
     GpuMaterialData& Destination = MaterialCpuTable[Entry.MaterialSlotIndex];
     if (Destination != Updated) {

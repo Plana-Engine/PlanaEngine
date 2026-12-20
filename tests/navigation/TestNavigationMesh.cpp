@@ -4,7 +4,9 @@
 #include <cmath>
 #include <vector>
 
+#include "plana/core/JobSystem.h"
 #include "plana/core/Math.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/navigation/NavigationMesh.h"
 
 namespace {
@@ -58,6 +60,20 @@ TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs
     CHECK(Initial->GetTileCount() == 6u);
     CHECK(Initial->GetRebuiltTileCount() == 6u);
     CHECK(PathLength(Initial->FindPath(From, To)) == Catch::Approx(32.0f).margin(0.1f));
+    const auto Cooked = Initial->Cook();
+    const auto Loaded = NavigationMesh::Build(Level, {}, nullptr, nullptr, Cooked);
+    REQUIRE(Loaded);
+    CHECK(Loaded->GetRebuiltTileCount() == 0u);
+    CHECK(Loaded->FindPath(From, To) == Initial->FindPath(From, To));
+    CHECK(Loaded->Cook() == Cooked);
+    auto Damaged = Cooked;
+    Damaged.back() ^= 1u;
+    const auto Recovered = NavigationMesh::Build(Level, {}, nullptr, nullptr, Damaged);
+    REQUIRE(Recovered);
+    CHECK(Recovered->GetRebuiltTileCount() == 6u);
+    const auto Resized = NavigationMesh::Build(Level, {.TileSizeCells = 32}, nullptr, nullptr, Cooked);
+    REQUIRE(Resized);
+    CHECK(Resized->GetRebuiltTileCount() > 6u);
     const auto Same = NavigationMesh::Build(Level, {}, nullptr, &*Initial);
     REQUIRE(Same.has_value());
     CHECK(Same->GetRebuiltTileCount() == 0u);
@@ -65,6 +81,10 @@ TEST_CASE("Navigation tiles keep seams connected and reuse only unchanged inputs
 
     // The wall touches the erosion margins of both neighbours across x=0.
     AddBox(Level, {-0.1f, 0.0f, 1.0f}, {0.1f, 2.0f, 5.0f});
+    const auto Reloaded = NavigationMesh::Build(Level, {}, nullptr, nullptr, Cooked);
+    REQUIRE(Reloaded);
+    CHECK(Reloaded->GetRebuiltTileCount() == 2u);
+    CHECK(Reloaded->FindPath(From, To).empty());
     const auto Changed = NavigationMesh::Build(Level, {}, nullptr, &*Initial);
     REQUIRE(Changed.has_value());
     CHECK(Changed->GetRebuiltTileCount() == 2u);
@@ -214,4 +234,81 @@ TEST_CASE("A long floor makes a few polygons, and the mesh follows a ridge's hei
     REQUIRE(Hill.has_value());
     const Vec3 Top = Hill->FindNearestPoint({0.0f, 1.0f, 0.0f}).value_or(Vec3{99.0f, 99.0f, 99.0f});
     CHECK(Top.y == Catch::Approx(0.5f).margin(0.15f));
+}
+
+TEST_CASE("Navigation obstacles cover more than eight tiles and restore the original mesh", "[navigation][navmesh]") {
+    using namespace plana::navigation;
+    std::vector<Vec3> Level;
+    AddBox(Level, {-10.0f, -0.2f, -10.0f}, {10.0f, 0.0f, 10.0f});
+    const auto Base = NavigationMesh::Build(Level, {});
+    REQUIRE(Base);
+    REQUIRE(Base->GetTileCount() > 8u);
+    const Vec3 From{-8.0f, 0.0f, 2.0f};
+    const Vec3 To{8.0f, 0.0f, 2.0f};
+    const auto Straight = Base->FindPath(From, To);
+    REQUIRE_FALSE(Straight.empty());
+    const auto Blocked = Base->WithObstacles({{.Center = {0.0f, 1.0f, 0.0f}, .HalfExtents = {11.0f, 1.0f, 11.0f}}});
+    REQUIRE(Blocked);
+    CHECK(Blocked->GetRebuiltTileCount() == Base->GetTileCount());
+    CHECK(Blocked->GetTileCount() == 0u);
+    CHECK(Blocked->FindPath(From, To).empty());
+    const auto Cooked = Blocked->Cook();
+    CHECK(Cooked.size() > Base->Cook().size());
+    const auto Loaded = NavigationMesh::Build(Level, {}, nullptr, nullptr, Cooked);
+    REQUIRE(Loaded);
+    CHECK(Loaded->GetRebuiltTileCount() == 0u);
+    CHECK(Loaded->FindPath(From, To) == Straight);
+    CHECK(Loaded->Cook() == Cooked);
+    const auto Covered = Loaded->WithObstacles({{.Center = {0.0f, 1.0f, 0.0f}, .HalfExtents = {11.0f, 1.0f, 11.0f}}});
+    REQUIRE(Covered);
+    CHECK(Covered->GetTileCount() == 0u);
+    const auto Wall = Blocked->WithObstacles({{.Center = {0.0f, 1.0f, 0.0f}, .HalfExtents = {0.1f, 1.0f, 11.0f}}});
+    REQUIRE(Wall);
+    CHECK(Wall->FindPath(From, To).empty());
+    const auto Moved = Wall->WithObstacles({{.Center = {0.0f, 1.0f, 2.0f}, .HalfExtents = {0.1f, 1.0f, 1.0f}}});
+    REQUIRE(Moved);
+    CHECK(PathLength(Moved->FindPath(From, To)) > PathLength(Straight));
+    CHECK(Moved->GetRebuiltTileCount() < Base->GetTileCount());
+    const auto Restored = Moved->WithObstacles({});
+    REQUIRE(Restored);
+    CHECK(Restored->FindPath(From, To) == Straight);
+    CHECK(Base->FindPath(From, To) == Straight);
+}
+
+TEST_CASE("Navigation obstacles leave the floor above them connected", "[navigation][navmesh]") {
+    std::vector<Vec3> Level;
+    AddBox(Level, {1.0f, -0.2f, 1.0f}, {6.0f, 0.0f, 6.0f});
+    AddBox(Level, {1.0f, 3.8f, 1.0f}, {6.0f, 4.0f, 6.0f});
+    const auto Base = plana::navigation::NavigationMesh::Build(Level, {});
+    REQUIRE(Base);
+    const auto Wall = Base->WithObstacles({{.Center = {3.5f, 1.0f, 3.5f}, .HalfExtents = {0.2f, 1.0f, 4.0f}}});
+    REQUIRE(Wall);
+    CHECK(Wall->FindPath({2.0f, 0.0f, 3.0f}, {5.0f, 0.0f, 3.0f}).empty());
+    CHECK_FALSE(Wall->FindPath({2.0f, 4.0f, 3.0f}, {5.0f, 4.0f, 3.0f}).empty());
+}
+
+TEST_CASE("A covered tile cannot hide the removal of another island", "[navigation][navmesh]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(1);
+    plana::navigation::NavigationService Service;
+    std::vector<Vec3> One;
+    AddBox(One, {1.0f, -0.2f, 1.0f}, {6.0f, 0.0f, 6.0f});
+    auto Both = One;
+    AddBox(Both, {16.0f, -0.2f, 1.0f}, {21.0f, 0.0f, 6.0f});
+    Service.Build(Both);
+    REQUIRE(Service.TryGetMesh());
+    REQUIRE(Service.TryGetMesh()->GetTileCount() == 2u);
+    Service.UpdateObstacles({{.Center = {3.5f, 1.0f, 3.5f}, .HalfExtents = {3.0f, 1.0f, 3.0f}}});
+    REQUIRE(Service.TryGetMesh()->GetTileCount() == 1u);
+    const plana::u64 Version = Service.GetMeshVersion();
+    Service.BeginRebuild(Both, Jobs);
+    Service.FinishRebuild(Jobs);
+    CHECK(Service.GetMeshVersion() == Version);
+    const Vec3 Removed{18.0f, 0.0f, 3.5f};
+    REQUIRE(Service.TryGetMesh()->FindNearestPoint(Removed));
+    Service.BeginRebuild(One, Jobs);
+    Service.FinishRebuild(Jobs);
+    REQUIRE(Service.TryGetMesh());
+    CHECK(Service.GetMeshVersion() > Version);
+    CHECK_FALSE(Service.TryGetMesh()->FindNearestPoint(Removed));
 }

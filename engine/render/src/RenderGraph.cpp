@@ -284,161 +284,175 @@ void RenderGraph::AddPass(
     }
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-bool RenderGraph::Compile() {
-    PLANA_PROFILE_SCOPE("RenderGraph::Compile");
-    ScheduledPassOrder.clear();
-    CulledPassCount = 0;
-    TotalSynthesizedBarriers = 0;
-    Compiled = false;
+namespace {
 
-    const auto PassCount = static_cast<u32>(Passes.size());
-    if (PassCount == 0) {
-        Compiled = true;
-        return true;
+constexpr u32 NoPass = 0xFFFFFFFFu;
+
+// True when a pass moving a resource from Previous to Next needs a barrier: a state change, or a second write in the
+// same write state (write-after-write).
+bool NeedsBarrier(rhi::ResourceState Previous, rhi::ResourceState Next, bool IsWrite) noexcept {
+    const bool WriteHazard = IsWrite && IsWriteResourceState(Previous) && (Previous == Next);
+    return Previous != Next || WriteHazard;
+}
+
+// Read/write order of passes on each resource slot (a buffer, or one texture subresource), turned into pass
+// dependency edges. A read before any write of a resource that starts Undefined waits for the first writer.
+class ResourceHazardTracker {
+public:
+    explicit ResourceHazardTracker(usize SlotCount)
+        : FirstWriter(SlotCount, NoPass)
+        , LastWriter(SlotCount, NoPass)
+        , ActiveReaders(SlotCount)
+        , DeferredFirstWriteReaders(SlotCount) {}
+
+    void NoteWriter(u32 Slot, u32 PassIndex) {
+        if (FirstWriter[Slot] == NoPass) {
+            FirstWriter[Slot] = PassIndex;
+        }
     }
 
-    std::vector<std::vector<u32>> ForwardEdges(PassCount);
-    std::vector<std::vector<u32>> ReverseEdges(PassCount);
+    template <typename AddEdgeFunction>
+    void Write(u32 Slot, u32 PassIndex, AddEdgeFunction&& AddEdge) {
+        if (LastWriter[Slot] != NoPass) {
+            AddEdge(LastWriter[Slot], PassIndex);
+        }
+        for (u32 PreviousReader : ActiveReaders[Slot]) {
+            AddEdge(PreviousReader, PassIndex);
+        }
+        ActiveReaders[Slot].clear();
+        if (PassIndex == FirstWriter[Slot] && !DeferredFirstWriteReaders[Slot].empty()) {
+            ActiveReaders[Slot] = std::move(DeferredFirstWriteReaders[Slot]);
+            DeferredFirstWriteReaders[Slot].clear();
+        }
+        LastWriter[Slot] = PassIndex;
+    }
 
-    auto AddUniqueEdge = [&](u32 FromPass, u32 ToPass) {
+    template <typename AddEdgeFunction>
+    void Read(u32 Slot, u32 PassIndex, bool StartsUndefined, AddEdgeFunction&& AddEdge) {
+        if (LastWriter[Slot] != NoPass) {
+            AddEdge(LastWriter[Slot], PassIndex);
+            ActiveReaders[Slot].push_back(PassIndex);
+        } else if (StartsUndefined && FirstWriter[Slot] != NoPass) {
+            AddEdge(FirstWriter[Slot], PassIndex);
+            DeferredFirstWriteReaders[Slot].push_back(PassIndex);
+        } else {
+            ActiveReaders[Slot].push_back(PassIndex);
+        }
+    }
+
+private:
+    std::vector<u32> FirstWriter;
+    std::vector<u32> LastWriter;
+    std::vector<std::vector<u32>> ActiveReaders;
+    std::vector<std::vector<u32>> DeferredFirstWriteReaders;
+};
+
+}  // namespace
+
+struct RenderGraph::PassEdges {
+    std::vector<std::vector<u32>> Forward;
+    std::vector<std::vector<u32>> Reverse;
+
+    explicit PassEdges(u32 PassCount)
+        : Forward(PassCount)
+        , Reverse(PassCount) {}
+
+    void AddUnique(u32 FromPass, u32 ToPass) {
         if (FromPass == ToPass) {
             return;
         }
-        auto& Adj = ForwardEdges[FromPass];
+        auto& Adj = Forward[FromPass];
         if (std::ranges::find(Adj, ToPass) == Adj.end()) {
             Adj.push_back(ToPass);
-            ReverseEdges[ToPass].push_back(FromPass);
+            Reverse[ToPass].push_back(FromPass);
         }
-    };
+    }
+};
 
+std::vector<u32> RenderGraph::TextureSubresourceOffsets() const {
     std::vector<u32> TextureSubOffsets(Textures.size() + 1u, 0u);
     for (usize TextureIndex = 0; TextureIndex < Textures.size(); ++TextureIndex) {
         const u32 SubCount =
             std::max(1u, Textures[TextureIndex].MipLevels) * std::max(1u, Textures[TextureIndex].ArrayLayers);
         TextureSubOffsets[TextureIndex + 1u] = TextureSubOffsets[TextureIndex] + SubCount;
     }
-    const u32 TotalTextureSubresources = TextureSubOffsets.back();
+    return TextureSubOffsets;
+}
 
-    auto ForEachTextureSubresource = [&](const TextureAccess& Access, auto&& Function) {
-        const u32 TextureIndex = Access.Resource.Index;
-        const TextureNode& Node = Textures[TextureIndex];
-        const u32 BaseOffset = TextureSubOffsets[TextureIndex];
-        const u32 Layers = std::max(1u, Node.ArrayLayers);
-        const u32 SubCount = std::max(1u, Node.MipLevels) * Layers;
-        if (Access.UseSubresource) {
-            const u32 LocalIndex = Access.MipLevel * Layers + Access.ArrayLayer;
-            if (LocalIndex < SubCount) {
-                Function(BaseOffset + LocalIndex);
-            }
-        } else {
-            for (u32 LocalIndex = 0; LocalIndex < SubCount; ++LocalIndex) {
-                Function(BaseOffset + LocalIndex);
-            }
+template <typename Function>
+void RenderGraph::ForEachTextureSubresource(
+    const TextureAccess& Access,
+    std::span<const u32> TextureSubOffsets,
+    Function&& Visit
+) const {
+    const u32 TextureIndex = Access.Resource.Index;
+    const TextureNode& Node = Textures[TextureIndex];
+    const u32 BaseOffset = TextureSubOffsets[TextureIndex];
+    const u32 Layers = std::max(1u, Node.ArrayLayers);
+    const u32 SubCount = std::max(1u, Node.MipLevels) * Layers;
+    if (Access.UseSubresource) {
+        const u32 LocalIndex = Access.MipLevel * Layers + Access.ArrayLayer;
+        if (LocalIndex < SubCount) {
+            Visit(BaseOffset + LocalIndex);
         }
+    } else {
+        for (u32 LocalIndex = 0; LocalIndex < SubCount; ++LocalIndex) {
+            Visit(BaseOffset + LocalIndex);
+        }
+    }
+}
+
+RenderGraph::PassEdges RenderGraph::BuildPassEdges(std::span<const u32> TextureSubOffsets) const {
+    const auto PassCount = static_cast<u32>(Passes.size());
+    PassEdges Edges(PassCount);
+    const auto AddEdge = [&Edges](u32 FromPass, u32 ToPass) {
+        Edges.AddUnique(FromPass, ToPass);
     };
 
-    std::vector<u32> FirstTextureWriter(TotalTextureSubresources, 0xFFFFFFFFu);
-    std::vector<u32> FirstBufferWriter(Buffers.size(), 0xFFFFFFFFu);
+    ResourceHazardTracker TextureHazards(TextureSubOffsets.back());
+    ResourceHazardTracker BufferHazards(Buffers.size());
     for (u32 PassIndex = 0; PassIndex < PassCount; ++PassIndex) {
         for (const TextureAccess& Access : Passes[PassIndex].TextureAccesses) {
             if (Access.IsWrite) {
-                ForEachTextureSubresource(Access, [&](u32 SubGlobalIndex) {
-                    if (FirstTextureWriter[SubGlobalIndex] == 0xFFFFFFFFu) {
-                        FirstTextureWriter[SubGlobalIndex] = PassIndex;
-                    }
+                ForEachTextureSubresource(Access, TextureSubOffsets, [&](u32 SubGlobalIndex) {
+                    TextureHazards.NoteWriter(SubGlobalIndex, PassIndex);
                 });
             }
         }
         for (const BufferAccess& Access : Passes[PassIndex].BufferAccesses) {
-            if (Access.IsWrite && FirstBufferWriter[Access.Resource.Index] == 0xFFFFFFFFu) {
-                FirstBufferWriter[Access.Resource.Index] = PassIndex;
+            if (Access.IsWrite) {
+                BufferHazards.NoteWriter(Access.Resource.Index, PassIndex);
             }
         }
     }
 
-    std::vector<u32> LastTextureWriter(TotalTextureSubresources, 0xFFFFFFFFu);
-    std::vector<std::vector<u32>> ActiveTextureReaders(TotalTextureSubresources);
-    std::vector<std::vector<u32>> DeferredFirstWriteTextureReaders(TotalTextureSubresources);
-
-    std::vector<u32> LastBufferWriter(Buffers.size(), 0xFFFFFFFFu);
-    std::vector<std::vector<u32>> ActiveBufferReaders(Buffers.size());
-    std::vector<std::vector<u32>> DeferredFirstWriteBufferReaders(Buffers.size());
-
     for (u32 PassIndex = 0; PassIndex < PassCount; ++PassIndex) {
-        PassNode& Pass = Passes[PassIndex];
-        Pass.SynthesizedTextureBarriers.clear();
-        Pass.SynthesizedBufferBarriers.clear();
-        Pass.Culled = false;
-
+        const PassNode& Pass = Passes[PassIndex];
         for (const TextureAccess& Access : Pass.TextureAccesses) {
-            const u32 TextureIndex = Access.Resource.Index;
-            ForEachTextureSubresource(Access, [&](u32 SubGlobalIndex) {
+            const bool StartsUndefined = Textures[Access.Resource.Index].InitialState == rhi::ResourceState::Undefined;
+            ForEachTextureSubresource(Access, TextureSubOffsets, [&](u32 SubGlobalIndex) {
                 if (Access.IsWrite) {
-                    if (LastTextureWriter[SubGlobalIndex] != 0xFFFFFFFFu) {
-                        AddUniqueEdge(LastTextureWriter[SubGlobalIndex], PassIndex);
-                    }
-                    for (u32 PreviousReader : ActiveTextureReaders[SubGlobalIndex]) {
-                        AddUniqueEdge(PreviousReader, PassIndex);
-                    }
-                    ActiveTextureReaders[SubGlobalIndex].clear();
-                    if (PassIndex == FirstTextureWriter[SubGlobalIndex] &&
-                        !DeferredFirstWriteTextureReaders[SubGlobalIndex].empty()) {
-                        ActiveTextureReaders[SubGlobalIndex] =
-                            std::move(DeferredFirstWriteTextureReaders[SubGlobalIndex]);
-                        DeferredFirstWriteTextureReaders[SubGlobalIndex].clear();
-                    }
-                    LastTextureWriter[SubGlobalIndex] = PassIndex;
+                    TextureHazards.Write(SubGlobalIndex, PassIndex, AddEdge);
                 } else {
-                    if (LastTextureWriter[SubGlobalIndex] != 0xFFFFFFFFu) {
-                        AddUniqueEdge(LastTextureWriter[SubGlobalIndex], PassIndex);
-                        ActiveTextureReaders[SubGlobalIndex].push_back(PassIndex);
-                    } else if (
-                        Textures[TextureIndex].InitialState == rhi::ResourceState::Undefined &&
-                        FirstTextureWriter[SubGlobalIndex] != 0xFFFFFFFFu
-                    ) {
-                        AddUniqueEdge(FirstTextureWriter[SubGlobalIndex], PassIndex);
-                        DeferredFirstWriteTextureReaders[SubGlobalIndex].push_back(PassIndex);
-                    } else {
-                        ActiveTextureReaders[SubGlobalIndex].push_back(PassIndex);
-                    }
+                    TextureHazards.Read(SubGlobalIndex, PassIndex, StartsUndefined, AddEdge);
                 }
             });
         }
-
         for (const BufferAccess& Access : Pass.BufferAccesses) {
             const u32 BufferIndex = Access.Resource.Index;
             if (Access.IsWrite) {
-                if (LastBufferWriter[BufferIndex] != 0xFFFFFFFFu) {
-                    AddUniqueEdge(LastBufferWriter[BufferIndex], PassIndex);
-                }
-                for (u32 PreviousReader : ActiveBufferReaders[BufferIndex]) {
-                    AddUniqueEdge(PreviousReader, PassIndex);
-                }
-                ActiveBufferReaders[BufferIndex].clear();
-                if (PassIndex == FirstBufferWriter[BufferIndex] &&
-                    !DeferredFirstWriteBufferReaders[BufferIndex].empty()) {
-                    ActiveBufferReaders[BufferIndex] = std::move(DeferredFirstWriteBufferReaders[BufferIndex]);
-                    DeferredFirstWriteBufferReaders[BufferIndex].clear();
-                }
-                LastBufferWriter[BufferIndex] = PassIndex;
+                BufferHazards.Write(BufferIndex, PassIndex, AddEdge);
             } else {
-                if (LastBufferWriter[BufferIndex] != 0xFFFFFFFFu) {
-                    AddUniqueEdge(LastBufferWriter[BufferIndex], PassIndex);
-                    ActiveBufferReaders[BufferIndex].push_back(PassIndex);
-                } else if (
-                    Buffers[BufferIndex].InitialState == rhi::ResourceState::Undefined &&
-                    FirstBufferWriter[BufferIndex] != 0xFFFFFFFFu
-                ) {
-                    AddUniqueEdge(FirstBufferWriter[BufferIndex], PassIndex);
-                    DeferredFirstWriteBufferReaders[BufferIndex].push_back(PassIndex);
-                } else {
-                    ActiveBufferReaders[BufferIndex].push_back(PassIndex);
-                }
+                const bool StartsUndefined = Buffers[BufferIndex].InitialState == rhi::ResourceState::Undefined;
+                BufferHazards.Read(BufferIndex, PassIndex, StartsUndefined, AddEdge);
             }
         }
     }
+    return Edges;
+}
 
+std::vector<bool> RenderGraph::FindLivePasses(const PassEdges& Edges) const {
+    const auto PassCount = static_cast<u32>(Passes.size());
     std::vector<bool> LivePasses(PassCount, false);
     std::queue<u32> WorkQueue;
     for (u32 PassIndex = 0; PassIndex < PassCount; ++PassIndex) {
@@ -451,14 +465,18 @@ bool RenderGraph::Compile() {
     while (!WorkQueue.empty()) {
         const u32 Current = WorkQueue.front();
         WorkQueue.pop();
-        for (u32 Producer : ReverseEdges[Current]) {
+        for (u32 Producer : Edges.Reverse[Current]) {
             if (!LivePasses[Producer]) {
                 LivePasses[Producer] = true;
                 WorkQueue.push(Producer);
             }
         }
     }
+    return LivePasses;
+}
 
+bool RenderGraph::SchedulePasses(const PassEdges& Edges, const std::vector<bool>& LivePasses) {
+    const auto PassCount = static_cast<u32>(Passes.size());
     std::vector<u32> InDegree(PassCount, 0);
     u32 LiveCount = 0;
     for (u32 PassIndex = 0; PassIndex < PassCount; ++PassIndex) {
@@ -468,7 +486,7 @@ bool RenderGraph::Compile() {
             continue;
         }
         ++LiveCount;
-        for (u32 Producer : ReverseEdges[PassIndex]) {
+        for (u32 Producer : Edges.Reverse[PassIndex]) {
             if (LivePasses[Producer]) {
                 ++InDegree[PassIndex];
             }
@@ -488,7 +506,7 @@ bool RenderGraph::Compile() {
         ReadyMinHeap.pop();
         ScheduledPassOrder.push_back(Current);
 
-        for (u32 Dependent : ForwardEdges[Current]) {
+        for (u32 Dependent : Edges.Forward[Current]) {
             if (!LivePasses[Dependent]) {
                 continue;
             }
@@ -502,10 +520,146 @@ bool RenderGraph::Compile() {
         ScheduledPassOrder.clear();
         return false;
     }
+    return true;
+}
 
-    // 4. Synthesize exact Vulkan 1.3 Synchronization2 barriers across scheduled passes
-    //    (subresource-aware and deduplicated per pass).
-    std::vector<rhi::ResourceState> CurrentTextureSubStates(TotalTextureSubresources);
+void RenderGraph::EmitOrMergeTextureBarrier(PassNode& Pass, const rhi::TextureBarrier& Barrier) {
+    if (Barrier.Texture.IsValid()) {
+        for (rhi::TextureBarrier& Existing : Pass.SynthesizedTextureBarriers) {
+            if (Existing.Texture == Barrier.Texture && Existing.BaseMipLevel == Barrier.BaseMipLevel &&
+                Existing.MipLevelCount == Barrier.MipLevelCount && Existing.BaseArrayLayer == Barrier.BaseArrayLayer &&
+                Existing.ArrayLayerCount == Barrier.ArrayLayerCount) {
+                if (!IsWriteResourceState(Existing.After) || IsWriteResourceState(Barrier.After)) {
+                    Existing.After = Barrier.After;
+                }
+                return;
+            }
+        }
+        Pass.SynthesizedTextureBarriers.push_back(Barrier);
+    }
+    ++TotalSynthesizedBarriers;
+}
+
+rhi::ResourceState RenderGraph::EmitOrMergeBufferBarrier(
+    PassNode& Pass,
+    rhi::BufferHandle Handle,
+    rhi::ResourceState Before,
+    rhi::ResourceState After
+) {
+    if (Handle.IsValid()) {
+        for (rhi::BufferBarrier& Existing : Pass.SynthesizedBufferBarriers) {
+            if (Existing.Buffer == Handle) {
+                if (IsWriteResourceState(Existing.After) && !IsWriteResourceState(After)) {
+                    Existing.ExtraAfter = After;
+                    return Existing.After;
+                }
+                if (!IsWriteResourceState(Existing.After) && IsWriteResourceState(After)) {
+                    Existing.ExtraAfter = Existing.After;
+                    Existing.After = After;
+                    return Existing.After;
+                }
+                if (Existing.After != After) {
+                    Existing.ExtraAfter = After;
+                }
+                return Existing.After;
+            }
+        }
+        Pass.SynthesizedBufferBarriers.push_back(
+            rhi::BufferBarrier{
+                .Buffer = Handle,
+                .Before = Before,
+                .After = After,
+            }
+        );
+    }
+    ++TotalSynthesizedBarriers;
+    return After;
+}
+
+void RenderGraph::TransitionTexture(
+    PassNode& Pass,
+    const TextureAccess& Access,
+    u32 BaseOffset,
+    std::vector<rhi::ResourceState>& CurrentTextureSubStates
+) {
+    const TextureNode& Node = Textures[Access.Resource.Index];
+    const u32 Mips = std::max(1u, Node.MipLevels);
+    const u32 Layers = std::max(1u, Node.ArrayLayers);
+    const u32 SubCount = Mips * Layers;
+    const auto Barrier = [&](rhi::ResourceState Before, u32 BaseMip, u32 MipCount, u32 BaseLayer, u32 LayerCount) {
+        EmitOrMergeTextureBarrier(
+            Pass,
+            rhi::TextureBarrier{
+                .Texture = Node.Handle,
+                .Before = Before,
+                .After = Access.State,
+                .BaseMipLevel = BaseMip,
+                .MipLevelCount = MipCount,
+                .BaseArrayLayer = BaseLayer,
+                .ArrayLayerCount = LayerCount,
+            }
+        );
+    };
+
+    if (Access.UseSubresource && SubCount > 1u) {
+        const u32 LocalIndex = Access.MipLevel * Layers + Access.ArrayLayer;
+        if (LocalIndex < SubCount) {
+            const rhi::ResourceState PreviousState = CurrentTextureSubStates[BaseOffset + LocalIndex];
+            if (NeedsBarrier(PreviousState, Access.State, Access.IsWrite)) {
+                Barrier(PreviousState, Access.MipLevel, 1u, Access.ArrayLayer, 1u);
+                CurrentTextureSubStates[BaseOffset + LocalIndex] = Access.State;
+            }
+        }
+        return;
+    }
+
+    const bool HasPriorPassTextureBarrier = Node.Handle.IsValid() &&
+        std::ranges::any_of(Pass.SynthesizedTextureBarriers, [&](const rhi::TextureBarrier& B) {
+                                                return B.Texture == Node.Handle;
+                                            });
+    bool UniformState = !HasPriorPassTextureBarrier;
+    const rhi::ResourceState FirstState = CurrentTextureSubStates[BaseOffset];
+    for (u32 SubIndex = 1u; SubIndex < SubCount && UniformState; ++SubIndex) {
+        if (CurrentTextureSubStates[BaseOffset + SubIndex] != FirstState) {
+            UniformState = false;
+        }
+    }
+
+    if (UniformState) {
+        if (NeedsBarrier(FirstState, Access.State, Access.IsWrite)) {
+            Barrier(FirstState, 0u, 0xFFFFFFFFu, 0u, 0xFFFFFFFFu);
+            for (u32 SubIndex = 0u; SubIndex < SubCount; ++SubIndex) {
+                CurrentTextureSubStates[BaseOffset + SubIndex] = Access.State;
+            }
+        }
+        return;
+    }
+
+    // Mixed states: one barrier per run of same-state layers in each mip.
+    for (u32 Mip = 0u; Mip < Mips; ++Mip) {
+        u32 Layer = 0u;
+        while (Layer < Layers) {
+            const rhi::ResourceState PreviousState = CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer];
+            u32 RunLength = 1u;
+            if (!HasPriorPassTextureBarrier) {
+                while (Layer + RunLength < Layers &&
+                       CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer + RunLength] == PreviousState) {
+                    ++RunLength;
+                }
+            }
+            if (NeedsBarrier(PreviousState, Access.State, Access.IsWrite)) {
+                Barrier(PreviousState, Mip, 1u, Layer, RunLength);
+            }
+            for (u32 Step = 0u; Step < RunLength; ++Step) {
+                CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer + Step] = Access.State;
+            }
+            Layer += RunLength;
+        }
+    }
+}
+
+void RenderGraph::SynthesizeBarriers(std::span<const u32> TextureSubOffsets) {
+    std::vector<rhi::ResourceState> CurrentTextureSubStates(TextureSubOffsets.back());
     for (usize TextureIndex = 0; TextureIndex < Textures.size(); ++TextureIndex) {
         const u32 Start = TextureSubOffsets[TextureIndex];
         const u32 End = TextureSubOffsets[TextureIndex + 1u];
@@ -519,180 +673,15 @@ bool RenderGraph::Compile() {
         CurrentBufferState[Index] = Buffers[Index].InitialState;
     }
 
-    auto EmitOrMergeTextureBarrier = [&](PassNode& Pass,
-                                         rhi::TextureHandle Handle,
-                                         rhi::ResourceState Before,
-                                         rhi::ResourceState After,
-                                         u32 BaseMip,
-                                         u32 MipCount,
-                                         u32 BaseLayer,
-                                         u32 LayerCount) {
-        if (Handle.IsValid()) {
-            for (rhi::TextureBarrier& Existing : Pass.SynthesizedTextureBarriers) {
-                if (Existing.Texture == Handle && Existing.BaseMipLevel == BaseMip &&
-                    Existing.MipLevelCount == MipCount && Existing.BaseArrayLayer == BaseLayer &&
-                    Existing.ArrayLayerCount == LayerCount) {
-                    if (!IsWriteResourceState(Existing.After) || IsWriteResourceState(After)) {
-                        Existing.After = After;
-                    }
-                    return;
-                }
-            }
-            Pass.SynthesizedTextureBarriers.push_back(
-                rhi::TextureBarrier{
-                    .Texture = Handle,
-                    .Before = Before,
-                    .After = After,
-                    .BaseMipLevel = BaseMip,
-                    .MipLevelCount = MipCount,
-                    .BaseArrayLayer = BaseLayer,
-                    .ArrayLayerCount = LayerCount,
-                }
-            );
-        }
-        ++TotalSynthesizedBarriers;
-    };
-
-    auto EmitOrMergeBufferBarrier = [&](PassNode& Pass,
-                                        rhi::BufferHandle Handle,
-                                        rhi::ResourceState Before,
-                                        rhi::ResourceState After) -> rhi::ResourceState {
-        if (Handle.IsValid()) {
-            for (rhi::BufferBarrier& Existing : Pass.SynthesizedBufferBarriers) {
-                if (Existing.Buffer == Handle) {
-                    if (IsWriteResourceState(Existing.After) && !IsWriteResourceState(After)) {
-                        Existing.ExtraAfter = After;
-                        return Existing.After;
-                    }
-                    if (!IsWriteResourceState(Existing.After) && IsWriteResourceState(After)) {
-                        Existing.ExtraAfter = Existing.After;
-                        Existing.After = After;
-                        return Existing.After;
-                    }
-                    if (Existing.After != After) {
-                        Existing.ExtraAfter = After;
-                    }
-                    return Existing.After;
-                }
-            }
-            Pass.SynthesizedBufferBarriers.push_back(
-                rhi::BufferBarrier{
-                    .Buffer = Handle,
-                    .Before = Before,
-                    .After = After,
-                }
-            );
-        }
-        ++TotalSynthesizedBarriers;
-        return After;
-    };
-
     for (u32 PassIndex : ScheduledPassOrder) {
         PassNode& Pass = Passes[PassIndex];
-
         for (const TextureAccess& Access : Pass.TextureAccesses) {
-            const u32 TextureIndex = Access.Resource.Index;
-            const TextureNode& Node = Textures[TextureIndex];
-            const u32 BaseOffset = TextureSubOffsets[TextureIndex];
-            const u32 Mips = std::max(1u, Node.MipLevels);
-            const u32 Layers = std::max(1u, Node.ArrayLayers);
-            const u32 SubCount = Mips * Layers;
-
-            if (Access.UseSubresource && SubCount > 1u) {
-                const u32 LocalIndex = Access.MipLevel * Layers + Access.ArrayLayer;
-                if (LocalIndex < SubCount) {
-                    const rhi::ResourceState PreviousState = CurrentTextureSubStates[BaseOffset + LocalIndex];
-                    const bool WriteHazard =
-                        Access.IsWrite && IsWriteResourceState(PreviousState) && (PreviousState == Access.State);
-                    if (PreviousState != Access.State || WriteHazard) {
-                        EmitOrMergeTextureBarrier(
-                            Pass,
-                            Node.Handle,
-                            PreviousState,
-                            Access.State,
-                            Access.MipLevel,
-                            1u,
-                            Access.ArrayLayer,
-                            1u
-                        );
-                        CurrentTextureSubStates[BaseOffset + LocalIndex] = Access.State;
-                    }
-                }
-            } else {
-                const bool HasPriorPassTextureBarrier = Node.Handle.IsValid() &&
-                    std::ranges::any_of(Pass.SynthesizedTextureBarriers, [&](const rhi::TextureBarrier& B) {
-                                                            return B.Texture == Node.Handle;
-                                                        });
-                bool UniformState = !HasPriorPassTextureBarrier;
-                const rhi::ResourceState FirstState = CurrentTextureSubStates[BaseOffset];
-                for (u32 SubIndex = 1u; SubIndex < SubCount && UniformState; ++SubIndex) {
-                    if (CurrentTextureSubStates[BaseOffset + SubIndex] != FirstState) {
-                        UniformState = false;
-                    }
-                }
-
-                if (UniformState) {
-                    const bool WriteHazard =
-                        Access.IsWrite && IsWriteResourceState(FirstState) && (FirstState == Access.State);
-                    if (FirstState != Access.State || WriteHazard) {
-                        EmitOrMergeTextureBarrier(
-                            Pass,
-                            Node.Handle,
-                            FirstState,
-                            Access.State,
-                            0u,
-                            0xFFFFFFFFu,
-                            0u,
-                            0xFFFFFFFFu
-                        );
-                        for (u32 SubIndex = 0u; SubIndex < SubCount; ++SubIndex) {
-                            CurrentTextureSubStates[BaseOffset + SubIndex] = Access.State;
-                        }
-                    }
-                } else {
-                    for (u32 Mip = 0u; Mip < Mips; ++Mip) {
-                        u32 Layer = 0u;
-                        while (Layer < Layers) {
-                            const rhi::ResourceState PreviousState =
-                                CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer];
-                            u32 RunLength = 1u;
-                            if (!HasPriorPassTextureBarrier) {
-                                while (Layer + RunLength < Layers &&
-                                       CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer + RunLength] ==
-                                           PreviousState) {
-                                    ++RunLength;
-                                }
-                            }
-                            const bool WriteHazard = Access.IsWrite && IsWriteResourceState(PreviousState) &&
-                                (PreviousState == Access.State);
-                            if (PreviousState != Access.State || WriteHazard) {
-                                EmitOrMergeTextureBarrier(
-                                    Pass,
-                                    Node.Handle,
-                                    PreviousState,
-                                    Access.State,
-                                    Mip,
-                                    1u,
-                                    Layer,
-                                    RunLength
-                                );
-                            }
-                            for (u32 Step = 0u; Step < RunLength; ++Step) {
-                                CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer + Step] = Access.State;
-                            }
-                            Layer += RunLength;
-                        }
-                    }
-                }
-            }
+            TransitionTexture(Pass, Access, TextureSubOffsets[Access.Resource.Index], CurrentTextureSubStates);
         }
-
         for (const BufferAccess& Access : Pass.BufferAccesses) {
             const u32 BufferIndex = Access.Resource.Index;
             const rhi::ResourceState PreviousState = CurrentBufferState[BufferIndex];
-            const bool WriteHazard =
-                Access.IsWrite && IsWriteResourceState(PreviousState) && (PreviousState == Access.State);
-            if (PreviousState != Access.State || WriteHazard) {
+            if (NeedsBarrier(PreviousState, Access.State, Access.IsWrite)) {
                 CurrentBufferState[BufferIndex] =
                     EmitOrMergeBufferBarrier(Pass, Buffers[BufferIndex].Handle, PreviousState, Access.State);
             }
@@ -712,6 +701,32 @@ bool RenderGraph::Compile() {
         }
         Textures[TextureIndex].FinalState = AllSame ? FirstState : rhi::ResourceState::Undefined;
     }
+}
+
+bool RenderGraph::Compile() {
+    PLANA_PROFILE_SCOPE("RenderGraph::Compile");
+    ScheduledPassOrder.clear();
+    CulledPassCount = 0;
+    TotalSynthesizedBarriers = 0;
+    Compiled = false;
+
+    if (Passes.empty()) {
+        Compiled = true;
+        return true;
+    }
+    for (PassNode& Pass : Passes) {
+        Pass.SynthesizedTextureBarriers.clear();
+        Pass.SynthesizedBufferBarriers.clear();
+        Pass.Culled = false;
+    }
+
+    const std::vector<u32> TextureSubOffsets = TextureSubresourceOffsets();
+    const PassEdges Edges = BuildPassEdges(TextureSubOffsets);
+    if (!SchedulePasses(Edges, FindLivePasses(Edges))) {
+        return false;
+    }
+    // Vulkan 1.3 Synchronization2 barriers across the scheduled passes, per subresource and deduplicated per pass.
+    SynthesizeBarriers(TextureSubOffsets);
 
     Compiled = true;
     return true;

@@ -1,5 +1,5 @@
-// The Editor shell (engine://ui/editor/shell.ui.json, plana::ui): the menu bar with the play controls and the fixed
-// panel regions with their tabs and splitters, driven by clicks the way a person uses them.
+// The Editor shell (engine://ui/editor/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
+// panel regions with their tabs and splitters, and the status bar, driven by clicks the way a person uses them.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,6 +12,7 @@
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Math.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
@@ -47,6 +48,7 @@ struct PanelProbeParams {
 
 struct ShellTestEditor {
     runtime::Runtime Engine;
+    agent::EditorCommandRegistry Commands{Engine};
     editor::EditorSession Session;
     bool Started = false;
 
@@ -107,7 +109,7 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     }
     auto& World = Test.Engine.GetWorld();
     const editor::EditorConfig Config{.StartPaused = true};
-    REQUIRE(Test.Session.Initialize(Test.Engine, Config));
+    REQUIRE(Test.Session.Initialize(Test.Commands, Config));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     World.RegisterTuning<PanelProbeParams>();
     const auto& Probe = World.GetTuning<PanelProbeParams>();
@@ -120,7 +122,7 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     CHECK(Probe.Amount == 7);
     CHECK(Probe.Reads == 1u);
     Test.Session.Shutdown();
-    REQUIRE(Test.Session.Initialize(Test.Engine, Config));
+    REQUIRE(Test.Session.Initialize(Test.Commands, Config));
     Probe.Reads = 0;
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Probe.Reads == 1u);
@@ -131,21 +133,30 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     const ui::UiNodeRect Bar = Test.Node("menu_bar");
     CHECK(Bar.MinPixels == core::Vec2{0.0f, 0.0f});
     CHECK(Bar.SizePixels.x == 1280.0f);
-    for (const std::string_view Page :
-         {"page_hierarchy", "page_viewport", "page_inspector", "page_tuning", "page_diagnostics", "page_ai_chat"}) {
+    for (const std::string_view Page : {"page_outliner", "page_details", "page_content_browser", "page_ai_chat"}) {
         const ui::UiNodeRect Rect = Test.Node(Page);
         CHECK(Rect.MinPixels.y > Bar.SizePixels.y);
         CHECK(Rect.SizePixels.x > 100.0f);
         CHECK(Rect.SizePixels.y > 100.0f);
     }
-    CHECK_FALSE(Test.Session.FindShellNode("page_performance").has_value());
+    // The view has no tab row: it starts right under the menu bar.
+    const ui::UiNodeRect View = Test.Node("page_viewport");
+    CHECK(View.MinPixels.y == Bar.SizePixels.y);
+    CHECK(View.SizePixels.x > 100.0f);
+    CHECK(View.SizePixels.y > 100.0f);
+    CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_world_settings").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("menu_scene_popup").has_value());
+    // The status bar spans the bottom edge under the regions.
+    const ui::UiNodeRect Status = Test.Node("status_bar");
+    CHECK(Status.SizePixels.x == 1280.0f);
+    CHECK(Status.MinPixels.y > Test.Node("page_content_browser").MinPixels.y);
     CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
 }
 
@@ -154,7 +165,7 @@ TEST_CASE("plana::editor shell play button plays and pauses, the stop button sto
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     Test.Click(ShellTestEditor::Center(Test.Node("play_pause")));
@@ -173,10 +184,10 @@ TEST_CASE("plana::editor shell menus open on click and close on a click elsewher
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    const core::Vec2 OnInspector = ShellTestEditor::Center(Test.Node("page_inspector"));
+    const core::Vec2 OnInspector = ShellTestEditor::Center(Test.Node("page_details"));
 
     const ui::UiNodeRect Scene = Test.Node("menu_scene");
     Test.Click(ShellTestEditor::Center(Scene));
@@ -196,11 +207,11 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
-    CHECK(Test.Session.FindShellNode("page_performance").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_profiler")));
+    CHECK(Test.Session.FindShellNode("page_profiler").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_diagnostics").has_value());
 
     Test.Session.BringContentBrowserToFront();
@@ -211,27 +222,60 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     CHECK_FALSE(Test.Session.IsContentBrowserShown());
     CHECK(Test.Session.FindShellNode("diagnostics_rows").has_value());
 
-    const f32 Width = Test.Node("page_hierarchy").SizePixels.x;
-    const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_left"));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    CHECK(Test.Session.FindShellNode("page_world_settings").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_details").has_value());
+
+    const f32 Height = Test.Node("page_outliner").SizePixels.y;
+    const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_outliner"));
     Test.Pointer(Grip, true, true);
-    Test.Pointer(Grip + core::Vec2{80.0f, 0.0f}, true, false);
-    Test.Pointer(Grip + core::Vec2{80.0f, 0.0f}, false, true);
-    CHECK(Test.Node("page_hierarchy").SizePixels.x == Width + 80.0f);
+    Test.Pointer(Grip + core::Vec2{0.0f, 80.0f}, true, false);
+    Test.Pointer(Grip + core::Vec2{0.0f, 80.0f}, false, true);
+    CHECK(Test.Node("page_outliner").SizePixels.y == Height + 80.0f);
 }
 
-TEST_CASE("plana::editor Scene Hierarchy rows select and deselect entities", "[editor][shell]") {
+TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it back", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const f32 ViewHeight = Test.Node("viewport_image").SizePixels.y;
+    Test.Click(ShellTestEditor::Center(Test.Node("bottom_hide")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
+    CHECK(Test.Node("viewport_image").SizePixels.y > ViewHeight + 200.0f);
+
+    // A status bar button opens the panel on its page; the button of the page in front closes it again.
+    Test.Click(ShellTestEditor::Center(Test.Node("status_profiler")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Test.Session.FindShellNode("page_profiler").has_value());
+    CHECK(Test.Node("viewport_image").SizePixels.y == ViewHeight);
+    Test.Click(ShellTestEditor::Center(Test.Node("status_profiler")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
+
+    // Bringing a bottom page to the front also shows the panel.
+    Test.Session.BringContentBrowserToFront();
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Test.Session.FindShellNode("page_content_browser").has_value());
+}
+
+TEST_CASE("plana::editor Outliner rows select and deselect entities", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const std::vector<world::EntityId> Entities = Test.Engine.GetWorld().GetAliveEntitiesSorted();
     REQUIRE(Entities.size() > 2u);
     CHECK(Test.Session.GetSelectedEntity() == Entities.front());
 
     // Rows are 22 px tall from the list's top.
-    const ui::UiNodeRect Rows = Test.Node("hierarchy_rows");
+    const ui::UiNodeRect Rows = Test.Node("outliner_rows");
     const core::Vec2 SecondRow = Rows.MinPixels + core::Vec2{40.0f, 22.0f + 11.0f};
     Test.Click(SecondRow);
     CHECK(Test.Session.GetSelectedEntity() == Entities[1]);
@@ -254,14 +298,14 @@ TEST_CASE("plana::editor hierarchy keeps the click target with a recycled row", 
     const auto First = World.Spawn("first");
     const auto Old = World.Spawn("second");
     REQUIRE(First.Index < Old.Index);
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     REQUIRE(World.Despawn(Old));
     const auto Replacement = World.Spawn("second");
     REQUIRE(Replacement.Index == Old.Index);
     REQUIRE(Replacement.Generation != Old.Generation);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    Test.Click(Test.Node("hierarchy_rows").MinPixels + core::Vec2{40.0f, 33.0f});
+    Test.Click(Test.Node("outliner_rows").MinPixels + core::Vec2{40.0f, 33.0f});
     CHECK(Test.Session.GetSelectedEntity() == Replacement);
 }
 
@@ -270,7 +314,7 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = World.Spawn("inspector_probe");
     World.AddOrReplace<world::VisibilityComponent>(Probe, world::VisibilityComponent{});
@@ -311,14 +355,73 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
 }
 
-TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[editor][shell]") {
+TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the entity", "[editor][shell][undo]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = World.Spawn("drag_probe");
+    World.AddOrReplace<world::TransformComponent>(Probe);
+    World.AddOrReplace<world::CameraComponent>(Probe);
+    const f32 Start = World.AddOrReplace<world::ExposureComponent>(Probe).Ev100;
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    u32 ExposureRow = 1;  // under the component's header
+    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Probe)) {
+        const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
+        if (Component.Name == world::ExposureComponent::DescribeType().Name) {
+            break;
+        }
+        ExposureRow += 1u + static_cast<u32>(Component.Fields.size());
+    }
+    // Make the Details list taller so the Exposure row is on screen at this window size.
+    const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_outliner"));
+    Test.Pointer(Grip, true, true);
+    Test.Pointer(Grip - core::Vec2{0.0f, 80.0f}, true, false);
+    Test.Pointer(Grip - core::Vec2{0.0f, 80.0f}, false, true);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+
+    // The slider lies between the label (40% of the row) and the number field at its right end.
+    const ui::UiNodeRect List = Test.Node("inspector_rows");
+    const auto OnSlider = [&](f32 Part) {
+        return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * static_cast<f32>(ExposureRow)) + 12.0f};
+    };
+    const auto Ev100 = [&] {
+        return World.Get<world::ExposureComponent>(Probe).Ev100;
+    };
+    const agent::EditSource Agent = agent::EditSource::Agent("test");
+    const core::Json Rename{{"uuid", World.GetUuid(Probe).ToString()}, {"set_name", "taken"}};
+
+    Test.Pointer(OnSlider(0.5f), true, true);
+    const f32 Pressed = Ev100();
+    Test.Pointer(OnSlider(0.6f), true, false);
+    const f32 Dragged = Ev100();
+    CHECK(Pressed != Start);
+    CHECK(Dragged > Pressed);
+    CHECK_FALSE(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
+    Test.Pointer(OnSlider(0.6f), false, true);
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
+
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Ev100() == Start);
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyY, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Ev100() == Dragged);
+    CHECK(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
+}
+
+TEST_CASE("plana::editor Profiler graph bars pick a frame to break down", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(4) == 4);
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_profiler")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
 
@@ -328,19 +431,19 @@ TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[e
     REQUIRE(Test.Session.FindShellNode("report_button").has_value());
     Test.Click(ShellTestEditor::Center(Test.Node("tab_diagnostics")));
     CHECK_FALSE(Test.Session.FindShellNode("frame_graph").has_value());
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_performance")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_profiler")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.Click(ShellTestEditor::Center(Test.Node("report_button")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
 }
 
-TEST_CASE("plana::editor Content Browser tile dragged onto the 3D Viewport spawns its prefab", "[editor][shell]") {
+TEST_CASE("plana::editor Content Browser tile dragged onto the viewport spawns its prefab", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     Test.Session.BringContentBrowserToFront();
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     // Engine prefabs are listed once the page's checkbox is ticked.
@@ -363,7 +466,7 @@ TEST_CASE("plana::editor Load from path dialog waits for a path and Escape close
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
@@ -394,7 +497,7 @@ TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its but
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Engine, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     REQUIRE(Test.Session.IsShortcutsWindowOpen());
@@ -404,6 +507,40 @@ TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its but
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.IsShortcutsWindowOpen());
     CHECK_FALSE(Test.Session.FindShellNode("shortcuts_window").has_value());
+}
+
+TEST_CASE("plana::editor Profiler graph fits recent bars to its width and picks recent frames", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    REQUIRE(Test.Engine.StepFrames(580) == 580);
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_profiler")));
+    const ui::UiNodeRect Graph = Test.Node("frame_graph");
+    CHECK(Graph.SizePixels.x > 200.0f);
+    CHECK(Test.Node("bar").SizePixels.x >= 3.0f);
+
+    // The leftmost bar is the oldest shown bar, not the oldest in FrameHistory: it stays in the 600-frame ring buffer
+    // while 30 new frames push the earliest history samples out.
+    Test.Click(Graph.MinPixels + core::Vec2{2.0f, Graph.SizePixels.y * 0.5f});
+    REQUIRE(Test.Session.FindShellNode("report_button").has_value());
+    REQUIRE(Test.Engine.StepFrames(30) == 30);
+    CHECK(Test.Session.FindShellNode("report_button").has_value());
+
+    const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_right"));
+    Test.Pointer(Grip, true, true);
+    Test.Pointer(Grip + core::Vec2{120.0f, 0.0f}, true, false);
+    Test.Pointer(Grip + core::Vec2{120.0f, 0.0f}, false, true);
+    CHECK(Test.Node("frame_graph").SizePixels.x == Graph.SizePixels.x + 120.0f);
+    CHECK(Test.Node("bar").SizePixels.x >= 3.0f);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("report_button")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
 }
 
 #endif

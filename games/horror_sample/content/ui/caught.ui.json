@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "caught_root",
-      "uuid": "7a200000-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "align_items": "Center",
@@ -25,11 +24,10 @@
     },
     {
       "name": "caught_heading",
-      "uuid": "7a200000-0000-4000-8000-000000000002",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a200000-0000-4000-8000-000000000001"
+          "parent": "caught_root"
         },
         "Text": {
           "key": "screen.caught",
@@ -39,11 +37,10 @@
     },
     {
       "name": "caught_hint",
-      "uuid": "7a200000-0000-4000-8000-000000000003",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "7a200000-0000-4000-8000-000000000001"
+          "parent": "caught_root"
         },
         "Text": {
           "key": "screen.caught_hint",

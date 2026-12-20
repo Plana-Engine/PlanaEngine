@@ -36,7 +36,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
 
     REQUIRE(Engine.StepFrames(4) == 4);
 
-    plana::render::Renderer* TargetRenderer = Engine.GetRenderer();
+    plana::render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     const plana::core::Json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
     REQUIRE(GraphJson.Contains("scheduled_passes"));
@@ -129,7 +129,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         REQUIRE(Opaque);
         REQUIRE(std::abs(Mean - MeanNeutral) < 40.0);
         if (std::string_view{Mapper} == "TonyMcMapface") {
-            REQUIRE(TargetRenderer->Inspect()["exposure"]["tony_lut_loaded"].AsBool().value_or(false));
+            REQUIRE(TargetRenderer->Inspect()["exposure"]["tony_lut_loaded"] == true);
             REQUIRE(Image.Pixels != ImageNeutral.Pixels);
         }
     }

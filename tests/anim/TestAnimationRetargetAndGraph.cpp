@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "TestAgentTools.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
@@ -203,7 +203,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         CHECK(std::abs(glm::dot(BasePose[0].Rotation, ExpectedLayer)) == Catch::Approx(1.0f).margin(1e-5f));
     }
 
-    auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, VroidEntity);
+    auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, VroidEntity);
     VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
     VroidMotion.LocomotionSpeedMps = 2.5f;
     VroidAnimation->UpperBodyAction = {};
@@ -556,7 +556,8 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model"));
     CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
 
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const core::Json EntityInspect = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 10},
@@ -679,7 +680,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
                     .Writes = world::Access<anim::FootPlacementRuntimeComponent>(),
                     .Run = [&](world::SystemContext&) {
                         if (auto* TurnFoot = WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(
-                                character::CharacterWrite,
+                                gameplay::GameplayWrite,
                                 TurnEntity
                             )) {
                             TurnFoot->PelvisHeightOffsetM = -0.20f;

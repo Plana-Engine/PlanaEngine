@@ -7,12 +7,14 @@
 #include <span>
 #include <string>
 #include <type_traits>
+#include <typeindex>
 #include <utility>
 #include <vector>
 
 #include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/world/Entity.h"
 
 namespace plana::world {
@@ -45,20 +47,20 @@ concept ReflectableRequest = std::is_class_v<RequestType> && !std::is_const_v<Re
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
-// Only the address identifies the C++ type. Pool indices and storage belong to each World.
-struct ComponentTypeKey {
-    template <ReflectableComponent ComponentType>
-    static const ComponentTypeKey* For() noexcept {
-        static ComponentTypeKey Key;
-        return &Key;
-    }
-};
+// A component type's key in every World: its descriptor name as a StringId. The key is a value, not the address of
+// a per-type static, so code in a game DLL and the engine agree on it (Windows gives each DLL its own copy of a static
+// inside a header template). The static below is such a copy, but every copy holds the same value.
+template <ReflectableComponent ComponentType>
+[[nodiscard]] core::StringId ComponentNameId() noexcept {
+    static const core::StringId Id = core::StringId::FromText(ComponentType::DescribeType().Name);
+    return Id;
+}
 
 class IComponentPool {
 public:
     virtual ~IComponentPool() = default;
 
-    [[nodiscard]] virtual const ComponentTypeKey* GetTypeKey() const noexcept = 0;
+    [[nodiscard]] virtual std::type_index GetCppType() const noexcept = 0;
     [[nodiscard]] virtual const core::TypeDescriptor& GetTypeDescriptor() const noexcept = 0;
     [[nodiscard]] virtual usize Size() const noexcept = 0;
     [[nodiscard]] virtual bool Contains(EntityId Entity) const noexcept = 0;
@@ -102,8 +104,8 @@ public:
     explicit ComponentPool(core::TypeDescriptor InDescriptor)
         : Descriptor(std::move(InDescriptor)) {}
 
-    [[nodiscard]] const ComponentTypeKey* GetTypeKey() const noexcept override {
-        return ComponentTypeKey::For<ComponentType>();
+    [[nodiscard]] std::type_index GetCppType() const noexcept override {
+        return typeid(ComponentType);
     }
 
     [[nodiscard]] const core::TypeDescriptor& GetTypeDescriptor() const noexcept override {

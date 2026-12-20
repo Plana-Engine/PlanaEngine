@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "plana/world/Particles.h"
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
 
@@ -225,6 +226,14 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                 "casts "
                 "(clear day sky ~ 28000 at EV100 14.5, night stage ~ 3 at EV100 5)"
             )
+            .Field("SkyTexturePath", &EnvironmentComponent::SkyTexturePath)
+            .Describe(
+                "Cooked HDR panorama (equirectangular .hdr) that replaces the gradient colors as the visible sky and "
+                "the ambient (IBL) light; its values are multiplied by SkyLuminanceNits. A sun in it casts no direct "
+                "light: aim a DirectionalLight the same way. Empty = gradient"
+            )
+            .Field("SkyYawDeg", &EnvironmentComponent::SkyYawDeg)
+            .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
             .Build();
     return Description;
 }
@@ -659,8 +668,10 @@ const core::TypeDescriptor& SequencePlayerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SequencePlayerComponent>(
             "SequencePlayer",
-            "Plays a .sequence.json (cutscene, staged performance) on the scene entities its tracks are linked to"
+            "Plays a .sequence.json (cutscene, staged performance) on the scene entities its tracks are linked to; "
+            "camera keys and clips are placed from this entity's position and rotation"
         )
+            .Requires<TransformComponent>()
             .Field("Sequence", &SequencePlayerComponent::Sequence)
             .Describe("The .sequence.json file, e.g. game://sequences/intro.sequence.json")
             .Field("Bindings", &SequencePlayerComponent::Bindings)
@@ -691,6 +702,53 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
             .Field("ClipsReady", &SequencePlayerRuntimeComponent::ClipsReady)
             .Field("AudioReady", &SequencePlayerRuntimeComponent::AudioReady)
             .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticleEffectComponent>(
+            "ParticleEffect",
+            "Particle effect file played along the entity's forward (local -Z): continuous emission while enabled and "
+            "bursts requested by game code. Particles are visual only and are not entities"
+        )
+            .Requires<TransformComponent>()
+            .Field("Enabled", &ParticleEffectComponent::Enabled)
+            .Describe("Effect is emitting")
+            .Field("EffectPath", &ParticleEffectComponent::EffectPath)
+            .Describe("Content path of the .particle.json effect file")
+            .Field("Once", &ParticleEffectComponent::Once)
+            .Describe("Plays the effect once (a burst, then each emitter's duration) and despawns the entity")
+            .Field("Repeat", &ParticleEffectComponent::Repeat)
+            .Describe(
+                "With Once: plays the effect again, the same way, once its last particle has died, instead of "
+                "despawning the entity (previews)"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ParticleEffectRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticleEffectRuntimeComponent>(
+            "ParticleEffectRuntime",
+            "Fixed-tick time a Once particle effect has played (written by render_extract.particles_step)"
+        )
+            .MarkRuntimeOnly()
+            .Field("PlayedSec", &ParticleEffectRuntimeComponent::PlayedSec)
+            .Describe("Seconds the Once effect has played")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
+    static const core::TypeDescriptor Description = core::TypeBuilder<ParticleBurstRequest>(
+                                                        "ParticleBurstRequest",
+                                                        "One burst of every emitter of the ParticleEffect on an entity"
+    )
+                                                        .Field("Effect", &ParticleBurstRequest::Effect)
+                                                        .Describe("Entity with a ParticleEffect")
+                                                        .Build();
     return Description;
 }
 

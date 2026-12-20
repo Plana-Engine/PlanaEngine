@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/plana_mcp.py (CTest `plana_plana_mcp_test`): the relay finds the newest running engine by its
+"""Test for scripts/dev/plana_mcp.py (CTest `plana_plana_mcp_test`): the relay finds the newest running engine by its
 token file, authenticates, passes lines through, finds an engine again after a restart, and answers from the catalog
 while none runs. Engines here are fake agent servers; tests/agent/TestAgentIpcAndMcp.cpp checks that the real one
 answers MCP. Standard library only."""
@@ -14,8 +14,8 @@ import threading
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SCRIPT = os.path.join(ROOT, "scripts", "plana_mcp.py")
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+SCRIPT = os.path.join(ROOT, "scripts", "dev", "plana_mcp.py")
+sys.path.insert(0, os.path.join(ROOT, "scripts", "dev"))
 import plana_mcp  # noqa: E402
 
 

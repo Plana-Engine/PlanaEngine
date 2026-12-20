@@ -56,7 +56,8 @@ TEST_CASE("Result holds the value on success", "[core][result]") {
     REQUIRE(static_cast<bool>(Parsed));
     REQUIRE(Parsed.value() == 7);
     REQUIRE(*Parsed == 7);
-    REQUIRE(Parsed.value_or(-1) == 7);
+    const i32 ParsedOrFallback = Parsed.value_or(-1);
+    REQUIRE(ParsedOrFallback == 7);
 }
 
 TEST_CASE("Result holds the error code and message on failure", "[core][result]") {
@@ -65,7 +66,8 @@ TEST_CASE("Result holds the error code and message on failure", "[core][result]"
     REQUIRE_FALSE(static_cast<bool>(Negative));
     REQUIRE(Negative.error().Code == ErrorCode::InvalidData);
     REQUIRE(Negative.error().Message == "negative");
-    REQUIRE(Negative.value_or(-1) == -1);
+    const i32 NegativeOrFallback = Negative.value_or(-1);
+    REQUIRE(NegativeOrFallback == -1);
 
     const Result<i32> Zero = ParsePositive(0);
     REQUIRE(Zero.error().Code == ErrorCode::NotFound);

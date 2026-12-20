@@ -69,11 +69,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 [[nodiscard]] core::Vec3 CameraPosition(runtime::Runtime& Engine) {
     const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(FindNamed(Engine, "TimelineCamera"));
     REQUIRE(Transform != nullptr);
-    return core::Vec3{
-        static_cast<f32>(Transform->Position.X),
-        static_cast<f32>(Transform->Position.Y),
-        static_cast<f32>(Transform->Position.Z),
-    };
+    return Transform->Position.ToCameraRelative(core::WorldPosition64{});
 }
 
 [[nodiscard]] asset::AnimationAssetData MakeLongClip() {
@@ -220,7 +216,7 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage goldens");
     }
     test::TurnOffAntiAliasingForGolden(Engine);
-    const bool Software = Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
+    const bool Software = Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     for (const Shot& Item : Shots) {
         INFO("golden " << Item.Golden);
         Engine.GetWorld().SendRequest(
@@ -236,7 +232,7 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
         test::CheckGoldenImage(Item.Golden, Captured, Software);
     }
     CHECK(GetTimelineRun(Engine).CutCount >= 1u);
-    const rhi::ValidationStats Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    const rhi::ValidationStats Value = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
     CHECK(Value.WarningCount == 0u);
 

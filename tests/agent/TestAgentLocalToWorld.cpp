@@ -52,7 +52,8 @@ TEST_CASE("entity_local_to_world places points in an anchor's space", "[agent]")
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-agent-local-to-world")));
     Engine.ClearWorldScene("local_to_world");
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const auto Invoke = [&Dispatcher](std::string_view Method, const core::Json& Params, core::Json& OutResult) {
         i32 ErrorCode = 0;
         std::string Error;

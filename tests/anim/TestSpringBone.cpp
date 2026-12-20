@@ -14,12 +14,13 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "CharacterWriteKey.h"
+#include "GameplayWriteKey.h"
 #include "PlayerInputGameModule.h"
 #include "TestAnimationGraphs.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -378,12 +379,12 @@ TEST_CASE(
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][0]["joint_name"] == "HairA");
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("max_angle_rad"));
         CHECK(
-            Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"].AsF32().value_or(0.0f) ==
+            test::ValueOf(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"].AsF32()) ==
             Catch::Approx(0.5f)
         );
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("pose_pull"));
         CHECK(
-            Parsed["spring_bones"]["springs"][0]["joints"][1]["pose_pull"].AsF32().value_or(0.0f) == Catch::Approx(0.1f)
+            test::ValueOf(Parsed["spring_bones"]["springs"][0]["joints"][1]["pose_pull"].AsF32()) == Catch::Approx(0.1f)
         );
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].Contains("rigid"));
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
@@ -1497,7 +1498,8 @@ TEST_CASE(
     CHECK(Params.Substeps == 3u);
     CHECK(Params.Wind.Strength == Catch::Approx(0.33f));
 
-    agent::AgentDispatcher Dispatcher(Engine);
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     const u64 RevisionBeforePatch = Revision();
     const core::Json GoodPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -1611,20 +1613,20 @@ TEST_CASE(
     CHECK(BaseEntity["spring_bones"]["has_component"] == false);
     CHECK(BaseEntity["spring_bones"]["enabled"] == false);
     CHECK(BaseEntity["spring_bones"]["joint_count"] == 0u);
-    CHECK(BaseEntity["spring_bones"]["avatar_spring_count"].AsU32().value_or(0) >= 10u);
+    CHECK(test::ValueOf(BaseEntity["spring_bones"]["avatar_spring_count"].AsU32()) >= 10u);
 
     core::Json OnAnimation;
     core::Json OnEntity;
     const u64 OnHash = RunVariant(Variant::ComponentEnabled, OnAnimation, OnEntity);
     CHECK(OnAnimation["spring_bones"]["last_simulated_entities"] == 1u);
-    CHECK(OnAnimation["spring_bones"]["last_simulated_joints"].AsU32().value_or(0) >= 30u);
+    CHECK(test::ValueOf(OnAnimation["spring_bones"]["last_simulated_joints"].AsU32()) >= 30u);
     CHECK(OnAnimation["spring_bones"]["last_joints_over_budget"] == 0u);
     CHECK(OnEntity["spring_bones"]["enabled"] == true);
     CHECK(OnEntity["spring_bones"]["simulating"] == true);
-    CHECK(OnEntity["spring_bones"]["chain_count"].AsU32().value_or(0) >= 10u);
-    CHECK(OnEntity["spring_bones"]["joint_count"].AsU32().value_or(0) >= 30u);
+    CHECK(test::ValueOf(OnEntity["spring_bones"]["chain_count"].AsU32()) >= 10u);
+    CHECK(test::ValueOf(OnEntity["spring_bones"]["joint_count"].AsU32()) >= 30u);
     CHECK(OnEntity["spring_bones"]["collider_count"] == 22u);
-    CHECK(OnEntity["spring_bones"]["last_substeps"].AsU32().value_or(0) >= 1u);
+    CHECK(test::ValueOf(OnEntity["spring_bones"]["last_substeps"].AsU32()) >= 1u);
     CHECK(OnEntity["spring_bones"].Contains("tuning_revision"));
     CHECK(OnHash != BaseHash);  // hair / cloth actually moved (default wind + gravity)
 
@@ -1651,10 +1653,10 @@ TEST_CASE(
     REQUIRE(Saved["entities"].Size() == 1u);
     const core::Json& SpringJson = Saved["entities"][0]["components"]["SpringBone"];
     CHECK_FALSE(SpringJson.Contains("enabled"));  // true is the default, so the file leaves it out
-    CHECK(SpringJson["wind_scale"].AsF32().value_or(0.0f) == Catch::Approx(1.5f));
-    CHECK(SpringJson["stiffness_scale"].AsF32().value_or(0.0f) == Catch::Approx(0.8f));
-    CHECK(SpringJson["gravity_scale"].AsF32().value_or(0.0f) == Catch::Approx(1.2f));
-    CHECK(SpringJson["drag_scale"].AsF32().value_or(0.0f) == Catch::Approx(0.9f));
+    CHECK(test::ValueOf(SpringJson["wind_scale"].AsF32()) == Catch::Approx(1.5f));
+    CHECK(test::ValueOf(SpringJson["stiffness_scale"].AsF32()) == Catch::Approx(0.8f));
+    CHECK(test::ValueOf(SpringJson["gravity_scale"].AsF32()) == Catch::Approx(1.2f));
+    CHECK(test::ValueOf(SpringJson["drag_scale"].AsF32()) == Catch::Approx(0.9f));
 
     world::World Reloaded(0x5B0BULL);
     anim::AnimationEngine::RegisterComponents(Reloaded);
@@ -1721,7 +1723,7 @@ TEST_CASE(
                 Entity,
                 anim::MakeAnimatorRuntime(&Animator)
             );
-            auto& Motion = W.AddOrReplace<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
+            auto& Motion = W.AddOrReplace<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
             Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -(1.2f + 0.6f * static_cast<f32>(Index))};  // Forward is -Z.
             Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
             auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
@@ -1819,10 +1821,10 @@ TEST_CASE(
     const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
     const core::Json HeroSpring = EngineA.GetAnimationEngine().InspectEntity(WorldA, HeroA)["spring_bones"];
     CHECK(HeroSpring["simulating"] == true);
-    CHECK(HeroSpring["reset_count"].AsU32().value_or(0) >= 1u);  // ragdoll hand-off
+    CHECK(test::ValueOf(HeroSpring["reset_count"].AsU32()) >= 1u);  // ragdoll hand-off
     const core::Json TeleportedSpring =
         EngineA.GetAnimationEngine().InspectEntity(WorldA, WorldA.FindEntityByName("SpringDancer_2"))["spring_bones"];
-    CHECK(TeleportedSpring["reset_count"].AsU32().value_or(0) >= 1u);  // teleport
+    CHECK(test::ValueOf(TeleportedSpring["reset_count"].AsU32()) >= 1u);  // teleport
     CHECK(std::ranges::adjacent_find(HashesA, std::not_equal_to<>()) != HashesA.end());
 
     REQUIRE(HashesA.size() == FrameCount);

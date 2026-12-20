@@ -185,7 +185,7 @@ TEST_CASE(
     const core::Json Description = plana::test::ReadJsonFile(Directory / "movie.json");
     REQUIRE(Description["frame_count"] == Frames);
     REQUIRE(Description["dropped_frames"] == WarmupFrames);
-    REQUIRE(Description["frame_rate"].AsF64().value_or(0.0) == 60.0);
+    REQUIRE(Description["frame_rate"].AsF64() == 60.0);
     REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
     REQUIRE(Description["capture_metadata"].IsObject());
 

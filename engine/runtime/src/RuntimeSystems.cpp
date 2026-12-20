@@ -19,12 +19,12 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystems.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
-#include "plana/character/CharacterSystems.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/CameraRigSystems.h"
+#include "plana/gameplay/CharacterSystems.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
@@ -33,11 +33,11 @@
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/navigation/Navigation.h"
-#include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsSystems.h"
 #include "plana/physics/RagdollComponents.h"
+#include "plana/render_extract/ParticleSystems.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
@@ -49,7 +49,66 @@
 
 namespace plana::runtime {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+namespace {
+
+// The order the engine systems run in each tick.
+[[nodiscard]] std::vector<std::string> EngineSystemOrder() {
+    std::vector<std::string> EngineOrder = {
+        "audio.update",
+        "world.sync_tick_start_transforms",
+        "runtime.record_tick_start_poses",
+        "gameplay.end_player_joins",
+        "gameplay.ui_actions",
+        "runtime.sequences",
+        "gameplay.root_motion_handoff",
+        "gameplay.ragdoll_activation",
+        "gameplay.kinematic_mover",
+        "world.apply_commands",
+        "navigation.follow_paths",
+        "physics.sync_from_world",
+        "navigation.build_navmesh",
+        "physics.step",
+        "physics.sync_to_world",
+        "world.sync_transforms",
+        "gameplay.humanoid_post_physics",
+        "anim.ragdoll_pose",
+        "gameplay.camera_rig",
+        "world.sync_camera_transforms",
+        "gameplay.interaction_candidates",
+        "gameplay.interaction",
+        "ai.perceive",
+        "ai.run_behaviors",
+    };
+    for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
+        EngineOrder.emplace_back(Stage.SystemName);
+    }
+    EngineOrder.emplace_back("world.sync_animated_transforms");
+    EngineOrder.insert(
+        EngineOrder.end(),
+        {"render_extract.particles_step",
+         "audio.footsteps",
+         "audio.play_sounds",
+         "gameplay.state_transition",
+         "gameplay.despawn_on_exit",
+         "gameplay.apply_state_exit",
+         "render_extract.graphics_settings",
+         "world.sync_frame_transforms",
+         "world.select_active_camera",
+         "render_extract.camera_focus",
+         "render_extract.particles_frame",
+         "gameplay.drawn_camera",
+         "render_extract.view",
+         "physics.debug_draw",
+         "anim.skeleton_debug_draw",
+         "gameplay.locomotion_debug_draw",
+         "gameplay.player_start_debug_draw",
+         "render_extract.extract"}
+    );
+    return EngineOrder;
+}
+
+}  // namespace
+
 core::Result<void> Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     std::optional<core::Error> FirstFailure;
@@ -80,62 +139,12 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(ai::AddPerceptionSystems(Self->Systems));
     AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
-    AddModule(character::AddCharacterSystems(Self->Systems));
+    AddModule(gameplay::AddCharacterSystems(Self->Systems));
     AddModule(AddInterpolationSystems(Self->Systems));
     AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
-    AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
+    AddModule(render_extract::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
-    std::vector<std::string> EngineOrder = {
-        "audio.update",
-        "world.sync_tick_start_transforms",
-        "runtime.record_tick_start_poses",
-        "gameplay.end_player_joins",
-        "gameplay.ui_actions",
-        "runtime.sequences",
-        "character.root_motion_handoff",
-        "character.ragdoll_activation",
-        "gameplay.kinematic_mover",
-        "world.apply_commands",
-        "navigation.follow_paths",
-        "physics.sync_from_world",
-        "navigation.build_navmesh",
-        "physics.step",
-        "physics.sync_to_world",
-        "world.sync_transforms",
-        "character.humanoid_post_physics",
-        "anim.ragdoll_pose",
-        "gameplay.camera_rig",
-        "world.sync_camera_transforms",
-        "gameplay.interaction",
-        "ai.perceive",
-        "ai.run_behaviors",
-    };
-    for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
-        EngineOrder.emplace_back(Stage.SystemName);
-    }
-    EngineOrder.emplace_back("world.sync_animated_transforms");
-    EngineOrder.insert(
-        EngineOrder.end(),
-        {"particles.step",
-         "audio.footsteps",
-         "audio.play_sounds",
-         "gameplay.state_transition",
-         "gameplay.despawn_on_exit",
-         "gameplay.apply_state_exit",
-         "render_extract.graphics_settings",
-         "world.sync_frame_transforms",
-         "world.select_active_camera",
-         "render_extract.camera_focus",
-         "particles.frame",
-         "gameplay.drawn_camera",
-         "render_extract.view",
-         "physics.debug_draw",
-         "anim.skeleton_debug_draw",
-         "character.locomotion_debug_draw",
-         "gameplay.player_start_debug_draw",
-         "render_extract.extract"}
-    );
-    Self->Systems.SetEngineOrder(std::move(EngineOrder));
+    Self->Systems.SetEngineOrder(EngineSystemOrder());
 
     if (Module != nullptr) {
         Self->ActiveWorld.SetService(Self->GamePhysicsService);
