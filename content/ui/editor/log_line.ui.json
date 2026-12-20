@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "log_line",
-      "uuid": "ed17e300-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "align_items": "Center",
@@ -15,10 +14,9 @@
     },
     {
       "name": "log_text",
-      "uuid": "ed17e300-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed17e300-0000-4000-8000-000000000001"
+          "parent": "log_line"
         },
         "Node": {
           "flex_shrink_factor": 0

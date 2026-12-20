@@ -1181,13 +1181,12 @@
     },
     {
       "name": "tab_output_log",
-      "uuid": "ed17e200-0000-4000-8000-000000000007",
       "components": {
         "Button": {
           "style": "editor_tab"
         },
         "ChildOf": {
-          "parent": "ed170000-0000-4000-8000-000000000071"
+          "parent": "tools_tab_row"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -1205,10 +1204,9 @@
     },
     {
       "name": "tab_output_log_label",
-      "uuid": "ed17e200-0000-4000-8000-000000000008",
       "components": {
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-000000000007"
+          "parent": "tab_output_log"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -1412,10 +1410,9 @@
     },
     {
       "name": "page_output_log",
-      "uuid": "ed17e200-0000-4000-8000-000000000009",
       "components": {
         "ChildOf": {
-          "parent": "ed170000-0000-4000-8000-000000000070"
+          "parent": "tools"
         },
         "Node": {
           "flex_direction": "Column",
@@ -1431,10 +1428,9 @@
     },
     {
       "name": "output_log_toolbar",
-      "uuid": "ed17e200-0000-4000-8000-00000000000a",
       "components": {
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-000000000009"
+          "parent": "page_output_log"
         },
         "Node": {
           "align_items": "Center",
@@ -1446,13 +1442,12 @@
     },
     {
       "name": "output_log_clear",
-      "uuid": "ed17e200-0000-4000-8000-00000000000b",
       "components": {
         "Button": {
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-00000000000a"
+          "parent": "output_log_toolbar"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -1471,10 +1466,9 @@
     },
     {
       "name": "output_log_clear_text",
-      "uuid": "ed17e200-0000-4000-8000-00000000000c",
       "components": {
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-00000000000b"
+          "parent": "output_log_clear"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -1490,10 +1484,9 @@
     },
     {
       "name": "output_log_note",
-      "uuid": "ed17e200-0000-4000-8000-00000000000d",
       "components": {
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-00000000000a"
+          "parent": "output_log_toolbar"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -1518,11 +1511,10 @@
     },
     {
       "name": "output_log_rows",
-      "uuid": "ed17e200-0000-4000-8000-00000000000e",
       "components": {
         "ScrollPosition": {},
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-000000000009"
+          "parent": "page_output_log"
         },
         "Node": {
           "flex_direction": "Column",
@@ -1637,13 +1629,12 @@
     },
     {
       "name": "status_output_log",
-      "uuid": "ed17e200-0000-4000-8000-00000000000f",
       "components": {
         "Button": {
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "ed17e100-0000-4000-8000-000000000005"
+          "parent": "status_bar"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -1663,10 +1654,9 @@
     },
     {
       "name": "status_output_log_label",
-      "uuid": "ed17e200-0000-4000-8000-000000000010",
       "components": {
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-00000000000f"
+          "parent": "status_output_log"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -2083,10 +2073,9 @@
     },
     {
       "name": "details_tab_gap",
-      "uuid": "ed17e200-0000-4000-8000-000000000004",
       "components": {
         "ChildOf": {
-          "parent": "ed170000-0000-4000-8000-000000000090"
+          "parent": "details_tab_row"
         },
         "Node": {
           "flex_grow_factor": 1
@@ -2095,14 +2084,13 @@
     },
     {
       "name": "details_search",
-      "uuid": "ed17e200-0000-4000-8000-000000000005",
       "components": {
         "ScrollPosition": {},
         "Button": {
           "style": "editor_field"
         },
         "ChildOf": {
-          "parent": "ed170000-0000-4000-8000-000000000090"
+          "parent": "details_tab_row"
         },
         "Node": {
           "align_items": "Center",
@@ -2133,10 +2121,9 @@
     },
     {
       "name": "details_search_text",
-      "uuid": "ed17e200-0000-4000-8000-000000000006",
       "components": {
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-000000000005"
+          "parent": "details_search"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -2317,14 +2304,13 @@
     },
     {
       "name": "outliner_search",
-      "uuid": "ed17e200-0000-4000-8000-000000000001",
       "components": {
         "ScrollPosition": {},
         "Button": {
           "style": "editor_field"
         },
         "ChildOf": {
-          "parent": "ed170000-0000-4000-8000-000000000100"
+          "parent": "outliner_bar"
         },
         "Node": {
           "align_items": "Center",
@@ -2353,10 +2339,9 @@
     },
     {
       "name": "outliner_search_text",
-      "uuid": "ed17e200-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed17e200-0000-4000-8000-000000000001"
+          "parent": "outliner_search"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -2409,10 +2394,9 @@
     },
     {
       "name": "outliner_count",
-      "uuid": "ed17e200-0000-4000-8000-000000000003",
       "components": {
         "ChildOf": {
-          "parent": "ed170000-0000-4000-8000-000000000060"
+          "parent": "page_outliner"
         },
         "Node": {
           "flex_shrink_factor": 0,
