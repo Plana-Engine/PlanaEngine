@@ -192,7 +192,7 @@ void RegisterNavigationTypes(world::World& TargetWorld) {
 
 namespace {
 
-// Recast/Detour work in float world positions: exact enough for the 4 km test world; tile streaming (M26) gives
+// Recast/Detour work in float world positions: exact enough for the 4 km test world; planned tile streaming gives
 // navigation a local origin.
 [[nodiscard]] core::Vec3 ToNavigationSpace(const core::WorldPosition64& Position) noexcept {
     return core::Vec3{Position.ToDVec3()};  // NOLINT(custom-world-position-float64): see above
