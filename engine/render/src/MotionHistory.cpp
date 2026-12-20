@@ -4,9 +4,12 @@
 
 namespace plana::render {
 
-void MotionHistoryCache::BeginExtraction() {
+void MotionHistoryCache::BeginExtraction(bool RecordHistory) {
+    Recording = RecordHistory;
     NextTransforms.clear();
-    NextTransforms.reserve(PreviousTransforms.size() + 16u);
+    if (Recording) {
+        NextTransforms.reserve(PreviousTransforms.size() + 16u);
+    }
     NextBonePalettes.clear();
     NextMorphWeights.clear();
 }
@@ -18,6 +21,9 @@ void MotionHistoryCache::TrackObject(RenderObject& Object, u32 SubNodeIndex) {
         Object.PreviousRotation = Found->second.Rotation;
         Object.PreviousScale = Found->second.Scale;
         Object.HasPreviousTransform = true;
+    }
+    if (!Recording) {
+        return;
     }
     NextTransforms[Key] = CachedTransform{
         .Position = Object.WorldPosition,
@@ -37,7 +43,9 @@ void MotionHistoryCache::TrackBonePalette(
     } else {
         OutPreviousPalettes.insert(OutPreviousPalettes.end(), Palette.begin(), Palette.end());
     }
-    NextBonePalettes.emplace(OwnerKey, std::vector<core::Mat4>(Palette.begin(), Palette.end()));
+    if (Recording) {
+        NextBonePalettes.emplace(OwnerKey, std::vector<core::Mat4>(Palette.begin(), Palette.end()));
+    }
 }
 
 const std::vector<MotionMorphWeight>* MotionHistoryCache::FindPreviousMorphWeights(u64 Key) const {
@@ -45,15 +53,20 @@ const std::vector<MotionMorphWeight>* MotionHistoryCache::FindPreviousMorphWeigh
     return (Found != PreviousMorphWeights.end()) ? &Found->second : nullptr;
 }
 
-bool MotionHistoryCache::HasRecordedMorphWeights(u64 Key) const {
-    return NextMorphWeights.contains(Key);
+bool MotionHistoryCache::NeedsMorphWeights(u64 Key) const {
+    return Recording && !NextMorphWeights.contains(Key);
 }
 
 void MotionHistoryCache::RecordMorphWeights(u64 Key, std::vector<MotionMorphWeight> Weights) {
-    NextMorphWeights.emplace(Key, std::move(Weights));
+    if (Recording) {
+        NextMorphWeights.emplace(Key, std::move(Weights));
+    }
 }
 
 void MotionHistoryCache::Commit() {
+    if (!Recording) {
+        return;
+    }
     PreviousTransforms = std::move(NextTransforms);
     PreviousBonePalettes = std::move(NextBonePalettes);
     PreviousMorphWeights = std::move(NextMorphWeights);

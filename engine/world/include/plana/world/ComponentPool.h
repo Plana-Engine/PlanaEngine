@@ -1,17 +1,20 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <concepts>
 #include <memory>
 #include <span>
 #include <string>
 #include <type_traits>
+#include <typeindex>
 #include <utility>
 #include <vector>
 
 #include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/world/Entity.h"
 
 namespace plana::world {
@@ -44,26 +47,28 @@ concept ReflectableRequest = std::is_class_v<RequestType> && !std::is_const_v<Re
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
-// Only the address identifies the C++ type. Pool indices and storage belong to each World.
-struct ComponentTypeKey {
-    template <ReflectableComponent ComponentType>
-    static const ComponentTypeKey* For() noexcept {
-        static ComponentTypeKey Key;
-        return &Key;
-    }
-};
+// A component type's key in every World: its descriptor name as a StringId. The key is a value, not the address of
+// a per-type static, so code in a game DLL and the engine agree on it (Windows gives each DLL its own copy of a static
+// inside a header template). The static below is such a copy, but every copy holds the same value.
+template <ReflectableComponent ComponentType>
+[[nodiscard]] core::StringId ComponentNameId() noexcept {
+    static const core::StringId Id = core::StringId::FromText(ComponentType::DescribeType().Name);
+    return Id;
+}
 
 class IComponentPool {
 public:
     virtual ~IComponentPool() = default;
 
-    [[nodiscard]] virtual const ComponentTypeKey& GetTypeKey() const noexcept = 0;
+    [[nodiscard]] virtual std::type_index GetCppType() const noexcept = 0;
     [[nodiscard]] virtual const core::TypeDescriptor& GetTypeDescriptor() const noexcept = 0;
     [[nodiscard]] virtual usize Size() const noexcept = 0;
     [[nodiscard]] virtual bool Contains(EntityId Entity) const noexcept = 0;
     [[nodiscard]] virtual const void* GetRaw(EntityId Entity) const noexcept = 0;
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
+
+    [[nodiscard]] virtual std::span<const EntityId> GetOrderedEntities() const = 0;
 
     virtual void* EmplaceDefault(EntityId Entity) = 0;
     [[nodiscard]] virtual core::Result<void> ValidatePatchJson(
@@ -99,8 +104,8 @@ public:
     explicit ComponentPool(core::TypeDescriptor InDescriptor)
         : Descriptor(std::move(InDescriptor)) {}
 
-    [[nodiscard]] const ComponentTypeKey& GetTypeKey() const noexcept override {
-        return *ComponentTypeKey::For<ComponentType>();
+    [[nodiscard]] std::type_index GetCppType() const noexcept override {
+        return typeid(ComponentType);
     }
 
     [[nodiscard]] const core::TypeDescriptor& GetTypeDescriptor() const noexcept override {
@@ -153,6 +158,17 @@ public:
         return DenseEntities;
     }
 
+    [[nodiscard]] std::span<const EntityId> GetOrderedEntities() const override {
+        if (InEntityOrder) {
+            return DenseEntities;
+        }
+        if (OrderedEntities.empty()) {
+            OrderedEntities = DenseEntities;
+            std::ranges::sort(OrderedEntities);
+        }
+        return OrderedEntities;
+    }
+
     [[nodiscard]] std::span<ComponentType> GetDenseComponents() noexcept {
         return DenseData;
     }
@@ -177,6 +193,8 @@ public:
 
         const auto NewDenseIndex = static_cast<u32>(DenseData.size());
         SetDenseIndex(Entity.Index, NewDenseIndex);
+        OrderedEntities.clear();
+        InEntityOrder = InEntityOrder && (DenseEntities.empty() || DenseEntities.back() < Entity);
         DenseEntities.push_back(Entity);
         DenseData.emplace_back(std::forward<Args>(InArgs)...);
 
@@ -256,12 +274,15 @@ public:
         const auto LastIndex = static_cast<u32>(DenseData.size() - 1);
         if (DenseIndex != LastIndex) {
             const EntityId MovedEntity = DenseEntities[LastIndex];
+            InEntityOrder = InEntityOrder && DenseIndex + 1u == LastIndex;
             DenseEntities[DenseIndex] = MovedEntity;
             DenseData[DenseIndex] = std::move(DenseData[LastIndex]);
             SetDenseIndex(MovedEntity.Index, DenseIndex);
         }
 
+        OrderedEntities.clear();
         DenseEntities.pop_back();
+        InEntityOrder = InEntityOrder || DenseEntities.size() < 2;
         DenseData.pop_back();
         SetDenseIndex(Entity.Index, InvalidDenseIndex);
         return true;
@@ -269,7 +290,9 @@ public:
 
     void Clear() override {
         PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot clear a ComponentPool while iterating it in World::Each");
+        OrderedEntities.clear();
         DenseEntities.clear();
+        InEntityOrder = true;
         DenseData.clear();
         SparsePages.clear();
     }
@@ -312,6 +335,8 @@ private:
     std::vector<std::unique_ptr<SparsePage>> SparsePages;
     std::vector<EntityId> DenseEntities;
     std::vector<ComponentType> DenseData;
+    mutable std::vector<EntityId> OrderedEntities;
+    bool InEntityOrder = true;
     mutable u32 ActiveIterationLocks = 0;
 };
 

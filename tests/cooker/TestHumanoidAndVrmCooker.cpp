@@ -43,106 +43,100 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     }
 }
 
-// Builds a minimal binary GLB (.vrm) exercising VRM 0.x extensions.VRM:
-// - 17 humanoid bones authored facing -Z (VRM 0.x convention: LeftUpperArm on -X, nose -Z)
-// - VRM/MToon materialProperties
-// - blendShapeMaster with "Joy" preset bound to morph target 0 (sparse morph stream)
-// - animation "FaceSmilePulse" with a morph `weights` channel on the mesh node
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-[[nodiscard]] std::vector<plana::u8> BuildSyntheticVrm0Glb() {
+struct SyntheticVrm0Bone {
+    const char* Vrm0BoneName;
+    const char* NodeName;
+    plana::i32 ParentIndex;
+    std::array<plana::f32, 3> LocalTranslation;
+};
+
+// Authored in VRM 0.x -Z forward space: character faces -Z, so character's left arm extends
+// along -X and character's right arm extends along +X!
+constexpr std::array<SyntheticVrm0Bone, 17> SyntheticVrm0Bones = {{
+    {.Vrm0BoneName = "hips", .NodeName = "J_Bip_C_Hips", .ParentIndex = -1, .LocalTranslation = {0.0f, 0.92f, 0.0f}},
+    {.Vrm0BoneName = "spine", .NodeName = "J_Bip_C_Spine", .ParentIndex = 0, .LocalTranslation = {0.0f, 0.12f, 0.0f}},
+    {.Vrm0BoneName = "chest", .NodeName = "J_Bip_C_Chest", .ParentIndex = 1, .LocalTranslation = {0.0f, 0.16f, 0.0f}},
+    {.Vrm0BoneName = "neck", .NodeName = "J_Bip_C_Neck", .ParentIndex = 2, .LocalTranslation = {0.0f, 0.22f, 0.0f}},
+    {.Vrm0BoneName = "head", .NodeName = "J_Bip_C_Head", .ParentIndex = 3, .LocalTranslation = {0.0f, 0.10f, -0.02f}},
+    {.Vrm0BoneName = "leftUpperArm",
+     .NodeName = "J_Bip_L_UpperArm",
+     .ParentIndex = 2,
+     .LocalTranslation = {-0.18f, 0.18f, 0.0f}},
+    {.Vrm0BoneName = "leftLowerArm",
+     .NodeName = "J_Bip_L_LowerArm",
+     .ParentIndex = 5,
+     .LocalTranslation = {-0.26f, 0.0f, 0.0f}},
+    {.Vrm0BoneName = "leftHand",
+     .NodeName = "J_Bip_L_Hand",
+     .ParentIndex = 6,
+     .LocalTranslation = {-0.24f, 0.0f, 0.0f}},
+    {.Vrm0BoneName = "rightUpperArm",
+     .NodeName = "J_Bip_R_UpperArm",
+     .ParentIndex = 2,
+     .LocalTranslation = {0.18f, 0.18f, 0.0f}},
+    {.Vrm0BoneName = "rightLowerArm",
+     .NodeName = "J_Bip_R_LowerArm",
+     .ParentIndex = 8,
+     .LocalTranslation = {0.26f, 0.0f, 0.0f}},
+    {.Vrm0BoneName = "rightHand",
+     .NodeName = "J_Bip_R_Hand",
+     .ParentIndex = 9,
+     .LocalTranslation = {0.24f, 0.0f, 0.0f}},
+    {.Vrm0BoneName = "leftUpperLeg",
+     .NodeName = "J_Bip_L_UpperLeg",
+     .ParentIndex = 0,
+     .LocalTranslation = {-0.10f, -0.04f, 0.0f}},
+    {.Vrm0BoneName = "leftLowerLeg",
+     .NodeName = "J_Bip_L_LowerLeg",
+     .ParentIndex = 11,
+     .LocalTranslation = {0.0f, -0.42f, 0.0f}},
+    {.Vrm0BoneName = "leftFoot",
+     .NodeName = "J_Bip_L_Foot",
+     .ParentIndex = 12,
+     .LocalTranslation = {0.0f, -0.42f, -0.04f}},
+    {.Vrm0BoneName = "rightUpperLeg",
+     .NodeName = "J_Bip_R_UpperLeg",
+     .ParentIndex = 0,
+     .LocalTranslation = {0.10f, -0.04f, 0.0f}},
+    {.Vrm0BoneName = "rightLowerLeg",
+     .NodeName = "J_Bip_R_LowerLeg",
+     .ParentIndex = 14,
+     .LocalTranslation = {0.0f, -0.42f, 0.0f}},
+    {.Vrm0BoneName = "rightFoot",
+     .NodeName = "J_Bip_R_Foot",
+     .ParentIndex = 15,
+     .LocalTranslation = {0.0f, -0.42f, -0.04f}},
+}};
+
+constexpr plana::usize SyntheticVrm0JointCount = SyntheticVrm0Bones.size();  // 17 joints (nodes 0..16), mesh node = 17
+
+struct GlbBufferSlice {
+    plana::usize Offset = 0;
+    plana::usize Length = 0;
+};
+
+[[nodiscard]] std::vector<plana::core::Mat4> SyntheticVrm0InverseBindMatrices() {
     using namespace plana;
-
-    struct BoneDefinition {
-        const char* Vrm0BoneName;
-        const char* NodeName;
-        plana::i32 ParentIndex;
-        std::array<f32, 3> LocalTranslation;
-    };
-
-    // Authored in VRM 0.x -Z forward space: character faces -Z, so character's left arm extends
-    // along -X and character's right arm extends along +X!
-    constexpr std::array<BoneDefinition, 17> AllBones = {{
-        {.Vrm0BoneName = "hips",
-         .NodeName = "J_Bip_C_Hips",
-         .ParentIndex = -1,
-         .LocalTranslation = {0.0f, 0.92f, 0.0f}},
-        {.Vrm0BoneName = "spine",
-         .NodeName = "J_Bip_C_Spine",
-         .ParentIndex = 0,
-         .LocalTranslation = {0.0f, 0.12f, 0.0f}},
-        {.Vrm0BoneName = "chest",
-         .NodeName = "J_Bip_C_Chest",
-         .ParentIndex = 1,
-         .LocalTranslation = {0.0f, 0.16f, 0.0f}},
-        {.Vrm0BoneName = "neck", .NodeName = "J_Bip_C_Neck", .ParentIndex = 2, .LocalTranslation = {0.0f, 0.22f, 0.0f}},
-        {.Vrm0BoneName = "head",
-         .NodeName = "J_Bip_C_Head",
-         .ParentIndex = 3,
-         .LocalTranslation = {0.0f, 0.10f, -0.02f}},
-        {.Vrm0BoneName = "leftUpperArm",
-         .NodeName = "J_Bip_L_UpperArm",
-         .ParentIndex = 2,
-         .LocalTranslation = {-0.18f, 0.18f, 0.0f}},
-        {.Vrm0BoneName = "leftLowerArm",
-         .NodeName = "J_Bip_L_LowerArm",
-         .ParentIndex = 5,
-         .LocalTranslation = {-0.26f, 0.0f, 0.0f}},
-        {.Vrm0BoneName = "leftHand",
-         .NodeName = "J_Bip_L_Hand",
-         .ParentIndex = 6,
-         .LocalTranslation = {-0.24f, 0.0f, 0.0f}},
-        {.Vrm0BoneName = "rightUpperArm",
-         .NodeName = "J_Bip_R_UpperArm",
-         .ParentIndex = 2,
-         .LocalTranslation = {0.18f, 0.18f, 0.0f}},
-        {.Vrm0BoneName = "rightLowerArm",
-         .NodeName = "J_Bip_R_LowerArm",
-         .ParentIndex = 8,
-         .LocalTranslation = {0.26f, 0.0f, 0.0f}},
-        {.Vrm0BoneName = "rightHand",
-         .NodeName = "J_Bip_R_Hand",
-         .ParentIndex = 9,
-         .LocalTranslation = {0.24f, 0.0f, 0.0f}},
-        {.Vrm0BoneName = "leftUpperLeg",
-         .NodeName = "J_Bip_L_UpperLeg",
-         .ParentIndex = 0,
-         .LocalTranslation = {-0.10f, -0.04f, 0.0f}},
-        {.Vrm0BoneName = "leftLowerLeg",
-         .NodeName = "J_Bip_L_LowerLeg",
-         .ParentIndex = 11,
-         .LocalTranslation = {0.0f, -0.42f, 0.0f}},
-        {.Vrm0BoneName = "leftFoot",
-         .NodeName = "J_Bip_L_Foot",
-         .ParentIndex = 12,
-         .LocalTranslation = {0.0f, -0.42f, -0.04f}},
-        {.Vrm0BoneName = "rightUpperLeg",
-         .NodeName = "J_Bip_R_UpperLeg",
-         .ParentIndex = 0,
-         .LocalTranslation = {0.10f, -0.04f, 0.0f}},
-        {.Vrm0BoneName = "rightLowerLeg",
-         .NodeName = "J_Bip_R_LowerLeg",
-         .ParentIndex = 14,
-         .LocalTranslation = {0.0f, -0.42f, 0.0f}},
-        {.Vrm0BoneName = "rightFoot",
-         .NodeName = "J_Bip_R_Foot",
-         .ParentIndex = 15,
-         .LocalTranslation = {0.0f, -0.42f, -0.04f}},
-    }};
-
-    const usize JointCount = AllBones.size();  // 17 joints (nodes 0..16), mesh node = 17
-
+    const usize JointCount = SyntheticVrm0JointCount;
     std::vector<core::Vec3> WorldPosition(JointCount, core::Vec3{0.0f});
     std::vector<core::Mat4> InverseBind(JointCount, core::Mat4{1.0f});
     for (usize Index = 0; Index < JointCount; ++Index) {
         const core::Vec3 Local{
-            AllBones[Index].LocalTranslation[0],
-            AllBones[Index].LocalTranslation[1],
-            AllBones[Index].LocalTranslation[2]
+            SyntheticVrm0Bones[Index].LocalTranslation[0],
+            SyntheticVrm0Bones[Index].LocalTranslation[1],
+            SyntheticVrm0Bones[Index].LocalTranslation[2]
         };
-        const plana::i32 Parent = AllBones[Index].ParentIndex;
+        const plana::i32 Parent = SyntheticVrm0Bones[Index].ParentIndex;
         WorldPosition[Index] = (Parent >= 0) ? (WorldPosition[static_cast<usize>(Parent)] + Local) : Local;
         InverseBind[Index] = glm::translate(core::Mat4{1.0f}, -WorldPosition[Index]);
     }
+    return InverseBind;
+}
+
+// A head quad skinned to the head joint, one sparse morph target, and that target's weight curve.
+[[nodiscard]] std::array<GlbBufferSlice, 10> AppendSyntheticVrm0Buffers(std::vector<plana::u8>& BinaryChunk) {
+    using namespace plana;
+    const std::vector<core::Mat4> InverseBind = SyntheticVrm0InverseBindMatrices();
 
     const std::array<f32, 12> Positions = {
         -0.10f,
@@ -216,84 +210,71 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     const std::array<f32, 3> MorphKeyTimes = {0.0f, 0.5f, 1.0f};
     const std::array<f32, 3> MorphKeyWeights = {0.0f, 1.0f, 0.0f};
 
-    std::vector<u8> BinaryChunk;
-    struct Slice {
-        usize Offset = 0;
-        usize Length = 0;
-    };
-    const auto PushSlice = [&](const void* Ptr, usize Bytes) -> Slice {
+    const auto PushSlice = [&](const void* Ptr, usize Bytes) -> GlbBufferSlice {
         const usize Off = BinaryChunk.size();
         AppendAligned(BinaryChunk, Ptr, Bytes, 0u);
-        return Slice{.Offset = Off, .Length = Bytes};
+        return GlbBufferSlice{.Offset = Off, .Length = Bytes};
     };
+    return {
+        PushSlice(Positions.data(), sizeof(Positions)),
+        PushSlice(Normals.data(), sizeof(Normals)),
+        PushSlice(Joints0.data(), sizeof(Joints0)),
+        PushSlice(Weights0.data(), sizeof(Weights0)),
+        PushSlice(Indices.data(), sizeof(Indices)),
+        PushSlice(InverseBind.data(), InverseBind.size() * sizeof(core::Mat4)),
+        PushSlice(SparseIndices.data(), sizeof(SparseIndices)),
+        PushSlice(SparseDeltaPosition.data(), sizeof(SparseDeltaPosition)),
+        PushSlice(MorphKeyTimes.data(), sizeof(MorphKeyTimes)),
+        PushSlice(MorphKeyWeights.data(), sizeof(MorphKeyWeights)),
+    };
+}
 
-    const Slice PositionSlice = PushSlice(Positions.data(), sizeof(Positions));
-    const Slice NormalSlice = PushSlice(Normals.data(), sizeof(Normals));
-    const Slice JointSlice = PushSlice(Joints0.data(), sizeof(Joints0));
-    const Slice WeightSlice = PushSlice(Weights0.data(), sizeof(Weights0));
-    const Slice IndexSlice = PushSlice(Indices.data(), sizeof(Indices));
-    const Slice InverseBindMatrixSlice = PushSlice(InverseBind.data(), InverseBind.size() * sizeof(core::Mat4));
-    const Slice SpIndexSlice = PushSlice(SparseIndices.data(), sizeof(SparseIndices));
-    const Slice SpValueSlice = PushSlice(SparseDeltaPosition.data(), sizeof(SparseDeltaPosition));
-    const Slice MorphTimeSlice = PushSlice(MorphKeyTimes.data(), sizeof(MorphKeyTimes));
-    const Slice MorphWeightSlice = PushSlice(MorphKeyWeights.data(), sizeof(MorphKeyWeights));
-
+[[nodiscard]] plana::core::Json SyntheticVrm0Nodes() {
+    using namespace plana;
+    const usize JointCount = SyntheticVrm0JointCount;
     core::Json NodesJson = core::Json::MakeArray();
     std::vector<std::vector<plana::i32>> Children(JointCount);
     for (usize Index = 0; Index < JointCount; ++Index) {
-        if (AllBones[Index].ParentIndex >= 0) {
-            Children[static_cast<usize>(AllBones[Index].ParentIndex)].push_back(static_cast<plana::i32>(Index));
+        if (SyntheticVrm0Bones[Index].ParentIndex >= 0) {
+            Children[static_cast<usize>(SyntheticVrm0Bones[Index].ParentIndex)].push_back(
+                static_cast<plana::i32>(Index)
+            );
         }
     }
     for (usize Index = 0; Index < JointCount; ++Index) {
         core::Json Node = {
-            {"name", AllBones[Index].NodeName},
-            {"translation", AllBones[Index].LocalTranslation},
+            {"name", SyntheticVrm0Bones[Index].NodeName},
+            {"translation", SyntheticVrm0Bones[Index].LocalTranslation},
         };
         if (!Children[Index].empty()) {
             Node["children"] = Children[Index];
         }
         NodesJson.PushBack(std::move(Node));
     }
-    const auto MeshNodeIndex = static_cast<plana::i32>(JointCount);
     NodesJson.PushBack({
         {"name", "BodyMesh"},
         {"mesh", 0},
         {"skin", 0},
     });
+    return NodesJson;
+}
 
-    std::vector<plana::i32> JointIndices(JointCount);
+[[nodiscard]] plana::core::Json SyntheticVrm0HumanBones() {
+    using namespace plana;
     core::Json HumanBonesJson = core::Json::MakeArray();
-    for (usize Index = 0; Index < JointCount; ++Index) {
-        JointIndices[Index] = static_cast<plana::i32>(Index);
+    for (usize Index = 0; Index < SyntheticVrm0JointCount; ++Index) {
         HumanBonesJson.PushBack({
-            {"bone", AllBones[Index].Vrm0BoneName},
+            {"bone", SyntheticVrm0Bones[Index].Vrm0BoneName},
             {"node", static_cast<plana::i32>(Index)},
             {"useDefaultValues", true},
         });
     }
+    return HumanBonesJson;
+}
 
-    const std::array<Slice, 10> Views = {
-        PositionSlice,
-        NormalSlice,
-        JointSlice,
-        WeightSlice,
-        IndexSlice,
-        InverseBindMatrixSlice,
-        SpIndexSlice,
-        SpValueSlice,
-        MorphTimeSlice,
-        MorphWeightSlice,
-    };
-    core::Json BufferViewsJson = core::Json::MakeArray();
-    for (const Slice& S : Views) {
-        BufferViewsJson.PushBack({
-            {"buffer", 0},
-            {"byteOffset", S.Offset},
-            {"byteLength", S.Length},
-        });
-    }
-
+[[nodiscard]] plana::core::Json SyntheticVrm0Accessors() {
+    using namespace plana;
+    const usize JointCount = SyntheticVrm0JointCount;
     core::Json AccessorsJson = core::Json::MakeArray({
         {{"bufferView", 0},
          {"componentType", 5126},
@@ -321,13 +302,75 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
          {"max", {1.0f}}},
         {{"bufferView", 9}, {"componentType", 5126}, {"count", 3}, {"type", "SCALAR"}},
     });
+    return AccessorsJson;
+}
+
+[[nodiscard]] std::vector<plana::u8> PackGlb(
+    const plana::core::Json& GltfJson,
+    const std::vector<plana::u8>& BinaryChunk
+) {
+    using namespace plana;
+    const std::string JsonString = core::ToCompactJsonText(GltfJson);
+    std::vector<u8> JsonChunk;
+    AppendAligned(JsonChunk, JsonString.data(), JsonString.size(), 0x20u);
+
+    const u32 MagicGlb = 0x46546C67u;  // "glTF"
+    const u32 VersionGlb = 2u;
+    const u32 TotalBytes = static_cast<u32>(12u + 8u + JsonChunk.size() + 8u + BinaryChunk.size());
+    const u32 JsonLength = static_cast<u32>(JsonChunk.size());
+    const u32 JsonType = 0x4E4F534Au;  // "JSON"
+    const u32 BinaryLength = static_cast<u32>(BinaryChunk.size());
+    const u32 BinaryType = 0x004E4942u;  // "BIN\0"
+
+    std::vector<u8> Glb;
+    Glb.reserve(TotalBytes);
+    const auto PushU32 = [&](u32 Value) {
+        const usize Off = Glb.size();
+        Glb.resize(Off + sizeof(u32));
+        std::memcpy(Glb.data() + Off, &Value, sizeof(u32));
+    };
+    PushU32(MagicGlb);
+    PushU32(VersionGlb);
+    PushU32(TotalBytes);
+    PushU32(JsonLength);
+    PushU32(JsonType);
+    Glb.insert(Glb.end(), JsonChunk.begin(), JsonChunk.end());
+    PushU32(BinaryLength);
+    PushU32(BinaryType);
+    Glb.insert(Glb.end(), BinaryChunk.begin(), BinaryChunk.end());
+    return Glb;
+}
+
+// Builds a minimal binary GLB (.vrm) exercising VRM 0.x extensions.VRM:
+// - 17 humanoid bones authored facing -Z (VRM 0.x convention: LeftUpperArm on -X, nose -Z)
+// - VRM/MToon materialProperties
+// - blendShapeMaster with "Joy" preset bound to morph target 0 (sparse morph stream)
+// - animation "FaceSmilePulse" with a morph `weights` channel on the mesh node
+[[nodiscard]] std::vector<plana::u8> BuildSyntheticVrm0Glb() {
+    using namespace plana;
+    std::vector<u8> BinaryChunk;
+    const std::array<GlbBufferSlice, 10> Views = AppendSyntheticVrm0Buffers(BinaryChunk);
+    core::Json BufferViewsJson = core::Json::MakeArray();
+    for (const GlbBufferSlice& S : Views) {
+        BufferViewsJson.PushBack({
+            {"buffer", 0},
+            {"byteOffset", S.Offset},
+            {"byteLength", S.Length},
+        });
+    }
+
+    std::vector<plana::i32> JointIndices(SyntheticVrm0JointCount);
+    for (usize Index = 0; Index < SyntheticVrm0JointCount; ++Index) {
+        JointIndices[Index] = static_cast<plana::i32>(Index);
+    }
+    const auto MeshNodeIndex = static_cast<plana::i32>(SyntheticVrm0JointCount);
 
     core::Json GltfJson = {
         {"asset", {{"version", "2.0"}, {"generator", "PlanaSyntheticVrm0"}}},
         {"extensionsUsed", {"VRM"}},
         {"scene", 0},
         {"scenes", core::Json::MakeArray({{{"nodes", {0, MeshNodeIndex}}}})},
-        {"nodes", std::move(NodesJson)},
+        {"nodes", SyntheticVrm0Nodes()},
         {"skins", core::Json::MakeArray({{{"inverseBindMatrices", 5}, {"skeleton", 0}, {"joints", JointIndices}}})},
         {"materials",
          core::Json::MakeArray(
@@ -358,12 +401,12 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
          )},
         {"buffers", core::Json::MakeArray({{{"byteLength", BinaryChunk.size()}}})},
         {"bufferViews", std::move(BufferViewsJson)},
-        {"accessors", std::move(AccessorsJson)},
+        {"accessors", SyntheticVrm0Accessors()},
         {"extensions",
          {{"VRM",
            {{"exporterVersion", "UniVRM-0.99"},
             {"specVersion", "0.0"},
-            {"humanoid", {{"humanBones", std::move(HumanBonesJson)}}},
+            {"humanoid", {{"humanBones", SyntheticVrm0HumanBones()}}},
             {"materialProperties", core::Json::MakeArray({{{"name", "FaceMToonMaterial"}, {"shader", "VRM/MToon"}}})},
             {"blendShapeMaster",
              {{"blendShapeGroups",
@@ -375,35 +418,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
                )}}}}}}},
     };
 
-    const std::string JsonString = core::ToCompactJsonText(GltfJson);
-    std::vector<u8> JsonChunk;
-    AppendAligned(JsonChunk, JsonString.data(), JsonString.size(), 0x20u);
-
-    const u32 MagicGlb = 0x46546C67u;  // "glTF"
-    const u32 VersionGlb = 2u;
-    const u32 TotalBytes = static_cast<u32>(12u + 8u + JsonChunk.size() + 8u + BinaryChunk.size());
-    const u32 JsonLength = static_cast<u32>(JsonChunk.size());
-    const u32 JsonType = 0x4E4F534Au;  // "JSON"
-    const u32 BinaryLength = static_cast<u32>(BinaryChunk.size());
-    const u32 BinaryType = 0x004E4942u;  // "BIN\0"
-
-    std::vector<u8> Glb;
-    Glb.reserve(TotalBytes);
-    const auto PushU32 = [&](u32 Value) {
-        const usize Off = Glb.size();
-        Glb.resize(Off + sizeof(u32));
-        std::memcpy(Glb.data() + Off, &Value, sizeof(u32));
-    };
-    PushU32(MagicGlb);
-    PushU32(VersionGlb);
-    PushU32(TotalBytes);
-    PushU32(JsonLength);
-    PushU32(JsonType);
-    Glb.insert(Glb.end(), JsonChunk.begin(), JsonChunk.end());
-    PushU32(BinaryLength);
-    PushU32(BinaryType);
-    Glb.insert(Glb.end(), BinaryChunk.begin(), BinaryChunk.end());
-    return Glb;
+    return PackGlb(GltfJson, BinaryChunk);
 }
 #endif
 
