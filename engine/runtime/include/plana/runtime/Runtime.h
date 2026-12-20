@@ -365,6 +365,13 @@ private:
         bool PlatformUp = false;
     };
     void TearDown(const StartedServices& Started);
+    // Initialize's steps, in order.
+    [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
+    [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
+    void LoadTuningConfigs();
+    [[nodiscard]] core::Result<void> StartGraphics();
+    [[nodiscard]] core::Result<void> StartUi();
+    [[nodiscard]] core::Result<void> LoadInitialContent();
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
