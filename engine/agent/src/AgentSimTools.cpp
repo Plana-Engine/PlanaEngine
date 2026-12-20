@@ -65,6 +65,7 @@ const core::TypeDescriptor& SimStepParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStepParams>()
                                                        .Field("Frames", &SimStepParams::Frames)
                                                        .Range(0.0, 100000.0)
+                                                       .Field("Queue", &SimStepParams::Queue)
                                                        .Field("Inputs", &SimStepParams::Inputs)
                                                        .Field("Observe", &SimStepParams::Observe)
                                                        .Build();
@@ -147,6 +148,19 @@ struct StagedFrame {
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParams& Params) {
     const u64 Frames = Params.Frames;
+    if (Params.Queue) {
+        if (!TargetRuntime.IsSimulationPaused()) {
+            return core::Fail(core::ErrorCode::Refused, "queue steps a paused simulation; pause it first");
+        }
+        if (!Params.Inputs.empty() || Params.Observe.has_value()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "queue takes no inputs or observe: no frame runs in the call"
+            );
+        }
+        TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
+        return core::Json{{"queued_ticks", Frames}, {"simulation_paused", true}};
+    }
     const auto& Bindings = TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>();
     core::Json ActionContexts = core::Json::MakeObject();
     core::Json AxisContexts = core::Json::MakeObject();

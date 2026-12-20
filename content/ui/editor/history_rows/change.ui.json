@@ -8,6 +8,7 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
+          "flex_shrink_factor": 0,
           "height": "20px",
           "padding_left": "28px"
         }

@@ -38,6 +38,8 @@ using StackWorld = world::SystemWorld<
         UiClipRuntimeComponent,
         CheckboxComponent,
         SliderComponent,
+        ScrollPositionComponent,
+        UiScrollBarDrag,
         TextInputComponent,
         TextInputRuntimeComponent,
         UiTime,
@@ -541,6 +543,49 @@ void DrawNode(
     }
 }
 
+// The scroll bar of a scrolling Node, drawn over its children.
+void DrawScrollBar(
+    StackWorld& World,
+    world::EntityId Entity,
+    const NodeRuntimeComponent& Placed,
+    const DrawPlace& Place,
+    const core::UiScissor& Scissor,
+    core::UiDrawList& Out
+) {
+    const auto* Scroll = World.TryGet<ScrollPositionComponent>(Entity);
+    const UiScrollBarStyle* Style =
+        Scroll != nullptr ? World.GetResource<UiStyles>().FindScrollBar(Scroll->Bar) : nullptr;
+    if (Style == nullptr) {
+        return;
+    }
+    const f32 Scale = World.GetResource<UiScale>().Factor;
+    const std::optional<ScrollBarPlace> Bar = PlaceScrollBar(Placed, *Style, Scale);
+    if (!Bar.has_value()) {
+        return;
+    }
+    const bool Dragged = World.Resolve(World.GetResource<UiScrollBarDrag>().Node) == Entity;
+    const f32 Radius = Style->CornerRadiusPixels * Scale;
+    DrawWidgetPart(
+        World,
+        WidgetPart{.Style = Style->Track, .Min = Bar->TrackMin, .Size = Bar->TrackSize, .CornerRadius = Radius},
+        Place,
+        Scissor,
+        Out
+    );
+    DrawWidgetPart(
+        World,
+        WidgetPart{
+            .Style = Dragged ? Style->ThumbDragged : Style->Thumb,
+            .Min = Bar->ThumbMin,
+            .Size = Bar->ThumbSize,
+            .CornerRadius = Radius,
+        },
+        Place,
+        Scissor,
+        Out
+    );
+}
+
 struct StackWalk {
     struct DeferredNode {
         const LayoutEntry* Node;
@@ -557,20 +602,39 @@ struct StackWalk {
         struct PendingNode {
             const LayoutEntry* Node;
             DrawPlace Parent;
+            // Set on the entry that draws a Node's scroll bar after its children.
+            bool BarOnly = false;
         };
         std::vector<PendingNode> Pending{PendingNode{.Node = Root, .Parent = RootParent}};
         while (!Pending.empty()) {
             const PendingNode Item = Pending.back();
             Pending.pop_back();
+            if (Item.BarOnly) {
+                DrawBar(Item.Node->Entity, Item.Parent);
+                continue;
+            }
             if (const auto* Global = World.TryGet<GlobalZIndexComponent>(Item.Node->Entity);
                 Global != nullptr && !(RootDeferred && Item.Node == Root)) {
                 Deferred.push_back(DeferredNode{.Node = Item.Node, .Parent = Item.Parent, .Value = Global->Value});
                 continue;
             }
             const DrawPlace Place = DrawOne(Item.Node->Entity, Item.Parent);
+            if (World.Has<ScrollPositionComponent>(Item.Node->Entity)) {
+                Pending.push_back(PendingNode{.Node = Item.Node, .Parent = Place, .BarOnly = true});
+            }
             for (const LayoutEntry* Child : std::views::reverse(Item.Node->Children)) {
                 Pending.push_back(PendingNode{.Node = Child, .Parent = Place});
             }
+        }
+    }
+
+    void DrawBar(world::EntityId Entity, const DrawPlace& Place) {
+        const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+        if (Placed == nullptr || !Placed->Shown || Place.Opacity <= 0.0f) {
+            return;
+        }
+        if (const std::optional<core::UiScissor> Scissor = ClipScissor(*Placed); Scissor.has_value()) {
+            DrawScrollBar(World, Entity, *Placed, Place, *Scissor, Out);
         }
     }
 
@@ -644,6 +708,36 @@ SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderS
         .TravelStart = core::Vec2{ContentMin.x + (ThumbSize.x * 0.5f), MiddleY},
         .TravelPixels = std::max(ContentSize.x - ThumbSize.x, 0.0f),
         .ThumbSize = ThumbSize,
+    };
+}
+
+std::optional<ScrollBarPlace> PlaceScrollBar(
+    const NodeRuntimeComponent& Placed,
+    const UiScrollBarStyle& Style,
+    f32 Scale
+) {
+    const f32 Visible = Placed.SizePixels.y - Placed.BorderPixels.y - Placed.BorderPixels.w;
+    const f32 Reach = Placed.ContentSizePixels.y - Visible;
+    // Half a pixel of overhang is rounding, not content to scroll to.
+    if (!(Visible > 0.0f) || Reach <= 0.5f) {
+        return std::nullopt;
+    }
+    const f32 Width = Style.WidthPixels * Scale;
+    const f32 Thumb =
+        std::min(std::max(Visible * Visible / Placed.ContentSizePixels.y, Style.MinThumbPixels * Scale), Visible);
+    const f32 Travel = Visible - Thumb;
+    const f32 Fraction = std::clamp(Placed.ScrollOffsetPixels.y / Reach, 0.0f, 1.0f);
+    const core::Vec2 TrackMin{
+        Placed.PositionPixels.x + Placed.SizePixels.x - Placed.BorderPixels.z - Width,
+        Placed.PositionPixels.y + Placed.BorderPixels.y,
+    };
+    return ScrollBarPlace{
+        .TrackMin = TrackMin,
+        .TrackSize = core::Vec2{Width, Visible},
+        .ThumbMin = TrackMin + core::Vec2{0.0f, Travel * Fraction},
+        .ThumbSize = core::Vec2{Width, Thumb},
+        .TravelPixels = Travel,
+        .ReachPixels = Reach,
     };
 }
 

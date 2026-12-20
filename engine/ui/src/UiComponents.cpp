@@ -528,6 +528,8 @@ const core::TypeDescriptor& ScrollPositionComponent::DescribeType() {
             .Requires<NodeComponent>()
             .Field("OffsetPixels", &ScrollPositionComponent::OffsetPixels)
             .Describe("Right and down, in reference pixels")
+            .Field("Bar", &ScrollPositionComponent::Bar)
+            .Describe("scroll_bar_styles name of the bar drawn while the content is taller than the box; empty = none")
             .Build();
     return Description;
 }

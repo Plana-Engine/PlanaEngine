@@ -227,9 +227,8 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
                 "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities (uuids), "
                 "query (world_query params), engine_state (part names), input, capture}. While the simulation is "
-                "paused (Editor), each frame advances one "
-                "tick "
-                "and the simulation stays paused.",
+                "paused (Editor), each frame advances one tick and the simulation stays paused. queue: true "
+                "(paused only) hands the ticks to the running engine's next frames and returns at once.",
             .InputSchema = SimStepParams::DescribeType().BuildJsonSchema(),
         }
     );

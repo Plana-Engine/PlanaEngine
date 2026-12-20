@@ -192,6 +192,8 @@ struct PanelComponent {
 
 struct ScrollPositionComponent {
     core::Vec2 OffsetPixels{0.0f, 0.0f};
+    // A scroll_bar_styles name: the Node draws that bar while its content is taller than its box. Empty = no bar.
+    core::StringId Bar;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
