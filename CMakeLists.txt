@@ -189,7 +189,8 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
     else()
         # clang-tidy parses the real compile command, so GCC-only flags (e.g. -Wno-maybe-uninitialized) would be
         # reported as clang-diagnostic-unknown-warning-option errors.
-        list(APPEND _plana_tidy_args "--extra-arg=-Wno-unknown-warning-option")
+        # GCC-only options that clang rejects outright are dropped instead (-fno-gnu-unique: game module .so).
+        list(APPEND _plana_tidy_args "--extra-arg=-Wno-unknown-warning-option" "--removed-arg=-fno-gnu-unique")
     endif()
     set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};${_plana_tidy_args}")
     unset(_plana_tidy_args)
