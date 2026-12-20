@@ -79,7 +79,7 @@ TEST_CASE("Only a committed change advances the transform revision", "[world][ec
     const auto Entity = World.Spawn("Box");
     const auto& Pool = World.RegisterComponent<world::TransformComponent>();
     const auto Initial = World.AddOrReplace<world::TransformComponent>(Entity);
-    const auto Revision = Pool.GetRevision();
+    const u64 Revision = Pool.GetRevision();
     World.Set(Entity, Initial);
     World.AddOrReplace<world::TransformComponent>(Entity, Initial);
     CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", "up"}}}}));

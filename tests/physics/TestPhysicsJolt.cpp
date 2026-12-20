@@ -1146,7 +1146,7 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
     CHECK(Step().y == Catch::Approx(0.0f));
     Body.InitialLinearVelocityMps.x = 9.0f;
     Body.GravityFactor = 1.0f;
-    const auto Moving = Step();
+    const core::Vec3 Moving = Step();
     CHECK(Moving.x == Catch::Approx(1.0f));
     CHECK(Moving.y < 0.0f);
     Body.GravityFactor = 0.0f;

@@ -327,26 +327,22 @@ TEST_CASE(
 
     CHECK(Lens->FocusSmoothingPerSec == Catch::Approx(0.0f));
     const core::Vec3 Nudge = -glm::normalize(CameraTransform->GetForward()) * 0.25f;
-    auto EditedCameraTransform = *CameraTransform;
-    EditedCameraTransform.Position.X += static_cast<f64>(Nudge.x);
-    EditedCameraTransform.Position.Y += static_cast<f64>(Nudge.y);
-    EditedCameraTransform.Position.Z += static_cast<f64>(Nudge.z);
+    const auto MoveCamera = [&](const core::Vec3& Offset) {
+        auto Camera = WorldRef.Get<world::TransformComponent>(CameraEntity);
+        Camera.Position = Camera.Position.Translated(Offset);
+        WorldRef.Set(CameraEntity, Camera);
+    };
+    MoveCamera(Nudge);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
         Catch::Approx(Focus0 + 0.25f).margin(0.01f)
     );
-    EditedCameraTransform.Position.X -= static_cast<f64>(Nudge.x);
-    EditedCameraTransform.Position.Y -= static_cast<f64>(Nudge.y);
-    EditedCameraTransform.Position.Z -= static_cast<f64>(Nudge.z);
+    MoveCamera(-Nudge);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
     Lens->FocusSmoothingPerSec = 8.0f;
-    const core::Vec3 Back = -glm::normalize(EditedCameraTransform.GetForward());
-    EditedCameraTransform.Position.X += static_cast<f64>(Back.x);
-    EditedCameraTransform.Position.Y += static_cast<f64>(Back.y);
-    EditedCameraTransform.Position.Z += static_cast<f64>(Back.z);
-    WorldRef.Set(CameraEntity, EditedCameraTransform);
+    MoveCamera(-glm::normalize(WorldRef.Get<world::TransformComponent>(CameraEntity).GetForward()));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const f32 FocusMid = Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(FocusMid > Focus0 + 0.01f);
