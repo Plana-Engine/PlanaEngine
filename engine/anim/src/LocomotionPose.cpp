@@ -126,16 +126,19 @@ core::Vec2 ClipTravelShown(const MotionRoot& From, const MotionRoot& To, f32 Sho
     };
 }
 
+// Ground (x, z) position in float64: the tick-to-tick moves taken from it stay exact far from the world origin.
+[[nodiscard]] core::DVec2 GroundOf(const core::WorldPosition64& Position) noexcept {
+    return core::DVec2{Position.X, Position.Z};
+}
+
 void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     const f32 EntityYawRad = core::YawOf(Forward);
-    const core::Vec2 EntityPositionM{
-        static_cast<f32>(Item.EntityWorldPosition.X),
-        static_cast<f32>(Item.EntityWorldPosition.Z),
-    };
+    const core::DVec2 EntityPositionM = GroundOf(Item.EntityWorldPosition);
+    const core::Vec2 MovedM{EntityPositionM - Motion.PreviousEntityPositionM};
     if (Settings.RootFollowHalfLifeSec <= 0.0f || Motion.ClipIndex < 0) {
         Motion.HasRootFollow = false;
         return;
@@ -155,7 +158,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Motion.PreviousEntityYawRad + Motion.RootYawOffsetRad,
             Playing.Variant.StrideScale()
         );
-        Motion.RootOffsetM += Step - (EntityPositionM - Motion.PreviousEntityPositionM);
+        Motion.RootOffsetM += Step - MovedM;
         Motion.RootYawOffsetRad = core::WrapSignedRad(
             Motion.RootYawOffsetRad + core::WrapSignedRad(To.YawRad - From.YawRad) -
             core::WrapSignedRad(EntityYawRad - Motion.PreviousEntityYawRad)
@@ -166,7 +169,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         core::Vec2 LimitedPull = Pull;
         if (Settings.RootPullRatio > 0.0f) {
             constexpr f32 StandingTravelM = 1e-5f;
-            const bool CapsuleMoves = glm::length(EntityPositionM - Motion.PreviousEntityPositionM) > StandingTravelM;
+            const bool CapsuleMoves = glm::length(MovedM) > StandingTravelM;
             const f32 MaxPullM = Settings.RootPullRatio * glm::length(Step) +
                 (CapsuleMoves ? Settings.IdlePullSpeedMps * SafeDeltaSec : 0.0f);
             const f32 PullLength = glm::length(Pull);
@@ -204,8 +207,7 @@ void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Motion.RootOffsetM *= std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootFollowHalfLifeSec));
     Motion.RootYawOffsetRad *= std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec));
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
-    Motion.PreviousEntityPositionM =
-        core::Vec2{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
+    Motion.PreviousEntityPositionM = GroundOf(Item.EntityWorldPosition);
     Motion.PreviousEntityYawRad = core::YawOf(Forward);
     if (glm::length(Motion.RootOffsetM) < OnCapsule && std::abs(Motion.RootYawOffsetRad) < OnCapsule) {
         Motion.HasRootFollow = false;
@@ -220,18 +222,15 @@ void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 void RecordDebugPaths(EvaluationWorkItem& Item) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
-    const core::Vec2 CapsuleM{
-        static_cast<f32>(Item.EntityWorldPosition.X),
-        static_cast<f32>(Item.EntityWorldPosition.Z)
-    };
+    const core::DVec2 CapsuleM = GroundOf(Item.EntityWorldPosition);
     const MotionTrajectoryQuery& Predicted = Item.Carried->Trajectory.Path;
     for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
         const core::Vec3 World =
             Item.EntityWorldRotation * core::Vec3{Predicted.PositionsM[Point].x, 0.0f, Predicted.PositionsM[Point].y};
-        Motion.PredictedPathWorldM[Point] = CapsuleM + core::Vec2{World.x, World.z};
+        Motion.PredictedPathWorldM[Point] = CapsuleM + core::DVec2{World.x, World.z};
     }
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
-    const core::Vec2 ShownM = Motion.HasRootFollow ? CapsuleM + Motion.RootOffsetM : CapsuleM;
+    const core::DVec2 ShownM = Motion.HasRootFollow ? CapsuleM + core::DVec2{Motion.RootOffsetM} : CapsuleM;
     const f32 ShownYawRad = core::YawOf(Item.EntityWorldRotation * core::Axis::Forward) +
         (Motion.HasRootFollow ? Motion.RootYawOffsetRad : 0.0f);
     const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
@@ -239,17 +238,17 @@ void RecordDebugPaths(EvaluationWorkItem& Item) {
         const f32 AheadSec = MotionTrajectoryTimesSec[Point] * Playing.Variant.TimeScale;
         const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec + AheadSec);
         Motion.PlayingPathWorldM[Point] =
-            ShownM + ClipTravelShown(From, To, ShownYawRad, Playing.Variant.StrideScale());
+            ShownM + core::DVec2{ClipTravelShown(From, To, ShownYawRad, Playing.Variant.StrideScale())};
     }
 }
 
 void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
-    core::Vec2 PositionM{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
+    core::DVec2 PositionM = GroundOf(Item.EntityWorldPosition);
     f32 YawRad = core::YawOf(Forward);
     if (Motion.HasRootFollow) {
-        PositionM += Motion.RootOffsetM;
+        PositionM += core::DVec2{Motion.RootOffsetM};
         YawRad += Motion.RootYawOffsetRad;
     }
     RecordMotionRootHistory(Motion.History, PositionM, YawRad, SafeDeltaSec);

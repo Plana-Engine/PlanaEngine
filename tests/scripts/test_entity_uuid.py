@@ -22,6 +22,10 @@ class EntityUuidTest(unittest.TestCase):
     def test_a_written_uuid_wins(self):
         self.assertEqual(entity_uuid.entity_uuid({"name": "Lobby", "uuid": "x"}), "x")
         self.assertEqual(entity_uuid.entity_uuid({"name": "Lobby"}), "e1dec2c7-2bcb-5693-9859-a75c67bec62f")
+        self.assertEqual(
+            entity_uuid.entity_uuid({"name": "root"}, "game://ui/hud.ui.json#"),
+            entity_uuid.uuid_from_name("game://ui/hud.ui.json#root"),
+        )
 
 
 if __name__ == "__main__":

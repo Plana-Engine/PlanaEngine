@@ -68,6 +68,36 @@ CustomChecks:
       - BindName: Var
         Message: "mutable global/static state in game code is invisible to save, rewind and network sync; keep it in a component or Tuning (AGENTS.md rule `multiplayer-ready`)"
         Level: Warning
+  # custom-world-position-float64 (AGENTS.md rule `world-position-float64`): a WorldPosition64 coordinate made float
+  # keeps only about 1 mm at 10 km, so a world position becomes float only as a difference from a nearby origin
+  # (ToCameraRelative/OffsetFrom, then the cast). Matched on a float cast or conversion of one X/Y/Z field or of
+  # ToDVec3(); a difference computed in double first passes.
+  - Name: world-position-float64
+    Query: |
+      match expr(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games|tests)[/\\\\]"),
+          anyOf(
+              castExpr(
+                  hasType(hasCanonicalType(asString("float"))),
+                  unless(hasParent(castExpr())),
+                  hasSourceExpression(ignoringParenImpCasts(memberExpr(member(fieldDecl(
+                      hasAnyName("X", "Y", "Z"), hasParent(cxxRecordDecl(hasName("::plana::core::WorldPosition64")))
+                  )))))
+              ),
+              cxxConstructExpr(
+                  hasType(hasCanonicalType(hasDeclaration(classTemplateSpecializationDecl(
+                      hasName("::glm::vec"), hasTemplateArgument(1, refersToType(asString("float")))
+                  )))),
+                  hasArgument(0, ignoringParenImpCasts(cxxMemberCallExpr(callee(cxxMethodDecl(
+                      hasName("ToDVec3"), ofClass(hasName("::plana::core::WorldPosition64"))
+                  )))))
+              )
+          )
+      ).bind("Narrowed")
+    Diagnostic:
+      - BindName: Narrowed
+        Message: "a world position made float loses precision far from the origin; subtract a nearby origin in double first (WorldPosition64::ToCameraRelative / OffsetFrom) and convert the difference (AGENTS.md rule `world-position-float64`)"
+        Level: Warning
   # custom-enum-switch-default (AGENTS.md rule `enum-switch-no-default`): a switch over an engine enum lists every enumerator and has no `default:`, so adding
   # an enumerator makes the compiler (-Wswitch, MSVC C4062) point at every switch that must handle it. A value that
   # can come from outside (a file, a cast) is checked where it is read, not by a `default:`.

@@ -1303,6 +1303,13 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
         return;
     }
     render::Renderer& Target = *Self->RendererLayer;
+    if (Self->ViewerCamera.Enabled) {
+        if (Self->UiVideos != nullptr) {
+            (void)Self->UiVideos->EndFrame();
+        }
+        Target.SetUiDrawList(render::UiDrawLayer::Game, {});
+        return;
+    }
     const bool OnViewport = Target.IsViewportCompositionMode();
     const platform::WindowSafeArea Safe =
         OnViewport ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();

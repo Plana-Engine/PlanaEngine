@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "plana/agent/AgentIpcServer.h"
-#include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
@@ -87,21 +86,27 @@ private:
     void UndoLastReply();
     void ForgetUndoTurns();
     void SaveCodeCheckpoints();
-    [[nodiscard]] std::string DescribeLastUndoTurn() const;
-
+    // One reply that changed something: its world edits are the undo steps of Group, its files are in Code.
     struct UndoTurn {
-        bool HasWorldEdits = false;
+        u64 Group = 0;
         std::optional<agent::AiChatCodeCheckpoint> Code;
     };
+    // False once its steps were undone with Ctrl+Z.
+    [[nodiscard]] bool HasWorldEdits(const UndoTurn& Turn) const;
+    // The newest reply with anything left to undo.
+    [[nodiscard]] UndoTurn* TryGetTurnToUndo();
+    // Someone edited after the reply, and edits undo newest first.
+    [[nodiscard]] bool IsUnderNewerEdit(const UndoTurn& Turn) const;
+    [[nodiscard]] std::string DescribeUndo(const UndoTurn& Turn) const;
 
     agent::EditorCommandRegistry& Commands;
     runtime::Runtime* RuntimePtr = nullptr;
     std::filesystem::path StateDirectory;
     bool AutoConnect = false;
     bool AutoConnectDone = false;
-    agent::AgentUndoJournal UndoJournal;
     std::vector<UndoTurn> UndoTurns;
     bool TurnOpen = false;
+    u64 OpenGroup = 0;
     std::optional<agent::AiChatCodeCheckpoint> OpenCodeCheckpoint;
     u64 NextCheckpointNumber = 1;
     std::string PendingNotice;

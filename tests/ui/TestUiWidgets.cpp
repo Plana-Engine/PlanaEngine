@@ -44,13 +44,13 @@ constexpr const char* SettingsScreen = R"({
   "screen": "settings",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "5e000000-0000-4000-8000-000000000001", "name": "vsync", "components": {
+    {"name": "vsync", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px"},
       "Panel": {"style": "row"},
       "Button": {"style": "row"},
       "Checkbox": {"style": "checkbox"},
       "UiAction": {"name": "settings.vsync"}}},
-    {"uuid": "5e000000-0000-4000-8000-000000000002", "name": "volume", "components": {
+    {"name": "volume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
       "Panel": {"style": "row"},
       "Button": {"style": "row"},
@@ -64,12 +64,12 @@ constexpr const char* BoundScreen = R"({
   "screen": "settings",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "5e000000-0000-4000-8000-000000000001", "name": "vsync", "components": {
+    {"name": "vsync", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px"},
       "Button": {"style": "row"},
       "Checkbox": {"style": "checkbox"},
       "UiBind": {"bindings": [{"to": "Checkbox.checked", "from": "Settings.vsync"}]}}},
-    {"uuid": "5e000000-0000-4000-8000-000000000002", "name": "volume", "components": {
+    {"name": "volume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
       "Button": {"style": "row"},
       "Slider": {"min": 0, "max": 100, "step": 10, "style": "slider"},
@@ -85,7 +85,7 @@ core::Json Parse(std::string_view Text) {
 
 core::Json OneEntity(std::string_view Components) {
     return Parse(
-        std::string(R"({"schema_version": 5, "screen": "one", "entities": [{"components": )") +
+        std::string(R"({"schema_version": 5, "screen": "one", "entities": [{"name": "one", "components": )") +
         std::string(Components) + "}]}"
     );
 }
@@ -253,14 +253,14 @@ constexpr const char* ScaledScreen = R"({
   "screen": "scaled",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "5e000000-0000-4000-8000-000000000011", "name": "vsync", "components": {
+    {"name": "vsync", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
                "border_left_pixels": 4},
       "UiTransform": {"scale": [2, 2]},
       "Button": {"style": "row"},
       "Checkbox": {"style": "checkbox", "checked": true},
       "UiAction": {"name": "settings.vsync"}}},
-    {"uuid": "5e000000-0000-4000-8000-000000000012", "name": "volume", "components": {
+    {"name": "volume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px",
                "border_left_pixels": 5, "border_right_pixels": 5, "padding_left": "10px", "padding_right": "10px"},
       "Button": {"style": "row"},

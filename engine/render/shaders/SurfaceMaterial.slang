@@ -4,7 +4,9 @@ import PbrCommon;
 
 public struct SurfaceEvaluationInput {
     public float3 CameraRelativePosition;
-    public float3 WorldPosition;
+    // The world position wrapped to WorldPatternPeriodM per axis: for world-space patterns that repeat at a divisor
+    // of the period. Positions and distances use CameraRelativePosition.
+    public float3 WrappedWorldPosition;
     public float3 GeomNormal;
     public float3 ShadingNormal;
     public float3 ViewDirection;

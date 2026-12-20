@@ -253,6 +253,8 @@ public:
     );
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
+    // Grows each time a scene is loaded, reloaded or cleared: entities remembered from before are another scene's.
+    [[nodiscard]] u64 GetSceneGeneration() const noexcept;
     [[nodiscard]] core::Result<std::string> CookNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
@@ -424,6 +426,7 @@ private:
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
+    void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadUiScreenFile(std::string_view Path);
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
     void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);

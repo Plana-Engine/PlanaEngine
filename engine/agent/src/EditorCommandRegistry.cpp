@@ -10,11 +10,11 @@
 #include <vector>
 
 #include "AgentToolParams.h"
-#include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -297,16 +297,7 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
         EditorCommand{
             .Kind = EditorCommandKind::Control,
             .Name = "capture_restore",
-            .Run =
-                [](EditorCommandRegistry& Commands, const core::Json& Params) {
-                    core::Result<core::Json> Restored =
-                        CallTyped<CaptureRestoreParams, &EditorCommandRegistry::HandleCaptureRestore>(Commands, Params);
-                    if (Restored && Commands.UndoJournal != nullptr &&
-                        (*Restored)["scene_loaded"].AsBool().value_or(false)) {
-                        Commands.UndoJournal->NoteSceneReplaced();
-                    }
-                    return Restored;
-                },
+            .Run = &CallTyped<CaptureRestoreParams, &EditorCommandRegistry::HandleCaptureRestore>,
             .Description =
                 "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
                 "loaded one), applies its engine and render Tuning, seeks its sequences to the captured time "
@@ -369,13 +360,29 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
+            .Name = "edit_undo",
+            .Run = &CallTyped<EditUndoParams, &EditorCommandRegistry::HandleEditUndo>,
+            .Description = "Take back your newest edit: entities, tuning, material looks and prefab files go back to "
+                           "before it (simulation progress stays). The person and agents share one history, newest "
+                           "first, and you can undo only while your edit is the newest. Inside one AI chat reply all "
+                           "its edits are one step",
+            .InputSchema = EditUndoParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
+            .Name = "edit_redo",
+            .Run = &CallTyped<EditRedoParams, &EditorCommandRegistry::HandleEditRedo>,
+            .Description = "Make the edit edit_undo took back again. A new edit drops what could be redone",
+            .InputSchema = EditRedoParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "scene_load",
-            .Run =
-                [](EditorCommandRegistry& Commands, const core::Json& Params) {
-                    return Commands.NoteSceneReplacedOnSuccess(
-                        CallTyped<SceneLoadParams, &EditorCommandRegistry::HandleSceneLoad>(Commands, Params)
-                    );
-                },
+            .Run = &CallTyped<SceneLoadParams, &EditorCommandRegistry::HandleSceneLoad>,
             .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
                            "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
                            "'game://scenes/<name>.scene.json'",
@@ -413,12 +420,7 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
         EditorCommand{
             .Kind = EditorCommandKind::Control,
             .Name = "scene_reload",
-            .Run =
-                [](EditorCommandRegistry& Commands, const core::Json& Params) {
-                    return Commands.NoteSceneReplacedOnSuccess(
-                        CallTyped<SceneReloadParams, &EditorCommandRegistry::HandleSceneReload>(Commands, Params)
-                    );
-                },
+            .Run = &CallTyped<SceneReloadParams, &EditorCommandRegistry::HandleSceneReload>,
             .Description = "Restart the loaded scene: read its .scene.json file from disk again and reset the "
                            "simulation to the file's starting state. Unsaved entity_spawn / entity_patch changes "
                            "are discarded (scene_save first to keep them); live tuning_patch values stay. Fails "
@@ -431,12 +433,7 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
         EditorCommand{
             .Kind = EditorCommandKind::Control,
             .Name = "scene_clear",
-            .Run =
-                [](EditorCommandRegistry& Commands, const core::Json& Params) {
-                    return Commands.NoteSceneReplacedOnSuccess(
-                        CallTyped<SceneClearParams, &EditorCommandRegistry::HandleSceneClear>(Commands, Params)
-                    );
-                },
+            .Run = &CallTyped<SceneClearParams, &EditorCommandRegistry::HandleSceneClear>,
             .Description = "Clear all entities and switch to an empty scene",
             .InputSchema = SceneClearParams::DescribeType().BuildJsonSchema(),
         }
@@ -554,12 +551,7 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
         EditorCommand{
             .Kind = EditorCommandKind::Control,
             .Name = "replay_play",
-            .Run =
-                [](EditorCommandRegistry& Commands, const core::Json& Params) {
-                    return Commands.NoteSceneReplacedOnSuccess(
-                        CallTyped<ReplayPlayParams, &EditorCommandRegistry::HandleReplayPlay>(Commands, Params)
-                    );
-                },
+            .Run = &CallTyped<ReplayPlayParams, &EditorCommandRegistry::HandleReplayPlay>,
             .Description = "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
                            "changes are dropped) and feed its recorded input tick by tick instead of live input. "
                            "watch_last_sec: run everything before the last N seconds fast and play those at the play "
@@ -675,13 +667,18 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
         }
         return core::Fail(core::ErrorCode::NotFound, std::move(Message));
     }
-    // A command may run others (playtest_run), so the outer one's source and journal come back after each.
+    // A command may run others (playtest_run), so the outer one's source comes back after each.
     const EditSource* const OuterSource = std::exchange(RunningSource, &Source);
-    AgentUndoJournal* const OuterJournal =
-        std::exchange(UndoJournal, Source == JournalSource ? AttachedJournal : nullptr);
+    // Edits outside a drag or an AI reply are one undo step per command.
+    const bool OwnGroup = !Undo.HasOpenGroup(Source);
+    if (OwnGroup) {
+        Undo.BeginGroup(Source);
+    }
     core::Result<core::Json> Result = Command->Run(*this, Params);
+    if (OwnGroup) {
+        Undo.EndGroup(Source);
+    }
     RunningSource = OuterSource;
-    UndoJournal = OuterJournal;
     ++CommandsRun;
     CommandsFailed += Result ? 0u : 1u;
     return Result;
@@ -696,11 +693,70 @@ core::Json EditorCommandRegistry::Inspect() const {
     };
 }
 
-core::Result<core::Json> EditorCommandRegistry::NoteSceneReplacedOnSuccess(core::Result<core::Json> Result) {
-    if (Result && UndoJournal != nullptr) {
-        UndoJournal->NoteSceneReplaced();
+core::Result<void> EditorCommandRegistry::CheckNotHeld(world::EntityId Entity) const {
+    const world::World& WorldRef = TargetRuntime.GetWorld();
+    if (!Undo.IsHeldByOther(WorldRef.GetUuid(Entity), *RunningSource)) {
+        return {};
     }
-    return Result;
+    const auto* const Name = WorldRef.TryGet<world::NameComponent>(Entity);
+    return core::Fail(
+        core::ErrorCode::Refused,
+        std::format(
+            "the person is dragging a value of entity '{}' ({}) in the Editor right now, so nothing changed; try again "
+            "when they let go",
+            Name != nullptr ? Name->Name : std::string(),
+            WorldRef.GetUuid(Entity).ToString()
+        )
+    );
+}
+
+core::Result<void> EditorCommandRegistry::CheckMayTakeBack(const UndoStep* Next, std::string_view Action) const {
+    if (Next == nullptr) {
+        return core::Fail(core::ErrorCode::Refused, std::format("there is nothing to {}", Action));
+    }
+    if (RunningSource->GetKind() == EditSource::Kind::Agent && Next->GetSource() != *RunningSource) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("the next edit to {} is not yours; only the person can {} it (Ctrl+Z / Ctrl+Y)", Action, Action)
+        );
+    }
+    return {};
+}
+
+namespace {
+
+[[nodiscard]] core::Json DescribeUndo(const UndoResult& Result) {
+    core::Json Problems = core::Json::MakeArray();
+    for (const std::string& Problem : Result.Problems) {
+        Problems.PushBack(Problem);
+    }
+    return core::Json{{"summary", Result.Describe()}, {"problems", std::move(Problems)}};
+}
+
+}  // namespace
+
+const core::TypeDescriptor& EditUndoParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditUndoParams>("EditUndoParams").Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditRedoParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditRedoParams>("EditRedoParams").Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleEditUndo(const EditUndoParams& /*Params*/) {
+    if (core::Result<void> Allowed = CheckMayTakeBack(Undo.TryGetNextUndo(), "undo"); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
+    return DescribeUndo(Undo.Undo(TargetRuntime));
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleEditRedo(const EditRedoParams& /*Params*/) {
+    if (core::Result<void> Allowed = CheckMayTakeBack(Undo.TryGetNextRedo(), "redo"); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
+    return DescribeUndo(Undo.Redo(TargetRuntime));
 }
 
 const core::TypeDescriptor& EngineQuitParams::DescribeType() {

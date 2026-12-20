@@ -192,6 +192,12 @@ void RegisterNavigationTypes(world::World& TargetWorld) {
 
 namespace {
 
+// Recast/Detour work in float world positions: exact enough for the 4 km test world; planned tile streaming gives
+// navigation a local origin.
+[[nodiscard]] core::Vec3 ToNavigationSpace(const core::WorldPosition64& Position) noexcept {
+    return core::Vec3{Position.ToDVec3()};  // NOLINT(custom-world-position-float64): see above
+}
+
 using BuildNavigationMeshWorld = world::SystemWorld<
     world::Reads<
         physics::PhysicsWorld,
@@ -229,7 +235,7 @@ void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
         [&](world::EntityId,
             const NavigationObstacleComponent& Obstacle,
             const world::GlobalTransformComponent& Place) {
-            Boxes.push_back({.Center = core::Vec3{Place.Position.ToDVec3()}, .HalfExtents = Obstacle.HalfExtentsM});
+            Boxes.push_back({.Center = ToNavigationSpace(Place.Position), .HalfExtents = Obstacle.HalfExtentsM});
         }
     );
     Navigation.UpdateObstacles(std::move(Boxes));
@@ -261,7 +267,7 @@ void Steer(
 ) {
     if (Agent.PlannedMeshVersion != MeshVersion) {
         Agent.PlannedMeshVersion = MeshVersion;
-        Agent.Corners = Mesh.FindPath(Position, core::Vec3{Agent.Destination.ToDVec3()});
+        Agent.Corners = Mesh.FindPath(Position, ToNavigationSpace(Agent.Destination));
         Agent.NextCorner = 1;
         if (Agent.Corners.empty()) {
             Agent.Status = NavigationAgentStatus::Unreachable;
@@ -339,7 +345,7 @@ void FollowPaths(FollowPathsWorld& World) {
                 Halt(MoveInput);
                 return;
             }
-            Steer(Agent, Settings, *Mesh, Navigation.GetMeshVersion(), core::Vec3{Place.Position.ToDVec3()}, MoveInput);
+            Steer(Agent, Settings, *Mesh, Navigation.GetMeshVersion(), ToNavigationSpace(Place.Position), MoveInput);
         }
     );
 }

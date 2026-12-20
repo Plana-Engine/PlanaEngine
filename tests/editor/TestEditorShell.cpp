@@ -313,6 +313,58 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
 }
 
+TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the entity", "[editor][shell][undo]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = World.Spawn("drag_probe");
+    World.AddOrReplace<world::TransformComponent>(Probe);
+    World.AddOrReplace<world::CameraComponent>(Probe);
+    const f32 Start = World.AddOrReplace<world::ExposureComponent>(Probe).Ev100;
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    u32 ExposureRow = 1;  // under the component's header
+    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Probe)) {
+        const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
+        if (Component.Name == world::ExposureComponent::DescribeType().Name) {
+            break;
+        }
+        ExposureRow += 1u + static_cast<u32>(Component.Fields.size());
+    }
+    // The slider lies between the label (40% of the row) and the number field at its right end.
+    const ui::UiNodeRect List = Test.Node("inspector_rows");
+    const auto OnSlider = [&](f32 Part) {
+        return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * static_cast<f32>(ExposureRow)) + 12.0f};
+    };
+    const auto Ev100 = [&] {
+        return World.Get<world::ExposureComponent>(Probe).Ev100;
+    };
+    const agent::EditSource Agent = agent::EditSource::Agent("test");
+    const core::Json Rename{{"uuid", World.GetUuid(Probe).ToString()}, {"set_name", "taken"}};
+
+    Test.Pointer(OnSlider(0.5f), true, true);
+    const f32 Pressed = Ev100();
+    Test.Pointer(OnSlider(0.6f), true, false);
+    const f32 Dragged = Ev100();
+    CHECK(Pressed != Start);
+    CHECK(Dragged > Pressed);
+    CHECK_FALSE(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
+    Test.Pointer(OnSlider(0.6f), false, true);
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
+
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Ev100() == Start);
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyY, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Ev100() == Dragged);
+    CHECK(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
+}
+
 TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {

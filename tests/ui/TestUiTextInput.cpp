@@ -41,7 +41,7 @@ constexpr const char* NameScreen = R"({
   "screen": "name_entry",
   "input_mode": "menu",
   "entities": [
-    {"uuid": "e3000000-0000-4000-8000-000000000001", "name": "name", "components": {
+    {"name": "name", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
                "overflow_x": "Scroll"},
       "Panel": {"style": "text_input"},
@@ -50,12 +50,12 @@ constexpr const char* NameScreen = R"({
       "ScrollPosition": {},
       "UiAction": {"name": "profile.name"},
       "UiBind": {"bindings": [{"to": "TextInput.text", "from": "Profile.name"}]}}},
-    {"uuid": "e3000000-0000-4000-8000-000000000002", "name": "value", "components": {
+    {"name": "value", "components": {
       "Node": {"flex_shrink_factor": 0},
       "Text": {"key": "profile.name_placeholder", "style": "body"},
       "TextLayout": {"line_break": "NoWrap"},
-      "ChildOf": {"parent": "e3000000-0000-4000-8000-000000000001"}}},
-    {"uuid": "e3000000-0000-4000-8000-000000000003", "name": "ok", "components": {
+      "ChildOf": {"parent": "name"}}},
+    {"name": "ok", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
       "Button": {"style": "button"}}}
   ]

@@ -240,6 +240,7 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
     Self->Engine = &Engine;
     Self->State.RegisterGameResource<EditorShellResource>();
     Self->Ui = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
+        .Purpose = ui::UiPurpose::Editor,
         .ReadFile = [&Engine](std::string_view Path) -> core::Result<std::vector<u8>> {
             return Engine.GetVfs().ReadBytes(Path);
         },

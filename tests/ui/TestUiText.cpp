@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -282,6 +284,32 @@ TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][tex
         CHECK(Glyph.UvMax.x <= 1.0f);
         CHECK(Glyph.UvMax.y <= 1.0f);
     }
+}
+
+TEST_CASE(
+    "A glyph in the atlas is a distance field that falls to nothing eight texels outside its edge",
+    "[ui][text]"
+) {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"label": "l"})");
+    const world::EntityId Label = Test.SpawnText("label");
+    Test.Update();
+    REQUIRE(Test.Laid(Label).Glyphs.size() == 1u);
+    const core::UiQuad& Glyph = Test.Laid(Label).Glyphs.front();
+    const ui::UiGlyphAtlasInfo Atlas = Test.Ui.GetGlyphAtlas();
+    const auto Width = static_cast<f32>(Atlas.WidthPixels);
+    const auto Left = static_cast<usize>(std::lround(Glyph.UvMin.x * Width));
+    const auto Right = static_cast<usize>(std::lround(Glyph.UvMax.x * Width));
+    const auto Middle = static_cast<usize>(std::lround((Glyph.UvMin.y + Glyph.UvMax.y) * 0.5f * Width));
+    const std::span<const u8> Row = Atlas.Pixels.subspan(Middle * Atlas.WidthPixels + Left, Right - Left);
+    const auto Inside = std::ranges::find_if(Row, [](u8 Value) {
+        return Value >= 128u;
+    });
+    REQUIRE(Inside != Row.end());
+    CHECK(std::ranges::distance(Row.begin(), Inside) >= 7);
+    CHECK(std::ranges::distance(Row.begin(), Inside) <= 9);
+    CHECK(std::ranges::is_sorted(Row.begin(), Inside));
+    CHECK(Row.front() < 32u);
 }
 
 TEST_CASE("A Text node lays out no children and its text draws over its background", "[ui][text]") {

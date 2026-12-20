@@ -29,6 +29,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
         RunShellAction(Action);
     }
+    if (!PointerDown) {
+        EndSliderDrag();
+    }
     UpdateShellState();
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
@@ -53,6 +56,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         InitialSelectionDone = true;
     }
     WasRunning = Running;
+    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != EditorPlayState::Playing);
     if (!Typing) {
         HandleViewHotkeys(*RuntimePtr, Keys);
     }
@@ -111,6 +115,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
         PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
     }
+    PointerDown = Frame.Input.IsKeyDown(platform::KeyCode::MouseLeft);
     FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
@@ -185,6 +190,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     if (Impl->ChatPanel->IsContinuingGame()) {
         Impl->PlayedSinceOpen = true;
     }
+    TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() != EditorPlayState::Playing);
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
     Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);
 
@@ -226,6 +232,7 @@ void EditorSession::Shutdown() {
         return;
     }
 
+    Impl->EndSliderDrag();
     if (Impl->ChatPanel != nullptr) {
         Impl->ChatPanel->Shutdown();
         Impl->ChatPanel.reset();

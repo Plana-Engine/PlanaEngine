@@ -238,12 +238,14 @@ flowchart TD
   엔티티마다 다를 수 있는 값은 컴포넌트 필드이고 종류별 값은 프리팹이 나눠 줍니다(캐릭터 속도는 `CharacterControllerComponent`); 구조가 있는 데이터는 경로로 가리키는 에셋입니다(`*.animgraph.json`).
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고를 수 있으면 어느 쪽이 이겼는지 따져야 하기 때문입니다.
 - **콘텐츠 경로**: 경로는 종류마다 타입이 다르고(`core::AssetPath`), 데이터에서 읽을 때 형식을 검사해 텍스처 경로가 메시 자리에 들어가거나 틀린 경로가 저장되지 않습니다.
-- **씬·프리팹 파일 형태 (`SceneSerializer::ToFileForm`)**: 파일은 읽는 쪽(사람과 AI)에 필요한 것만 담습니다.
+- **씬·프리팹·UI 파일 형태 (`SceneSerializer::ToFileForm`)**: 파일은 읽는 쪽(사람과 AI)에 필요한 것만 담습니다.
   새 컴포넌트와 같은 값의 필드는 쓰지 않고, 객체의 종류를 말하는 키(`schema_version`, `name`, `type`, `do`, `tool`)가 맨 앞에 옵니다.
-  엔티티 uuid는 이름에서 나오므로(`core::Uuid::FromName`) 파일에 `uuid`가 없고, 같은 파일의 엔티티를 가리키는 값(`ChildOf.parent` 등)은 그 이름입니다.
+  엔티티 uuid는 이름에서 나오므로(`core::Uuid::FromName`, UI 화면은 열린 화면끼리 겹치지 않게 `<화면 경로>#<이름>`) 파일에 `uuid`가 없고, 같은 파일의 엔티티를 가리키는 값(`ChildOf.parent`, `Splitter.target` 등)은 그 이름입니다.
   이름을 바꾼 엔티티는 옛 uuid를 그대로 적어 두어, uuid로 엔티티를 찾는 세이브와 Fast Restart가 계속 맞습니다.
   이름이 겹치는 엔티티와 다른 파일의 엔티티는 uuid로 가리킵니다.
-- **대규모 좌표계**: 월드와 물리는 `double`(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)이고, 렌더링·오디오 직전에만 카메라·리스너 기준 `float`로 바꿉니다.
+- **대규모 좌표계**: 월드와 물리는 `double`(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)이고, 렌더링·오디오 직전에만 카메라·리스너 기준 `float`로 바꿉니다(AGENTS.md 규칙 `world-position-float64`).
+  셰이더의 월드 좌표 무늬(월드 그리드, 머티리얼의 `WrappedWorldPosition`)는 `WorldPatternPeriodM`(1024 m)마다 되풀이되는 값을 받아, 원점에서 멀어도 `float`가 정확합니다.
+  내비게이션은 Recast/Detour가 `float` 월드 좌표를 쓰므로 4 km 시험 월드까지 그대로 두고, 타일 스트리밍(M26)에서 지역 원점을 둡니다.
   수십 km 정밀도 검증은 M26입니다.
 - **축 규칙 (Axis Convention)**: 규칙은 AGENTS.md 규칙 `axis-convention`(`-Z` 정면, `+X` 오른쪽, Bevy·Godot와 같음)이고, 요가 양수면 위에서 볼 때 반시계로 돕니다.
   외부 모델은 쿠커가 가져올 때 한 번만 돌리고(`tools/cooker/include/plana/cooker/SourceConventions.h`), 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.
@@ -291,7 +293,7 @@ flowchart TD
   게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 누른 버튼은 `UiActionRequest`로 다음 틱에 게임 시스템에 갑니다.
   입력은 UI가 틱보다 먼저 보고, UI가 쓴 입력은 게임으로 가지 않습니다.
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고르고, 키프레임 `UiClip`이 색을 움직이는 것만 예외입니다.
-  UI는 Editor와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
+  UI는 Editor와 같은 `plana::ui` 구조(`ui::UiWorld`, `.ui.json`, `core::UiDrawList`)를 공유해 2D 그리기 경로가 하나이고, 목적(`UiPurpose::Runtime` vs `UiPurpose::Editor`, `engine://ui/editor/`)으로만 구분해 런타임 UI는 게임을 플레이하는 동안에만 그리며 뷰어 카메라(편집·일시정지)에서는 숨기고 게임 밖에서 씬을 다시 열거나 정지하면 닫습니다.
 - **오디오 (`plana::audio`)**: miniaudio를 PIMPL로 감추고 장치 없이 호출 스레드에서 믹싱하며, 월드를 모르고 스냅샷만 받습니다.
   믹싱한 프레임 수만큼 `world::AudioClock`이 진행해 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력을 듣기만 합니다.
   게임은 소리를 요청(`world::SoundPlayRequest`)으로 내고 위치·차폐·잔향 계산은 `audio.play_sounds` 하나가 합니다.
@@ -386,7 +388,9 @@ flowchart TD
   - **에디터 명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 등록된 명령 하나이고 Editor UI와 MCP 도구가 같은 명령을 부르므로, AI가 할 수 있는 것은 사람도 할 수 있고 반대도 같습니다.
     명령은 프로세스에 하나인 `agent::EditorCommandRegistry`에 `EditorCommand`로 등록되고, Editor는 직접, 에이전트(IPC·MCP·`--rpc`)는 `AgentDispatcher`를 거쳐 같은 인스턴스를 부릅니다.
     누가 했는지(`EditSource`: Human 또는 세션 ID가 있는 Agent)는 명령이 들어오는 입구가 채워 AI가 넘기지 않고, 기본값이 없어 빠뜨리면 컴파일 오류입니다.
-    AI 채팅의 되돌리기 기록은 그 채팅 세션의 편집만 담습니다.
+    되돌리기 기록은 등록부가 가진 `agent::UndoStack` 하나이고, 사람과 에이전트의 편집이 한 순서로 쌓여 최신 것부터 한 칸씩(`UndoStep`) 되돌아갑니다(`edit_undo`·`edit_redo`, `Ctrl+Z`·`Ctrl+Y`).
+    명령 하나가 한 칸이고, 슬라이더 드래그와 AI 채팅 답변은 묶어서 한 칸입니다; 그 사이에 다른 쪽 편집이 끼면 시간 순서를 지키려고 앞뒤가 나뉩니다.
+    에이전트는 자기 편집만 되돌리고, 사람이 드래그하고 있는 엔티티를 바꾸는 에이전트 명령은 실패합니다.
     Editor 키·메뉴를 명령으로 옮기기(M21) 전까지 예외는 하나입니다: Editor 실행 제어가 `ShortcutCommand`로 `Runtime`을 직접 부르는 것입니다.
     Inspector는 리플렉션에서 자동으로 그리고 명령 검색창은 명령 등록부에서 나와, 컴포넌트·명령마다 패널을 손으로 만들지 않습니다.
   - **손으로 만드는 UI의 상한선**: 리플렉션 Inspector, `Tuning` 슬라이더, 진단, 뷰포트 피킹·기즈모, 복제·삭제, Content Browser, 되돌리기까지입니다.

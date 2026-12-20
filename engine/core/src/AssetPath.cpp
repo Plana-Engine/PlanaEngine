@@ -87,8 +87,16 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
     if (Kind == AssetPathKind::Behavior && !Path.ends_with(BehaviorFileSuffix)) {
         return std::format("'{}' is not a behavior path: behaviors end in {}", Path, BehaviorFileSuffix);
     }
-    if (Kind == AssetPathKind::UiScreen && !Path.ends_with(UiScreenFileSuffix)) {
-        return std::format("'{}' is not a UI screen path: screens end in {}", Path, UiScreenFileSuffix);
+    if (Kind == AssetPathKind::UiScreen) {
+        if (!Path.ends_with(UiScreenFileSuffix)) {
+            return std::format("'{}' is not a UI screen path: screens end in {}", Path, UiScreenFileSuffix);
+        }
+        if (IsEditorUiPath(Path)) {
+            return std::format(
+                "'{}' is an Editor UI screen path (engine://ui/editor/...), not a runtime UI screen path",
+                Path
+            );
+        }
     }
     if (Kind == AssetPathKind::Sequence && !Path.ends_with(SequenceFileSuffix)) {
         return std::format("'{}' is not a sequence path: sequences end in {}", Path, SequenceFileSuffix);

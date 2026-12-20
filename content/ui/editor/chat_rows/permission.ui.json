@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "row",
-      "uuid": "ed17d404-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "flex_direction": "Column",
@@ -16,11 +15,10 @@
     },
     {
       "name": "question",
-      "uuid": "ed17d404-0000-4000-8000-000000000002",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Text": {
           "key": "editor.text",
@@ -38,11 +36,10 @@
     },
     {
       "name": "text",
-      "uuid": "ed17d404-0000-4000-8000-000000000003",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Text": {
           "key": "editor.text",
@@ -60,10 +57,9 @@
     },
     {
       "name": "choices",
-      "uuid": "ed17d404-0000-4000-8000-000000000004",
       "components": {
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_direction": "Row",
@@ -74,13 +70,12 @@
     },
     {
       "name": "choice_0",
-      "uuid": "ed17d404-0000-4000-8000-000000000010",
       "components": {
         "Button": {
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000004"
+          "parent": "choices"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -112,10 +107,9 @@
     },
     {
       "name": "choice_0_text",
-      "uuid": "ed17d404-0000-4000-8000-000000000011",
       "components": {
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000010"
+          "parent": "choice_0"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -139,13 +133,12 @@
     },
     {
       "name": "choice_1",
-      "uuid": "ed17d404-0000-4000-8000-000000000012",
       "components": {
         "Button": {
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000004"
+          "parent": "choices"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -177,10 +170,9 @@
     },
     {
       "name": "choice_1_text",
-      "uuid": "ed17d404-0000-4000-8000-000000000013",
       "components": {
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000012"
+          "parent": "choice_1"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -204,13 +196,12 @@
     },
     {
       "name": "choice_2",
-      "uuid": "ed17d404-0000-4000-8000-000000000014",
       "components": {
         "Button": {
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000004"
+          "parent": "choices"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -242,10 +233,9 @@
     },
     {
       "name": "choice_2_text",
-      "uuid": "ed17d404-0000-4000-8000-000000000015",
       "components": {
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000014"
+          "parent": "choice_2"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -269,13 +259,12 @@
     },
     {
       "name": "choice_3",
-      "uuid": "ed17d404-0000-4000-8000-000000000016",
       "components": {
         "Button": {
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000004"
+          "parent": "choices"
         },
         "Node": {
           "flex_shrink_factor": 0,
@@ -307,10 +296,9 @@
     },
     {
       "name": "choice_3_text",
-      "uuid": "ed17d404-0000-4000-8000-000000000017",
       "components": {
         "ChildOf": {
-          "parent": "ed17d404-0000-4000-8000-000000000016"
+          "parent": "choice_3"
         },
         "Node": {
           "flex_shrink_factor": 0

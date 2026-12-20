@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "row",
-      "uuid": "ed17d401-0000-4000-8000-000000000001",
       "components": {
         "Node": {
           "flex_direction": "Column",
@@ -16,10 +15,9 @@
     },
     {
       "name": "speaker",
-      "uuid": "ed17d401-0000-4000-8000-000000000002",
       "components": {
         "ChildOf": {
-          "parent": "ed17d401-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -47,11 +45,10 @@
     },
     {
       "name": "text",
-      "uuid": "ed17d401-0000-4000-8000-000000000003",
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "ed17d401-0000-4000-8000-000000000001"
+          "parent": "row"
         },
         "Text": {
           "key": "editor.text",
