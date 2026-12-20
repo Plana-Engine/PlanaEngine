@@ -1261,3 +1261,44 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
     CHECK(Refused.error().Message.find("Projection needs Camera") != std::string::npos);
     CHECK_FALSE(SceneWorld.FindEntityByName("Lens").IsValid());
 }
+
+TEST_CASE("Free slots and queries keep entity order after mixed reuse and clear", "[world][ecs]") {
+    using namespace plana;
+    world::World Target;
+    std::vector<world::EntityId> Original;
+    for (u32 Index = 0; Index < 8; ++Index) {
+        Original.push_back(Target.Spawn());
+        Target.AddOrReplace<world::TagComponent>(Original.back());
+    }
+    for (const u32 Index : {5u, 1u, 7u, 0u, 3u}) {
+        REQUIRE(Target.Despawn(Original[Index]));
+    }
+    for (const u32 Index : {0u, 1u, 3u, 5u}) {
+        const auto Replacement = Target.Spawn();
+        CHECK(Replacement.Index == Index);
+        CHECK_FALSE(Target.IsAlive(Original[Index]));
+        Target.AddOrReplace<world::TagComponent>(Replacement);
+    }
+    u32 Calls = 0;
+    const auto First = Target.Find<world::TagComponent>([&](world::EntityId, const world::TagComponent&) {
+        ++Calls;
+        return true;
+    });
+    CHECK(Calls == 1);
+    CHECK(First.Index == 0);
+    std::vector<u32> Order;
+    Target.Each<world::TagComponent>([&](world::EntityId Entity, const world::TagComponent&) {
+        Order.push_back(Entity.Index);
+    });
+    CHECK(Order == std::vector<u32>{0, 1, 2, 3, 4, 5, 6});
+    REQUIRE(Target.Remove<world::TagComponent>(First));
+    CHECK(Target.Find<world::TagComponent>().Index == 1u);
+    Target.AddOrReplace<world::TagComponent>(First);
+    CHECK(Target.Find<world::TagComponent>() == First);
+    Target.Clear();
+    CHECK_FALSE(Target.Find<world::TagComponent>().IsValid());
+    for (u32 Index = 0; Index < 8; ++Index) {
+        CHECK(Target.Spawn().Index == Index);
+    }
+    CHECK_FALSE(Target.IsAlive(First));
+}

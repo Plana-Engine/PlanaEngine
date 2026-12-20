@@ -15,11 +15,7 @@ void SyncTransformsSystem(TransformSyncWorld& World) {
 }
 
 void SyncAnimatedTransformsSystem(TransformSyncWorld& World) {
-    bool AnySocket = false;
-    World.Each<BoneSocketRuntimeComponent>([&](EntityId /*Entity*/, const BoneSocketRuntimeComponent&) {
-        AnySocket = true;
-    });
-    if (AnySocket) {
+    if (World.Find<BoneSocketRuntimeComponent>().IsValid()) {
         SyncTransforms(World);
     }
 }
