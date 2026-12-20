@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <optional>
@@ -347,6 +348,22 @@ TEST_CASE("AI chat holds queued turns until released and lists the person's ones
     CHECK(Session.GetQueuedPersonMessages().empty());
 }
 
+TEST_CASE("A build result reaches the AI before the messages that waited for it", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    REQUIRE(Session.Start(MakeFakeConfig()));
+    Session.SetHoldQueuedTurns(true);
+    REQUIRE(Session.Send("is it done?"));
+    REQUIRE(Session.SendEngineNotice("build result", {}, plana::agent::AiChatNoticeOrder::BeforeWaitingMessages));
+    Session.SetHoldQueuedTurns(false);
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
+    REQUIRE(Replies.size() == 2u);
+    CHECK(Replies[0].Text.ends_with("build result"));
+    CHECK(Replies[1].Text.ends_with("is it done?"));
+}
+
 TEST_CASE("AI chat shows the agent's permission options and sends the chosen one", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
@@ -561,6 +578,102 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     CHECK(Failed.find("started from its saved file") != std::string::npos);
     CHECK(Failed.find("scene file not found") != std::string::npos);
     std::filesystem::remove_all(Directory);
+}
+
+namespace {
+
+struct RebuildRun {
+    std::optional<plana::agent::AiChatRebuildResult> Result;
+    std::string StartError;
+};
+
+// Builds target `engine_under_build` of a small CMake project whose custom target runs Command.
+[[nodiscard]] RebuildRun RunRebuild(const std::filesystem::path& Directory, std::string_view Command) {
+    const std::filesystem::path RepositoryRoot = std::filesystem::path(PLANA_TEST_CONTENT_DIR).parent_path();
+    const std::filesystem::path Build = Directory / "build";
+    std::filesystem::create_directories(Build);
+    std::ofstream(Directory / "CMakeLists.txt") << std::format(
+        "cmake_minimum_required(VERSION 3.28)\nproject(rebuild NONE)\nadd_custom_target(plana_cli)\n"
+        "add_custom_target(engine_under_build {})\n",
+        Command
+    );
+    plana::platform::ChildProcess Configure;
+    REQUIRE(Configure
+                .Start(
+                    {.ExecutablePath = PLANA_TEST_CMAKE_COMMAND,
+                     .Arguments =
+                         {"-S",
+                          Directory.string(),
+                          "-B",
+                          Build.string(),
+                          "-G",
+                          PLANA_TEST_CMAKE_GENERATOR,
+                          std::string("-DCMAKE_MAKE_PROGRAM=") + PLANA_TEST_CMAKE_MAKE_PROGRAM}},
+                    {}
+                )
+                .has_value());
+    for (plana::i32 Attempt = 0; Attempt < 3000 && !Configure.GetExitCode().has_value(); ++Attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(Configure.GetExitCode() == std::optional<plana::i32>(0));
+
+    const std::filesystem::path Executable = Directory / "engine_under_build.exe";
+    std::ofstream(Executable) << "old";
+    std::filesystem::last_write_time(Executable, std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+    plana::agent::AiChatRebuild Rebuild;
+    RebuildRun Run;
+    if (const auto Started = Rebuild.Start(RepositoryRoot, Build.string(), Executable, Directory / "rebuild.log");
+        !Started) {
+        Run.StartError = Started.error().Message;
+        return Run;
+    }
+    for (plana::i32 Attempt = 0; Attempt < 6000 && !Run.Result.has_value(); ++Attempt) {
+        Run.Result = Rebuild.TakeResult();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK_FALSE(Rebuild.TakeResult().has_value());  // taken once
+    return Run;
+}
+
+}  // namespace
+
+TEST_CASE("A build beside the running engine tells whether the engine itself changed", "[agent][ai_chat]") {
+    const plana::test::ScopedTemporaryDirectory Directory("ai_chat_rebuild");
+
+    const RebuildRun GameOnly = RunRebuild(Directory.Path, "COMMAND ${CMAKE_COMMAND} -E echo game_code_built");
+    CHECK(GameOnly.StartError.empty());
+    REQUIRE(GameOnly.Result.has_value());
+    const plana::agent::AiChatRebuildResult GameResult = plana::test::ValueOf(GameOnly.Result);
+    CHECK(GameResult.ExitCode == 0);
+    CHECK_FALSE(GameResult.EngineChanged);
+    CHECK(GameResult.BuildSec > 0.0);
+    CHECK(GameResult.LogTail.find("game_code_built") != std::string::npos);
+
+    const RebuildRun Engine =
+        RunRebuild(Directory.Path, "COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_SOURCE_DIR}/engine_under_build.exe");
+    REQUIRE(Engine.Result.has_value());
+    CHECK(plana::test::ValueOf(Engine.Result).ExitCode == 0);
+    CHECK(plana::test::ValueOf(Engine.Result).EngineChanged);
+
+    const RebuildRun Broken = RunRebuild(Directory.Path, "COMMAND ${CMAKE_COMMAND} -E cat no_such_source.cpp");
+    REQUIRE(Broken.Result.has_value());
+    const plana::agent::AiChatRebuildResult BrokenResult = plana::test::ValueOf(Broken.Result);
+    CHECK(BrokenResult.ExitCode != 0);
+    const std::string Message = plana::agent::BuildAiChatBuildFailedMessage(BrokenResult);
+    CHECK(Message.find("FAILED") != std::string::npos);
+    CHECK(Message.find("the game goes on with the code it had") != std::string::npos);
+    CHECK(Message.find("no_such_source.cpp") != std::string::npos);
+}
+
+TEST_CASE("The AI reads what a swap of game code kept and lost", "[agent][ai_chat]") {
+    const plana::agent::AiChatRebuildResult Build{.BuildSec = 2.94};
+    const std::string Kept = plana::agent::BuildAiChatSwapMessage(Build, 471.0, {});
+    CHECK(Kept.find("without a restart; everything carried over.") != std::string::npos);
+    CHECK(Kept.find("Times: build 2.9 s, swap 471 ms.") != std::string::npos);
+    const std::string Lost = plana::agent::BuildAiChatSwapMessage(Build, 471.0, {"unsaved tuning 'render'"});
+    CHECK(Lost.find("could not take back") != std::string::npos);
+    CHECK(Lost.find("\n- unsaved tuning 'render'\n") != std::string::npos);
+    CHECK(plana::agent::BuildAiChatBuildFailedMessage({.ExitCode = 3}).find("(no build output)") != std::string::npos);
 }
 
 #if !defined(_WIN32)

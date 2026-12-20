@@ -513,6 +513,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
 
     PLANA_PROFILE_SCOPE("Renderer::PreparePbrFrame");
     AssetCache.BeginFrameUploads();
+    AssetCache.SetMaterialSampler(EnsureMaterialSampler(ActiveScene.PostProcess.TextureMaxAnisotropy));
     AssetCache.SetMaterialOverrides(ActiveScene.MaterialOverrides);
     if (Assets != nullptr) {
         (void)AssetCache.EvictUnreferenced(*Assets);

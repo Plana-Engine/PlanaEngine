@@ -3,9 +3,9 @@
 // Private state of plana::editor::EditorSession (PIMPL), shared by the files that implement it, one per job:
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
-// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Scene Hierarchy, Inspector,
-// Tuning and Diagnostics rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources include
-// this.
+// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Outliner, Details, World
+// Settings, Diagnostics and Output Log rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources
+// include this.
 
 #include <array>
 #include <filesystem>
@@ -19,6 +19,7 @@
 
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
+#include "EditHistoryPanel.h"
 #include "EditorShell.h"
 #include "FieldRows.h"
 #include "PerformancePanel.h"
@@ -54,6 +55,12 @@ struct EditorSession::ImplState {
 
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
+    // What the Outliner's and Details' search fields hold; empty shows everything.
+    std::string OutlinerSearch;
+    std::string DetailsSearch;
+    // Output Log: lines after this log sequence are shown (Clear moves it), and the last sequence shown.
+    u64 OutputLogClearedAfter = 0;
+    std::optional<u64> OutputLogShownSequence;
     FieldRows InspectorRows;
     FieldRows TuningRows;
     // Slots are append-only within a World. A closed section shows no fields and needs no revision.
@@ -89,7 +96,19 @@ struct EditorSession::ImplState {
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     EditorShell Shell;
     // The shell's menus; each frame's rows answer the next frame's clicks.
-    enum class ShellMenu : u8 { Scene, LoadScene, Simulation, Visualization, Show, Panels, Help, Count };
+    enum class ShellMenu : u8 {
+        File,
+        LoadScene,
+        Edit,
+        Create,
+        View,
+        Visualization,
+        Show,
+        Window,
+        Help,
+        PlayOptions,
+        Count
+    };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
@@ -100,6 +119,7 @@ struct EditorSession::ImplState {
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
+    EditHistoryPanel EditHistory;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
 
@@ -107,12 +127,15 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 7> ShellPages = {{
+    static constexpr std::array<ShellPage, 10> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
+        {.Label = "editor.panel.output_log", .Page = "page_output_log"},
+        {.Label = "editor.panel.undo_history", .Page = "page_undo_history"},
+        {.Label = "editor.panel.activity", .Page = "page_activity"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},
         {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
     }};
@@ -134,6 +157,8 @@ struct EditorSession::ImplState {
     void PickSceneFromMenu(const std::string& ScenePath);
     void SetScenePathText(std::string_view PathText) noexcept;
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
+    // Between frames: the chat swaps in the game code it built.
+    void SwapGameCodeIfBuilt();
     core::Result<void> LoadSceneAndResetSelection(std::string_view Path);
     // Pauses and clears the selection for the scene just opened from this file.
     void ShowOpenedScene(const std::string& Path);
@@ -158,16 +183,22 @@ struct EditorSession::ImplState {
     [[nodiscard]] core::Json SelectedEntityParams() const;
     void DuplicateSelected();
     void DeleteSelected();
+    // Create menu: spawns an entity with these components where the middle of the 3D view hits the scene, and
+    // selects it.
+    void CreateEntity(std::string_view Name, core::Json Components);
     // Runs edit_undo or edit_redo and says in the status bar what changed.
     void TakeBackEdit(std::string_view CommandName, std::string_view Label);
     void SetImmersive(bool On);
 
     // Shell menus and buttons (EditorSessionMenus.cpp).
     [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
-    [[nodiscard]] std::vector<ShellMenuRow> ListSceneRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListFileRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListLoadSceneRows();
-    [[nodiscard]] std::vector<ShellMenuRow> ListSimulationRows();
-    [[nodiscard]] std::vector<ShellMenuRow> ListPanelsRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListEditRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListCreateRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListViewRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
     void UpdateMenus(EditorShellResource& State);
     void UpdateShellState();
     void RunShellAction(const ui::UiRequestedAction& Action);
@@ -179,7 +210,7 @@ struct EditorSession::ImplState {
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
 
-    // Scene Hierarchy, Inspector, Tuning and Diagnostics rows (EditorSessionPanels.cpp).
+    // Outliner, Details, World Settings, Diagnostics and Output Log rows (EditorSessionPanels.cpp).
     // Sends the fields the person changed in the Inspector through entity_patch, the edit command agents use, so
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditSelectedComponent(const std::string& ComponentName, core::Json Changed);
@@ -195,6 +226,12 @@ struct EditorSession::ImplState {
     void BeginSliderDrag(bool OnTuning);
     void EndSliderDrag();
     void UpdateDiagnosticsRows();
+    // The newest log lines while the Output Log page is shown.
+    void UpdateOutputLogRows();
+    // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
+    [[nodiscard]] bool RunPanelAction(const ui::UiRequestedAction& Action);
+    // The eye of an Outliner row: hides the row's entity or shows it again, through entity_patch.
+    void ToggleVisibility(const ui::UiRequestedAction& Action);
 
     // The 3D view (EditorSessionViewport.cpp).
     // Spawns the prefab dropped on the 3D view where the pointer let go of it.

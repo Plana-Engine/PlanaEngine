@@ -196,14 +196,13 @@ inline void ComputeCascadedShadowMatrices(
     OutCascadeCount = std::clamp(Environment.ShadowCascadeCount, 1u, 4u);
     const f32 NearDistance = std::max(0.05f, Camera.NearPlane);
     const f32 MaxDistance = std::min(Camera.FarPlane, std::max(Environment.ShadowMaxDistanceM, NearDistance + 4.0f));
-    constexpr f32 Lambda = 0.65f;
 
     std::array<f32, 4> Splits{MaxDistance, MaxDistance, MaxDistance, MaxDistance};
     for (u32 Index = 0; Index < OutCascadeCount; ++Index) {
         const f32 Ratio = static_cast<f32>(Index + 1u) / static_cast<f32>(OutCascadeCount);
         const f32 LogSplit = NearDistance * std::pow(MaxDistance / NearDistance, Ratio);
         const f32 UniformSplit = NearDistance + (MaxDistance - NearDistance) * Ratio;
-        Splits[Index] = UniformSplit + (LogSplit - UniformSplit) * Lambda;
+        Splits[Index] = UniformSplit + (LogSplit - UniformSplit) * Environment.ShadowCascadeSplitBlend;
     }
     OutSplits = core::Vec4{Splits[0], Splits[1], Splits[2], Splits[3]};
 
@@ -346,7 +345,6 @@ struct Renderer::ImplState {
     static constexpr SkyCubeSizes GradientSkyCubes{.SkyDimension = 128, .SkyMips = 4, .PrefilterDimension = 64};
     static constexpr SkyCubeSizes PanoramaSkyCubes{.SkyDimension = 1024, .SkyMips = 8, .PrefilterDimension = 256};
     static constexpr u32 IrradianceCubeDimension = 32;
-    static constexpr u32 ProbePrefilterCubeDimension = 64;
     static constexpr u32 PrefilterCubeMips = 5;
     static constexpr u32 BrdfLutDimension = 128;
 
@@ -405,7 +403,6 @@ struct Renderer::ImplState {
         u32 MipCount = 0;
     };
 
-    static constexpr u32 ProbeCaptureDimension = 128;
     static constexpr u32 ProbeSourceMips = 4;
     static constexpr u32 ProbeQuietFramesBeforeCapture = 3;
     static constexpr u32 ProbeMaxFramesBetweenCaptures = 30;
@@ -427,6 +424,7 @@ struct Renderer::ImplState {
         std::array<core::Mat4, ReflectionProbeFaceCount> FaceRotationViewProj{};
     };
     struct ReflectionProbeState {
+        u32 Resolution = 0;  // of a face of the capture cube; the prefiltered cubes have half of it
         std::array<ReflectionProbeSlot, MaxReflectionProbes> Slots{};
         std::array<u64, MaxReflectionProbes> SlotEntityIds{};
         rhi::TextureHandle FaceColor{};
@@ -454,7 +452,7 @@ struct Renderer::ImplState {
     };
     ReflectionProbeState Probes{};
 
-    rhi::SamplerHandle MaterialAnisotropySampler{};
+    std::array<rhi::SamplerHandle, 16> MaterialSamplers{};  // by max anisotropy - 1, made when first used
     rhi::SamplerHandle LinearClampSampler{};
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
@@ -993,7 +991,8 @@ struct Renderer::ImplState {
     [[nodiscard]] bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight);
 
     void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection, const RenderEnvironmentSettings& Environment);
-    [[nodiscard]] bool EnsureReflectionProbeTargets();
+    void DestroyReflectionProbeTextures();
+    [[nodiscard]] bool EnsureReflectionProbeTargets(u32 Resolution);
 
     [[nodiscard]] bool EnsureReflectionProbeSlotTextures(ReflectionProbeSlot& Slot);
 
@@ -1153,6 +1152,7 @@ struct Renderer::ImplState {
         const std::array<core::Vec4, 6>& PreparedFrustumPlanes
     );
     void CreateSharedSamplers();
+    [[nodiscard]] rhi::SamplerHandle EnsureMaterialSampler(u32 MaxAnisotropy);
     [[nodiscard]] bool CreateIblTextures();
     [[nodiscard]] bool CreateSkyCubes(const SkyCubeSizes& Sizes);
     [[nodiscard]] bool CreateFrameRingBuffers();

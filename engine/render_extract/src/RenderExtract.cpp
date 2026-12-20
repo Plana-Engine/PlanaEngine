@@ -206,6 +206,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
 
     Scene.Environment.ShadowMapResolution =
         static_cast<u32>(std::clamp(RenderParams.SunShadowMapResolution, 512, 8192));
+    Scene.Environment.ShadowCascadeSplitBlend = RenderParams.SunShadowCascadeSplitBlend;
     Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(RenderParams.LocalShadowMaxLights, 0, 8));
     Scene.LocalLightSettings.ShadowAtlasResolution =
         static_cast<u32>(std::clamp(RenderParams.LocalShadowAtlasResolution, 512, 8192));

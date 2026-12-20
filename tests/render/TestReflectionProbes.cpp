@@ -4,6 +4,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestValueOf.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ReflectionProbePlan.h"
@@ -167,6 +168,71 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     CHECK(SkyLuminance > 10.0);
     CHECK(ProbeLuminance < SkyLuminance * 0.7);
     CHECK(ProbeLuminance > 0.5);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+    CHECK(Validation.WarningCount == 0u);
+
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Probe resolution, texture anisotropy and cascade split change between frames", "[render][probes]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping live quality settings test");
+    }
+    const auto RenderFrames = [&](const render::RenderScene& Scene) {
+        TargetRenderer.SetRenderScene(Scene);
+        u32 Captures = 0;
+        for (u32 Frame = 0; Frame < 10u; ++Frame) {
+            REQUIRE(TargetRenderer.RenderFrame(true));
+            Captures += TargetRenderer.GetLastFrameStats().ReflectionProbeCaptured ? 1u : 0u;
+        }
+        return Captures;
+    };
+    const auto Capture = [&]() {
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        return Image.Pixels;
+    };
+
+    render::RenderScene Scene = MakeClosedRoom(true);
+    Scene.Objects.front().UseBindlessChecker = true;
+    (void)RenderFrames(Scene);
+    const std::vector<u8> Default = Capture();
+
+    Scene.PostProcess.ReflectionProbeResolution = 256;
+    CHECK(RenderFrames(Scene) == 1u);
+    CHECK(TargetRenderer.GetLastFrameStats().ReflectionProbes == 1u);
+
+    Scene.PostProcess.ReflectionProbeResolution = 128;
+    CHECK(RenderFrames(Scene) == 1u);
+    CHECK(Capture() == Default);
+
+    Scene.PostProcess.TextureMaxAnisotropy = 1;
+    (void)RenderFrames(Scene);
+    CHECK(Capture() != Default);
+    Scene.PostProcess.TextureMaxAnisotropy = 8;
+    (void)RenderFrames(Scene);
+    CHECK(Capture() == Default);
+
+    const auto FirstSplit = [&]() {
+        return test::ValueOf(TargetRenderer.Inspect()["csm_splits_view_z"][0].AsF32());
+    };
+    Scene.Environment.ShadowCascadeSplitBlend = 0.0f;
+    (void)RenderFrames(Scene);
+    const f32 EvenSplit = FirstSplit();
+    Scene.Environment.ShadowCascadeSplitBlend = 1.0f;
+    (void)RenderFrames(Scene);
+    CHECK(FirstSplit() < EvenSplit * 0.5f);
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);

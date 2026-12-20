@@ -95,6 +95,10 @@ public:
 
     void BeginFrameUploads();
 
+    // Samples every 2D texture with MaterialSampler from now on; a change waits for the GPU. The sampler must outlive
+    // the cache.
+    void SetMaterialSampler(rhi::SamplerHandle MaterialSampler);
+
     [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept;
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
     [[nodiscard]] u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);

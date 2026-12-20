@@ -27,7 +27,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
 
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
-        if (!Shell.RunLayoutAction(Action)) {
+        if (!Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
             RunShellAction(Action);
         }
     }
@@ -35,6 +35,17 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         EndSliderDrag();
     }
     UpdateShellState();
+    const bool BottomShown = Shell.GetResource().BottomPanelShown;
+    const core::StringId BottomTab = Shell.GetSelectedTab("tools");
+    if (BottomShown && BottomTab == "output_log"_id) {
+        UpdateOutputLogRows();
+    }
+    EditHistory.Update(
+        *Commands,
+        Shell.GetResource(),
+        BottomShown && BottomTab == "undo_history"_id,
+        BottomShown && BottomTab == "activity"_id
+    );
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
@@ -70,11 +81,15 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     // Immersive, the shell shows only the 3D view.
     const render::Renderer& Renderer = *RuntimePtr->TryGetRenderer();
     Shell.GetResource().Immersive = Immersive;
-    // The conversation follows new rows while it is scrolled to its end.
+    // The conversation and the Output Log follow new rows while they are scrolled to their end.
     const bool ChatAtEnd = Shell.IsScrolledToEnd("chat_rows");
+    const bool LogAtEnd = Shell.IsScrolledToEnd("output_log_rows");
     Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
     if (ChatAtEnd) {
         Shell.ScrollToEnd("chat_rows");
+    }
+    if (LogAtEnd) {
+        Shell.ScrollToEnd("output_log_rows");
     }
     PlaceViewport();
     RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, Shell.GetDrawList());
@@ -189,7 +204,8 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Commands,
         Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
                                             : platform::Utf8ToPath(Config.AiChatStateDirectory),
-        Config.ConnectAiChatAtStart
+        Config.ConnectAiChatAtStart,
+        Config.GameLibrary
     );
     if (Impl->ChatPanel->IsContinuingGame()) {
         Impl->PlayedSinceOpen = true;
@@ -228,6 +244,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
 
     Impl->StepRequested = false;
     Impl->BetweenFramesCallbackId = TargetRuntime.RegisterFrameBoundaryHook([this] {
+        Impl->SwapGameCodeIfBuilt();
         if (std::exchange(Impl->StepRequested, false) && Impl->RuntimePtr->IsSimulationPaused()) {
             (void)Impl->InvokeAsPerson("sim_step", {{"frames", 1}});
         }

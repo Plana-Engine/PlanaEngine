@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <format>
 #include <optional>
@@ -12,6 +13,8 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/render/Renderer.h"
@@ -39,13 +42,21 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
         SelectedEntity = Entities.front();
         InitialSelectionDone = true;
     }
-    auto& Rows = Shell.GetResource().Entities;
-    Rows.resize(Entities.size());
-    for (usize Index = 0; Index < Entities.size(); ++Index) {
-        const world::EntityId Entity = Entities[Index];
+    EditorShellResource& State = Shell.GetResource();
+    auto& Rows = State.Entities;
+    usize Shown = 0;
+    for (const world::EntityId Entity : Entities) {
         const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
         const std::string_view Name = EntityName != nullptr ? std::string_view(EntityName->Name) : std::string_view{};
-        EditorEntityItem& Row = Rows[Index];
+        // The search matches the name or the index as listed ("#12" or "12").
+        if (!OutlinerSearch.empty() && !MatchesSearch(Name, OutlinerSearch) &&
+            !MatchesSearch(std::format("#{}", Entity.Index), OutlinerSearch)) {
+            continue;
+        }
+        if (Shown == Rows.size()) {
+            Rows.emplace_back();
+        }
+        EditorEntityItem& Row = Rows[Shown++];
         if (Row.Target.Entity != Entity || Row.Name != Name) {
             Row.Target = WorldRef.MakeRef(Entity);
             Row.Name = Name;
@@ -53,7 +64,18 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
                 Name.empty() ? std::format("Entity #{}", Entity.Index) : std::format("{} [{}]", Name, Entity.Index);
         }
         Row.Style = Entity == SelectedEntity ? "editor_selected" : "row";
+        const auto* Visibility = WorldRef.TryGet<world::VisibilityComponent>(Entity);
+        const bool Hidden = Visibility != nullptr && Visibility->Value == world::Visibility::Hidden;
+        Row.VisibilityIcon = Hidden ? "editor.icon.eye_off" : "editor.icon.eye";
     }
+    Rows.resize(Shown);
+    const std::string& ScenePath = RuntimePtr->GetLoadedScenePath();
+    const std::string_view Scene = ScenePath.empty()
+        ? std::string_view("No scene")
+        : std::string_view(ScenePath).substr(ScenePath.find_last_of('/') + 1u);
+    State.OutlinerCount = OutlinerSearch.empty()
+        ? std::format("{}  ·  {} entities", Scene, Entities.size())
+        : std::format("{}  ·  {} of {} entities", Scene, Shown, Entities.size());
 }
 
 void EditorSession::ImplState::UpdateInspectorRows() {
@@ -61,8 +83,8 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     InspectorRows = FieldRows{};
     world::World& WorldRef = RuntimePtr->GetWorld();
     if (!WorldRef.IsAlive(SelectedEntity)) {
-        State.InspectorTitle = "Select an entity in the Outliner.";
-        State.InspectorNote.clear();
+        State.InspectorTitle = "Nothing selected";
+        State.InspectorNote = "Select an entity in the Outliner or the viewport to see its components.";
         State.InspectorRows.clear();
         return;
     }
@@ -94,6 +116,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     if (WorldRef.Has<anim::SkinnedMeshComponent>(SelectedEntity)) {
         AddMotionMatchingRows(WorldRef);
     }
+    InspectorRows.KeepMatching(DetailsSearch);
     State.InspectorRows = std::move(InspectorRows.Items);
 }
 
@@ -162,6 +185,7 @@ void EditorSession::ImplState::UpdateTuningRows() {
             TuningRows.AddButton(Slot.Name, std::format("Save {}", world::TuningConfigPath(Slot)));
         }
     }
+    TuningRows.KeepMatching(DetailsSearch);
     Shell.GetResource().TuningRows = std::move(TuningRows.Items);
 }
 
@@ -275,6 +299,77 @@ void EditorSession::ImplState::UpdateDiagnosticsRows() {
                 );
             }
         );
+}
+
+void EditorSession::ImplState::UpdateOutputLogRows() {
+    const core::LogHistory& History = RuntimePtr->GetLogHistory();
+    const u64 Last = History.GetLastSequence();
+    if (OutputLogShownSequence == Last) {
+        return;
+    }
+    OutputLogShownSequence = Last;
+    constexpr usize ShownLines = 500;
+    const core::LogHistoryReadResult Read = History.Read(OutputLogClearedAfter, core::LogLevel::Info, ShownLines);
+    EditorShellResource& State = Shell.GetResource();
+    State.OutputLogRows.clear();
+    State.OutputLogRows.reserve(Read.Entries.size());
+    for (const core::LogHistoryEntry& Entry : Read.Entries) {
+        std::string Line = std::format("[{}] {}", core::Logger::CategoryToString(Entry.Category), Entry.Message);
+        std::ranges::replace(Line, '\n', ' ');
+        const char* Style = Entry.Level >= core::LogLevel::Error ? "editor_error"
+            : Entry.Level == core::LogLevel::Warn                ? "editor_question"
+                                                                 : "editor_body";
+        State.OutputLogRows.push_back(EditorReportItem{.Label = std::move(Line), .Style = Style});
+    }
+    const u64 Older = Read.OmittedCount + Read.DroppedCount;
+    State.OutputLogNote = Older > 0u ? std::format("Newest {} lines (info and above)", State.OutputLogRows.size())
+                                     : std::string("Info and above");
+}
+
+void EditorSession::ImplState::ToggleVisibility(const ui::UiRequestedAction& Action) {
+    const std::vector<EditorEntityItem>& Rows = Shell.GetResource().Entities;
+    if (!Action.Item.has_value() || *Action.Item >= Rows.size()) {
+        return;
+    }
+    world::World& WorldRef = RuntimePtr->GetWorld();
+    const world::EntityId Entity = WorldRef.Resolve(Rows[*Action.Item].Target);
+    if (!WorldRef.IsAlive(Entity)) {
+        return;
+    }
+    const auto* Visibility = WorldRef.TryGet<world::VisibilityComponent>(Entity);
+    const bool Hidden = Visibility != nullptr && Visibility->Value == world::Visibility::Hidden;
+    // Through entity_patch, the edit command agents use (AGENTS.md rule `shared-editor-commands`).
+    const core::Json Params{
+        {"uuid", WorldRef.GetUuid(Entity).ToString()},
+        {"components",
+         core::Json{
+             {world::VisibilityComponent::DescribeType().Name, core::Json{{"value", Hidden ? "Inherited" : "Hidden"}}}
+         }},
+    };
+    if (core::Result<core::Json> Patched = Commands->Invoke("entity_patch", Params, agent::EditSource::Human());
+        !Patched) {
+        StatusBanner = std::format("Visibility: {}", Patched.error().Message);
+    }
+}
+
+bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Action) {
+    if (Action.Action == "editor.outliner_search"_id) {
+        OutlinerSearch = Action.Text;
+    } else if (Action.Action == "editor.details_search"_id) {
+        DetailsSearch = Action.Text;
+        // World Settings rows are kept until a tuning changes; the new search rebuilds them.
+        ShownTuningRevisions.clear();
+    } else if (Action.Action == "editor.toggle_visibility"_id) {
+        ToggleVisibility(Action);
+    } else if (EditHistory.RunAction(Action, *Commands, StatusBanner)) {
+        return true;
+    } else if (Action.Action == "editor.output_log_clear"_id) {
+        OutputLogClearedAfter = RuntimePtr->GetLogHistory().GetLastSequence();
+        OutputLogShownSequence.reset();
+    } else {
+        return false;
+    }
+    return true;
 }
 
 }  // namespace plana::editor

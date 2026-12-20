@@ -66,6 +66,12 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Describe("HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)")
             .EnumField("AntiAliasing", &Self::AntiAliasing)
             .Describe("Post-process anti-aliasing mode (None, Fxaa, Taa)")
+            .Field("TaaReactiveCurrentWeight", &Self::TaaReactiveCurrentWeight)
+            .Describe(
+                "How far Taa moves toward the current frame where particles cover a pixel (higher = less ghosting, "
+                "more flicker)"
+            )
+            .Range(0.0, 1.0)
             .Field("AutoExposureEnabled", &Self::AutoExposureEnabled)
             .Describe("Enable GPU luminance histogram auto-exposure")
             .Field("ExposureAdaptationSpeed", &Self::ExposureAdaptationSpeed)
@@ -81,6 +87,12 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field("SunShadowMapResolution", &Self::SunShadowMapResolution)
             .Describe("Sun cascaded shadow map size in texels per cascade (512..8192)")
             .Range(512.0, 8192.0)
+            .Field("SunShadowCascadeSplitBlend", &Self::SunShadowCascadeSplitBlend)
+            .Describe(
+                "Where the sun shadow cascades split the view distance: 0 = evenly, 1 = logarithmically (sharper near "
+                "the camera, coarser far away)"
+            )
+            .Range(0.0, 1.0)
             .Field("LocalShadowMaxLights", &Self::LocalShadowMaxLights)
             .Describe("Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)")
             .Range(0.0, 8.0)
@@ -105,6 +117,15 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Range(0.1, 10.0)
             .Field("ForceMeshLod", &Self::ForceMeshLod)
             .Describe("Force mesh LOD level [0..3], or -1 for automatic distance selection")
+            .Field("TextureMaxAnisotropy", &Self::TextureMaxAnisotropy)
+            .Describe("Most samples along a material texture seen at a grazing angle (1 = trilinear only)")
+            .Range(1.0, 16.0)
+            .Field("ReflectionProbeResolution", &Self::ReflectionProbeResolution)
+            .Describe(
+                "Reflection probe capture size in texels per cube face; mirror-like reflections keep half of it. A "
+                "change captures every probe again"
+            )
+            .Range(32.0, 1024.0)
             .Field(
                 "ScreenReflection.MaxRoughness",
                 &Self::ScreenReflection,
@@ -134,6 +155,9 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field("Gi.ProbesPerFrame", &Self::Gi, &render::RenderGiSettings::ProbesPerFrame)
             .Describe("GI probes re-traced per frame over every volume; more probes than this update less often")
             .Range(64.0, 16384.0)
+            .Field("Gi.HistoryWeight", &Self::Gi, &render::RenderGiSettings::HistoryWeight)
+            .Describe("Share of its old light a GI probe keeps per update (higher = steadier, slower to follow lights)")
+            .Range(0.0, 0.99)
             .EnumField("VisualizationMode", &Self::VisualizationMode)
             .Describe(
                 "What the viewport shows. Lit: final image. CsmCascades: lit, tinted per sun shadow cascade. "
@@ -159,10 +183,13 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
 void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
     Settings.ToneMapper = ToneMapper;
     Settings.AntiAliasing = AntiAliasing;
+    Settings.TaaReactiveCurrentWeight = TaaReactiveCurrentWeight;
     Settings.AutoExposureEnabled = AutoExposureEnabled;
     Settings.AdaptationSpeed = ExposureAdaptationSpeed;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
+    Settings.TextureMaxAnisotropy = static_cast<u32>(std::clamp(TextureMaxAnisotropy, 1, 16));
+    Settings.ReflectionProbeResolution = static_cast<u32>(std::clamp(ReflectionProbeResolution, 32, 1024));
     Settings.ScreenReflections = ScreenReflection;
     Settings.Gi = Gi;
     Settings.VisualizationMode = static_cast<u32>(VisualizationMode);

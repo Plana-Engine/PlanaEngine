@@ -58,7 +58,10 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
 
     if (!Impl->RecreateRenderTargets(InitialWidth, InitialHeight) ||
         !Impl->EnsureShadowMapArray(Impl->Shadows.ShadowMapResolution) ||
-        !Impl->AssetCache.Initialize(Impl->RhiDevice, Impl->MaterialAnisotropySampler)) {
+        !Impl->AssetCache.Initialize(
+            Impl->RhiDevice,
+            Impl->EnsureMaterialSampler(RenderPostProcessSettings{}.TextureMaxAnisotropy)
+        )) {
         Shutdown();
         return core::Fail(core::ErrorCode::DeviceLost, "the render targets or the GPU asset buffers were not created");
     }

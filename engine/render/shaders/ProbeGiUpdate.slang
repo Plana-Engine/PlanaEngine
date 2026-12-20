@@ -2,7 +2,7 @@
 // from, then move probes out of walls.
 //
 // 2. BlendIrradianceMain: one group per probe, one thread per irradiance texel. Each texel averages the rays'
-//    radiance weighted by the cosine to its direction and keeps Hysteresis of its old value, less when the light
+//    radiance weighted by the cosine to its direction and keeps HistoryWeight of its old value, less when the light
 //    changed a lot (a light switched off fades out in a fraction of a second).
 // 3. BlendDistanceMain: the same for the distance texels, with a sharp cosine lobe, storing mean and mean^2.
 // 4. RelocateMain: one thread per probe. A probe most of whose rays hit back faces sits inside a wall: it moves
@@ -53,9 +53,9 @@ float IrradianceHysteresis(float4 State, float3 Old, float3 New) {
     float OldBrightness = MaxComponent(Old);
     float NewBrightness = MaxComponent(New);
     if (abs(NewBrightness - OldBrightness) > 0.5 * max(OldBrightness, NewBrightness)) {
-        return min(Push.Hysteresis, GiFastHysteresis);
+        return min(Push.HistoryWeight, GiFastHysteresis);
     }
-    return Push.Hysteresis;
+    return Push.HistoryWeight;
 }
 
 [shader("compute")]
@@ -126,7 +126,7 @@ void BlendDistanceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThrea
     float4 State = LoadGiProbeState(Globals, Probe);
     uint Texel = Probe * GiDistanceTexels * GiDistanceTexels + LocalId.y * GiDistanceTexels + LocalId.x;
     float2 Old = GiFloat2WriteBuffers[NonUniformResourceIndex(Globals.GiDistanceBindless)][Texel];
-    float Hysteresis = State.w < 0.5 ? 0.0 : Push.Hysteresis;
+    float Hysteresis = State.w < 0.5 ? 0.0 : Push.HistoryWeight;
     GiFloat2WriteBuffers[NonUniformResourceIndex(Globals.GiDistanceBindless)][Texel] = lerp(New, Old, Hysteresis);
 }
 

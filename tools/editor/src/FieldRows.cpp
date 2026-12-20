@@ -9,13 +9,14 @@
 #include <system_error>
 #include <utility>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 
 namespace plana::editor {
 
 const core::TypeDescriptor& EditorFieldItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorFieldItem>("EditorFieldItem", "One row of the Editor's Inspector or Tuning list")
+        core::TypeBuilder<EditorFieldItem>("EditorFieldItem", "One row of the Editor's Details or World Settings list")
             .Field("Template", &EditorFieldItem::Template)
             .Field("Label", &EditorFieldItem::Label)
             .Field("Tip", &EditorFieldItem::Tip)
@@ -300,6 +301,44 @@ void FieldRows::AddNote(std::string Label, std::string Value) {
         EditorFieldItem{.Template = RowFile("readonly"), .Label = std::move(Label), .Value = std::move(Value)}
     );
     Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Note});
+}
+
+bool MatchesSearch(std::string_view Text, std::string_view Search) {
+    return Search.empty() || core::ToLowerAscii(Text).contains(core::ToLowerAscii(Search));
+}
+
+void FieldRows::KeepMatching(std::string_view Search) {
+    if (Search.empty()) {
+        return;
+    }
+    FieldRows Kept;
+    usize Index = 0;
+    while (Index < Items.size()) {
+        // One section: a header (or the rows before the first header) and the rows up to the next header.
+        usize End = Index + 1u;
+        while (End < Items.size() && Sources[End].Kind != FieldRowKind::Header) {
+            ++End;
+        }
+        const bool HasHeader = Sources[Index].Kind == FieldRowKind::Header;
+        const bool WholeSection = HasHeader && MatchesSearch(Items[Index].Label, Search);
+        const usize HeaderAt = Kept.Items.size();
+        if (HasHeader) {
+            Kept.Items.push_back(Items[Index]);
+            Kept.Sources.push_back(Sources[Index]);
+        }
+        for (usize Row = HasHeader ? Index + 1u : Index; Row < End; ++Row) {
+            if (WholeSection || MatchesSearch(Items[Row].Label, Search)) {
+                Kept.Items.push_back(Items[Row]);
+                Kept.Sources.push_back(Sources[Row]);
+            }
+        }
+        if (HasHeader && !WholeSection && Kept.Items.size() == HeaderAt + 1u) {
+            Kept.Items.pop_back();
+            Kept.Sources.pop_back();
+        }
+        Index = End;
+    }
+    *this = std::move(Kept);
 }
 
 const FieldRowSource* FieldRows::Find(const ui::UiRequestedAction& Action) const {

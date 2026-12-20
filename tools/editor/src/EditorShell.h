@@ -1,11 +1,11 @@
 #pragma once
 
-// The Editor's frame drawn with plana::ui: the menu bar with the play controls, the fixed panel regions (tab rows
-// and splitters) and the status bar from engine://ui/editor/shell.ui.json. The 3D view fills the center over the
-// bottom panel (Content Browser, Profiler, Diagnostics), which can be hidden; the right column stacks Outliner,
-// Details / World Settings and AI Chat. It has its own UiWorld, which reads EditorShellResource from a
-// small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a
-// TextureNode, and the dialogs and the Shortcuts window lie over the regions.
+// The Editor's frame drawn with plana::ui: the menu bar, the Main Toolbar (save, undo, play controls), the fixed panel
+// regions (tab rows and splitters) and the status bar from engine://ui/editor/shell.ui.json. The 3D view fills the
+// center over the bottom panel (AI Chat, Content Browser, Output Log, Profiler, Diagnostics), which can be hidden; the
+// right column stacks Outliner and Details / World Settings. It has its own UiWorld, which reads EditorShellResource
+// from a small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is
+// a TextureNode, and the dialogs and the Shortcuts window lie over the regions.
 
 #include <functional>
 #include <memory>
@@ -42,13 +42,15 @@ struct EditorMenuItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One row of the Outliner: the entity's name and the row's panel style (selected or not).
+// One row of the Outliner: the entity's name, the row's panel style (selected or not) and the string key of its eye
+// icon (shown or hidden).
 struct EditorEntityItem {
     // The click target and the label travel together when rows move.
     world::EntityRef Target;
     std::string Name;
     std::string Text;
     std::string Style = "row";
+    std::string VisibilityIcon = "editor.icon.eye";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -116,13 +118,24 @@ struct ShellMenuRow {
 struct EditorShellResource {
     static constexpr std::string_view ResourceName = "EditorShell";
 
-    std::vector<EditorMenuItem> SceneMenu;
+    // The menu bar's menus (File, Edit, Create, View, Window, Help), their submenus and the Main Toolbar's play
+    // options.
+    std::vector<EditorMenuItem> FileMenu;
     std::vector<EditorMenuItem> LoadSceneMenu;
-    std::vector<EditorMenuItem> SimulationMenu;
+    std::vector<EditorMenuItem> EditMenu;
+    std::vector<EditorMenuItem> CreateMenu;
+    std::vector<EditorMenuItem> ViewMenu;
     std::vector<EditorMenuItem> VisualizationMenu;
     std::vector<EditorMenuItem> ShowMenu;
-    std::vector<EditorMenuItem> PanelsMenu;
+    std::vector<EditorMenuItem> WindowMenu;
     std::vector<EditorMenuItem> HelpMenu;
+    std::vector<EditorMenuItem> PlayOptionsMenu;
+    // Main Toolbar: the shortcut labels in its tooltips, and Undo / Redo greyed out when there is nothing to take back.
+    std::string SaveKeys;
+    std::string UndoKeys;
+    std::string RedoKeys;
+    bool UndoDisabled = true;
+    bool RedoDisabled = true;
     std::string PlayIcon = "editor.icon.play";
     std::string PlayTip = "editor.tip.play";
     std::string PlayKeys;
@@ -133,6 +146,8 @@ struct EditorShellResource {
     // Status line: the last Editor message, the tick, and the visualization mode and play speed when not the default.
     std::string Status;
     std::vector<EditorEntityItem> Entities;
+    // The line over the Outliner's rows: the scene and how many entities it lists.
+    std::string OutlinerCount;
     std::string InspectorTitle;
     std::string InspectorNote;
     std::vector<EditorFieldItem> InspectorRows;
@@ -140,6 +155,15 @@ struct EditorShellResource {
     std::vector<EditorReportItem> DiagnosticsRows;
     std::vector<EditorBarItem> FrameBars;
     std::vector<EditorReportItem> PerformanceRows;
+    // Output Log: the newest log lines (Label the line, Style its level) and the note beside Clear.
+    std::vector<EditorReportItem> OutputLogRows;
+    std::string OutputLogNote;
+    // Undo History (every step of the shared UndoStack, Value its who-icon key) and Activity (the AI's steps, Value the
+    // Diff button's string key, and under an open Diff one row per change: Label what, Value before, Third now).
+    std::vector<EditorReportItem> HistoryRows;
+    std::string HistoryNote;
+    std::vector<EditorReportItem> ActivityRows;
+    std::string ActivityNote;
     // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and
     // the shortcut labels the hint names. Immersive shows the view over the whole window instead of the panels.
     std::string ViewportHint = "editor.viewport.viewer";

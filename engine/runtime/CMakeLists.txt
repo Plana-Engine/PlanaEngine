@@ -2,6 +2,7 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Runtime)
 add_library(plana_runtime STATIC
     src/AudioSystems.cpp
     src/FrameHistory.cpp
+    src/GameLibrary.cpp
     src/JobPools.cpp
     src/InputTickLog.cpp
     src/InterpolationSystems.cpp

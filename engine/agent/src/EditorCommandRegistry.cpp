@@ -405,6 +405,28 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     );
     Table.push_back(
         EditorCommand{
+            .Kind = EditorCommandKind::Query,
+            .Name = "edit_history",
+            .Run = &CallTyped<EditHistoryParams, &EditorCommandRegistry::HandleEditHistory>,
+            .Description = "List the undo history of the person and agents, newest first: each step's number, who made "
+                           "it (person or agent and its session) and what it changed (entity, component.field, value "
+                           "before the step and now). redo_count says how many undone steps edit_redo can bring back",
+            .InputSchema = EditHistoryParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
+            .Name = "edit_revert",
+            .Run = &CallTyped<EditRevertParams, &EditorCommandRegistry::HandleEditRevert>,
+            .Description = "Take back one step of edit_history however old, keeping the newer ones: what it changed "
+                           "goes back to before it (later edits of the same fields too). It is recorded as a new edit, "
+                           "so edit_undo brings the step back. An agent reverts only its own steps",
+            .InputSchema = EditRevertParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+    Table.push_back(
+        EditorCommand{
             .Kind = EditorCommandKind::Control,
             .Name = "scene_load",
             .Run = &CallTyped<SceneLoadParams, &EditorCommandRegistry::HandleSceneLoad>,
@@ -530,13 +552,14 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .Kind = EditorCommandKind::Control,
             .Name = "engine_rebuild_restart",
             .Run = &CallTyped<EngineRebuildRestartParams, &EditorCommandRegistry::HandleEngineRebuildRestart>,
-            .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
-                           "executables and starts again where the game was (every entity, field and running "
-                           "state, the pause and the unsaved scene changes); the conversation continues with a "
-                           "message carrying the build result, what the new build could not take back (a removed "
-                           "or retyped field) and the times taken. On a failed build the previous executable "
-                           "starts the same way and the message has the compiler errors. fresh: true starts the "
-                           "scene from its file instead. Works only from the Editor AI chat",
+            .Description = "After changing C++ code: when your reply ends, the engine builds while the game goes "
+                           "on. When only game code changed, the running engine swaps it in; when engine code "
+                           "changed, the engine restarts. Either way the game goes on where it was (every entity, "
+                           "field and running state, the pause and the unsaved scene changes), and a message brings "
+                           "the build result, what the new build could not take back (a removed or retyped field) "
+                           "and the times taken. A failed build changes nothing in the running game and the message "
+                           "has the compiler errors. fresh: true restarts and starts the scene from its file instead. "
+                           "Works only from the Editor AI chat",
             .InputSchema = EngineRebuildRestartParams::DescribeType().BuildJsonSchema(),
         }
     );
@@ -809,6 +832,62 @@ core::Result<core::Json> EditorCommandRegistry::HandleEditRedo(const EditRedoPar
     return DescribeUndo(Undo.Redo(TargetRuntime));
 }
 
+const core::TypeDescriptor& EditHistoryParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditHistoryParams>("EditHistoryParams").Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditRevertParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditRevertParams>("EditRevertParams")
+                                                       .Field("Step", &EditRevertParams::Step)
+                                                       .Describe("The step's number from edit_history")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleEditHistory(const EditHistoryParams& /*Params*/) {
+    const std::vector<UndoStep>& Steps = Undo.GetSteps();
+    core::Json Listed = core::Json::MakeArray();
+    for (usize Index = Steps.size(); Index-- > 0u;) {
+        const UndoStep& Step = Steps[Index];
+        const bool ByAgent = Step.GetSource().GetKind() == EditSource::Kind::Agent;
+        core::Json Changes = core::Json::MakeArray();
+        for (const UndoChange& Change : Step.ListChanges(TargetRuntime)) {
+            Changes.PushBack(
+                core::Json{
+                    {"target", Change.Target},
+                    {"what", Change.What},
+                    {"before", Change.Before},
+                    {"now", Change.Now}
+                }
+            );
+        }
+        core::Json Entry{{"step", Index}, {"by", ByAgent ? "agent" : "person"}, {"changes", std::move(Changes)}};
+        if (ByAgent) {
+            Entry["session"] = Step.GetSource().GetSessionId();
+        }
+        Listed.PushBack(std::move(Entry));
+    }
+    return core::Json{{"steps", std::move(Listed)}, {"redo_count", Undo.GetUndone().size()}};
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleEditRevert(const EditRevertParams& Params) {
+    const std::vector<UndoStep>& Steps = Undo.GetSteps();
+    if (Params.Step >= Steps.size()) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("there is no step {}; edit_history lists {} steps (0 is the oldest)", Params.Step, Steps.size())
+        );
+    }
+    if (RunningSource->GetKind() == EditSource::Kind::Agent && Steps[Params.Step].GetSource() != *RunningSource) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "that step is not yours; only the person can revert it (Undo History in the Editor)"
+        );
+    }
+    return DescribeUndo(Undo.Revert(Params.Step, TargetRuntime, *RunningSource));
+}
+
 const core::TypeDescriptor& EngineQuitParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<EngineQuitParams>("EngineQuitParams").Build();
     return Descriptor;
@@ -844,10 +923,11 @@ core::Result<core::Json> EditorCommandRegistry::HandleEngineRebuildRestart(const
     return core::Json{
         {"restart_scheduled", true},
         {"next",
-         Options.Fresh ? "End your reply now. When it ends the engine quits, rebuilds, starts the scene again from its "
-                         "file and sends you a message with the build result."
-                       : "End your reply now. When it ends the engine quits, rebuilds, starts again where the game was "
-                         "and sends you a message with the build result and what did not carry over."},
+         Options.Fresh
+             ? "End your reply now. When it ends the engine rebuilds, restarts, starts the scene again from its "
+               "file and sends you a message with the build result."
+             : "End your reply now. When it ends the engine rebuilds, goes on where the game was "
+               "and sends you a message with the build result and what did not carry over."},
     };
 }
 
