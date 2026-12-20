@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "screen": "editor_panels_row",
+  "screen": "editor_file_row",
   "entities": [
     {
       "name": "item",
@@ -57,7 +57,7 @@
           "style": "row"
         },
         "UiAction": {
-          "name": "editor.panels_menu"
+          "name": "editor.file_menu"
         }
       }
     },

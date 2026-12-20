@@ -3,9 +3,11 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/Device.h"
 #include "plana/ui/UiWorld.h"
@@ -26,6 +28,14 @@ class Runtime;
 namespace plana::editor {
 
 class EditorShell;
+
+// Where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters ahead when it hits nothing; nothing
+// without a renderer. Dropped prefabs and the Create menu's entities go there.
+[[nodiscard]] std::optional<core::WorldPosition64> FindViewportPoint(
+    runtime::Runtime& TargetRuntime,
+    f32 NdcX,
+    f32 NdcY
+);
 
 // The Content Browser page: one tile per prefab (thumbnail rendered by a child Editor process, name, path as tooltip)
 // that a person drags onto the 3D Viewport to spawn it there.

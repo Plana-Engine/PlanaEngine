@@ -36,22 +36,9 @@ if ($Plan.wait_process_id -gt 0) {
 . (Join-Path $PSScriptRoot "build_helpers.ps1")
 try { Enter-VsDevShellIfNeeded } catch { Write-Host "$_ Building with the current environment." }
 
-$BuildArguments = @("--build", $Plan.build_directory)
-if ($Plan.targets.Count -gt 0) {
-    $BuildArguments += "--target"
-    $BuildArguments += $Plan.targets
-}
-Write-Host "Rebuilding: cmake $($BuildArguments -join ' ')"
-# UTF-8 log (Tee-Object would write UTF-16 on Windows PowerShell 5.1); the restarted engine shows its tail to the AI.
 Set-Content -LiteralPath $Plan.log_path -Value $WaitLines -Encoding UTF8
 $BuildStart = Get-Date
-& cmake @BuildArguments 2>&1 | ForEach-Object {
-    $Line = "$_"
-    Add-Content -LiteralPath $Plan.log_path -Value $Line -Encoding UTF8
-    Write-Host $Line
-}
-$ExitCode = $LASTEXITCODE
-if ($null -eq $ExitCode) { $ExitCode = 1 }
+$ExitCode = Invoke-LoggedBuild -BuildDirectory $Plan.build_directory -Targets $Plan.targets -LogPath $Plan.log_path
 $BuildSec = [Math]::Round(((Get-Date) - $BuildStart).TotalSeconds, 1).ToString([Globalization.CultureInfo]::InvariantCulture)
 
 $StoppedJson = if ($EngineStopped) { "true" } else { "false" }

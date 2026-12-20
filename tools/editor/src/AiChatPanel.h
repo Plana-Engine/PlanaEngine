@@ -17,8 +17,9 @@
 #include "plana/ui/UiWorld.h"
 
 namespace plana::runtime {
+class GameLibrary;
 class Runtime;
-}
+}  // namespace plana::runtime
 
 namespace plana::editor {
 
@@ -46,7 +47,8 @@ public:
     AiChatPanel(
         agent::EditorCommandRegistry& InCommands,
         std::filesystem::path ChatStateDirectory,
-        bool ConnectAtStart
+        bool ConnectAtStart,
+        runtime::GameLibrary* GameLibrary
     );
     ~AiChatPanel();
 
@@ -61,6 +63,12 @@ public:
     void Update(bool Shown, const AiChatContextInfo& Info, EditorShell& Shell);
     // The page's buttons, answer buttons, opened details and the field's Enter.
     void RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info, EditorShell& Shell);
+    // New game code is built and waits for SwapGameCode, which the Editor calls between frames.
+    [[nodiscard]] bool IsSwapReady() const noexcept {
+        return SwapBuild.has_value();
+    }
+    // Lost: what the Editor knows the swap loses, reported with what the new code could not take over.
+    void SwapGameCode(std::vector<std::string> Lost);
     void Shutdown();
     void StartNewChatAndFocus();
 
@@ -76,9 +84,14 @@ private:
     void UpdateToolbar(EditorShellResource& State);
     void UpdateRows(EditorShellResource& State);
     void UpdateRebuildRestart();
+    [[nodiscard]] bool StartRebuild();
+    void FinishRebuild(agent::AiChatRebuildResult Build);
+    // Ends the wait of the person's messages when no restart could start.
+    void RestartEngine(agent::RebuildRestartOptions Options);
     [[nodiscard]] bool StartRebuildRestart(agent::RebuildRestartOptions Options);
     void LoadRestartedGame(agent::AiChatRestartInfo& Info);
     void SendRestartResult(const AiChatContextInfo& Info);
+    void SendRebuildNotice(const AiChatContextInfo& Info);
     [[nodiscard]] std::string MakeContextHeader(const AiChatContextInfo& Info);
     void UpdateTurnRecording();
     void BeginUndoTurn();
@@ -119,7 +132,13 @@ private:
     std::string SavedSessionId;
     bool ContinueSavedChat = false;
     bool FocusInput = false;
+    runtime::GameLibrary* Library = nullptr;
     std::optional<agent::RebuildRestartOptions> RestartRequested;
+    // The build that runs now and what was asked for it.
+    agent::AiChatRebuild Rebuild;
+    std::optional<agent::RebuildRestartOptions> Rebuilding;
+    std::optional<agent::AiChatRebuildResult> SwapBuild;
+    std::string RebuildNotice;
     bool ContinuesGame = false;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     // Rows (entry indexes) whose tool details are opened.

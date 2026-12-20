@@ -795,13 +795,20 @@ bool AiChatSession::Send(std::string_view UserText, std::string_view ContextHead
     return true;
 }
 
-bool AiChatSession::SendEngineNotice(std::string_view NoticeText, std::string_view ContextHeader) {
+bool AiChatSession::SendEngineNotice(
+    std::string_view NoticeText,
+    std::string_view ContextHeader,
+    AiChatNoticeOrder Order
+) {
     if (!Impl->Running) {
         return false;
     }
     std::string Text =
         ContextHeader.empty() ? std::string(NoticeText) : std::format("{}\n\n{}", ContextHeader, NoticeText);
-    Impl->PromptQueue.push_back({.Prompt = core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}})});
+    Impl->PromptQueue.insert(
+        Order == AiChatNoticeOrder::BeforeWaitingMessages ? Impl->PromptQueue.begin() : Impl->PromptQueue.end(),
+        {.Prompt = core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}})}
+    );
     const std::size_t LineEnd = NoticeText.find('\n');
     Impl->Push(AiChatEntryKind::Status, std::format("Engine: {}", NoticeText.substr(0, LineEnd)));
     Impl->SendNextPrompt();
