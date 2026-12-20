@@ -141,7 +141,7 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     const ui::UiNodeRect Bar = Test.Node("menu_bar");
     CHECK(Bar.MinPixels == core::Vec2{0.0f, 0.0f});
     CHECK(Bar.SizePixels.x == 1280.0f);
-    for (const std::string_view Page : {"page_outliner", "page_details", "page_content_browser", "page_ai_chat"}) {
+    for (const std::string_view Page : {"page_outliner", "page_details", "page_ai_chat"}) {
         const ui::UiNodeRect Rect = Test.Node(Page);
         CHECK(Rect.MinPixels.y > Bar.SizePixels.y);
         CHECK(Rect.SizePixels.x > 100.0f);
@@ -152,13 +152,14 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     CHECK(View.MinPixels.y == Bar.SizePixels.y);
     CHECK(View.SizePixels.x > 100.0f);
     CHECK(View.SizePixels.y > 100.0f);
+    CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_world_settings").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("menu_scene_popup").has_value());
     // The status bar spans the bottom edge under the regions.
     const ui::UiNodeRect Status = Test.Node("status_bar");
     CHECK(Status.SizePixels.x == 1280.0f);
-    CHECK(Status.MinPixels.y > Test.Node("page_content_browser").MinPixels.y);
+    CHECK(Status.MinPixels.y > Test.Node("page_ai_chat").MinPixels.y);
     CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
 }
 
@@ -245,9 +246,10 @@ TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it 
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     const f32 ViewHeight = Test.Node("viewport_image").SizePixels.y;
+    CHECK(Test.Session.FindShellNode("page_ai_chat").has_value());
     Test.Click(ShellTestEditor::Center(Test.Node("bottom_hide")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_ai_chat").has_value());
     CHECK(Test.Node("viewport_image").SizePixels.y > ViewHeight + 200.0f);
 
     // A status bar button opens the panel on its page; the button of the page in front closes it again.
@@ -258,6 +260,9 @@ TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it 
     Test.Click(ShellTestEditor::Center(Test.Node("status_profiler")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("status_ai_chat")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Test.Session.FindShellNode("page_ai_chat").has_value());
 
     // Bringing a bottom page to the front also shows the panel.
     Test.Session.BringContentBrowserToFront();

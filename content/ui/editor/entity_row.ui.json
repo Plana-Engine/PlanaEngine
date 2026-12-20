@@ -47,7 +47,6 @@
     },
     {
       "name": "entity_icon_box",
-      "uuid": "ed17e000-0000-4000-8000-000000000011",
       "components": {
         "ChildOf": {
           "parent": "ed17e000-0000-4000-8000-000000000002"
@@ -60,10 +59,9 @@
     },
     {
       "name": "entity_icon",
-      "uuid": "ed17e000-0000-4000-8000-000000000012",
       "components": {
         "ChildOf": {
-          "parent": "ed17e000-0000-4000-8000-000000000011"
+          "parent": "entity_icon_box"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -102,7 +100,6 @@
     },
     {
       "name": "visibility",
-      "uuid": "ed17e000-0000-4000-8000-000000000013",
       "components": {
         "Button": {
           "style": "editor_item"
@@ -126,10 +123,9 @@
     },
     {
       "name": "visibility_icon_box",
-      "uuid": "ed17e000-0000-4000-8000-000000000014",
       "components": {
         "ChildOf": {
-          "parent": "ed17e000-0000-4000-8000-000000000013"
+          "parent": "visibility"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -138,10 +134,9 @@
     },
     {
       "name": "visibility_icon",
-      "uuid": "ed17e000-0000-4000-8000-000000000015",
       "components": {
         "ChildOf": {
-          "parent": "ed17e000-0000-4000-8000-000000000014"
+          "parent": "visibility_icon_box"
         },
         "Node": {
           "flex_shrink_factor": 0
