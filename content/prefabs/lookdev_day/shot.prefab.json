@@ -17,7 +17,8 @@
           "color_grading_enabled": true,
           "color_grading_highlight_tint": [1.04, 1.01, 0.96],
           "color_grading_saturation": 1.06,
-          "color_grading_shadow_tint": [0.95, 0.97, 1.06]
+          "color_grading_shadow_tint": [0.95, 0.97, 1.06],
+          "exposure_compensation_ev": -0.7
         },
         "Projection": {
           "far_plane_m": 300.0,

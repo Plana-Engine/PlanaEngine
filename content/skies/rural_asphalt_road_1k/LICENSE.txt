@@ -1,0 +1,6 @@
+rural_asphalt_road_1k.hdr - "Rural Asphalt Road", an HDR panorama by Alexander Scholten (Poly Haven).
+
+Source:  https://polyhaven.com/a/rural_asphalt_road
+File:    https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/rural_asphalt_road_1k.hdr (unchanged)
+sha256:  fe0d56709df60ac5c6bda1b5dac35ec0a381060b49d38b82e3ac8802609d1afd
+License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
