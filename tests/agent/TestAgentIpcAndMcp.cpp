@@ -964,7 +964,8 @@ TEST_CASE("Agent IPC stops while another client stays connected and idle", "[age
     REQUIRE(Engine.Initialize(Config));
 
     const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_tokens_idle");
-    plana::agent::AgentIpcServer Server(Engine);
+    plana::agent::EditorCommandRegistry Commands(Engine);
+    plana::agent::AgentIpcServer Server(Commands, "test");
     REQUIRE(Server.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
     std::thread OwnerPump([&]() {
         Server.ServeUntilShutdown();
