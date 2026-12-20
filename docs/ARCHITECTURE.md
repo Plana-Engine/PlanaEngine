@@ -90,6 +90,7 @@ flowchart TD
 
     Gameplay --> AI
     Gameplay --> Anim
+    Gameplay --> Physics
     RenderExtract --> Render
     RenderExtract --> Physics
     RenderExtract --> Anim
@@ -115,6 +116,7 @@ flowchart TD
 ```
 
 화살표 A → B는 "A에서 B에 닿을 수 있다"이고, 다른 경로로 이미 닿는 간선은 빼고 그렸습니다(`core`는 생략, 모두 `platform` → `core`).
+예외로 `gameplay` → `physics`는 `ai` → `navigation`을 거쳐도 닿지만 그립니다: 게임 API가 물리를 직접 쓰는 주 경로(캐릭터 컨트롤러, 충돌 메시지, 읽기 전용 쿼리 `GamePhysics`)라서, 빼면 `physics`가 `navigation`의 부품처럼 보입니다.
 정확한 직접 링크는 CMake가 검사하는 2.1 표가 기준이며, 예를 들어 `agent`와 `editor`는 `runtime` 아래의 `render`, `world` 등도 직접 씁니다.
 모듈 묶음은 서드파티 라이브러리 사용 여부가 아니라 데이터 경계로 나눕니다(외부 라이브러리는 모두 `.cpp` 뒤에 숨김): `World Simulation`은 게임 `World`의 엔티티 컴포넌트를 읽고 고정 틱에서 도는 모듈(`gameplay`와 `render_extract`가 접근)이고, `Presentation & Media`는 게임 `World` 밖에서 스냅샷·별도 `UiWorld`·스트림만 다루는 출력 모듈(`gameplay`에서 링크 금지)입니다.
 

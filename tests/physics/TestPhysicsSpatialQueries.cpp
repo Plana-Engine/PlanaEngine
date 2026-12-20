@@ -282,3 +282,55 @@ TEST_CASE(
     CHECK(CapsuleSweepHits[0].Entity == TargetA);
     CHECK(CapsuleSweepHits[1].Entity == TargetB);
 }
+
+TEST_CASE("GamePhysics answers every query the same as the physics world it reads", "[physics][queries]") {
+    PhysicsTestHarness Harness;
+    const plana::gameplay::GamePhysics GamePhysicsView(Harness.Physics);
+
+    const plana::world::EntityId Wall = Harness.World.Spawn("Wall");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Wall).Position = {0.0, 1.0, -3.0};
+    auto& WallCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Wall);
+    WallCollider.Shape = plana::physics::ColliderShapeKind::Sphere;
+    WallCollider.Radius = 0.5f;
+
+    const plana::world::EntityId Ball = Harness.World.Spawn("Ball");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Ball).Position = {5.0, 1.0, 0.0};
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Ball).MotionKind =
+        plana::physics::BodyMotionKind::Dynamic;
+    auto& BallCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Ball);
+    BallCollider.Shape = plana::physics::ColliderShapeKind::Sphere;
+    BallCollider.Radius = 0.25f;
+
+    Harness.StepTicks(1);
+
+    const std::array<plana::core::StringId, 2> Layers{
+        plana::physics::DefaultPhysicsLayer,
+        plana::physics::HitboxPhysicsLayer,
+    };
+    CHECK(
+        GamePhysicsView.LayerMask(std::span<const plana::core::StringId>(Layers)) ==
+        Harness.Physics.LayerMask(std::span<const plana::core::StringId>(Layers))
+    );
+
+    const plana::physics::RaycastQuery Ray{.Origin = {0.0, 1.0, 0.0}, .Direction = {0.0f, 0.0f, -1.0f}};
+    const std::vector<plana::physics::RaycastHit> RayHits = GamePhysicsView.RaycastAll(Ray);
+    REQUIRE(RayHits.size() == 1u);
+    CHECK(RayHits[0].Entity == Wall);
+
+    const plana::physics::SweepHit SphereHit = GamePhysicsView.SweepSphereClosest({
+        .Start = {0.0, 1.0, 0.0},
+        .End = {0.0, 1.0, -6.0},
+    });
+    REQUIRE(SphereHit.Hit);
+    CHECK(SphereHit.Entity == Wall);
+
+    const plana::physics::SweepHit CapsuleHit = GamePhysicsView.SweepCapsuleClosest({
+        .Start = {0.0, 1.0, 0.0},
+        .End = {0.0, 1.0, -6.0},
+    });
+    REQUIRE(CapsuleHit.Hit);
+    CHECK(CapsuleHit.Entity == Wall);
+
+    CHECK_FALSE(GamePhysicsView.IsBodyActive(Wall));
+    CHECK(GamePhysicsView.IsBodyActive(Ball) == Harness.Physics.IsBodyActive(Ball));
+}
