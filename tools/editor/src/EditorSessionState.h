@@ -206,6 +206,8 @@ struct EditorSession::ImplState {
     void UpdateOutputLogRows();
     // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
     [[nodiscard]] bool RunPanelAction(const ui::UiRequestedAction& Action);
+    // The eye of an Outliner row: hides the row's entity or shows it again, through entity_patch.
+    void ToggleVisibility(const ui::UiRequestedAction& Action);
 
     // The 3D view (EditorSessionViewport.cpp).
     // Spawns the prefab dropped on the 3D view where the pointer let go of it.
