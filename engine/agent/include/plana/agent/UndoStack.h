@@ -45,6 +45,15 @@ struct UndoResult {
     [[nodiscard]] std::string Describe() const;
 };
 
+// One line of what an undo step changed, for the person: the entity (or tuning, materials, a prefab file), what of
+// it ("Transform.position", "spawned"), and its value before the step and now.
+struct UndoChange {
+    std::string Target;
+    std::string What;
+    std::string Before;
+    std::string Now;
+};
+
 // One undo of the person or an agent: what the edits of one group (UndoStack::BeginGroup) changed, as it was before
 // them. Commands record into it just before they change something. Only changes the person would call edits are
 // recorded: entity spawn / patch / despawn (the fields the command named), tuning patches, material overrides and
@@ -78,6 +87,8 @@ public:
     [[nodiscard]] bool IsEmpty() const noexcept;
     [[nodiscard]] bool IsOfCurrentScene(const runtime::Runtime& TargetRuntime) const noexcept;
     [[nodiscard]] UndoSummary Summarize(const runtime::Runtime& TargetRuntime) const;
+    // What the step changed, one line per field, entity or file, with the value before it and the value now.
+    [[nodiscard]] std::vector<UndoChange> ListChanges(const runtime::Runtime& TargetRuntime) const;
     void ForgetEntities() noexcept {
         Entities.clear();
     }
@@ -86,6 +97,8 @@ public:
     [[nodiscard]] UndoStep Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
 
 private:
+    friend class UndoStack;
+
     struct ComponentBefore {
         bool Existed = false;
         core::Json Fields = core::Json::MakeObject();
@@ -150,6 +163,10 @@ public:
     [[nodiscard]] const UndoStep* TryGetNextRedo() const noexcept {
         return Undone.empty() ? nullptr : &Undone.back();
     }
+    // What Undo took back, the next redo last.
+    [[nodiscard]] const std::vector<UndoStep>& GetUndone() const noexcept {
+        return Undone;
+    }
 
     // True while an undoable step of that group is left.
     [[nodiscard]] bool HasStepOf(u64 Group) const;
@@ -157,6 +174,10 @@ public:
     // They change nothing when there is nothing to undo or redo.
     [[nodiscard]] UndoResult Undo(runtime::Runtime& TargetRuntime);
     [[nodiscard]] UndoResult Redo(runtime::Runtime& TargetRuntime);
+    // Takes back only GetSteps()[Index], however old, and records that as a new step of By (so Undo brings the edit
+    // back, in By's open group if it has one): what it changed goes back to before it, later edits of the same fields
+    // included. Changes nothing when Index is past the end.
+    [[nodiscard]] UndoResult Revert(usize Index, runtime::Runtime& TargetRuntime, const EditSource& By);
 
 private:
     struct OpenGroup {

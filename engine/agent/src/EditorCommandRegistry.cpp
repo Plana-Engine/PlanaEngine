@@ -405,6 +405,28 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     );
     Table.push_back(
         EditorCommand{
+            .Kind = EditorCommandKind::Query,
+            .Name = "edit_history",
+            .Run = &CallTyped<EditHistoryParams, &EditorCommandRegistry::HandleEditHistory>,
+            .Description = "List the undo history of the person and agents, newest first: each step's number, who made "
+                           "it (person or agent and its session) and what it changed (entity, component.field, value "
+                           "before the step and now). redo_count says how many undone steps edit_redo can bring back",
+            .InputSchema = EditHistoryParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
+            .Name = "edit_revert",
+            .Run = &CallTyped<EditRevertParams, &EditorCommandRegistry::HandleEditRevert>,
+            .Description = "Take back one step of edit_history however old, keeping the newer ones: what it changed "
+                           "goes back to before it (later edits of the same fields too). It is recorded as a new edit, "
+                           "so edit_undo brings the step back. An agent reverts only its own steps",
+            .InputSchema = EditRevertParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+    Table.push_back(
+        EditorCommand{
             .Kind = EditorCommandKind::Control,
             .Name = "scene_load",
             .Run = &CallTyped<SceneLoadParams, &EditorCommandRegistry::HandleSceneLoad>,
@@ -808,6 +830,62 @@ core::Result<core::Json> EditorCommandRegistry::HandleEditRedo(const EditRedoPar
         return core::Fail(std::move(Allowed).error());
     }
     return DescribeUndo(Undo.Redo(TargetRuntime));
+}
+
+const core::TypeDescriptor& EditHistoryParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditHistoryParams>("EditHistoryParams").Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditRevertParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditRevertParams>("EditRevertParams")
+                                                       .Field("Step", &EditRevertParams::Step)
+                                                       .Describe("The step's number from edit_history")
+                                                       .Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleEditHistory(const EditHistoryParams& /*Params*/) {
+    const std::vector<UndoStep>& Steps = Undo.GetSteps();
+    core::Json Listed = core::Json::MakeArray();
+    for (usize Index = Steps.size(); Index-- > 0u;) {
+        const UndoStep& Step = Steps[Index];
+        const bool ByAgent = Step.GetSource().GetKind() == EditSource::Kind::Agent;
+        core::Json Changes = core::Json::MakeArray();
+        for (const UndoChange& Change : Step.ListChanges(TargetRuntime)) {
+            Changes.PushBack(
+                core::Json{
+                    {"target", Change.Target},
+                    {"what", Change.What},
+                    {"before", Change.Before},
+                    {"now", Change.Now}
+                }
+            );
+        }
+        core::Json Entry{{"step", Index}, {"by", ByAgent ? "agent" : "person"}, {"changes", std::move(Changes)}};
+        if (ByAgent) {
+            Entry["session"] = Step.GetSource().GetSessionId();
+        }
+        Listed.PushBack(std::move(Entry));
+    }
+    return core::Json{{"steps", std::move(Listed)}, {"redo_count", Undo.GetUndone().size()}};
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleEditRevert(const EditRevertParams& Params) {
+    const std::vector<UndoStep>& Steps = Undo.GetSteps();
+    if (Params.Step >= Steps.size()) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("there is no step {}; edit_history lists {} steps (0 is the oldest)", Params.Step, Steps.size())
+        );
+    }
+    if (RunningSource->GetKind() == EditSource::Kind::Agent && Steps[Params.Step].GetSource() != *RunningSource) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "that step is not yours; only the person can revert it (Undo History in the Editor)"
+        );
+    }
+    return DescribeUndo(Undo.Revert(Params.Step, TargetRuntime, *RunningSource));
 }
 
 const core::TypeDescriptor& EngineQuitParams::DescribeType() {

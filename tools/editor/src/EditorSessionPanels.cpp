@@ -361,6 +361,8 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
         ShownTuningRevisions.clear();
     } else if (Action.Action == "editor.toggle_visibility"_id) {
         ToggleVisibility(Action);
+    } else if (EditHistory.RunAction(Action, *Commands, StatusBanner)) {
+        return true;
     } else if (Action.Action == "editor.output_log_clear"_id) {
         OutputLogClearedAfter = RuntimePtr->GetLogHistory().GetLastSequence();
         OutputLogShownSequence.reset();
