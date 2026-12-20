@@ -1,0 +1,48 @@
+{
+  "schema_version": 5,
+  "screen": "editor_log_line",
+  "entities": [
+    {
+      "name": "log_line",
+      "uuid": "ed17e300-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "height": "20px"
+        }
+      }
+    },
+    {
+      "name": "log_text",
+      "uuid": "ed17e300-0000-4000-8000-000000000002",
+      "components": {
+        "ChildOf": {
+          "parent": "ed17e300-0000-4000-8000-000000000001"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            },
+            {
+              "from": "item.style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

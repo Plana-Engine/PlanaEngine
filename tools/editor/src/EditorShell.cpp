@@ -112,6 +112,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
             .Field("Status", &EditorShellResource::Status)
             .Field("Entities", &EditorShellResource::Entities)
+            .Field("OutlinerCount", &EditorShellResource::OutlinerCount)
             .Field("InspectorTitle", &EditorShellResource::InspectorTitle)
             .Field("InspectorNote", &EditorShellResource::InspectorNote)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
@@ -119,6 +120,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("DiagnosticsRows", &EditorShellResource::DiagnosticsRows)
             .Field("FrameBars", &EditorShellResource::FrameBars)
             .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
+            .Field("OutputLogRows", &EditorShellResource::OutputLogRows)
+            .Field("OutputLogNote", &EditorShellResource::OutputLogNote)
             .Field("ViewportHint", &EditorShellResource::ViewportHint)
             .Field("ViewportHintStyle", &EditorShellResource::ViewportHintStyle)
             .Field("ViewportFrame", &EditorShellResource::ViewportFrame)
@@ -214,8 +217,12 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.shortcuts_close"_id,
         "editor.bottom_panel_hide"_id,
         "editor.bottom_panel_content_browser"_id,
+        "editor.bottom_panel_output_log"_id,
         "editor.bottom_panel_profiler"_id,
         "editor.bottom_panel_diagnostics"_id,
+        "editor.outliner_search"_id,
+        "editor.details_search"_id,
+        "editor.output_log_clear"_id,
     };
     return Names;
 }
@@ -467,8 +474,9 @@ void EditorShell::SelectPage(std::string_view Page) {
 }
 
 bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, std::string_view>, 3> PanelButtons = {{
+    static constexpr std::array<std::pair<core::StringId, std::string_view>, 4> PanelButtons = {{
         {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
+        {"editor.bottom_panel_output_log"_id, "page_output_log"},
         {"editor.bottom_panel_profiler"_id, "page_profiler"},
         {"editor.bottom_panel_diagnostics"_id, "page_diagnostics"},
     }};

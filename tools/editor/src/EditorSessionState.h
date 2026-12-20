@@ -3,9 +3,9 @@
 // Private state of plana::editor::EditorSession (PIMPL), shared by the files that implement it, one per job:
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
-// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Scene Hierarchy, Inspector,
-// Tuning and Diagnostics rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources include
-// this.
+// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Outliner, Details, World
+// Settings, Diagnostics and Output Log rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources
+// include this.
 
 #include <array>
 #include <filesystem>
@@ -54,6 +54,12 @@ struct EditorSession::ImplState {
 
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
+    // What the Outliner's and Details' search fields hold; empty shows everything.
+    std::string OutlinerSearch;
+    std::string DetailsSearch;
+    // Output Log: lines after this log sequence are shown (Clear moves it), and the last sequence shown.
+    u64 OutputLogClearedAfter = 0;
+    std::optional<u64> OutputLogShownSequence;
     FieldRows InspectorRows;
     FieldRows TuningRows;
     // Slots are append-only within a World. A closed section shows no fields and needs no revision.
@@ -107,12 +113,13 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 7> ShellPages = {{
+    static constexpr std::array<ShellPage, 8> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
+        {.Label = "editor.panel.output_log", .Page = "page_output_log"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},
         {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
     }};
@@ -179,7 +186,7 @@ struct EditorSession::ImplState {
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
 
-    // Scene Hierarchy, Inspector, Tuning and Diagnostics rows (EditorSessionPanels.cpp).
+    // Outliner, Details, World Settings, Diagnostics and Output Log rows (EditorSessionPanels.cpp).
     // Sends the fields the person changed in the Inspector through entity_patch, the edit command agents use, so
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditSelectedComponent(const std::string& ComponentName, core::Json Changed);
@@ -195,6 +202,10 @@ struct EditorSession::ImplState {
     void BeginSliderDrag(bool OnTuning);
     void EndSliderDrag();
     void UpdateDiagnosticsRows();
+    // The newest log lines while the Output Log page is shown.
+    void UpdateOutputLogRows();
+    // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
+    bool RunPanelAction(const ui::UiRequestedAction& Action);
 
     // The 3D view (EditorSessionViewport.cpp).
     // Spawns the prefab dropped on the 3D view where the pointer let go of it.
