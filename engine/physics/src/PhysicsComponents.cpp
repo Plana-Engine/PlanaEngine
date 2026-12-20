@@ -10,7 +10,6 @@ namespace plana::physics {
 const core::TypeDescriptor& PhysicsLayerParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PhysicsLayerParams>(
-            "PhysicsLayerParams",
             "Collision partners of one named physics layer (symmetric: listing a pair on either side enables it)"
         )
             .Field("CollidesWith", &PhysicsLayerParams::CollidesWith)
@@ -32,7 +31,6 @@ PhysicsLayerMap<PhysicsLayerParams> PhysicsLayersTuningParams::MakeEnginePhysics
 const core::TypeDescriptor& PhysicsLayersTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PhysicsLayersTuningParams>(
-            "PhysicsLayersTuningParams",
             "Named physics collision layers (up to 32) and their symmetric collision matrix"
         )
             .Field("Layers", &PhysicsLayersTuningParams::Layers)
@@ -43,7 +41,7 @@ const core::TypeDescriptor& PhysicsLayersTuningParams::DescribeType() {
 
 const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<RigidBodyComponent>("RigidBody", "Jolt double-precision rigid body simulation component")
+        core::TypeBuilder<RigidBodyComponent>("Jolt double-precision rigid body simulation component")
             .Requires<ColliderComponent, world::TransformComponent>()
             .MarkRootOnly()
             .EnumField("MotionKind", &RigidBodyComponent::MotionKind)
@@ -82,7 +80,6 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
 const core::TypeDescriptor& LockedAxesComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<LockedAxesComponent>(
-            "LockedAxes",
             "Axes a RigidBody's body may not move or turn along (without it every axis is free)"
         )
             .Requires<RigidBodyComponent>()
@@ -105,10 +102,8 @@ const core::TypeDescriptor& LockedAxesComponent::DescribeType() {
 const core::TypeDescriptor& RigidBodyRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RigidBodyRuntimeComponent>(
-            "RigidBodyRuntime",
             "The velocity physics gives a rigid body each step (runtime only, added by physics)"
         )
-            .MarkRuntimeOnly()
             .Field("LinearVelocityMps", &RigidBodyRuntimeComponent::LinearVelocityMps)
             .Describe("World-space linear velocity [vx, vy, vz] in m/s")
             .Field("AngularVelocityRadPerSec", &RigidBodyRuntimeComponent::AngularVelocityRadPerSec)
@@ -121,7 +116,7 @@ const core::TypeDescriptor& RigidBodyRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& ColliderComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ColliderComponent>("Collider", "Collision shape, physics layer, and SurfaceType material tag")
+        core::TypeBuilder<ColliderComponent>("Collision shape, physics layer, and SurfaceType material tag")
             .Requires<world::TransformComponent>()
             .MarkRootOnly()
             .EnumField("Shape", &ColliderComponent::Shape)
@@ -167,7 +162,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
 
 const core::TypeDescriptor& CollisionMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CollisionMessage>("CollisionMessage", "One contact or trigger overlap of a physics step")
+        core::TypeBuilder<CollisionMessage>("One contact or trigger overlap of a physics step")
             .Field("EntityA", &CollisionMessage::EntityA)
             .Describe("Entity with the lower id")
             .Field("EntityB", &CollisionMessage::EntityB)
@@ -191,7 +186,6 @@ const core::TypeDescriptor& CollisionMessage::DescribeType() {
 const core::TypeDescriptor& SensorComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SensorComponent>(
-            "Sensor",
             "Makes the collider a trigger volume: blocks nothing, reports what comes in and goes out"
         )
             .Requires<ColliderComponent>()
@@ -206,8 +200,7 @@ const core::TypeDescriptor& SensorComponent::DescribeType() {
 
 const core::TypeDescriptor& SensorRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SensorRuntimeComponent>("SensorRuntime", "What is inside the sensor after the last step")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<SensorRuntimeComponent>("What is inside the sensor after the last step")
             .Field("Inside", &SensorRuntimeComponent::Inside)
             .Describe("Entities inside, sorted")
             .Build();
@@ -216,7 +209,7 @@ const core::TypeDescriptor& SensorRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& SensorEnteredMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SensorEnteredMessage>("SensorEnteredMessage", "Something came into a sensor this step")
+        core::TypeBuilder<SensorEnteredMessage>("Something came into a sensor this step")
             .Field("Sensor", &SensorEnteredMessage::Sensor)
             .Describe("The sensor")
             .Field("Other", &SensorEnteredMessage::Other)
@@ -227,7 +220,7 @@ const core::TypeDescriptor& SensorEnteredMessage::DescribeType() {
 
 const core::TypeDescriptor& SensorExitedMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SensorExitedMessage>("SensorExitedMessage", "Something left a sensor this step")
+        core::TypeBuilder<SensorExitedMessage>("Something left a sensor this step")
             .Field("Sensor", &SensorExitedMessage::Sensor)
             .Describe("The sensor")
             .Field("Other", &SensorExitedMessage::Other)

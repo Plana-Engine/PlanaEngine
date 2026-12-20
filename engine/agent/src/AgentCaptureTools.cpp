@@ -236,7 +236,7 @@ constexpr u32 MaxClipWaitFrames = 120;
 
 const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<RenderCaptureParams>("RenderCaptureParams")
+        core::TypeBuilder<RenderCaptureParams>()
             .Field("OutputPath", &RenderCaptureParams::OutputPath)
             .Describe("PNG to write, e.g. 'capture/<name>.png'")
             .Field("GoldenPath", &RenderCaptureParams::GoldenPath)
@@ -251,7 +251,7 @@ const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
 }
 
 const core::TypeDescriptor& CaptureReadParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureReadParams>("CaptureReadParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureReadParams>()
                                                        .Field("Path", &CaptureReadParams::Path)
                                                        .Required()
                                                        .Describe("A capture PNG, e.g. 'capture/<name>.png'")
@@ -260,7 +260,7 @@ const core::TypeDescriptor& CaptureReadParams::DescribeType() {
 }
 
 const core::TypeDescriptor& CaptureRestoreParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureRestoreParams>("CaptureRestoreParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureRestoreParams>()
                                                        .Field("Path", &CaptureRestoreParams::Path)
                                                        .Required()
                                                        .Describe("A capture PNG, e.g. 'capture/<name>.png'")
@@ -270,11 +270,10 @@ const core::TypeDescriptor& CaptureRestoreParams::DescribeType() {
 }
 
 const core::TypeDescriptor& PerformanceInspectParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PerformanceInspectParams>("PerformanceInspectParams")
-            .Field("ResetPeaks", &PerformanceInspectParams::ResetPeaks)
-            .Field("TopSystems", &PerformanceInspectParams::TopSystems)
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PerformanceInspectParams>()
+                                                       .Field("ResetPeaks", &PerformanceInspectParams::ResetPeaks)
+                                                       .Field("TopSystems", &PerformanceInspectParams::TopSystems)
+                                                       .Build();
     return Descriptor;
 }
 

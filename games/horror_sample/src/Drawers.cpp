@@ -54,7 +54,6 @@ void UseDrawers(UseDrawersWorld& World) {
 const core::TypeDescriptor& DrawerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<DrawerComponent>(
-            "Drawer",
             "Horror sample drawer (a KinematicMover with its origin in the middle of its top face): open and close "
             "affordances slide it; its Contents appear the first time it opens."
         )

@@ -27,9 +27,8 @@ struct ContentResource {
     std::vector<std::string> Files;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<ContentResource>("Content", "Test file list")
-                                                           .Field("Files", &ContentResource::Files)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<ContentResource>("Test file list").Field("Files", &ContentResource::Files).Build();
         return Descriptor;
     }
 };
@@ -287,7 +286,7 @@ struct CountedFileItem {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor = [] {
-            auto Type = core::TypeBuilder<CountedFileItem>("CountedFileItem", "Counted virtual list row")
+            auto Type = core::TypeBuilder<CountedFileItem>("Counted virtual list row")
                             .Field("Label", &CountedFileItem::Label)
                             .Build();
             auto& Read = Type.Fields.front().ReadJson;
@@ -306,10 +305,9 @@ struct CountedContentResource {
     std::vector<CountedFileItem> Files;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<CountedContentResource>("CountedContent", "Counted file list")
-                .Field("Files", &CountedContentResource::Files)
-                .Build();
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<CountedContentResource>("Counted file list")
+                                                           .Field("Files", &CountedContentResource::Files)
+                                                           .Build();
         return Descriptor;
     }
 };

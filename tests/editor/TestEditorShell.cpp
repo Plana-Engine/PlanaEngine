@@ -38,7 +38,7 @@ struct PanelProbeParams {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor = [] {
-            auto Type = core::TypeBuilder<PanelProbeParams>("PanelProbeParams", "Tuning panel probe")
+            auto Type = core::TypeBuilder<PanelProbeParams>("Tuning panel probe")
                             .Field("Amount", &PanelProbeParams::Amount)
                             .Build();
             auto& Read = Type.Fields.front().ReadJson;

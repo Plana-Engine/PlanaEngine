@@ -27,9 +27,7 @@ struct BumpMessage {
 
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
         static const plana::core::TypeDescriptor Description =
-            plana::core::TypeBuilder<BumpMessage>("BumpMessage", "Test message")
-                .Field("Strength", &BumpMessage::Strength)
-                .Build();
+            plana::core::TypeBuilder<BumpMessage>("Test message").Field("Strength", &BumpMessage::Strength).Build();
         return Description;
     }
 };
@@ -100,15 +98,14 @@ SystemDescription MakeLoggingSystem(
     return Description;
 }
 
-struct PlayOnce {
+struct PlayOnceRequest {
     plana::i32 Value = 0;
 
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
-        static const plana::core::TypeDescriptor Description =
-            plana::core::TypeBuilder<PlayOnce>("PlayOnce", "Test request")
-                .Field("Value", &PlayOnce::Value)
-                .Describe("Payload")
-                .Build();
+        static const plana::core::TypeDescriptor Description = plana::core::TypeBuilder<PlayOnceRequest>("Test request")
+                                                                   .Field("Value", &PlayOnceRequest::Value)
+                                                                   .Describe("Payload")
+                                                                   .Build();
         return Description;
     }
 };
@@ -309,15 +306,15 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
 
 TEST_CASE("World requests reach the consuming system in send order and Clear drops them", "[world][ecs]") {
     plana::world::World TargetWorld;
-    CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
+    CHECK(TargetWorld.TakeRequests<PlayOnceRequest>().empty());
 
     SystemScheduler Scheduler;
     SystemDescription Sender{};
     Sender.Name = "game.send";
     Sender.Stage = SystemStage::PrePhysics;
     Sender.Run = [](SystemContext& Context) {
-        Context.TargetWorld->SendRequest(PlayOnce{.Value = 1});
-        Context.TargetWorld->SendRequest(PlayOnce{.Value = 2});
+        Context.TargetWorld->SendRequest(PlayOnceRequest{.Value = 1});
+        Context.TargetWorld->SendRequest(PlayOnceRequest{.Value = 2});
     };
     std::vector<plana::i32> Taken;
     SystemDescription Consumer{};
@@ -325,7 +322,7 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
     Consumer.Stage = SystemStage::PrePhysics;
     Consumer.After = {"game.send"};
     Consumer.Run = [&Taken](SystemContext& Context) {
-        for (const PlayOnce& Request : Context.TargetWorld->TakeRequests<PlayOnce>()) {
+        for (const PlayOnceRequest& Request : Context.TargetWorld->TakeRequests<PlayOnceRequest>()) {
             Taken.push_back(Request.Value);
         }
     };
@@ -338,37 +335,37 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
     Context.TargetWorld = &TargetWorld;
     REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
     CHECK(Taken == std::vector<plana::i32>{1, 2});
-    CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
+    CHECK(TargetWorld.TakeRequests<PlayOnceRequest>().empty());
 
-    TargetWorld.SendRequest(PlayOnce{.Value = 3});
+    TargetWorld.SendRequest(PlayOnceRequest{.Value = 3});
     TargetWorld.Clear();
-    CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
+    CHECK(TargetWorld.TakeRequests<PlayOnceRequest>().empty());
 }
 
 TEST_CASE("World requests are sent by type name and dropped when no system took them for a tick", "[world][ecs]") {
     plana::world::World TargetWorld;
-    const plana::core::Result<void> Unknown = TargetWorld.SendRequestJson("PlayOnce", {{"value", 1}});
+    const plana::core::Result<void> Unknown = TargetWorld.SendRequestJson("PlayOnceRequest", {{"value", 1}});
     REQUIRE_FALSE(Unknown);
     CHECK(Unknown.error().Code == plana::core::ErrorCode::NotFound);
 
-    TargetWorld.RegisterRequest<PlayOnce>();
+    TargetWorld.RegisterRequest<PlayOnceRequest>();
     const auto Types = TargetWorld.GetRequestTypes();
     CHECK(std::ranges::any_of(Types, [](const plana::core::TypeDescriptor* Type) {
-        return Type->Name == "PlayOnce";
+        return Type->Name == "PlayOnceRequest";
     }));
-    REQUIRE(TargetWorld.SendRequestJson("PlayOnce", {{"value", 4}}));
-    const plana::core::Result<void> BadField = TargetWorld.SendRequestJson("PlayOnce", {{"count", 4}});
+    REQUIRE(TargetWorld.SendRequestJson("PlayOnceRequest", {{"value", 4}}));
+    const plana::core::Result<void> BadField = TargetWorld.SendRequestJson("PlayOnceRequest", {{"count", 4}});
     REQUIRE_FALSE(BadField);
     CHECK(BadField.error().Code == plana::core::ErrorCode::InvalidData);
-    TargetWorld.SendRequest(PlayOnce{.Value = 5});
+    TargetWorld.SendRequest(PlayOnceRequest{.Value = 5});
 
     CHECK(TargetWorld.EndRequestTick().empty());
-    TargetWorld.SendRequest(PlayOnce{.Value = 6});
+    TargetWorld.SendRequest(PlayOnceRequest{.Value = 6});
     const auto Dropped = TargetWorld.EndRequestTick();
     REQUIRE(Dropped.size() == 1);
-    CHECK(Dropped[0].TypeName == "PlayOnce");
+    CHECK(Dropped[0].TypeName == "PlayOnceRequest");
     CHECK(Dropped[0].Count == 2);
-    const std::vector<PlayOnce> Left = TargetWorld.TakeRequests<PlayOnce>();
+    const std::vector<PlayOnceRequest> Left = TargetWorld.TakeRequests<PlayOnceRequest>();
     REQUIRE(Left.size() == 1);
     CHECK(Left[0].Value == 6);
     CHECK(TargetWorld.EndRequestTick().empty());
@@ -593,30 +590,30 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
 TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][ecs][scheduler]") {
     const plana::test::ScopedConsoleSilence Silence;
     plana::world::World World;
-    World.RegisterRequest<PlayOnce>();
+    World.RegisterRequest<PlayOnceRequest>();
     std::vector<std::string> Log;
     std::string Error;
     SystemScheduler Scheduler;
 
     SystemDescription Taker = MakeLoggingSystem("engine.take", SystemStage::PrePhysics, Log);
-    Taker.Takes = plana::world::Access<PlayOnce>();
+    Taker.Takes = plana::world::Access<PlayOnceRequest>();
     std::vector<plana::i32> Taken;
     Taker.Run = [&](SystemContext& Context) {
         Log.emplace_back("engine.take");
-        for (const PlayOnce& Request : Context.TargetWorld->TakeRequests<PlayOnce>()) {
+        for (const PlayOnceRequest& Request : Context.TargetWorld->TakeRequests<PlayOnceRequest>()) {
             Taken.push_back(Request.Value);
         }
     };
     SystemDescription Sender = MakeLoggingSystem("game.send", SystemStage::PrePhysics, Log);
-    Sender.Sends = plana::world::Access<PlayOnce>();
+    Sender.Sends = plana::world::Access<PlayOnceRequest>();
     Sender.Run = [&](SystemContext& Context) {
         Log.emplace_back("game.send");
-        Context.TargetWorld->SendRequest(PlayOnce{.Value = 1});
+        Context.TargetWorld->SendRequest(PlayOnceRequest{.Value = 1});
     };
     SystemDescription LateSender = MakeLoggingSystem("game.late_send", SystemStage::PostPhysics, Log);
-    LateSender.Sends = plana::world::Access<PlayOnce>();
+    LateSender.Sends = plana::world::Access<PlayOnceRequest>();
     LateSender.Run = [&](SystemContext& Context) {
-        Context.TargetWorld->SendRequest(PlayOnce{.Value = 2});
+        Context.TargetWorld->SendRequest(PlayOnceRequest{.Value = 2});
     };
     REQUIRE(Scheduler.AddSystem(Taker));
     REQUIRE(Scheduler.AddSystem(Sender));
@@ -633,7 +630,7 @@ TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][
     CHECK(Taken == std::vector<plana::i32>{1, 2, 1});
 
     SystemDescription SecondTaker = MakeLoggingSystem("engine.take_too", SystemStage::Physics, Log);
-    SecondTaker.Takes = plana::world::Access<PlayOnce>();
+    SecondTaker.Takes = plana::world::Access<PlayOnceRequest>();
     REQUIRE(Scheduler.AddSystem(SecondTaker));
     Error = plana::test::FailureMessage(Scheduler.Build());
     CHECK(Error.find("taken by both 'engine.take' and 'engine.take_too'") != std::string::npos);

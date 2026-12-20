@@ -41,7 +41,7 @@ struct ResumeCountResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<ResumeCountResource>("ResumeCount", "Test game resource: menu.resume actions heard.")
+            core::TypeBuilder<ResumeCountResource>("Test game resource: menu.resume actions heard.")
                 .Field("Resumed", &ResumeCountResource::Resumed)
                 .Build();
         return Descriptor;

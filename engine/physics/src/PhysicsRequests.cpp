@@ -3,33 +3,29 @@
 namespace plana::physics {
 
 const core::TypeDescriptor& CharacterJumpRequest::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CharacterJumpRequest>("CharacterJumpRequest", "Starts a character jump")
-            .Field("Target", &CharacterJumpRequest::Target)
-            .Describe("Entity with a CharacterController")
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CharacterJumpRequest>("Starts a character jump")
+                                                       .Field("Target", &CharacterJumpRequest::Target)
+                                                       .Describe("Entity with a CharacterController")
+                                                       .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& CharacterRootMotionRequest::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CharacterRootMotionRequest>(
-                                                       "CharacterRootMotionRequest",
-                                                       "Moves a character by animation root motion this step"
-    )
-                                                       .Field("Target", &CharacterRootMotionRequest::Target)
-                                                       .Describe("Character entity")
-                                                       .Field("WorldDeltaM", &CharacterRootMotionRequest::WorldDeltaM)
-                                                       .Describe("World move")
-                                                       .Field("YawDeltaRad", &CharacterRootMotionRequest::YawDeltaRad)
-                                                       .Describe("Yaw turn")
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<CharacterRootMotionRequest>("Moves a character by animation root motion this step")
+            .Field("Target", &CharacterRootMotionRequest::Target)
+            .Describe("Character entity")
+            .Field("WorldDeltaM", &CharacterRootMotionRequest::WorldDeltaM)
+            .Describe("World move")
+            .Field("YawDeltaRad", &CharacterRootMotionRequest::YawDeltaRad)
+            .Describe("Yaw turn")
+            .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& CharacterAnimationTurnRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterAnimationTurnRequest>(
-            "CharacterAnimationTurnRequest",
             "The animation's own turn this step, which the character's facing follows"
         )
             .Field("Target", &CharacterAnimationTurnRequest::Target)
@@ -41,21 +37,19 @@ const core::TypeDescriptor& CharacterAnimationTurnRequest::DescribeType() {
 }
 
 const core::TypeDescriptor& RagdollActivateRequest::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<RagdollActivateRequest>(
-                                                       "RagdollActivateRequest",
-                                                       "Turns a Ragdoll on with an impulse, or pushes an active one"
-    )
-                                                       .Field("Target", &RagdollActivateRequest::Target)
-                                                       .Describe("Entity with a Ragdoll")
-                                                       .Field("ImpulseNs", &RagdollActivateRequest::ImpulseNs)
-                                                       .Describe("Impulse")
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<RagdollActivateRequest>("Turns a Ragdoll on with an impulse, or pushes an active one")
+            .Field("Target", &RagdollActivateRequest::Target)
+            .Describe("Entity with a Ragdoll")
+            .Field("ImpulseNs", &RagdollActivateRequest::ImpulseNs)
+            .Describe("Impulse")
+            .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& RagdollRecoverRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<RagdollRecoverRequest>("RagdollRecoverRequest", "Ends an active ragdoll and gets up")
+        core::TypeBuilder<RagdollRecoverRequest>("Ends an active ragdoll and gets up")
             .Field("Target", &RagdollRecoverRequest::Target)
             .Describe("Entity with a Ragdoll")
             .Build();
@@ -64,7 +58,7 @@ const core::TypeDescriptor& RagdollRecoverRequest::DescribeType() {
 
 const core::TypeDescriptor& BodyImpulseRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<BodyImpulseRequest>("BodyImpulseRequest", "An impulse on a dynamic body or active ragdoll")
+        core::TypeBuilder<BodyImpulseRequest>("An impulse on a dynamic body or active ragdoll")
             .Field("Target", &BodyImpulseRequest::Target)
             .Describe("Body entity")
             .Field("ImpulseNs", &BodyImpulseRequest::ImpulseNs)
@@ -75,7 +69,7 @@ const core::TypeDescriptor& BodyImpulseRequest::DescribeType() {
 
 const core::TypeDescriptor& TeleportRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<TeleportRequest>("TeleportRequest", "Puts an entity physics moves at a new place, stopped")
+        core::TypeBuilder<TeleportRequest>("Puts an entity physics moves at a new place, stopped")
             .Field("Target", &TeleportRequest::Target)
             .Describe("Body or character entity")
             .Field("Position", &TeleportRequest::Position)
@@ -88,7 +82,7 @@ const core::TypeDescriptor& TeleportRequest::DescribeType() {
 
 const core::TypeDescriptor& SetVelocityRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SetVelocityRequest>("SetVelocityRequest", "Sets the velocity of a dynamic body")
+        core::TypeBuilder<SetVelocityRequest>("Sets the velocity of a dynamic body")
             .Field("Target", &SetVelocityRequest::Target)
             .Describe("Body entity")
             .Field("LinearVelocityMps", &SetVelocityRequest::LinearVelocityMps)

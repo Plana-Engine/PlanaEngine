@@ -24,7 +24,7 @@ void GameTimer::Reset() noexcept {
 
 const TypeDescriptor& GameTimer::DescribeType() {
     static const TypeDescriptor Descriptor =
-        TypeBuilder<GameTimer>("GameTimer", "A game countdown a system advances with the tick's time")
+        TypeBuilder<GameTimer>("A game countdown a system advances with the tick's time")
             .Field("DurationSec", &GameTimer::DurationSec)
             .AtLeast(0.0)
             .Field("Repeating", &GameTimer::Repeating)

@@ -30,11 +30,10 @@ struct SettingsResource {
     f32 Volume = 50.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<SettingsResource>("Settings", "Test game settings")
-                .Field("Vsync", &SettingsResource::Vsync)
-                .Field("Volume", &SettingsResource::Volume)
-                .Build();
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SettingsResource>("Test game settings")
+                                                           .Field("Vsync", &SettingsResource::Vsync)
+                                                           .Field("Volume", &SettingsResource::Volume)
+                                                           .Build();
         return Descriptor;
     }
 };

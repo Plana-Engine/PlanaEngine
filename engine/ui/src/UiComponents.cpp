@@ -314,7 +314,7 @@ std::string UiTextArgs::FormatValue(const core::Json& Value) {
 
 const core::TypeDescriptor& NodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<NodeComponent>("Node", "A UI box laid out by flexbox inside its parent or the safe area")
+        core::TypeBuilder<NodeComponent>("A UI box laid out by flexbox inside its parent or the safe area")
             .EnumField("Display", &NodeComponent::Display)
             .Describe("None removes it and children")
             .EnumField("PositionType", &NodeComponent::PositionType)
@@ -375,7 +375,7 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
 
 const core::TypeDescriptor& UiBindComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiBindComponent>("UiBind", "Copies game resource fields into this entity's UI fields")
+        core::TypeBuilder<UiBindComponent>("Copies game resource fields into this entity's UI fields")
             .Requires<NodeComponent>()
             .Field("Bindings", &UiBindComponent::Bindings)
             .Describe("{to, from} pairs")
@@ -385,7 +385,7 @@ const core::TypeDescriptor& UiBindComponent::DescribeType() {
 
 const core::TypeDescriptor& UiListComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiListComponent>("UiList", "One copy of a template as children for each item of a game array")
+        core::TypeBuilder<UiListComponent>("One copy of a template as children for each item of a game array")
             .Requires<NodeComponent>()
             .Field("From", &UiListComponent::From)
             .Describe("Array field, such as Inventory.items")
@@ -408,7 +408,7 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
 
 const core::TypeDescriptor& TextInputComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextInputComponent>("TextInput", "A Button a person types one line of text into")
+        core::TypeBuilder<TextInputComponent>("A Button a person types one line of text into")
             .Requires<ButtonComponent, ScrollPositionComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
             .Field("Text", &TextInputComponent::Text)
@@ -423,8 +423,7 @@ const core::TypeDescriptor& TextInputComponent::DescribeType() {
 
 const core::TypeDescriptor& TextInputRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextInputRuntimeComponent>("TextInputRuntime", "A TextInput's editing state")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<TextInputRuntimeComponent>("A TextInput's editing state")
             .Field("Editing", &TextInputRuntimeComponent::Editing)
             .Field("CaretByte", &TextInputRuntimeComponent::CaretByte)
             .Describe("Caret, a byte offset into Text")
@@ -440,7 +439,7 @@ const core::TypeDescriptor& TextInputRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& UiTreeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiTreeComponent>("UiTree", "A virtual UiList of tree items that expand and collapse")
+        core::TypeBuilder<UiTreeComponent>("A virtual UiList of tree items that expand and collapse")
             .Requires<UiListComponent>()
             .Field("IndentPixels", &UiTreeComponent::IndentPixels)
             .Describe("Indent per depth level, reference pixels")
@@ -450,8 +449,7 @@ const core::TypeDescriptor& UiTreeComponent::DescribeType() {
 
 const core::TypeDescriptor& UiTreeRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiTreeRuntimeComponent>("UiTreeRuntime", "Which items of a UiTree are expanded")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<UiTreeRuntimeComponent>("Which items of a UiTree are expanded")
             .Field("Expanded", &UiTreeRuntimeComponent::Expanded)
             .Describe("Array indexes of the expanded items")
             .Build();
@@ -460,7 +458,7 @@ const core::TypeDescriptor& UiTreeRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& TreeToggleComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TreeToggleComponent>("TreeToggle", "The Checkbox that expands its tree row's item")
+        core::TypeBuilder<TreeToggleComponent>("The Checkbox that expands its tree row's item")
             .Requires<CheckboxComponent, world::VisibilityComponent>()
             .Build();
     return Description;
@@ -468,8 +466,7 @@ const core::TypeDescriptor& TreeToggleComponent::DescribeType() {
 
 const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiListRuntimeComponent>("UiListRuntime", "The rows a UiList made")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<UiListRuntimeComponent>("The rows a UiList made")
             .Field("ItemIndexes", &UiListRuntimeComponent::ItemIndexes)
             .Describe("The array item each row shows")
             .Field("TemplateIndexes", &UiListRuntimeComponent::TemplateIndexes)
@@ -484,8 +481,7 @@ const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& NodeRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<NodeRuntimeComponent>("NodeRuntime", "Where layout put a Node, in display pixels")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<NodeRuntimeComponent>("Where layout put a Node, in display pixels")
             .Field("PositionPixels", &NodeRuntimeComponent::PositionPixels)
             .Describe("Top-left corner")
             .Field("SizePixels", &NodeRuntimeComponent::SizePixels)
@@ -518,7 +514,7 @@ const core::TypeDescriptor& NodeRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& PanelComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<PanelComponent>("Panel", "Fill and border color of a Node, from a panel style")
+        core::TypeBuilder<PanelComponent>("Fill and border color of a Node, from a panel style")
             .Requires<NodeComponent>()
             .Field("Style", &PanelComponent::Style)
             .Describe("Panel style name (ui style files)")
@@ -528,7 +524,7 @@ const core::TypeDescriptor& PanelComponent::DescribeType() {
 
 const core::TypeDescriptor& ScrollPositionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ScrollPositionComponent>("ScrollPosition", "How far a scrolling Node moved its children")
+        core::TypeBuilder<ScrollPositionComponent>("How far a scrolling Node moved its children")
             .Requires<NodeComponent>()
             .Field("OffsetPixels", &ScrollPositionComponent::OffsetPixels)
             .Describe("Right and down, in reference pixels")
@@ -538,7 +534,7 @@ const core::TypeDescriptor& ScrollPositionComponent::DescribeType() {
 
 const core::TypeDescriptor& ImageNodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ImageNodeComponent>("ImageNode", "An image stretched over the Node's box")
+        core::TypeBuilder<ImageNodeComponent>("An image stretched over the Node's box")
             .Requires<NodeComponent>()
             .Field("Image", &ImageNodeComponent::Image)
             .Describe("Cooked texture key")
@@ -548,7 +544,7 @@ const core::TypeDescriptor& ImageNodeComponent::DescribeType() {
 
 const core::TypeDescriptor& VideoNodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<VideoNodeComponent>("VideoNode", "A video played over the Node's box while it is drawn")
+        core::TypeBuilder<VideoNodeComponent>("A video played over the Node's box while it is drawn")
             .Requires<NodeComponent>()
             .Field("Video", &VideoNodeComponent::Video)
             .Describe("Cooked video key")
@@ -562,7 +558,7 @@ const core::TypeDescriptor& VideoNodeComponent::DescribeType() {
 
 const core::TypeDescriptor& UiTransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiTransformComponent>("UiTransform", "Moves, scales and turns a Node after layout")
+        core::TypeBuilder<UiTransformComponent>("Moves, scales and turns a Node after layout")
             .Requires<NodeComponent>()
             .Field("TranslationPixels", &UiTransformComponent::TranslationPixels)
             .Describe("Reference pixels, right and down")
@@ -575,7 +571,7 @@ const core::TypeDescriptor& UiTransformComponent::DescribeType() {
 
 const core::TypeDescriptor& UiWorldAnchorComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiWorldAnchorComponent>("UiWorldAnchor", "Places a Node over a point of the game world")
+        core::TypeBuilder<UiWorldAnchorComponent>("Places a Node over a point of the game world")
             .Requires<NodeComponent>()
             .Field("Position", &UiWorldAnchorComponent::Position)
             .Describe("World point, meters")
@@ -588,7 +584,7 @@ const core::TypeDescriptor& UiWorldAnchorComponent::DescribeType() {
 
 const core::TypeDescriptor& UiOpacityComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiOpacityComponent>("UiOpacity", "How opaque a Node and its children draw")
+        core::TypeBuilder<UiOpacityComponent>("How opaque a Node and its children draw")
             .Requires<NodeComponent>()
             .Field("Value", &UiOpacityComponent::Value)
             .Describe("0 invisible, 1 opaque")
@@ -599,7 +595,7 @@ const core::TypeDescriptor& UiOpacityComponent::DescribeType() {
 
 const core::TypeDescriptor& UiTransitionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiTransitionComponent>("UiTransition", "Eases transform, opacity and style color changes")
+        core::TypeBuilder<UiTransitionComponent>("Eases transform, opacity and style color changes")
             .Requires<NodeComponent>()
             .Field("DurationSec", &UiTransitionComponent::DurationSec)
             .Describe("UI clock seconds")
@@ -611,8 +607,7 @@ const core::TypeDescriptor& UiTransitionComponent::DescribeType() {
 
 const core::TypeDescriptor& UiTransitionRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiTransitionRuntimeComponent>("UiTransitionRuntime", "Where a UiTransition is")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<UiTransitionRuntimeComponent>("Where a UiTransition is")
             .Field("StartSec", &UiTransitionRuntimeComponent::StartSec)
             .Build();
     return Description;
@@ -620,7 +615,7 @@ const core::TypeDescriptor& UiTransitionRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& UiClipComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiClipComponent>("UiClip", "Keyframes that move, scale, turn and fade a Node on the UI clock")
+        core::TypeBuilder<UiClipComponent>("Keyframes that move, scale, turn and fade a Node on the UI clock")
             .Requires<NodeComponent>()
             .Field("Keys", &UiClipComponent::Keys)
             .Describe("In time order")
@@ -631,17 +626,15 @@ const core::TypeDescriptor& UiClipComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& UiClipRuntimeComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiClipRuntimeComponent>("UiClipRuntime", "Where a UiClip is")
-            .MarkRuntimeOnly()
-            .Field("StartSec", &UiClipRuntimeComponent::StartSec)
-            .Build();
+    static const core::TypeDescriptor Description = core::TypeBuilder<UiClipRuntimeComponent>("Where a UiClip is")
+                                                        .Field("StartSec", &UiClipRuntimeComponent::StartSec)
+                                                        .Build();
     return Description;
 }
 
 const core::TypeDescriptor& ButtonComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ButtonComponent>("Button", "A Node players press: click, or confirm while focused")
+        core::TypeBuilder<ButtonComponent>("A Node players press: click, or confirm while focused")
             .Requires<NodeComponent>()
             .Field("Style", &ButtonComponent::Style)
             .Describe("A button style name")
@@ -653,8 +646,7 @@ const core::TypeDescriptor& ButtonComponent::DescribeType() {
 
 const core::TypeDescriptor& InteractionRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<InteractionRuntimeComponent>("InteractionRuntime", "Where the pointer is on a Button")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<InteractionRuntimeComponent>("Where the pointer is on a Button")
             .EnumField("Value", &InteractionRuntimeComponent::Value)
             .Build();
     return Description;
@@ -662,7 +654,7 @@ const core::TypeDescriptor& InteractionRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& UiActionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiActionComponent>("UiAction", "The game action a Button asks for when pressed")
+        core::TypeBuilder<UiActionComponent>("The game action a Button asks for when pressed")
             .Requires<ButtonComponent>()
             .Field("Name", &UiActionComponent::Name)
             .Describe("A name the game registered")
@@ -671,15 +663,14 @@ const core::TypeDescriptor& UiActionComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& CheckboxComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<CheckboxComponent>("Checkbox", "A Button that is on or off")
-            .Requires<ButtonComponent>()
-            .ConflictsWith<SliderComponent, DropdownComponent>()
-            .Field("Checked", &CheckboxComponent::Checked)
-            .Describe("Bind it to the game's value")
-            .Field("Style", &CheckboxComponent::Style)
-            .Describe("A checkbox style name")
-            .Build();
+    static const core::TypeDescriptor Description = core::TypeBuilder<CheckboxComponent>("A Button that is on or off")
+                                                        .Requires<ButtonComponent>()
+                                                        .ConflictsWith<SliderComponent, DropdownComponent>()
+                                                        .Field("Checked", &CheckboxComponent::Checked)
+                                                        .Describe("Bind it to the game's value")
+                                                        .Field("Style", &CheckboxComponent::Style)
+                                                        .Describe("A checkbox style name")
+                                                        .Build();
     return Description;
 }
 
@@ -700,7 +691,7 @@ f32 SliderComponent::Fraction() const noexcept {
 
 const core::TypeDescriptor& SliderComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<SliderComponent>("Slider", "A Button that holds a number from Min to Max")
+        core::TypeBuilder<SliderComponent>("A Button that holds a number from Min to Max")
             .Requires<ButtonComponent>()
             .ConflictsWith<DropdownComponent>()
             .Field("Min", &SliderComponent::Min)
@@ -719,7 +710,7 @@ const core::TypeDescriptor& SliderComponent::DescribeType() {
 
 const core::TypeDescriptor& DropdownComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<DropdownComponent>("Dropdown", "A Button that opens a list of choices")
+        core::TypeBuilder<DropdownComponent>("A Button that opens a list of choices")
             .Requires<ButtonComponent>()
             .Field("Selected", &DropdownComponent::Selected)
             .Describe("The chosen option's index")
@@ -729,8 +720,7 @@ const core::TypeDescriptor& DropdownComponent::DescribeType() {
 
 const core::TypeDescriptor& DropdownRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<DropdownRuntimeComponent>("DropdownRuntime", "Whether a Dropdown's list is open")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<DropdownRuntimeComponent>("Whether a Dropdown's list is open")
             .Field("Open", &DropdownRuntimeComponent::Open)
             .Build();
     return Description;
@@ -738,7 +728,7 @@ const core::TypeDescriptor& DropdownRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& PopupComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<PopupComponent>("Popup", "The list its parent Dropdown or Menu opens")
+        core::TypeBuilder<PopupComponent>("The list its parent Dropdown or Menu opens")
             .Requires<NodeComponent, GlobalZIndexComponent>()
             .Build();
     return Description;
@@ -746,7 +736,7 @@ const core::TypeDescriptor& PopupComponent::DescribeType() {
 
 const core::TypeDescriptor& MenuComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<MenuComponent>("Menu", "A Button that opens a list of Buttons, each with its own action")
+        core::TypeBuilder<MenuComponent>("A Button that opens a list of Buttons, each with its own action")
             .Requires<ButtonComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
             .Build();
@@ -755,8 +745,7 @@ const core::TypeDescriptor& MenuComponent::DescribeType() {
 
 const core::TypeDescriptor& MenuRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<MenuRuntimeComponent>("MenuRuntime", "Whether a Menu's list is open")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<MenuRuntimeComponent>("Whether a Menu's list is open")
             .Field("Open", &MenuRuntimeComponent::Open)
             .Build();
     return Description;
@@ -764,7 +753,7 @@ const core::TypeDescriptor& MenuRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& TooltipComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TooltipComponent>("Tooltip", "Shown while the pointer is on its parent Button")
+        core::TypeBuilder<TooltipComponent>("Shown while the pointer is on its parent Button")
             .Requires<NodeComponent, GlobalZIndexComponent>()
             .Build();
     return Description;
@@ -772,7 +761,7 @@ const core::TypeDescriptor& TooltipComponent::DescribeType() {
 
 const core::TypeDescriptor& TabsComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TabsComponent>("Tabs", "Shows one of its TabPage children")
+        core::TypeBuilder<TabsComponent>("Shows one of its TabPage children")
             .Requires<NodeComponent>()
             .Field("Selected", &TabsComponent::Selected)
             .Describe("The shown TabPage's name")
@@ -782,7 +771,7 @@ const core::TypeDescriptor& TabsComponent::DescribeType() {
 
 const core::TypeDescriptor& TabPageComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TabPageComponent>("TabPage", "A page of its parent Tabs, shown while selected")
+        core::TypeBuilder<TabPageComponent>("A page of its parent Tabs, shown while selected")
             .Requires<NodeComponent>()
             .Field("Name", &TabPageComponent::Name)
             .Build();
@@ -791,7 +780,7 @@ const core::TypeDescriptor& TabPageComponent::DescribeType() {
 
 const core::TypeDescriptor& TabButtonComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TabButtonComponent>("TabButton", "A Button that selects a page of the Tabs it is in")
+        core::TypeBuilder<TabButtonComponent>("A Button that selects a page of the Tabs it is in")
             .Requires<ButtonComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent, MenuComponent>()
             .Field("Page", &TabButtonComponent::Page)
@@ -802,7 +791,7 @@ const core::TypeDescriptor& TabButtonComponent::DescribeType() {
 
 const core::TypeDescriptor& SplitterComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<SplitterComponent>("Splitter", "A Button dragged to resize a sibling Node")
+        core::TypeBuilder<SplitterComponent>("A Button dragged to resize a sibling Node")
             .Requires<ButtonComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent, MenuComponent>()
             .Field("Target", &SplitterComponent::Target)
@@ -816,8 +805,7 @@ const core::TypeDescriptor& SplitterComponent::DescribeType() {
 
 const core::TypeDescriptor& SplitterRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<SplitterRuntimeComponent>("SplitterRuntime", "A Splitter's drag in progress")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<SplitterRuntimeComponent>("A Splitter's drag in progress")
             .Field("Dragging", &SplitterRuntimeComponent::Dragging)
             .Field("StartPointerPixels", &SplitterRuntimeComponent::StartPointerPixels)
             .Field("StartSizePixels", &SplitterRuntimeComponent::StartSizePixels)
@@ -828,7 +816,7 @@ const core::TypeDescriptor& SplitterRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& TextureNodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextureNodeComponent>("TextureNode", "A Node filled with a texture its program names")
+        core::TypeBuilder<TextureNodeComponent>("A Node filled with a texture its program names")
             .Requires<NodeComponent>()
             .Field("Texture", &TextureNodeComponent::Texture)
             .Describe("Name the program sets with UiWorld::SetTexture")
@@ -838,7 +826,7 @@ const core::TypeDescriptor& TextureNodeComponent::DescribeType() {
 
 const core::TypeDescriptor& DragSourceComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<DragSourceComponent>("DragSource", "A Button dragged onto a DropTarget")
+        core::TypeBuilder<DragSourceComponent>("A Button dragged onto a DropTarget")
             .Requires<ButtonComponent>()
             .Field("Payload", &DragSourceComponent::Payload)
             .Describe("Text the drop target's action gets")
@@ -848,7 +836,7 @@ const core::TypeDescriptor& DragSourceComponent::DescribeType() {
 
 const core::TypeDescriptor& DropTargetComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<DropTargetComponent>("DropTarget", "A Node that takes a DragSource's drop")
+        core::TypeBuilder<DropTargetComponent>("A Node that takes a DragSource's drop")
             .Requires<NodeComponent>()
             .Field("Action", &DropTargetComponent::Action)
             .Describe("A name the game registered; gets the Payload as text")
@@ -858,7 +846,7 @@ const core::TypeDescriptor& DropTargetComponent::DescribeType() {
 
 const core::TypeDescriptor& GlobalZIndexComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<GlobalZIndexComponent>("GlobalZIndex", "Draws over the rest of its screen, unclipped")
+        core::TypeBuilder<GlobalZIndexComponent>("Draws over the rest of its screen, unclipped")
             .Requires<NodeComponent>()
             .Field("Value", &GlobalZIndexComponent::Value)
             .Build();
@@ -867,7 +855,7 @@ const core::TypeDescriptor& GlobalZIndexComponent::DescribeType() {
 
 const core::TypeDescriptor& ZIndexComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ZIndexComponent>("ZIndex", "Draw order among siblings: higher draws on top")
+        core::TypeBuilder<ZIndexComponent>("Draw order among siblings: higher draws on top")
             .Requires<NodeComponent>()
             .Field("Value", &ZIndexComponent::Value)
             .Build();
@@ -876,7 +864,7 @@ const core::TypeDescriptor& ZIndexComponent::DescribeType() {
 
 const core::TypeDescriptor& TextComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextComponent>("Text", "Text from the string table shown in a Node")
+        core::TypeBuilder<TextComponent>("Text from the string table shown in a Node")
             .Requires<NodeComponent>()
             .Field("Key", &TextComponent::Key)
             .Describe("String table key, such as hud.ammo")
@@ -890,7 +878,7 @@ const core::TypeDescriptor& TextComponent::DescribeType() {
 
 const core::TypeDescriptor& TextLayoutComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextLayoutComponent>("TextLayout", "How a Text's lines break and align")
+        core::TypeBuilder<TextLayoutComponent>("How a Text's lines break and align")
             .Requires<TextComponent>()
             .EnumField("Justify", &TextLayoutComponent::Justify)
             .EnumField("LineBreak", &TextLayoutComponent::LineBreak)
@@ -900,8 +888,7 @@ const core::TypeDescriptor& TextLayoutComponent::DescribeType() {
 
 const core::TypeDescriptor& TextRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextRuntimeComponent>("TextRuntime", "A Text after the string table and layout")
-            .MarkRuntimeOnly()
+        core::TypeBuilder<TextRuntimeComponent>("A Text after the string table and layout")
             .Field("String", &TextRuntimeComponent::String)
             .Describe("What the Text reads now")
             .Field("SizePixels", &TextRuntimeComponent::SizePixels)

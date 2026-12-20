@@ -140,7 +140,6 @@ void SortByText(std::vector<core::StringId>& Names) {
 const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<GamepadCurveParams>(
-            "GamepadCurveParams",
             "Analog stick deadzones, trigger deadzone, and non-linear response curves"
         )
             .Field("RadialDeadzone", &GamepadCurveParams::RadialDeadzone)
@@ -170,10 +169,7 @@ const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
 const core::TypeDescriptor& InputAxisBinding::DescribeType() {
     using Self = InputAxisBinding;
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<Self>(
-            "InputAxisBinding",
-            "A 1D axis: digital keys combined with analog channels; the largest magnitude wins"
-        )
+        core::TypeBuilder<Self>("A 1D axis: digital keys combined with analog channels; the largest magnitude wins")
             .Field("PositiveKeys", &Self::PositiveKeys)
             .Describe("Keys that add +1")
             .Field("NegativeKeys", &Self::NegativeKeys)
@@ -204,20 +200,19 @@ const core::TypeDescriptor& InputAxisBinding::DescribeType() {
 
 const core::TypeDescriptor& InputMoveBinding::DescribeType() {
     using Self = InputMoveBinding;
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<Self>("InputMoveBinding", "Keys of the 2D move vector")
-            .Field("Forward", &Self::Forward)
-            .Field("Backward", &Self::Backward)
-            .Field("Left", &Self::Left)
-            .Field("Right", &Self::Right)
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<Self>("Keys of the 2D move vector")
+                                                       .Field("Forward", &Self::Forward)
+                                                       .Field("Backward", &Self::Backward)
+                                                       .Field("Left", &Self::Left)
+                                                       .Field("Right", &Self::Right)
+                                                       .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& InputContextBindings::DescribeType() {
     using Self = InputContextBindings;
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<Self>("InputContextBindings", "The actions, axes and move keys of one input context")
+        core::TypeBuilder<Self>("The actions, axes and move keys of one input context")
             .Field("CameraLook", &Self::CameraLook)
             .Describe("Whether this context turns the camera (mouse look and right stick)")
             .Field("Move", &Self::Move)
@@ -276,7 +271,6 @@ const core::TypeDescriptor& InputBindingsParams::DescribeType() {
     using Self = InputBindingsParams;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "InputBindingsParams",
             "Input contexts (named actions, axes and move keys bound to keys and gamepad channels) and gamepad shaping"
         )
             .Field("ActiveContext", &Self::ActiveContext)

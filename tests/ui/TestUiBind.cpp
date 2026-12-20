@@ -34,7 +34,7 @@ struct HudResource {
     core::Vec2 AimOffset{0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<HudResource>("Hud", "Test HUD state")
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<HudResource>("Test HUD state")
                                                            .Field("Prompt", &HudResource::Prompt)
                                                            .Field("Ammo", &HudResource::Ammo)
                                                            .Field("Shown", &HudResource::Shown)
@@ -324,7 +324,7 @@ struct FieldRowItem {
     std::string Label;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<FieldRowItem>("FieldRowItem", "Test row")
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<FieldRowItem>("Test row")
                                                            .Field("Template", &FieldRowItem::Template)
                                                            .Field("Label", &FieldRowItem::Label)
                                                            .Build();
@@ -341,9 +341,8 @@ struct FieldRowsResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor = [] {
-            auto Type = core::TypeBuilder<FieldRowsResource>("FieldRows", "Test rows")
-                            .Field("Rows", &FieldRowsResource::Rows)
-                            .Build();
+            auto Type =
+                core::TypeBuilder<FieldRowsResource>("Test rows").Field("Rows", &FieldRowsResource::Rows).Build();
             auto& Field = Type.Fields.front();
             Field.ReadJson = [Original = Field.ReadJson](const void* Instance) {
                 ++static_cast<const FieldRowsResource*>(Instance)->WholeArrayReads;
@@ -575,7 +574,7 @@ struct MeterResource {
     bool Disabled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<MeterResource>("Meter", "Test meter")
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<MeterResource>("Test meter")
                                                            .Field("Fill", &MeterResource::Fill)
                                                            .Field("Height", &MeterResource::Height)
                                                            .Field("Payload", &MeterResource::Payload)
@@ -640,7 +639,7 @@ struct DrawerResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<DrawerResource>("Drawer", "Test drawer").Field("Open", &DrawerResource::Open).Build();
+            core::TypeBuilder<DrawerResource>("Test drawer").Field("Open", &DrawerResource::Open).Build();
         return Descriptor;
     }
 };

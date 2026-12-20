@@ -35,7 +35,7 @@ struct VideoLogResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<VideoLogResource>("VideoLog", "Test game resource: finished videos heard.")
+            core::TypeBuilder<VideoLogResource>("Test game resource: finished videos heard.")
                 .Field("Finished", &VideoLogResource::Finished)
                 .Build();
         return Descriptor;

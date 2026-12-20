@@ -6,7 +6,7 @@ namespace plana::games::horror_sample {
 
 const core::TypeDescriptor& KeyPickedUpMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<KeyPickedUpMessage>("KeyPickedUp", "Horror sample: a character picked up a key.")
+        core::TypeBuilder<KeyPickedUpMessage>("Horror sample: a character picked up a key.")
             .Field("Character", &KeyPickedUpMessage::Character)
             .Field("Key", &KeyPickedUpMessage::Key)
             .Build();
@@ -15,7 +15,7 @@ const core::TypeDescriptor& KeyPickedUpMessage::DescribeType() {
 
 const core::TypeDescriptor& MemoReadMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<MemoReadMessage>("MemoRead", "Horror sample: a character read a memo.")
+        core::TypeBuilder<MemoReadMessage>("Horror sample: a character read a memo.")
             .Field("Character", &MemoReadMessage::Character)
             .Field("Memo", &MemoReadMessage::Memo)
             .Field("FirstTime", &MemoReadMessage::FirstTime)
@@ -25,7 +25,7 @@ const core::TypeDescriptor& MemoReadMessage::DescribeType() {
 
 const core::TypeDescriptor& PlayerCaughtMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PlayerCaughtMessage>("PlayerCaught", "Horror sample: the chaser caught a player character.")
+        core::TypeBuilder<PlayerCaughtMessage>("Horror sample: the chaser caught a player character.")
             .Field("Chaser", &PlayerCaughtMessage::Chaser)
             .Field("Character", &PlayerCaughtMessage::Character)
             .Build();
@@ -33,12 +33,10 @@ const core::TypeDescriptor& PlayerCaughtMessage::DescribeType() {
 }
 
 const core::TypeDescriptor& PlayerEscapedMessage::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PlayerEscapedMessage>(
-                                                       "PlayerEscaped",
-                                                       "Horror sample: a player character came into an exit zone."
-    )
-                                                       .Field("Character", &PlayerEscapedMessage::Character)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PlayerEscapedMessage>("Horror sample: a player character came into an exit zone.")
+            .Field("Character", &PlayerEscapedMessage::Character)
+            .Build();
     return Descriptor;
 }
 

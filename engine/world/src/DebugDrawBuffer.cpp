@@ -12,7 +12,7 @@ namespace plana::world {
 const core::TypeDescriptor& DebugDrawParams::DescribeType() {
     using Self = DebugDrawParams;
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<Self>("DebugDrawParams", "Which debug lines the viewport draws")
+        core::TypeBuilder<Self>("Which debug lines the viewport draws")
             .Field("WorldOriginAxes", &Self::WorldOriginAxes)
             .Describe("RGB axes at the world origin (0,0,0)")
             .Field("PhysicsColliders", &Self::PhysicsColliders)

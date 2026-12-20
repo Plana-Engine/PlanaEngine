@@ -17,7 +17,7 @@ namespace plana::ai {
 
 const core::TypeDescriptor& PerceptionComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PerceptionComponent>("Perception", "Lets the entity see and hear")
+        core::TypeBuilder<PerceptionComponent>("Lets the entity see and hear")
             .Field("SightRangeM", &PerceptionComponent::SightRangeM)
             .Describe("How far it sees")
             .AtLeast(0.0)
@@ -37,7 +37,7 @@ const core::TypeDescriptor& PerceptionComponent::DescribeType() {
 
 const core::TypeDescriptor& PerceivableComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PerceivableComponent>("Perceivable", "Lets Perception entities see the entity")
+        core::TypeBuilder<PerceivableComponent>("Lets Perception entities see the entity")
             .Field("CenterHeightM", &PerceivableComponent::CenterHeightM)
             .Describe("Height above the entity's origin of the point an observer looks at")
             .Build();
@@ -46,11 +46,7 @@ const core::TypeDescriptor& PerceivableComponent::DescribeType() {
 
 const core::TypeDescriptor& PerceptionRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PerceptionRuntimeComponent>(
-            "PerceptionRuntime",
-            "What the entity saw and heard this tick (runtime only)"
-        )
-            .MarkRuntimeOnly()
+        core::TypeBuilder<PerceptionRuntimeComponent>("What the entity saw and heard this tick (runtime only)")
             .Field("Seen", &PerceptionRuntimeComponent::Seen)
             .Field("SeenPosition", &PerceptionRuntimeComponent::SeenPosition)
             .Field("HeardLevelFraction", &PerceptionRuntimeComponent::HeardLevelFraction)
@@ -62,7 +58,7 @@ const core::TypeDescriptor& PerceptionRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& NoiseRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<NoiseRequest>("NoiseRequest", "A noise NPCs with Perception may hear")
+        core::TypeBuilder<NoiseRequest>("A noise NPCs with Perception may hear")
             .Field("Source", &NoiseRequest::Source)
             .Describe("What made it; may be empty")
             .Field("Position", &NoiseRequest::Position)

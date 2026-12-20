@@ -172,7 +172,6 @@ void StepFirstPersonCameras(CameraRigStepWorld& TargetWorld, const PlayerInputs&
 const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ThirdPersonCameraComponent>(
-            "ThirdPersonCamera",
             "3rd-person spring-arm orbit camera controller with wall avoidance."
         )
             .Requires<world::CameraComponent, world::TransformComponent>()
@@ -217,10 +216,8 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
 const core::TypeDescriptor& ThirdPersonCameraRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ThirdPersonCameraRuntimeComponent>(
-            "ThirdPersonCameraRuntime",
             "Look direction and spring-arm length the camera rig computed (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("OrbitYawDeg", &ThirdPersonCameraRuntimeComponent::OrbitYawDeg)
             .Field("OrbitPitchDeg", &ThirdPersonCameraRuntimeComponent::OrbitPitchDeg)
             .Field("CurrentArmLengthM", &ThirdPersonCameraRuntimeComponent::CurrentArmLengthM)
@@ -233,7 +230,6 @@ const core::TypeDescriptor& ThirdPersonCameraRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<FirstPersonCameraComponent>(
-            "FirstPersonCamera",
             "First-person camera at the target character's eyes, turned by the look input."
         )
             .Requires<world::CameraComponent, world::TransformComponent>()
@@ -261,10 +257,8 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
 
 const core::TypeDescriptor& FirstPersonCameraRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<FirstPersonCameraRuntimeComponent>(
-                                                       "FirstPersonCameraRuntime",
                                                        "Look direction the first-person rig computed (runtime only)"
     )
-                                                       .MarkRuntimeOnly()
                                                        .Field("YawDeg", &FirstPersonCameraRuntimeComponent::YawDeg)
                                                        .Field("PitchDeg", &FirstPersonCameraRuntimeComponent::PitchDeg)
                                                        .Field("Followed", &FirstPersonCameraRuntimeComponent::Followed)
@@ -274,7 +268,7 @@ const core::TypeDescriptor& FirstPersonCameraRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& CameraAimRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CameraAimRequest>("CameraAimRequest", "Turns a camera rig to look along a yaw and pitch")
+        core::TypeBuilder<CameraAimRequest>("Turns a camera rig to look along a yaw and pitch")
             .Field("Camera", &CameraAimRequest::Camera)
             .Describe("Uuid of the camera rig entity")
             .Field("YawDeg", &CameraAimRequest::YawDeg)

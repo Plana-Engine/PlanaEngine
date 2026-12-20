@@ -18,7 +18,6 @@ namespace plana::navigation {
 const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationSurfaceComponent>(
-            "NavigationSurface",
             "Gives the scene a navigation mesh, built once from its static colliders when the scene starts"
         )
             .Build();
@@ -27,7 +26,6 @@ const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
 
 const core::TypeDescriptor& NavigationObstacleComponent::DescribeType() {
     static const auto Descriptor = core::TypeBuilder<NavigationObstacleComponent>(
-                                       "NavigationObstacle",
                                        "Blocks walking inside a world-axis box centered at the entity's global position"
     )
                                        .Field("HalfExtentsM", &NavigationObstacleComponent::HalfExtentsM)
@@ -40,7 +38,6 @@ const core::TypeDescriptor& NavigationObstacleComponent::DescribeType() {
 const core::TypeDescriptor& NavigationAgentComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationAgentComponent>(
-            "NavigationAgent",
             "Walks the entity's character along the navigation mesh where a NavigationMoveRequest sends it"
         )
             .Field("ArriveDistanceM", &NavigationAgentComponent::ArriveDistanceM)
@@ -53,10 +50,8 @@ const core::TypeDescriptor& NavigationAgentComponent::DescribeType() {
 const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationAgentRuntimeComponent>(
-            "NavigationAgentRuntime",
             "Where a navigation agent is going and the way it found (runtime only)"
         )
-            .MarkRuntimeOnly()
             .EnumField("Status", &NavigationAgentRuntimeComponent::Status)
             .Field("Destination", &NavigationAgentRuntimeComponent::Destination)
             .Field("Corners", &NavigationAgentRuntimeComponent::Corners)
@@ -68,7 +63,7 @@ const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& NavigationMoveRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<NavigationMoveRequest>("NavigationMoveRequest", "Sends a navigation agent walking to a place")
+        core::TypeBuilder<NavigationMoveRequest>("Sends a navigation agent walking to a place")
             .Field("Agent", &NavigationMoveRequest::Agent)
             .Describe("Uuid of the NavigationAgent entity")
             .Field("Destination", &NavigationMoveRequest::Destination)
@@ -79,7 +74,7 @@ const core::TypeDescriptor& NavigationMoveRequest::DescribeType() {
 
 const core::TypeDescriptor& NavigationStopRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<NavigationStopRequest>("NavigationStopRequest", "Stops a navigation agent where it is")
+        core::TypeBuilder<NavigationStopRequest>("Stops a navigation agent where it is")
             .Field("Agent", &NavigationStopRequest::Agent)
             .Describe("Uuid of the NavigationAgent entity")
             .Build();
@@ -89,7 +84,6 @@ const core::TypeDescriptor& NavigationStopRequest::DescribeType() {
 const core::TypeDescriptor& NavigationRebuildRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationRebuildRequest>(
-            "NavigationRebuildRequest",
             "Rebuilds changed navigation tiles from the current static colliders"
         )
             .Build();

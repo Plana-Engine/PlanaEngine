@@ -12,7 +12,6 @@ namespace plana::anim {
 const core::TypeDescriptor& SkinnedMeshComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SkinnedMeshComponent>(
-            "SkinnedMesh",
             "Skinning of the entity's Mesh (a skinned model): skeleton and humanoid avatar"
         )
             .Requires<world::MeshComponent>()
@@ -27,7 +26,6 @@ const core::TypeDescriptor& SkinnedMeshComponent::DescribeType() {
 const core::TypeDescriptor& LeaderPoseComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LeaderPoseComponent>(
-            "LeaderPose",
             "The SkinnedMesh shows the pose of Leader (an outfit part following the body), sharing its bone palette"
         )
             .Requires<SkinnedMeshComponent>()
@@ -40,7 +38,6 @@ const core::TypeDescriptor& LeaderPoseComponent::DescribeType() {
 const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimatorComponent>(
-            "Animator",
             "Playback speed, clock, state transitions, upper-body layer and root motion of the entity's clip or graph "
             "player"
         )
@@ -66,10 +63,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
 
 const core::TypeDescriptor& AnimationClipPlayerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<AnimationClipPlayerComponent>(
-            "AnimationClipPlayer",
-            "The Animator plays one clip (posed characters, timelines)"
-        )
+        core::TypeBuilder<AnimationClipPlayerComponent>("The Animator plays one clip (posed characters, timelines)")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field("ClipAssetPath", &AnimationClipPlayerComponent::ClipAssetPath)
             .Describe("Clip the Animator plays")
@@ -82,7 +76,6 @@ const core::TypeDescriptor& AnimationClipPlayerComponent::DescribeType() {
 const core::TypeDescriptor& AnimationGraphPlayerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationGraphPlayerComponent>(
-            "AnimationGraphPlayer",
             "The Animator plays an animation graph (locomotion blend space or motion matching, states, actions)"
         )
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
@@ -105,10 +98,7 @@ const core::TypeDescriptor& AnimationGraphPlayerComponent::DescribeType() {
 
 const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<FootPlacementComponent>(
-            "FootPlacement",
-            "Physics-raycast foot placement IK with pelvis height compensation"
-        )
+        core::TypeBuilder<FootPlacementComponent>("Physics-raycast foot placement IK with pelvis height compensation")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field("Enabled", &FootPlacementComponent::Enabled)
             .Describe("Probe the ground and apply foot placement / pelvis compensation")
@@ -166,10 +156,8 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
 const core::TypeDescriptor& FootPlacementRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<FootPlacementRuntimeComponent>(
-            "FootPlacementRuntime",
             "Foot IK ground targets the runtime foot probe solved (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("Active", &FootPlacementRuntimeComponent::Active)
             .Describe("foot IK targets are valid this tick")
             .Field("Weight", &FootPlacementRuntimeComponent::Weight)
@@ -191,10 +179,8 @@ const core::TypeDescriptor& FootPlacementRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LocomotionInputRuntimeComponent>(
-            "LocomotionInputRuntime",
             "Posture and movement the character's physics leaves it in, for its animation (runtime only)"
         )
-            .MarkRuntimeOnly()
             .EnumField("Posture", &LocomotionInputRuntimeComponent::Posture)
             .Describe("Posture")
             .Field("OnGround", &LocomotionInputRuntimeComponent::OnGround)
@@ -213,7 +199,7 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<LookAtIkComponent>("LookAtIk", "Head / neck / chest look-at IK toward a world point")
+        core::TypeBuilder<LookAtIkComponent>("Head / neck / chest look-at IK toward a world point")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field("Enabled", &LookAtIkComponent::Enabled)
             .Describe("Apply head/neck/chest look-at IK")
@@ -231,7 +217,7 @@ const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
 
 const core::TypeDescriptor& HandIkComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<HandIkComponent>("HandIk", "Two-bone left / right hand IK toward model-space targets")
+        core::TypeBuilder<HandIkComponent>("Two-bone left / right hand IK toward model-space targets")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field("Enabled", &HandIkComponent::Enabled)
             .Describe("Apply 2-bone left/right hand IK")
@@ -254,10 +240,7 @@ const core::TypeDescriptor& HandIkComponent::DescribeType() {
 
 const core::TypeDescriptor& ExpressionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ExpressionComponent>(
-            "Expression",
-            "VRM / Humanoid facial morph target preset weights & auto-blink"
-        )
+        core::TypeBuilder<ExpressionComponent>("VRM / Humanoid facial morph target preset weights & auto-blink")
             .Requires<SkinnedMeshComponent>()
             .Field("Happy", &ExpressionComponent::Happy)
             .Describe("Happy / Smile expression weight [0..1]")
@@ -295,7 +278,6 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
 const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpringBoneComponent>(
-            "SpringBone",
             "Optional VRM SpringBone secondary physics (hair / cloth / accessories) multipliers"
         )
             .Requires<SkinnedMeshComponent>()
@@ -318,11 +300,9 @@ const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
 const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimatorRuntimeComponent>(
-            "AnimatorRuntime",
             "Carried animation state (runtime only, added by anim.prepare): state machine, transition pose, root "
             "motion"
         )
-            .MarkRuntimeOnly()
             .Field("ActionStateName", &AnimatorRuntimeComponent::ActionStateName)
             .EnumField("TargetState", &AnimatorRuntimeComponent::TargetState)
             .Field("TargetCustomStateName", &AnimatorRuntimeComponent::TargetCustomStateName)
@@ -354,11 +334,9 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& SpringBoneRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpringBoneRuntimeComponent>(
-            "SpringBoneRuntime",
             "SpringBone swing carried from tick to tick (runtime only, "
             "added by anim.prepare, stepped by anim.spring_bone)"
         )
-            .MarkRuntimeOnly()
             .Field(
                 "Simulation.SimInitialized",
                 &SpringBoneRuntimeComponent::Simulation,
@@ -372,11 +350,9 @@ const core::TypeDescriptor& SpringBoneRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& SkinnedMeshRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SkinnedMeshRuntimeComponent>(
-            "SkinnedMeshRuntime",
             "What the animation shows this tick (runtime only, added by anim.prepare): skinning matrices, morph "
             "weights, avatar"
         )
-            .MarkRuntimeOnly()
             .Field("ShowsLeaderPose", &SkinnedMeshRuntimeComponent::ShowsLeaderPose)
             .Build();
     return Description;
@@ -415,7 +391,6 @@ void ResolveTargetState(
 const core::TypeDescriptor& AnimationActionRequest::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationActionRequest>(
-            "AnimationActionRequest",
             "Plays a graph state once on Target (a roll, a hit reaction), then follows its on_finish"
         )
             .Field("Target", &AnimationActionRequest::Target)
@@ -429,7 +404,6 @@ const core::TypeDescriptor& AnimationActionRequest::DescribeType() {
 const core::TypeDescriptor& AnimationUpperBodyActionRequest::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationUpperBodyActionRequest>(
-            "AnimationUpperBodyActionRequest",
             "Plays an upper-body layer once on Target over its Animator's UpperBodyAction"
         )
             .Field("Target", &AnimationUpperBodyActionRequest::Target)
@@ -446,7 +420,6 @@ const core::TypeDescriptor& AnimationUpperBodyActionRequest::DescribeType() {
 const core::TypeDescriptor& AnimationExternalDriveRequest::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationExternalDriveRequest>(
-            "AnimationExternalDriveRequest",
             "Plays ClipPath at TimeSec on Target for this tick instead of its Animator (an external clock)"
         )
             .Field("Target", &AnimationExternalDriveRequest::Target)
@@ -464,7 +437,6 @@ const core::TypeDescriptor& AnimationExternalDriveRequest::DescribeType() {
 const core::TypeDescriptor& AnimationRagdollPoseRequest::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationRagdollPoseRequest>(
-            "AnimationRagdollPoseRequest",
             "Limb world poses of an active ragdoll after this tick's physics step"
         )
             .Field("Target", &AnimationRagdollPoseRequest::Target)
@@ -475,7 +447,7 @@ const core::TypeDescriptor& AnimationRagdollPoseRequest::DescribeType() {
 
 const core::TypeDescriptor& AnimationNotifyMessage::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<AnimationNotifyMessage>("AnimationNotifyMessage", "A clip notify that fired this tick")
+        core::TypeBuilder<AnimationNotifyMessage>("A clip notify that fired this tick")
             .Field("Source", &AnimationNotifyMessage::Source)
             .Describe("Animated entity")
             .Field("EventName", &AnimationNotifyMessage::EventName)

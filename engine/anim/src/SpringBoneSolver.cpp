@@ -180,10 +180,7 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
         using Self = SpringBoneTuningParams;
         using Wind = SpringBoneWindParams;
-        core::TypeBuilder<Self> Builder(
-            "SpringBoneTuningParams",
-            "SpringBone secondary physics every character shares"
-        );
+        core::TypeBuilder<Self> Builder("SpringBone secondary physics every character shares");
         Builder.Field("Enabled", &Self::Enabled)
             .Describe("Simulate SpringBone chains at all")
             .Field("Substeps", &Self::Substeps)

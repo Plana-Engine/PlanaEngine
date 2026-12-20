@@ -27,7 +27,7 @@ struct KeyPickedUpMessage {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<KeyPickedUpMessage>("KeyPickedUp", "Test game message: a key was picked up.")
+            core::TypeBuilder<KeyPickedUpMessage>("Test game message: a key was picked up.")
                 .Field("KeyNumber", &KeyPickedUpMessage::KeyNumber)
                 .Build();
         return Descriptor;
@@ -47,7 +47,7 @@ struct KeyMessageLogResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<KeyMessageLogResource>("KeyMessageLog", "Test game resource: keys picked up and heard.")
+            core::TypeBuilder<KeyMessageLogResource>("Test game resource: keys picked up and heard.")
                 .Field("NextKeyNumber", &KeyMessageLogResource::NextKeyNumber)
                 .Field("HeardBySound", &KeyMessageLogResource::HeardBySound)
                 .Field("HeardByUi", &KeyMessageLogResource::HeardByUi)
@@ -103,7 +103,7 @@ TEST_CASE("A game message reaches every game system that reads it, once, in the 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
 
-    const core::Result<core::Json> BeforeAnyTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUp");
+    const core::Result<core::Json> BeforeAnyTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUpMessage");
     REQUIRE(BeforeAnyTick);
     CHECK(BeforeAnyTick->Size() == 0u);
 
@@ -119,7 +119,7 @@ TEST_CASE("A game message reaches every game system that reads it, once, in the 
     CHECK(Log->HeardBySound == Expected);
     CHECK(Log->HeardByUi == Expected);
 
-    const core::Result<core::Json> LastTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUp");
+    const core::Result<core::Json> LastTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUpMessage");
     REQUIRE(LastTick);
     REQUIRE(LastTick->Size() == 1u);
     CHECK((*LastTick)[usize{0}]["key_number"].AsU64() == Written);

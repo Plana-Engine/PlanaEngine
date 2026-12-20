@@ -499,7 +499,6 @@ struct StageOrderProbeResource {
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
         static const plana::core::TypeDescriptor Descriptor =
             plana::core::TypeBuilder<StageOrderProbeResource>(
-                "StageOrderProbe",
                 "Test game resource: what the stage order probe systems saw."
             )
                 .Field("Ran", &StageOrderProbeResource::Ran)

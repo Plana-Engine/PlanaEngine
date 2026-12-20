@@ -75,7 +75,6 @@ void RespawnFallenPlayers(FallRespawnWorld& World) {
 const core::TypeDescriptor& FallRespawnComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<FallRespawnComponent>(
-            "FallRespawn",
             "Third-person sample: a player's character below MinHeightM (off the course) starts again at a "
             "PlayerStart."
         )
@@ -87,7 +86,6 @@ const core::TypeDescriptor& FallRespawnComponent::DescribeType() {
 const core::TypeDescriptor& FallRespawnPendingComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<FallRespawnPendingComponent>(
-            "FallRespawnPending",
             "Third-person sample: a player whose fallen character was despawned gets a new one at a PlayerStart."
         )
             .Build();
@@ -97,7 +95,6 @@ const core::TypeDescriptor& FallRespawnPendingComponent::DescribeType() {
 const core::TypeDescriptor& CourseGoalComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CourseGoalComponent>(
-            "CourseGoal",
             "Third-person sample course goal: the entity's trigger Collider is the area a runner must enter."
         )
             .Field("Enabled", &CourseGoalComponent::Enabled)
@@ -108,7 +105,6 @@ const core::TypeDescriptor& CourseGoalComponent::DescribeType() {
 const core::TypeDescriptor& CourseRunnerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CourseRunnerComponent>(
-            "CourseRunner",
             "Third-person sample course runner: a character that keeps its own course result (finished, when, where)."
         )
             .Field("Enabled", &CourseRunnerComponent::Enabled)

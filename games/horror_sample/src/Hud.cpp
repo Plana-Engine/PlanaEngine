@@ -101,7 +101,6 @@ void AddScreenSystems(gameplay::GameSystemRegistrar& Systems) {
 const core::TypeDescriptor& HorrorHudResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<HorrorHudResource>(
-            "HorrorHud",
             "Horror sample HUD: the focused object's prompt, the memo looked at and the keys carried, as string-table "
             "keys "
             "the screens bind."

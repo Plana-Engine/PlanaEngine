@@ -34,7 +34,6 @@ struct DialogueActionsSeenResource {
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
         static const plana::core::TypeDescriptor Descriptor =
             plana::core::TypeBuilder<DialogueActionsSeenResource>(
-                "DialogueActionsSeen",
                 "Test game resource: the dialogue actions a game system saw."
             )
                 .Field("SawInventoryKeyPressed", &DialogueActionsSeenResource::SawInventoryKeyPressed)

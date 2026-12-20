@@ -574,15 +574,15 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
 
 namespace {
 
-struct CustomQuestMarkerComponent {
+struct QuestMarkerComponent {
     plana::i32 QuestStage = 1;
     plana::f32 TriggerRadius = 5.0f;
 
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
         static const plana::core::TypeDescriptor Description =
-            plana::core::TypeBuilder<CustomQuestMarkerComponent>("QuestMarker")
-                .Field("QuestStage", &CustomQuestMarkerComponent::QuestStage)
-                .Field("TriggerRadius", &CustomQuestMarkerComponent::TriggerRadius)
+            plana::core::TypeBuilder<QuestMarkerComponent>()
+                .Field("QuestStage", &QuestMarkerComponent::QuestStage)
+                .Field("TriggerRadius", &QuestMarkerComponent::TriggerRadius)
                 .Build();
         return Description;
     }
@@ -594,28 +594,28 @@ TEST_CASE("Typed pool lookup stays local to each world across different registra
     using namespace plana;
     world::World Source;
     world::World Target;
-    auto& SourceMarkers = Source.RegisterComponent<CustomQuestMarkerComponent>();
+    auto& SourceMarkers = Source.RegisterComponent<QuestMarkerComponent>();
     physics::PhysicsWorld::RegisterComponents(Source);
     physics::PhysicsWorld::RegisterComponents(Target);
-    REQUIRE(Target.FindPool<CustomQuestMarkerComponent>() == nullptr);
+    REQUIRE(Target.FindPool<QuestMarkerComponent>() == nullptr);
 
     Source.CloneRegisteredComponentsTo(Target);
-    auto* TargetMarkers = Target.FindPool<CustomQuestMarkerComponent>();
+    auto* TargetMarkers = Target.FindPool<QuestMarkerComponent>();
     REQUIRE(TargetMarkers != nullptr);
     CHECK(TargetMarkers != &SourceMarkers);
-    CHECK(TargetMarkers == &Target.RegisterComponent<CustomQuestMarkerComponent>());
+    CHECK(TargetMarkers == &Target.RegisterComponent<QuestMarkerComponent>());
     CHECK(TargetMarkers == Target.FindPoolByName("QuestMarker"));
     CHECK(Target.FindPool<physics::RagdollComponent>() == Target.FindPoolByName("Ragdoll"));
 
     const world::EntityId Entity = Target.Spawn();
-    Target.AddOrReplace<CustomQuestMarkerComponent>(Entity).QuestStage = 7;
-    CHECK(std::as_const(Target).Get<CustomQuestMarkerComponent>(Entity).QuestStage == 7);
+    Target.AddOrReplace<QuestMarkerComponent>(Entity).QuestStage = 7;
+    CHECK(std::as_const(Target).Get<QuestMarkerComponent>(Entity).QuestStage == 7);
     CHECK(SourceMarkers.Size() == 0);
 }
 
 TEST_CASE("World generational Clear, transactional component patches, and custom SceneSerializer", "[world][scene]") {
     plana::world::World WorldA(0x999ULL);
-    WorldA.RegisterComponent<CustomQuestMarkerComponent>();
+    WorldA.RegisterComponent<QuestMarkerComponent>();
 
     const plana::world::EntityId FirstHandle = WorldA.Spawn("Hero");
     REQUIRE(WorldA.IsAlive(FirstHandle));
@@ -640,7 +640,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(std::isfinite(Transform.Rotation.w));
     REQUIRE(Transform.GetForward().y == Catch::Approx(-1.0f).margin(1e-4f));
 
-    auto& Marker = WorldA.AddOrReplace<CustomQuestMarkerComponent>(Reallocated);
+    auto& Marker = WorldA.AddOrReplace<QuestMarkerComponent>(Reallocated);
     Marker.QuestStage = 3;
     Marker.TriggerRadius = 12.5f;
 
@@ -651,29 +651,29 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     const plana::core::Result<void> Patched = WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch);
     REQUIRE_FALSE(Patched);
     CHECK(Patched.error().Code == plana::core::ErrorCode::NotFound);
-    REQUIRE(WorldA.Get<CustomQuestMarkerComponent>(Reallocated).QuestStage == 3);
+    REQUIRE(WorldA.Get<QuestMarkerComponent>(Reallocated).QuestStage == 3);
 
     const plana::core::Result<void> Removed =
         WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComponent"});
     REQUIRE_FALSE(Removed);
     CHECK(Removed.error().Code == plana::core::ErrorCode::NotFound);
-    REQUIRE(WorldA.Has<CustomQuestMarkerComponent>(Reallocated));
+    REQUIRE(WorldA.Has<QuestMarkerComponent>(Reallocated));
 
     const plana::core::Json SavedScene = plana::world::SceneSerializer::ToJson(WorldA);
     plana::world::World WorldB(0x999ULL);
-    WorldB.RegisterComponent<CustomQuestMarkerComponent>();
+    WorldB.RegisterComponent<QuestMarkerComponent>();
     REQUIRE(plana::world::SceneSerializer::FromJson(WorldB, SavedScene));
     const auto LoadedHero = WorldB.FindEntityByName("HeroAfterClear");
     REQUIRE(LoadedHero.IsValid());
-    REQUIRE(WorldB.Get<CustomQuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(12.5f));
+    REQUIRE(WorldB.Get<QuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(12.5f));
 
     WorldB.Get<plana::world::TransformComponent>(LoadedHero).Position = plana::core::WorldPosition64{42.0, 7.0, -3.0};
     plana::core::Json EditedScene = SavedScene;
     REQUIRE(EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius"));
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, &SavedScene));
-    REQUIRE(WorldB.Get<CustomQuestMarkerComponent>(LoadedHero).QuestStage == 7);
-    REQUIRE(WorldB.Get<CustomQuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(5.0f));
+    REQUIRE(WorldB.Get<QuestMarkerComponent>(LoadedHero).QuestStage == 7);
+    REQUIRE(WorldB.Get<QuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(5.0f));
     REQUIRE(WorldB.Get<plana::world::TransformComponent>(LoadedHero).Position.X == Catch::Approx(42.0));
 
     plana::core::Json DuplicateUuidScene = SavedScene;
@@ -693,12 +693,12 @@ struct UnreflectedInvalidComponent {
     plana::i32 Value = 0;
 };
 
-static_assert(plana::world::ReflectableComponent<CustomQuestMarkerComponent>);
+static_assert(plana::world::ReflectableComponent<QuestMarkerComponent>);
 static_assert(plana::world::ReflectableComponent<plana::world::TransformComponent>);
 static_assert(!plana::world::ReflectableComponent<NonCopyableInvalidComponent>);
 static_assert(!plana::world::ReflectableComponent<UnreflectedInvalidComponent>);
-static_assert(!plana::world::ReflectableComponent<CustomQuestMarkerComponent*>);
-static_assert(!plana::world::ReflectableComponent<const CustomQuestMarkerComponent>);
+static_assert(!plana::world::ReflectableComponent<QuestMarkerComponent*>);
+static_assert(!plana::world::ReflectableComponent<const QuestMarkerComponent>);
 static_assert(plana::world::AuthoringOnlyComponent<plana::world::TagComponent>);
 static_assert(!plana::world::AuthoringOnlyComponent<plana::world::NameComponent>);
 
@@ -713,7 +713,7 @@ TEST_CASE(
 
     {
         plana::world::World SourceWorld(0x1234ULL);
-        SourceWorld.RegisterComponent<CustomQuestMarkerComponent>();
+        SourceWorld.RegisterComponent<QuestMarkerComponent>();
 
         plana::world::World ClonedWorld(0x5678ULL);
         SourceWorld.CloneRegisteredComponentsTo(ClonedWorld);
@@ -724,25 +724,25 @@ TEST_CASE(
             {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}}
         ));
 
-        const auto* TypedPtr = ClonedWorld.TryGet<CustomQuestMarkerComponent>(Entity);
+        const auto* TypedPtr = ClonedWorld.TryGet<QuestMarkerComponent>(Entity);
         REQUIRE(TypedPtr != nullptr);
         CHECK(TypedPtr->QuestStage == 5);
         CHECK(TypedPtr->TriggerRadius == Catch::Approx(9.25f));
 
         const plana::usize PoolCountBefore = ClonedWorld.GetRegisteredComponents().size();
         const auto Entity2 = ClonedWorld.Spawn("SecondQuestEntity");
-        ClonedWorld.AddOrReplace<CustomQuestMarkerComponent>(Entity2).QuestStage = 11;
+        ClonedWorld.AddOrReplace<QuestMarkerComponent>(Entity2).QuestStage = 11;
         CHECK(ClonedWorld.GetRegisteredComponents().size() == PoolCountBefore);
-        CHECK(ClonedWorld.FindPool<CustomQuestMarkerComponent>()->Size() == 2u);
+        CHECK(ClonedWorld.FindPool<QuestMarkerComponent>()->Size() == 2u);
 
         REQUIRE_FALSE(ClonedWorld.IsIterating());
         plana::u32 VisitedPairs = 0;
-        ClonedWorld.Each<CustomQuestMarkerComponent>([&](plana::world::EntityId OuterEntity,
-                                                         CustomQuestMarkerComponent& OuterComponent) {
+        ClonedWorld.Each<QuestMarkerComponent>([&](plana::world::EntityId OuterEntity,
+                                                   QuestMarkerComponent& OuterComponent) {
             CHECK(ClonedWorld.IsIterating());
             OuterComponent.QuestStage += 1;
-            ClonedWorld.Each<CustomQuestMarkerComponent>([&](plana::world::EntityId InnerEntity,
-                                                             const CustomQuestMarkerComponent&) {
+            ClonedWorld.Each<QuestMarkerComponent>([&](plana::world::EntityId InnerEntity,
+                                                       const QuestMarkerComponent&) {
                 CHECK(ClonedWorld.IsIterating());
                 if (OuterEntity != InnerEntity) {
                     ++VisitedPairs;

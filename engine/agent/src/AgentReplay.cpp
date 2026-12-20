@@ -63,7 +63,7 @@ std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
 
 const core::TypeDescriptor& ReplaySaveParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ReplaySaveParams>("ReplaySaveParams")
+        core::TypeBuilder<ReplaySaveParams>()
             .Field("Path", &ReplaySaveParams::Path)
             .Describe("Ends in .replay.json; empty picks capture/replays/<scene>_<time>.replay.json")
             .Build();
@@ -71,7 +71,7 @@ const core::TypeDescriptor& ReplaySaveParams::DescribeType() {
 }
 
 const core::TypeDescriptor& ReplayPlayParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ReplayPlayParams>("ReplayPlayParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ReplayPlayParams>()
                                                        .Field("Path", &ReplayPlayParams::Path)
                                                        .Required()
                                                        .Field("WatchLastSec", &ReplayPlayParams::WatchLastSec)
@@ -82,13 +82,12 @@ const core::TypeDescriptor& ReplayPlayParams::DescribeType() {
 }
 
 const core::TypeDescriptor& ReplayInspectParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ReplayInspectParams>("ReplayInspectParams").Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ReplayInspectParams>().Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& ReplayStopParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ReplayStopParams>("ReplayStopParams").Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ReplayStopParams>().Build();
     return Descriptor;
 }
 

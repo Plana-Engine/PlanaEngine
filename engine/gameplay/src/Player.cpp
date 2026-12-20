@@ -8,7 +8,6 @@ namespace plana::gameplay {
 const core::TypeDescriptor& PlayerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PlayerComponent>(
-            "Player",
             "One person playing: their input slot and the entity they steer now (outlives that entity). The engine "
             "makes it when the player joins (runtime only)."
         )

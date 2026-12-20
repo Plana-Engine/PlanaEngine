@@ -8,10 +8,7 @@ namespace plana::gameplay {
 
 const core::TypeDescriptor& InteractionActionItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<InteractionActionItem>(
-            "InteractionActionItem",
-            "One affordance an interactable offers to interactors"
-        )
+        core::TypeBuilder<InteractionActionItem>("One affordance an interactable offers to interactors")
             .Field("Action", &InteractionActionItem::Action)
             .Describe("Name of the world action performed on completion (open, close, take, read)")
             .Field("Prompt", &InteractionActionItem::Prompt)
@@ -41,10 +38,7 @@ const core::TypeDescriptor& InteractionActionItem::DescribeType() {
 
 const core::TypeDescriptor& InteractionSlotItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<InteractionSlotItem>(
-            "InteractionSlotItem",
-            "One exclusive seat or station slot on an interactable"
-        )
+        core::TypeBuilder<InteractionSlotItem>("One exclusive seat or station slot on an interactable")
             .Field("Slot", &InteractionSlotItem::Slot)
             .Describe("Slot identifier matched by actions and slot requests")
             .Field("LocalOffsetM", &InteractionSlotItem::LocalOffsetM)
@@ -60,21 +54,18 @@ const core::TypeDescriptor& InteractionSlotItem::DescribeType() {
 }
 
 const core::TypeDescriptor& InteractionSlotStateItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<InteractionSlotStateItem>(
-                                                       "InteractionSlotStateItem",
-                                                       "Live reservation state of one slot on an interactable"
-    )
-                                                       .Field("Slot", &InteractionSlotStateItem::Slot)
-                                                       .EnumField("Phase", &InteractionSlotStateItem::Phase)
-                                                       .Field("User", &InteractionSlotStateItem::User)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<InteractionSlotStateItem>("Live reservation state of one slot on an interactable")
+            .Field("Slot", &InteractionSlotStateItem::Slot)
+            .EnumField("Phase", &InteractionSlotStateItem::Phase)
+            .Field("User", &InteractionSlotStateItem::User)
+            .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& InteractionOverrideItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractionOverrideItem>(
-            "InteractionOverrideItem",
             "Per-interactor availability and prompt override for one action on the candidate target"
         )
             .Field("Action", &InteractionOverrideItem::Action)
@@ -87,28 +78,25 @@ const core::TypeDescriptor& InteractionOverrideItem::DescribeType() {
 }
 
 const core::TypeDescriptor& InteractionOptionItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<InteractionOptionItem>(
-                                                       "InteractionOptionItem",
-                                                       "Evaluated visible option on the focused interactable"
-    )
-                                                       .Field("Action", &InteractionOptionItem::Action)
-                                                       .Field("Slot", &InteractionOptionItem::Slot)
-                                                       .Field("InputAction", &InteractionOptionItem::InputAction)
-                                                       .Field("Prompt", &InteractionOptionItem::Prompt)
-                                                       .Field("DisabledReason", &InteractionOptionItem::DisabledReason)
-                                                       .EnumField("Availability", &InteractionOptionItem::Availability)
-                                                       .Field("Priority", &InteractionOptionItem::Priority)
-                                                       .Field("DurationSec", &InteractionOptionItem::DurationSec)
-                                                       .AtLeast(0.0)
-                                                       .EnumField("InputMode", &InteractionOptionItem::InputMode)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<InteractionOptionItem>("Evaluated visible option on the focused interactable")
+            .Field("Action", &InteractionOptionItem::Action)
+            .Field("Slot", &InteractionOptionItem::Slot)
+            .Field("InputAction", &InteractionOptionItem::InputAction)
+            .Field("Prompt", &InteractionOptionItem::Prompt)
+            .Field("DisabledReason", &InteractionOptionItem::DisabledReason)
+            .EnumField("Availability", &InteractionOptionItem::Availability)
+            .Field("Priority", &InteractionOptionItem::Priority)
+            .Field("DurationSec", &InteractionOptionItem::DurationSec)
+            .AtLeast(0.0)
+            .EnumField("InputMode", &InteractionOptionItem::InputMode)
+            .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& InteractableComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractableComponent>(
-            "Interactable",
             "World object offering one or more interaction affordances and optional slots"
         )
             .Field("Actions", &InteractableComponent::Actions)
@@ -127,10 +115,8 @@ const core::TypeDescriptor& InteractableComponent::DescribeType() {
 const core::TypeDescriptor& InteractableRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractableRuntimeComponent>(
-            "InteractableRuntime",
             "Consumed single-use actions and live slot reservations of an Interactable (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("ConsumedActions", &InteractableRuntimeComponent::ConsumedActions)
             .Field("Slots", &InteractableRuntimeComponent::Slots)
             .Build();
@@ -139,10 +125,7 @@ const core::TypeDescriptor& InteractableRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& InteractorComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<InteractorComponent>(
-            "Interactor",
-            "A character or actor that discovers and uses interactables"
-        )
+        core::TypeBuilder<InteractorComponent>("A character or actor that discovers and uses interactables")
             .EnumField("ProbeMode", &InteractorComponent::ProbeMode)
             .Describe("How candidates are discovered each tick (Manual for NPCs using InteractRequest)")
             .Field("ReachM", &InteractorComponent::ReachM)
@@ -170,7 +153,6 @@ const core::TypeDescriptor& InteractorComponent::DescribeType() {
 
 const core::TypeDescriptor& InteractorAffordancesComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<InteractorAffordancesComponent>(
-                                                       "InteractorAffordances",
                                                        "Per-tick game overrides for the interactor's candidate target"
     )
                                                        .Requires<InteractorComponent>()
@@ -185,10 +167,8 @@ const core::TypeDescriptor& InteractorAffordancesComponent::DescribeType() {
 const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractorRuntimeComponent>(
-            "InteractorRuntime",
             "Candidate, evaluated options, selection and sustained progress of an Interactor (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("Candidate", &InteractorRuntimeComponent::Candidate)
             .Field("Focused", &InteractorRuntimeComponent::Focused)
             .Field("Options", &InteractorRuntimeComponent::Options)
@@ -212,7 +192,6 @@ const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& InteractRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractRequest>(
-            "InteractRequest",
             "Asks an interactor (NPC, script or UI) to perform an action on a target through engine validation"
         )
             .Field("Player", &InteractRequest::Player)
@@ -230,20 +209,17 @@ const core::TypeDescriptor& InteractRequest::DescribeType() {
 }
 
 const core::TypeDescriptor& InteractionCancelRequest::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<InteractionCancelRequest>(
-                                                       "InteractionCancelRequest",
-                                                       "Cancels an interactor's active sustained interaction"
-    )
-                                                       .Field("Interactor", &InteractionCancelRequest::Interactor)
-                                                       .Describe("Uuid of the interactor to cancel")
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<InteractionCancelRequest>("Cancels an interactor's active sustained interaction")
+            .Field("Interactor", &InteractionCancelRequest::Interactor)
+            .Describe("Uuid of the interactor to cancel")
+            .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& InteractionClaimSlotRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractionClaimSlotRequest>(
-            "InteractionClaimSlotRequest",
             "Claims a free slot on an interactable while an interactor approaches it"
         )
             .Field("Interactor", &InteractionClaimSlotRequest::Interactor)
@@ -259,7 +235,6 @@ const core::TypeDescriptor& InteractionClaimSlotRequest::DescribeType() {
 const core::TypeDescriptor& InteractionReleaseSlotRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractionReleaseSlotRequest>(
-            "InteractionReleaseSlotRequest",
             "Releases claimed or occupied slot(s) held by an interactor on an interactable"
         )
             .Field("Interactor", &InteractionReleaseSlotRequest::Interactor)
@@ -274,10 +249,7 @@ const core::TypeDescriptor& InteractionReleaseSlotRequest::DescribeType() {
 
 const core::TypeDescriptor& InteractionMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<InteractionMessage>(
-            "InteractionMessage",
-            "An interactor completed a validated interaction affordance on a target"
-        )
+        core::TypeBuilder<InteractionMessage>("An interactor completed a validated interaction affordance on a target")
             .Field("Player", &InteractionMessage::Player)
             .Describe("Uuid of the controlling player, if any")
             .Field("Interactor", &InteractionMessage::Interactor)
@@ -293,17 +265,15 @@ const core::TypeDescriptor& InteractionMessage::DescribeType() {
 }
 
 const core::TypeDescriptor& InteractionCanceledMessage::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<InteractionCanceledMessage>(
-                                                       "InteractionCanceledMessage",
-                                                       "An active sustained interaction stopped before completion"
-    )
-                                                       .Field("Player", &InteractionCanceledMessage::Player)
-                                                       .Field("Interactor", &InteractionCanceledMessage::Interactor)
-                                                       .Field("Target", &InteractionCanceledMessage::Target)
-                                                       .Field("Action", &InteractionCanceledMessage::Action)
-                                                       .Field("Slot", &InteractionCanceledMessage::Slot)
-                                                       .EnumField("Reason", &InteractionCanceledMessage::Reason)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<InteractionCanceledMessage>("An active sustained interaction stopped before completion")
+            .Field("Player", &InteractionCanceledMessage::Player)
+            .Field("Interactor", &InteractionCanceledMessage::Interactor)
+            .Field("Target", &InteractionCanceledMessage::Target)
+            .Field("Action", &InteractionCanceledMessage::Action)
+            .Field("Slot", &InteractionCanceledMessage::Slot)
+            .EnumField("Reason", &InteractionCanceledMessage::Reason)
+            .Build();
     return Descriptor;
 }
 

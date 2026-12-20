@@ -42,7 +42,6 @@ void PickUpKeys(PickUpWorld& World) {
 
 const core::TypeDescriptor& KeyPickupComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<KeyPickupComponent>(
-                                                       "KeyPickup",
                                                        "Horror sample item that gives its key to the character that "
                                                        "completes its take affordance, then disappears."
     )
@@ -55,7 +54,6 @@ const core::TypeDescriptor& KeyPickupComponent::DescribeType() {
 const core::TypeDescriptor& KeyRingComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<KeyRingComponent>(
-            "KeyRing",
             "Horror sample keys a character carries, in pickup order; locked doors read it."
         )
             .Field("Keys", &KeyRingComponent::Keys)

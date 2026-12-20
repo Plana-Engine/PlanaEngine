@@ -179,7 +179,6 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
 const core::TypeDescriptor& SurfaceMaterialsTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
         core::TypeBuilder<SurfaceMaterialsTuningParams> Builder(
-            "SurfaceMaterialsTuningParams",
             "Friction, bounce and character traction of every surface type"
         );
         AddFirstSurfaceFields(Builder);

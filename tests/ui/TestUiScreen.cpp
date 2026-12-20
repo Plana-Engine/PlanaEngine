@@ -75,7 +75,7 @@ struct PurposeListResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<PurposeListResource>("PurposeList", "List source for UI purpose checks.")
+            core::TypeBuilder<PurposeListResource>("List source for UI purpose checks.")
                 .Field("Items", &PurposeListResource::Items)
                 .Build();
         return Descriptor;

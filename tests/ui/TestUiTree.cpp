@@ -26,7 +26,7 @@ struct OutlineItem {
     u32 Depth = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<OutlineItem>("OutlineItem", "Test tree item")
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<OutlineItem>("Test tree item")
                                                            .Field("Name", &OutlineItem::Name)
                                                            .Field("Depth", &OutlineItem::Depth)
                                                            .Build();
@@ -40,9 +40,7 @@ struct OutlineResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<OutlineResource>("Outline", "Test scene outline")
-                .Field("Items", &OutlineResource::Items)
-                .Build();
+            core::TypeBuilder<OutlineResource>("Test scene outline").Field("Items", &OutlineResource::Items).Build();
         return Descriptor;
     }
 };
