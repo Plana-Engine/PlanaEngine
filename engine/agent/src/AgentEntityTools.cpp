@@ -130,7 +130,7 @@ core::Result<void> ValidateTransformParenting(
 }  // namespace
 
 const core::TypeDescriptor& WorldQueryParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldQueryParams>("WorldQueryParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldQueryParams>()
                                                        .Field("World", &WorldQueryParams::World)
                                                        .OneOf({"game", "ui"})
                                                        .Field("WithComponents", &WorldQueryParams::WithComponents)
@@ -150,14 +150,13 @@ const core::TypeDescriptor& WorldQueryParams::DescribeType() {
 }
 
 const core::TypeDescriptor& EngineStateParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EngineStateParams>("EngineStateParams")
-                                                       .Field("Subsystem", &EngineStateParams::Subsystem)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EngineStateParams>().Field("Subsystem", &EngineStateParams::Subsystem).Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& EntityTargetParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityTargetParams>("EntityTargetParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityTargetParams>()
                                                        .Field("Uuid", &EntityTargetParams::Uuid)
                                                        .Required()
                                                        .Describe("The entity's uuid; world_query finds it by name")
@@ -166,7 +165,7 @@ const core::TypeDescriptor& EntityTargetParams::DescribeType() {
 }
 
 const core::TypeDescriptor& LocalPointParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LocalPointParams>("LocalPointParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LocalPointParams>()
                                                        .Field("Position", &LocalPointParams::Position)
                                                        .Required()
                                                        .Field("Rotation", &LocalPointParams::Rotation)
@@ -175,18 +174,17 @@ const core::TypeDescriptor& LocalPointParams::DescribeType() {
 }
 
 const core::TypeDescriptor& EntityLocalToWorldParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EntityLocalToWorldParams>("EntityLocalToWorldParams")
-            .Field("Uuid", &EntityLocalToWorldParams::Uuid)
-            .Required()
-            .Field("Points", &EntityLocalToWorldParams::Points)
-            .Required()
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityLocalToWorldParams>()
+                                                       .Field("Uuid", &EntityLocalToWorldParams::Uuid)
+                                                       .Required()
+                                                       .Field("Points", &EntityLocalToWorldParams::Points)
+                                                       .Required()
+                                                       .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& EntitySpawnParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntitySpawnParams>("EntitySpawnParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntitySpawnParams>()
                                                        .Field("Name", &EntitySpawnParams::Name)
                                                        .Field("Uuid", &EntitySpawnParams::Uuid)
                                                        .Describe("Empty picks a new random uuid")
@@ -197,7 +195,7 @@ const core::TypeDescriptor& EntitySpawnParams::DescribeType() {
 }
 
 const core::TypeDescriptor& EntityPatchParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityPatchParams>("EntityPatchParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityPatchParams>()
                                                        .Field("Uuid", &EntityPatchParams::Uuid)
                                                        .Required()
                                                        .Field("SetName", &EntityPatchParams::SetName)
@@ -630,7 +628,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(const EntityPa
 }
 
 const core::TypeDescriptor& WorldSendRequestParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldSendRequestParams>("WorldSendRequestParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldSendRequestParams>()
                                                        .Field("Type", &WorldSendRequestParams::Type)
                                                        .Required()
                                                        .Field("Fields", &WorldSendRequestParams::Fields)
@@ -668,10 +666,8 @@ core::Error WithKnownMessageTypes(const world::World& WorldRef, core::Error Fail
 }  // namespace
 
 const core::TypeDescriptor& WorldReadMessagesParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldReadMessagesParams>("WorldReadMessagesParams")
-                                                       .Field("Type", &WorldReadMessagesParams::Type)
-                                                       .Required()
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<WorldReadMessagesParams>().Field("Type", &WorldReadMessagesParams::Type).Required().Build();
     return Descriptor;
 }
 

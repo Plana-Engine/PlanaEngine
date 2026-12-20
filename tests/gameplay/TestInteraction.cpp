@@ -106,10 +106,9 @@ struct KeyCardComponent {
     bool HasCard = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<KeyCardComponent>("KeyCard", "Test credential component")
-                .Field("HasCard", &KeyCardComponent::HasCard)
-                .Build();
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<KeyCardComponent>("Test credential component")
+                                                           .Field("HasCard", &KeyCardComponent::HasCard)
+                                                           .Build();
         return Descriptor;
     }
 };

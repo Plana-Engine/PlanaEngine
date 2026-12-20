@@ -786,12 +786,12 @@ namespace {
 }  // namespace
 
 const core::TypeDescriptor& EditUndoParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditUndoParams>("EditUndoParams").Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditUndoParams>().Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& EditRedoParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditRedoParams>("EditRedoParams").Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditRedoParams>().Build();
     return Descriptor;
 }
 
@@ -810,13 +810,13 @@ core::Result<core::Json> EditorCommandRegistry::HandleEditRedo(const EditRedoPar
 }
 
 const core::TypeDescriptor& EngineQuitParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EngineQuitParams>("EngineQuitParams").Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EngineQuitParams>().Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& EngineRebuildRestartParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EngineRebuildRestartParams>("EngineRebuildRestartParams")
+        core::TypeBuilder<EngineRebuildRestartParams>()
             .Field("Fresh", &EngineRebuildRestartParams::Fresh)
             .Describe("Start the scene from its file instead of where the game was")
             .Build();

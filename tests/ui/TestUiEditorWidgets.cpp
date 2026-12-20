@@ -436,7 +436,7 @@ struct CountedWidgetItem {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor = [] {
-            auto Type = core::TypeBuilder<CountedWidgetItem>("CountedWidgetItem", "Counted widget row")
+            auto Type = core::TypeBuilder<CountedWidgetItem>("Counted widget row")
                             .Field("Label", &CountedWidgetItem::Label)
                             .Build();
             auto& Read = Type.Fields.front().ReadJson;
@@ -458,7 +458,7 @@ struct HiddenListsResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<HiddenListsResource>("HiddenLists", "Lists inside inactive subtrees")
+            core::TypeBuilder<HiddenListsResource>("Lists inside inactive subtrees")
                 .Field("TabItems", &HiddenListsResource::TabItems)
                 .Field("MenuItems", &HiddenListsResource::MenuItems)
                 .Field("NoneItems", &HiddenListsResource::NoneItems)

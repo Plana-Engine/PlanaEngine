@@ -25,7 +25,7 @@ struct MenuLogResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<MenuLogResource>("MenuLog", "Test game resource: menu actions heard.")
+            core::TypeBuilder<MenuLogResource>("Test game resource: menu actions heard.")
                 .Field("Resumed", &MenuLogResource::Resumed)
                 .Build();
         return Descriptor;

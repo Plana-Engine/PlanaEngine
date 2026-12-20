@@ -167,7 +167,7 @@ struct PerformanceHudResource {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<PerformanceHudResource>("PerformanceHud", "Performance test HUD state")
+            core::TypeBuilder<PerformanceHudResource>("Performance test HUD state")
                 .Field("RowStyle", &PerformanceHudResource::RowStyle)
                 .Build();
         return Descriptor;

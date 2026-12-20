@@ -23,7 +23,7 @@ namespace plana::agent {
 constexpr std::initializer_list<std::string_view> LogLevelNames{"debug", "info", "warn", "error", "fatal"};
 
 const core::TypeDescriptor& LogReadParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LogReadParams>("LogReadParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LogReadParams>()
                                                        .Field("AfterSequence", &LogReadParams::AfterSequence)
                                                        .Field("Limit", &LogReadParams::Limit)
                                                        .Range(1.0, 500.0)
@@ -36,7 +36,7 @@ const core::TypeDescriptor& LogReadParams::DescribeType() {
 }
 
 const core::TypeDescriptor& LogSetLevelParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LogSetLevelParams>("LogSetLevelParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<LogSetLevelParams>()
                                                        .Field("Level", &LogSetLevelParams::Level)
                                                        .Required()
                                                        .OneOf(LogLevelNames)
@@ -46,7 +46,7 @@ const core::TypeDescriptor& LogSetLevelParams::DescribeType() {
 }
 
 const core::TypeDescriptor& DebugDrawParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawParams>("DebugDrawParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawParams>()
                                                        .Field("Kind", &DebugDrawParams::Kind)
                                                        .OneOf({"line", "box", "sphere", "axes", "clear"})
                                                        .Field("Start", &DebugDrawParams::Start)

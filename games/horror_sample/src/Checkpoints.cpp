@@ -92,7 +92,6 @@ void SaveCheckpoint(SaveWorld& World) {
 const core::TypeDescriptor& CheckpointResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CheckpointResource>(
-            "Checkpoint",
             "Horror sample checkpoint record: whether one was saved, and the doors and drawers to put back after "
             "loading it."
         )

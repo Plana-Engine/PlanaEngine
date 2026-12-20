@@ -20,6 +20,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
+#include "plana/core/TypeName.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/ComponentPool.h"
@@ -171,6 +172,19 @@ public:
 
     template <ReflectableComponent ComponentType>
     ComponentPool<ComponentType>& RegisterComponent() {
+        static_assert(
+            core::TypeName<ComponentType>().ends_with("Component"),
+            "a component type is named <Name>Component"
+        );
+        static_assert(
+            core::ReflectedName<ComponentType>().ends_with("Runtime") == RuntimeComponent<ComponentType>,
+            "a <Name>RuntimeComponent and `using RuntimeOf = <Name>Component;` go together"
+        );
+        static_assert(
+            !OwnedComponent<ComponentType> || RuntimeComponent<ComponentType> ||
+                core::ReflectedName<ComponentType>().starts_with("Global"),
+            "a component with a WriteKey is a <Name>RuntimeComponent or a Global<Name>Component"
+        );
         const core::StringId NameId = ComponentNameId<ComponentType>();
         if (const auto Found = PoolsByName.find(NameId); Found != PoolsByName.end()) {
             IComponentPool& Existing = *Pools[Found->second];
@@ -183,22 +197,6 @@ public:
         }
 
         const core::TypeDescriptor& Descriptor = ComponentType::DescribeType();
-        PLANA_ASSERT(
-            Descriptor.Name.ends_with("Runtime") == RuntimeComponent<ComponentType>,
-            "component '{}': a name ending in Runtime and `using RuntimeOf = <Name>Component;` go together",
-            Descriptor.Name
-        );
-        PLANA_ASSERT(
-            !RuntimeComponent<ComponentType> || Descriptor.RuntimeOnly,
-            "component '{}' is a <Name>Runtime component, so its descriptor needs MarkRuntimeOnly()",
-            Descriptor.Name
-        );
-        PLANA_ASSERT(
-            !OwnedComponent<ComponentType> || RuntimeComponent<ComponentType> || Descriptor.Name.starts_with("Global"),
-            "component '{}' has a WriteKey, which only a <Name>Runtime or Global<Name> component has",
-            Descriptor.Name
-        );
-
         usize InputPool = 0;
         if constexpr (RuntimeComponent<ComponentType>) {
             using InputType = typename ComponentType::RuntimeOf;
@@ -383,11 +381,15 @@ public:
 
     template <GameResource ResourceType>
     void RegisterGameResource() {
-        const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();
-        PLANA_ASSERT(
-            Descriptor.Name == std::string_view(ResourceType::ResourceName),
-            "a game resource's ResourceName and reflected type name must be the same string"
+        static_assert(
+            core::TypeName<ResourceType>().ends_with("Resource"),
+            "a game resource type is named <Name>Resource"
         );
+        static_assert(
+            ResourceType::ResourceName == core::ReflectedName<ResourceType>(),
+            "a game resource's ResourceName is its type name without Resource"
+        );
+        const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();
         SetResource(ResourceType{});
         const std::type_index Key(typeid(ResourceType));
         for (const GameResourceSlot& Slot : GameResources) {
@@ -639,6 +641,7 @@ public:
 private:
     template <TuningResource TuningType>
     void AddTuning(bool GameOwned) {
+        static_assert(core::TypeName<TuningType>().ends_with("Params"), "a tuning type is named <Name>Params");
         const std::type_index Key(typeid(TuningType));
         for (const TuningSlot& Slot : Tunings) {
             PLANA_ASSERT(
@@ -832,6 +835,10 @@ private:
     };
     template <typename EventType>
     struct EventQueue final : IEventQueue {
+        static_assert(
+            core::TypeName<EventType>().ends_with(ReflectableMessage<EventType> ? "Message" : "Request"),
+            "a message type is named <Name>Message and a request type <Name>Request"
+        );
         EventQueue()
             : IEventQueue(EventType::DescribeType(), ReflectableMessage<EventType>) {}
         std::vector<EventType> Entries;

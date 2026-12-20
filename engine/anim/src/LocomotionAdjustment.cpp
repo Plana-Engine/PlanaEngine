@@ -862,7 +862,7 @@ void ApplyFootLock(
 
 const core::TypeDescriptor& FootLockComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<FootLockComponent>("FootLock", "Pins planted feet in the world until the clip lifts them")
+        core::TypeBuilder<FootLockComponent>("Pins planted feet in the world until the clip lifts them")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field("Enabled", &FootLockComponent::Enabled)
             .Describe("Lock planted feet")
@@ -946,7 +946,6 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
 const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LocomotionLeanComponent>(
-            "LocomotionLean",
             "Tilts the spine into the character's horizontal acceleration and into the hill it climbs"
         )
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
@@ -982,7 +981,7 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
 
 const core::TypeDescriptor& CrouchPoseComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<CrouchPoseComponent>("CrouchPose", "Crouches over bent knees on top of any grounded clip")
+        core::TypeBuilder<CrouchPoseComponent>("Crouches over bent knees on top of any grounded clip")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field("Enabled", &CrouchPoseComponent::Enabled)
             .Describe("Show the crouch")
@@ -1006,7 +1005,6 @@ const core::TypeDescriptor& CrouchPoseComponent::DescribeType() {
 const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LandingAbsorptionComponent>(
-            "LandingAbsorption",
             "Sinks the hips into the knees after a fall and springs them back up"
         )
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
@@ -1037,7 +1035,6 @@ const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
 const core::TypeDescriptor& StrideWarpingComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<StrideWarpingComponent>(
-            "StrideWarping",
             "Scales the stride along the travel direction to the character's real speed"
         )
             .Requires<SkinnedMeshComponent, AnimatorComponent>()

@@ -58,7 +58,6 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
     using Self = RenderTuningParams;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "RenderTuningParams",
             "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow "
             "budget, screen-space reflections, realtime probe GI and the viewport debug view."
         )
@@ -374,7 +373,6 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
 const core::TypeDescriptor& ToonComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor = []() {
         core::TypeBuilder<ToonComponent> Builder(
-            "Toon",
             "Subculture NPR/PBR hybrid character shading look of the scene (ramp LUT, SSS, rim, face, hair, eye, "
             "fabric, outline)."
         );
@@ -400,7 +398,6 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
     using Self = PostProcessComponent;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "PostProcess",
             "Cinematic post-processing of the camera (auto-exposure range, Bokeh DoF, motion blur, Mip-chain "
             "Dual-Kawase bloom, color grading + 3D LUT, screen-space AO, vignette, film grain)."
         )
@@ -520,7 +517,6 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
     using Self = FogComponent;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "Fog",
             "Volumetric fog of the scene: froxel in-scatter (sun + clustered local lights), height fog, spot beams."
         )
             .Requires<world::EnvironmentComponent>()

@@ -20,20 +20,19 @@
 namespace plana::editor {
 
 const core::TypeDescriptor& EditorMenuItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorMenuItem>("EditorMenuItem", "One row of an Editor shell menu")
-            .Field("Label", &EditorMenuItem::Label)
-            .Field("Text", &EditorMenuItem::Text)
-            .Field("Keys", &EditorMenuItem::Keys)
-            .Field("Checked", &EditorMenuItem::Checked)
-            .Field("GroupStart", &EditorMenuItem::GroupStart)
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorMenuItem>("One row of an Editor shell menu")
+                                                       .Field("Label", &EditorMenuItem::Label)
+                                                       .Field("Text", &EditorMenuItem::Text)
+                                                       .Field("Keys", &EditorMenuItem::Keys)
+                                                       .Field("Checked", &EditorMenuItem::Checked)
+                                                       .Field("GroupStart", &EditorMenuItem::GroupStart)
+                                                       .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& EditorEntityItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorEntityItem>("EditorEntityItem", "One row of the Editor's Outliner")
+        core::TypeBuilder<EditorEntityItem>("One row of the Editor's Outliner")
             .Field("Text", &EditorEntityItem::Text)
             .Field("Style", &EditorEntityItem::Style)
             .Build();
@@ -42,7 +41,7 @@ const core::TypeDescriptor& EditorEntityItem::DescribeType() {
 
 const core::TypeDescriptor& EditorReportItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorReportItem>("EditorReportItem", "One row of an Editor report page")
+        core::TypeBuilder<EditorReportItem>("One row of an Editor report page")
             .Field("Template", &EditorReportItem::Template)
             .Field("Label", &EditorReportItem::Label)
             .Field("Value", &EditorReportItem::Value)
@@ -56,7 +55,7 @@ const core::TypeDescriptor& EditorReportItem::DescribeType() {
 
 const core::TypeDescriptor& EditorBarItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorBarItem>("EditorBarItem", "One bar of the Editor's frame graph")
+        core::TypeBuilder<EditorBarItem>("One bar of the Editor's frame graph")
             .Field("Height", &EditorBarItem::Height)
             .Field("Style", &EditorBarItem::Style)
             .Build();
@@ -65,7 +64,7 @@ const core::TypeDescriptor& EditorBarItem::DescribeType() {
 
 const core::TypeDescriptor& EditorContentItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorContentItem>("EditorContentItem", "One prefab tile of the Content Browser")
+        core::TypeBuilder<EditorContentItem>("One prefab tile of the Content Browser")
             .Field("Path", &EditorContentItem::Path)
             .Field("Label", &EditorContentItem::Label)
             .Field("Texture", &EditorContentItem::Texture)
@@ -75,27 +74,26 @@ const core::TypeDescriptor& EditorContentItem::DescribeType() {
 }
 
 const core::TypeDescriptor& EditorChatItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorChatItem>("EditorChatItem", "One row of the Editor's AI Chat")
-            .Field("Template", &EditorChatItem::Template)
-            .Field("Title", &EditorChatItem::Title)
-            .Field("Text", &EditorChatItem::Text)
-            .Field("Style", &EditorChatItem::Style)
-            .Field("Choice0", &EditorChatItem::Choice0)
-            .Field("Choice1", &EditorChatItem::Choice1)
-            .Field("Choice2", &EditorChatItem::Choice2)
-            .Field("Choice3", &EditorChatItem::Choice3)
-            .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
-            .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
-            .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
-            .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
-            .Build();
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorChatItem>("One row of the Editor's AI Chat")
+                                                       .Field("Template", &EditorChatItem::Template)
+                                                       .Field("Title", &EditorChatItem::Title)
+                                                       .Field("Text", &EditorChatItem::Text)
+                                                       .Field("Style", &EditorChatItem::Style)
+                                                       .Field("Choice0", &EditorChatItem::Choice0)
+                                                       .Field("Choice1", &EditorChatItem::Choice1)
+                                                       .Field("Choice2", &EditorChatItem::Choice2)
+                                                       .Field("Choice3", &EditorChatItem::Choice3)
+                                                       .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
+                                                       .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
+                                                       .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
+                                                       .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
+                                                       .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorShellResource>("EditorShell", "What the Editor shell screen shows")
+        core::TypeBuilder<EditorShellResource>("What the Editor shell screen shows")
             .Field("SceneMenu", &EditorShellResource::SceneMenu)
             .Field("LoadSceneMenu", &EditorShellResource::LoadSceneMenu)
             .Field("SimulationMenu", &EditorShellResource::SimulationMenu)

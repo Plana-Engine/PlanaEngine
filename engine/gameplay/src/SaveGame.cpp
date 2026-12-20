@@ -311,13 +311,13 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
 
 const core::TypeDescriptor& SavedComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SavedComponent>("Saved", "Save files keep this entity and its children").Build();
+        core::TypeBuilder<SavedComponent>("Save files keep this entity and its children").Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& SaveGameRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SaveGameRequest>("SaveGameRequest", "Writes the game into a save slot once the tick ends")
+        core::TypeBuilder<SaveGameRequest>("Writes the game into a save slot once the tick ends")
             .Field("Slot", &SaveGameRequest::Slot)
             .Describe("Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json")
             .Build();
@@ -326,7 +326,7 @@ const core::TypeDescriptor& SaveGameRequest::DescribeType() {
 
 const core::TypeDescriptor& LoadGameRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<LoadGameRequest>("LoadGameRequest", "Loads a save slot once the tick ends")
+        core::TypeBuilder<LoadGameRequest>("Loads a save slot once the tick ends")
             .Field("Slot", &LoadGameRequest::Slot)
             .Describe("Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json")
             .Build();

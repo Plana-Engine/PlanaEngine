@@ -42,7 +42,7 @@ struct FlagProbe {
 
 const plana::core::TypeDescriptor& DescribeFlagProbe() {
     static const plana::core::TypeDescriptor Descriptor =
-        plana::core::TypeBuilder<FlagProbe>("FlagProbe")
+        plana::core::TypeBuilder<FlagProbe>()
             .Field("Tunable", &FlagProbe::Tunable)
             .Field("Telemetry", &FlagProbe::Telemetry)
             .ReadOnly()
@@ -58,10 +58,8 @@ struct RuntimeOnlyProbe {
 };
 
 const plana::core::TypeDescriptor& DescribeRuntimeOnlyProbe() {
-    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<RuntimeOnlyProbe>("RuntimeOnlyProbe")
-                                                              .MarkRuntimeOnly()
-                                                              .Field("Count", &RuntimeOnlyProbe::Count)
-                                                              .Build();
+    static const plana::core::TypeDescriptor Descriptor =
+        plana::core::TypeBuilder<RuntimeOnlyProbe>().MarkRuntimeOnly().Field("Count", &RuntimeOnlyProbe::Count).Build();
     return Descriptor;
 }
 
@@ -72,7 +70,7 @@ struct MoveOnlyProbe {
 
 const plana::core::TypeDescriptor& DescribeMoveOnlyProbe() {
     static const plana::core::TypeDescriptor Descriptor =
-        plana::core::TypeBuilder<MoveOnlyProbe>("MoveOnlyProbe").Field("Value", &MoveOnlyProbe::Value).Build();
+        plana::core::TypeBuilder<MoveOnlyProbe>().Field("Value", &MoveOnlyProbe::Value).Build();
     return Descriptor;
 }
 
@@ -228,10 +226,8 @@ struct LimbProbe {
     f32 LengthM = 1.0f;
 
     static const plana::core::TypeDescriptor& DescribeType() {
-        static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<LimbProbe>("LimbProbe", "probe")
-                                                                  .Field("LengthM", &LimbProbe::LengthM)
-                                                                  .AtLeast(0.0)
-                                                                  .Build();
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<LimbProbe>("probe").Field("LengthM", &LimbProbe::LengthM).AtLeast(0.0).Build();
         return Descriptor;
     }
 };
@@ -281,7 +277,7 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
             LimbMap Limbs{{"arm"_id, LimbProbe{.LengthM = 0.5f}}};
         };
         const plana::core::TypeDescriptor Description =
-            plana::core::TypeBuilder<BodyProbe>("BodyProbe", "probe").Field("Limbs", &BodyProbe::Limbs).Build();
+            plana::core::TypeBuilder<BodyProbe>("probe").Field("Limbs", &BodyProbe::Limbs).Build();
         BodyProbe Probe{};
         REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"leg", {{"length_m", 2.0f}}}}}}));
         REQUIRE(Probe.Limbs.size() == 2u);
@@ -320,12 +316,11 @@ struct RequiredProbe {
     i32 Count = 1;
 
     static const plana::core::TypeDescriptor& DescribeType() {
-        static const plana::core::TypeDescriptor Descriptor =
-            plana::core::TypeBuilder<RequiredProbe>("RequiredProbe", "probe")
-                .Field("Path", &RequiredProbe::Path)
-                .Required()
-                .Field("Count", &RequiredProbe::Count)
-                .Build();
+        static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<RequiredProbe>("probe")
+                                                                  .Field("Path", &RequiredProbe::Path)
+                                                                  .Required()
+                                                                  .Field("Count", &RequiredProbe::Count)
+                                                                  .Build();
         return Descriptor;
     }
 };
@@ -368,12 +363,11 @@ struct ChoiceProbe {
     std::optional<ProbeShape> Shape;
 
     static const plana::core::TypeDescriptor& DescribeType() {
-        static const plana::core::TypeDescriptor Descriptor =
-            plana::core::TypeBuilder<ChoiceProbe>("ChoiceProbe", "probe")
-                .Field("Mode", &ChoiceProbe::Mode)
-                .OneOf({"fast", "slow"})
-                .Field("Shape", &ChoiceProbe::Shape)
-                .Build();
+        static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<ChoiceProbe>("probe")
+                                                                  .Field("Mode", &ChoiceProbe::Mode)
+                                                                  .OneOf({"fast", "slow"})
+                                                                  .Field("Shape", &ChoiceProbe::Shape)
+                                                                  .Build();
         return Descriptor;
     }
 };

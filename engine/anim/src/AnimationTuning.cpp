@@ -5,7 +5,7 @@ namespace plana::anim {
 const core::TypeDescriptor& AnimationTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
         using Self = AnimationTuningParams;
-        core::TypeBuilder<Self> Builder("AnimationTuningParams", "Animation LOD distances every character shares");
+        core::TypeBuilder<Self> Builder("Animation LOD distances every character shares");
         Builder.Field("EnableLodThrottling", &Self::EnableLodThrottling)
             .Describe("Throttle distant non-player character skeletal evaluation rates")
             .Field("LodHalfRateDistanceM", &Self::LodHalfRateDistanceM)

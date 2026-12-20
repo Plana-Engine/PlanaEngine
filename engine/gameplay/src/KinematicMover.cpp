@@ -17,7 +17,6 @@ namespace plana::gameplay {
 const core::TypeDescriptor& KinematicMoverComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<KinematicMoverComponent>(
-            "KinematicMover",
             "Moves the entity between poses when the game sends a MoverMoveRequest (doors, lifts, platforms)"
         )
             .Field("MoveDurationSec", &KinematicMoverComponent::MoveDurationSec)
@@ -30,10 +29,8 @@ const core::TypeDescriptor& KinematicMoverComponent::DescribeType() {
 const core::TypeDescriptor& KinematicMoverRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<KinematicMoverRuntimeComponent>(
-            "KinematicMoverRuntime",
             "Where a kinematic mover rests and the move under way (runtime only)"
         )
-            .MarkRuntimeOnly()
             .Field("RestPosition", &KinematicMoverRuntimeComponent::RestPosition)
             .Field("RestRotation", &KinematicMoverRuntimeComponent::RestRotation)
             .Field("FromPosition", &KinematicMoverRuntimeComponent::FromPosition)
@@ -49,10 +46,7 @@ const core::TypeDescriptor& KinematicMoverRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& MoverMoveRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<MoverMoveRequest>(
-            "MoverMoveRequest",
-            "Moves a kinematic mover to an offset from its rest pose"
-        )
+        core::TypeBuilder<MoverMoveRequest>("Moves a kinematic mover to an offset from its rest pose")
             .Field("Mover", &MoverMoveRequest::Mover)
             .Describe("Uuid of the KinematicMover entity")
             .Field("OffsetM", &MoverMoveRequest::OffsetM)
@@ -65,7 +59,7 @@ const core::TypeDescriptor& MoverMoveRequest::DescribeType() {
 
 const core::TypeDescriptor& MoverReachedMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<MoverReachedMessage>("MoverReachedMessage", "A kinematic mover reached the end of its move")
+        core::TypeBuilder<MoverReachedMessage>("A kinematic mover reached the end of its move")
             .Field("Mover", &MoverReachedMessage::Mover)
             .Describe("Uuid of the mover that arrived")
             .Build();

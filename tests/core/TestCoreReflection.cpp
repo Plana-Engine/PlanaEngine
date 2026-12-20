@@ -363,7 +363,7 @@ struct RangeProbe {
 };
 
 const plana::core::TypeDescriptor& DescribeRangeProbe() {
-    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<RangeProbe>("RangeProbe")
+    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<RangeProbe>()
                                                               .Field("RadiusM", &RangeProbe::RadiusM)
                                                               .Range(0.05, 2.0)
                                                               .Step(0.01)
@@ -444,7 +444,7 @@ struct ListProbe {
 };
 
 const plana::core::TypeDescriptor& DescribeListProbe() {
-    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<ListProbe>("ListProbe")
+    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<ListProbe>()
                                                               .Field("Counts", &ListProbe::Counts)
                                                               .AtMost(10.0)
                                                               .Field("PointsM", &ListProbe::PointsM)
@@ -519,7 +519,7 @@ struct NameProbe {
 };
 
 const plana::core::TypeDescriptor& DescribeNameProbe() {
-    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<NameProbe>("NameProbe")
+    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<NameProbe>()
                                                               .Field("Profile", &NameProbe::Profile)
                                                               .Field("Tags", &NameProbe::Tags)
                                                               .Build();

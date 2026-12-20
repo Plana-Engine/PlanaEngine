@@ -72,7 +72,6 @@ void ShowSettings(ShowSettingsWorld& World) {
 const core::TypeDescriptor& HorrorSettingsResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<HorrorSettingsResource>(
-            "HorrorSettings",
             "Horror sample settings screen: the values its bindings show (game://ui/settings.ui.json)"
         )
             .Field("GraphicsQuality", &HorrorSettingsResource::GraphicsQuality)

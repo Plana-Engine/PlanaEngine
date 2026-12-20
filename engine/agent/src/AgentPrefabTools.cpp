@@ -115,7 +115,7 @@ WorldBox ComputeVisibleBounds(
 
 const core::TypeDescriptor& PrefabSpawnParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PrefabSpawnParams>("PrefabSpawnParams")
+        core::TypeBuilder<PrefabSpawnParams>()
             .Field("Prefab", &PrefabSpawnParams::Prefab)
             .Required()
             .Describe("A prefab path such as game://prefabs/projectile_ball.prefab.json")
@@ -131,7 +131,7 @@ const core::TypeDescriptor& PrefabSpawnParams::DescribeType() {
 }
 
 const core::TypeDescriptor& PrefabCreateParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabCreateParams>("PrefabCreateParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabCreateParams>()
                                                        .Field("Uuid", &PrefabCreateParams::Uuid)
                                                        .Required()
                                                        .Describe("The entity to save as a prefab, with its children")
@@ -142,7 +142,7 @@ const core::TypeDescriptor& PrefabCreateParams::DescribeType() {
 }
 
 const core::TypeDescriptor& PrefabThumbnailParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabThumbnailParams>("PrefabThumbnailParams")
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabThumbnailParams>()
                                                        .Field("Prefab", &PrefabThumbnailParams::Prefab)
                                                        .Required()
                                                        .Field("OutputPath", &PrefabThumbnailParams::OutputPath)

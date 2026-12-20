@@ -55,7 +55,6 @@ namespace {
 const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterControllerComponent>(
-            "CharacterController",
             "Capsule character movement (Jolt CharacterVirtual): wall sliding, steps, slope limit"
         )
             .Requires<world::TransformComponent>()
@@ -138,7 +137,6 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
 const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterMoveInputComponent>(
-            "CharacterMoveInput",
             "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"
         )
             .Requires<CharacterControllerComponent>()
@@ -159,7 +157,6 @@ const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
 const core::TypeDescriptor& CharacterExternalControlComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterExternalControlComponent>(
-            "CharacterExternalControl",
             "While present, physics leaves the character alone and other gameplay logic moves its Transform"
         )
             .Requires<CharacterControllerComponent>()
@@ -170,10 +167,8 @@ const core::TypeDescriptor& CharacterExternalControlComponent::DescribeType() {
 const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterControllerRuntimeComponent>(
-            "CharacterControllerRuntime",
             "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"
         )
-            .MarkRuntimeOnly()
             .EnumField("State", &CharacterControllerRuntimeComponent::State)
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)

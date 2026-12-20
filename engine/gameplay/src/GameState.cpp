@@ -24,7 +24,7 @@ bool GameStateResource::IsPaused() const {
 
 const core::TypeDescriptor& GameStateResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<GameStateResource>("GameState", "The game's flow state (menu, playing, game over)")
+        core::TypeBuilder<GameStateResource>("The game's flow state (menu, playing, game over)")
             .Field("States", &GameStateResource::States)
             .Describe("Every state of the game, in order")
             .Field("Initial", &GameStateResource::Initial)
@@ -43,7 +43,7 @@ const core::TypeDescriptor& GameStateResource::DescribeType() {
 
 const core::TypeDescriptor& GameStateChangeRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<GameStateChangeRequest>("GameStateChangeRequest", "Moves the game to another flow state")
+        core::TypeBuilder<GameStateChangeRequest>("Moves the game to another flow state")
             .Field("Next", &GameStateChangeRequest::Next)
             .Describe("State to enter: a name from GameState.States")
             .Build();
@@ -53,7 +53,6 @@ const core::TypeDescriptor& GameStateChangeRequest::DescribeType() {
 const core::TypeDescriptor& DespawnOnExitComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<DespawnOnExitComponent>(
-            "DespawnOnExit",
             "Despawns the entity and its children when the game leaves a flow state"
         )
             .Field("State", &DespawnOnExitComponent::State)
@@ -64,10 +63,7 @@ const core::TypeDescriptor& DespawnOnExitComponent::DescribeType() {
 
 const core::TypeDescriptor& SceneLoadRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SceneLoadRequest>(
-            "SceneLoadRequest",
-            "Loads a scene, or the current one again, once the tick ends"
-        )
+        core::TypeBuilder<SceneLoadRequest>("Loads a scene, or the current one again, once the tick ends")
             .Field("Path", &SceneLoadRequest::Path)
             .Describe("Scene to load (engine:// or game://); empty loads the current scene again")
             .Field("NextState", &SceneLoadRequest::NextState)

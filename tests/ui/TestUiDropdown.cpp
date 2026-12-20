@@ -28,10 +28,9 @@ struct LanguageResource {
     u32 Chosen = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<LanguageResource>("Language", "Test game language setting")
-                .Field("Chosen", &LanguageResource::Chosen)
-                .Build();
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<LanguageResource>("Test game language setting")
+                                                           .Field("Chosen", &LanguageResource::Chosen)
+                                                           .Build();
         return Descriptor;
     }
 };
@@ -284,7 +283,7 @@ struct SettingRow {
     u32 Selected = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SettingRow>("SettingRow", "Test setting row")
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SettingRow>("Test setting row")
                                                            .Field("Name", &SettingRow::Name)
                                                            .Field("Options", &SettingRow::Options)
                                                            .Field("Selected", &SettingRow::Selected)
@@ -298,9 +297,8 @@ struct SettingsResource {
     std::vector<SettingRow> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SettingsResource>("Settings", "Test settings")
-                                                           .Field("Rows", &SettingsResource::Rows)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<SettingsResource>("Test settings").Field("Rows", &SettingsResource::Rows).Build();
         return Descriptor;
     }
 };
