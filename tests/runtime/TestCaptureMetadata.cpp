@@ -250,6 +250,7 @@ TEST_CASE(
         R"({"time_sec": 0, "position": [0, 1.5, -4]}, {"time_sec": 10, "position": [0, 1.5, -4]}]}]})"
     ));
     const world::EntityId SequenceEntity = WorldRef.Spawn("Sequence");
+    WorldRef.AddOrReplace<world::TransformComponent>(SequenceEntity);
     auto& Player = WorldRef.AddOrReplace<world::SequencePlayerComponent>(SequenceEntity);
     Player.Sequence = core::SequencePath(HeldShot);
     Player.PlayOnStart = true;

@@ -660,8 +660,10 @@ const core::TypeDescriptor& SequencePlayerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SequencePlayerComponent>(
             "SequencePlayer",
-            "Plays a .sequence.json (cutscene, staged performance) on the scene entities its tracks are linked to"
+            "Plays a .sequence.json (cutscene, staged performance) on the scene entities its tracks are linked to; "
+            "camera keys and clips are placed from this entity's position and rotation"
         )
+            .Requires<TransformComponent>()
             .Field("Sequence", &SequencePlayerComponent::Sequence)
             .Describe("The .sequence.json file, e.g. game://sequences/intro.sequence.json")
             .Field("Bindings", &SequencePlayerComponent::Bindings)

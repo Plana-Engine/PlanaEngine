@@ -1440,6 +1440,13 @@ TEST_CASE(
     };
     REQUIRE(RevealRunning());
     CHECK(World.Get<world::CameraComponent>(RevealCamera).IsActive);
+    // The first shot's keys are relative to ChaserStart (13, 0, 0, turned 180 degrees): it looks down the corridor at
+    // the marker from 4.8 m to 3.9 m in front of it.
+    const world::TransformComponent& Shot = World.Get<world::TransformComponent>(RevealCamera);
+    CHECK(Shot.Position.X == Catch::Approx(13.0).margin(1e-4));
+    CHECK(Shot.Position.Z > 3.9);
+    CHECK(Shot.Position.Z < 4.8);
+    CHECK(Shot.GetForward().z < -0.9f);
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
     REQUIRE(Chaser.IsValid());
     CHECK(World.Get<world::SequencePlayerComponent>(Start).Bindings.at("Chaser"_id).Id == World.GetUuid(Chaser));
