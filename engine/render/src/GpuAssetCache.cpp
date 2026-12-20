@@ -373,6 +373,20 @@ bool GpuAssetCache::Initialize(
     return true;
 }
 
+void GpuAssetCache::SetMaterialSampler(rhi::SamplerHandle MaterialSampler) {
+    if (Impl->MaterialSampler == MaterialSampler) {
+        return;
+    }
+    Impl->MaterialSampler = MaterialSampler;
+    Impl->Device->WaitIdle();
+    for (const auto& [Key, Entry] : Impl->TexturesByPath) {
+        if (Entry.Uploaded && !Entry.IsCubemap) {
+            Impl->Device->UpdateBindlessTexture(Entry.BindlessIndex, Entry.GpuTexture, MaterialSampler);
+        }
+    }
+    Impl->Device->UpdateBindlessTexture(Impl->CheckerBindless, Impl->CheckerTexture, MaterialSampler);
+}
+
 void GpuAssetCache::Shutdown() {
     if (!Impl || !Impl->Initialized) {
         return;

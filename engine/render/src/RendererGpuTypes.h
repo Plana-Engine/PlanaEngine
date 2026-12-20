@@ -194,7 +194,7 @@ struct GiPushConstants {
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
     core::Vec4 RayRotation{0.0f, 0.0f, 0.0f, 1.0f};
-    f32 Hysteresis = 0.95f;
+    f32 HistoryWeight = 0.95f;
     u32 Reserved0 = 0;
     u32 Reserved1 = 0;
     u32 Reserved2 = 0;
@@ -517,6 +517,7 @@ struct TaaPushConstants {
     core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 BlendFactor = 0.10f;
     u32 ReactiveBindless = 0xFFFFFFFFu;
+    f32 ReactiveCurrentWeight = 0.75f;
 };
 
 struct ToneMapPushConstants {

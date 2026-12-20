@@ -111,6 +111,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
                 Push.BlendFactor = 0.10f;
                 Push.ReactiveBindless =
                     HasReactive ? Targets.ParticleReactiveBindless : rhi::Device::InvalidBindlessIndex;
+                Push.ReactiveCurrentWeight = ActiveScene.PostProcess.TaaReactiveCurrentWeight;
                 PassCommand.PushConstants(Pipelines.TaaPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
                 ++LastStats.DrawCalls;
