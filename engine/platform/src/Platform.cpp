@@ -583,7 +583,7 @@ bool Platform::IsInitialized() const noexcept {
 InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
     Impl->LastPolledTick = Tick;
     if (std::optional<InputFrame> Queued = Impl->TakeInjectedFrame(Tick, DeltaSec)) {
-        return *std::move(Queued);
+        return *Queued;
     }
 
     InputFrame Frame{};
