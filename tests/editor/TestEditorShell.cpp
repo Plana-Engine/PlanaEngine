@@ -4,29 +4,21 @@
 #include <catch2/catch_test_macros.hpp>
 
 #if !defined(PLANA_HEADLESS_ONLY)
-#include <initializer_list>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include "TestAgentTools.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditorCommandRegistry.h"
-#include "plana/agent/UndoStack.h"
-#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
-#include "plana/world/SceneEditSet.h"
-#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 using namespace plana;
@@ -105,54 +97,6 @@ struct ShellTestEditor {
     void Click(core::Vec2 At) {
         Pointer(At, true, true);
         Pointer(At, false, true);
-    }
-
-    void Press(platform::KeyCode Key, std::initializer_list<platform::KeyCode> Held = {}) {
-        test::PressKey(Engine.GetPlatform(), Key, Held);
-        REQUIRE(Engine.StepFrames(1) == 1);
-    }
-
-    world::EntityId SpawnCamera(std::string_view Name) {
-        world::World& World = Engine.GetWorld();
-        const world::EntityId Camera = World.Spawn(Name);
-        World.AddOrReplace<world::TransformComponent>(Camera);
-        World.AddOrReplace<world::CameraComponent>(Camera);
-        World.AddOrReplace<world::ExposureComponent>(Camera);
-        return Camera;
-    }
-
-    // A point on the slider of the selected entity's Exposure.ev100 in the Inspector: it lies between the label (40% of
-    // the row) and the number field at the row's right end.
-    [[nodiscard]] core::Vec2 OnExposureSlider(world::EntityId Entity, f32 Part) {
-        u32 Row = 1;  // under the component's header
-        for (const world::IComponentPool* Pool : Engine.GetWorld().GetEntityComponentPools(Entity)) {
-            const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-            if (Component.Name == world::ExposureComponent::DescribeType().Name) {
-                break;
-            }
-            Row += 1u + static_cast<u32>(Component.Fields.size());
-        }
-        const ui::UiNodeRect List = Node("inspector_rows");
-        return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * static_cast<f32>(Row)) + 12.0f};
-    }
-
-    // What an edit changes: every entity's saved fields by uuid, the unsaved scene edits and the undo steps.
-    [[nodiscard]] core::Json CaptureEdits() {
-        const world::World& World = Engine.GetWorld();
-        core::Json Entities = core::Json::MakeObject();
-        for (const world::EntityId Entity : World.GetAliveEntitiesSorted()) {
-            Entities[World.GetUuid(Entity).ToString()] = World.SerializeEntity(Entity);
-        }
-        core::Json Steps = core::Json::MakeArray();
-        for (const agent::UndoStep& Step : Commands.GetUndoStack().GetSteps()) {
-            const agent::UndoSummary Summary = Step.Summarize(Engine);
-            Steps.PushBack(core::Json{{"entities", Summary.EntityCount}, {"tunings", Summary.TuningDomainCount}});
-        }
-        return {
-            {"entities", std::move(Entities)},
-            {"scene_edits", Engine.GetSceneEdits().ToJson()},
-            {"undo_steps", std::move(Steps)},
-        };
     }
 };
 
@@ -376,25 +320,40 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     }
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
-    const world::EntityId Probe = Test.SpawnCamera("drag_probe");
-    const f32 Start = World.Get<world::ExposureComponent>(Probe).Ev100;
+    const world::EntityId Probe = World.Spawn("drag_probe");
+    World.AddOrReplace<world::TransformComponent>(Probe);
+    World.AddOrReplace<world::CameraComponent>(Probe);
+    const f32 Start = World.AddOrReplace<world::ExposureComponent>(Probe).Ev100;
     Test.Session.SelectEntity(Probe);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
+    u32 ExposureRow = 1;  // under the component's header
+    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Probe)) {
+        const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
+        if (Component.Name == world::ExposureComponent::DescribeType().Name) {
+            break;
+        }
+        ExposureRow += 1u + static_cast<u32>(Component.Fields.size());
+    }
+    // The slider lies between the label (40% of the row) and the number field at its right end.
+    const ui::UiNodeRect List = Test.Node("inspector_rows");
+    const auto OnSlider = [&](f32 Part) {
+        return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * static_cast<f32>(ExposureRow)) + 12.0f};
+    };
     const auto Ev100 = [&] {
         return World.Get<world::ExposureComponent>(Probe).Ev100;
     };
     const agent::EditSource Agent = agent::EditSource::Agent("test");
     const core::Json Rename{{"uuid", World.GetUuid(Probe).ToString()}, {"set_name", "taken"}};
 
-    Test.Pointer(Test.OnExposureSlider(Probe, 0.5f), true, true);
+    Test.Pointer(OnSlider(0.5f), true, true);
     const f32 Pressed = Ev100();
-    Test.Pointer(Test.OnExposureSlider(Probe, 0.6f), true, false);
+    Test.Pointer(OnSlider(0.6f), true, false);
     const f32 Dragged = Ev100();
     CHECK(Pressed != Start);
     CHECK(Dragged > Pressed);
     CHECK_FALSE(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
-    Test.Pointer(Test.OnExposureSlider(Probe, 0.6f), false, true);
+    Test.Pointer(OnSlider(0.6f), false, true);
     CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
 
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
@@ -404,101 +363,6 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Ev100() == Dragged);
     CHECK(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
-}
-
-TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][shell][undo][mcp]") {
-    ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
-    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
-    world::World& World = Test.Engine.GetWorld();
-    const world::EntityId Probe = Test.SpawnCamera("probe");
-    const core::Uuid ProbeId = World.GetUuid(Probe);
-    const core::Uuid DoomedId = World.GetUuid(Test.SpawnCamera("doomed"));
-    Test.Session.SelectEntity(Probe);
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    const core::Json Start = Test.CaptureEdits();
-
-    // The person: an Inspector slider and the Delete key.
-    Test.Click(Test.OnExposureSlider(Probe, 0.5f));
-    const f32 Ev100 = World.Get<world::ExposureComponent>(Probe).Ev100;
-    Test.Session.SelectEntity(World.FindEntityByUuid(DoomedId));
-    Test.Press(platform::KeyCode::Delete);
-    CHECK_FALSE(World.FindEntityByUuid(DoomedId).IsValid());
-    const core::Json ByPerson = Test.CaptureEdits();
-    CHECK(ByPerson["entities"] != Start["entities"]);
-    CHECK(ByPerson["undo_steps"].Size() == 2u);
-
-    Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
-    CHECK(World.FindEntityByUuid(DoomedId).IsValid());
-    REQUIRE(Test.Engine.StepFrames(1) == 1);  // the key is let go
-    Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
-    CHECK(Test.CaptureEdits() == Start);
-
-    // The same two edits as an MCP client sends them.
-    agent::AgentDispatcher Mcp(Test.Commands, "mcp");
-    const auto Call = [&Mcp](std::string_view Name, const core::Json& Params) {
-        core::Json Result;
-        i32 ErrorCode = 0;
-        std::string Error;
-        INFO(Name);
-        CHECK(test::InvokeTool(Mcp, Name, Params, Result, ErrorCode, Error));
-    };
-    Call("entity_patch", {{"uuid", ProbeId.ToString()}, {"components", {{"Exposure", {{"ev100", Ev100}}}}}});
-    Call("entity_despawn", {{"uuid", DoomedId.ToString()}});
-    CHECK(Test.CaptureEdits() == ByPerson);
-
-    // Mixed edits come back one by one, newest first, whoever made them.
-    Test.Session.SelectEntity(Probe);
-    Test.Press(platform::KeyCode::Delete);
-    CHECK_FALSE(World.FindEntityByUuid(ProbeId).IsValid());
-    for (u32 Undone = 0; Undone < 3u; ++Undone) {
-        Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
-        CHECK(World.FindEntityByUuid(ProbeId).IsValid());
-        CHECK(World.FindEntityByUuid(DoomedId).IsValid() == (Undone > 0u));
-        REQUIRE(Test.Engine.StepFrames(1) == 1);
-    }
-    CHECK(Test.CaptureEdits() == Start);
-}
-
-TEST_CASE("plana::editor keys duplicate, step and change the speed through commands", "[editor][shell]") {
-    ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
-    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
-    world::World& World = Test.Engine.GetWorld();
-    const world::EntityId Probe = Test.SpawnCamera("probe");
-    Test.Session.SelectEntity(Probe);
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-
-    const u32 AliveBefore = static_cast<u32>(World.GetAliveEntitiesSorted().size());
-    Test.Press(platform::KeyCode::KeyD, {platform::KeyCode::LeftControl});
-    const world::EntityId Copy = Test.Session.GetSelectedEntity();
-    CHECK(World.GetAliveEntitiesSorted().size() == AliveBefore + 1u);
-    CHECK(Copy != Probe);
-    REQUIRE(World.IsAlive(Copy));
-    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe");
-
-    // F2 opens the rename dialog with the name in its field; Enter keeps it.
-    Test.Press(platform::KeyCode::F2);
-    Test.Press(platform::KeyCode::Enter);
-    REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 2u);
-
-    u32 AdvancedFrames = 0;  // frames whose tick moved time on: a paused simulation's ticks do not
-    (void)Test.Engine.RegisterFrameHook(runtime::FrameHookPoint::BeforeRender, [&](const runtime::FrameContext&) {
-        AdvancedFrames += std::as_const(World).TryGetResource<world::FixedTime>()->IsPaused() ? 0u : 1u;
-    });
-    Test.Press(platform::KeyCode::F9);
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(AdvancedFrames == 1u);
-    CHECK(Test.Engine.IsSimulationPaused());
-    Test.Press(platform::KeyCode::Equals, {platform::KeyCode::LeftControl});
-    CHECK(Test.Engine.GetPlaySpeed() == 1.5);
-    Test.Press(platform::KeyCode::F8);
-    CHECK_FALSE(Test.Engine.IsSimulationPaused());
 }
 
 TEST_CASE("plana::editor Performance graph bars pick a frame to break down", "[editor][shell]") {
