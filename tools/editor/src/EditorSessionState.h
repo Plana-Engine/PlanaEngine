@@ -59,6 +59,8 @@ struct EditorSession::ImplState {
     std::vector<std::optional<u64>> ShownTuningRevisions;
     // Components and tunings whose header a person closed; the others show their fields.
     std::set<std::string, std::less<>> ClosedSections;
+    bool PointerDown = false;
+    bool DraggingSlider = false;
     bool PlayedSinceOpen = true;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
@@ -142,6 +144,8 @@ struct EditorSession::ImplState {
     void StepOneTick();
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
+    // Runs edit_undo or edit_redo and says in the status bar what changed.
+    void TakeBackEdit(std::string_view CommandName, std::string_view Label);
     void SetImmersive(bool On);
 
     // Shell menus and buttons (EditorSessionMenus.cpp).
@@ -173,6 +177,9 @@ struct EditorSession::ImplState {
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
+    // A slider drag is one undo step, and agents cannot edit the entity until the pointer lets go.
+    void BeginSliderDrag(bool OnTuning);
+    void EndSliderDrag();
     void UpdateDiagnosticsRows();
 
     // The 3D view (EditorSessionViewport.cpp).

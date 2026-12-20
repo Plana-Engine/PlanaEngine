@@ -101,6 +101,7 @@ struct Runtime::Impl {
     std::vector<std::string> WatchedManifestLogicalPaths;
     std::string LastLoadedSceneText;
     world::SceneEditSet SceneEdits;
+    u64 SceneGeneration = 0;
 
     std::unique_ptr<render::Renderer> RendererLayer;
     std::unique_ptr<ui::UiWorld> Ui;

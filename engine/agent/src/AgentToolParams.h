@@ -138,6 +138,14 @@ struct DebugDrawParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct EditUndoParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EditRedoParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct EngineQuitParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

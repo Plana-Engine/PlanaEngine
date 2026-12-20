@@ -559,6 +559,9 @@ core::Result<void> Runtime::SaveScene(
         }
     }
     Self->SceneEdits = std::move(SceneOnlyEdits);
+    if (!Prefabs.empty()) {
+        Self->SceneEdits.NoteFilesWritten();
+    }
 
     std::vector<core::Uuid> Skipped;
     Self->SceneEdits.ApplyTo(Root, Skipped);
@@ -591,6 +594,10 @@ const world::SceneEditSet& Runtime::GetSceneEdits() const noexcept {
     return Self->SceneEdits;
 }
 
+u64 Runtime::GetSceneGeneration() const noexcept {
+    return Self->SceneGeneration;
+}
+
 void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath) {
     const bool MatchesWatched = !Self->WatchedSceneLogicalPath.empty() &&
         (Self->WatchedSceneLogicalPath == LogicalOrPhysicalPath ||
@@ -619,6 +626,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 }
 
 void Runtime::Impl::ResetAfterWorldReplacement() {
+    ++SceneGeneration;
     Physics.ResetSimulationState();
     Animation.ResetState();
     Navigation.Reset();
