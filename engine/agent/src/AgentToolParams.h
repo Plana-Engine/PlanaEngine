@@ -162,6 +162,16 @@ struct EditRedoParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct EditHistoryParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EditRevertParams {
+    u32 Step = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct EngineQuitParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

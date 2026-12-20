@@ -155,6 +155,40 @@ TEST_CASE("Edits of the person and an AI undo newest first, one step each, and r
     CHECK(Yard.GetX(PostUuid) == 2.0);
 }
 
+TEST_CASE("edit_history lists who changed what and edit_revert takes back one older step", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Move(PostUuid, 1.0, Yard.Person);
+    Yard.Move(LampUuid, 5.0, Yard.Chat);
+    Yard.Move(PostUuid, 2.0, Yard.Person);
+
+    const core::Json History = Yard.Run("edit_history", core::Json::MakeObject(), Yard.Person);
+    REQUIRE(History["steps"].Size() == 3u);
+    const core::Json& ChatStep = History["steps"][1];  // newest first
+    CHECK(ChatStep["step"].AsU64() == 1u);
+    CHECK(ChatStep.StringOr("by") == "agent");
+    CHECK(ChatStep.StringOr("session") == "chat");
+    REQUIRE(ChatStep["changes"].Size() == 1u);
+    const core::Json& Moved = ChatStep["changes"][0];
+    CHECK(Moved.StringOr("target") == "Lamp");
+    CHECK(Moved.StringOr("what") == "Transform.position");
+    CHECK(Moved.StringOr("before") == core::ToCompactJsonText(core::Json{0.0, 2.0, 0.0}));
+    CHECK(Moved.StringOr("now") == core::ToCompactJsonText(core::Json{5.0, 0.0, 0.0}));
+    CHECK(History["steps"][0].StringOr("by") == "person");
+
+    // An AI reverts only its own steps; the person reverts any. The newer moves of the Post stay.
+    CHECK(Yard.RefusalOf("edit_revert", {{"step", 0}}, Yard.Chat).contains("not yours"));
+    (void)Yard.Run("edit_revert", {{"step", 1}}, Yard.Person);
+    CHECK(Yard.GetX(LampUuid) == 0.0);
+    CHECK(Yard.GetX(PostUuid) == 2.0);
+    REQUIRE(Yard.Undo.GetSteps().size() == 4u);
+    CHECK(Yard.Undo.GetSteps().back().GetSource() == Yard.Person);
+
+    // The revert is an edit of its own: undo brings the AI's move back.
+    (void)Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Yard.GetX(LampUuid) == 5.0);
+    CHECK(Yard.RefusalOf("edit_revert", {{"step", 7}}, Yard.Person).contains("no step 7"));
+}
+
 TEST_CASE("An edit the person makes during an AI reply stays between the reply's steps", "[agent][undo]") {
     YardEditor Yard;
     const u64 Reply = Yard.Undo.BeginGroup(Yard.Chat);

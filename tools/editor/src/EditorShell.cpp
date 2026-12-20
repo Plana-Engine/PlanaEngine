@@ -131,6 +131,10 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
             .Field("OutputLogRows", &EditorShellResource::OutputLogRows)
             .Field("OutputLogNote", &EditorShellResource::OutputLogNote)
+            .Field("HistoryRows", &EditorShellResource::HistoryRows)
+            .Field("HistoryNote", &EditorShellResource::HistoryNote)
+            .Field("ActivityRows", &EditorShellResource::ActivityRows)
+            .Field("ActivityNote", &EditorShellResource::ActivityNote)
             .Field("ViewportHint", &EditorShellResource::ViewportHint)
             .Field("ViewportHintStyle", &EditorShellResource::ViewportHintStyle)
             .Field("ViewportFrame", &EditorShellResource::ViewportFrame)
@@ -239,6 +243,9 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.outliner_search"_id,
         "editor.details_search"_id,
         "editor.output_log_clear"_id,
+        "editor.history_pick"_id,
+        "editor.activity_diff"_id,
+        "editor.activity_revert"_id,
         "editor.toggle_visibility"_id,
     };
     return Names;

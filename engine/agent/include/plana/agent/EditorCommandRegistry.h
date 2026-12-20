@@ -40,6 +40,8 @@ struct LogSetLevelParams;
 struct DebugDrawParams;
 struct EditUndoParams;
 struct EditRedoParams;
+struct EditHistoryParams;
+struct EditRevertParams;
 struct EngineQuitParams;
 struct EngineRebuildRestartParams;
 struct RenderCaptureParams;
@@ -182,6 +184,8 @@ private:
 
     [[nodiscard]] core::Result<core::Json> HandleEditUndo(const EditUndoParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEditRedo(const EditRedoParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEditHistory(const EditHistoryParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEditRevert(const EditRevertParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEngineQuit(const EngineQuitParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEngineRebuildRestart(const EngineRebuildRestartParams& Params);
 
