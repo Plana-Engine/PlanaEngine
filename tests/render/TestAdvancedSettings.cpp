@@ -76,20 +76,20 @@ TEST_CASE("Advanced render tuning changes the picture live and its defaults brin
         return Image;
     };
     const std::vector<LiveValue> LiveValues{
-        {"Neutral", "advanced_sun_shadow_filter_scale", 3.0, 1.25},
-        {"Neutral", "advanced_local_shadow_filter_scale", 2.0, 1.0},
-        {"Neutral", "advanced_contact_shadow_thickness_m", 0.5, 0.02},
-        {"Neutral", "advanced_contact_shadow_steps", 4, 24},
-        {"Neutral", "advanced_sky_gradient_cube_resolution", 64, 128},
-        {"Neutral", "advanced_sky_light_sample_count", 16, 64},
-        {"Neutral", "tone_curve_neutral_compression_start_ratio", 0.3, 0.76},
-        {"AgxPunchy", "tone_curve_agx_punchy_exponent", 2.0, 1.35},
-        {"AgxPunchy", "tone_curve_agx_punchy_saturation", 0.0, 1.4},
-        {"Gt", "tone_curve_gt_toe_exponent", 2.5, 1.33},
-        {"Gt", "tone_curve_gt_pedestal_fraction", 0.1, 0.0},
-        {"Gt7", "tone_curve_gt7_paper_white_nits", 600.0, 250.0},
-        {"Gt7", "tone_curve_gt7_toe_strength", 2.5, 1.28},
-        {"Gt7", "tone_curve_gt7_linear_section_fraction", 0.1, 0.444},
+        {.ToneMapper = "Neutral", .Key = "advanced_sun_shadow_filter_scale", .Changed = 3.0, .Default = 1.25},
+        {.ToneMapper = "Neutral", .Key = "advanced_local_shadow_filter_scale", .Changed = 2.0, .Default = 1.0},
+        {.ToneMapper = "Neutral", .Key = "advanced_contact_shadow_thickness_m", .Changed = 0.5, .Default = 0.02},
+        {.ToneMapper = "Neutral", .Key = "advanced_contact_shadow_steps", .Changed = 4, .Default = 24},
+        {.ToneMapper = "Neutral", .Key = "advanced_sky_gradient_cube_resolution", .Changed = 64, .Default = 128},
+        {.ToneMapper = "Neutral", .Key = "advanced_sky_light_sample_count", .Changed = 16, .Default = 64},
+        {.ToneMapper = "Neutral", .Key = "tone_curve_neutral_compression_start_ratio", .Changed = 0.3, .Default = 0.76},
+        {.ToneMapper = "AgxPunchy", .Key = "tone_curve_agx_punchy_exponent", .Changed = 2.0, .Default = 1.35},
+        {.ToneMapper = "AgxPunchy", .Key = "tone_curve_agx_punchy_saturation", .Changed = 0.0, .Default = 1.4},
+        {.ToneMapper = "Gt", .Key = "tone_curve_gt_toe_exponent", .Changed = 2.5, .Default = 1.33},
+        {.ToneMapper = "Gt", .Key = "tone_curve_gt_pedestal_fraction", .Changed = 0.1, .Default = 0.0},
+        {.ToneMapper = "Gt7", .Key = "tone_curve_gt7_paper_white_nits", .Changed = 600.0, .Default = 250.0},
+        {.ToneMapper = "Gt7", .Key = "tone_curve_gt7_toe_strength", .Changed = 2.5, .Default = 1.28},
+        {.ToneMapper = "Gt7", .Key = "tone_curve_gt7_linear_section_fraction", .Changed = 0.1, .Default = 0.444},
     };
     for (const LiveValue& Value : LiveValues) {
         INFO(Value.ToneMapper << " " << Value.Key);
