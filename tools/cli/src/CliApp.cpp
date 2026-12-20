@@ -241,7 +241,8 @@ i32 RunCli(
         return 2;
     }
 #endif
-#if !defined(PLANA_BUILD_EDITOR)
+#if !defined(PLANA_HEADLESS_ONLY) && !defined(PLANA_BUILD_EDITOR)
+    // Headless builds already refused --editor above, since it implies --window.
     if (Parsed->LaunchEditor) {
         PLANA_LOG_ERROR("--editor is unavailable when built with PLANA_BUILD_EDITOR=OFF");
         return 2;
