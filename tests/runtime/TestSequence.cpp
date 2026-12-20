@@ -149,6 +149,7 @@ struct Stage {
         World.AddOrReplace<world::TransformComponent>(Sun);
         World.AddOrReplace<world::DirectionalLightComponent>(Sun);
         Player = World.Spawn("Sequence");
+        World.AddOrReplace<world::TransformComponent>(Player);
         auto& Sequence = World.AddOrReplace<world::SequencePlayerComponent>(Player);
         Sequence.Sequence = core::SequencePath(StagePath);
         Sequence.Bindings.emplace("Camera"_id, World.MakeRef(Camera));
@@ -628,6 +629,32 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
     test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
+}
+
+TEST_CASE("A camera track's shot is placed from the player entity, wherever it stands", "[runtime][sequence]") {
+    const test::ScopedConsoleSilence Quiet;
+    Stage S(
+        R"({"schema_version": 1, "tracks": [
+            {"name": "Camera", "type": "Camera", "keys": [
+                {"time_sec": 0.0, "position": [1, 2, 6], "rotation": [-10, 0, 0]},
+                {"time_sec": 5.0, "position": [1, 2, 6], "rotation": [-10, 0, 0]}]}]})",
+        false
+    );
+    world::World& World = S.Engine.GetWorld();
+    auto& Anchor = World.Get<world::TransformComponent>(S.Player);
+    Anchor.Position = core::WorldPosition64{30000.25, 5.0, -20000.5};
+    Anchor.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 90.0f, 0.0f});
+    REQUIRE(S.Engine.StepFrames(1) == 1ULL);
+
+    S.Play(0.0f);
+    REQUIRE(S.Engine.StepFrames(2) == 2ULL);
+    const auto& Shot = World.Get<world::TransformComponent>(S.Camera);
+    // Turned 90 degrees left (yaw), the shot's +z (behind) points along +x and its +x (right) along -z.
+    CHECK(Shot.Position.X == Catch::Approx(30006.25).margin(1e-5));
+    CHECK(Shot.Position.Y == Catch::Approx(7.0).margin(1e-5));
+    CHECK(Shot.Position.Z == Catch::Approx(-20001.5).margin(1e-5));
+    const core::Quat Expected = core::QuatFromPitchYawRollDeg(core::Vec3{-10.0f, 90.0f, 0.0f});
+    CHECK(std::abs(glm::dot(Shot.Rotation, Expected)) == Catch::Approx(1.0f).margin(1e-5f));
 }
 
 TEST_CASE(
