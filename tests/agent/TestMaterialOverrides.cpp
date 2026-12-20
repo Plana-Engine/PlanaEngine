@@ -173,3 +173,25 @@ TEST_CASE(
 
     Engine.Shutdown();
 }
+
+TEST_CASE("material_reset is an undo step only when it took an override off", "[agent][material][undo]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const agent::UndoStack& Undo = Commands.GetUndoStack();
+    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
+
+    CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 0);
+    CHECK(Undo.GetSteps().empty());
+
+    (void)Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
+    CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 1);
+    REQUIRE(Undo.GetSteps().size() == 2u);
+    CHECK(Invoke(Dispatcher, "edit_undo", core::Json::MakeObject())["summary"] == "material looks restored");
+    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
+
+    Engine.Shutdown();
+}
