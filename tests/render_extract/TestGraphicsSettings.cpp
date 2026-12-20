@@ -88,6 +88,20 @@ TEST_CASE(
     CHECK(ModestLow.Gi.ProbesPerFrame == 128);
 }
 
+TEST_CASE("Render tuning reaches the renderer's quality settings", "[render_extract]") {
+    RenderTuningParams Params{};
+    Params.TaaReactiveCurrentWeight = 0.5f;
+    Params.TextureMaxAnisotropy = 4;
+    Params.ReflectionProbeResolution = 256;
+    Params.Gi.HistoryWeight = 0.8f;
+    render::RenderPostProcessSettings Settings{};
+    Params.ApplyTo(Settings);
+    CHECK(Settings.TaaReactiveCurrentWeight == 0.5f);
+    CHECK(Settings.TextureMaxAnisotropy == 4u);
+    CHECK(Settings.ReflectionProbeResolution == 256u);
+    CHECK(Settings.Gi.HistoryWeight == 0.8f);
+}
+
 TEST_CASE(
     "The graphics section of the settings file reads back what it wrote and refuses an unknown quality",
     "[render_extract]"

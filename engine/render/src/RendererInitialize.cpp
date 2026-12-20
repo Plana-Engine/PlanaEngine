@@ -2,17 +2,25 @@
 
 namespace plana::render {
 
+rhi::SamplerHandle Renderer::ImplState::EnsureMaterialSampler(u32 MaxAnisotropy) {
+    const u32 Anisotropy = std::clamp(MaxAnisotropy, 1u, static_cast<u32>(MaterialSamplers.size()));
+    rhi::SamplerHandle& Sampler = MaterialSamplers[Anisotropy - 1u];
+    if (!Sampler.IsValid()) {
+        Sampler = RhiDevice.CreateSampler(
+            rhi::SamplerDescription{
+                .LinearFilter = true,
+                .LinearMipFilter = true,
+                .AddressClamp = false,
+                .MaxAnisotropy = static_cast<f32>(Anisotropy),
+                .MaxLod = 16.0f,
+                .DebugName = "MaterialAnisotropySampler",
+            }
+        );
+    }
+    return Sampler;
+}
+
 void Renderer::ImplState::CreateSharedSamplers() {
-    MaterialAnisotropySampler = RhiDevice.CreateSampler(
-        rhi::SamplerDescription{
-            .LinearFilter = true,
-            .LinearMipFilter = true,
-            .AddressClamp = false,
-            .MaxAnisotropy = 8.0f,
-            .MaxLod = 16.0f,
-            .DebugName = "MaterialAnisotropySampler",
-        }
-    );
     LinearClampSampler = RhiDevice.CreateSampler(
         rhi::SamplerDescription{
             .LinearFilter = true,

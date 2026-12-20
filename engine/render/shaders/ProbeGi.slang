@@ -234,7 +234,7 @@ struct GiPushConstants {
     uint FirstProbe;             // probes traced this frame: ProbeCount from FirstProbe on, wrapping at TotalProbes
     uint ProbeCount;
     float4 RayRotation;          // quaternion xyzw turning this frame's ray directions
-    float Hysteresis;            // share of a probe's old light an update keeps once it has history
+    float HistoryWeight;         // share of a probe's old light an update keeps once it has history
     uint Reserved0;
     uint Reserved1;
     uint Reserved2;
