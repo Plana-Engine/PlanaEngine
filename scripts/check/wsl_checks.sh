@@ -3,8 +3,8 @@
 # linux, coverage and mutation steps of scripts/check/pre_pr_check.ps1 call it. Each step runs the CI job's own script and
 # preset on the CI job's Ubuntu release, so the thresholds, the lines counted and the Lavapipe golden images are CI's:
 #   tidy      distro plana-linux: Linux headless-debug clang-tidy jobs, on the changed files only
-#   coverage  distro plana-linux (Ubuntu 26.04, GCC 15, Mesa 26 like ubuntu-latest): Linux headless-debug build job,
-#             scripts/ci/coverage.sh
+#   coverage  distro plana-linux (Ubuntu 26.04, GCC 15, Mesa 26 like ubuntu-latest): Linux headless-debug test shards
+#             and coverage job, scripts/ci/coverage.sh
 #   mutation  distro plana-mutation (Ubuntu 24.04, Clang 19, Mull 0.39 like the Mutation job):
 #             scripts/ci/mutation_changed_lines.py
 #
@@ -120,7 +120,8 @@ coverage() {
         echo "wsl_checks: the Linux headless-debug build or its tests failed; changed-line coverage is not measured." >&2
         return 3
     fi
-    bash scripts/ci/coverage.sh build/headless-debug "${base}"
+    bash scripts/ci/coverage.sh counts build/headless-debug build/headless-debug/coverage/counts.json
+    bash scripts/ci/coverage.sh report build/headless-debug/coverage "${base}" build/headless-debug/coverage/counts.json
 }
 
 mutation() {
