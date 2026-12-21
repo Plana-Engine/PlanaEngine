@@ -167,6 +167,31 @@ void StepFirstPersonCameras(CameraRigStepWorld& TargetWorld, const PlayerInputs&
     );
 }
 
+void StepFixedAngleCameras(CameraRigStepWorld& TargetWorld) {
+    const CameraRigStepWorld& ReadWorld = TargetWorld;
+    TargetWorld.Each<world::TransformComponent, world::CameraComponent, FixedAngleCameraComponent>(
+        [&](world::EntityId CameraEntity,
+            world::TransformComponent& CameraTransform,
+            const world::CameraComponent& /*Camera*/,
+            const FixedAngleCameraComponent& Rig) {
+            if (!Rig.Enabled) {
+                return;
+            }
+            const world::EntityId TargetEntity = FindFollowedEntity(ReadWorld, Rig);
+            const auto* TargetTransform = ReadWorld.TryGet<world::TransformComponent>(TargetEntity);
+            if (TargetTransform == nullptr) {
+                return;
+            }
+            if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
+                Projection->FovYDeg = Rig.FovDeg;
+            }
+            CameraTransform.Rotation = FixedAngleRotation(Rig.YawDeg, Rig.PitchDeg);
+            const core::WorldPosition64 Pivot = TargetTransform->Position.Translated(Rig.PivotOffsetM);
+            CameraTransform.Position = Pivot.Translated(-CameraTransform.GetForward() * Rig.DistanceM);
+        }
+    );
+}
+
 }  // namespace
 
 const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
@@ -266,6 +291,36 @@ const core::TypeDescriptor& FirstPersonCameraRuntimeComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& FixedAngleCameraComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<FixedAngleCameraComponent>(
+            "Camera that follows the target character at one fixed angle and distance (top, side or quarter view); "
+            "the look input does not turn it."
+        )
+            .Requires<world::CameraComponent, world::TransformComponent>()
+            .MarkRootOnly()
+            .Field("Enabled", &FixedAngleCameraComponent::Enabled)
+            .Field("FollowPlayerSlot", &FixedAngleCameraComponent::FollowPlayerSlot)
+            .Describe("Player slot whose controlled character the camera follows while Target is unset")
+            .Field("Target", &FixedAngleCameraComponent::Target)
+            .Describe("Uuid of an entity to follow instead of the player's character (cutscene, spectating)")
+            .Field("YawDeg", &FixedAngleCameraComponent::YawDeg)
+            .Describe("Turn around the up axis; 0 looks along -Z, and the player walks up the screen along it")
+            .Field("PitchDeg", &FixedAngleCameraComponent::PitchDeg)
+            .Describe("Downward tilt: 90 = top view, 0 = side view")
+            .Range(-90.0, 90.0)
+            .Field("DistanceM", &FixedAngleCameraComponent::DistanceM)
+            .Describe("Distance from the pivot back along the view")
+            .AtLeast(0.1)
+            .Field("PivotOffsetM", &FixedAngleCameraComponent::PivotOffsetM)
+            .Describe("Point above the target the camera looks at")
+            .Field("FovDeg", &FixedAngleCameraComponent::FovDeg)
+            .Describe("Vertical field of view of a perspective Projection")
+            .Range(20.0, 130.0)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& CameraAimRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CameraAimRequest>("Turns a camera rig to look along a yaw and pitch")
@@ -282,6 +337,7 @@ void RegisterCameraRigComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ThirdPersonCameraRuntimeComponent>();
     TargetWorld.RegisterComponent<FirstPersonCameraComponent>();
     TargetWorld.RegisterComponent<FirstPersonCameraRuntimeComponent>();
+    TargetWorld.RegisterComponent<FixedAngleCameraComponent>();
     TargetWorld.RegisterRequest<CameraAimRequest>();
 }
 
@@ -376,6 +432,7 @@ void StepCameraRigs(CameraRigStepWorld TargetWorld) {
     );
 
     StepFirstPersonCameras(TargetWorld, Inputs, Aims);
+    StepFixedAngleCameras(TargetWorld);
 }
 
 std::optional<core::Quat> ResolveFirstPersonLook(
@@ -459,6 +516,12 @@ world::EntityId FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::Enti
     return TargetEntity.IsValid() ? ResolveOrbitPivot(SourceWorld, *Rig, TargetEntity) : world::EntityId{};
 }
 
+core::Quat FixedAngleRotation(core::Degrees YawDeg, core::Degrees PitchDeg) noexcept {
+    const core::Quat Yaw = glm::angleAxis(core::ToRadians(YawDeg).Value, core::Axis::Up);
+    const core::Quat Pitch = glm::angleAxis(-core::ToRadians(PitchDeg).Value, core::Axis::Right);
+    return glm::normalize(Yaw * Pitch);
+}
+
 bool WantsMouseLock(const world::World& SourceWorld) {
     const world::EntityId Camera = world::ActiveCameraOf(SourceWorld);
     if (const auto* Rig = SourceWorld.TryGet<FirstPersonCameraComponent>(Camera)) {
@@ -477,6 +540,7 @@ core::Json InspectCameraRigs(const world::World& SourceWorld) {
     };
     SourceWorld.Each<FirstPersonCameraComponent>(Count);
     SourceWorld.Each<ThirdPersonCameraComponent>(Count);
+    SourceWorld.Each<FixedAngleCameraComponent>(Count);
     return core::Json{
         {"subsystem", "plana::gameplay camera rigs"},
         {"active_rigs", Following},

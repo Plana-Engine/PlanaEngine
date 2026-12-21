@@ -40,6 +40,13 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
             );
         }
     });
+    World.Each<FixedAngleCameraComponent>([&](world::EntityId Camera, const FixedAngleCameraComponent& Rig) {
+        if (Rig.Enabled) {
+            LookYaws.push_back(
+                {.Camera = Camera, .Followed = FindFollowedEntity(World, Rig), .Yaw = core::ToRadians(Rig.YawDeg)}
+            );
+        }
+    });
     // A character followed by several rigs (a first/third-person pair) moves relative to the one on screen.
     const world::EntityId ActiveCamera = world::ActiveCameraOf(World);
     std::ranges::stable_partition(LookYaws, [&](const auto& Entry) {

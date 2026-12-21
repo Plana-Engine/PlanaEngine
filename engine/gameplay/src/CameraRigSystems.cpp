@@ -21,6 +21,7 @@ using CameraRigSystemWorld = world::SystemWorld<
         world::CameraComponent,
         ThirdPersonCameraComponent,
         FirstPersonCameraComponent,
+        FixedAngleCameraComponent,
         PlayerComponent,
         PlayerInputs,
         world::FixedTime,

@@ -18,7 +18,8 @@ using PlayerCharacterInputWorld = GameWorld<
         ThirdPersonCameraComponent,
         ThirdPersonCameraRuntimeComponent,
         FirstPersonCameraComponent,
-        FirstPersonCameraRuntimeComponent>,
+        FirstPersonCameraRuntimeComponent,
+        FixedAngleCameraComponent>,
     world::Writes<physics::CharacterMoveInputComponent>,
     world::Sends<physics::CharacterJumpRequest>>;
 
