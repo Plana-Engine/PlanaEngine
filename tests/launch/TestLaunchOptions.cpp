@@ -141,6 +141,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Editor.Options.Mode == plana::runtime::RuntimeMode::Window);
         CHECK_FALSE(Editor.Options.Maximized);
         CHECK(Parse({"--window", "--maximized"}).Options.Maximized);
+        CHECK(Editor.Options.AiChatDirectory.empty());
+        CHECK(Parse({"--editor", "--ai-chat-dir", "chat_2"}).Options.AiChatDirectory == "chat_2");
     }
     SECTION("image outputs render") {
         CHECK(Parse({"--capture", "a.png"}).Options.Render);

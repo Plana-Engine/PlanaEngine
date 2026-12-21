@@ -190,15 +190,43 @@ std::filesystem::path GetDefaultAiChatStateDirectory() {
     return GetExecutableDirectory() / "ai_chat";
 }
 
+ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Preferred) {
+    constexpr u32 MaxEditors = 16;
+    for (u32 Number = 1; Number <= MaxEditors; ++Number) {
+        std::filesystem::path Directory = Preferred;
+        if (Number > 1) {
+            Directory += std::format("_{}", Number);
+        }
+        core::Result<platform::ExclusiveFileLock> Lock =
+            platform::ExclusiveFileLock::TryAcquire(Directory / "in_use.lock");
+        if (Lock) {
+            ClaimedAiChatDirectory Claimed{.Directory = std::move(Directory), .Lock = std::nullopt};
+            Claimed.Lock.emplace(std::move(*Lock));
+            return Claimed;
+        }
+        if (Lock.error().Code != core::ErrorCode::Refused) {
+            PLANA_LOG_WARN("AI chat state is not locked: {}", Lock.error().Message);
+            return {.Directory = Preferred, .Lock = std::nullopt};
+        }
+    }
+    PLANA_LOG_WARN(
+        "AI chat: {} Editors already hold '{}' and its numbered copies",
+        MaxEditors,
+        platform::PathToUtf8(Preferred)
+    );
+    return {.Directory = Preferred, .Lock = std::nullopt};
+}
+
 AiChatPanel::AiChatPanel(
     agent::EditorCommandRegistry& InCommands,
-    std::filesystem::path ChatStateDirectory,
+    ClaimedAiChatDirectory ChatState,
     bool ConnectAtStart,
     runtime::GameLibrary* GameLibrary
 )
     : Commands(InCommands)
     , RuntimePtr(&InCommands.GetRuntime())
-    , StateDirectory(std::move(ChatStateDirectory))
+    , StateDirectory(std::move(ChatState.Directory))
+    , StateLock(std::move(ChatState.Lock))
     , AutoConnect(ConnectAtStart)
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
@@ -752,9 +780,14 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
             );
         }
     }
-    Plan.Arguments = agent::ReplaceSceneArgument(
-        platform::GetCurrentProcessArguments(),
-        Plan.FastRestartPath.empty() ? Plan.ScenePath : std::string()
+    Plan.Arguments = agent::ReplaceFlagArgument(
+        agent::ReplaceFlagArgument(
+            platform::GetCurrentProcessArguments(),
+            "--scene",
+            Plan.FastRestartPath.empty() ? Plan.ScenePath : std::string()
+        ),
+        "--ai-chat-dir",
+        platform::PathToUtf8(StateDirectory)
     );
 
     const std::string PlanPath = GetRestartPlanPath(StateDirectory).string();

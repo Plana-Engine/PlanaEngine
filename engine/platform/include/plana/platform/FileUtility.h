@@ -1,8 +1,9 @@
 #pragma once
 
 // Plain-file helpers shared by the VFS, the file watcher and the offline tools (cooker): UTF-8 <-> std::filesystem
-// path conversion and atomic writes.
+// path conversion, atomic writes and a file lock between processes.
 
+#include <cstdint>
 #include <filesystem>
 #include <span>
 #include <string>
@@ -18,5 +19,25 @@ namespace plana::platform {
 [[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path);
 
 [[nodiscard]] core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes);
+
+// Holds a file open so no other process (or second lock in this one) can take it; the destructor, or the process
+// ending in any way, lets it go. Refused while someone else holds it.
+class ExclusiveFileLock final {
+public:
+    [[nodiscard]] static core::Result<ExclusiveFileLock> TryAcquire(const std::filesystem::path& Path);
+
+    ExclusiveFileLock(ExclusiveFileLock&& Other) noexcept;
+    ExclusiveFileLock& operator=(ExclusiveFileLock&&) = delete;
+    ExclusiveFileLock(const ExclusiveFileLock&) = delete;
+    ExclusiveFileLock& operator=(const ExclusiveFileLock&) = delete;
+    ~ExclusiveFileLock();
+
+private:
+    explicit ExclusiveFileLock(std::intptr_t InNativeHandle) noexcept
+        : NativeHandle(InNativeHandle) {}
+
+    // A Windows HANDLE or a POSIX file descriptor; -1 when moved from.
+    std::intptr_t NativeHandle = -1;
+};
 
 }  // namespace plana::platform
