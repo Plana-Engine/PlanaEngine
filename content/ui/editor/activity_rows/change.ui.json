@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "screen": "editor_history_change",
+  "screen": "editor_activity_change",
   "entities": [
     {
       "name": "change",

@@ -1922,77 +1922,6 @@
       }
     },
     {
-      "name": "tab_undo_history",
-      "components": {
-        "Button": {
-          "style": "editor_tab"
-        },
-        "ChildOf": {
-          "parent": "tools_tab_row"
-        },
-        "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "flex_shrink_factor": 1,
-          "justify_content": "Center",
-          "overflow_x": "Clip",
-          "padding_left": "8px",
-          "padding_right": "8px"
-        },
-        "Panel": {
-          "style": "editor_tab_row"
-        },
-        "TabButton": {
-          "page": "undo_history"
-        }
-      }
-    },
-    {
-      "name": "tab_undo_history_icon_box",
-      "components": {
-        "ChildOf": {
-          "parent": "tab_undo_history"
-        },
-        "Node": {
-          "flex_shrink_factor": 0,
-          "margin_right": "6px"
-        }
-      }
-    },
-    {
-      "name": "tab_undo_history_icon",
-      "components": {
-        "ChildOf": {
-          "parent": "tab_undo_history_icon_box"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.icon.undo_history",
-          "style": "editor_icon_muted"
-        }
-      }
-    },
-    {
-      "name": "tab_undo_history_label",
-      "components": {
-        "ChildOf": {
-          "parent": "tab_undo_history"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.panel.undo_history",
-          "style": "editor_body"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        }
-      }
-    },
-    {
       "name": "tab_activity",
       "components": {
         "Button": {
@@ -3212,74 +3141,6 @@
       }
     },
     {
-      "name": "page_undo_history",
-      "components": {
-        "ChildOf": {
-          "parent": "tools"
-        },
-        "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "padding_left": "6px",
-          "padding_right": "6px",
-          "padding_top": "4px"
-        },
-        "TabPage": {
-          "name": "undo_history"
-        }
-      }
-    },
-    {
-      "name": "undo_history_note",
-      "components": {
-        "ChildOf": {
-          "parent": "page_undo_history"
-        },
-        "Node": {
-          "flex_shrink_factor": 0,
-          "height": "22px"
-        },
-        "Text": {
-          "key": "editor.text",
-          "style": "editor_muted"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "EditorShell.history_note",
-              "to": "Text.args.text"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "undo_history_rows",
-      "components": {
-        "ChildOf": {
-          "parent": "page_undo_history"
-        },
-        "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1,
-          "overflow_x": "Clip",
-          "overflow_y": "Scroll"
-        },
-        "ScrollPosition": {
-          "bar": "editor_scroll_bar"
-        },
-        "UiList": {
-          "from": "EditorShell.history_rows",
-          "template": "engine://ui/editor/history_rows/step.ui.json",
-          "virtual": true
-        }
-      }
-    },
-    {
       "name": "page_activity",
       "components": {
         "ChildOf": {
@@ -3342,8 +3203,8 @@
         },
         "UiList": {
           "from": "EditorShell.activity_rows",
-          "item_templates": ["engine://ui/editor/history_rows/activity_step.ui.json", "engine://ui/editor/history_rows/change.ui.json"],
-          "template": "engine://ui/editor/history_rows/activity_step.ui.json"
+          "item_templates": ["engine://ui/editor/activity_rows/activity_step.ui.json", "engine://ui/editor/activity_rows/change.ui.json"],
+          "template": "engine://ui/editor/activity_rows/activity_step.ui.json"
         }
       }
     },

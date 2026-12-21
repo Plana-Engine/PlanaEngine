@@ -18,9 +18,9 @@
 #include <unordered_set>
 #include <vector>
 
+#include "ActivityPanel.h"
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
-#include "EditHistoryPanel.h"
 #include "EditorShell.h"
 #include "FieldRows.h"
 #include "PerformancePanel.h"
@@ -127,7 +127,7 @@ struct EditorSession::ImplState {
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
-    EditHistoryPanel EditHistory;
+    ActivityPanel Activity;
     TimelinePanel Timeline;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
@@ -136,14 +136,13 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 11> ShellPages = {{
+    static constexpr std::array<ShellPage, 10> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
         {.Label = "editor.panel.output_log", .Page = "page_output_log"},
-        {.Label = "editor.panel.undo_history", .Page = "page_undo_history"},
         {.Label = "editor.panel.activity", .Page = "page_activity"},
         {.Label = "editor.panel.timeline", .Page = "page_timeline"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},

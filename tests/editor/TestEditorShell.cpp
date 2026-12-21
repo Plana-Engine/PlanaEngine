@@ -364,7 +364,7 @@ TEST_CASE("plana::editor play options drop-down changes the play speed", "[edito
     CHECK(Test.Engine.GetPlaySpeed() > 1.0);
 }
 
-TEST_CASE("plana::editor Undo History undoes up to a clicked step and Activity reverts an AI edit", "[editor][shell]") {
+TEST_CASE("plana::editor Activity lists only the AI's edits and reverts one", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -386,18 +386,6 @@ TEST_CASE("plana::editor Undo History undoes up to a clicked step and Activity r
     MoveTo(2.0, Chat);
     MoveTo(3.0, agent::EditSource::Human());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-
-    // Rows are 22 px, oldest first: a click on the first step undoes the two after it, then the last row redoes them.
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_undo_history")));
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    const ui::UiNodeRect Rows = Test.Node("undo_history_rows");
-    Test.Click(Rows.MinPixels + core::Vec2{60.0f, 11.0f});
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(X() == 1.0);
-    CHECK(Test.Commands.GetUndoStack().GetUndone().size() == 2u);
-    Test.Click(Rows.MinPixels + core::Vec2{60.0f, (22.0f * 2.0f) + 11.0f});
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(X() == 3.0);
 
     // Activity lists only the AI's step; Diff opens its changed field, Revert takes back only it.
     Test.Click(ShellTestEditor::Center(Test.Node("tab_activity")));
