@@ -20,6 +20,7 @@
 #include "AgentToolParams.h"
 #include "plana/agent/AssetImport.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -259,7 +260,7 @@ constexpr std::chrono::minutes CookTimeLimit{10};
     return Report.has_value() ? *std::move(Report) : core::Json::MakeObject();
 }
 
-// One entity that shows the cooked model: a skinned one also gets its skeleton (and a VRM its avatar).
+// One entity that shows the cooked model: a skinned one also gets its skeleton (and a VRM its avatar) and an Animator.
 [[nodiscard]] core::Json MakeModelPrefab(std::string_view Name, std::string_view Key, bool Skinned, bool Vrm) {
     core::Json Components{
         {"Transform", core::Json::MakeObject()},
@@ -271,6 +272,8 @@ constexpr std::chrono::minutes CookTimeLimit{10};
             SkinnedMesh["avatar_asset_path"] = std::format("{}/avatar", Key);
         }
         Components["SkinnedMesh"] = std::move(SkinnedMesh);
+        // Poses the skeleton (its bind pose until a clip or graph plays); without it the mesh is drawn unskinned.
+        Components["Animator"] = core::Json::MakeObject();
     }
     return core::Json{
         {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
@@ -435,7 +438,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
                                                            : Target;
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
     const std::string AssetPhysical = Vfs.ResolveMountedWritePath(AssetFile);
-    const std::string CookedManifest = Vfs.ResolveMountedWritePath("game://cooked/asset_manifest.json");
+    constexpr std::string_view CookedManifestPath = "game://cooked/asset_manifest.json";
+    const std::string CookedManifest = Vfs.ResolveMountedWritePath(CookedManifestPath);
     if (AssetPhysical.empty() || CookedManifest.empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -532,9 +536,14 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
         }
         Result["prefab"] = PrefabPath;
     }
+    // The cooker wrote the game's manifest, which the runtime watches only when it was there at start: read it now.
+    if (Kind != AssetImportKind::Sound) {
+        if (core::Result<void> Reloaded = TargetRuntime.GetAssetManager().ReloadManifest(CookedManifestPath);
+            !Reloaded) {
+            return core::Fail(std::move(Reloaded).error().WithContext("the cooked asset does not load"));
+        }
+    }
     Written.Keep();
-    // The cooker wrote a new manifest: read it now instead of waiting for the file watcher.
-    TargetRuntime.RequestFullReload();
     PLANA_LOG_INFO("Imported '{}' as {}", Params.SourcePath, Key);
     return Result;
 }

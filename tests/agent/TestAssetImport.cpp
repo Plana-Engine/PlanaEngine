@@ -156,8 +156,8 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     CHECK(std::filesystem::is_regular_file(Folder / "editor_camera.bin"));
     CHECK(std::filesystem::is_regular_file(Fixture.GameRoot.Path / "cooked" / "asset_manifest.json"));
 
-    REQUIRE(Fixture.Engine.StepFrames(1) == 1);
-    CHECK_FALSE(Fixture.Engine.GetAssetManager().ResolveCookedPath("game://models/props/camera/camera").empty());
+    // The game had no cooked manifest when the runtime started; the import read the new one.
+    CHECK(Fixture.Engine.GetAssetManager().ResolveCookedPath("game://models/props/camera/camera").ends_with(".passet"));
 
     const plana::core::Result<plana::core::Json> Spawned = Commands.Invoke(
         "prefab_spawn",
@@ -197,6 +197,7 @@ TEST_CASE(
     REQUIRE(Template);
     const plana::core::Json& Components = (*Template)->Entities.front().Components;
     CHECK(Components["SkinnedMesh"]["skeleton_asset_path"] == "game://models/dummy/skeleton");
+    CHECK(Components.Contains("Animator"));
 
     const auto Broken = Import(Commands, Fixture.Write("broken.glb", "not a glb"));
     REQUIRE_FALSE(Broken);
