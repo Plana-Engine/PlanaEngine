@@ -172,7 +172,7 @@ void StepFixedAngleCameras(CameraRigStepWorld& TargetWorld) {
     const CameraRigStepWorld& ReadWorld = TargetWorld;
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, FixedAngleCameraComponent>(
         [&](world::EntityId CameraEntity,
-            world::TransformComponent& CameraTransform,
+            world::TransformComponent CameraTransform,
             const world::CameraComponent& /*Camera*/,
             const FixedAngleCameraComponent& Rig) {
             if (!Rig.Enabled) {
@@ -189,6 +189,7 @@ void StepFixedAngleCameras(CameraRigStepWorld& TargetWorld) {
             CameraTransform.Rotation = FixedAngleRotation(Rig.YawDeg, Rig.PitchDeg);
             const core::WorldPosition64 Pivot = TargetTransform->Position.Translated(Rig.PivotOffsetM);
             CameraTransform.Position = Pivot.Translated(-CameraTransform.GetForward() * Rig.DistanceM);
+            TargetWorld.Set(CameraEntity, CameraTransform);
         }
     );
 }

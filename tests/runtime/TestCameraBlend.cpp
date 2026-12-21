@@ -26,11 +26,17 @@ struct TwoCameras {
     world::World& World = Engine.GetWorld();
     TwoCameras Cameras{};
     Cameras.From = World.Spawn("FromCamera");
-    World.AddOrReplace<world::TransformComponent>(Cameras.From).Position = core::WorldPosition64{0.0, 1.5, 4.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Cameras.From,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.5, 4.0}}
+    );
     World.AddOrReplace<world::CameraComponent>(Cameras.From);
     World.AddOrReplace<world::ProjectionComponent>(Cameras.From).FovYDeg = core::Degrees{50.0f};
     Cameras.To = World.Spawn("ToCamera");
-    World.AddOrReplace<world::TransformComponent>(Cameras.To).Position = core::WorldPosition64{10.0, 1.5, 4.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Cameras.To,
+        world::TransformComponent{.Position = core::WorldPosition64{10.0, 1.5, 4.0}}
+    );
     auto& To = World.AddOrReplace<world::CameraComponent>(Cameras.To);
     To.IsActive = false;
     To.Order = 1;

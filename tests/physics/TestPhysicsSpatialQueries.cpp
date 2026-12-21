@@ -375,7 +375,10 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     REQUIRE(QuadLease.IsValid());
 
     const plana::world::EntityId Wall = Harness.World.Spawn("AssetMeshWall");
-    Harness.World.AddOrReplace<plana::world::TransformComponent>(Wall).Position = {0.0, 1.0, -4.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Wall,
+        plana::world::TransformComponent{.Position = {0.0, 1.0, -4.0}}
+    );
     auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Wall);
     Collider.Shape = plana::physics::ColliderShapeKind::StaticTriangleMesh;
     Collider.MeshAssetPath = plana::core::MeshPath{"engine://test/physics_collider_quad"};

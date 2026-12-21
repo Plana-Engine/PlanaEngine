@@ -275,7 +275,10 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE(VroidAvatar->FindSocket(HipsJointName) == nullptr);
     const world::EntityId JointFallback = World.Spawn("TestJointFallback");
     World.AddOrReplace<world::TransformComponent>(JointFallback);
-    World.AddOrReplace<world::ChildOfComponent>(JointFallback).Parent = World.MakeRef(VroidEntity);
+    World.AddOrReplace<world::ChildOfComponent>(
+        JointFallback,
+        world::ChildOfComponent{.Parent = World.MakeRef(VroidEntity)}
+    );
     World.AddOrReplace<world::BoneSocketComponent>(JointFallback).SocketName = core::StringId::FromText(HipsJointName);
 
     bool SawLeftFootstep = false;
