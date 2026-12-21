@@ -1018,7 +1018,7 @@ bool Platform::ShowOpenFileDialog(std::string_view FilterName, std::string_view 
     }
     Impl->OpenDialogFilterName = FilterName;
     Impl->OpenDialogExtensions = Extensions;
-    static const SDL_DialogFileCallback OnPicked = [](void* UserData, const char* const* Files, int /*Filter*/) {
+    const auto OnPicked = [](void* UserData, const char* const* Files, i32 /*Filter*/) {
         if (Files == nullptr) {
             PLANA_LOG_WARN("The open-file dialog failed: {}", SDL_GetError());
             return;

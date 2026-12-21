@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <filesystem>
@@ -21,6 +20,7 @@
 #include "plana/agent/AssetImport.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -46,14 +46,6 @@ constexpr std::array<std::string_view, 3> ImageFolders = {"materials", "ui", "pa
 constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
 // A cook of one large model with 4K textures takes about a minute in a Debug build.
 constexpr std::chrono::minutes CookTimeLimit{10};
-
-[[nodiscard]] std::string ToLower(std::string_view Text) {
-    std::string Lower(Text);
-    std::ranges::transform(Lower, Lower.begin(), [](char Character) {
-        return static_cast<char>(std::tolower(static_cast<unsigned char>(Character)));
-    });
-    return Lower;
-}
 
 [[nodiscard]] bool IsNameCharacter(char Character) noexcept {
     return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '_' ||
@@ -313,7 +305,7 @@ private:
 }  // namespace
 
 std::optional<AssetImportKind> FindAssetImportKind(std::string_view Extension) {
-    const std::string Lower = ToLower(Extension);
+    const std::string Lower = core::ToLowerAscii(Extension);
     if (std::ranges::find(ModelExtensions, Lower) != ModelExtensions.end()) {
         return AssetImportKind::Model;
     }
@@ -327,7 +319,7 @@ std::optional<AssetImportKind> FindAssetImportKind(std::string_view Extension) {
 }
 
 std::string ExplainRefusedImport(std::string_view Extension) {
-    const std::string Lower = ToLower(Extension);
+    const std::string Lower = core::ToLowerAscii(Extension);
     std::string Hint;
     if (Lower == ".fbx" || Lower == ".obj" || Lower == ".blend" || Lower == ".dae") {
         Hint = " Export it from Blender (or your DCC tool) as glTF Binary (.glb).";
@@ -375,7 +367,7 @@ std::string_view AssetImportKindName(AssetImportKind Kind) noexcept {
 std::string MakeDefaultImportTarget(std::string_view SourcePath, AssetImportKind Kind) {
     const std::string Stem = platform::PathToUtf8(platform::Utf8ToPath(SourcePath).stem());
     std::string Name;
-    for (const char Character : ToLower(Stem)) {
+    for (const char Character : core::ToLowerAscii(Stem)) {
         const char Kept = IsNameCharacter(Character) ? Character : '_';
         if (Kept != '_' || (!Name.empty() && Name.back() != '_')) {
             Name.push_back(Kept);
@@ -417,7 +409,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
             std::format("'{}' is not a file (source_path must be an absolute path)", Params.SourcePath)
         );
     }
-    const std::string Extension = ToLower(platform::PathToUtf8(Source.extension()));
+    const std::string Extension = core::ToLowerAscii(platform::PathToUtf8(Source.extension()));
     const std::optional<AssetImportKind> Found = FindAssetImportKind(Extension);
     if (!Found.has_value()) {
         return core::Fail(core::ErrorCode::Unsupported, ExplainRefusedImport(Extension));
