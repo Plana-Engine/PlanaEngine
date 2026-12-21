@@ -156,7 +156,7 @@ function(_plana_mirror_game_content SRC_DIR DST_DIR)
             endif()
         endforeach()
     endif()
-    # Source models (.gltf/.glb/.vrm) and videos are only read cooked; a copy would put them in the package twice.
+    # Source models (.gltf/.glb/.vrm), sounds and videos are only read cooked; a copy would put them in a package twice.
     file(COPY "${SRC_DIR}/" DESTINATION "${DST_DIR}"
         PATTERN "cooked" EXCLUDE
         PATTERN "*.gltf" EXCLUDE
@@ -164,6 +164,9 @@ function(_plana_mirror_game_content SRC_DIR DST_DIR)
         PATTERN "*.vrm" EXCLUDE
         PATTERN "*.bin" EXCLUDE
         PATTERN "*.material.json" EXCLUDE
+        PATTERN "*.wav" EXCLUDE
+        PATTERN "*.mp3" EXCLUDE
+        PATTERN "*.flac" EXCLUDE
         PATTERN "*.mp4" EXCLUDE
         PATTERN "*.mov" EXCLUDE
         PATTERN "*.webm" EXCLUDE
@@ -264,7 +267,8 @@ endfunction()
 
 # Cooks a game's images (.png/.jpg/.jpeg/.tga), models (.gltf/.glb/.vrm), material instances (.material.json) and videos
 # (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/) to the keys
-# game://<path without extension>. Sounds (.wav/.mp3/.flac) are not cooked: the runtime plays them as they are.
+# game://<path without extension>, and sounds (.wav/.mp3/.flac, to Opus .paudio) to game://<path with extension>, the
+# path sound cues and sequences name.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
@@ -275,6 +279,9 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         "${CONTENT_DIR}/*.glb"
         "${CONTENT_DIR}/*.vrm"
         "${CONTENT_DIR}/*.material.json"
+        "${CONTENT_DIR}/*.wav"
+        "${CONTENT_DIR}/*.mp3"
+        "${CONTENT_DIR}/*.flac"
         "${CONTENT_DIR}/*.mp4"
         "${CONTENT_DIR}/*.mov"
         "${CONTENT_DIR}/*.webm"
@@ -307,6 +314,8 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     foreach(_rel IN LISTS _sources_rel)
         if(_rel MATCHES "\\.material\\.json$")
             string(REGEX REPLACE "\\.material\\.json$" "" _key "${_rel}")
+        elseif(_rel MATCHES "\\.(wav|mp3|flac)$")
+            set(_key "${_rel}")
         else()
             string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _key "${_rel}")
         endif()
@@ -328,7 +337,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
             "${_cooked_dir}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content/cooked"
         DEPENDS plana_cooker ${_sources}
-        COMMENT "Cooking the images, models and videos of game project '${NAME}' into ${_cooked_dir}"
+        COMMENT "Cooking the images, models, sounds and videos of game project '${NAME}' into ${_cooked_dir}"
         VERBATIM
     )
     add_custom_target(plana_cook_${NAME}_content DEPENDS "${_manifest}")
