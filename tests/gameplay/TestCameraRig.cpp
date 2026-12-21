@@ -4,6 +4,7 @@
 #include "TestRuntimeConfig.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
 #include "plana/platform/InputActionMap.h"
@@ -77,7 +78,7 @@ TEST_CASE("A first-person rig takes its field of view and pitch limits from its 
             gameplay::CameraAimRequest{
                 .Camera = World.MakeRef(Camera),
                 .YawDeg = core::Degrees{0.0f},
-                .PitchDeg = core::Degrees{89.0f},
+                .PitchDeg = core::Degrees{-89.0f},
             }
         );
     };
@@ -85,16 +86,16 @@ TEST_CASE("A first-person rig takes its field of view and pitch limits from its 
     AimDown();
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(Default.FovDeg.Value));
-    CHECK(PitchOf() == Catch::Approx(Default.PitchMaxDeg.Value));
+    CHECK(PitchOf() == Catch::Approx(Default.PitchMinDeg.Value));
 
     REQUIRE(World.ApplyEntityComponentsJson(
         Camera,
-        core::Json{{"FirstPersonCamera", {{"fov_deg", 50.0}, {"pitch_max_deg", 30.0}}}}
+        core::Json{{"FirstPersonCamera", {{"fov_deg", 50.0}, {"pitch_min_deg", -30.0}}}}
     ));
     AimDown();
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(50.0f));
-    CHECK(PitchOf() == Catch::Approx(30.0f));
+    CHECK(PitchOf() == Catch::Approx(-30.0f));
 }
 
 TEST_CASE("Look input turns a camera rig only on ticks that move", "[gameplay][camera]") {
@@ -127,6 +128,45 @@ TEST_CASE("Look input turns a camera rig only on ticks that move", "[gameplay][c
     CHECK(LookAndStep() < StartYawDeg);
 }
 
+TEST_CASE(
+    "A rig's pitch tilts the view like a Transform rotation's pitch, and moving the look down lowers it",
+    "[gameplay][camera]"
+) {
+    using namespace plana;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-pitch-sign")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Target = World.Spawn("Eyes");
+    World.AddOrReplace<world::TransformComponent>(Target);
+    const world::EntityId Camera = World.Spawn("FirstPersonCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Target);
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("Player")) =
+        gameplay::PlayerComponent{.Slot = 1, .Controlled = World.MakeRef(Target)};
+    World.SendRequest(
+        gameplay::CameraAimRequest{
+            .Camera = World.MakeRef(Camera),
+            .YawDeg = core::Degrees{30.0f},
+            .PitchDeg = core::Degrees{20.0f},
+        }
+    );
+    REQUIRE(Engine.StepFrame());
+    const core::Vec3 Forward = World.Get<world::TransformComponent>(Camera).GetForward();
+    const core::Vec3 Expected = core::QuatFromPitchYawRollDeg(core::Vec3{20.0f, 30.0f, 0.0f}) * core::Axis::Forward;
+    CHECK(Forward.x == Catch::Approx(Expected.x).margin(1e-4f));
+    CHECK(Forward.y == Catch::Approx(Expected.y).margin(1e-4f));
+    CHECK(Forward.z == Catch::Approx(Expected.z).margin(1e-4f));
+
+    platform::ResolvedInputActions LookDown{};
+    LookDown.LookDelta = core::Vec2{0.0f, 10.0f};
+    REQUIRE(Engine.SubmitPlayerInput(1u, LookDown));
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.Get<gameplay::FirstPersonCameraRuntimeComponent>(Camera).PitchDeg.Value < 20.0f);
+    CHECK(World.Get<world::TransformComponent>(Camera).GetForward().y < Forward.y);
+}
+
 TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and ignores look input", "[gameplay][camera]") {
     using namespace plana;
 
@@ -144,7 +184,7 @@ TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and igno
     World.GetOrAdd<world::ProjectionComponent>(Camera);
     auto& Rig = World.AddOrReplace<gameplay::FixedAngleCameraComponent>(Camera);
     Rig.FollowPlayerSlot = 1;
-    Rig.PitchDeg = core::Degrees{90.0f};
+    Rig.PitchDeg = core::Degrees{-90.0f};
     Rig.DistanceM = 10.0f;
     Rig.PivotOffsetM = core::Vec3{0.0f, 1.0f, 0.0f};
     Rig.FovDeg = core::Degrees{35.0f};

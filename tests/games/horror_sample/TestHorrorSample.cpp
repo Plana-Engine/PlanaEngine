@@ -1433,7 +1433,7 @@ TEST_CASE(
         gameplay::CameraAimRequest{
             .Camera = World.MakeRef(Camera),
             .YawDeg = core::Degrees{-80.0f},
-            .PitchDeg = core::Degrees{15.0f},
+            .PitchDeg = core::Degrees{-15.0f},
         }
     );
     REQUIRE(Engine.StepFrames(30) == 30u);
