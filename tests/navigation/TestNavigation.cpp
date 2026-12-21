@@ -175,7 +175,7 @@ TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "
     CHECK_FALSE(Navigation.IsBuilt());
     CHECK(Navigation.TryGetMesh() == nullptr);
     CHECK(Navigation.GetMeshVersion() == 0u);
-    Navigation.Build({});
+    Navigation.Build({}, {});
     CHECK(Navigation.IsBuilt());
     CHECK(Navigation.TryGetMesh() == nullptr);
     const std::vector<core::Vec3> Floor{
@@ -188,7 +188,7 @@ TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "
     };
     Navigation.Reset();
     CHECK_FALSE(Navigation.IsBuilt());
-    Navigation.Build(Floor);
+    Navigation.Build({}, Floor);
     CHECK(Navigation.IsBuilt());
     REQUIRE(Navigation.TryGetMesh() != nullptr);
     const u64 BuiltVersion = Navigation.GetMeshVersion();

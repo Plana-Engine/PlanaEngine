@@ -217,9 +217,6 @@ bool Renderer::ImplState::EnsureDebugLineBufferCapacity(usize NeededVertices) {
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureDebugLineBufferCapacity::Grow");
 
-    if (Overlay.DebugLineBuffers[0].IsValid()) {
-        RhiDevice.WaitIdle();
-    }
     const usize NewCap = std::max<usize>(NeededVertices * 2ULL, InitialMaxDebugLineVertices);
     for (rhi::BufferHandle& Buffer : Overlay.DebugLineBuffers) {
         if (Buffer.IsValid()) {
@@ -249,9 +246,6 @@ bool Renderer::ImplState::EnsureOverlayBufferCapacity(usize NeededVertices, usiz
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureOverlayBufferCapacity::Grow");
 
-    if (Overlay.OverlayVertexBuffers[0].IsValid() || Overlay.OverlayIndexBuffers[0].IsValid()) {
-        RhiDevice.WaitIdle();
-    }
     const usize NewVertexCap = std::max<usize>(NeededVertices * 2ULL, InitialOverlayVertices);
     const usize NewIndexCap = std::max<usize>(NeededIndices * 2ULL, InitialOverlayIndices);
     for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
@@ -294,9 +288,6 @@ bool Renderer::ImplState::EnsureInstanceAndIndirectCapacity(usize NeededInstance
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureInstanceAndIndirectCapacity::Grow");
 
-    if (FrameBuffers.InstanceBuffers[0].IsValid() || FrameBuffers.IndirectBuffers[0].IsValid()) {
-        RhiDevice.WaitIdle();
-    }
     const usize NewCap = std::max<usize>(Required * 2ULL, InitialMaxInstances);
     for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
         if (FrameBuffers.InstanceBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
@@ -350,9 +341,6 @@ bool Renderer::ImplState::EnsureBonePaletteCapacity(usize NeededMatrices) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureBonePaletteCapacity::Grow");
-    if (FrameBuffers.BonePaletteBuffers[0].IsValid()) {
-        RhiDevice.WaitIdle();
-    }
     const usize NewCap = std::max<usize>(Required * 2ULL, 512ULL);
     for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
         if (FrameBuffers.BonePaletteBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
@@ -386,9 +374,6 @@ bool Renderer::ImplState::EnsureActiveMorphCapacity(usize NeededChannels) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureActiveMorphCapacity::Grow");
-    if (FrameBuffers.ActiveMorphBuffers[0].IsValid()) {
-        RhiDevice.WaitIdle();
-    }
     const usize NewCap = std::max<usize>(Required * 2ULL, 256ULL);
     for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
         if (FrameBuffers.ActiveMorphBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
@@ -418,6 +403,7 @@ bool Renderer::ImplState::EnsureActiveMorphCapacity(usize NeededChannels) {
 
 void Renderer::ImplState::DestroyViewportTargets() {
     if (Targets.ViewportColor.IsValid() || Targets.HdrSceneColor.IsValid()) {
+        // The new targets take over the same bindless slots (UpdateBindlessTexture), which frames in flight read.
         RhiDevice.WaitIdle();
     }
     if (Targets.ViewportColor.IsValid()) {
@@ -696,6 +682,7 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
         return true;
     }
 
+    // The new targets take over the same bindless slots (UpdateBindlessTexture), which frames in flight read.
     RhiDevice.WaitIdle();
     if (Targets.SceneColor.IsValid()) {
         RhiDevice.DestroyTexture(Targets.SceneColor);
@@ -773,7 +760,6 @@ bool Renderer::ImplState::EnsureGpuStorageBuffer(
     const char* Name
 ) {
     if (Buffer.IsValid()) {
-        RhiDevice.WaitIdle();
         RhiDevice.UnregisterBindlessStorageBuffer(Bindless);
         RhiDevice.DestroyBuffer(Buffer);
         Bindless = rhi::Device::InvalidBindlessIndex;

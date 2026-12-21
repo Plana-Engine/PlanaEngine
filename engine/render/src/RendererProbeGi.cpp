@@ -49,6 +49,7 @@ bool Renderer::ImplState::EnsureProbeGiTopLevel(u32 InstanceCount) {
         return true;
     }
     if (ProbeGi.TopLevel.IsValid()) {
+        // SetSceneAccelerationStructure rewrites the one scene descriptor that frames in flight still read.
         RhiDevice.WaitIdle();
         RhiDevice.DestroyAccelerationStructure(ProbeGi.TopLevel);
     }
