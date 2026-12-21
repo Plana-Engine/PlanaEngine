@@ -165,6 +165,8 @@ void ApplyCameraBlend(world::DrawnCamera& Drawn) {
     Drawn.Pose.Rotation = core::SlerpShortest(Drawn.BlendFromPose.Rotation, Drawn.Pose.Rotation, Eased);
     Drawn.Projection.FovYDeg =
         core::Degrees{glm::mix(Drawn.BlendFromProjection.FovYDeg.Value, Drawn.Projection.FovYDeg.Value, Eased)};
+    Drawn.Projection.OrthographicHeightM =
+        glm::mix(Drawn.BlendFromProjection.OrthographicHeightM, Drawn.Projection.OrthographicHeightM, Eased);
 }
 
 void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {

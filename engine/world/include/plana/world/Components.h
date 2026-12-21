@@ -258,8 +258,17 @@ struct CameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+enum class ProjectionKind : u8 {
+    Perspective = 0,
+    Orthographic = 1,
+};
+
+// How a camera maps the world onto the screen: Perspective uses FovYDeg, Orthographic (top/side views, no
+// foreshortening) shows OrthographicHeightM meters from the bottom to the top of the screen.
 struct ProjectionComponent {
+    ProjectionKind Kind = ProjectionKind::Perspective;
     core::Degrees FovYDeg{55.0f};
+    f32 OrthographicHeightM = 10.0f;
     f32 NearPlaneM = 0.1f;
     f32 FarPlaneM = 2000.0f;
 

@@ -97,8 +97,12 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
         core::Vec2{1.0f / static_cast<f32>(std::max(1u, OutputW)), 1.0f / static_cast<f32>(std::max(1u, OutputH))};
     Push.NearPlane = Camera.NearPlane;
     Push.FarPlane = Camera.FarPlane;
-    Push.HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f);
-    Push.HalfFovSlopeX = Push.HalfFovSlopeY * Camera.AspectRatio;
+    const ViewShape View = Camera.ComputeViewShape();
+    Push.HalfSlopeX = View.HalfSlope.x;
+    Push.HalfSlopeY = View.HalfSlope.y;
+    Push.HalfOffsetX = View.HalfOffset.x;
+    Push.HalfOffsetY = View.HalfOffset.y;
+    Push.Orthographic = Camera.Orthographic ? 1u : 0u;
     Push.MaxDistanceM = std::max(ReflectionConfig.MaxDistanceM, 0.0f);
     Push.ThicknessM = std::max(ReflectionConfig.ThicknessM, 0.0f);
     Push.JitterNdc = F.ScreenJitterNdc;

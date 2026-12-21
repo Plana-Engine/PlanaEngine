@@ -54,8 +54,7 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
     }
 
     const LightClusterView ClusterView{
-        .HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f),
-        .AspectRatio = Camera.AspectRatio,
+        .Shape = Camera.ComputeViewShape(),
         .NearPlane = Camera.NearPlane,
         .FarPlane = Camera.FarPlane,
     };

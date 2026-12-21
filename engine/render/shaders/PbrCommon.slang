@@ -249,8 +249,8 @@ public struct GpuSceneGlobals {
 
     public uint FogParamsBindless;
     public uint FogIntegratedBindless;
-    public uint FogReserved0;
-    public uint FogReserved1;
+    public uint CameraOrthographic;            // 1 = orthographic projection (see ViewShape)
+    public float CameraOrthographicHalfHeight; // half the view height in meters (orthographic)
     public uint DecalBufferBindless;
     public uint DecalClusterGridBindless;
     public uint DecalClusterIndexBindless;
@@ -383,9 +383,27 @@ public float3 DecodeOctahedralNormal(uint Packed) {
     return normalize(N);
 }
 
-// Converts a Vulkan [0, 1] perspective depth sample into positive view-space distance.
-public float LinearizeViewDepth(float DeviceDepth, float NearPlane, float FarPlane) {
+// Converts a Vulkan [0, 1] depth sample into positive view-space depth; an orthographic projection stores it linearly.
+public float LinearizeViewDepth(float DeviceDepth, float NearPlane, float FarPlane, bool Orthographic) {
+    if (Orthographic) {
+        return NearPlane + DeviceDepth * (FarPlane - NearPlane);
+    }
     return (NearPlane * FarPlane) / max(FarPlane - DeviceDepth * (FarPlane - NearPlane), 1e-6);
+}
+
+public float LinearizeSceneDepth(GpuSceneGlobals Globals, float DeviceDepth) {
+    return LinearizeViewDepth(DeviceDepth, Globals.CameraParams.x, Globals.CameraParams.y,
+                              Globals.CameraOrthographic != 0u);
+}
+
+// The view's visible half-size at a view depth: HalfSlope * Depth + HalfOffset (a perspective view has only the
+// slope, an orthographic one only the offset; see render::ViewShape).
+public float2 SceneViewHalfExtentAt(GpuSceneGlobals Globals, float Depth) {
+    if (Globals.CameraOrthographic != 0u) {
+        float HalfHeight = Globals.CameraOrthographicHalfHeight;
+        return float2(HalfHeight * Globals.CameraParams.w, HalfHeight);
+    }
+    return float2(Globals.CameraParams.z * Globals.CameraParams.w, Globals.CameraParams.z) * Depth;
 }
 
 public float3 ToonRgbToHsv(float3 C) {

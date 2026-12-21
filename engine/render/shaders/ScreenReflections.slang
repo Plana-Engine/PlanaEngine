@@ -27,8 +27,8 @@ struct ScreenReflectionPushConstants {
     float2 OutputInverseResolution;
     float NearPlane;
     float FarPlane;
-    float HalfFovSlopeX;
-    float HalfFovSlopeY;
+    float HalfSlopeX;     // the view shape (render::ViewShape): visible half-size at depth z is
+    float HalfSlopeY;     // HalfSlope * z + HalfOffset
     float MaxDistanceM;
     float ThicknessM;
     float2 JitterNdc;
@@ -36,7 +36,11 @@ struct ScreenReflectionPushConstants {
     uint RefineStepCount;
     float ScreenEdgeFade;         // width of the fade at the screen border, as a fraction of the screen
     float ThicknessPerM;          // added to ThicknessM per meter of view depth
+    uint Orthographic;            // 1 = orthographic projection
+    float HalfOffsetX;
+    float HalfOffsetY;
     uint Reserved0;
+    uint Reserved1;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -65,17 +69,26 @@ float4 SampleNormalRoughness(float2 Uv) {
     return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
 }
 
+float2 HalfExtentAt(float ViewZ) {
+    return float2(Push.HalfSlopeX, Push.HalfSlopeY) * ViewZ + float2(Push.HalfOffsetX, Push.HalfOffsetY);
+}
+
+// Unit vector from a view-space point toward the eye: the same everywhere for an orthographic view.
+float3 TowardEye(float3 P) {
+    return (Push.Orthographic != 0u) ? float3(0.0, 0.0, -1.0) : normalize(-P);
+}
+
 float ViewDepthFromDevice(float DeviceDepth) {
-    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane);
+    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane, Push.Orthographic != 0u);
 }
 
 float3 ViewPositionFromUv(float2 Uv, float ViewZ) {
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
-    return float3(Ndc.x * Push.HalfFovSlopeX * ViewZ, Ndc.y * Push.HalfFovSlopeY * ViewZ, ViewZ);
+    return float3(Ndc * HalfExtentAt(ViewZ), ViewZ);
 }
 
 float2 UvFromViewPosition(float3 P) {
-    float2 Ndc = float2(P.x / (P.z * Push.HalfFovSlopeX), P.y / (P.z * Push.HalfFovSlopeY)) + Push.JitterNdc;
+    float2 Ndc = P.xy / HalfExtentAt(P.z) + Push.JitterNdc;
     return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
 }
 
@@ -211,7 +224,7 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
     }
     float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     float3 N = ViewFromWorldDirection(Globals, normalize(NormalRoughness.xyz));
-    float3 V = normalize(-P);
+    float3 V = TowardEye(P);
     if (dot(N, V) <= 0.0) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }

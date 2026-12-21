@@ -17,7 +17,7 @@ struct MotionBlurPushConstants {
     float MaxRadiusPixels;
     uint FrameIndex;
     float SoftDepthExtentM; // depth difference over which one surface counts as behind another
-    float Reserved0;
+    uint Orthographic;   // 1 = orthographic projection (linear depth)
     float Reserved1;
 };
 
@@ -41,6 +41,9 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
 float SampleViewDepth(float2 Uv) {
     float DeviceDepth =
         BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
+    if (Push.Orthographic != 0u) {
+        return Push.NearPlane + DeviceDepth * (Push.FarPlane - Push.NearPlane);
+    }
     return (Push.NearPlane * Push.FarPlane) /
            max(Push.FarPlane - DeviceDepth * (Push.FarPlane - Push.NearPlane), 1e-6);
 }
