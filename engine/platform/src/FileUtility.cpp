@@ -3,6 +3,20 @@
 #include <atomic>
 #include <format>
 #include <fstream>
+#include <utility>
+
+#include "plana/platform/Process.h"
+
+#if defined(_WIN32)
+#include <Windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+#endif
 
 namespace plana::platform {
 
@@ -30,7 +44,8 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
 
     const u64 Sequence = TemporaryFileCounter.fetch_add(1, std::memory_order_relaxed);
     std::filesystem::path TemporaryPath = TargetPath;
-    TemporaryPath += ".tmp." + std::to_string(Sequence);
+    // The process id keeps two engines that write the same file at once (the shared shader cache) off one temporary.
+    TemporaryPath += std::format(".tmp.{}.{}", GetCurrentProcessIdentifier(), Sequence);
     {
         std::ofstream Out(TemporaryPath, std::ios::binary | std::ios::trunc);
         if (!Out.is_open()) {
@@ -69,5 +84,83 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
     }
     return {};
 }
+
+ExclusiveFileLock::ExclusiveFileLock(ExclusiveFileLock&& Other) noexcept
+    : WindowsHandle(std::exchange(Other.WindowsHandle, nullptr))
+    , Descriptor(std::exchange(Other.Descriptor, -1)) {}
+
+#if defined(_WIN32)
+
+core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesystem::path& Path) {
+    std::error_code Ignored;
+    std::filesystem::create_directories(Path.parent_path(), Ignored);
+    // No sharing: a second open of the file fails until this handle closes.
+    HANDLE File = CreateFileW(
+        Path.c_str(),
+        GENERIC_READ | GENERIC_WRITE,
+        0,
+        nullptr,
+        OPEN_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    if (File == INVALID_HANDLE_VALUE) {
+        const DWORD Error = GetLastError();
+        if (Error == ERROR_SHARING_VIOLATION) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("'{}' is held by another process", PathToUtf8(Path))
+            );
+        }
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' cannot be opened (error {})", PathToUtf8(Path), Error)
+        );
+    }
+    return ExclusiveFileLock(File, -1);
+}
+
+ExclusiveFileLock::~ExclusiveFileLock() {
+    if (WindowsHandle != nullptr) {
+        CloseHandle(WindowsHandle);
+    }
+}
+
+#else
+
+core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesystem::path& Path) {
+    std::error_code Ignored;
+    std::filesystem::create_directories(Path.parent_path(), Ignored);
+    const i32 File = open(Path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (File < 0) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' cannot be opened: {}", PathToUtf8(Path), std::strerror(errno))
+        );
+    }
+    if (flock(File, LOCK_EX | LOCK_NB) != 0) {
+        const i32 Error = errno;
+        close(File);
+        if (Error == EWOULDBLOCK) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("'{}' is held by another process", PathToUtf8(Path))
+            );
+        }
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' cannot be locked: {}", PathToUtf8(Path), std::strerror(Error))
+        );
+    }
+    return ExclusiveFileLock(nullptr, File);
+}
+
+ExclusiveFileLock::~ExclusiveFileLock() {
+    if (Descriptor != -1) {
+        close(Descriptor);
+    }
+}
+
+#endif
 
 }  // namespace plana::platform

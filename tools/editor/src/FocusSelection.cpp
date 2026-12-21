@@ -28,10 +28,10 @@ LocalSphere MeshSphereOf(asset::AssetManager& Assets, const render::RenderObject
         return {.RadiusM = BuiltinPrimitiveRadiusM};
     }
     const asset::MeshLease Lease = Assets.LoadMeshAsync(Object.CookedMeshPath);
-    if (!Lease.IsValid() || Assets.GetMeshState(Lease) != asset::AssetLoadState::Ready) {
+    if (!Lease.IsValid() || Assets.GetMeshState(Lease.Get()) != asset::AssetLoadState::Ready) {
         return {.RadiusM = NoMeshRadiusM};
     }
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease);
+    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
     if (Mesh == nullptr) {
         return {.RadiusM = NoMeshRadiusM};
     }

@@ -334,3 +334,36 @@ TEST_CASE("GamePhysics answers every query the same as the physics world it read
     CHECK_FALSE(GamePhysicsView.IsBodyActive(Wall));
     CHECK(GamePhysicsView.IsBodyActive(Ball) == Harness.Physics.IsBodyActive(Ball));
 }
+
+TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh assets", "[physics][asset]") {
+    PhysicsTestHarness Harness;
+
+    plana::asset::MeshAssetData Quad{};
+    Quad.Vertices = {
+        plana::asset::PbrStaticVertex{.Position = {-1.0f, -1.0f, 0.0f}},
+        plana::asset::PbrStaticVertex{.Position = {1.0f, -1.0f, 0.0f}},
+        plana::asset::PbrStaticVertex{.Position = {1.0f, 1.0f, 0.0f}},
+        plana::asset::PbrStaticVertex{.Position = {-1.0f, 1.0f, 0.0f}},
+    };
+    Quad.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
+    const plana::asset::MeshLease QuadLease =
+        Harness.Assets.RegisterMemoryMesh("engine://test/physics_collider_quad", std::move(Quad));
+    REQUIRE(QuadLease.IsValid());
+
+    const plana::world::EntityId Wall = Harness.World.Spawn("AssetMeshWall");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Wall).Position = {0.0, 1.0, -4.0};
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Wall);
+    Collider.Shape = plana::physics::ColliderShapeKind::StaticTriangleMesh;
+    Collider.MeshAssetPath = plana::core::MeshPath{"engine://test/physics_collider_quad"};
+
+    Harness.StepTicks(1);
+
+    const plana::physics::RaycastHit Hit = Harness.Physics.RaycastClosest({
+        .Origin = {0.0, 1.0, 0.0},
+        .Direction = {0.0f, 0.0f, -1.0f},
+        .MaxDistance = 10.0f,
+    });
+    REQUIRE(Hit.Hit);
+    CHECK(Hit.Entity == Wall);
+    CHECK(Hit.Distance == Catch::Approx(4.0f).margin(0.05f));
+}

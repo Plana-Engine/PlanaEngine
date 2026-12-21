@@ -59,6 +59,8 @@ public:
     Json& operator=(const Json& Other);
     Json& operator=(Json&& Other) noexcept;
     ~Json();
+    // Json values convert implicitly from JSON primitives and containers (object/array literals and FieldCodec).
+    // NOLINTBEGIN(google-explicit-constructor)
     Json(std::nullptr_t) noexcept;
     Json(bool Value) noexcept;
     template <typename IntegerType>
@@ -75,6 +77,7 @@ public:
     template <typename ElementType, usize Count>
         requires std::is_constructible_v<Json, const ElementType&>
     Json(const std::array<ElementType, Count>& Elements);
+    // NOLINTEND(google-explicit-constructor)
     Json(std::initializer_list<JsonListItem> Items);
 
     [[nodiscard]] static Json MakeArray(std::initializer_list<Json> Elements = {});
@@ -162,6 +165,7 @@ class JsonListItem final {
 public:
     template <typename ValueType>
         requires std::is_constructible_v<Json, ValueType&&>
+    // NOLINTNEXTLINE(google-explicit-constructor): accepts any Json-convertible element inside initializer lists
     JsonListItem(ValueType&& InValue)
         : Value(std::forward<ValueType>(InValue)) {}
     JsonListItem(std::initializer_list<JsonListItem> Items)

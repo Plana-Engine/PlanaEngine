@@ -200,11 +200,24 @@ struct Runtime::Impl {
         core::Json RepeatedChanges = core::Json::MakeArray();
         usize NextRepeatedChange = 0;
         u64 FastUntilTick = 0;
+        u64 EndTick = 0;
+        // A rewind: plays every tick fast, keeps the unsaved scene edits and the recording's start, compares no hash.
+        bool Rewinding = false;
         std::string ExpectedStateHash;
         std::string Phase = "idle";
         core::Json Result = core::Json::MakeObject();
     };
     ReplayState Replay;
+
+    // The play a rewind goes back over (Runtime::RewindTo): the input recording as it was before the first rewind,
+    // kept while rewinds move back and forth and dropped once a tick moves game time again or another scene loads.
+    struct RewindState {
+        core::Json Timeline;
+        InputTickLog Ticks;
+        f64 LengthSec = 0.0;
+        u64 SceneGeneration = 0;
+    };
+    RewindState Rewind;
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();

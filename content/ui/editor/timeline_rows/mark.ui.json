@@ -1,0 +1,41 @@
+{
+  "schema_version": 5,
+  "screen": "editor_timeline_mark",
+  "entities": [
+    {
+      "name": "mark",
+      "components": {
+        "Node": {
+          "border_left_pixels": 1,
+          "height": "100%",
+          "left": "0%",
+          "padding_left": "3px",
+          "position_type": "Absolute",
+          "top": "0px"
+        },
+        "Panel": {
+          "style": "editor_timeline_mark"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.left",
+              "to": "Node.left"
+            },
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

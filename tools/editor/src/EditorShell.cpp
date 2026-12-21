@@ -74,6 +74,18 @@ const core::TypeDescriptor& EditorContentItem::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& EditorTimelineItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorTimelineItem>("One block of an Editor timeline track")
+            .Field("Template", &EditorTimelineItem::Template)
+            .Field("Left", &EditorTimelineItem::Left)
+            .Field("Top", &EditorTimelineItem::Top)
+            .Field("Width", &EditorTimelineItem::Width)
+            .Field("Label", &EditorTimelineItem::Label)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& EditorChatItem::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorChatItem>("One row of the Editor's AI Chat")
                                                        .Field("Template", &EditorChatItem::Template)
@@ -115,6 +127,15 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PlayKeys", &EditorShellResource::PlayKeys)
             .Field("StopKeys", &EditorShellResource::StopKeys)
             .Field("StepKeys", &EditorShellResource::StepKeys)
+            .Field("TimelineFraction", &EditorShellResource::TimelineFraction)
+            .Field("TimelinePlayhead", &EditorShellResource::TimelinePlayhead)
+            .Field("TimelineText", &EditorShellResource::TimelineText)
+            .Field("TimelineNote", &EditorShellResource::TimelineNote)
+            .Field("TimelinePlayIcon", &EditorShellResource::TimelinePlayIcon)
+            .Field("TimelineMarks", &EditorShellResource::TimelineMarks)
+            .Field("TimelineTracks", &EditorShellResource::TimelineTracks)
+            .Field("TimelineItems", &EditorShellResource::TimelineItems)
+            .Field("StepBackKeys", &EditorShellResource::StepBackKeys)
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
             .Field("Status", &EditorShellResource::Status)
@@ -199,6 +220,12 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
+        "editor.timeline_scrub"_id,
+        "editor.timeline_to_start"_id,
+        "editor.timeline_step_back"_id,
+        "editor.timeline_play"_id,
+        "editor.timeline_step_forward"_id,
+        "editor.timeline_to_end"_id,
         "editor.deselect"_id,
         "editor.select_entity"_id,
         "editor.field_header"_id,

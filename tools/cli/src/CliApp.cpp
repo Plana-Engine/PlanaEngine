@@ -278,6 +278,7 @@ i32 RunCli(
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.StartPaused = true;
         ToolsConfig.GameLibrary = Library;
+        ToolsConfig.AiChatStateDirectory = Parsed->AiChatDirectory;
         if (!ActiveEditor->Initialize(Commands, ToolsConfig)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);

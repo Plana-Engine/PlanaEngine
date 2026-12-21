@@ -125,7 +125,7 @@ TEST_CASE(
 
     const asset::MaterialLease Lease = Assets.LoadMaterialSync("engine://materials/neon_cyan");
     REQUIRE(Lease.IsValid());
-    const asset::MaterialAssetPtr Loaded = Assets.GetMaterial(Lease);
+    const asset::MaterialAssetPtr Loaded = Assets.GetMaterial(Lease.Get());
     REQUIRE(Loaded != nullptr);
 
     // Overridden by child

@@ -15,6 +15,7 @@ add_library(plana_editor_lib STATIC
     src/FocusSelection.cpp
     src/PerformancePanel.cpp
     src/Shortcuts.cpp
+    src/TimelinePanel.cpp
     src/ViewMenu.cpp
     src/SceneHandoff.cpp
 )

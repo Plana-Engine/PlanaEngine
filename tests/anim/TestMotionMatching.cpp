@@ -291,7 +291,7 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
             const f32 TimeSec = static_cast<f32>(Tick) / RateHz;
             anim::RecordMotionRootHistory(
                 History,
-                core::Vec2{-TimeSec, 0.0f},
+                core::DVec2{-static_cast<f64>(TimeSec), 0.0},
                 YawRad,
                 Tick == 0 ? 0.0f : 1.0f / RateHz
             );
@@ -311,7 +311,8 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
     anim::MotionRootHistory Turning;
     for (i32 Tick = 0; Tick <= 90; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) / 60.0f;
-        const core::Vec2 Position{std::cos(TimeSec) - 1.0f, -std::sin(TimeSec)};
+        const f64 TimeSecD = static_cast<f64>(TimeSec);
+        const core::DVec2 Position{std::cos(TimeSecD) - 1.0, -std::sin(TimeSecD)};
         anim::RecordMotionRootHistory(Turning, Position, TimeSec, Tick == 0 ? 0.0f : 1.0f / 60.0f);
     }
     anim::MotionTrajectoryQuery Curve;
@@ -322,7 +323,7 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
     CHECK(glm::length(Curve.PastPositionsM.back()) == Approx(2.0f * std::sin(BackSec * 0.5f)).margin(0.01f));
 
     anim::MotionRootHistory Fresh;
-    anim::RecordMotionRootHistory(Fresh, core::Vec2{3.0f, 4.0f}, 1.0f, 0.0f);
+    anim::RecordMotionRootHistory(Fresh, core::DVec2{3.0, 4.0}, 1.0f, 0.0f);
     anim::MotionTrajectoryQuery Standing;
     anim::ReadMotionRootHistory(Fresh, Standing);
     CHECK(Standing.HasPast);

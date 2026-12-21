@@ -493,13 +493,13 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
     }
     return Impl->RetireWhere(
         [&](const CachedGpuMesh& Mesh) {
-            return Assets.GetMeshState(Mesh.CpuLease) == asset::AssetLoadState::Unloaded;
+            return Assets.GetMeshState(Mesh.CpuLease.Get()) == asset::AssetLoadState::Unloaded;
         },
         [&](const CachedGpuMaterial& Material) {
-            return Assets.GetMaterialState(Material.CpuLease) == asset::AssetLoadState::Unloaded;
+            return Assets.GetMaterialState(Material.CpuLease.Get()) == asset::AssetLoadState::Unloaded;
         },
         [&](const CachedGpuTexture& Texture) {
-            return Assets.GetTextureState(Texture.CpuLease) == asset::AssetLoadState::Unloaded;
+            return Assets.GetTextureState(Texture.CpuLease.Get()) == asset::AssetLoadState::Unloaded;
         }
     );
 }

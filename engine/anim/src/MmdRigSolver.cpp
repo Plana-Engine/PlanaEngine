@@ -91,7 +91,7 @@ public:
     }
 
     [[nodiscard]] core::Vec3 Position(u32 Joint) {
-        return {Model(Joint)[3]};
+        return core::Vec3{Model(Joint)[3]};
     }
 
 private:

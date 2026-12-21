@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -191,6 +193,68 @@ void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutAction
         OutActions.Axes[Axis.first] = Axis.second;
     }
     OutSimDeltaSec = Source.SimDeltaSec;
+}
+
+f64 InputTickLog::GetSimTimeSec(u64 Ticks) const noexcept {
+    f64 Elapsed = 0.0;
+    for (const Run& Source : Runs) {
+        if (Source.FirstTick >= Ticks) {
+            break;
+        }
+        Elapsed += static_cast<f64>(std::min(Source.Count, Ticks - Source.FirstTick)) * Source.SimDeltaSec;
+    }
+    return Elapsed;
+}
+
+u64 InputTickLog::CountTicksForSimTime(f64 SimTimeSec) const noexcept {
+    constexpr f64 Tolerance = 1.0e-9;
+    f64 Elapsed = 0.0;
+    for (const Run& Source : Runs) {
+        if (Elapsed >= SimTimeSec - Tolerance) {
+            return Source.FirstTick;
+        }
+        if (Source.SimDeltaSec > 0.0) {
+            const f64 Needed = std::ceil((SimTimeSec - Elapsed - Tolerance) / Source.SimDeltaSec);
+            if (Needed <= static_cast<f64>(Source.Count)) {
+                return Source.FirstTick + static_cast<u64>(std::max(Needed, 1.0));
+            }
+        }
+        Elapsed += static_cast<f64>(Source.Count) * Source.SimDeltaSec;
+    }
+    return TickCount;
+}
+
+std::vector<InputActionSpan> InputTickLog::ListActionSpans() const {
+    const core::StringId Move = core::StringId::FromText("move");
+    std::vector<InputActionSpan> Spans;
+    std::vector<std::pair<core::StringId, usize>> Open;
+    std::vector<core::StringId> Held;
+    f64 StartSec = 0.0;
+    for (const Run& Source : Runs) {
+        const f64 EndSec = StartSec + (static_cast<f64>(Source.Count) * Source.SimDeltaSec);
+        Held.assign(NameList.begin() + Source.FirstDown, NameList.begin() + Source.FirstDown + Source.DownCount);
+        if (!IsPositiveZero(Source.MoveVector)) {
+            Held.push_back(Move);
+        }
+        std::erase_if(Open, [&Held](const std::pair<core::StringId, usize>& Entry) {
+            return std::ranges::find(Held, Entry.first) == Held.end();
+        });
+        for (const core::StringId Action : Held) {
+            const auto Found = std::ranges::find(Open, Action, &std::pair<core::StringId, usize>::first);
+            if (Found != Open.end()) {
+                Spans[Found->second].EndSec = EndSec;
+            } else {
+                Open.emplace_back(Action, Spans.size());
+                Spans.push_back(InputActionSpan{.Action = Action, .StartSec = StartSec, .EndSec = EndSec});
+            }
+        }
+        for (u32 Offset = 0; Offset < Source.PressedCount; ++Offset) {
+            const core::StringId Action = NameList[Source.FirstPressed + Offset];
+            Spans.push_back(InputActionSpan{.Action = Action, .StartSec = StartSec, .EndSec = StartSec});
+        }
+        StartSec = EndSec;
+    }
+    return Spans;
 }
 
 core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
