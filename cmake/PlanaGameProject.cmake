@@ -156,11 +156,12 @@ function(_plana_mirror_game_content SRC_DIR DST_DIR)
             endif()
         endforeach()
     endif()
-    # Source models and videos are only read cooked; a copy would put them in the package twice.
+    # Source models (.gltf/.glb/.vrm) and videos are only read cooked; a copy would put them in the package twice.
     file(COPY "${SRC_DIR}/" DESTINATION "${DST_DIR}"
         PATTERN "cooked" EXCLUDE
         PATTERN "*.gltf" EXCLUDE
         PATTERN "*.glb" EXCLUDE
+        PATTERN "*.vrm" EXCLUDE
         PATTERN "*.bin" EXCLUDE
         PATTERN "*.material.json" EXCLUDE
         PATTERN "*.mp4" EXCLUDE
@@ -263,7 +264,7 @@ endfunction()
 
 # Cooks a game's images (.png/.jpg/.jpeg/.tga), models (.gltf/.glb/.vrm), material instances (.material.json) and videos
 # (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/) to the keys
-# game://<path without extension>.
+# game://<path without extension>. Sounds (.wav/.mp3/.flac) are not cooked: the runtime plays them as they are.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
