@@ -53,6 +53,7 @@ struct PerformanceInspectParams;
 struct MaterialInspectParams;
 struct MaterialPatchParams;
 struct MaterialResetParams;
+struct MaterialSaveParams;
 struct ReplaySaveParams;
 struct ReplayPlayParams;
 struct ReplayInspectParams;
@@ -255,6 +256,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleMaterialInspect(const MaterialInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialPatch(const MaterialPatchParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialReset(const MaterialResetParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleMaterialSave(const MaterialSaveParams& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleReplaySave(const ReplaySaveParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleReplayPlay(const ReplayPlayParams& Params);

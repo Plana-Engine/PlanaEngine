@@ -309,20 +309,9 @@ bool FieldRows::AddSection(
     }
     const auto AddGroupFields = [&](std::string_view Group) {
         for (const core::FieldDescriptor& Field : Type.Fields) {
-            if (GroupOf(Field) != Group) {
-                continue;
+            if (GroupOf(Field) == Group) {
+                AddField(Section, Field, Instance, Editable);
             }
-            core::Json Current = Field.ReadJson(Instance);
-            Items.push_back(MakeFieldItem(Field, Current, Editable && Field.PassesFilter(core::FieldFilter::Editable)));
-            Sources.push_back(
-                FieldRowSource{
-                    .Kind = FieldRowKind::Field,
-                    .Owner = Section.Owner,
-                    .Entity = Section.Entity,
-                    .Field = &Field,
-                    .Current = std::move(Current),
-                }
-            );
         }
     };
     std::vector<std::string_view> Groups;
@@ -340,26 +329,63 @@ bool FieldRows::AddSection(
         if (Group.empty()) {
             continue;
         }
-        std::string Name = std::format("{}/{}", Section.Section, Group);
-        const bool Open = Sections.IsGroupOpen(Name);
-        Items.push_back(
-            EditorFieldItem{
-                .Template = RowFile("group"),
-                .Label = std::string(Group),
-                .Value = std::string(Arrow(Open))
-            }
-        );
-        Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Group, .Owner = std::move(Name)});
-        if (Open) {
+        if (AddGroup(std::format("{}/{}", Section.Section, Group), Group, Sections)) {
             AddGroupFields(Group);
         }
     }
     return true;
 }
 
-void FieldRows::AddButton(std::string_view Owner, std::string Label) {
+bool FieldRows::AddGroup(std::string_view Group, std::string_view Label, const FieldSections& Sections) {
+    const bool Open = Sections.IsGroupOpen(Group);
+    Items.push_back(
+        EditorFieldItem{.Template = RowFile("group"), .Label = std::string(Label), .Value = std::string(Arrow(Open))}
+    );
+    Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Group, .Owner = std::string(Group)});
+    return Open;
+}
+
+void FieldRows::AddFields(
+    const FieldSection& Section,
+    const core::TypeDescriptor& Type,
+    const void* Instance,
+    bool Editable
+) {
+    for (const core::FieldDescriptor& Field : Type.Fields) {
+        AddField(Section, Field, Instance, Editable);
+    }
+}
+
+void FieldRows::AddField(
+    const FieldSection& Section,
+    const core::FieldDescriptor& Field,
+    const void* Instance,
+    bool Editable
+) {
+    core::Json Current = Field.ReadJson(Instance);
+    Items.push_back(MakeFieldItem(Field, Current, Editable && Field.PassesFilter(core::FieldFilter::Editable)));
+    Sources.push_back(
+        FieldRowSource{
+            .Kind = FieldRowKind::Field,
+            .OwnerKind = Section.OwnerKind,
+            .Owner = Section.Owner,
+            .Entity = Section.Entity,
+            .Field = &Field,
+            .Current = std::move(Current),
+        }
+    );
+}
+
+void FieldRows::AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label) {
     Items.push_back(EditorFieldItem{.Template = RowFile("button"), .Label = std::move(Label)});
-    Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Button, .Owner = std::string(Owner)});
+    Sources.push_back(
+        FieldRowSource{
+            .Kind = FieldRowKind::Button,
+            .OwnerKind = OwnerKind,
+            .Owner = std::string(Owner),
+            .Button = Button,
+        }
+    );
 }
 
 void FieldRows::AddNote(std::string Label, std::string Value) {

@@ -243,6 +243,12 @@ struct MaterialResetParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct MaterialSaveParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct ReplaySaveParams {
     std::string Path;
 

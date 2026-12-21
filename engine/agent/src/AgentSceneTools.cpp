@@ -247,6 +247,15 @@ const core::TypeDescriptor& MaterialResetParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& MaterialSaveParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<MaterialSaveParams>()
+                                                       .Field("Path", &MaterialSaveParams::Path)
+                                                       .Required()
+                                                       .Describe("<model>/mat_<n> or a material instance key")
+                                                       .Build();
+    return Descriptor;
+}
+
 core::Result<core::Json> EditorCommandRegistry::HandleMaterialInspect(const MaterialInspectParams& Params) {
     return InspectMaterials(TargetRuntime, Params.Target);
 }
@@ -267,6 +276,10 @@ core::Result<core::Json> EditorCommandRegistry::HandleMaterialReset(const Materi
         RecordUndoStep().AfterMaterialChange(std::move(Before));
     }
     return core::Json{{"reset", ResetCount}};
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialSave(const MaterialSaveParams& Params) {
+    return SaveMaterial(TargetRuntime, Params.Path);
 }
 
 }  // namespace plana::agent

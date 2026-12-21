@@ -144,6 +144,8 @@ flowchart TB
   모두 M21 명령의 입구이고 같은 MCP 도구가 있으며, Inspector와 검색창은 리플렉션과 명령 등록부에서 자동으로 나옵니다.
 - **에셋 가져오기**: 파일을 Editor 창에 끌어다 놓거나 File > Import…로 고르면 같은 `asset_import` 명령이 게임 `content/`에 복사하고 쿠킹하며, 모델에는 뷰포트에 끌어다 놓을 프리팹을 만듭니다(모델 glTF·GLB·VRM, 이미지 PNG·JPG·TGA, 소리 WAV·MP3·FLAC).
   FBX는 Blender에서 glTF로 내보내는 길을 씁니다.
+- **머티리얼 편집**: Details 아래 Materials 칸에서 고른 엔티티가 그리는 쿠킹된 머티리얼 값을 바로 바꾸고(`material_patch`, 되돌리기 가능), `material_save`가 모델의 `.cook.json` 규칙이나 `.material.json`에 써서 다음 빌드에 쿠킹합니다.
+  머티리얼 값 키는 `.cook.json`·`.material.json`·`material_patch`가 한 어휘(`plana/asset/MaterialRule.h`)를 씁니다.
 - **변경 표시**: 변경 세트에 든 필드 강조, 미저장 배지, 출처 표시로 "강조된 것만 저장된다"가 보이게 합니다.
 - **Blender 에셋 경로**: Blender는 에셋만 glTF로 내보내고 씬·프리팹을 쓰지 않아, 다시 내보내도 배치·튜닝이 덮이지 않습니다.
 - **화면 구성 (확정)**: 메뉴 바, Hierarchy, Viewport, Inspector, Chat, 아래쪽 Content Browser만 두고, 진단·성능·로그는 Debug 메뉴 아래입니다.
