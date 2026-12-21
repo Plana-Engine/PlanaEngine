@@ -111,23 +111,13 @@ core::Mat4 Renderer::ImplState::BuildLocalShadowViewProj(
     const f32 Range = Gpu.PositionAndRange.w;
     const f32 NearPlane = std::max(0.05f, Range * 0.002f);
     if (Light.Type == RenderLocalLightType::Point) {
-        static constexpr std::array<core::Vec3, LocalShadowPointFaceCount> FaceDirections{
-            core::Vec3{1.0f, 0.0f, 0.0f},
-            core::Vec3{-1.0f, 0.0f, 0.0f},
-            core::Vec3{0.0f, 1.0f, 0.0f},
-            core::Vec3{0.0f, -1.0f, 0.0f},
-            core::Vec3{0.0f, 0.0f, 1.0f},
-            core::Vec3{0.0f, 0.0f, -1.0f},
-        };
-        const core::Vec3 Direction = FaceDirections[std::min(Tile.Face, LocalShadowPointFaceCount - 1u)];
-        const core::Vec3 Up =
-            (std::abs(Direction.y) > 0.5f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{0.0f, 1.0f, 0.0f};
+        static_assert(LocalShadowPointFaceCount == ReflectionProbeFaceCount, "both are the six cube map faces");
         const f32 TangentHalfFov = 1.0f + (2.0f * PointShadowGuardTexels / static_cast<f32>(std::max(Tile.Size, 8u)));
         return glm::perspectiveRH_ZO(2.0f * std::atan(TangentHalfFov), 1.0f, NearPlane, Range) *
-            glm::lookAtRH(Position, Position + Direction, Up);
+            BuildCubeFaceView(Tile.Face, Position);
     }
     const core::Vec3 Direction = core::Vec3(Gpu.DirectionAndCosOuter);
-    const core::Vec3 Up = (std::abs(Direction.y) > 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{0.0f, 1.0f, 0.0f};
+    const core::Vec3 Up = (std::abs(Direction.y) > 0.99f) ? -core::Axis::Forward : core::Axis::Up;
     const f32 FovY = std::min((Light.OuterConeRadians * 2.0f) + glm::radians(2.0f), glm::radians(176.0f));
     return glm::perspectiveRH_ZO(FovY, 1.0f, NearPlane, Range) * glm::lookAtRH(Position, Position + Direction, Up);
 }
@@ -724,9 +714,8 @@ void Renderer::ImplState::PlanReflectionProbeCapture(
     Probes.Capture.Center = Center;
     Probes.Capture.NearFarTangent = core::Vec3{NearPlane, FarPlane, TangentHalfFov};
     for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
-        Probes.Capture.FaceViewProj[Face] = Projection * BuildReflectionProbeFaceView(Face, Center);
-        Probes.Capture.FaceRotationViewProj[Face] =
-            Projection * BuildReflectionProbeFaceView(Face, core::Vec3{0.0f, 0.0f, 0.0f});
+        Probes.Capture.FaceViewProj[Face] = Projection * BuildCubeFaceView(Face, Center);
+        Probes.Capture.FaceRotationViewProj[Face] = Projection * BuildCubeFaceView(Face, core::Vec3{0.0f, 0.0f, 0.0f});
     }
 }
 
@@ -739,7 +728,7 @@ void Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.UnjitteredViewProj = Capture.FaceViewProj[Face];
         FaceGlobals.PreviousUnjitteredViewProj = Capture.FaceViewProj[Face];
         FaceGlobals.InverseViewProj = glm::inverse(Capture.FaceRotationViewProj[Face]);
-        FaceGlobals.CameraRelativeView = BuildReflectionProbeFaceView(Face, Capture.Center);
+        FaceGlobals.CameraRelativeView = BuildCubeFaceView(Face, Capture.Center);
         FaceGlobals.ViewportSizeAndInverse = core::Vec4{Dimension, Dimension, 1.0f / Dimension, 1.0f / Dimension};
         FaceGlobals.CameraParams =
             core::Vec4{Capture.NearFarTangent.x, Capture.NearFarTangent.y, Capture.NearFarTangent.z, 1.0f};

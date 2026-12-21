@@ -266,7 +266,7 @@ void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectory
     );
     const core::Vec3 Offset =
         glm::inverse(Item.EntityWorldRotation) * core::Vec3{Motion.RootOffsetM.x, 0.0f, Motion.RootOffsetM.y} * Moving;
-    const core::Quat UndoYaw = glm::angleAxis(-Motion.RootYawOffsetRad * Moving, core::Vec3{0.0f, 1.0f, 0.0f});
+    const core::Quat UndoYaw = glm::angleAxis(-Motion.RootYawOffsetRad * Moving, core::Axis::Up);
     for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
         const core::Vec3 Position =
             UndoYaw * (core::Vec3{Trajectory.PositionsM[Point].x, 0.0f, Trajectory.PositionsM[Point].y} - Offset);

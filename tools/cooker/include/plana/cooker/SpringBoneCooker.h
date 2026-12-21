@@ -31,7 +31,7 @@ struct VrmRawSpringJoint {
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
     f32 GravityPower = 0.0f;
-    core::Vec3 GravityDirection{0.0f, -1.0f, 0.0f};
+    core::Vec3 GravityDirection = -core::Axis::Up;
     f32 DragForce = 0.5f;
     // Plana extension (`extras.plana.maxAngle`, radians, VRM 1.0 joints only); 0 = unlimited.
     f32 MaxAngleRad = 0.0f;

@@ -27,7 +27,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     }
     const f32 MaxRad = glm::radians(Settings->MaxTorsoLeadDeg);
     const f32 TotalRad = std::clamp(-YawLagRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
-    const core::Quat Twist = glm::angleAxis(TotalRad / static_cast<f32>(Valid), core::Vec3{0.0f, 1.0f, 0.0f});
+    const core::Quat Twist = glm::angleAxis(TotalRad / static_cast<f32>(Valid), core::Axis::Up);
     AnimationWorkerScratch& Scratch = WorkerScratch();
     ComputeModelAndSkinningMatrices(
         Skeleton,
@@ -221,7 +221,7 @@ void EvaluateAnimatedPose(
         const f32 Yaw = Item.RootYawOffsetRad;
         const core::Vec3 Offset = Item.RootOffsetModelM;
         const MotionRoot Shift{
-            .PositionM = glm::angleAxis(-Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) * -Offset,
+            .PositionM = glm::angleAxis(-Yaw, core::Axis::Up) * -Offset,
             .YawRad = -Yaw,
         };
         RemoveMotionRoot(Skeleton, State.Joints.Hips, Shift, Scratch.SourceModelMatrices, Item.MeshRun->LocalPoses);

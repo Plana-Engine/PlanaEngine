@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/check/check_style.py (CTest `plana_check_style_test`): C++ and Slang file names, Slang line length,
-banned abbreviations and comment/string stripping work as expected, and the repository passes. Standard library only."""
+banned abbreviations, axis literals and comment/string stripping work as expected, and the repository passes.
+Standard library only."""
 
 import contextlib
 import io
@@ -45,6 +46,24 @@ class CheckStyleTest(unittest.TestCase):
         self.assertEqual(len(errors), 2)
         self.assertIn("write DeltaSec instead of Dt", errors[0])
         self.assertIn("banned abbreviation Opt", errors[1])
+
+    def test_axis_literals(self):
+        source = (
+            "const core::Vec3 Up = core::Vec3{0.0f, 1.0f, 0.0f};\n"
+            "const glm::vec3 Down(0, -1, 0);\n"
+            "const core::Vec3 Scale = core::Vec3{1.0f, 1.0f, 1.0f};\n"
+            "const core::Vec3 Zero = core::Vec3{0.0f, 0.0f, 0.0f};\n"
+            "const core::Vec3 Slope = core::Vec3{0.0f, 1.0f, -1.0f};\n"
+            "const core::Vec3 Named = core::Vec3{X, 1.0f, 0.0f};\n"
+            "core::Vec3 PivotOffsetM{0.0f, 1.0f, 0.0f};\n"
+            "// core::Vec3{0.0f, 0.0f, -1.0f} in a comment\n"
+        )
+        errors = check_style.find_axis_literal_errors("engine/Sample.cpp", source)
+        self.assertEqual(len(errors), 2)
+        self.assertIn("engine/Sample.cpp:1", errors[0])
+        self.assertIn("engine/Sample.cpp:2", errors[1])
+        self.assertEqual(check_style.find_axis_literal_errors("tests/Sample.cpp", source), [])
+        self.assertEqual(check_style.find_axis_literal_errors(check_style.AXIS_DEFINITION_FILE, source), [])
 
     def test_slang_line_length(self):
         short_line = "float Value = 1.0;\n"

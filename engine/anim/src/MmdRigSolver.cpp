@@ -12,9 +12,9 @@ namespace plana::anim {
 
 namespace {
 
-constexpr core::Vec3 AxisX{1.0f, 0.0f, 0.0f};
-constexpr core::Vec3 AxisY{0.0f, 1.0f, 0.0f};
-constexpr core::Vec3 AxisZ{0.0f, 0.0f, 1.0f};
+constexpr core::Vec3 AxisX = core::Axis::Right;
+constexpr core::Vec3 AxisY = core::Axis::Up;
+constexpr core::Vec3 AxisZ = -core::Axis::Forward;
 constexpr f32 IkConvergedM = 1e-5f;
 
 [[nodiscard]] core::Vec3 ToEulerXyz(const core::Quat& Rotation) noexcept {

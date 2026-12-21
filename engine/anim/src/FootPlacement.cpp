@@ -14,7 +14,7 @@ namespace {
 struct FootGround {
     bool Hit = false;
     f32 DeltaY = 0.0f;
-    core::Vec3 ModelNormal{0.0f, 1.0f, 0.0f};
+    core::Vec3 ModelNormal = core::Axis::Up;
 };
 
 // Where both feet are in the animated pose, flattened onto the model's ground plane.
@@ -54,11 +54,10 @@ struct FootPositions {
         return FootGround{};
     }
     const core::Vec3 LocalNormal = glm::inverse(Transform.Rotation) * Hit.Normal;
-    const f32 NLength = glm::length(LocalNormal);
     return FootGround{
         .Hit = true,
         .DeltaY = static_cast<f32>(Hit.Position.Y - Transform.Position.Y),
-        .ModelNormal = (NLength > 1e-4f) ? (LocalNormal / NLength) : core::Vec3{0.0f, 1.0f, 0.0f},
+        .ModelNormal = core::SafeNormalize(LocalNormal, core::Axis::Up),
     };
 }
 

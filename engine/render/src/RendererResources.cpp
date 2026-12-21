@@ -117,7 +117,7 @@ void Renderer::ImplState::EnsureToonMatCap() {
             const f32 RadiusSquared = std::min(Nx * Nx + Ny * Ny, 1.0f);
             const core::Vec3 Normal{Nx, Ny, std::sqrt(1.0f - RadiusSquared)};
             const f32 Diffuse = std::max(glm::dot(Normal, KeyLight), 0.0f);
-            const core::Vec3 Reflected = glm::reflect(core::Vec3{0.0f, 0.0f, -1.0f}, Normal);
+            const core::Vec3 Reflected = glm::reflect(core::Axis::Forward, Normal);
             const f32 Highlight = std::pow(std::max(glm::dot(Reflected, KeyLight), 0.0f), 24.0f);
             const f32 Fresnel = std::pow(1.0f - Normal.z, 3.0f);
             const f32 Value = std::clamp(0.16f + 0.34f * Diffuse + 0.55f * Highlight + 0.22f * Fresnel, 0.0f, 1.0f);
