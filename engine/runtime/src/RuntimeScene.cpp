@@ -226,6 +226,7 @@ core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
         return Loaded;
     }
     ResetRuntimeSession();
+    Self->PlayStart = {};
     return {};
 }
 
@@ -425,6 +426,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
         .Paused = Self->SimulationPaused,
+        .Played = Self->PlayStart.Started,
         .SceneEdits = Self->SceneEdits.ToJson(),
     };
     return gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
@@ -473,6 +475,8 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
     SetSimulationPaused(Contents->Run.Paused);
+    // Stop of a restarted play goes back to this scene's file: the world play began in did not outlive the restart.
+    Self->PlayStart = Impl::PlayStartState{.Started = Contents->Run.Played, .ScenePath = GetLoadedScenePath()};
     return Dropped;
 }
 
@@ -630,6 +634,88 @@ core::Result<void> Runtime::SaveScene(
     return {};
 }
 
+bool Runtime::HasPlayStarted() const noexcept {
+    return Self->PlayStart.Started;
+}
+
+core::Result<core::Json> Runtime::StopPlay() {
+    if (Self->Replay.Active && !Self->Replay.Rewinding) {
+        return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it (replay_stop) before stopping play");
+    }
+    if (!Self->PlayStart.Started) {
+        return core::Json{{"stopped", false}, {"reason", "play has not started: the scene is already being edited"}};
+    }
+    StopReplay();
+    const std::string ScenePath = Self->PlayStart.ScenePath;
+    // The unsaved edits belong to the scene they were made in; the game may have loaded another one since Play.
+    const bool SameScene = ScenePath == Self->WatchedSceneLogicalPath;
+    const world::SceneEditSet Kept = SameScene ? Self->SceneEdits : world::SceneEditSet{};
+    const usize DiscardedEditedEntities = SameScene ? 0u : Self->SceneEdits.GetEntityCount();
+
+    std::string FileText;
+    core::Json FileRoot;
+    if (!ScenePath.empty()) {
+        core::Result<std::string> Text = Self->Vfs.ReadText(ScenePath);
+        if (!Text) {
+            return core::Fail(Text.error().WithContext("stop: scene file"));
+        }
+        std::optional<core::Json> Parsed = core::Json::Parse(*Text);
+        if (!Parsed.has_value() || !Parsed->IsObject()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("stop: scene file '{}' is not valid JSON; fix it, then stop again", ScenePath)
+            );
+        }
+        FileRoot = *std::move(Parsed);
+        FileText = *std::move(Text);
+    } else {
+        FileRoot = core::Json{
+            {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
+            {"scene_name", Self->ActiveWorld.GetSceneName()},
+            {"entities", core::Json::MakeArray()},
+        };
+        if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
+            FileRoot["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
+        }
+    }
+    // The world play began in is the scene file with the unsaved edits, those made while playing included: the file
+    // loads first, so that every entity the edits name is alive to tell prefab instance edits from scene file edits,
+    // then again with the edits, the way the start of an input recording is built (BeginInputRecording).
+    if (core::Result<void> Loaded = LoadSceneJson(ScenePath, FileRoot, FileText); !Loaded) {
+        return core::Fail(std::move(Loaded).error().WithContext("stop"));
+    }
+    std::vector<core::Uuid> Skipped;
+    if (!Kept.IsEmpty()) {
+        world::SceneEditSet SceneFileEdits = Kept;
+        const core::Json InstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, SceneFileEdits);
+        core::Json Edited = FileRoot;
+        SceneFileEdits.ApplyTo(Edited, Skipped);
+        if (core::Result<void> Loaded = LoadSceneJson(ScenePath, Edited, FileText); !Loaded) {
+            return core::Fail(std::move(Loaded).error().WithContext("stop: scene with its unsaved edits"));
+        }
+        if (core::Result<void> Applied = world::ApplyInstanceEdits(Self->ActiveWorld, InstanceEdits); !Applied) {
+            return core::Fail(std::move(Applied).error().WithContext("stop: prefab instance edits"));
+        }
+        Self->SceneEdits = Kept;
+    }
+    ResetRuntimeSession();
+    Self->Rewind = {};
+    Self->PlayStart = {};
+    Self->SimulationPaused = true;
+    Self->PendingSimulationSteps = 0;
+    core::Json SkippedJson = core::Json::MakeArray();
+    for (const core::Uuid& Id : Skipped) {
+        SkippedJson.PushBack(Id.ToString());
+    }
+    return core::Json{
+        {"stopped", true},
+        {"scene_path", ScenePath},
+        {"unsaved_scene_edit_entities", Self->SceneEdits.GetEntityCount()},
+        {"discarded_edited_entities", DiscardedEditedEntities},
+        {"skipped_edit_entities", std::move(SkippedJson)},
+    };
+}
+
 world::SceneEditSet& Runtime::GetSceneEdits() noexcept {
     return Self->SceneEdits;
 }
@@ -668,6 +754,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;
+    Self->PlayStart = {};
 }
 
 void Runtime::ResetRuntimeSession() {

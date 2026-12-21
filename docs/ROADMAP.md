@@ -121,13 +121,13 @@ flowchart TB
 - **틱 스냅샷 & 리와인드**: 메모리 내 스냅샷(키프레임 + 입력 재시뮬레이션)으로 과거 틱에서 이어 플레이하고, 씬 재시작과 M23 예측 보정이 재사용합니다.
   입력 재시뮬레이션 쪽(`sim_rewind`, Editor Timeline 탭)은 씬 시작을 유일한 키프레임으로 쓰고, 남은 일은 중간 키프레임 스냅샷입니다.
   되감기는 시뮬레이션만 되돌리고 저장 안 된 편집은 지킵니다([REWIND_SNAPSHOT_RESEARCH.md](research/REWIND_SNAPSHOT_RESEARCH.md)).
-- **편집/플레이 분리 (확정)**: Play가 편집 월드를 스냅샷으로 남기고 Stop이 되돌려(Unity Play Mode·Unreal PIE), 편집 상태에서 한 변경만 저장 대상입니다.
+- **편집/플레이 분리 (확정, 됨)**: Stop이 Play 직전의 편집 월드로 되돌리고(Unity Play Mode·Unreal PIE, `sim_stop`), 플레이 중에 명령으로 한 편집도 남아 저장 대상입니다(ARCHITECTURE 3.7).
 - **게임을 끄지 않고 고치기**: 코드는 켠 채로 빌드해 성공했을 때만 바꿉니다(됨, ARCHITECTURE 3.6의 `Hot Reload`와 Fast Restart).
   남은 것은 에셋만 바뀌면 다시 쿠킹해 바꿔 끼우기입니다.
 - **완료 조건**
   - 같은 편집을 MCP와 Editor로 했을 때 월드·변경 세트·되돌리기 기록이 같고, 섞인 변경이 시간 역순으로 한 칸씩 되돌려짐
   - 임의 틱으로 되감아 같은 입력으로 다시 진행한 월드 해시가 처음과 같음
-  - Play → 이동·스폰 → Stop 뒤 월드 해시가 Play 직전과 같고 저장 대상 변경이 생기지 않음
+  - Play → 이동·스폰 → Stop 뒤 월드 해시가 Play 직전과 같고 저장 대상 변경이 생기지 않음(됨, `TestPlayStop.cpp`)
 
 ---
 
@@ -318,5 +318,5 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M21 Editor Commands & Undo 착수**: 통일 `EditorCommand` 등록부(`EditSource` 필수)와 단일 `UndoStack`, 틱 스냅샷 & 리와인드, Play/Stop 편집·플레이 월드 분리를 구현하며 큰 파일(`tools/editor/src/EditorApp.cpp`)을 책임별로 나눕니다.
+- **M21 Editor Commands & Undo 착수**: 통일 `EditorCommand` 등록부(`EditSource` 필수)와 단일 `UndoStack`, 틱 스냅샷 & 리와인드를 구현하며(Play/Stop 편집·플레이 분리는 됨) 큰 파일(`tools/editor/src/EditorApp.cpp`)을 책임별로 나눕니다.
 - 이어서 **M22 Editor 남은 편집 워크플로**(`component_add`·`component_remove`, 시점 지정 `render_capture` → 편집 모드 뷰어 카메라·피킹·기즈모·프리팹 끌어다 놓기·스냅·명령 검색창)로 넘어갑니다.

@@ -107,7 +107,7 @@ inline constexpr std::array<EditorShortcut, 23> EditorShortcuts = {{
      .Action = "Play / pause simulation"},
     {.Command = ShortcutCommand::StopPlay,
      .Chord = {.Key = platform::KeyCode::Escape},
-     .Action = "Stop: reopen the scene from its file, paused (also takes the input back from the game)"},
+     .Action = "Stop: back to the world at Play, unsaved edits kept (also takes the input back from the game)"},
     {.Command = ShortcutCommand::StepOneTick,
      .Chord = {.Key = platform::KeyCode::F9},
      .Repeat = true,

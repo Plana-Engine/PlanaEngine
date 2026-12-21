@@ -35,6 +35,7 @@ struct SimObserveParams;
 struct SimSetPausedParams;
 struct SimSetSpeedParams;
 struct SimRewindParams;
+struct SimStopParams;
 struct WorldSendRequestParams;
 struct WorldReadMessagesParams;
 struct LogReadParams;
@@ -251,6 +252,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleSimSetPaused(const SimSetPausedParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const SimSetSpeedParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimRewind(const SimRewindParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSimStop(const SimStopParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const DebugDrawParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialInspect(const MaterialInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialPatch(const MaterialPatchParams& Params);

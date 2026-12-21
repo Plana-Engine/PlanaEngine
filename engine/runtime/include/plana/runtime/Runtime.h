@@ -369,6 +369,13 @@ public:
     // after it stay reachable until a tick that moves game time runs again.
     [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
     [[nodiscard]] RewindTimeline GetRewindTimeline() const;
+    // Play and Stop (ARCHITECTURE 3.7, Edit/Play split): play starts with the first tick that moves game time after a
+    // scene is opened, and stays started through pauses, rewinds and scenes the game loads itself.
+    [[nodiscard]] bool HasPlayStarted() const noexcept;
+    // Puts back the world play began in and pauses: the scene file play started in, with every unsaved scene edit,
+    // those made while playing included. What the simulation changed (movement, spawns, game state) is gone. Returns
+    // stopped false while the scene is still being edited.
+    [[nodiscard]] core::Result<core::Json> StopPlay();
     [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
