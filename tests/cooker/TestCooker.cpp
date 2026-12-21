@@ -159,6 +159,21 @@ void WriteMaterialExtensionsGltf(const std::filesystem::path& Directory) {
 }
 
 }  // namespace
+
+TEST_CASE("Material samples cook the Blender shader ball as one static mesh", "[cooker][asset]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_shader_ball_test");
+    const auto Source =
+        plana::test::GetContentDirectory().parent_path() / "scripts/content/shader_ball/shader_ball.gltf";
+    plana::cooker::GltfCookOptions Options{};
+    Options.LogicalPrefix = "engine://models/shader_ball";
+    const auto Cook = plana::cooker::CookGltfFile(Source.string(), Temporary.Path.string(), Options);
+    if (!Cook) {
+        FAIL("Cook error: " << Cook.error().Message);
+    }
+    CHECK(Cook->MeshesCooked == 1u);
+    CHECK(Cook->SkeletonsCooked == 0u);
+    CHECK(Cook->AnimationsCooked == 0u);
+}
 #endif
 
 TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions", "[cooker][asset]") {

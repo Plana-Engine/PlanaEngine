@@ -7,7 +7,7 @@
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/material_samples/                  the downloaded files, checked against the sha256 below and reused
-  content/local/materials/<name>/              glTF of one sample (a sphere on a rounded cube), its maps, README.md
+  content/local/materials/<name>/              glTF of one sample (Blender Manual shader ball), its maps, README.md
   content/local/skies/<name>/                  README.md of one sky
   content/cooked/                              keys engine://materials/<name> and engine://skies/<name>
   content/local/scenes/material_samples/material_samples.scene.json
@@ -41,13 +41,11 @@ MATERIALS_DIRECTORY = ROOT / "content" / "local" / "materials"
 SKIES_DIRECTORY = ROOT / "content" / "local" / "skies"
 SCENE_PATH = ROOT / "content" / "local" / "scenes" / "material_samples" / "material_samples.scene.json"
 
-SPHERE_RADIUS = 0.35
-CUBE_SIZE = 0.6
-CUBE_ROUNDING = 0.05
+SHADER_BALL = pathlib.Path(__file__).with_name("shader_ball") / "shader_ball.gltf"
 COLUMNS = 8
 COLUMN_SPACING = 1.0
 ROW_SPACING = 1.5
-ROW_STEP_HEIGHT = 1.05
+ROW_STEP_HEIGHT = 0.78
 
 
 @dataclass(frozen=True)
@@ -123,7 +121,7 @@ class PolyHavenSky:
 class Material:
     name: str
     source: PolyHaven | AmbientCg
-    repeats: int  # texture repeats around the sphere; the cube keeps the same size per meter
+    repeats: int  # tile count across the shader ball UV atlas
     base_color_factor: tuple[float, float, float] = (1.0, 1.0, 1.0)
     extensions: dict = field(default_factory=dict)
 
@@ -215,119 +213,42 @@ def download(name, url, sha256):
         sys.exit(f"{url} no longer has the pinned sha256: look at the new file, then update this script")
 
 
-def sample_mesh(repeats):
-    """(positions, normals, uvs, indices) of a sphere standing on a rounded cube, feet at y = 0."""
-    positions, normals, uvs, indices = [], [], [], []
-
-    def grid(columns, rows, vertex):
-        first = len(positions)
-        for row in range(rows + 1):
-            for column in range(columns + 1):
-                position, normal, uv = vertex(column / columns, row / rows)
-                positions.append(position)
-                normals.append(normal)
-                uvs.append(uv)
-        for row in range(rows):
-            for column in range(columns):
-                a = first + row * (columns + 1) + column
-                b = a + columns + 1
-                indices.extend((a, b, a + 1, a + 1, b, b + 1))
-
-    def sphere(u, v):
-        theta, phi = math.pi * v, 2.0 * math.pi * u
-        normal = (math.sin(theta) * math.sin(phi), math.cos(theta), math.sin(theta) * math.cos(phi))
-        center_y = CUBE_SIZE + SPHERE_RADIUS
-        position = tuple(n * SPHERE_RADIUS + c for n, c in zip(normal, (0.0, center_y, 0.0), strict=True))
-        return position, normal, (u * repeats, v * repeats * 0.5)
-
-    grid(128, 64, sphere)
-
-    half = CUBE_SIZE * 0.5
-    uv_per_m = repeats / (2.0 * math.pi * SPHERE_RADIUS)
-    # (right, up, outward) of each face, right x up = outward.
-    faces = (
-        ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
-        ((-1, 0, 0), (0, 1, 0), (0, 0, -1)),
-        ((0, 0, -1), (0, 1, 0), (1, 0, 0)),
-        ((0, 0, 1), (0, 1, 0), (-1, 0, 0)),
-        ((1, 0, 0), (0, 0, -1), (0, 1, 0)),
-        ((1, 0, 0), (0, 0, 1), (0, -1, 0)),
-    )
-    for right, up, outward in faces:
-
-        def face(u, v, right=right, up=up, outward=outward):
-            x, y = (u - 0.5) * CUBE_SIZE, (0.5 - v) * CUBE_SIZE
-            on_cube = [right[i] * x + up[i] * y + outward[i] * half for i in range(3)]
-            inner = [max(-half + CUBE_ROUNDING, min(half - CUBE_ROUNDING, c)) for c in on_cube]
-            offset = [c - i for c, i in zip(on_cube, inner, strict=True)]
-            length = math.sqrt(sum(c * c for c in offset))
-            normal = tuple(c / length for c in offset)
-            position = [i + n * CUBE_ROUNDING for i, n in zip(inner, normal, strict=True)]
-            position[1] += half
-            return tuple(position), normal, (x * uv_per_m, -y * uv_per_m)
-
-        grid(48, 48, face)
-    return positions, normals, uvs, indices
-
-
 def write_gltf(material, directory, orm_file):
-    positions, normals, uvs, indices = sample_mesh(material.repeats)
-    chunks = [
-        b"".join(struct.pack("<3f", *p) for p in positions),
-        b"".join(struct.pack("<3f", *n) for n in normals),
-        b"".join(struct.pack("<2f", *uv) for uv in uvs),
-        struct.pack(f"<{len(indices)}I", *indices),
-    ]
-    (directory / f"{material.name}.bin").write_bytes(b"".join(chunks))
-    views = []
-    offset = 0
-    for chunk, target in zip(chunks, (34962, 34962, 34962, 34963), strict=True):
-        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(chunk), "target": target})
-        offset += len(chunk)
-    vertex = {"componentType": 5126, "count": len(positions)}
-    bounds = {
-        "min": [min(p[i] for p in positions) for i in range(3)],
-        "max": [max(p[i] for p in positions) for i in range(3)],
-    }
-    gltf = {
-        "asset": {"version": "2.0", "generator": "PlanaEngine fetch_material_samples.py", "copyright": "CC0-1.0"},
-        "extensionsUsed": sorted(material.extensions),
-        "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"name": material.name, "mesh": 0}],
-        "meshes": [
-            {
-                "name": material.name,
-                "primitives": [
-                    {"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}
-                ],
-            }
-        ],
-        "materials": [
-            {
-                "name": material.name,
-                "pbrMetallicRoughness": {
-                    "baseColorFactor": [*material.base_color_factor, 1.0],
-                    "baseColorTexture": {"index": 0},
-                    "metallicRoughnessTexture": {"index": 2},
-                },
-                "normalTexture": {"index": 1},
-                "occlusionTexture": {"index": 2},
-                "extensions": material.extensions,
-            }
-        ],
-        "textures": [{"source": index, "sampler": 0} for index in range(3)],
-        "samplers": [{"wrapS": 10497, "wrapT": 10497}],
-        "images": [{"uri": uri} for uri in ("base_color.jpg", "normal.jpg", orm_file)],
-        "buffers": [{"uri": f"{material.name}.bin", "byteLength": offset}],
-        "bufferViews": views,
-        "accessors": [
-            {"bufferView": 0, "type": "VEC3", **vertex, **bounds},
-            {"bufferView": 1, "type": "VEC3", **vertex},
-            {"bufferView": 2, "type": "VEC2", **vertex},
-            {"bufferView": 3, "type": "SCALAR", "componentType": 5125, "count": len(indices)},
-        ],
-    }
+    """Apply the sample to the Blender Manual mesh, tiling its original UV islands together."""
+    gltf = json.loads(SHADER_BALL.read_text(encoding="utf-8"))
+    primitive = gltf["meshes"][0]["primitives"][0]
+    primitive["material"] = 0
+    gltf["nodes"][0]["name"] = material.name
+    buffer = gltf["buffers"][0]
+    data = bytearray(SHADER_BALL.with_name(buffer["uri"]).read_bytes())
+    uv = gltf["accessors"][primitive["attributes"]["TEXCOORD_0"]]
+    view = gltf["bufferViews"][uv["bufferView"]]
+    for offset in range(view["byteOffset"], view["byteOffset"] + view["byteLength"], 8):
+        u, v = struct.unpack_from("<2f", data, offset)
+        struct.pack_into("<2f", data, offset, u * material.repeats, v * material.repeats)
+    buffer["uri"] = f"{material.name}.bin"
+    (directory / buffer["uri"]).write_bytes(data)
+    gltf.update(
+        {
+            "extensionsUsed": sorted(material.extensions),
+            "materials": [
+                {
+                    "name": material.name,
+                    "pbrMetallicRoughness": {
+                        "baseColorFactor": [*material.base_color_factor, 1.0],
+                        "baseColorTexture": {"index": 0},
+                        "metallicRoughnessTexture": {"index": 2},
+                    },
+                    "normalTexture": {"index": 1},
+                    "occlusionTexture": {"index": 2},
+                    "extensions": material.extensions,
+                }
+            ],
+            "textures": [{"source": index, "sampler": 0} for index in range(3)],
+            "samplers": [{"wrapS": 10497, "wrapT": 10497}],
+            "images": [{"uri": uri} for uri in ("base_color.jpg", "normal.jpg", orm_file)],
+        }
+    )
     path = directory / f"{material.name}.gltf"
     path.write_text(json.dumps(gltf, indent=1) + "\n", encoding="utf-8", newline="\n")
     return path
@@ -426,18 +347,18 @@ def sky_and_sun():
 def build_scene():
     width = COLUMNS * COLUMN_SPACING
     entities = [
-        shot("Wide", [0.0, 2.1, -8.0], [0.0, 1.3, 0.6], 33.0, is_active=True),
+        shot("Wide", [0.0, 1.95, -8.0], [0.0, 0.83, 0.6], 33.0, is_active=True),
     ]
     # Four neighboring samples per shot.
     for name, first in (("Metals", 0), ("Soft", 4), ("Stone", 8), ("Wood", 12)):
         left, right = sample_position(first), sample_position(first + 3)
-        center = [(left[0] + right[0]) * 0.5, left[1] + 0.68, left[2]]
+        center = [(left[0] + right[0]) * 0.5, left[1] + 0.42, left[2]]
         entities.append(shot(name, [center[0], center[1] + 0.35, center[2] - 3.4], center, 42.0))
     # One sample filling the frame.
     for name in ("car_paint", "leather", "brick"):
         x, y, z = sample_position([material.name for material in MATERIALS].index(name))
         title = "".join(part.capitalize() for part in name.split("_"))
-        entities.append(shot(title, [x - 0.35, y + 1.1, z - 1.35], [x, y + 0.9, z], 35.0))
+        entities.append(shot(title, [x - 0.35, y + 0.71, z - 1.72], [x, y + 0.36, z], 35.0))
     entities += [
         sky_and_sun(),
         {
