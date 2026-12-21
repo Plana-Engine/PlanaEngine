@@ -341,8 +341,10 @@ class SessionEngineTest(unittest.TestCase):
         self.start_engine("window", 1000)
         self.relay().handle(tool_call(1))
         taken = plana_mcp.FileLock.try_acquire(os.path.join(self.directory, "own_engine_1.lock"))
-        self.addCleanup(taken.release)
-        called = json.loads(self.relay(max_own_engines=1).handle(tool_call(2)))["result"]
+        try:
+            called = json.loads(self.relay(max_own_engines=1).handle(tool_call(2)))["result"]
+        finally:
+            taken.release()  # before tearDown deletes the folder: Windows cannot delete an open file
         self.assertIn("PLANA_MCP_MAX_OWN_ENGINES", called["structuredContent"]["error"])
 
     def test_a_session_whose_engine_closed_takes_another_free_one(self):
