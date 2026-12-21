@@ -127,7 +127,7 @@ TEST_CASE(
     const core::WorldPosition64 FloorCenter{5'000'000.37, -0.1, -3'000'000.37};
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor, world::TransformComponent{.Position = FloorCenter});
-    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = {5.0f, 0.1f, 5.0f};
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = {5.0f, 0.1f, 5.0f};
     test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
 
     const physics::NavigationGeometry Level = Physics.CollectNavigationGeometry();
