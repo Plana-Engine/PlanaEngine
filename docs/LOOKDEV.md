@@ -58,10 +58,11 @@ python scripts/capture/lookdev_capture.py --label <이름> --scene-dir engine://
 
 ## 머티리얼 샘플 레벨
 
-CC0 스캔 PBR 재질(2K) 16종을 구와 모서리를 둥글린 정육면체에 입혀 두 줄로 놓은 레벨입니다.
+CC0 스캔 PBR 재질(2K) 16종을 [Blender 매뉴얼의 셰이더 볼](../scripts/content/shader_ball/README.md)에 입혀 두 줄로 놓은 레벨입니다.
 하늘과 환경광은 CC0 HDRI이고, 야외 하늘로 열리며 에디터에서 스튜디오 하늘로 바꿀 수 있습니다.
 금속, 자동차 도장, 고무, 가죽, 천, 타일, 대리석, 바위, 벽돌, 콘크리트, 회벽, 나무, 흙이 들어 있어 셰이더·조명 변경이 실제 표면에서 어떻게 보이는지 확인합니다.
-텍스처가 커서 저장소에는 받는 스크립트만 있고, 받은 파일과 만든 레벨은 gitignore된 폴더(`downloads/`, `content/local/`)에만 생깁니다.
+저장소에 셰이더 볼 메시가 포함되어 있어 Blender를 설치할 필요가 없습니다.
+스크립트가 내려받은 텍스처와 HDRI는 `downloads/`에, 생성한 모델과 레벨은 `content/local/`에 저장됩니다.
 
 ```powershell
 # Poly Haven·ambientCG에서 받아(약 232 MB, sha256 확인) 레벨을 만들기: 쿠커 빌드와 Pillow(pip install pillow) 필요
