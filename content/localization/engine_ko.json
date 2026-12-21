@@ -119,7 +119,7 @@
   "editor.tip.redo": "Redo ({keys})",
   "editor.tip.save": "Save the scene ({keys})",
   "editor.tip.step": "Step 1 tick, then stay paused ({keys})",
-  "editor.tip.stop": "Stop: end play and reopen the scene as its file has it, paused ({keys})",
+  "editor.tip.stop": "Stop: end play and put the world back as it was at Play, keeping your unsaved edits ({keys})",
   "editor.tip.timeline_step_back": "Step back 1 tick ({keys})",
   "editor.tip.timeline_step_forward": "Step forward 1 tick ({keys})",
   "editor.tip.timeline_to_end": "Go to the end of the play",

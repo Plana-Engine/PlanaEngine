@@ -1125,6 +1125,7 @@ core::Json Runtime::Inspect() const {
         {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
         {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
         {"simulation_paused", Self->SimulationPaused},
+        {"play_started", Self->PlayStart.Started},
         {"game_paused", IsGamePaused()},
         {"play_speed", Self->PlaySpeed},
         {"rewind",

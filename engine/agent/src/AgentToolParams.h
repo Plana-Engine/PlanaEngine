@@ -112,6 +112,10 @@ struct SimRewindParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct SimStopParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct SimSetSpeedParams {
     f64 Speed = 1.0;
 

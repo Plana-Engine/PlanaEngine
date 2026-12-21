@@ -832,7 +832,6 @@ void AiChatPanel::LoadRestartedGame(agent::AiChatRestartInfo& Info) {
     std::filesystem::remove(platform::Utf8ToPath(Info.FastRestartPath), RemoveError);
     if (Dropped) {
         Info.Dropped = *std::move(Dropped);
-        ContinuesGame = true;
         PLANA_LOG_INFO(
             "Fast Restart: build {:.0f} s, start {:.1f} s, restore {:.0f} ms, {} dropped",
             Info.BuildSec,

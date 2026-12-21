@@ -68,9 +68,6 @@ public:
     AiChatPanel& operator=(const AiChatPanel&) = delete;
 
     [[nodiscard]] bool IsConnected() const noexcept;
-    [[nodiscard]] bool IsContinuingGame() const noexcept {
-        return ContinuesGame;
-    }
     // Talks to the agent and writes the page's toolbar and rows into Shell; Shown: its tab is selected.
     void Update(bool Shown, const AiChatContextInfo& Info, EditorShell& Shell);
     // The page's buttons, answer buttons, opened details and the field's Enter.
@@ -153,7 +150,6 @@ private:
     std::optional<agent::RebuildRestartOptions> Rebuilding;
     std::optional<agent::AiChatRebuildResult> SwapBuild;
     std::string RebuildNotice;
-    bool ContinuesGame = false;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     // Rows (entry indexes) whose tool details are opened.
     std::set<std::size_t> OpenDetails;

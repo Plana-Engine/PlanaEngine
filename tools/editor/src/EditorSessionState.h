@@ -78,7 +78,6 @@ struct EditorSession::ImplState {
     FieldSections Sections;
     bool PointerDown = false;
     bool DraggingSlider = false;
-    bool PlayedSinceOpen = true;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
@@ -120,7 +119,7 @@ struct EditorSession::ImplState {
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
     // The modal dialog shown over the Editor (shell "dialog"), and the text of its field.
-    enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath, Rename, Import };
+    enum class EditorDialog : u8 { None, Handoff, LoadPath, SavePath, Rename, Import };
     EditorDialog Dialog = EditorDialog::None;
     std::string DialogText;
     // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
@@ -187,7 +186,6 @@ struct EditorSession::ImplState {
     );
     void SetPaused(bool Paused);
     void StopPlay();
-    void ReopenSceneStopped();
     void ChangePlaySpeed(bool Faster);
     void PauseIfEditorStart();
     [[nodiscard]] EditorPlayState CurrentPlayState() const;

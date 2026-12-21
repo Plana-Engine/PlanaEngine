@@ -60,9 +60,6 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         }
     }
     const bool Running = !RuntimePtr->IsSimulationPaused();
-    if (Running) {
-        PlayedSinceOpen = true;
-    }
     if (Running && !WasRunning) {
         SelectedEntity = {};
         InitialSelectionDone = true;
@@ -188,7 +185,6 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->RuntimePtr = &TargetRuntime;
     Impl->ShownTuningRevisions.clear();
     Impl->Config = Config;
-    Impl->PlayedSinceOpen = true;
     Impl->PauseIfEditorStart();
     ShowDefaultEditorGuides(TargetRuntime);
     Impl->BuiltFrames = 0;
@@ -209,9 +205,6 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.ConnectAiChatAtStart,
         Config.GameLibrary
     );
-    if (Impl->ChatPanel->IsContinuingGame()) {
-        Impl->PlayedSinceOpen = true;
-    }
     TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() == EditorPlayState::Editing);
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
     Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);

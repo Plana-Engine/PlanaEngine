@@ -92,18 +92,6 @@ void EditorSession::ImplState::UpdateDialog() {
     switch (Dialog) {
         case EditorDialog::None:
             break;
-        case EditorDialog::Stop:
-            State.DialogTitle = "Stop and reopen the scene";
-            Line(std::format("Stop reopens '{}' from its file.", RuntimePtr->GetLoadedScenePath()));
-            Line(
-                std::format(
-                    "Unsaved scene edits are lost (Cancel, then {} to keep them).",
-                    ShortcutLabel(ShortcutCommand::SaveScene)
-                ),
-                "editor_question"
-            );
-            State.DialogConfirm = "Stop";
-            break;
         case EditorDialog::Handoff: {
             State.DialogTitle = "Open scene in its game";
             Line(std::format("'{}'", HandoffCandidateScene));
@@ -196,9 +184,6 @@ void EditorSession::ImplState::ConfirmDialog() {
             Dialog = EditorDialog::Import;
             ImportConfirmed = true;
             ImportError.clear();
-            break;
-        case EditorDialog::Stop:
-            ReopenSceneStopped();
             break;
         case EditorDialog::Handoff:
             (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);

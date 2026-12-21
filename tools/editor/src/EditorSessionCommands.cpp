@@ -34,22 +34,10 @@ void EditorSession::ImplState::StopPlay() {
     if (CurrentPlayState() == EditorPlayState::Editing) {
         return;
     }
-    if (!RuntimePtr->GetSceneEdits().IsEmpty()) {
-        OpenDialog(EditorDialog::Stop);
-        return;
-    }
-    ReopenSceneStopped();
-}
-
-void EditorSession::ImplState::ReopenSceneStopped() {
-    const std::string Path = RuntimePtr->GetLoadedScenePath();
-    if (!Path.empty() && InvokeAsPerson("scene_reload")) {
-        ShowOpenedScene(Path);
-    }
-    SetPaused(true);
-    PlayedSinceOpen = false;
-    if (Path.empty()) {
-        StatusBanner = "Stopped (this scene has no file to reopen)";
+    if (InvokeAsPerson("sim_stop")) {
+        SelectedEntity = {};
+        InitialSelectionDone = true;
+        StatusBanner = "Stopped: the world is back as it was at Play, with your unsaved edits";
     }
 }
 
@@ -73,7 +61,6 @@ void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
 void EditorSession::ImplState::PauseIfEditorStart() {
     if (Config.StartPaused) {
         SetPaused(true);
-        PlayedSinceOpen = false;
     }
 }
 
@@ -82,7 +69,7 @@ EditorPlayState EditorSession::ImplState::CurrentPlayState() const {
     if (!RuntimePtr->IsSimulationPaused() && !RuntimePtr->GetRewindTimeline().Seeking) {
         return EditorPlayState::Playing;
     }
-    return PlayedSinceOpen ? EditorPlayState::Paused : EditorPlayState::Editing;
+    return RuntimePtr->HasPlayStarted() ? EditorPlayState::Paused : EditorPlayState::Editing;
 }
 
 void EditorSession::ImplState::StepOneTick() {
@@ -92,7 +79,6 @@ void EditorSession::ImplState::StepOneTick() {
     }
     // The running engine takes the tick on its next frame: no frame runs inside this call.
     (void)InvokeAsPerson("sim_step", {{"frames", 1}, {"queue", true}});
-    PlayedSinceOpen = true;
 }
 
 void EditorSession::ImplState::RewindTo(f64 TimeSec) {
@@ -194,7 +180,6 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             return;
         case ShortcutCommand::TogglePause:
             SetPaused(!RuntimePtr->IsSimulationPaused());
-            PlayedSinceOpen = true;
             return;
         case ShortcutCommand::StopPlay:
             StopPlay();

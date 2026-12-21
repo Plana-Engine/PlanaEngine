@@ -218,6 +218,15 @@ struct Runtime::Impl {
         u64 SceneGeneration = 0;
     };
     RewindState Rewind;
+
+    // Where play began, for Stop (Runtime::StopPlay): the first tick that moves game time after a scene was opened
+    // (LoadScene, ClearWorldScene) starts it, and scenes the game loads itself, rewinds and Fast Restarts keep it.
+    struct PlayStartState {
+        bool Started = false;
+        std::string ScenePath;
+        u64 Tick = 0;
+    };
+    PlayStartState PlayStart;
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();

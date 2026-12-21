@@ -89,6 +89,11 @@ const core::TypeDescriptor& SimRewindParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SimStopParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStopParams>().Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& SimSetSpeedParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetSpeedParams>()
                                                        .Field("Speed", &SimSetSpeedParams::Speed)
@@ -302,6 +307,10 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimRewind(const SimRewindP
         {"simulation_paused", TargetRuntime.IsSimulationPaused()},
         {"warnings", (*Started)["warnings"]},
     };
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSimStop(const SimStopParams& /*Params*/) {
+    return TargetRuntime.StopPlay();
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimSetSpeed(const SimSetSpeedParams& Params) {

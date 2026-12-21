@@ -321,6 +321,21 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
+            .Name = "sim_stop",
+            .Run = &CallTyped<SimStopParams, &EditorCommandRegistry::HandleSimStop>,
+            .Description =
+                "End play like Editor's Stop: the world goes back to how it was when play started (the scene "
+                "file play started in, with every unsaved scene edit, those made while playing included) and the "
+                "simulation pauses, ready for editing. What the game itself changed (movement, spawns, health, "
+                "game state) is gone; unsaved edits stay unsaved (scene_save keeps them). stopped is false when "
+                "play had not started",
+            .InputSchema = SimStopParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "render_capture",
             .Run = &CallTyped<RenderCaptureParams, &EditorCommandRegistry::HandleRenderCapture>,
             .Description =
