@@ -127,3 +127,22 @@ TEST_CASE("A camera blend holds while the simulation is paused", "[runtime][came
     CHECK(Draw(Engine).Camera.WorldOrigin.X == PausedX);
     Engine.Shutdown();
 }
+
+TEST_CASE("The drawn camera carries the active camera's projection kind and view height", "[runtime][camera]") {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-camera-projection-kind");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    const TwoCameras Cameras = SpawnTwoCameras(Engine, 0.0f);
+    auto& Orthographic = Engine.GetWorld().Get<world::ProjectionComponent>(Cameras.To);
+    Orthographic.Kind = world::ProjectionKind::Orthographic;
+    Orthographic.OrthographicHeightM = 8.0f;
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Draw(Engine).Camera.Orthographic);
+
+    Engine.GetWorld().Get<world::CameraComponent>(Cameras.To).IsActive = true;
+    REQUIRE(Engine.StepFrame());
+    const render::RenderScene Drawn = Draw(Engine);
+    CHECK(Drawn.Camera.Orthographic);
+    CHECK(Drawn.Camera.OrthographicHeight == 8.0f);
+}
