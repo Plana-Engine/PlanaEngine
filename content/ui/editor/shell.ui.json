@@ -1563,140 +1563,6 @@
       }
     },
     {
-      "name": "timeline",
-      "components": {
-        "ChildOf": {
-          "parent": "toolbar"
-        },
-        "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "margin_left": "8px"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "EditorShell.timeline_shown",
-              "to": "Node.display"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "timeline_slider",
-      "components": {
-        "Button": {
-          "style": "editor_item"
-        },
-        "ChildOf": {
-          "parent": "timeline"
-        },
-        "Node": {
-          "height": "20px",
-          "width": "220px"
-        },
-        "Panel": {
-          "style": "row"
-        },
-        "Slider": {
-          "max": 1,
-          "min": 0,
-          "style": "editor_slider"
-        },
-        "UiAction": {
-          "name": "editor.timeline"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "EditorShell.timeline_fraction",
-              "to": "Slider.value"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "timeline_tip",
-      "components": {
-        "Tooltip": {},
-        "ChildOf": {
-          "parent": "timeline_slider"
-        },
-        "GlobalZIndex": {
-          "value": 100
-        },
-        "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
-          "left": "0px",
-          "padding_bottom": "4px",
-          "padding_left": "8px",
-          "padding_right": "8px",
-          "padding_top": "4px",
-          "position_type": "Absolute",
-          "top": "30px"
-        },
-        "Panel": {
-          "style": "editor_popup"
-        }
-      }
-    },
-    {
-      "name": "timeline_tip_text",
-      "components": {
-        "Node": {},
-        "ChildOf": {
-          "parent": "timeline_tip"
-        },
-        "Text": {
-          "key": "editor.tip.timeline",
-          "style": "editor_body"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "EditorShell.step_back_keys",
-              "to": "Text.args.keys"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "timeline_time",
-      "components": {
-        "ChildOf": {
-          "parent": "timeline"
-        },
-        "Node": {
-          "margin_left": "6px",
-          "width": "110px"
-        },
-        "Text": {
-          "key": "editor.text",
-          "style": "editor_muted"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "EditorShell.timeline_text",
-              "to": "Text.args.text"
-            }
-          ]
-        }
-      }
-    },
-    {
       "name": "toolbar_gap_right",
       "components": {
         "ChildOf": {
@@ -1854,10 +1720,11 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
         },
         "Panel": {
           "style": "editor_tab_row"
@@ -1924,10 +1791,11 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
         },
         "Panel": {
           "style": "editor_tab_row"
@@ -1994,10 +1862,11 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
         },
         "Panel": {
           "style": "editor_tab_row"
@@ -2064,10 +1933,11 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
         },
         "Panel": {
           "style": "editor_tab_row"
@@ -2134,10 +2004,11 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
         },
         "Panel": {
           "style": "editor_tab_row"
@@ -2193,6 +2064,77 @@
       }
     },
     {
+      "name": "tab_timeline",
+      "components": {
+        "Button": {
+          "style": "editor_tab"
+        },
+        "ChildOf": {
+          "parent": "tools_tab_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "justify_content": "Center",
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
+        },
+        "Panel": {
+          "style": "editor_tab_row"
+        },
+        "TabButton": {
+          "page": "timeline"
+        }
+      }
+    },
+    {
+      "name": "tab_timeline_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_timeline"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_timeline_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_timeline_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.timeline",
+          "style": "editor_icon_muted"
+        }
+      }
+    },
+    {
+      "name": "tab_timeline_label",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_timeline"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.panel.timeline",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
       "name": "tab_profiler",
       "components": {
         "Button": {
@@ -2204,10 +2146,11 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
         },
         "Panel": {
           "style": "editor_tab_row"
@@ -2274,10 +2217,11 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
         },
         "Panel": {
           "style": "editor_tab_row"
@@ -3400,6 +3344,747 @@
           "from": "EditorShell.activity_rows",
           "item_templates": ["engine://ui/editor/history_rows/activity_step.ui.json", "engine://ui/editor/history_rows/change.ui.json"],
           "template": "engine://ui/editor/history_rows/activity_step.ui.json"
+        }
+      }
+    },
+    {
+      "name": "page_timeline",
+      "components": {
+        "ChildOf": {
+          "parent": "tools"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Clip",
+          "padding_top": "28px"
+        },
+        "TabPage": {
+          "name": "timeline"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_start",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "24px",
+          "justify_content": "Center",
+          "left": "6px",
+          "position_type": "Absolute",
+          "top": "2px",
+          "width": "30px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.timeline_to_start"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_start_icon_box",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_to_start"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_start_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_to_start_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.to_start",
+          "style": "editor_icon"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_start_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "timeline_to_start"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "28px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_start_tip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_to_start_tip"
+        },
+        "Text": {
+          "key": "editor.tip.timeline_to_start",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_back",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "24px",
+          "justify_content": "Center",
+          "left": "38px",
+          "position_type": "Absolute",
+          "top": "2px",
+          "width": "30px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.timeline_step_back"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_back_icon_box",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_step_back"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_back_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_step_back_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.step_back",
+          "style": "editor_icon"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_back_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "timeline_step_back"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "28px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_back_tip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_step_back_tip"
+        },
+        "Text": {
+          "key": "editor.tip.timeline_step_back",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.step_back_keys",
+              "to": "Text.args.keys"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_play",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "24px",
+          "justify_content": "Center",
+          "left": "70px",
+          "position_type": "Absolute",
+          "top": "2px",
+          "width": "30px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.timeline_play"
+        }
+      }
+    },
+    {
+      "name": "timeline_play_icon_box",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_play"
+        }
+      }
+    },
+    {
+      "name": "timeline_play_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_play_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.play",
+          "style": "editor_icon"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_play_icon",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_play_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "timeline_play"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "28px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "timeline_play_tip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_play_tip"
+        },
+        "Text": {
+          "key": "editor.tip.play",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.play_keys",
+              "to": "Text.args.keys"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_step_forward",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "24px",
+          "justify_content": "Center",
+          "left": "102px",
+          "position_type": "Absolute",
+          "top": "2px",
+          "width": "30px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.timeline_step_forward"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_forward_icon_box",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_step_forward"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_forward_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_step_forward_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.step",
+          "style": "editor_icon"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_forward_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "timeline_step_forward"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "28px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "timeline_step_forward_tip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_step_forward_tip"
+        },
+        "Text": {
+          "key": "editor.tip.timeline_step_forward",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.step_keys",
+              "to": "Text.args.keys"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_to_end",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "24px",
+          "justify_content": "Center",
+          "left": "134px",
+          "position_type": "Absolute",
+          "top": "2px",
+          "width": "30px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.timeline_to_end"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_end_icon_box",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_to_end"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_end_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_to_end_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.to_end",
+          "style": "editor_icon"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_end_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "timeline_to_end"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "28px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "timeline_to_end_tip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "timeline_to_end_tip"
+        },
+        "Text": {
+          "key": "editor.tip.timeline_to_end",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "timeline_time",
+      "components": {
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "left": "174px",
+          "position_type": "Absolute",
+          "top": "6px",
+          "width": "120px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_text",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_note",
+      "components": {
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "left": "298px",
+          "overflow_x": "Clip",
+          "position_type": "Absolute",
+          "right": "6px",
+          "top": "6px"
+        },
+        "Text": {
+          "key": "editor.timeline.empty",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_note",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_head",
+      "components": {
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "margin_left": "6px",
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "timeline_head_name",
+      "components": {
+        "ChildOf": {
+          "parent": "timeline_head"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "padding_left": "4px",
+          "width": "140px"
+        },
+        "Text": {
+          "key": "editor.timeline.track",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "timeline_scrub",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "timeline_head"
+        },
+        "Node": {
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "height": "22px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "Slider": {
+          "max": 1,
+          "min": 0,
+          "style": "editor_timeline"
+        },
+        "UiAction": {
+          "name": "editor.timeline_scrub"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_fraction",
+              "to": "Slider.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "timeline_lanes",
+      "components": {
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "margin_left": "6px",
+          "margin_right": "6px",
+          "overflow_y": "Clip"
+        },
+        "UiList": {
+          "from": "EditorShell.timeline_tracks",
+          "template": "engine://ui/editor/timeline_rows/track.ui.json"
+        }
+      }
+    },
+    {
+      "name": "timeline_marks",
+      "components": {
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "147px",
+          "position_type": "Absolute",
+          "right": "7px",
+          "top": "28px"
+        },
+        "UiList": {
+          "from": "EditorShell.timeline_marks",
+          "template": "engine://ui/editor/timeline_rows/mark.ui.json"
+        }
+      }
+    },
+    {
+      "name": "timeline_items",
+      "components": {
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "bottom": "0px",
+          "left": "147px",
+          "overflow_y": "Clip",
+          "position_type": "Absolute",
+          "right": "7px",
+          "top": "50px"
+        },
+        "UiList": {
+          "from": "EditorShell.timeline_items",
+          "item_templates": ["engine://ui/editor/timeline_rows/moment.ui.json"],
+          "template": "engine://ui/editor/timeline_rows/span.ui.json"
+        }
+      }
+    },
+    {
+      "name": "timeline_playhead_area",
+      "components": {
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "bottom": "0px",
+          "left": "147px",
+          "position_type": "Absolute",
+          "right": "7px",
+          "top": "28px"
+        }
+      }
+    },
+    {
+      "name": "timeline_playhead",
+      "components": {
+        "ChildOf": {
+          "parent": "timeline_playhead_area"
+        },
+        "Node": {
+          "bottom": "0px",
+          "left": "0%",
+          "margin_left": "-1px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "editor_playhead"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_playhead",
+              "to": "Node.left"
+            }
+          ]
         }
       }
     },

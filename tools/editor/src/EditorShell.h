@@ -2,7 +2,8 @@
 
 // The Editor's frame drawn with plana::ui: the menu bar, the Main Toolbar (save, undo, play controls), the fixed panel
 // regions (tab rows and splitters) and the status bar from engine://ui/editor/shell.ui.json. The 3D view fills the
-// center over the bottom panel (AI Chat, Content Browser, Output Log, Profiler, Diagnostics), which can be hidden; the
+// center over the bottom panel (AI Chat, Content Browser, Output Log, Undo History, Activity, Timeline,
+// Profiler, Diagnostics), which can be hidden; the
 // right column stacks Outliner and Details / World Settings. It has its own UiWorld, which reads EditorShellResource
 // from a small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is
 // a TextureNode, and the dialogs and the Shortcuts window lie over the regions.
@@ -108,6 +109,19 @@ struct EditorChatItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// One row of the Timeline page: a track (Label its name), a mark of the ruler, or a block on the tracks. Left, Top and
+// Width place a block over the tracks ("40%", "26px"); Template names its row file: empty for a stretch of time, or a
+// moment.
+struct EditorTimelineItem {
+    std::string Template;
+    std::string Left = "0%";
+    std::string Top = "0px";
+    std::string Width = "0%";
+    std::string Label;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // A menu row and what choosing it does.
 struct ShellMenuRow {
     EditorMenuItem Item;
@@ -141,10 +155,17 @@ struct EditorShellResource {
     std::string PlayKeys;
     std::string StopKeys;
     std::string StepKeys;
-    // Timeline slider, shown while paused after play: where the simulation is in this play, 0 to 1, for rewinding.
-    bool TimelineShown = false;
+    // Timeline page: the playhead's place on the ruler (0 to 1, and as a length for the line over the tracks), the
+    // time shown, the string key of the line beside it, the ruler's marks, the tracks and the blocks on them (one list,
+    // each block placed on its track's row).
     f32 TimelineFraction = 0.0f;
+    std::string TimelinePlayhead = "0%";
     std::string TimelineText;
+    std::string TimelineNote = "editor.timeline.empty";
+    std::string TimelinePlayIcon = "editor.icon.play";
+    std::vector<EditorTimelineItem> TimelineMarks;
+    std::vector<EditorTimelineItem> TimelineTracks;
+    std::vector<EditorTimelineItem> TimelineItems;
     std::string StepBackKeys;
     std::string PlayState = "editor.state.editing";
     std::string PlayStateStyle = "editor_muted";

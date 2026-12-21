@@ -1,0 +1,37 @@
+{
+  "schema_version": 5,
+  "screen": "editor_timeline_track",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "margin_bottom": "1px",
+          "overflow_x": "Clip",
+          "padding_left": "4px"
+        },
+        "Panel": {
+          "style": "editor_timeline_lane"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

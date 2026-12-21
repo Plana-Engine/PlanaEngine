@@ -24,6 +24,7 @@
 #include "FieldRows.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
+#include "TimelinePanel.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
@@ -71,8 +72,6 @@ struct EditorSession::ImplState {
     FieldSections Sections;
     bool PointerDown = false;
     bool DraggingSlider = false;
-    // The timeline slider's place while the pointer drags it; the rewind runs when the pointer lets go.
-    std::optional<f32> DraggedTimelineFraction;
     bool PlayedSinceOpen = true;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
@@ -122,6 +121,7 @@ struct EditorSession::ImplState {
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
     EditHistoryPanel EditHistory;
+    TimelinePanel Timeline;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
 
@@ -129,7 +129,7 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 10> ShellPages = {{
+    static constexpr std::array<ShellPage, 11> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
@@ -138,6 +138,7 @@ struct EditorSession::ImplState {
         {.Label = "editor.panel.output_log", .Page = "page_output_log"},
         {.Label = "editor.panel.undo_history", .Page = "page_undo_history"},
         {.Label = "editor.panel.activity", .Page = "page_activity"},
+        {.Label = "editor.panel.timeline", .Page = "page_timeline"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},
         {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
     }};
@@ -182,8 +183,9 @@ struct EditorSession::ImplState {
     void StepOneTick();
     void RewindTo(f64 TimeSec);
     void StepBackOneTick();
-    void FinishTimelineDrag();
-    void UpdateTimeline();
+    // The Timeline page over the play a rewind goes back over; its requests rewind, pause or step.
+    [[nodiscard]] TimelineView DescribeRewindTimeline() const;
+    void RunTimelineRequest(const TimelineRequest& Request);
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
     [[nodiscard]] core::Json SelectedEntityParams() const;

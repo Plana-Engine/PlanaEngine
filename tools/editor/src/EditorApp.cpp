@@ -33,7 +33,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     if (!PointerDown) {
         EndSliderDrag();
-        FinishTimelineDrag();
+        if (const std::optional<TimelineRequest> Seek = Timeline.FinishDrag()) {
+            RunTimelineRequest(*Seek);
+        }
     }
     UpdateShellState();
     const bool BottomShown = Shell.GetResource().BottomPanelShown;
