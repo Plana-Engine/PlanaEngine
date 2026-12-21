@@ -80,6 +80,10 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
             {"specular_color", {1.0, 0.5}},
             {"clearcoat", {0.8, 0.1}},
             {"detail_uv_scale", 16.0},
+            {"base_color", {0.5, 0.25, 1.0}},
+            {"roughness", 0.3},
+            {"alpha_mode", "mask"},
+            {"double_sided", true},
         },
         MaterialBinaryDescription{}
     );
@@ -92,6 +96,10 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK(Description.ClearcoatFactor == 0.8f);
     CHECK(Description.ClearcoatRoughnessFactor == 0.1f);
     CHECK(Description.DetailUvScale == 16.0f);
+    CHECK(Description.BaseColorFactor == std::array<plana::f32, 4>{0.5f, 0.25f, 1.0f, 1.0f});
+    CHECK(Description.RoughnessFactor == 0.3f);
+    CHECK(Description.AlphaMode == plana::asset::MaterialAlphaMode::Mask);
+    CHECK(Description.DoubleSided == 1u);
     CHECK(Description.ShadingModel == plana::asset::ShadingModelId::Toon);
     CHECK(Description.PartRole == plana::asset::MaterialPartRole::Hair);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::DisableOutline) != 0u);
@@ -103,6 +111,8 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     const plana::core::Json Described = plana::asset::DescribeMaterialRuleFields(Description);
     CHECK(Described["role"] == "Hair");
     CHECK(Described["shading_model"] == "Toon");
+    CHECK(Described["alpha_mode"] == "Mask");
+    CHECK(Described["base_color"] == plana::core::Json{0.5, 0.25, 1.0, 1.0});
     plana::core::Result<MaterialBinaryDescription> Copy =
         plana::asset::ApplyMaterialRuleFields(Described, MaterialBinaryDescription{});
     REQUIRE(Copy.has_value());
@@ -128,7 +138,14 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"detail_uv_scale", 0.0}}, Description).has_value()
     );
 
+    CHECK_FALSE(
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"base_color", {1.0, 0.5}}}, Description).has_value()
+    );
+    CHECK_FALSE(
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"alpha_mode", "Translucent"}}, Description).has_value()
+    );
     CHECK(plana::asset::IsMaterialRuleField("toon_params"));
+    CHECK(plana::asset::IsMaterialRuleField("metallic"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("detail_normal"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("match"));

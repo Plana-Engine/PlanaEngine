@@ -613,16 +613,16 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .Kind = EditorCommandKind::Control,
             .Name = "material_patch",
             .Run = &CallTyped<MaterialPatchParams, &EditorCommandRegistry::HandleMaterialPatch>,
-            .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json keys: "
-                           "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
-                           "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
-                           "ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, ShadowScale], "
-                           "shade_color [r,g,b], outline_color [r,g,b,blend]; Lit PBR: ior (0 or >= 1), "
+            .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json / "
+                           ".material.json keys: base_color [r,g,b(,a)], emissive [r,g,b], metallic, roughness, "
+                           "normal_scale, occlusion_strength, alpha_mode (Opaque/Mask/Blend), alpha_cutoff, "
+                           "double_sided; shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/"
+                           "Metal), outline, see_through, eye_parallax (bool), custom_params [ShadingShift, "
+                           "ShadingToony, ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, "
+                           "ShadowScale], shade_color [r,g,b], outline_color [r,g,b,blend]; Lit PBR: ior (0 or >= 1), "
                            "specular_factor, specular_color [r,g,b], clearcoat [factor, roughness], "
-                           "detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. Live "
-                           "only: lasts until material_reset or quit. To keep it, add the returned cook_json_rule "
-                           "to the materials list of the model's .cook.json (after rules it must win over) and "
-                           "recook",
+                           "detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. Live only: lasts "
+                           "until material_reset or quit; material_save writes it into the file it is cooked from",
             .InputSchema = MaterialPatchParams::DescribeType().BuildJsonSchema(),
         }
     );
@@ -634,6 +634,20 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .Description = "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
                            "values show again",
             .InputSchema = MaterialResetParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
+            .Name = "material_save",
+            .Run = &CallTyped<MaterialSaveParams, &EditorCommandRegistry::HandleMaterialSave>,
+            .Description =
+                "Write a material's material_patch changes into the file it is cooked from: a model material "
+                "goes into the model's .cook.json as a rule matching its glTF name (placed last so it "
+                "wins), a material instance into its .material.json. The live look stays; the next build "
+                "cooks the file. Save only when the user asks",
+            .InputSchema = MaterialSaveParams::DescribeType().BuildJsonSchema(),
         }
     );
 

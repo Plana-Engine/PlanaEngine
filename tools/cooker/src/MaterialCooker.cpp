@@ -2,13 +2,11 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <optional>
 #include <set>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,18 +30,9 @@ inline constexpr std::string_view MaterialFileSuffix = ".material.json";
 inline constexpr u32 MaterialInstanceSchemaVersion = 1u;
 inline constexpr usize MaxParentDepth = 16u;
 
-inline constexpr std::array<std::string_view, 23> MaterialInstanceOwnKeys = {
+inline constexpr std::array<std::string_view, 14> MaterialInstanceOwnKeys = {
     "schema_version",
     "parent",
-    "base_color",
-    "emissive",
-    "metallic",
-    "roughness",
-    "normal_scale",
-    "occlusion_strength",
-    "alpha_mode",
-    "alpha_cutoff",
-    "double_sided",
     "custom_shader",
     "albedo_texture",
     "normal_texture",
@@ -91,25 +80,6 @@ inline constexpr std::array<std::string_view, 23> MaterialInstanceOwnKeys = {
     return std::move(*Parsed);
 }
 
-void ReadColorArray(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> OutValues, usize MinCount) {
-    std::optional<std::vector<f32>> Values;
-    Reader.Read(Key, Values);
-    if (!Values) {
-        return;
-    }
-    if (Values->size() < MinCount || Values->size() > OutValues.size()) {
-        Reader.Fail(Key, std::format("must have {} to {} numbers", MinCount, OutValues.size()));
-        return;
-    }
-    for (usize Index = 0; Index < Values->size(); ++Index) {
-        if (!std::isfinite((*Values)[Index])) {
-            Reader.Fail(Key, "must contain finite numbers");
-            return;
-        }
-        OutValues[Index] = (*Values)[Index];
-    }
-}
-
 void ReadTexturePathField(core::JsonObjectReader& Reader, std::string_view Key, std::string& OutPath) {
     std::optional<std::string> Path;
     Reader.Read(Key, Path);
@@ -153,37 +123,6 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     OutPath = std::move(*Path);
 }
 
-void ApplyScalarAndAlphaFields(core::JsonObjectReader& Reader, asset::MaterialBinaryDescription& Description) {
-    ReadColorArray(Reader, "base_color", Description.BaseColorFactor, 3u);
-    ReadColorArray(Reader, "emissive", Description.EmissiveFactor, 3u);
-    Reader.Read("metallic", Description.MetallicFactor);
-    Reader.Read("roughness", Description.RoughnessFactor);
-    Reader.Read("normal_scale", Description.NormalScale);
-    Reader.Read("occlusion_strength", Description.OcclusionStrength);
-    Reader.Read("alpha_cutoff", Description.AlphaCutoff);
-
-    std::optional<bool> DoubleSided;
-    Reader.Read("double_sided", DoubleSided);
-    if (DoubleSided) {
-        Description.DoubleSided = *DoubleSided ? 1u : 0u;
-    }
-
-    std::optional<std::string> AlphaModeName;
-    Reader.Read("alpha_mode", AlphaModeName);
-    if (AlphaModeName) {
-        const std::string LowerMode = ToLowerAscii(*AlphaModeName);
-        if (LowerMode == "opaque") {
-            Description.AlphaMode = asset::MaterialAlphaMode::Opaque;
-        } else if (LowerMode == "mask") {
-            Description.AlphaMode = asset::MaterialAlphaMode::Mask;
-        } else if (LowerMode == "blend") {
-            Description.AlphaMode = asset::MaterialAlphaMode::Blend;
-        } else {
-            Reader.Fail("alpha_mode", "must be Opaque, Mask or Blend");
-        }
-    }
-}
-
 [[nodiscard]] core::Result<void> ApplyMaterialInstanceJson(
     const core::Json& Document,
     std::string_view ErrorPath,
@@ -207,7 +146,6 @@ void ApplyScalarAndAlphaFields(core::JsonObjectReader& Reader, asset::MaterialBi
     }
 
     Reader.Read("source_name", InOutMaterial.SourceName);
-    ApplyScalarAndAlphaFields(Reader, InOutMaterial.Description);
     ReadCustomShaderField(Reader, InOutMaterial.CustomShaderPath);
 
     ReadTexturePathField(Reader, "albedo_texture", InOutMaterial.AlbedoTexturePath);

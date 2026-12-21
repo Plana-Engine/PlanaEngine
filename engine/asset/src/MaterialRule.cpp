@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 #include <optional>
 #include <span>
@@ -33,26 +34,6 @@ constexpr std::array<std::pair<std::string_view, ShadingModelId>, 3> ShadingMode
     {"Toon", ShadingModelId::Toon},
 }};
 
-constexpr std::array<std::string_view, 17> RuleFieldKeys = {
-    "shading_model",
-    "role",
-    "outline",
-    "see_through",
-    "eye_parallax",
-    "fabric_sheen",
-    "face_feature_map",
-    "custom_params",
-    "toon_params",
-    "shade_color",
-    "outline_color",
-    "ior",
-    "specular_factor",
-    "specular_color",
-    "clearcoat",
-    "detail_uv_scale",
-    "detail_normal_scale",
-};
-
 [[nodiscard]] bool EqualsIgnoreCase(std::string_view A, std::string_view B) noexcept {
     if (A.size() != B.size()) {
         return false;
@@ -66,6 +47,67 @@ constexpr std::array<std::string_view, 17> RuleFieldKeys = {
         }
     }
     return true;
+}
+
+constexpr std::array<std::pair<std::string_view, MaterialAlphaMode>, 3> AlphaModeNames = {{
+    {"Opaque", MaterialAlphaMode::Opaque},
+    {"Mask", MaterialAlphaMode::Mask},
+    {"Blend", MaterialAlphaMode::Blend},
+}};
+
+std::vector<std::string_view> CollectRuleFieldKeys() {
+    std::vector<std::string_view> Keys;
+    for (const core::FieldDescriptor& Field : MaterialLook::DescribeType().Fields) {
+        Keys.emplace_back(Field.JsonKey);
+    }
+    return Keys;
+}
+
+// A color: MinCount to all of Out's numbers, every one finite.
+void ReadColor(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> Out, usize MinCount) {
+    std::optional<std::vector<f32>> Values;
+    Reader.Read(Key, Values);
+    if (!Values) {
+        return;
+    }
+    if (Values->size() < MinCount || Values->size() > Out.size()) {
+        Reader.Fail(Key, std::format("must have {} to {} numbers", MinCount, Out.size()));
+        return;
+    }
+    if (!std::ranges::all_of(*Values, [](f32 Value) {
+            return std::isfinite(Value);
+        })) {
+        Reader.Fail(Key, "must contain finite numbers");
+        return;
+    }
+    std::ranges::copy(*Values, Out.begin());
+}
+
+void ReadPbrFields(core::JsonObjectReader& Reader, MaterialBinaryDescription& Next) {
+    ReadColor(Reader, "base_color", Next.BaseColorFactor, 3u);
+    ReadColor(Reader, "emissive", Next.EmissiveFactor, 3u);
+    Reader.Read("metallic", Next.MetallicFactor);
+    Reader.Read("roughness", Next.RoughnessFactor);
+    Reader.Read("normal_scale", Next.NormalScale);
+    Reader.Read("occlusion_strength", Next.OcclusionStrength);
+    Reader.Read("alpha_cutoff", Next.AlphaCutoff);
+    std::optional<bool> DoubleSided;
+    Reader.Read("double_sided", DoubleSided);
+    if (DoubleSided) {
+        Next.DoubleSided = *DoubleSided ? 1u : 0u;
+    }
+    std::optional<std::string> AlphaModeName;
+    Reader.Read("alpha_mode", AlphaModeName);
+    if (AlphaModeName) {
+        const auto Mode = std::ranges::find_if(AlphaModeNames, [&AlphaModeName](const auto& Entry) {
+            return EqualsIgnoreCase(*AlphaModeName, Entry.first);
+        });
+        if (Mode == AlphaModeNames.end()) {
+            Reader.Fail("alpha_mode", "must be Opaque, Mask or Blend");
+        } else {
+            Next.AlphaMode = Mode->second;
+        }
+    }
 }
 
 bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> Out) {
@@ -84,17 +126,99 @@ bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span
 
 }  // namespace
 
-std::span<const std::string_view> MaterialRuleFieldKeys() noexcept {
-    return RuleFieldKeys;
+const core::TypeDescriptor& MaterialLook::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<MaterialLook>("A material's look in the cook.json / .material.json rule vocabulary")
+            .EnumField("ShadingModel", &MaterialLook::ShadingModel)
+            .EnumField("Role", &MaterialLook::Role)
+            .Field("BaseColor", &MaterialLook::BaseColor)
+            .Describe("Base color rgb and alpha, multiplied with the albedo texture")
+            .Field("Emissive", &MaterialLook::Emissive)
+            .Field("Metallic", &MaterialLook::Metallic)
+            .Range(0.0, 1.0)
+            .Field("Roughness", &MaterialLook::Roughness)
+            .Range(0.0, 1.0)
+            .Field("NormalScale", &MaterialLook::NormalScale)
+            .Field("OcclusionStrength", &MaterialLook::OcclusionStrength)
+            .Range(0.0, 1.0)
+            .EnumField("AlphaMode", &MaterialLook::AlphaMode)
+            .Field("AlphaCutoff", &MaterialLook::AlphaCutoff)
+            .Range(0.0, 1.0)
+            .Field("DoubleSided", &MaterialLook::DoubleSided)
+            .Field("Outline", &MaterialLook::Outline)
+            .Field("SeeThrough", &MaterialLook::SeeThrough)
+            .Field("EyeParallax", &MaterialLook::EyeParallax)
+            .Field("FabricSheen", &MaterialLook::FabricSheen)
+            .Field("FaceFeatureMap", &MaterialLook::FaceFeatureMap)
+            .Field("CustomParams", &MaterialLook::CustomParams)
+            .Describe("Toon: ShadingShift, ShadingToony, ShadeColor luminance, (reserved)")
+            .Field("ToonParams", &MaterialLook::ToonParams)
+            .Describe("Toon: OutlineWidthScale, RimScale, SpecularScale, ShadowScale")
+            .Field("ShadeColor", &MaterialLook::ShadeColor)
+            .Field("OutlineColor", &MaterialLook::OutlineColor)
+            .Describe("Outline rgb tint, a = blend toward it")
+            .Field("Ior", &MaterialLook::Ior)
+            .AtLeast(0.0)
+            .Describe("0 (infinite) or at least 1")
+            .Field("SpecularFactor", &MaterialLook::SpecularFactor)
+            .Range(0.0, 1.0)
+            .Field("SpecularColor", &MaterialLook::SpecularColor)
+            .Field("Clearcoat", &MaterialLook::Clearcoat)
+            .Describe("Clearcoat factor, roughness")
+            .Field("DetailUvScale", &MaterialLook::DetailUvScale)
+            .Field("DetailNormalScale", &MaterialLook::DetailNormalScale)
+            .Build();
+    return Descriptor;
 }
 
-bool IsMaterialRuleField(std::string_view Key) noexcept {
-    for (const std::string_view Field : RuleFieldKeys) {
-        if (Field == Key) {
-            return true;
-        }
-    }
-    return false;
+MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
+    const auto HasFlag = [&Description](u32 Flag) {
+        return (Description.ToonFlags & Flag) != 0u;
+    };
+    const auto& Base = Description.BaseColorFactor;
+    const auto& Emissive = Description.EmissiveFactor;
+    const auto& Shade = Description.ShadeColorFactor;
+    const auto& Specular = Description.SpecularColorFactor;
+    const auto ToVec4 = [](const std::array<f32, 4>& Values) {
+        return core::Vec4{Values[0], Values[1], Values[2], Values[3]};
+    };
+    return MaterialLook{
+        .ShadingModel = Description.ShadingModel,
+        .Role = Description.PartRole,
+        .BaseColor = ToVec4(Base),
+        .Emissive = {Emissive[0], Emissive[1], Emissive[2]},
+        .Metallic = Description.MetallicFactor,
+        .Roughness = Description.RoughnessFactor,
+        .NormalScale = Description.NormalScale,
+        .OcclusionStrength = Description.OcclusionStrength,
+        .AlphaMode = Description.AlphaMode,
+        .AlphaCutoff = Description.AlphaCutoff,
+        .DoubleSided = Description.DoubleSided != 0u,
+        .Outline = !HasFlag(MaterialToonFlags::DisableOutline),
+        .SeeThrough = !HasFlag(MaterialToonFlags::DisableSeeThrough),
+        .EyeParallax = HasFlag(MaterialToonFlags::EyeParallax),
+        .FabricSheen = HasFlag(MaterialToonFlags::FabricSheen),
+        .FaceFeatureMap = HasFlag(MaterialToonFlags::FaceFeatureMap),
+        .CustomParams = ToVec4(Description.CustomParams),
+        .ToonParams = ToVec4(Description.ToonParams),
+        .ShadeColor = {Shade[0], Shade[1], Shade[2]},
+        .OutlineColor = ToVec4(Description.OutlineColor),
+        .Ior = Description.Ior,
+        .SpecularFactor = Description.SpecularFactor,
+        .SpecularColor = {Specular[0], Specular[1], Specular[2]},
+        .Clearcoat = {Description.ClearcoatFactor, Description.ClearcoatRoughnessFactor},
+        .DetailUvScale = Description.DetailUvScale,
+        .DetailNormalScale = Description.DetailNormalScale,
+    };
+}
+
+std::span<const std::string_view> MaterialRuleFieldKeys() {
+    static const std::vector<std::string_view> Keys = CollectRuleFieldKeys();
+    return Keys;
+}
+
+bool IsMaterialRuleField(std::string_view Key) {
+    return std::ranges::contains(MaterialRuleFieldKeys(), Key);
 }
 
 bool ParseMaterialPartRole(std::string_view Name, MaterialPartRole& OutRole) noexcept {
@@ -124,6 +248,7 @@ core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     core::JsonObjectReader Reader(Rule, std::string(ErrorPath), core::JsonObjectReader::UnknownKeys::Allow);
     MaterialBinaryDescription Next = Description;
 
+    ReadPbrFields(Reader, Next);
     std::optional<std::string> ShadingModelName;
     Reader.Read("shading_model", ShadingModelName);
     if (ShadingModelName) {
@@ -197,39 +322,14 @@ core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
 }
 
 core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description) {
-    const char* ModelName = "LitPbr";
-    for (const auto& [Name, Model] : ShadingModelNames) {
-        if (Model == Description.ShadingModel) {
-            ModelName = Name.data();
-        }
+    const MaterialLook Look = ReadMaterialLook(Description);
+    core::Json Out = core::Json::MakeObject();
+    for (const core::FieldDescriptor& Field : MaterialLook::DescribeType().Fields) {
+        Out[Field.JsonKey] = Field.ReadJson(&Look);
     }
-    const auto HasFlag = [&Description](u32 Flag) {
-        return (Description.ToonFlags & Flag) != 0u;
-    };
-    core::Json Out{
-        {"shading_model", ModelName},
-        {"role", MaterialPartRoleName(Description.PartRole)},
-        {"outline", !HasFlag(MaterialToonFlags::DisableOutline)},
-        {"see_through", !HasFlag(MaterialToonFlags::DisableSeeThrough)},
-        {"eye_parallax", HasFlag(MaterialToonFlags::EyeParallax)},
-        {"fabric_sheen", HasFlag(MaterialToonFlags::FabricSheen)},
-        {"face_feature_map", HasFlag(MaterialToonFlags::FaceFeatureMap)},
-        {"custom_params", Description.CustomParams},
-        {"toon_params", Description.ToonParams},
-        {"outline_color", Description.OutlineColor},
-        {"ior", Description.Ior},
-        {"specular_factor", Description.SpecularFactor},
-        {"specular_color", Description.SpecularColorFactor},
-        {"clearcoat", core::Json::MakeArray({Description.ClearcoatFactor, Description.ClearcoatRoughnessFactor})},
-        {"detail_uv_scale", Description.DetailUvScale},
-        {"detail_normal_scale", Description.DetailNormalScale},
-    };
-    if (HasFlag(MaterialToonFlags::HasShadeColor)) {
-        Out["shade_color"] = {
-            Description.ShadeColorFactor[0],
-            Description.ShadeColorFactor[1],
-            Description.ShadeColorFactor[2]
-        };
+    // The shade color counts only once set: without it the toon shade follows the base color.
+    if ((Description.ToonFlags & MaterialToonFlags::HasShadeColor) == 0u) {
+        (void)Out.Erase("shade_color");
     }
     return Out;
 }
