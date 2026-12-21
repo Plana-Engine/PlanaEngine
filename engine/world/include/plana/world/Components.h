@@ -248,6 +248,7 @@ inline constexpr core::Degrees CameraMaxFovYDeg{150.0f};
 struct CameraComponent {
     bool IsActive = true;
     i32 Order = 0;
+    f32 BlendInSec = 0.0f;
     u32 CutSerial = 0;
 
     void MarkCut() noexcept {

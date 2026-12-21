@@ -349,6 +349,44 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "First Person Sample: with a first- and a third-person rig the character walks relative to the active one",
+    "[first_person_sample][game_project][camera]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId FirstPerson = World.FindEntityByName("PlayerCamera");
+    const world::EntityId Player = World.FindEntityByName("FirstPersonCharacter");
+    REQUIRE(FirstPerson.IsValid());
+    REQUIRE(Player.IsValid());
+
+    const world::EntityId ThirdPerson = World.Spawn("ThirdPersonView");
+    World.AddOrReplace<world::TransformComponent>(ThirdPerson);
+    auto& ThirdPersonCamera = World.AddOrReplace<world::CameraComponent>(ThirdPerson);
+    ThirdPersonCamera.Order = World.Get<world::CameraComponent>(FirstPerson).Order + 1;
+    ThirdPersonCamera.BlendInSec = 0.3f;
+    World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(ThirdPerson);
+    World.SendRequest(
+        gameplay::CameraAimRequest{
+            .Camera = World.MakeRef(ThirdPerson),
+            .YawDeg = core::Degrees{90.0f},
+            .PitchDeg = core::Degrees{10.0f},
+        }
+    );
+    REQUIRE(Session.Call("sim_step", {{"frames", 2}}).Contains("result"));
+    const auto* MoveIntent = World.TryGet<physics::CharacterMoveInputComponent>(Player);
+    REQUIRE(MoveIntent != nullptr);
+    CHECK(std::abs(MoveIntent->ReferenceYawRad.Value - core::ToRadians(core::Degrees{90.0f}).Value) < 1e-4f);
+
+    World.Get<world::CameraComponent>(ThirdPerson).IsActive = false;
+    REQUIRE(Session.Call("sim_step", {{"frames", 2}}).Contains("result"));
+    const auto* Look = World.TryGet<gameplay::FirstPersonCameraRuntimeComponent>(FirstPerson);
+    REQUIRE(Look != nullptr);
+    CHECK(std::abs(MoveIntent->ReferenceYawRad.Value - core::ToRadians(Look->YawDeg).Value) < 1e-5f);
+}
+
+TEST_CASE(
     "First Person Sample: in a scene without a PlayerStart the player controls nothing",
     "[first_person_sample][game_project][player]"
 ) {

@@ -232,6 +232,12 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Describe("Can be the active camera (the active one is the IsActive camera with the highest Order)")
             .Field("Order", &CameraComponent::Order)
             .Describe("Of the IsActive cameras, the highest Order is the active camera")
+            .Field("BlendInSec", &CameraComponent::BlendInSec)
+            .Describe(
+                "Seconds the view eases from the previous active camera to this one when this one becomes active; 0 "
+                "= cut"
+            )
+            .AtLeast(0.0)
             .Field("CutSerial", &CameraComponent::CutSerial)
             .Transient()
             .Describe("Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view")

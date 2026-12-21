@@ -1,5 +1,8 @@
 #include "plana/gameplay/CameraRigSystems.h"
 
+#include <algorithm>
+#include <optional>
+
 #include "GameplayWriteKey.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -45,6 +48,7 @@ using DrawnCameraSystemWorld = world::SystemWorld<
         world::GlobalTransformComponent,
         world::GlobalTransformRuntimeComponent,
         world::CameraComponent,
+        world::ProjectionComponent,
         world::FreeFlyCameraComponent,
         ThirdPersonCameraComponent,
         ThirdPersonCameraRuntimeComponent,
@@ -93,20 +97,17 @@ std::optional<core::Quat> ResolveFirstPersonDrawLook(
     return glm::normalize(TickTransform.Rotation * glm::inverse(Local->Rotation) * *Turned);
 }
 
-void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
-    world::DrawnCamera& Drawn = World.GetResource<world::DrawnCamera>();
-    Drawn = world::DrawnCamera{};
-    const world::EntityId CameraEntity = world::ActiveCameraOf(World);
-    const auto* Tick = World.TryGet<world::GlobalTransformComponent>(CameraEntity);
-    if (Tick == nullptr || !World.Has<world::CameraComponent>(CameraEntity)) {
-        return;
-    }
+// Where the active camera's own rig puts the view this frame, between the fixed ticks.
+world::GlobalTransformComponent ResolveRigPose(
+    const DrawnCameraSystemWorld& World,
+    world::EntityId CameraEntity,
+    const world::GlobalTransformComponent& Tick
+) {
     const world::FrameTime& Time = World.GetResource<world::FrameTime>();
     const DrawnCameraInput& Input = World.GetResource<DrawnCameraInput>();
-    const world::GlobalTransformComponent Blended = world::BlendBetweenTicks(World, Time, CameraEntity, *Tick);
-    world::GlobalTransformComponent Pose = Blended;
+    world::GlobalTransformComponent Pose = world::BlendBetweenTicks(World, Time, CameraEntity, Tick);
     if (Input.FreeFlyMovesPerFrame && World.Has<world::FreeFlyCameraComponent>(CameraEntity)) {
-        Pose = *Tick;
+        Pose = Tick;
     } else if (Time.InterpolationAlpha < 1.0 && Time.LatestTick != 0u) {
         if (const std::optional<CameraRigView> View =
                 ResolveThirdPersonDrawView(World, Time, Input.PendingLook, CameraEntity)) {
@@ -114,12 +115,77 @@ void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
             Pose.Rotation = View->Rotation;
         } else {
             Pose.Rotation =
-                ResolveFirstPersonDrawLook(World, Input.PendingLook, CameraEntity, *Tick).value_or(Pose.Rotation);
+                ResolveFirstPersonDrawLook(World, Input.PendingLook, CameraEntity, Tick).value_or(Pose.Rotation);
         }
     }
+    return Pose;
+}
+
+// Starts, continues or ends the ease from the previous active camera (CameraComponent::BlendInSec), and counts a
+// jump of the view (ViewCutSerial) when the switch has no blend or the camera marked a cut.
+void TrackCameraSwitch(
+    world::DrawnCamera& Drawn,
+    const world::DrawnCamera& Previous,
+    const world::CameraComponent& Camera,
+    const world::FrameTime& Time
+) {
+    Drawn.ViewCutSerial = Previous.ViewCutSerial;
+    Drawn.CameraCutSerial = Camera.CutSerial;
+    const bool Switched = Previous.Entity != Drawn.Entity;
+    if (Switched && Previous.Entity.IsValid() && Camera.BlendInSec > 0.0f) {
+        Drawn.BlendFromPose = Previous.Pose;
+        Drawn.BlendFromProjection = Previous.Projection;
+        Drawn.BlendDurationSec = Camera.BlendInSec;
+        return;
+    }
+    if (Switched || Camera.CutSerial != Previous.CameraCutSerial) {
+        ++Drawn.ViewCutSerial;
+        return;
+    }
+    if (Previous.IsBlending()) {
+        Drawn.BlendFromPose = Previous.BlendFromPose;
+        Drawn.BlendFromProjection = Previous.BlendFromProjection;
+        Drawn.BlendDurationSec = Previous.BlendDurationSec;
+        // The scene can be drawn more than once a frame (a capture); the ease advances once per frame.
+        const f64 Advance = Time.Frame != Previous.Frame ? std::max(Time.GameDeltaSec, 0.0) : 0.0;
+        Drawn.BlendElapsedSec = Previous.BlendElapsedSec + Advance;
+    }
+}
+
+void ApplyCameraBlend(world::DrawnCamera& Drawn) {
+    if (!Drawn.IsBlending()) {
+        return;
+    }
+    const f32 Linear = static_cast<f32>(Drawn.BlendElapsedSec / Drawn.BlendDurationSec);
+    const f32 Eased = Linear * Linear * (3.0f - (2.0f * Linear));
+    Drawn.Pose.Position = Drawn.BlendFromPose.Position.Translated(
+        Drawn.Pose.Position.OffsetFrom(Drawn.BlendFromPose.Position) * static_cast<f64>(Eased)
+    );
+    Drawn.Pose.Rotation = core::SlerpShortest(Drawn.BlendFromPose.Rotation, Drawn.Pose.Rotation, Eased);
+    Drawn.Projection.FovYDeg =
+        core::Degrees{glm::mix(Drawn.BlendFromProjection.FovYDeg.Value, Drawn.Projection.FovYDeg.Value, Eased)};
+}
+
+void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
+    world::DrawnCamera& Drawn = World.GetResource<world::DrawnCamera>();
+    const world::DrawnCamera Previous = Drawn;
+    Drawn = world::DrawnCamera{.ViewCutSerial = Previous.ViewCutSerial};
+    const world::EntityId CameraEntity = world::ActiveCameraOf(World);
+    const auto* Tick = World.TryGet<world::GlobalTransformComponent>(CameraEntity);
+    const auto* Camera = World.TryGet<world::CameraComponent>(CameraEntity);
+    if (Tick == nullptr || Camera == nullptr) {
+        return;
+    }
+    const world::FrameTime& Time = World.GetResource<world::FrameTime>();
+    const world::GlobalTransformComponent Blended = world::BlendBetweenTicks(World, Time, CameraEntity, *Tick);
+    const auto* Projection = World.TryGet<world::ProjectionComponent>(CameraEntity);
     Drawn.Entity = CameraEntity;
-    Drawn.Pose = Pose;
-    Drawn.AheadOfTicks = Pose.Position != Blended.Position || Pose.Rotation != Blended.Rotation;
+    Drawn.Frame = Time.Frame;
+    Drawn.Pose = ResolveRigPose(World, CameraEntity, *Tick);
+    Drawn.Projection = Projection != nullptr ? *Projection : world::ProjectionComponent{};
+    TrackCameraSwitch(Drawn, Previous, *Camera, Time);
+    ApplyCameraBlend(Drawn);
+    Drawn.AheadOfTicks = Drawn.Pose.Position != Blended.Position || Drawn.Pose.Rotation != Blended.Rotation;
 }
 
 }  // namespace
