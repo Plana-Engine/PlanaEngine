@@ -373,7 +373,7 @@ TEST_CASE(
         gameplay::CameraAimRequest{
             .Camera = World.MakeRef(ThirdPerson),
             .YawDeg = core::Degrees{90.0f},
-            .PitchDeg = core::Degrees{10.0f},
+            .PitchDeg = core::Degrees{-10.0f},
         }
     );
     REQUIRE(Session.Call("sim_step", {{"frames", 2}}).Contains("result"));
