@@ -1,0 +1,193 @@
+// The game UI each frame: text input and edit keys, pointer and button input, and its draw list.
+
+#include <array>
+#include <optional>
+#include <utility>
+
+#include "RuntimeImpl.h"
+#include "plana/core/Log.h"
+#include "plana/render/CameraData.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/Sound.h"
+
+namespace plana::runtime {
+
+namespace {
+
+struct EditKeyName {
+    platform::KeyCode Key{};
+    bool Control = false;
+    ui::UiEditKey Edit{};
+};
+
+constexpr std::array<EditKeyName, 12> EditKeyNames = {{
+    {.Key = platform::KeyCode::KeyA, .Control = true, .Edit = ui::UiEditKey::SelectAll},
+    {.Key = platform::KeyCode::KeyC, .Control = true, .Edit = ui::UiEditKey::Copy},
+    {.Key = platform::KeyCode::KeyX, .Control = true, .Edit = ui::UiEditKey::Cut},
+    {.Key = platform::KeyCode::KeyV, .Control = true, .Edit = ui::UiEditKey::Paste},
+    {.Key = platform::KeyCode::Backspace, .Edit = ui::UiEditKey::Backspace},
+    {.Key = platform::KeyCode::Delete, .Edit = ui::UiEditKey::Delete},
+    {.Key = platform::KeyCode::Left, .Edit = ui::UiEditKey::Left},
+    {.Key = platform::KeyCode::Right, .Edit = ui::UiEditKey::Right},
+    {.Key = platform::KeyCode::Home, .Edit = ui::UiEditKey::Home},
+    {.Key = platform::KeyCode::End, .Edit = ui::UiEditKey::End},
+    {.Key = platform::KeyCode::Enter, .Edit = ui::UiEditKey::Submit},
+    {.Key = platform::KeyCode::Escape, .Edit = ui::UiEditKey::Cancel},
+}};
+
+// The UI's edit key for a text-editing key press, if it means one (Control+A/C/X/V, or the key alone).
+std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Press) {
+    for (const EditKeyName& Named : EditKeyNames) {
+        if (Named.Key == Press.Key && (!Named.Control || Press.Control)) {
+            return ui::UiEditPress{.Key = Named.Edit, .Extend = Press.Shift};
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
+    platform::TextInputFrame Typed = Platform.TakeTextInput();
+    Input.TypedText = std::move(Typed.Typed);
+    Input.ComposingText = std::move(Typed.Composition);
+    for (const platform::TextEditKeyPress& Press : Typed.Presses) {
+        if (const std::optional<ui::UiEditPress> Edit = ToEditPress(Press); Edit.has_value()) {
+            Input.EditPresses.push_back(*Edit);
+            if (Edit->Key == ui::UiEditKey::Paste && Input.ClipboardText.empty()) {
+                Input.ClipboardText = Platform.GetClipboardText();
+            }
+        }
+    }
+}
+
+// Leaves the platform's text input alone unless the game UI edits text or just stopped: a tool on the window (the
+// editor) may be editing its own field.
+void Runtime::SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) {
+    if (Editing || Self->UiTextEditing) {
+        Self->PlatformLayer.SetTextInput(Editing, AreaMinPixels, AreaSizePixels);
+    }
+    Self->UiTextEditing = Editing;
+}
+
+void Runtime::HandleUiInput(platform::InputFrame& Input) {
+    if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
+        return;
+    }
+    if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
+        (void)Self->Ui->HandleInput(ui::UiInput{});
+        Self->UiTakesAllInput = false;
+        SetUiTextInput(false, {}, {});
+        return;
+    }
+    using platform::KeyCode;
+    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
+    const auto Pressed = [&](core::StringId Action) {
+        return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
+    };
+    ui::UiInput UiFrameInput{
+        .PointerPresent = !Self->PlatformLayer.IsMouseLocked() && !Self->RendererLayer->IsViewportCompositionMode(),
+        .PointerPixels = Input.PointerPosition,
+        .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
+        .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
+        .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
+        .WheelSteps = Input.ScrollDelta,
+        .UpPressed = Pressed(platform::UiUpAction),
+        .DownPressed = Pressed(platform::UiDownAction),
+        .LeftPressed = Pressed(platform::UiLeftAction),
+        .RightPressed = Pressed(platform::UiRightAction),
+        .ConfirmPressed = Pressed(platform::UiConfirmAction),
+        .CancelPressed = Pressed(platform::UiCancelAction),
+    };
+    TakeUiTextInput(Self->PlatformLayer, UiFrameInput);
+    const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
+    SetUiTextInput(Used.TextEditing, Used.TextAreaMinPixels, Used.TextAreaSizePixels);
+    if (Used.CopiedText.has_value()) {
+        Self->PlatformLayer.SetClipboardText(*Used.CopiedText);
+    }
+    Self->UiTakesAllInput = Used.AllInputUsed;
+    if (Used.PointerUsed) {
+        Input.ConsumeKeyPress(KeyCode::MouseLeft);
+    }
+    if (Used.WheelUsed) {
+        Input.ScrollDelta = 0.0f;
+    }
+    if (Used.NavigationUsed) {
+        for (const core::StringId Action :
+             {platform::UiUpAction,
+              platform::UiDownAction,
+              platform::UiLeftAction,
+              platform::UiRightAction,
+              platform::UiConfirmAction}) {
+            platform::InputActionMap::ConsumeContextActionPress(Bindings, platform::UiInputContext, Action, Input);
+        }
+    }
+    for (const ui::UiRequestedAction& Action : Used.Actions) {
+        Self->ActiveWorld.SendRequest(
+            gameplay::UiActionRequest{
+                .Action = Action.Action,
+                .Input = Action.Input,
+                .Text = Action.Text,
+                .Item = Action.Item,
+                .List = Action.List,
+            }
+        );
+    }
+    for (const core::SoundCuePath& Sound : Used.Sounds) {
+        Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});
+    }
+    if (Used.AllInputUsed) {
+        Input.ClearControls();
+    }
+}
+
+void Runtime::RunUiFrame(f64 DeltaSec) {
+    if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
+        return;
+    }
+    render::Renderer& Target = *Self->RendererLayer;
+    if (Self->ViewerCamera.Enabled) {
+        if (Self->UiVideos != nullptr) {
+            (void)Self->UiVideos->EndFrame();
+        }
+        Target.SetUiDrawList(render::UiDrawLayer::Game, {});
+        return;
+    }
+    const bool OnViewport = Target.IsViewportCompositionMode();
+    const platform::WindowSafeArea Safe =
+        OnViewport ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
+    const render::CameraData& Camera = Target.GetRenderCamera();
+    const ui::UiFrameOptions Options{
+        .DeltaSec = DeltaSec,
+        .DisplayWidthPixels = OnViewport ? Target.GetViewportWidth() : Target.GetTargetWidth(),
+        .DisplayHeightPixels = OnViewport ? Target.GetViewportHeight() : Target.GetTargetHeight(),
+        .SafeArea =
+            ui::UiSafeArea{
+                .LeftPixels = static_cast<f32>(Safe.LeftPixels),
+                .TopPixels = static_cast<f32>(Safe.TopPixels),
+                .RightPixels = static_cast<f32>(Safe.RightPixels),
+                .BottomPixels = static_cast<f32>(Safe.BottomPixels),
+            },
+        .WorldView = ui::UiWorldView{
+            .Present = true,
+            .CameraPosition = Camera.WorldOrigin,
+            .CameraRelativeViewProjection = Camera.ComputeCameraRelativeViewProj(),
+        },
+    };
+    if (!Self->Ui->Update(Options)) {
+        return;
+    }
+    for (const core::StringId Action : Self->UiVideos->EndFrame()) {
+        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
+    }
+    if (const ui::UiGlyphAtlasInfo Atlas = Self->Ui->GetGlyphAtlas();
+        Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
+        if (!Target.UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
+            PLANA_LOG_WARN("UI glyph atlas upload failed: new glyphs draw blank this frame");
+        }
+        Self->UploadedGlyphAtlasRevision = Atlas.Revision;
+    }
+    Target.SetUiDrawList(render::UiDrawLayer::Game, Self->Ui->GetDrawList());
+}
+
+}  // namespace plana::runtime
