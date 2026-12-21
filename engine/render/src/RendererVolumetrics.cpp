@@ -7,9 +7,6 @@ bool Renderer::ImplState::EnsureFogVolume(usize Cells) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureFogVolume");
-    if (VolumetricFog.FogIntegrated.IsValid()) {
-        RhiDevice.WaitIdle();
-    }
     const auto ReleaseBuffer = [this](rhi::BufferHandle& Buffer, u32& Bindless) {
         if (Bindless != rhi::Device::InvalidBindlessIndex) {
             RhiDevice.UnregisterBindlessStorageBuffer(Bindless);

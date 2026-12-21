@@ -390,10 +390,15 @@ bool Device::EndFrame(CommandList& Command) {
 void Device::WaitIdle() {
     if (IsInitialized() && Impl->LogicalDevice != VK_NULL_HANDLE) {
         PLANA_PROFILE_SCOPE("Rhi::WaitIdle");
+        ++Impl->WaitIdleCount;
         (void)vkDeviceWaitIdle(Impl->LogicalDevice);
         HarvestFrameTimestamps(*Impl, Impl->Frames[Impl->LastSubmittedFrameSlot]);
         (void)CollectGarbage();
     }
+}
+
+u64 Device::GetWaitIdleCount() const noexcept {
+    return IsInitialized() ? Impl->WaitIdleCount : 0u;
 }
 
 u64 Device::GetCompletedTimelineValue() const noexcept {

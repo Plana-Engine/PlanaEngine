@@ -282,6 +282,7 @@ struct DeviceImplState {
     std::vector<DeferredDeletionEntry> PendingDeletions;
     std::vector<DeferredBindlessFreeEntry> PendingBindlessFrees;
     u64 TotalGarbageCollected = 0;
+    u64 WaitIdleCount = 0;
 
     VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
     VkFormat SwapchainVkFormat = VK_FORMAT_UNDEFINED;

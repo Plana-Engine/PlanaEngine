@@ -152,7 +152,11 @@ public:
     void CancelFrame() noexcept;
     [[nodiscard]] u32 GetCurrentFrameSlot() const noexcept;
 
+    // Stalls the CPU until the GPU finishes everything. Destroying resources and freeing bindless slots never needs it
+    // (both wait for the frames that use them); only rewriting a descriptor that a frame in flight reads does.
     void WaitIdle();
+    // How many times WaitIdle stalled since the device started.
+    [[nodiscard]] u64 GetWaitIdleCount() const noexcept;
 
     [[nodiscard]] u64 GetCompletedTimelineValue() const noexcept;
     [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept;
