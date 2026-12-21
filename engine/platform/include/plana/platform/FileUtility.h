@@ -3,7 +3,6 @@
 // Plain-file helpers shared by the VFS, the file watcher and the offline tools (cooker): UTF-8 <-> std::filesystem
 // path conversion, atomic writes and a file lock between processes.
 
-#include <cstdint>
 #include <filesystem>
 #include <span>
 #include <string>
@@ -33,11 +32,13 @@ public:
     ~ExclusiveFileLock();
 
 private:
-    explicit ExclusiveFileLock(std::intptr_t InNativeHandle) noexcept
-        : NativeHandle(InNativeHandle) {}
+    ExclusiveFileLock(void* InWindowsHandle, i32 InDescriptor) noexcept
+        : WindowsHandle(InWindowsHandle)
+        , Descriptor(InDescriptor) {}
 
-    // A Windows HANDLE or a POSIX file descriptor; -1 when moved from.
-    std::intptr_t NativeHandle = -1;
+    // The open file, which holds the lock: a HANDLE on Windows, a file descriptor elsewhere.
+    void* WindowsHandle = nullptr;
+    i32 Descriptor = -1;
 };
 
 }  // namespace plana::platform

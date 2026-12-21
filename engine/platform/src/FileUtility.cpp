@@ -86,7 +86,8 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
 }
 
 ExclusiveFileLock::ExclusiveFileLock(ExclusiveFileLock&& Other) noexcept
-    : NativeHandle(std::exchange(Other.NativeHandle, -1)) {}
+    : WindowsHandle(std::exchange(Other.WindowsHandle, nullptr))
+    , Descriptor(std::exchange(Other.Descriptor, -1)) {}
 
 #if defined(_WIN32)
 
@@ -116,12 +117,12 @@ core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesys
             std::format("'{}' cannot be opened (error {})", PathToUtf8(Path), Error)
         );
     }
-    return ExclusiveFileLock(reinterpret_cast<std::intptr_t>(File));
+    return ExclusiveFileLock(File, -1);
 }
 
 ExclusiveFileLock::~ExclusiveFileLock() {
-    if (NativeHandle != -1) {
-        CloseHandle(reinterpret_cast<HANDLE>(NativeHandle));
+    if (WindowsHandle != nullptr) {
+        CloseHandle(WindowsHandle);
     }
 }
 
@@ -130,16 +131,16 @@ ExclusiveFileLock::~ExclusiveFileLock() {
 core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesystem::path& Path) {
     std::error_code Ignored;
     std::filesystem::create_directories(Path.parent_path(), Ignored);
-    const i32 Descriptor = open(Path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-    if (Descriptor < 0) {
+    const i32 File = open(Path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (File < 0) {
         return core::Fail(
             core::ErrorCode::IoFailed,
             std::format("'{}' cannot be opened: {}", PathToUtf8(Path), std::strerror(errno))
         );
     }
-    if (flock(Descriptor, LOCK_EX | LOCK_NB) != 0) {
+    if (flock(File, LOCK_EX | LOCK_NB) != 0) {
         const i32 Error = errno;
-        close(Descriptor);
+        close(File);
         if (Error == EWOULDBLOCK) {
             return core::Fail(
                 core::ErrorCode::Refused,
@@ -151,12 +152,12 @@ core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesys
             std::format("'{}' cannot be locked: {}", PathToUtf8(Path), std::strerror(Error))
         );
     }
-    return ExclusiveFileLock(Descriptor);
+    return ExclusiveFileLock(nullptr, File);
 }
 
 ExclusiveFileLock::~ExclusiveFileLock() {
-    if (NativeHandle != -1) {
-        close(static_cast<i32>(NativeHandle));
+    if (Descriptor != -1) {
+        close(Descriptor);
     }
 }
 
