@@ -1479,7 +1479,7 @@ NavigationGeometry PhysicsWorld::CollectNavigationGeometry() const {
                 }
                 for (usize Vertex = 0; Vertex < static_cast<usize>(Count) * 3; ++Vertex) {
                     const JPH::Float3& Corner = Batch[Vertex];
-                    Geometry.Triangles.push_back(core::Vec3{CenterOffset + core::DVec3{Corner.x, Corner.y, Corner.z}});
+                    Geometry.Triangles.emplace_back(CenterOffset + core::DVec3{Corner.x, Corner.y, Corner.z});
                 }
             }
         }

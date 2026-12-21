@@ -135,7 +135,7 @@ TEST_CASE(
     const core::DVec3 FromOrigin = FloorCenter.OffsetFrom(Level.Origin);
     CHECK(std::abs(FromOrigin.x) <= physics::NavigationGeometry::NavigationOriginGridM);
     CHECK(std::abs(FromOrigin.z) <= physics::NavigationGeometry::NavigationOriginGridM);
-    const auto Highest = std::ranges::max(Level.Triangles, {}, [](const core::Vec3& Corner) {
+    const core::Vec3 Highest = std::ranges::max(Level.Triangles, {}, [](const core::Vec3& Corner) {
         return Corner.x;
     });
     CHECK(Level.Origin.Translated(Highest).X == Catch::Approx(FloorCenter.X + 5.0).margin(1e-3));
