@@ -40,6 +40,14 @@ u64 MakeCameraCutKey(world::EntityId Entity, u32 CutSerial) noexcept {
     return Key != 0ULL ? Key : 1ULL;
 }
 
+// The game camera's history key changes only when its drawn view jumps, so a blended camera switch keeps TAA, fog and
+// exposure history. The salt keeps it apart from the viewer camera's keys.
+u64 MakeGameCameraCutKey(u32 ViewCutSerial) noexcept {
+    constexpr u64 GameCameraSalt = 0x5851F42D4C957F2DULL;
+    const u64 Key = MakeCameraCutKey(world::EntityId{}, ViewCutSerial) ^ GameCameraSalt;
+    return Key != 0ULL ? Key : 1ULL;
+}
+
 void PlaceViewerCamera(
     ViewerCameraState& Viewer,
     const std::optional<world::GlobalTransformComponent>& DrawnGameCamera
@@ -62,6 +70,7 @@ void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& V
     Scene.Camera.WorldOrigin = Viewer.Pose.Position;
     Scene.Camera.Forward = Viewer.Pose.GetForward();
     Scene.Camera.Up = Viewer.Pose.GetUp();
+    Scene.Camera.Orthographic = false;
     Scene.PostProcess.DepthOfField.Enabled = false;
 }
 
@@ -943,6 +952,63 @@ void ExtractSkinnedMeshes(
     });
 }
 
+void ExtractCameraPreviews(
+    RenderExtractContext& Context,
+    render::MotionHistoryCache& Motion,
+    bool ViewerCameraActive,
+    world::EntityId ActiveViewCamera
+) {
+    if (!Context.ActiveWorld.GetResource<world::DebugDrawParams>().Cameras ||
+        (Context.Time.SceneStarted && !ViewerCameraActive)) {
+        return;
+    }
+    constexpr std::string_view EditorCameraModelPath = "engine://models/editor_camera";
+    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://models/editor_camera/mesh_0";
+    const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const world::CameraComponent& /*Camera*/,
+            const world::GlobalVisibilityComponent& Visibility) {
+            if (!Visibility.Visible || (!ViewerCameraActive && Entity == ActiveViewCamera) ||
+                Context.ActiveWorld.Has<world::MeshComponent>(Entity) ||
+                Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity)) {
+                return;
+            }
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            render::RenderObject BaseObject{};
+            BaseObject.EntityId = Entity.Pack64();
+            BaseObject.WorldPosition = Transform.Position;
+            BaseObject.Rotation = Transform.Rotation;
+            BaseObject.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
+            BaseObject.UseBindlessChecker = false;
+            BaseObject.CastShadows = false;
+            BaseObject.WaitForAssetLoad = Context.WaitForAssets;
+
+            if (Prefab != nullptr && !Prefab->Nodes.empty()) {
+                u32 SubNodeIndex = 1u;
+                for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
+                    if (Node.MeshLogicalPath.empty()) {
+                        ++SubNodeIndex;
+                        continue;
+                    }
+                    render::RenderObject NodeObject = BaseObject;
+                    NodeObject.CookedMeshPath = Node.MeshLogicalPath;
+                    NodeObject.HasLocalMatrix = true;
+                    NodeObject.LocalMatrix = Node.LocalToModel;
+                    Motion.TrackObject(NodeObject, SubNodeIndex++);
+                    Context.Scene.Objects.push_back(std::move(NodeObject));
+                }
+                return;
+            }
+
+            BaseObject.CookedMeshPath = std::string(EditorCameraFallbackMeshPath);
+            Motion.TrackObject(BaseObject, 0u);
+            Context.Scene.Objects.push_back(std::move(BaseObject));
+        }
+    );
+}
+
 void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions& Options) {
     render::RenderScene& Scene = Context.Scene;
     world::DebugDrawBuffer& Debug = Context.ActiveWorld.GetResource<world::DebugDrawBuffer>();
@@ -1095,13 +1161,14 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
     if (Camera != nullptr) {
         const world::GlobalTransformComponent* const CameraTransform = &Context.Camera.Pose;
-        const auto* Found = Context.ActiveWorld.TryGet<world::ProjectionComponent>(CameraEntity);
-        const world::ProjectionComponent Projection = Found != nullptr ? *Found : world::ProjectionComponent{};
-        Scene.CameraCutKey = MakeCameraCutKey(CameraEntity, Camera->CutSerial);
+        const world::ProjectionComponent& Projection = Context.Camera.Projection;
+        Scene.CameraCutKey = MakeGameCameraCutKey(Context.Camera.ViewCutSerial);
         Scene.Camera.WorldOrigin = CameraTransform->Position;
         Scene.Camera.Forward = CameraTransform->GetForward();
         Scene.Camera.Up = CameraTransform->GetUp();
+        Scene.Camera.Orthographic = Projection.Kind == world::ProjectionKind::Orthographic;
         Scene.Camera.FovYRadians = core::ToRadians(Projection.FovYDeg).Value;
+        Scene.Camera.OrthographicHeight = Projection.OrthographicHeightM;
         Scene.Camera.NearPlane = Projection.NearPlaneM;
         Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
 
@@ -1173,6 +1240,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     ExtractRigidMeshes(Context, Motion);
     ExtractSkinnedMeshes(Context, Motion, SceneToon);
+    ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled, CameraEntity);
 
     Motion.Commit();
 

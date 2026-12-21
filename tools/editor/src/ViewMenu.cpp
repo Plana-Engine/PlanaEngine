@@ -212,19 +212,20 @@ std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
         ShowFlagRow(Commands, "Humanoid Skeleton", &Params::HumanoidSkeleton),
         ShowFlagRow(Commands, "Locomotion Debug", &Params::Locomotion),
         ShowFlagRow(Commands, "Player Starts", &Params::PlayerStarts),
+        ShowFlagRow(Commands, "Cameras", &Params::Cameras),
         ShowFlagRow(Commands, "World Origin Axes", &Params::WorldOriginAxes),
     };
 }
 
-void ShowPlayerStarts(runtime::Runtime& Engine) {
-    (void)Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}});
+void ShowDefaultEditorGuides(runtime::Runtime& Engine) {
+    (void)Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}, {"cameras", true}});
 }
 
 void ToggleDebugDrawing(agent::EditorCommandRegistry& Commands, world::DebugDrawParams& Hidden) {
     const world::DebugDrawParams Shown = ShownDebugDraw(Commands.GetRuntime());
     const auto AnyOn = [](const world::DebugDrawParams& Flags) {
         return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.PhysicsConstraints ||
-            Flags.HumanoidSkeleton || Flags.Locomotion || Flags.PlayerStarts || Flags.WorldOriginAxes;
+            Flags.HumanoidSkeleton || Flags.Locomotion || Flags.PlayerStarts || Flags.Cameras || Flags.WorldOriginAxes;
     };
     world::DebugDrawParams Next{};
     if (AnyOn(Shown)) {

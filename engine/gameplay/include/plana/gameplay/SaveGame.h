@@ -83,6 +83,8 @@ enum class SaveScope : u8 {
 struct FastRestartRun {
     u64 Tick = 0;
     bool Paused = false;
+    // Play had started (Runtime::HasPlayStarted): false while the scene is still being edited before Play.
+    bool Played = false;
     core::Json SceneEdits;
 };
 

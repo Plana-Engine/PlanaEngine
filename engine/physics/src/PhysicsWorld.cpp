@@ -123,7 +123,7 @@ struct ColliderMeshGeometry {
         return false;
     }
     const asset::MeshLease Lease = Sim.Assets->LoadMeshSync(MeshAssetPath);
-    const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Lease);
+    const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Lease.Get());
     bool Loaded = false;
     if (MeshData != nullptr && !MeshData->Vertices.empty()) {
         Loaded = true;

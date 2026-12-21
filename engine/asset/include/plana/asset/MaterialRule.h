@@ -6,10 +6,16 @@
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 
-// Per-material look fields shared by the `<model>.cook.json` "materials" rules (tools/cooker) and the live
-// `material_patch` agent tool, so both speak one vocabulary and a live tweak can be pasted into the sidecar as is:
+// Per-material look fields shared by the `<model>.cook.json` "materials" rules and `.material.json` files
+// (tools/cooker) and the live `material_patch` command, so all speak one vocabulary and a live tweak can be saved into
+// either as is:
+//   base_color     3 or 4 numbers (rgb, a), emissive 3 numbers
+//   metallic, roughness, normal_scale, occlusion_strength, alpha_cutoff   numbers
+//   alpha_mode     "Opaque" | "Mask" | "Blend", double_sided bool
 //   shading_model  "LitPbr" | "Unlit" | "Toon"
 //   role           "None" | "Face" | "Skin" | "Hair" | "Eye" | "Brow" | "Cloth" | "Metal"
 //   outline, see_through, eye_parallax, fabric_sheen, face_feature_map   bool
@@ -25,8 +31,43 @@
 // matcap, detail_normal, toon_control) need cooking and are handled only by the cooker.
 namespace plana::asset {
 
-[[nodiscard]] std::span<const std::string_view> MaterialRuleFieldKeys() noexcept;
-[[nodiscard]] bool IsMaterialRuleField(std::string_view Key) noexcept;
+// The look fields as one reflected value, so the Editor shows them as rows and a row's edit is a rule field: each
+// field's JSON key is its rule key.
+struct MaterialLook {
+    ShadingModelId ShadingModel = ShadingModelId::LitPbr;
+    MaterialPartRole Role = MaterialPartRole::None;
+    core::Vec4 BaseColor{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec3 Emissive{0.0f, 0.0f, 0.0f};
+    f32 Metallic = 0.0f;
+    f32 Roughness = 1.0f;
+    f32 NormalScale = 1.0f;
+    f32 OcclusionStrength = 1.0f;
+    MaterialAlphaMode AlphaMode = MaterialAlphaMode::Opaque;
+    f32 AlphaCutoff = 0.5f;
+    bool DoubleSided = false;
+    bool Outline = true;
+    bool SeeThrough = true;
+    bool EyeParallax = false;
+    bool FabricSheen = false;
+    bool FaceFeatureMap = false;
+    core::Vec4 CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec3 ShadeColor{1.0f, 1.0f, 1.0f};
+    core::Vec4 OutlineColor{0.0f, 0.0f, 0.0f, 0.0f};
+    f32 Ior = 1.5f;
+    f32 SpecularFactor = 1.0f;
+    core::Vec3 SpecularColor{1.0f, 1.0f, 1.0f};
+    core::Vec2 Clearcoat{0.0f, 0.0f};
+    f32 DetailUvScale = 8.0f;
+    f32 DetailNormalScale = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+[[nodiscard]] MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description);
+
+[[nodiscard]] std::span<const std::string_view> MaterialRuleFieldKeys();
+[[nodiscard]] bool IsMaterialRuleField(std::string_view Key);
 
 [[nodiscard]] core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     const core::Json& Rule,

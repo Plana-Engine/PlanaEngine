@@ -1,11 +1,12 @@
 // Input recording and replay (ARCHITECTURE 3.7, Input Replay): the runtime records the input every fixed tick
 // resolved since the scene started, writes it as a .replay.json document on request, and replays such a document by
-// feeding its ticks instead of live input.
+// feeding its ticks instead of live input. A rewind replays the session's own recording up to an earlier moment.
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -107,24 +108,32 @@ void Runtime::BeginInputRecording() {
     Impl::InputRecordingState& Recording = Self->Recording;
     Recording.StartPending = false;
     Recording.StartTick = Self->Stats.SimTicksExecuted;
-    Recording.ScenePath = Self->WatchedSceneLogicalPath;
-    Recording.StartScene = core::Json::Parse(Self->LastLoadedSceneText).value_or(core::Json());
-    if (!Recording.StartScene.IsObject()) {
-        Recording.StartScene = core::Json{
-            {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-            {"scene_name", Self->ActiveWorld.GetSceneName()},
-            {"entities", core::Json::MakeArray()},
-        };
-        if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
-            Recording.StartScene["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
+    if (Self->Replay.Active && Self->Replay.Rewinding) {
+        // A rewind loaded the timeline's start; the unsaved scene edits it keeps are part of that start already.
+        const core::Json& Timeline = Self->Rewind.Timeline;
+        Recording.ScenePath = Timeline.StringOr("scene_path");
+        Recording.StartScene = Timeline["start_scene"];
+        Recording.StartInstanceEdits = Timeline["start_instance_edits"];
+    } else {
+        Recording.ScenePath = Self->WatchedSceneLogicalPath;
+        Recording.StartScene = core::Json::Parse(Self->LastLoadedSceneText).value_or(core::Json());
+        if (!Recording.StartScene.IsObject()) {
+            Recording.StartScene = core::Json{
+                {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
+                {"scene_name", Self->ActiveWorld.GetSceneName()},
+                {"entities", core::Json::MakeArray()},
+            };
+            if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
+                Recording.StartScene["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
+            }
         }
+        std::vector<core::Uuid> Skipped;
+        world::SceneEditSet Edits = Self->SceneEdits;
+        Recording.StartInstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, Edits);
+        core::Json StartScene = Recording.StartScene;
+        Edits.ApplyTo(StartScene, Skipped);
+        Recording.StartScene = StartScene;
     }
-    std::vector<core::Uuid> Skipped;
-    world::SceneEditSet Edits = Self->SceneEdits;
-    Recording.StartInstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, Edits);
-    core::Json StartScene = Recording.StartScene;
-    Edits.ApplyTo(StartScene, Skipped);
-    Recording.StartScene = StartScene;
     Recording.Tuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         Recording.Tuning[std::string(Slot.Name)] = world::TuningFileJson(Self->ActiveWorld, Slot.Name);
@@ -143,6 +152,16 @@ void Runtime::BeginInputRecording() {
 void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
     const bool PlayerInputSubmitted = std::exchange(Self->PlayerInputSubmitted, false);
+    if (!Self->Replay.Active && SimDeltaSec > 0.0) {
+        Self->Rewind = {};  // Play goes on from here: the moments a rewind left behind are gone.
+    }
+    if (SimDeltaSec > 0.0 && !Self->PlayStart.Started) {
+        Self->PlayStart = Impl::PlayStartState{
+            .Started = true,
+            .ScenePath = Self->WatchedSceneLogicalPath,
+            .Tick = Self->Stats.SimTicksExecuted,
+        };
+    }
     if (Recording.StartPending) {
         if (SimDeltaSec == 0.0) {
             return;
@@ -220,6 +239,17 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
 }
 
 core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec) {
+    if (Self->Replay.Active && Self->Replay.Rewinding) {
+        return core::Fail(core::ErrorCode::Refused, "a rewind is replaying its ticks; start the replay after it");
+    }
+    return StartReplayOf(Recording, WatchLastSec, std::nullopt);
+}
+
+core::Result<core::Json> Runtime::StartReplayOf(
+    const core::Json& Recording,
+    f64 WatchLastSec,
+    std::optional<f64> RewindToSec
+) {
     if (!Recording.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "replay file: must be a JSON object");
     }
@@ -298,6 +328,8 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
     if (Ticks.GetTickCount() == 0) {
         return core::Fail(core::ErrorCode::InvalidData, "replay file: no ticks");
     }
+    const bool Rewinding = RewindToSec.has_value();
+    const u64 EndTick = Rewinding ? Ticks.CountTicksForSimTime(*RewindToSec) : Ticks.GetTickCount();
 
     core::Json Warnings = core::Json::MakeArray();
     const gameplay::IGameModule* Module = Self->Config.GameModule;
@@ -318,6 +350,7 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
     }
     CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
     const core::Json& StartScene = Recording["start_scene"];
+    world::SceneEditSet KeptEdits = Self->SceneEdits;
     if (const core::Result<void> Loaded = LoadSceneJson(ScenePath, StartScene, core::ToCanonicalJsonText(StartScene));
         !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, "replay file: start_scene: " + Loaded.error().Message);
@@ -326,6 +359,10 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
             world::ApplyInstanceEdits(Self->ActiveWorld, Recording["start_instance_edits"]);
         !Edited) {
         return core::Fail(core::ErrorCode::InvalidData, "replay file: start_instance_edits: " + Edited.error().Message);
+    }
+    if (Rewinding) {
+        Self->SceneEdits = std::move(KeptEdits);
+        Self->Rewind.SceneGeneration = Self->SceneGeneration;
     }
     if (Recording.Contains("unrepeated_changes") && Recording["unrepeated_changes"].IsArray() &&
         !Recording["unrepeated_changes"].IsEmpty()) {
@@ -357,12 +394,14 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
     Replay.RepeatedChanges = RepeatedChanges != nullptr ? *RepeatedChanges : core::Json::MakeArray();
     Replay.NextRepeatedChange = 0;
     Replay.Active = true;
-    Replay.Phase = "playing";
+    Replay.Rewinding = Rewinding;
+    Replay.EndTick = EndTick;
+    Replay.Phase = Rewinding ? "rewinding" : "playing";
     Replay.NextTick = 0;
     Replay.Source = ScenePath;
     Replay.ExpectedStateHash = ExpectedHash;
     Replay.Result = core::Json::MakeObject();
-    const u64 TickCount = Replay.Ticks.GetTickCount();
+    const u64 TickCount = EndTick;
     const u64 WatchTicks = (WatchLastSec < 0.0)
         ? TickCount
         : static_cast<u64>(std::llround(WatchLastSec / Self->Config.GetFixedTimestepSec()));
@@ -375,7 +414,11 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
         {"watch_from_tick", Self->Stats.SimTicksExecuted + Replay.FastUntilTick},
         {"warnings", std::move(Warnings)},
     };
-    PLANA_LOG_INFO("Replaying {} ticks of '{}'", TickCount, Replay.Source);
+    if (Rewinding) {
+        Started["time_sec"] = Replay.Ticks.GetSimTimeSec(EndTick);
+    } else {
+        PLANA_LOG_INFO("Replaying {} ticks of '{}'", TickCount, Replay.Source);
+    }
     return Started;
 }
 
@@ -397,7 +440,7 @@ core::Json Runtime::InspectReplay() const {
     return core::Json{
         {"phase", Replay.Phase},
         {"tick", Replay.NextTick},
-        {"tick_count", Replay.Ticks.GetTickCount()},
+        {"tick_count", Replay.EndTick},
         {"result", Replay.Result},
         {"recording",
          {
@@ -416,7 +459,7 @@ bool Runtime::IsReplayCatchingUp() const noexcept {
 
 u32 Runtime::GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept {
     const Impl::ReplayState& Replay = Self->Replay;
-    const u64 Remaining = Replay.Ticks.GetTickCount() - std::min(Replay.NextTick, Replay.Ticks.GetTickCount());
+    const u64 Remaining = Replay.EndTick - std::min(Replay.NextTick, Replay.EndTick);
     if (IsReplayCatchingUp()) {
         const u64 CatchUp = std::min<u64>(Replay.FastUntilTick - Replay.NextTick, ReplayCatchUpTicksPerFrame);
         return static_cast<u32>(CatchUp);
@@ -457,11 +500,18 @@ void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& 
 
 void Runtime::FinishReplayIfDone() {
     Impl::ReplayState& Replay = Self->Replay;
-    if (!Replay.Active || Replay.NextTick < Replay.Ticks.GetTickCount()) {
+    if (!Replay.Active || Replay.NextTick < Replay.EndTick) {
         return;
     }
     Replay.Active = false;
     Replay.Phase = "finished";
+    Self->SimulationPaused = true;
+    Self->PendingSimulationSteps = 0;
+    if (Replay.Rewinding) {
+        Replay.Result = core::Json{{"end_tick", Self->Stats.SimTicksExecuted}};
+        PLANA_LOG_INFO("Rewound to {:.2f} s of game time", Replay.Ticks.GetSimTimeSec(Replay.EndTick));
+        return;
+    }
     const std::string ActualHash = ComputeSimulationStateHash();
     Replay.Result = core::Json{
         {"end_tick", Self->Stats.SimTicksExecuted},
@@ -473,8 +523,6 @@ void Runtime::FinishReplayIfDone() {
     } else {
         Replay.Result["matches"] = (ActualHash == Replay.ExpectedStateHash);
     }
-    Self->SimulationPaused = true;
-    Self->PendingSimulationSteps = 0;
     PLANA_LOG_INFO(
         "Replay finished at tick {}: state {}",
         Self->Stats.SimTicksExecuted,
@@ -482,6 +530,91 @@ void Runtime::FinishReplayIfDone() {
             : (ActualHash == Replay.ExpectedStateHash) ? "matches the recording"
                                                        : "differs from the recording"
     );
+}
+
+core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
+    if (Self->Replay.Active && !Self->Replay.Rewinding) {
+        return core::Fail(core::ErrorCode::Refused, "a replay is playing; rewind after it ends or stops");
+    }
+    if (!HasRewindTimeline()) {
+        const Impl::InputRecordingState& Recording = Self->Recording;
+        const f64 PlayedSec =
+            Recording.StartPending ? 0.0 : Recording.Ticks.GetSimTimeSec(Recording.Ticks.GetTickCount());
+        core::Result<core::Json> Built = BuildInputRecording();
+        if (!Built || PlayedSec <= 0.0) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                "nothing to rewind: no game time has passed since the scene started"
+            );
+        }
+        Self->Rewind = Impl::RewindState{
+            .Timeline = *std::move(Built),
+            .Ticks = Recording.Ticks,
+            .LengthSec = PlayedSec,
+            .SceneGeneration = Self->SceneGeneration,
+        };
+    }
+    const f64 TargetSec = std::clamp(SimTimeSec, 0.0, Self->Rewind.LengthSec);
+    // The copy outlives the scene load inside, which rewrites the recording the timeline came from.
+    const core::Json Timeline = Self->Rewind.Timeline;
+    core::Result<core::Json> Started = StartReplayOf(Timeline, 0.0, TargetSec);
+    if (!Started) {
+        Self->Rewind = {};
+        return Started;
+    }
+    (*Started)["length_sec"] = Self->Rewind.LengthSec;
+    return Started;
+}
+
+RewindTimeline Runtime::GetRewindTimeline() const {
+    const Impl::InputRecordingState& Recording = Self->Recording;
+    const Impl::ReplayState& Replay = Self->Replay;
+    const f64 PlayedSec = Recording.StartPending ? 0.0 : Recording.Ticks.GetSimTimeSec(Recording.Ticks.GetTickCount());
+    const bool Seeking = Replay.Active && Replay.Rewinding;
+    return RewindTimeline{
+        .LengthSec = HasRewindTimeline() ? std::max(Self->Rewind.LengthSec, PlayedSec) : PlayedSec,
+        .CurrentSec = Seeking ? Replay.Ticks.GetSimTimeSec(Replay.EndTick) : PlayedSec,
+        .Seeking = Seeking,
+    };
+}
+
+RecordedPlay Runtime::DescribeRecordedPlay() const {
+    const Impl::InputRecordingState& Recording = Self->Recording;
+    const bool OnTimeline = HasRewindTimeline();
+    if (!OnTimeline && Recording.StartPending) {
+        return {};
+    }
+    const InputTickLog& Ticks = OnTimeline ? Self->Rewind.Ticks : Recording.Ticks;
+    const core::Json& Repeated = OnTimeline ? Self->Rewind.Timeline["repeated_changes"] : Recording.RepeatedChanges;
+    const core::Json& Unrepeated =
+        OnTimeline ? Self->Rewind.Timeline["unrepeated_changes"] : Recording.UnrepeatedChanges;
+    const u64 StartTick = OnTimeline ? Self->Rewind.Timeline["start_tick"].AsU64().value_or(0) : Recording.StartTick;
+    RecordedPlay Play{
+        .LengthSec = Ticks.GetSimTimeSec(Ticks.GetTickCount()),
+        .Inputs = Ticks.ListActionSpans(),
+    };
+    for (const core::Json& Change : Repeated.Elements()) {
+        const std::string Label = Change.Contains("request") ? std::format("request {}", Change.StringOr("request"))
+                                                             : std::format("tuning {}", Change.StringOr("domain"));
+        Play.Changes.push_back(
+            RecordedChange{.TimeSec = Ticks.GetSimTimeSec(Change["tick"].AsU64().value_or(0)), .Label = Label}
+        );
+    }
+    for (const core::Json& Change : Unrepeated.Elements()) {
+        const u64 Tick = Change["tick"].AsU64().value_or(StartTick);
+        Play.Changes.push_back(
+            RecordedChange{
+                .TimeSec = Ticks.GetSimTimeSec(Tick > StartTick ? Tick - StartTick : 0u),
+                .Label = std::format("{} (not replayed)", Change.StringOr("change")),
+            }
+        );
+    }
+    std::ranges::stable_sort(Play.Changes, {}, &RecordedChange::TimeSec);
+    return Play;
+}
+
+bool Runtime::HasRewindTimeline() const noexcept {
+    return Self->Rewind.Timeline.IsObject() && Self->Rewind.SceneGeneration == Self->SceneGeneration;
 }
 
 }  // namespace plana::runtime

@@ -1,27 +1,56 @@
 #include "plana/gameplay/PlayerCharacterInput.h"
 
-#include <utility>
+#include <algorithm>
 #include <vector>
 
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
 
+namespace {
+
+struct RigLookYaw {
+    world::EntityId Camera{};
+    world::EntityId Followed{};
+    core::Radians Yaw{0.0f};
+};
+
+}  // namespace
+
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
-    std::vector<std::pair<world::EntityId, core::Radians>> LookYaws;
+    std::vector<RigLookYaw> LookYaws;
     World.Each<ThirdPersonCameraComponent>([&](world::EntityId Camera, const ThirdPersonCameraComponent& Rig) {
         const auto* RigRun = World.TryGet<ThirdPersonCameraRuntimeComponent>(Camera);
         if (Rig.Enabled && RigRun != nullptr) {
-            LookYaws.emplace_back(FindFollowedEntity(World, Rig), core::ToRadians(RigRun->OrbitYawDeg));
+            LookYaws.push_back(
+                {.Camera = Camera,
+                 .Followed = FindFollowedEntity(World, Rig),
+                 .Yaw = core::ToRadians(RigRun->OrbitYawDeg)}
+            );
         }
     });
     World.Each<FirstPersonCameraComponent>([&](world::EntityId Camera, const FirstPersonCameraComponent& Rig) {
         const auto* Look = World.TryGet<FirstPersonCameraRuntimeComponent>(Camera);
         if (Rig.Enabled && Look != nullptr) {
-            LookYaws.emplace_back(FindFollowedEntity(World, Rig), core::ToRadians(Look->YawDeg));
+            LookYaws.push_back(
+                {.Camera = Camera, .Followed = FindFollowedEntity(World, Rig), .Yaw = core::ToRadians(Look->YawDeg)}
+            );
         }
+    });
+    World.Each<FixedAngleCameraComponent>([&](world::EntityId Camera, const FixedAngleCameraComponent& Rig) {
+        if (Rig.Enabled) {
+            LookYaws.push_back(
+                {.Camera = Camera, .Followed = FindFollowedEntity(World, Rig), .Yaw = core::ToRadians(Rig.YawDeg)}
+            );
+        }
+    });
+    // A character followed by several rigs (a first/third-person pair) moves relative to the one on screen.
+    const world::EntityId ActiveCamera = world::ActiveCameraOf(World);
+    std::ranges::stable_partition(LookYaws, [&](const auto& Entry) {
+        return Entry.Camera == ActiveCamera;
     });
     World.Each<PlayerComponent>([&](world::EntityId /*PlayerEntity*/, const PlayerComponent& Player) {
         const world::EntityId Entity = World.Resolve(Player.Controlled);
@@ -31,9 +60,9 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
             return;
         }
         const platform::ResolvedInputActions& Input = World.GetResource<PlayerInputs>().ForPlayer(Player);
-        for (const auto& [Target, Yaw] : LookYaws) {
-            if (Target == Entity) {
-                MoveIntent->ReferenceYawRad = Yaw;
+        for (const RigLookYaw& Rig : LookYaws) {
+            if (Rig.Followed == Entity) {
+                MoveIntent->ReferenceYawRad = Rig.Yaw;
                 break;
             }
         }

@@ -23,13 +23,15 @@ struct ClusterBounds {
     return static_cast<u32>(Clamped);
 }
 
-void SpanRange(f32 Ndc0, f32 Ndc1, f32 Near, f32 Far, f32 Scale, f32& OutMin, f32& OutMax) noexcept {
-    const f32 A = Ndc0 * Near;
-    const f32 B = Ndc0 * Far;
-    const f32 C = Ndc1 * Near;
-    const f32 D = Ndc1 * Far;
-    OutMin = std::min({A, B, C, D}) * Scale;
-    OutMax = std::max({A, B, C, D}) * Scale;
+// The view-space range a band of the screen between Ndc0 and Ndc1 covers from depth Near to Far, given the half
+// extents of the view at those depths.
+void SpanRange(f32 Ndc0, f32 Ndc1, f32 HalfAtNear, f32 HalfAtFar, f32& OutMin, f32& OutMax) noexcept {
+    const f32 A = Ndc0 * HalfAtNear;
+    const f32 B = Ndc0 * HalfAtFar;
+    const f32 C = Ndc1 * HalfAtNear;
+    const f32 D = Ndc1 * HalfAtFar;
+    OutMin = std::min({A, B, C, D});
+    OutMax = std::max({A, B, C, D});
 }
 
 [[nodiscard]] bool SphereTouchesBox(const LightClusterSphere& Sphere, const ClusterBounds& Box) noexcept {
@@ -67,12 +69,7 @@ void BuildLightClusters(
     const u32 ClusterCount = Grid.GetClusterCount();
     const f32 Near = std::max(View.NearPlane, 1.0e-3f);
     const f32 Far = std::max(View.FarPlane, Near * 1.01f);
-    const LightClusterView SafeView{
-        .HalfFovSlopeY = View.HalfFovSlopeY,
-        .AspectRatio = (View.AspectRatio > 1.0e-4f) ? View.AspectRatio : 1.0f,
-        .NearPlane = Near,
-        .FarPlane = Far,
-    };
+    const LightClusterView SafeView{.Shape = View.Shape, .NearPlane = Near, .FarPlane = Far};
     const f32 LogRange = std::log(Far / Near);
     Out.ZScale = static_cast<f32>(Grid.Slices) / LogRange;
     Out.ZBias = -static_cast<f32>(Grid.Slices) * std::log(Near) / LogRange;
@@ -90,38 +87,20 @@ void BuildLightClusters(
     for (u32 Slice = 0; Slice <= Grid.Slices; ++Slice) {
         Scratch.SliceDepths[Slice] = SliceDepth(SafeView, Slice, Grid.Slices);
     }
-    const f32 HalfFovSlopeX = SafeView.HalfFovSlopeY * SafeView.AspectRatio;
-    const f32 HalfFovSlopeY = SafeView.HalfFovSlopeY;
     for (u32 Slice = 0; Slice < Grid.Slices; ++Slice) {
-        const f32 SliceNear = Scratch.SliceDepths[Slice];
-        const f32 SliceFar = Scratch.SliceDepths[Slice + 1u];
+        const core::Vec2 HalfAtNear = SafeView.Shape.HalfExtentAt(Scratch.SliceDepths[Slice]);
+        const core::Vec2 HalfAtFar = SafeView.Shape.HalfExtentAt(Scratch.SliceDepths[Slice + 1u]);
         for (u32 TileY = 0; TileY < Grid.TilesY; ++TileY) {
             const f32 NdcTop = 1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY));
             const f32 NdcBottom = 1.0f - (2.0f * static_cast<f32>(TileY + 1u) / static_cast<f32>(Grid.TilesY));
             const usize Slot = ((static_cast<usize>(Slice) * Grid.TilesY) + TileY) * 2u;
-            SpanRange(
-                NdcBottom,
-                NdcTop,
-                SliceNear,
-                SliceFar,
-                HalfFovSlopeY,
-                Scratch.RowY[Slot],
-                Scratch.RowY[Slot + 1u]
-            );
+            SpanRange(NdcBottom, NdcTop, HalfAtNear.y, HalfAtFar.y, Scratch.RowY[Slot], Scratch.RowY[Slot + 1u]);
         }
         for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
             const f32 NdcLeft = -1.0f + (2.0f * static_cast<f32>(TileX) / static_cast<f32>(Grid.TilesX));
             const f32 NdcRight = -1.0f + (2.0f * static_cast<f32>(TileX + 1u) / static_cast<f32>(Grid.TilesX));
             const usize Slot = ((static_cast<usize>(Slice) * Grid.TilesX) + TileX) * 2u;
-            SpanRange(
-                NdcLeft,
-                NdcRight,
-                SliceNear,
-                SliceFar,
-                HalfFovSlopeX,
-                Scratch.ColumnX[Slot],
-                Scratch.ColumnX[Slot + 1u]
-            );
+            SpanRange(NdcLeft, NdcRight, HalfAtNear.x, HalfAtFar.x, Scratch.ColumnX[Slot], Scratch.ColumnX[Slot + 1u]);
         }
     }
 

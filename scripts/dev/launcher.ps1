@@ -697,12 +697,35 @@ function Invoke-BuildScript {
     return $Proc.ExitCode
 }
 
+# Engine and game windows started from build\<Preset>\bin, by this launcher or an earlier run: a rebuild cannot
+# relink an exe that is still running.
+function Get-BuiltEngineProcesses {
+    param([string]$Preset = "windows-debug")
+    $BinDir = (Join-Path $RepoRoot "build\$Preset\bin") + "\"
+    return @(Get-Process -Name "plana*" -ErrorAction SilentlyContinue | Where-Object {
+        $null -ne $_.Path -and $_.Path.StartsWith($BinDir, [System.StringComparison]::OrdinalIgnoreCase)
+    })
+}
+
+function Stop-BuiltEngineProcesses {
+    param([string]$Preset = "windows-debug")
+    if (Test-EngineAlive) { Stop-RunningEngine }
+    foreach ($Proc in (Get-BuiltEngineProcesses -Preset $Preset)) {
+        $null = $Proc.CloseMainWindow()
+        if (-not $Proc.WaitForExit(2500)) {
+            Stop-Process -Id $Proc.Id -Force -ErrorAction SilentlyContinue
+            $null = $Proc.WaitForExit(1000)
+        }
+        Write-Host ("[종료] 빌드하려고 열려 있던 {0} 창(PID: {1})을 닫았습니다." -f $Proc.ProcessName, $Proc.Id) -ForegroundColor DarkYellow
+    }
+}
+
 function Invoke-BuildIfStale {
     param([string]$Exe, [string]$Preset, [string]$What)
     if (-not (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) { return $true }
     if (Test-Path $Exe) {
         Write-Host "`n[빌드] '$What' 실행 파일이 소스보다 오래되어 증분 빌드를 시작합니다..." -ForegroundColor Yellow
-        if (Test-EngineAlive) { Stop-RunningEngine }
+        Stop-BuiltEngineProcesses -Preset $Preset
     } else {
         Write-Host "`n[빌드] '$What' 실행 파일이 없어 자동 빌드를 시작합니다..." -ForegroundColor Yellow
     }
@@ -711,6 +734,9 @@ function Invoke-BuildIfStale {
         Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
         return $false
     }
+    # The build is current now, but Ninja skips relinking when no input of this exe changed (a comment, another
+    # game's file). Stamping it keeps the next run from rebuilding and closing an open window for nothing.
+    (Get-Item $Exe).LastWriteTime = Get-Date
     return $true
 }
 
@@ -728,7 +754,9 @@ function Start-EngineWindow {
     param(
         [string]$SceneArg = "engine://scenes/default_sandbox.scene.json",
         [switch]$RebuildFirst,
-        $Project = $null
+        $Project = $null,
+        # The window outlives this launcher (and the console run_plana.bat opened): its own hidden console.
+        [switch]$Detached
     )
 
     if ($RebuildFirst) {
@@ -773,13 +801,13 @@ function Start-EngineWindow {
         "--maximized"
     )
 
+    $ConsoleArgs = if ($Detached) { @{ WindowStyle = "Hidden" } } else { @{ NoNewWindow = $true } }
     $Proc = Start-Process -FilePath $Exe `
         -ArgumentList $ArgList `
         -WorkingDirectory $RepoRoot `
-        -NoNewWindow `
         -RedirectStandardOutput $EngineOutLog `
         -RedirectStandardError $EngineErrLog `
-        -PassThru
+        -PassThru @ConsoleArgs
     # Without this, Windows PowerShell 5.1 leaves ExitCode empty after the process ends.
     $null = $Proc.Handle
 
@@ -1039,6 +1067,21 @@ function Get-MainMenuItems {
     )
 }
 
+if ($Action -eq "editor") {
+    # run_plana.bat with no arguments: build when the sources are newer, then open the Editor and close this window.
+    $EditorExe = Get-PlanaExe -Preset "windows-debug"
+    $Running = @(Get-BuiltEngineProcesses -Preset "windows-debug" | Where-Object {
+        $_.Path -ieq $EditorExe -and $_.MainWindowHandle -ne [IntPtr]::Zero
+    })
+    if ($Running.Count -gt 0 -and -not (Test-ExeStale -Exe $EditorExe -RepoRoot $RepoRoot)) {
+        $null = [PlanaConsoleTui]::SetForegroundWindow($Running[0].MainWindowHandle)
+        Write-Host "에디터가 이미 열려 있어 그 창을 앞으로 가져왔습니다." -ForegroundColor Green
+        exit 0
+    }
+    Start-EngineWindow -Detached
+    exit $(if (Test-EngineAlive) { 0 } else { 1 })
+}
+
 if ($Action -like "game:*") {
     $ProjectName = $Action.Substring(5)
     $Project = Get-GameProjects | Where-Object { $_.Name -eq $ProjectName } | Select-Object -First 1
@@ -1046,12 +1089,12 @@ if ($Action -like "game:*") {
         Write-Host ("알 수 없는 프로젝트 '{0}'. 등록된 프로젝트: {1}" -f $ProjectName, ((Get-GameProjects | ForEach-Object { $_.Name }) -join ", "))
         exit 2
     }
-    Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project
+    Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project -Detached
     exit $(if (Test-EngineAlive) { 0 } else { 1 })
 }
 
 if (-not [string]::IsNullOrWhiteSpace($Action)) {
-    Write-Host "지원되는 -Action 값: game:<프로젝트 이름>"
+    Write-Host "지원되는 -Action 값: editor, game:<프로젝트 이름>"
     exit 2
 }
 

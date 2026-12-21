@@ -15,14 +15,15 @@ namespace plana::ui {
 
 namespace {
 
-constexpr std::array<std::string_view, 7> Sections = {
+constexpr std::array<std::string_view, 8> Sections = {
     "palette",
     "text_styles",
     "panel_styles",
     "button_styles",
     "checkbox_styles",
     "slider_styles",
-    "text_input_styles"
+    "text_input_styles",
+    "scroll_bar_styles"
 };
 
 core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const core::Json> Files) {
@@ -41,7 +42,7 @@ core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const
                     core::ErrorCode::InvalidData,
                     std::format(
                         "unknown key '{}' (known: palette, text_styles, panel_styles, button_styles, "
-                        "checkbox_styles, slider_styles, text_input_styles)",
+                        "checkbox_styles, slider_styles, text_input_styles, scroll_bar_styles)",
                         Key
                     )
                 );
@@ -302,6 +303,30 @@ core::Result<void> ReadTextInputStyles(const core::Json& Section, UiStyles& Styl
     return {};
 }
 
+core::Result<void> ReadScrollBarStyles(const core::Json& Section, UiStyles& Styles) {
+    for (const auto& [Name, Value] : Section.Members()) {
+        const std::string Where = std::format("scroll_bar_styles.{}", Name);
+        core::JsonObjectReader Reader(Value, Where);
+        UiScrollBarStyle Style;
+        ReadPanelName(Reader, "track", Styles, Style.Track);
+        ReadPanelName(Reader, "thumb", Styles, Style.Thumb);
+        ReadPanelName(Reader, "thumb_dragged", Styles, Style.ThumbDragged);
+        Reader.Read("width_pixels", Style.WidthPixels);
+        Reader.Read("min_thumb_pixels", Style.MinThumbPixels);
+        Reader.Read("corner_radius_pixels", Style.CornerRadiusPixels);
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return Read;
+        }
+        if (core::Result<void> Sizes =
+                CheckSizes(Where, {Style.WidthPixels, Style.MinThumbPixels, Style.CornerRadiusPixels});
+            !Sizes) {
+            return Sizes;
+        }
+        Styles.ScrollBarStyles.insert_or_assign(core::StringId::FromText(Name), Style);
+    }
+    return {};
+}
+
 template <typename StyleType>
 const StyleType* FindStyle(
     const std::unordered_map<core::StringId, StyleType, core::StringIdHasher>& Map,
@@ -337,6 +362,10 @@ const UiTextInputStyle* UiStyles::FindTextInput(core::StringId Name) const {
     return FindStyle(TextInputStyles, Name);
 }
 
+const UiScrollBarStyle* UiStyles::FindScrollBar(core::StringId Name) const {
+    return FindStyle(ScrollBarStyles, Name);
+}
+
 core::Result<UiStyles> UiStyles::FromJson(std::span<const core::Json> Files) {
     core::Result<std::array<core::Json, Sections.size()>> Merged = MergeFiles(Files);
     if (!Merged) {
@@ -362,6 +391,9 @@ core::Result<UiStyles> UiStyles::FromJson(std::span<const core::Json> Files) {
         return core::Fail(std::move(Read).error());
     }
     if (core::Result<void> Read = ReadTextInputStyles((*Merged)[6], Styles); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    if (core::Result<void> Read = ReadScrollBarStyles((*Merged)[7], Styles); !Read) {
         return core::Fail(std::move(Read).error());
     }
     return Styles;

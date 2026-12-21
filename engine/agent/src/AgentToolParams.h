@@ -90,6 +90,8 @@ struct SimObserveParams {
 
 struct SimStepParams {
     u64 Frames = 1;
+    // Paused only: hand the ticks to the running engine's next frames and return without running a frame.
+    bool Queue = false;
     std::vector<SimInputFrameParams> Inputs;
     std::optional<SimObserveParams> Observe;
 
@@ -99,6 +101,18 @@ struct SimStepParams {
 struct SimSetPausedParams {
     bool Paused = true;
 
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SimRewindParams {
+    f64 TimeSec = 0.0;
+    // Hand the rewind's ticks to the running engine's next frames and return without running a frame.
+    bool Queue = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SimStopParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -233,6 +247,12 @@ struct MaterialResetParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct MaterialSaveParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct ReplaySaveParams {
     std::string Path;
 
@@ -331,6 +351,13 @@ struct PrefabSpawnParams {
 struct PrefabCreateParams {
     std::string Uuid;
     std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct AssetImportParams {
+    std::string SourcePath;
+    std::string Target;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

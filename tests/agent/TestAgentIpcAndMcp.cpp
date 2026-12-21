@@ -41,6 +41,7 @@
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
+#include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -924,6 +925,36 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
         const std::string HugeAuth =
             R"({"jsonrpc":"2.0","id":1,"method":"agent.auth","params":{"token":")" + std::string(8192, 'a') + R"("}})";
         REQUIRE_FALSE(Oversized.SendRawRequest(HugeAuth));
+    }
+    {
+        const std::string Claim =
+            R"({"jsonrpc":"2.0","id":1,"method":"agent.auth","params":{"claim":true,"token":")" + Token + R"("}})";
+        auto First = std::make_unique<plana::agent::AgentIpcClient>();
+        REQUIRE(First->ConnectUnauthenticated(Port));
+        const plana::core::Result<std::string> Taken = First->SendRawRequest(Claim);
+        REQUIRE(Taken);
+        const plana::core::Json Answer = plana::test::ParseJsonText(*Taken);
+        REQUIRE(Answer["result"]["authenticated"] == true);
+        REQUIRE(Answer["result"]["executable"] == plana::platform::GetCurrentExecutablePath());
+
+        plana::agent::AgentIpcClient Second;
+        REQUIRE(Second.ConnectUnauthenticated(Port));
+        const plana::core::Result<std::string> Refused = Second.SendRawRequest(Claim);
+        REQUIRE(Refused);
+        REQUIRE(plana::test::ParseJsonText(*Refused)["error"]["code"] == -32002);
+
+        First.reset();
+        bool TakenAgain = false;
+        for (plana::i32 Attempt = 0; Attempt < 100 && !TakenAgain; ++Attempt) {
+            plana::agent::AgentIpcClient Next;
+            REQUIRE(Next.ConnectUnauthenticated(Port));
+            const plana::core::Result<std::string> Raw = Next.SendRawRequest(Claim);
+            TakenAgain = Raw && plana::test::ParseJsonText(*Raw).Contains("result");
+            if (!TakenAgain) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+        }
+        REQUIRE(TakenAgain);
     }
     REQUIRE(plana::agent::LooksLikeHttpRequest("GET / HTTP/1.1\r\n"));
     REQUIRE(plana::agent::LooksLikeHttpRequest("\r\nOPTIONS * HTTP/1.1\r\n"));

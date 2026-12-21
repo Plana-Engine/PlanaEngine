@@ -59,6 +59,7 @@ using FocusWorld = world::SystemWorld<
         InputFocus,
         UiInputUse,
         UiDrag,
+        UiScrollBarDrag,
         UiPointer>>;
 
 // How far, in display pixels, a press on a DragSource moves before it is a drag rather than a click.
@@ -317,6 +318,75 @@ void ScrollIntoView(FocusWorld& World, world::EntityId Entity) {
         }
         Parent = World.TryGet<world::ChildOfComponent>(Ancestor);
     }
+}
+
+// A press on a scroll bar takes its thumb: on the thumb where it was pressed, on the track at the thumb's middle (the
+// content jumps there). True when the press landed on a bar.
+bool PressScrollBar(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
+    if (!Input.PointerPresent) {
+        return false;
+    }
+    const UiStyles& Styles = World.GetResource<UiStyles>();
+    const f32 Scale = World.GetResource<UiScale>().Factor;
+    world::EntityId Pressed{};
+    std::optional<ScrollBarPlace> PressedBar;
+    u32 TopIndex = 0;
+    World.Each<ScrollPositionComponent, NodeComponent, NodeRuntimeComponent>([&](world::EntityId Entity,
+                                                                                 const ScrollPositionComponent& Scroll,
+                                                                                 const NodeComponent& Style,
+                                                                                 const NodeRuntimeComponent& Placed) {
+        const UiScrollBarStyle* BarStyle = Styles.FindScrollBar(Scroll.Bar);
+        if (BarStyle == nullptr || !Scrolls(Style) || !Placed.Shown ||
+            (Pressed.IsValid() && Placed.StackIndex <= TopIndex) ||
+            !Targets.Roots.contains(FindRoot(World, Entity).Pack64())) {
+            return;
+        }
+        const std::optional<ScrollBarPlace> Bar = PlaceScrollBar(Placed, *BarStyle, Scale);
+        const core::Vec2 Offset = Input.PointerPixels - (Bar.has_value() ? Bar->TrackMin : core::Vec2{0.0f, 0.0f});
+        if (Bar.has_value() && Offset.x >= 0.0f && Offset.y >= 0.0f && Offset.x <= Bar->TrackSize.x &&
+            Offset.y <= Bar->TrackSize.y) {
+            Pressed = Entity;
+            PressedBar = Bar;
+            TopIndex = Placed.StackIndex;
+        }
+    });
+    if (!Pressed.IsValid() || !PressedBar.has_value()) {
+        return false;
+    }
+    const f32 OnThumb = Input.PointerPixels.y - PressedBar->ThumbMin.y;
+    const bool HitThumb = OnThumb >= 0.0f && OnThumb <= PressedBar->ThumbSize.y;
+    World.GetResource<UiScrollBarDrag>() = UiScrollBarDrag{
+        .Node = World.MakeRef(Pressed),
+        .GrabPixels = HitThumb ? OnThumb : PressedBar->ThumbSize.y * 0.5f,
+    };
+    return true;
+}
+
+// The held thumb follows the pointer; letting go drops it. True while a thumb is held.
+bool FollowScrollBar(FocusWorld& World, const UiInput& Input) {
+    UiScrollBarDrag& Drag = World.GetResource<UiScrollBarDrag>();
+    const world::EntityId Node = World.Resolve(Drag.Node);
+    if (!Node.IsValid()) {
+        return false;
+    }
+    if (!Input.PointerDown) {
+        Drag = UiScrollBarDrag{};
+        return true;
+    }
+    auto* Scroll = World.TryGet<ScrollPositionComponent>(Node);
+    const auto* Placed = World.TryGet<NodeRuntimeComponent>(Node);
+    const UiScrollBarStyle* Style =
+        Scroll != nullptr ? World.GetResource<UiStyles>().FindScrollBar(Scroll->Bar) : nullptr;
+    const f32 Scale = std::max(World.GetResource<UiScale>().Factor, 0.001f);
+    const std::optional<ScrollBarPlace> Bar =
+        (Placed != nullptr && Style != nullptr) ? PlaceScrollBar(*Placed, *Style, Scale) : std::nullopt;
+    if (!Bar.has_value() || !Input.PointerPresent) {
+        return true;
+    }
+    const f32 ThumbTop = Input.PointerPixels.y - Drag.GrabPixels - Bar->TrackMin.y;
+    const f32 Fraction = Bar->TravelPixels > 0.0f ? std::clamp(ThumbTop / Bar->TravelPixels, 0.0f, 1.0f) : 0.0f;
+    Scroll->OffsetPixels.y = Fraction * Bar->ReachPixels / Scale;
+    return true;
 }
 
 world::EntityId FindPointed(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
@@ -738,6 +808,19 @@ void FocusSystem(FocusWorld& World) {
     });
     if (ScrollByWheel(World, Targets, Input)) {
         Use.WheelUsed = true;
+    }
+    if (Input.PointerPressed && !Held.IsValid() && PressScrollBar(World, Targets, Input)) {
+        Focus.Focused = {};
+    }
+    if (FollowScrollBar(World, Input)) {
+        Use.PointerUsed = true;
+        Navigate(World, Targets, Input, Focus, Use);
+        World.Each<ButtonComponent, InteractionRuntimeComponent>(
+            [](world::EntityId, const ButtonComponent&, InteractionRuntimeComponent& State) {
+                State.Value = UiInteraction::None;
+            }
+        );
+        return;
     }
     const world::EntityId Pointed = FindPointed(World, Targets, Input);
     if (!Input.PointerPressed) {

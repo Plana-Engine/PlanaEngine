@@ -270,6 +270,14 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     );
     World.AddOrReplace<world::ChildOfComponent>(Tip, world::ChildOfComponent{.Parent = World.MakeRef(Baton)});
 
+    const std::string& HipsJointName = VroidAvatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)].JointName;
+    REQUIRE_FALSE(HipsJointName.empty());
+    REQUIRE(VroidAvatar->FindSocket(HipsJointName) == nullptr);
+    const world::EntityId JointFallback = World.Spawn("TestJointFallback");
+    World.AddOrReplace<world::TransformComponent>(JointFallback);
+    World.AddOrReplace<world::ChildOfComponent>(JointFallback).Parent = World.MakeRef(VroidEntity);
+    World.AddOrReplace<world::BoneSocketComponent>(JointFallback).SocketName = core::StringId::FromText(HipsJointName);
+
     bool SawLeftFootstep = false;
     bool SawRightFootstep = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
@@ -287,6 +295,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     CHECK(SawLeftFootstep);
     CHECK(SawRightFootstep);
     REQUIRE(World.Get<world::BoneSocketRuntimeComponent>(Baton).Found);
+    REQUIRE(World.Get<world::BoneSocketRuntimeComponent>(JointFallback).Found);
+    CHECK(World.Get<world::GlobalTransformComponent>(JointFallback).Position.Y > 0.50);
     CHECK(World.Get<world::GlobalTransformComponent>(Baton).Position.Y > 0.60);
     CHECK(World.Get<world::TransformComponent>(Baton).Position.Y == 0.10);
     const auto* BatonGlobal = World.TryGet<world::GlobalTransformComponent>(Baton);

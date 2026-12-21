@@ -157,8 +157,8 @@ struct GpuSceneGlobals {
 
     u32 FogParamsBindless = rhi::Device::InvalidBindlessIndex;
     u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
-    u32 FogReserved0 = 0;
-    u32 FogReserved1 = 0;
+    u32 CameraOrthographic = 0;
+    f32 CameraOrthographicHalfHeight = 0.0f;
 
     u32 DecalBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 DecalClusterGridBindless = rhi::Device::InvalidBindlessIndex;
@@ -586,7 +586,7 @@ struct MotionBlurPushConstants {
     f32 MaxRadiusPixels = 24.0f;
     u32 FrameIndex = 0;
     f32 SoftDepthExtentM = 0.15f;
-    f32 Reserved0 = 0.0f;
+    u32 Orthographic = 0;
     f32 Reserved1 = 0.0f;
 };
 static_assert(sizeof(MotionBlurPushConstants) == 64, "MotionBlurPushConstants must be 64 bytes");
@@ -599,8 +599,8 @@ struct ScreenOcclusionPushConstants {
     core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
-    f32 HalfFovSlopeX = 1.0f;
-    f32 HalfFovSlopeY = 1.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
     f32 AoRadiusM = 0.75f;
     f32 AoFalloffRange = 0.6f;
     f32 AoPower = 1.6f;
@@ -612,9 +612,9 @@ struct ScreenOcclusionPushConstants {
     f32 ContactThicknessM = 0.02f;
     f32 ContactThicknessPerM = 0.008f;
     u32 ContactStepCount = 24;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
-    u32 Reserved2 = 0;
+    u32 Orthographic = 0;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
 };
 static_assert(sizeof(ScreenOcclusionPushConstants) == 112, "ScreenOcclusionPushConstants must be 112 bytes");
 inline constexpr u32 ScreenOcclusionFlagAo = 1u;
@@ -633,8 +633,8 @@ struct ScreenReflectionPushConstants {
     core::Vec2 OutputInverseResolution{1.0f / 640.0f, 1.0f / 360.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
-    f32 HalfFovSlopeX = 1.0f;
-    f32 HalfFovSlopeY = 1.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
     f32 MaxDistanceM = 30.0f;
     f32 ThicknessM = 0.15f;
     core::Vec2 JitterNdc{0.0f, 0.0f};
@@ -642,9 +642,13 @@ struct ScreenReflectionPushConstants {
     u32 RefineStepCount = 5;
     f32 ScreenEdgeFade = 0.08f;
     f32 ThicknessPerM = 0.02f;
+    u32 Orthographic = 0;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
     u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
 };
-static_assert(sizeof(ScreenReflectionPushConstants) == 112, "ScreenReflectionPushConstants must be 112 bytes");
+static_assert(sizeof(ScreenReflectionPushConstants) == 128, "ScreenReflectionPushConstants must be 128 bytes");
 
 struct BloomPushConstants {
     u32 SourceTextureBindless = 0;

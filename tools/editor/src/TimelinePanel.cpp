@@ -1,0 +1,133 @@
+#include "TimelinePanel.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "EditorShell.h"
+
+namespace plana::editor {
+namespace {
+
+constexpr std::string_view MomentItem = "engine://ui/editor/timeline_rows/moment.ui.json";
+constexpr f64 WantedMarkCount = 8.0;
+// A track row's height and gap in engine://ui/editor/timeline_rows/track.ui.json, and how far a block sits below the
+// row's top edge.
+constexpr f64 TrackPitchPixels = 23.0;
+constexpr f64 BlockInsetPixels = 3.0;
+
+std::string Percent(f64 Fraction) {
+    return std::format("{:.3f}%", std::clamp(Fraction, 0.0, 1.0) * 100.0);
+}
+
+// The smallest round step that puts at most about WantedMarkCount marks on the ruler.
+f64 RulerStepSec(f64 LengthSec) {
+    static constexpr std::array<f64, 13> Steps =
+        {0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0};
+    const auto Found = std::ranges::find_if(Steps, [LengthSec](f64 Step) {
+        return LengthSec / Step <= WantedMarkCount;
+    });
+    return Found != Steps.end() ? *Found : Steps.back() * std::ceil(LengthSec / (Steps.back() * WantedMarkCount));
+}
+
+std::vector<EditorTimelineItem> ListMarks(f64 LengthSec) {
+    std::vector<EditorTimelineItem> Marks;
+    if (!(LengthSec > 0.0)) {
+        return Marks;
+    }
+    const f64 Step = RulerStepSec(LengthSec);
+    for (u32 Index = 0; static_cast<f64>(Index) * Step <= LengthSec + 1.0e-9; ++Index) {
+        const f64 TimeSec = static_cast<f64>(Index) * Step;
+        Marks.push_back(
+            EditorTimelineItem{
+                .Left = Percent(TimeSec / LengthSec),
+                .Label = Step < 1.0 ? std::format("{:.2f}", TimeSec) : std::format("{:.0f}", TimeSec),
+            }
+        );
+    }
+    return Marks;
+}
+
+// One row per track, and every block in one list, each moved down to its track's row.
+void WriteTracks(const std::vector<TimelineTrack>& Tracks, f64 LengthSec, EditorShellResource& State) {
+    State.TimelineTracks.clear();
+    State.TimelineItems.clear();
+    if (!(LengthSec > 0.0)) {
+        return;
+    }
+    for (usize Row = 0; Row < Tracks.size(); ++Row) {
+        State.TimelineTracks.push_back(EditorTimelineItem{.Label = Tracks[Row].Name});
+        const std::string Top = std::format("{:.0f}px", (static_cast<f64>(Row) * TrackPitchPixels) + BlockInsetPixels);
+        for (const TimelineItem& Item : Tracks[Row].Items) {
+            const bool Moment = Item.EndSec <= Item.StartSec;
+            State.TimelineItems.push_back(
+                EditorTimelineItem{
+                    .Template = Moment ? std::string(MomentItem) : std::string(),
+                    .Left = Percent(Item.StartSec / LengthSec),
+                    .Top = Top,
+                    .Width = Moment ? std::string("0%") : Percent((Item.EndSec - Item.StartSec) / LengthSec),
+                    .Label = Item.Label,
+                }
+            );
+        }
+    }
+}
+
+}  // namespace
+
+void TimelinePanel::Update(const TimelineView& View, EditorShellResource& State) {
+    LengthSec = View.LengthSec;
+    const f64 ShownSec =
+        DraggedFraction.has_value() ? static_cast<f64>(*DraggedFraction) * View.LengthSec : View.TimeSec;
+    const f64 Fraction = View.LengthSec > 0.0 ? std::clamp(ShownSec / View.LengthSec, 0.0, 1.0) : 0.0;
+    State.TimelineFraction = static_cast<f32>(Fraction);
+    State.TimelinePlayhead = Percent(Fraction);
+    State.TimelineText = std::format("{:.2f} / {:.2f} s", ShownSec, View.LengthSec);
+    State.TimelineNote = View.Note;
+    State.TimelinePlayIcon = View.Playing ? "editor.icon.pause" : "editor.icon.play";
+    if (ShownLengthSec == View.LengthSec && ShownTracks == View.Tracks) {
+        return;
+    }
+    ShownLengthSec = View.LengthSec;
+    ShownTracks = View.Tracks;
+    State.TimelineMarks = ListMarks(View.LengthSec);
+    WriteTracks(View.Tracks, View.LengthSec, State);
+}
+
+std::optional<TimelineRequest> TimelinePanel::RunAction(const ui::UiRequestedAction& Action) {
+    using Kind = TimelineRequest::Kind;
+    static constexpr std::array<std::pair<core::StringId, Kind>, 5> Buttons = {{
+        {"editor.timeline_to_start"_id, Kind::ToStart},
+        {"editor.timeline_step_back"_id, Kind::StepBack},
+        {"editor.timeline_play"_id, Kind::PlayPause},
+        {"editor.timeline_step_forward"_id, Kind::StepForward},
+        {"editor.timeline_to_end"_id, Kind::ToEnd},
+    }};
+    if (Action.Action == "editor.timeline_scrub"_id) {
+        if (LengthSec > 0.0) {
+            DraggedFraction = std::clamp(Action.Input, 0.0f, 1.0f);
+        }
+        return std::nullopt;
+    }
+    for (const auto& [Name, Button] : Buttons) {
+        if (Action.Action == Name) {
+            return TimelineRequest{.Action = Button};
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<TimelineRequest> TimelinePanel::FinishDrag() {
+    const std::optional<f32> Fraction = std::exchange(DraggedFraction, std::nullopt);
+    if (!Fraction.has_value()) {
+        return std::nullopt;
+    }
+    return TimelineRequest{.Action = TimelineRequest::Kind::Seek, .SeekSec = static_cast<f64>(*Fraction) * LengthSec};
+}
+
+}  // namespace plana::editor

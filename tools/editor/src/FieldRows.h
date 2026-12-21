@@ -5,7 +5,9 @@
 // value: ReadFieldEdit turns the row's action into the field's new JSON value, which the Editor sends through the edit
 // command, as an agent would (AGENTS.md rule `shared-editor-commands`).
 
+#include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,6 +15,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/ui/UiWorld.h"
 
 namespace plana::editor {
@@ -39,34 +42,97 @@ struct EditorFieldItem {
 
 enum class FieldRowKind : u8 {
     Header,
+    Group,
     Field,
     Button,
     Note,
 };
 
-// What a row stands for: Owner is the component or tuning name; Field and Current are set on Field rows.
+// What a section's edits go to: a tuning (tuning_patch), an entity's component (entity_patch) or a cooked material's
+// live look (material_patch).
+enum class FieldOwnerKind : u8 {
+    Tuning,
+    Component,
+    Material,
+};
+
+// What a button row does to its owner.
+enum class FieldButton : u8 {
+    Save,
+    Reset,
+};
+
+// Which sections and groups show their rows. Sections start open and groups closed; a click on the header flips one.
+struct FieldSections {
+    std::set<std::string, std::less<>> Flipped;
+    // While a search is typed everything is open, so the search reaches every field.
+    bool ShowAll = false;
+
+    [[nodiscard]] bool IsSectionOpen(std::string_view Section) const {
+        return ShowAll || !Flipped.contains(Section);
+    }
+    [[nodiscard]] bool IsGroupOpen(std::string_view Group) const {
+        return ShowAll || Flipped.contains(Group);
+    }
+    void Flip(const std::string& Name);
+};
+
+// The component, tuning or material a section shows. Section names it in FieldSections, Label is the header's text,
+// Owner the component or tuning name or the material path an edit goes to, and Entity the component's entity.
+struct FieldSection {
+    std::string Section;
+    std::string Label;
+    FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
+    std::string Owner;
+    std::optional<core::Uuid> Entity;
+};
+
+// What a row stands for: Owner is the component or tuning name or the material path, and the name in FieldSections on
+// Header and Group rows; Field and Current are set on Field rows, with Entity when the field is a component's, and
+// Button on Button rows.
 struct FieldRowSource {
     FieldRowKind Kind = FieldRowKind::Note;
+    FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
     std::string Owner;
+    std::optional<core::Uuid> Entity;
     const core::FieldDescriptor* Field = nullptr;
     core::Json Current;
+    FieldButton Button = FieldButton::Save;
 };
 
 struct FieldRows {
     std::vector<EditorFieldItem> Items;
     std::vector<FieldRowSource> Sources;
 
-    void AddHeader(std::string_view Owner, bool Open);
-    // Adds one row per field of Instance; read-only rows when Editable is false or the field is not editable.
-    void AddFields(std::string_view Owner, const core::TypeDescriptor& Type, const void* Instance, bool Editable);
-    void AddButton(std::string_view Owner, std::string Label);
+    // Adds a section's header and returns whether its rows are to follow.
+    [[nodiscard]] bool AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections);
+    // Adds a section's header and, when it is open, one row per field of Instance: first the plain fields, then the
+    // "Group.Field" ones under a closable row per group (no such row when all fields are in one group). The rows are
+    // read-only when Editable is false or the field is not editable. Returns whether the section is open.
+    [[nodiscard]] bool AddSection(
+        const FieldSection& Section,
+        const core::TypeDescriptor& Type,
+        const void* Instance,
+        bool Editable,
+        const FieldSections& Sections
+    );
+    // Adds a closable group row (closed until a person opens it) and returns whether its rows are to follow.
+    [[nodiscard]] bool AddGroup(std::string_view Group, std::string_view Label, const FieldSections& Sections);
+    // Adds one row per field of Instance, all in the current section or group.
+    void AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance, bool Editable);
+    void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
     void AddNote(std::string Label, std::string Value);
 
-    // Keeps the rows that match Search (MatchesSearch): a section whose name matches keeps all its rows, any other
-    // keeps its matching rows and its header only if one is left. An empty Search keeps everything.
+    void Append(const FieldRows& Other);
+
+    // Keeps the rows that match Search (MatchesSearch): a section or group whose name matches keeps all its rows, any
+    // other keeps its matching rows and its header only if one is left. An empty Search keeps everything.
     void KeepMatching(std::string_view Search);
 
     [[nodiscard]] const FieldRowSource* Find(const ui::UiRequestedAction& Action) const;
+
+private:
+    void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance, bool Editable);
 };
 
 // True when Text contains Search, ignoring ASCII case; an empty Search matches everything.

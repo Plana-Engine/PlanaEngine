@@ -64,7 +64,7 @@ struct StringIdLiteralText {
     std::array<char, Size> Characters{};
 
     // Implicit and from a C array: a literal operator template receives the literal this way.
-    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays,google-explicit-constructor)
     consteval StringIdLiteralText(const char (&Text)[Size]) noexcept {
         for (usize Index = 0; Index < Size; ++Index) {
             Characters[Index] = Text[Index];

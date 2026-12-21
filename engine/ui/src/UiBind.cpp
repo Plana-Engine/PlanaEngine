@@ -104,6 +104,8 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::PanelStyle:
         case UiBindTarget::Image:
         case UiBindTarget::TextInputText:
+        case UiBindTarget::NodeLeft:
+        case UiBindTarget::NodeTop:
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
         case UiBindTarget::DragPayload:
@@ -149,6 +151,8 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return DropdownComponent::DescribeType().Name;
         case UiBindTarget::TextInputText:
             return TextInputComponent::DescribeType().Name;
+        case UiBindTarget::NodeLeft:
+        case UiBindTarget::NodeTop:
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
         case UiBindTarget::NodeDisplay:
@@ -269,11 +273,16 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                 }
             }
             return;
+        case UiBindTarget::NodeLeft:
+        case UiBindTarget::NodeTop:
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
             if (auto* Node = World.TryGet<NodeComponent>(Entity); Node != nullptr) {
                 if (const core::Result<UiLength> Length = core::FieldCodec<UiLength>::FromJson(Value); Length) {
-                    UiLength& Field = Binding.To == UiBindTarget::NodeWidth ? Node->Width : Node->Height;
+                    UiLength& Field = Binding.To == UiBindTarget::NodeLeft ? Node->Left
+                        : Binding.To == UiBindTarget::NodeTop              ? Node->Top
+                        : Binding.To == UiBindTarget::NodeWidth            ? Node->Width
+                                                                           : Node->Height;
                     if (!(Field == *Length)) {
                         Field = *Length;
                     }

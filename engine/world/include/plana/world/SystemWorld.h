@@ -114,6 +114,7 @@ public:
             (SystemWorld<WiderReads, WiderWrites, WiderSends, WiderTakes>::template CanSend<SendTypes> && ...) &&
             (SystemWorld<WiderReads, WiderWrites, WiderSends, WiderTakes>::template CanTake<TakeTypes> && ...)
         )
+    // NOLINTNEXTLINE(google-explicit-constructor): narrowing a wider view to a stricter subset of access
     SystemWorld(const SystemWorld<WiderReads, WiderWrites, WiderSends, WiderTakes>& Wider) noexcept
         : Target(Wider.Target) {}
 

@@ -463,15 +463,20 @@ TEST_CASE("Child process can be killed while it waits for input", "[agent][platf
 }
 
 TEST_CASE("AI chat restart keeps the arguments but reopens the current scene", "[agent][ai_chat]") {
-    using plana::agent::ReplaceSceneArgument;
+    using plana::agent::ReplaceFlagArgument;
     CHECK(
-        ReplaceSceneArgument(
+        ReplaceFlagArgument(
             {"--editor", "--scene", "old.scene.json", "--maximized"},
+            "--scene",
             "game://scenes/new.scene.json"
         ) == std::vector<std::string>{"--editor", "--maximized", "--scene", "game://scenes/new.scene.json"}
     );
-    CHECK(ReplaceSceneArgument({"--scene", "old.scene.json"}, "") == std::vector<std::string>{});
-    CHECK(ReplaceSceneArgument({}, "a.scene.json") == std::vector<std::string>{"--scene", "a.scene.json"});
+    CHECK(ReplaceFlagArgument({"--scene", "old.scene.json"}, "--scene", "") == std::vector<std::string>{});
+    CHECK(ReplaceFlagArgument({}, "--scene", "a.scene.json") == std::vector<std::string>{"--scene", "a.scene.json"});
+    CHECK(
+        ReplaceFlagArgument({"--editor", "--ai-chat-dir", "a"}, "--ai-chat-dir", "b") ==
+        std::vector<std::string>{"--editor", "--ai-chat-dir", "b"}
+    );
 
     CHECK(plana::agent::RebuildTargetsForExecutable("plana") == std::vector<std::string>{"plana_cli"});
     CHECK(

@@ -67,9 +67,11 @@ struct AiChatRestartPlan {
     std::vector<std::string> PersonMessages;
 };
 
-[[nodiscard]] std::vector<std::string> ReplaceSceneArgument(
+// Arguments without Flag and its value, then Flag Value at the end unless Value is empty.
+[[nodiscard]] std::vector<std::string> ReplaceFlagArgument(
     std::vector<std::string> Arguments,
-    std::string_view ScenePath
+    std::string_view Flag,
+    std::string_view Value
 );
 
 // CMake targets that rebuild an executable named ExecutableStem (no extension) and the MCP bridge `plana`.

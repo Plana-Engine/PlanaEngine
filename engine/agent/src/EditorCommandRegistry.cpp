@@ -165,6 +165,22 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
+            .Name = "asset_import",
+            .Run = &CallTyped<AssetImportParams, &EditorCommandRegistry::HandleAssetImport>,
+            .Description =
+                "Import a file from this computer into the open game's content: copies it to target (game://<folder>/"
+                "<name>), cooks models (.gltf/.glb/.vrm) and images (.png/.jpg/.jpeg/.tga) with plana_cooker to the "
+                "asset key the game's build gives them, and copies sounds (.wav/.mp3/.flac) as they are. A model also "
+                "gets game://prefabs/<name>.prefab.json (one entity showing it) to place with prefab_spawn. Existing "
+                "files are refused, nothing is left behind on failure, and the new assets load at once. Returns the "
+                "asset key, the files written, the cook report and the prefab",
+            .InputSchema = AssetImportParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "prefab_thumbnail",
             .Run = &CallTyped<PrefabThumbnailParams, &EditorCommandRegistry::HandlePrefabThumbnail>,
             .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
@@ -227,9 +243,8 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
                 "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities (uuids), "
                 "query (world_query params), engine_state (part names), input, capture}. While the simulation is "
-                "paused (Editor), each frame advances one "
-                "tick "
-                "and the simulation stays paused.",
+                "paused (Editor), each frame advances one tick and the simulation stays paused. queue: true "
+                "(paused only) hands the ticks to the running engine's next frames and returns at once.",
             .InputSchema = SimStepParams::DescribeType().BuildJsonSchema(),
         }
     );
@@ -284,6 +299,37 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
                 "at 1. The person changes it with Ctrl+- / Ctrl+= in Editor; set it back to 1 when you are done. "
                 "Headless runs (deterministic clock) keep one tick per sim_step frame and ignore fast forward",
             .InputSchema = SimSetSpeedParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
+            .Name = "sim_rewind",
+            .Run = &CallTyped<SimRewindParams, &EditorCommandRegistry::HandleSimRewind>,
+            .Description =
+                "Rewind the simulation to an earlier moment of this scene's play, like the timeline slider of "
+                "Editor's paused toolbar: time_sec is game seconds since the scene started running (engine_state "
+                "all: rewind.length_sec is the latest). The scene's start loads again and the recorded input "
+                "replays up to that moment, then the simulation pauses; unsaved scene edits stay unsaved. Later "
+                "moments stay reachable until a tick moves game time again (play or sim_step), which starts a new "
+                "play from there. queue: true hands the replay to the running engine's next frames",
+            .InputSchema = SimRewindParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
+            .Name = "sim_stop",
+            .Run = &CallTyped<SimStopParams, &EditorCommandRegistry::HandleSimStop>,
+            .Description =
+                "End play like Editor's Stop: the world goes back to how it was when play started (the scene "
+                "file play started in, with every unsaved scene edit, those made while playing included) and the "
+                "simulation pauses, ready for editing. What the game itself changed (movement, spawns, health, "
+                "game state) is gone; unsaved edits stay unsaved (scene_save keeps them). stopped is false when "
+                "play had not started",
+            .InputSchema = SimStopParams::DescribeType().BuildJsonSchema(),
         }
     );
 
@@ -582,16 +628,16 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .Kind = EditorCommandKind::Control,
             .Name = "material_patch",
             .Run = &CallTyped<MaterialPatchParams, &EditorCommandRegistry::HandleMaterialPatch>,
-            .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json keys: "
-                           "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
-                           "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
-                           "ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, ShadowScale], "
-                           "shade_color [r,g,b], outline_color [r,g,b,blend]; Lit PBR: ior (0 or >= 1), "
+            .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json / "
+                           ".material.json keys: base_color [r,g,b(,a)], emissive [r,g,b], metallic, roughness, "
+                           "normal_scale, occlusion_strength, alpha_mode (Opaque/Mask/Blend), alpha_cutoff, "
+                           "double_sided; shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/"
+                           "Metal), outline, see_through, eye_parallax (bool), custom_params [ShadingShift, "
+                           "ShadingToony, ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, "
+                           "ShadowScale], shade_color [r,g,b], outline_color [r,g,b,blend]; Lit PBR: ior (0 or >= 1), "
                            "specular_factor, specular_color [r,g,b], clearcoat [factor, roughness], "
-                           "detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. Live "
-                           "only: lasts until material_reset or quit. To keep it, add the returned cook_json_rule "
-                           "to the materials list of the model's .cook.json (after rules it must win over) and "
-                           "recook",
+                           "detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. Live only: lasts "
+                           "until material_reset or quit; material_save writes it into the file it is cooked from",
             .InputSchema = MaterialPatchParams::DescribeType().BuildJsonSchema(),
         }
     );
@@ -603,6 +649,20 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .Description = "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
                            "values show again",
             .InputSchema = MaterialResetParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
+            .Name = "material_save",
+            .Run = &CallTyped<MaterialSaveParams, &EditorCommandRegistry::HandleMaterialSave>,
+            .Description =
+                "Write a material's material_patch changes into the file it is cooked from: a model material "
+                "goes into the model's .cook.json as a rule matching its glTF name (placed last so it "
+                "wins), a material instance into its .material.json. The live look stays; the next build "
+                "cooks the file. Save only when the user asks",
+            .InputSchema = MaterialSaveParams::DescribeType().BuildJsonSchema(),
         }
     );
 

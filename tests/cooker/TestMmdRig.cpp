@@ -99,7 +99,7 @@ constexpr std::array<u8, 1> IkOn{1u};
     for (const u32 Step : std::views::reverse(Path)) {
         Model = Model * Poses[Step].ToMatrix();
     }
-    return {Model[3]};
+    return core::Vec3{Model[3]};
 }
 
 }  // namespace

@@ -10,6 +10,7 @@
 
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
+#include "plana/render/ViewShape.h"
 
 namespace plana::render {
 
@@ -25,8 +26,7 @@ struct LightClusterGrid {
 };
 
 struct LightClusterView {
-    f32 HalfFovSlopeY = 0.5f;
-    f32 AspectRatio = 16.0f / 9.0f;
+    ViewShape Shape{.HalfSlope = core::Vec2{0.5f * 16.0f / 9.0f, 0.5f}};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
 };

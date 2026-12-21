@@ -229,7 +229,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         float4 OutlineParams = Globals.ToonOutlineParams;
         float OutlineViewDepth = max(-mul(Globals.CameraRelativeView, CameraRelativePosition).z, 0.01);
         float PixelWorld =
-            2.0 * Globals.CameraParams.z * OutlineViewDepth / max(Globals.ViewportSizeAndInverse.y, 1.0);
+            2.0 * SceneViewHalfExtentAt(Globals, OutlineViewDepth).y / max(Globals.ViewportSizeAndInverse.y, 1.0);
         float WidthScale = max(Material.ToonParams.x, 0.0);
         if ((Instance.Flags & InstanceFlagColor0) != 0u) {
             WidthScale *= VColor.a;
@@ -540,7 +540,9 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
         Material.EmissiveAndNormalScale.xyz;
 
-    float3 V = normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
+    float3 V = (Globals.CameraOrthographic != 0u)
+        ? Globals.CameraRelativeView[2].xyz
+        : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
 
     SurfaceEvaluationInput EvaluationInput;
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;

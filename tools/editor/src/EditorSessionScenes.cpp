@@ -173,7 +173,7 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
         Unsaved.push_back(std::format("unsaved tuning '{}'", Domain));
     }
     ChatPanel->SwapGameCode(std::move(Unsaved));
-    ShowPlayerStarts(*RuntimePtr);
+    ShowDefaultEditorGuides(*RuntimePtr);
     SelectedEntity = Selected.has_value() ? World.FindEntityByUuid(*Selected) : world::EntityId{};
 }
 

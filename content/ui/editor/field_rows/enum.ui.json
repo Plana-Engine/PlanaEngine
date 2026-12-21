@@ -241,7 +241,13 @@
           "parent": "options_popup"
         },
         "Node": {
-          "flex_direction": "Column"
+          "flex_direction": "Column",
+          "max_height": "320px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
           "from": "item.options",

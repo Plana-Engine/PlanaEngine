@@ -21,6 +21,7 @@
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/GameProjectConfig.h"
+#include "plana/runtime/InputTickLog.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
 
@@ -179,6 +180,28 @@ struct PerformanceSnapshotOptions {
     bool ResetPeaks = false;
     // How many systems the snapshot lists, by total time spent; 0 lists every system.
     u32 TopSystems = 5;
+};
+
+// The game time a rewind can go back over: from the moment the scene started running to the latest moment played.
+struct RewindTimeline {
+    f64 LengthSec = 0.0;
+    f64 CurrentSec = 0.0;
+    // A rewind is replaying its ticks; the simulation shows CurrentSec once it pauses again.
+    bool Seeking = false;
+};
+
+// Something done from outside during the play a rewind goes back over: a tuning change or a request the replay makes
+// again, or a change it cannot repeat (a scene edit, a hot reload).
+struct RecordedChange {
+    f64 TimeSec = 0.0;
+    std::string Label;
+};
+
+// What the play a rewind goes back over holds, for a timeline to draw: the held inputs and the outside changes.
+struct RecordedPlay {
+    f64 LengthSec = 0.0;
+    std::vector<InputActionSpan> Inputs;
+    std::vector<RecordedChange> Changes;
 };
 
 // One system's run times, as Runtime::GetSystemsByTotalTime lists them.
@@ -341,6 +364,19 @@ public:
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
     [[nodiscard]] core::Json InspectReplay() const;
+    // Rewind (ARCHITECTURE 3.7): puts the simulation back at an earlier game time of this scene's play by loading its
+    // start again and replaying the recorded input up to that moment over the next frames, then pauses. The moments
+    // after it stay reachable until a tick that moves game time runs again.
+    [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
+    [[nodiscard]] RewindTimeline GetRewindTimeline() const;
+    // Play and Stop (ARCHITECTURE 3.7, Edit/Play split): play starts with the first tick that moves game time after a
+    // scene is opened, and stays started through pauses, rewinds and scenes the game loads itself.
+    [[nodiscard]] bool HasPlayStarted() const noexcept;
+    // Puts back the world play began in and pauses: the scene file play started in, with every unsaved scene edit,
+    // those made while playing included. What the simulation changed (movement, spawns, game state) is gone. Returns
+    // stopped false while the scene is still being edited.
+    [[nodiscard]] core::Result<core::Json> StopPlay();
+    [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
@@ -470,6 +506,12 @@ private:
         const gameplay::SaveGameContents* Save = nullptr
     );
     void BeginInputRecording();
+    [[nodiscard]] core::Result<core::Json> StartReplayOf(
+        const core::Json& Recording,
+        f64 WatchLastSec,
+        std::optional<f64> RewindToSec
+    );
+    [[nodiscard]] bool HasRewindTimeline() const noexcept;
     void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
     void RecordRepeatedChange(core::Json Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;

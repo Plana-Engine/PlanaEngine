@@ -65,6 +65,7 @@ const core::TypeDescriptor& SimStepParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStepParams>()
                                                        .Field("Frames", &SimStepParams::Frames)
                                                        .Range(0.0, 100000.0)
+                                                       .Field("Queue", &SimStepParams::Queue)
                                                        .Field("Inputs", &SimStepParams::Inputs)
                                                        .Field("Observe", &SimStepParams::Observe)
                                                        .Build();
@@ -74,6 +75,22 @@ const core::TypeDescriptor& SimStepParams::DescribeType() {
 const core::TypeDescriptor& SimSetPausedParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SimSetPausedParams>().Field("Paused", &SimSetPausedParams::Paused).Required().Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SimRewindParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimRewindParams>()
+                                                       .Field("TimeSec", &SimRewindParams::TimeSec)
+                                                       .Required()
+                                                       .Range(0.0, 3600.0)
+                                                       .Describe("Game seconds since the scene started running")
+                                                       .Field("Queue", &SimRewindParams::Queue)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SimStopParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStopParams>().Build();
     return Descriptor;
 }
 
@@ -147,6 +164,19 @@ struct StagedFrame {
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParams& Params) {
     const u64 Frames = Params.Frames;
+    if (Params.Queue) {
+        if (!TargetRuntime.IsSimulationPaused()) {
+            return core::Fail(core::ErrorCode::Refused, "queue steps a paused simulation; pause it first");
+        }
+        if (!Params.Inputs.empty() || Params.Observe.has_value()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "queue takes no inputs or observe: no frame runs in the call"
+            );
+        }
+        TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
+        return core::Json{{"queued_ticks", Frames}, {"simulation_paused", true}};
+    }
     const auto& Bindings = TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>();
     core::Json ActionContexts = core::Json::MakeObject();
     core::Json AxisContexts = core::Json::MakeObject();
@@ -256,6 +286,31 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimSetPaused(const SimSetP
     const bool Previous = TargetRuntime.IsSimulationPaused();
     TargetRuntime.SetSimulationPaused(Params.Paused);
     return core::Json{{"paused", Params.Paused}, {"previous_paused", Previous}};
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSimRewind(const SimRewindParams& Params) {
+    core::Result<core::Json> Started = TargetRuntime.RewindTo(Params.TimeSec);
+    if (!Started || Params.Queue) {
+        return Started;
+    }
+    // Each frame replays up to a few hundred ticks; an hour of play at a high tick rate still ends well inside this.
+    constexpr u32 MaxFrames = 100000;
+    for (u32 Frame = 0; Frame < MaxFrames && TargetRuntime.GetRewindTimeline().Seeking; ++Frame) {
+        if (!TargetRuntime.StepFrame()) {
+            return core::Fail(core::ErrorCode::Internal, "the engine stopped while the rewind replayed its ticks");
+        }
+    }
+    const runtime::RewindTimeline Timeline = TargetRuntime.GetRewindTimeline();
+    return core::Json{
+        {"time_sec", Timeline.CurrentSec},
+        {"length_sec", Timeline.LengthSec},
+        {"simulation_paused", TargetRuntime.IsSimulationPaused()},
+        {"warnings", (*Started)["warnings"]},
+    };
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSimStop(const SimStopParams& /*Params*/) {
+    return TargetRuntime.StopPlay();
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimSetSpeed(const SimSetSpeedParams& Params) {

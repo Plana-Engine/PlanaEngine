@@ -386,3 +386,24 @@ TEST_CASE("Checkbox and slider styles name panel styles that exist", "[ui][widge
     CHECK_FALSE(Read(R"({"slider_styles": {"bar": {"track": "box", "fill": "box", "thumb": "box",
                                                    "track_thickness_pixels": -1}}})"));
 }
+
+TEST_CASE("Scroll bar styles name panel styles that exist", "[ui][widgets][style][scroll_bar]") {
+    const auto Read = [](std::string_view Text) {
+        const core::Json Panels = Parse(R"({"palette": {"white": [1, 1, 1, 1]},
+                                             "panel_styles": {"box": {"background_color": "white"}}})");
+        return ui::UiStyles::FromJson(std::vector<core::Json>{Panels, Parse(Text)});
+    };
+    const core::Result<ui::UiStyles> Good = Read(R"({"scroll_bar_styles": {"bar": {
+      "track": "box", "thumb": "box", "thumb_dragged": "box", "width_pixels": 12, "min_thumb_pixels": 40}}})");
+    REQUIRE(Good);
+    CHECK(Good->FindScrollBar("bar"_id)->WidthPixels == 12.0f);
+    CHECK(Good->FindScrollBar("bar"_id)->MinThumbPixels == 40.0f);
+    CHECK(Good->FindScrollBar("missing"_id) == nullptr);
+
+    CHECK_FALSE(Read(R"({"scroll_bar_styles": {"bar": {"track": "box", "thumb": "box"}}})"));
+    CHECK_FALSE(
+        Read(R"({"scroll_bar_styles": {"bar": {"track": "box", "thumb": "box", "thumb_dragged": "missing"}}})")
+    );
+    CHECK_FALSE(Read(R"({"scroll_bar_styles": {"bar": {"track": "box", "thumb": "box", "thumb_dragged": "box",
+                                                       "width_pixels": -1}}})"));
+}

@@ -121,6 +121,14 @@ public:
     void InjectTextInput(std::string_view Typed);
     // Turns the OS text input (and its IME) on over a window area, in pixels, or off.
     void SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept;
+    // Files the person dropped on the window or picked in ShowOpenFileDialog since the last call, as UTF-8 paths,
+    // oldest first. Main thread only.
+    [[nodiscard]] std::vector<std::string> TakeOpenedFiles();
+    // Adds a file to the next TakeOpenedFiles as if dropped on the window (any mode); tests drop files with it.
+    void InjectOpenedFile(std::string_view Path);
+    // Shows the OS dialog that picks files to open, listing those whose extension is in Extensions ("gltf;glb;png");
+    // what the person picks arrives through TakeOpenedFiles. Window mode only: false without a window.
+    [[nodiscard]] bool ShowOpenFileDialog(std::string_view FilterName, std::string_view Extensions);
     [[nodiscard]] std::string GetClipboardText() const;
     void SetClipboardText(const std::string& Text) noexcept;
 

@@ -52,14 +52,12 @@ public:
 
     void Reset() noexcept;
 
-    [[nodiscard]] constexpr HandleType Get() const noexcept {
+    [[nodiscard]] constexpr HandleType Get() const& noexcept {
         return Handle;
     }
+    [[nodiscard]] HandleType Get() const&& = delete;
     [[nodiscard]] constexpr bool IsValid() const noexcept {
         return Handle.IsValid();
-    }
-    constexpr operator HandleType() const noexcept {
-        return Handle;
     }
 
 private:

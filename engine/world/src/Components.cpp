@@ -232,6 +232,12 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Describe("Can be the active camera (the active one is the IsActive camera with the highest Order)")
             .Field("Order", &CameraComponent::Order)
             .Describe("Of the IsActive cameras, the highest Order is the active camera")
+            .Field("BlendInSec", &CameraComponent::BlendInSec)
+            .Describe(
+                "Seconds the view eases from the previous active camera to this one when this one becomes active; 0 "
+                "= cut"
+            )
+            .AtLeast(0.0)
             .Field("CutSerial", &CameraComponent::CutSerial)
             .Transient()
             .Describe("Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view")
@@ -241,12 +247,18 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
 
 const core::TypeDescriptor& ProjectionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<ProjectionComponent>("Perspective projection of a camera")
+        core::TypeBuilder<ProjectionComponent>("Perspective or orthographic projection of a camera")
             .Requires<CameraComponent>()
+            .EnumField("Kind", &ProjectionComponent::Kind)
+            .Describe("Perspective (field of view) or Orthographic (fixed view height, no foreshortening)")
             .Field("FovYDeg", &ProjectionComponent::FovYDeg)
-            .Describe("Vertical field of view in degrees")
+            .Describe("Vertical field of view in degrees (Perspective)")
             .Range(CameraMinFovYDeg.Value, CameraMaxFovYDeg.Value)
             .Step(0.5)
+            .Field("OrthographicHeightM", &ProjectionComponent::OrthographicHeightM)
+            .Describe("Meters seen from the bottom to the top of the screen (Orthographic)")
+            .AtLeast(0.01)
+            .Step(0.1)
             .Field("NearPlaneM", &ProjectionComponent::NearPlaneM)
             .Describe("Near clip distance in meters")
             .AtLeast(0.01)

@@ -389,7 +389,8 @@ TEST_CASE(
     asset::AssetManager& Assets = Engine.GetAssetManager();
 
     const auto LoadMaterial = [&Assets](std::string_view Path) {
-        return Assets.GetMaterial(Assets.LoadMaterialSync(Path));
+        const asset::MaterialLease Lease = Assets.LoadMaterialSync(Path);
+        return Assets.GetMaterial(Lease.Get());
     };
 
     const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/mat_0");
@@ -427,7 +428,8 @@ TEST_CASE(
     CHECK_FALSE(Metal->MatCapTexturePath.empty());
     CHECK(Metal->Description.ToonParams[0] == Catch::Approx(0.6f));
 
-    const asset::MeshAssetPtr HairMesh = Assets.GetMesh(Assets.LoadMeshSync("engine://models/toon_test_kit/mesh_2"));
+    const asset::MeshLease HairMeshLease = Assets.LoadMeshSync("engine://models/toon_test_kit/mesh_2");
+    const asset::MeshAssetPtr HairMesh = Assets.GetMesh(HairMeshLease.Get());
     REQUIRE(HairMesh != nullptr);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasColor0) != 0u);

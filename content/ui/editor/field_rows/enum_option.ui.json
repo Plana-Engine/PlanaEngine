@@ -10,6 +10,7 @@
         },
         "Node": {
           "align_items": "Center",
+          "flex_shrink_factor": 0,
           "height": "22px",
           "padding_left": "6px",
           "padding_right": "6px"

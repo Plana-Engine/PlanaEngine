@@ -25,7 +25,24 @@ struct DrawnCamera {
 
     EntityId Entity{};
     GlobalTransformComponent Pose{};
+    ProjectionComponent Projection{};
     bool AheadOfTicks = false;
+
+    // Counts the drawn view's jumps (a switch without blend, a CutSerial bump): the renderer resets its history (TAA,
+    // fog, exposure) when it changes. A blended switch is no jump.
+    u32 ViewCutSerial = 0;
+    u32 CameraCutSerial = 0;
+
+    // The view a camera switch with CameraComponent::BlendInSec eases from, and how far the ease has come.
+    GlobalTransformComponent BlendFromPose{};
+    ProjectionComponent BlendFromProjection{};
+    f64 BlendElapsedSec = 0.0;
+    f64 BlendDurationSec = 0.0;
+    u64 Frame = 0;
+
+    [[nodiscard]] bool IsBlending() const noexcept {
+        return BlendElapsedSec < BlendDurationSec;
+    }
 };
 
 template <typename SourceType>
