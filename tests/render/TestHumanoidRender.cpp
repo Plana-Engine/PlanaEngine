@@ -67,7 +67,10 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
 
     const world::EntityId ModularBody = WorldRef.Spawn("ModularTestBody");
     {
-        WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPosition64{0.0, 0.0, -2.5};
+        WorldRef.AddOrReplace<world::TransformComponent>(
+            ModularBody,
+            world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, -2.5}}
+        );
         WorldRef.AddOrReplace<world::MeshComponent>(ModularBody);
         auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(ModularBody);
         BodySkeleton.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
@@ -136,9 +139,16 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
     REQUIRE(CameraEntity.IsValid());
     const core::WorldPosition64 HeroPosition = WorldRef.Get<world::TransformComponent>(HeroEntity).Position;
-    WorldRef.Get<world::TransformComponent>(CameraEntity).Position =
-        core::WorldPosition64{HeroPosition.X, HeroPosition.Y + 1.38, HeroPosition.Z - 0.55};
-    WorldRef.Get<world::TransformComponent>(CameraEntity).Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
+    {
+        auto Edited = WorldRef.Get<world::TransformComponent>(CameraEntity);
+        Edited.Position = core::WorldPosition64{HeroPosition.X, HeroPosition.Y + 1.38, HeroPosition.Z - 0.55};
+        WorldRef.Set(CameraEntity, Edited);
+    }
+    {
+        auto Edited = WorldRef.Get<world::TransformComponent>(CameraEntity);
+        Edited.Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
+        WorldRef.Set(CameraEntity, Edited);
+    }
     WorldRef.Get<anim::LookAtIkComponent>(HeroEntity).Enabled = false;
     WorldRef.Get<anim::AnimatorComponent>(HeroEntity).Playing = false;
 
@@ -201,10 +211,11 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
     world::World& WorldRef = Engine.GetWorld();
 
     const world::EntityId CameraEntity = WorldRef.Spawn("CrowdCamera");
-    auto& CameraTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
+    auto CameraTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
     CameraTransform.Position = core::WorldPosition64{0.0, 3.2, -6.0};
     CameraTransform.Rotation =
         glm::angleAxis(glm::pi<f32>(), core::Axis::Up) * glm::angleAxis(glm::radians(8.0f), -core::Axis::Right);
+    WorldRef.Set(CameraEntity, CameraTransform);
     WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
 
     const world::EntityId EnvironmentEntity = WorldRef.Spawn("CrowdSun");
@@ -218,12 +229,16 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
         for (plana::i32 C = 0; C < Cols; ++C) {
             const plana::i32 Index = R * Cols + C;
             const world::EntityId Entity = WorldRef.Spawn("CrowdHumanoid_" + std::to_string(Index));
-            auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Entity);
-            Transform.Position = core::WorldPosition64{
-                (3.5 - static_cast<f64>(C)) * 1.65,
-                0.0,
-                static_cast<f64>(R) * 9.5,
-            };
+            WorldRef.AddOrReplace<world::TransformComponent>(
+                Entity,
+                world::TransformComponent{
+                    .Position = core::WorldPosition64{
+                        (3.5 - static_cast<f64>(C)) * 1.65,
+                        0.0,
+                        static_cast<f64>(R) * 9.5,
+                    }
+                }
+            );
 
             WorldRef.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
                 core::MeshPath("engine://models/vroid_sample_a");

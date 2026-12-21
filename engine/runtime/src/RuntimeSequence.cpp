@@ -248,16 +248,16 @@ struct PlayerTick {
         return nullptr;
     }
     const asset::AssetLoadState State =
-        Lease.IsValid() ? Assets.GetAnimationState(Lease) : asset::AssetLoadState::Unloaded;
+        Lease.IsValid() ? Assets.GetAnimationState(Lease.Get()) : asset::AssetLoadState::Unloaded;
     if (State == asset::AssetLoadState::Unloaded) {
         Lease = SyncAssets ? Assets.LoadAnimationSync(Path.GetPath()) : Assets.LoadAnimationAsync(Path.GetPath());
     } else if (SyncAssets && State == asset::AssetLoadState::Loading) {
-        Assets.Wait(Lease);
+        Assets.Wait(Lease.Get());
     }
-    if (Assets.GetAnimationState(Lease) != asset::AssetLoadState::Ready) {
+    if (Assets.GetAnimationState(Lease.Get()) != asset::AssetLoadState::Ready) {
         return nullptr;
     }
-    return Assets.GetAnimation(Lease);
+    return Assets.GetAnimation(Lease.Get());
 }
 
 void CloseStreams(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
@@ -473,8 +473,10 @@ void PlaceCamera(
     if (CameraTransform == nullptr || Camera == nullptr) {
         return;
     }
-    CameraTransform->Position = At.Anchor.Position.Translated(At.Anchor.Rotation * LocalPosition);
-    CameraTransform->Rotation = glm::normalize(At.Anchor.Rotation * LocalRotation);
+    auto Pose = *CameraTransform;
+    Pose.Position = At.Anchor.Position.Translated(At.Anchor.Rotation * LocalPosition);
+    Pose.Rotation = glm::normalize(At.Anchor.Rotation * LocalRotation);
+    At.World.Set(CameraEntity, Pose);
     auto* Projection = At.World.TryGet<world::ProjectionComponent>(CameraEntity);
     if (Projection != nullptr && FovYDeg.has_value() && std::isfinite(*FovYDeg) && *FovYDeg > 0.0f) {
         Projection->FovYDeg = std::clamp(core::Degrees{*FovYDeg}, world::CameraMinFovYDeg, world::CameraMaxFovYDeg);

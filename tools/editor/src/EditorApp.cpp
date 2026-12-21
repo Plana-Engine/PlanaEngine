@@ -26,6 +26,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         return;
     }
 
+    UpdateImports();
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
         if (!Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
             RunShellAction(Action);
@@ -33,6 +34,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     if (!PointerDown) {
         EndSliderDrag();
+        if (const std::optional<TimelineRequest> Seek = Timeline.FinishDrag()) {
+            RunTimelineRequest(*Seek);
+        }
     }
     UpdateShellState();
     const bool BottomShown = Shell.GetResource().BottomPanelShown;
@@ -40,12 +44,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     if (BottomShown && BottomTab == "output_log"_id) {
         UpdateOutputLogRows();
     }
-    EditHistory.Update(
-        *Commands,
-        Shell.GetResource(),
-        BottomShown && BottomTab == "undo_history"_id,
-        BottomShown && BottomTab == "activity"_id
-    );
+    Activity.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "activity"_id);
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
@@ -61,9 +60,6 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         }
     }
     const bool Running = !RuntimePtr->IsSimulationPaused();
-    if (Running) {
-        PlayedSinceOpen = true;
-    }
     if (Running && !WasRunning) {
         SelectedEntity = {};
         InitialSelectionDone = true;
@@ -189,7 +185,6 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->RuntimePtr = &TargetRuntime;
     Impl->ShownTuningRevisions.clear();
     Impl->Config = Config;
-    Impl->PlayedSinceOpen = true;
     Impl->PauseIfEditorStart();
     ShowDefaultEditorGuides(TargetRuntime);
     Impl->BuiltFrames = 0;
@@ -202,14 +197,14 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
 
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
         Commands,
-        Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
-                                            : platform::Utf8ToPath(Config.AiChatStateDirectory),
+        ClaimAiChatStateDirectory(
+            Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
+                                                : platform::Utf8ToPath(Config.AiChatStateDirectory)
+        ),
+        Config.AgentPort,
         Config.ConnectAiChatAtStart,
         Config.GameLibrary
     );
-    if (Impl->ChatPanel->IsContinuingGame()) {
-        Impl->PlayedSinceOpen = true;
-    }
     TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() == EditorPlayState::Editing);
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
     Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);

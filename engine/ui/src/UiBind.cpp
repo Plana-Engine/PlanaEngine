@@ -104,6 +104,8 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::PanelStyle:
         case UiBindTarget::Image:
         case UiBindTarget::TextInputText:
+        case UiBindTarget::NodeLeft:
+        case UiBindTarget::NodeTop:
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
         case UiBindTarget::DragPayload:
@@ -149,6 +151,8 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return DropdownComponent::DescribeType().Name;
         case UiBindTarget::TextInputText:
             return TextInputComponent::DescribeType().Name;
+        case UiBindTarget::NodeLeft:
+        case UiBindTarget::NodeTop:
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
         case UiBindTarget::NodeDisplay:
@@ -227,10 +231,14 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
             }
             return;
         case UiBindTarget::Visibility:
-            if (auto* Visibility = World.TryGet<world::VisibilityComponent>(Entity);
-                Visibility != nullptr && Value.IsBool()) {
-                Visibility->Value =
-                    Value.AsBool().value_or(true) ? world::Visibility::Inherited : world::Visibility::Hidden;
+            if (World.Has<world::VisibilityComponent>(Entity) && Value.IsBool()) {
+                World.Set(
+                    Entity,
+                    world::VisibilityComponent{
+                        .Value =
+                            Value.AsBool().value_or(true) ? world::Visibility::Inherited : world::Visibility::Hidden
+                    }
+                );
             }
             return;
         case UiBindTarget::WorldAnchor:
@@ -265,11 +273,16 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                 }
             }
             return;
+        case UiBindTarget::NodeLeft:
+        case UiBindTarget::NodeTop:
         case UiBindTarget::NodeWidth:
         case UiBindTarget::NodeHeight:
             if (auto* Node = World.TryGet<NodeComponent>(Entity); Node != nullptr) {
                 if (const core::Result<UiLength> Length = core::FieldCodec<UiLength>::FromJson(Value); Length) {
-                    UiLength& Field = Binding.To == UiBindTarget::NodeWidth ? Node->Width : Node->Height;
+                    UiLength& Field = Binding.To == UiBindTarget::NodeLeft ? Node->Left
+                        : Binding.To == UiBindTarget::NodeTop              ? Node->Top
+                        : Binding.To == UiBindTarget::NodeWidth            ? Node->Width
+                                                                           : Node->Height;
                     if (!(Field == *Length)) {
                         Field = *Length;
                     }
@@ -589,12 +602,9 @@ void WriteToggles(
     for (const auto& [Toggle, Item] : FindToggles(Ui, RowItems(Ui, Rows))) {
         auto& Checkbox = Ui.Get<CheckboxComponent>(Toggle);
         Checkbox.Checked = std::ranges::binary_search(Expanded, Item);
-        auto& Visibility = Ui.Get<world::VisibilityComponent>(Toggle);
         const world::Visibility Wanted =
             HasChildren(Shape, Item) ? world::Visibility::Inherited : world::Visibility::Hidden;
-        if (Visibility.Value != Wanted) {
-            Visibility.Value = Wanted;
-        }
+        Ui.Set(Toggle, world::VisibilityComponent{.Value = Wanted});
     }
 }
 

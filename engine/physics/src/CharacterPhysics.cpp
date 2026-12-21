@@ -983,9 +983,11 @@ void SyncCharactersToWorld(JoltSimulationState& Sim, CharacterResultWorld Target
                 continue;
             }
         }
-        if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-            Transform->Position = Record.LastPosition;
-            Transform->Rotation = Record.LastRotation;
+        if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+            auto Transform = *CurrentTransform;
+            Transform.Position = Record.LastPosition;
+            Transform.Rotation = Record.LastRotation;
+            TargetWorld.Set(Record.Entity, Transform);
         }
         if (auto BodyIt = Sim.BodiesByEntity.find(Entity); BodyIt != Sim.BodiesByEntity.end()) {
             BodyIt->second.LastPosition = Record.LastPosition;

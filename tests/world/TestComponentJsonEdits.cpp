@@ -73,3 +73,23 @@ TEST_CASE("Component edits by name say why they are refused", "[world][ecs]") {
     CHECK_FALSE(World.Has<world::TransformComponent>(Entity));
     CHECK_FALSE(World.Has<world::GlobalTransformComponent>(Entity));
 }
+
+TEST_CASE("Only a committed change advances the transform revision", "[world][ecs]") {
+    world::World World;
+    const auto Entity = World.Spawn("Box");
+    const auto& Pool = World.RegisterComponent<world::TransformComponent>();
+    const auto Initial = World.AddOrReplace<world::TransformComponent>(Entity);
+    const u64 Revision = Pool.GetRevision();
+    World.Set(Entity, Initial);
+    World.AddOrReplace<world::TransformComponent>(Entity, Initial);
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", "up"}}}}));
+    CHECK(Pool.GetRevision() == Revision);
+
+    World.SyncTransforms();
+    const core::Json Move{{"Transform", {{"position", {1.0, 2.0, 3.0}}}}};
+    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move));
+    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move));
+    CHECK(Pool.GetRevision() == Revision + 1);
+    World.SyncTransforms();
+    CHECK(World.Get<world::GlobalTransformComponent>(Entity).Position.X == 1.0);
+}

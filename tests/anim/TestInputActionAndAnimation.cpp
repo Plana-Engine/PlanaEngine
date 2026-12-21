@@ -340,9 +340,9 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(WalkH.IsValid());
     REQUIRE(RunH.IsValid());
 
-    const auto MeshData = Assets.GetMesh(MeshH);
-    const auto MeshSkeletonData = Assets.GetSkeleton(MeshSkeletonH);
-    const auto SkeletonData = Assets.GetSkeleton(SkeletonH);
+    const auto MeshData = Assets.GetMesh(MeshH.Get());
+    const auto MeshSkeletonData = Assets.GetSkeleton(MeshSkeletonH.Get());
+    const auto SkeletonData = Assets.GetSkeleton(SkeletonH.Get());
     REQUIRE(MeshData != nullptr);
     REQUIRE(MeshSkeletonData != nullptr);
     REQUIRE(SkeletonData != nullptr);
@@ -407,7 +407,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const auto OverridePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(OverridePalette.size() == JointCount);
 
-    const auto IdleClip = Assets.GetAnimation(IdleH);
+    const auto IdleClip = Assets.GetAnimation(IdleH.Get());
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
     std::vector<plana::core::Mat4> ModelMatrices;
@@ -451,8 +451,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         REQUIRE(SkeletonH.IsValid());
         REQUIRE(WalkH.IsValid());
 
-        const auto SkeletonData = Assets.GetSkeleton(SkeletonH);
-        const auto WalkClip = Assets.GetAnimation(WalkH);
+        const auto SkeletonData = Assets.GetSkeleton(SkeletonH.Get());
+        const auto WalkClip = Assets.GetAnimation(WalkH.Get());
         REQUIRE(SkeletonData != nullptr);
         REQUIRE(WalkClip != nullptr);
         const i32 ThighIndex = SkeletonData->FindJointIndexByName("thigh_l");
@@ -649,7 +649,10 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         Animation.SetViewerWorldPosition(plana::core::WorldPosition64{0.0, 0.0, 0.0});
         for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
             const world::EntityId Npc = World.Spawn("ThrottledNpc");
-            World.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, DistanceM};
+            World.AddOrReplace<world::TransformComponent>(
+                Npc,
+                world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, DistanceM}}
+            );
             World.AddOrReplace<world::MeshComponent>(Npc);
             World.AddOrReplace<anim::SkinnedMeshComponent>(Npc).SkeletonAssetPath =
                 core::SkeletonPath("engine://models/mpfb2_human/skeleton");

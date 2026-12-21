@@ -94,13 +94,21 @@ struct CaptureSceneFixture {
         return Engine.Initialize(Config).has_value();
     }
 
-    [[nodiscard]] world::TransformComponent& CameraTransform() {
+    [[nodiscard]] const world::TransformComponent& CameraTransform() {
         core::Uuid Id{};
         REQUIRE(core::Uuid::TryParse(CameraUuidText, Id));
         world::World& WorldRef = Engine.GetWorld();
         auto* Transform = WorldRef.TryGet<world::TransformComponent>(WorldRef.FindEntityByUuid(Id));
         REQUIRE(Transform != nullptr);
         return *Transform;
+    }
+
+    void SetCameraPosition(core::WorldPosition64 Position) {
+        core::Uuid Id{};
+        REQUIRE(core::Uuid::TryParse(CameraUuidText, Id));
+        auto Transform = CameraTransform();
+        Transform.Position = Position;
+        Engine.GetWorld().Set(Engine.GetWorld().FindEntityByUuid(Id), Transform);
     }
 };
 
@@ -159,7 +167,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         agent::EditorCommandRegistry Commands(Fixture.Engine);
         agent::AgentDispatcher Dispatcher(Commands, "test");
 
-        Fixture.CameraTransform().Position = core::WorldPosition64{3.0, 2.0, 1.0};
+        Fixture.SetCameraPosition(core::WorldPosition64{3.0, 2.0, 1.0});
         (void)Invoke(
             Dispatcher,
             "tuning_patch",
@@ -191,7 +199,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         const core::Json Read = Invoke(Dispatcher, "capture_read", {{"path", "capture/restore_test.png"}});
         CHECK(Read["metadata"] == plana::test::ParseJsonText(core::ToCanonicalJsonText(Metadata)));
 
-        Fixture.CameraTransform().Position = core::WorldPosition64{-9.0, 0.0, 9.0};
+        Fixture.SetCameraPosition(core::WorldPosition64{-9.0, 0.0, 9.0});
         (void)Invoke(
             Dispatcher,
             "tuning_patch",

@@ -42,15 +42,20 @@ TEST_CASE("The grid material keeps its square size in meters whatever the floor'
     REQUIRE(Camera.IsValid());
 
     // Looking straight down from off the world origin, so a grid tied to the camera instead of the world would show.
-    auto& CameraTransform = World.Get<world::TransformComponent>(Camera);
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
     CameraTransform.Position = core::WorldPosition64{1.3, 6.0, 0.7};
     CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-90.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
 
     const auto Capture = [&](std::string_view MaterialPath, f32 SizeM, f32 UvScale) {
         auto& Material = World.Get<world::MaterialOverrideComponent>(Floor);
         Material.MaterialAssetPath = core::MaterialPath(MaterialPath);
         Material.UvScale = core::Vec2{UvScale, UvScale};
-        World.Get<world::TransformComponent>(Floor).Scale = core::Vec3{SizeM, 1.0f, SizeM};
+        {
+            auto Edited = World.Get<world::TransformComponent>(Floor);
+            Edited.Scale = core::Vec3{SizeM, 1.0f, SizeM};
+            World.Set(Floor, Edited);
+        }
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
@@ -109,11 +114,16 @@ TEST_CASE("The grid material looks the same 30 km from the world origin", "[rend
     auto& Material = World.Get<world::MaterialOverrideComponent>(Floor);
     Material.MaterialAssetPath = core::MaterialPath(render::BuiltinGridMaterialPath);
     Material.UvScale = core::Vec2{4.0f, 4.0f};
-    World.Get<world::TransformComponent>(Floor).Scale = core::Vec3{400.0f, 1.0f, 400.0f};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Floor);
+        Edited.Scale = core::Vec3{400.0f, 1.0f, 400.0f};
+        World.Set(Floor, Edited);
+    }
     // Standing on the floor and looking along it, so the squares run from under the camera to the horizon.
-    auto& CameraTransform = World.Get<world::TransformComponent>(Camera);
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
     CameraTransform.Position = core::WorldPosition64{0.37, 1.7, 0.61};
     CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-12.0f, 30.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
 
     const auto Capture = [&] {
         REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -132,9 +142,10 @@ TEST_CASE("The grid material looks the same 30 km from the world origin", "[rend
         }
     });
     for (const world::EntityId Entity : Roots) {
-        auto& Transform = World.Get<world::TransformComponent>(Entity);
+        auto Transform = World.Get<world::TransformComponent>(Entity);
         Transform.Position = Transform.Position.Translated(Far);
         Transform.MarkTeleported();
+        World.Set(Entity, Transform);
     }
     const render::ImageRgba8 FarAway = Capture();
 

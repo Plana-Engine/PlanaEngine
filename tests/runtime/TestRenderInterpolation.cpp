@@ -40,10 +40,16 @@ struct MovingScene {
     world::World& World = Engine.GetWorld();
     MovingScene Scene{};
     Scene.Camera = World.Spawn("InterpolatedCamera");
-    World.AddOrReplace<world::TransformComponent>(Scene.Camera).Position = core::WorldPosition64{0.0, 1.5, 4.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Scene.Camera,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.5, 4.0}}
+    );
     World.AddOrReplace<world::CameraComponent>(Scene.Camera);
     Scene.Box = World.Spawn("InterpolatedBox");
-    World.AddOrReplace<world::TransformComponent>(Scene.Box).Position = core::WorldPosition64{0.0, 0.5, 0.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Scene.Box,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.5, 0.0}}
+    );
     World.AddOrReplace<world::MeshComponent>(Scene.Box).MeshAssetPath =
         core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
     return Scene;
@@ -80,12 +86,18 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
                 for (const world::EntityId Entity : {Moving.Camera, Moving.Box}) {
-                    Engine.GetWorld().Get<world::TransformComponent>(Entity).Position.X += SpeedMps * TickSec;
+                    {
+                        auto Edited = Engine.GetWorld().Get<world::TransformComponent>(Entity);
+                        Edited.Position.X += SpeedMps * TickSec;
+                        Engine.GetWorld().Set(Entity, Edited);
+                    }
                 }
                 if (TeleportNextTick) {
                     auto* BoxTransform = Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Box);
-                    BoxTransform->Position.X += 100.0;
-                    BoxTransform->MarkTeleported();
+                    auto EditedBoxTransform = *BoxTransform;
+                    EditedBoxTransform.Position.X += 100.0;
+                    EditedBoxTransform.MarkTeleported();
+                    Engine.GetWorld().Set(Moving.Box, EditedBoxTransform);
                     TeleportNextTick = false;
                 }
             },
@@ -189,7 +201,11 @@ TEST_CASE("One tick per frame draws each tick as is", "[runtime][render_interpol
             .Stage = world::SystemStage::PrePhysics,
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
-                Engine.GetWorld().Get<world::TransformComponent>(Moving.Camera).Position.X += SpeedMps * TickSec;
+                {
+                    auto Edited = Engine.GetWorld().Get<world::TransformComponent>(Moving.Camera);
+                    Edited.Position.X += SpeedMps * TickSec;
+                    Engine.GetWorld().Set(Moving.Camera, Edited);
+                }
             },
         }
     );
@@ -216,10 +232,13 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
     const core::Vec3 HeldOffset{0.2f, -0.2f, -0.5f};
     const world::EntityId Held = World.Spawn("HeldItem");
-    World.AddOrReplace<world::TransformComponent>(Held).Position = core::WorldPosition64{0.2, -0.2, -0.5};
+    World.AddOrReplace<world::TransformComponent>(
+        Held,
+        world::TransformComponent{.Position = core::WorldPosition64{0.2, -0.2, -0.5}}
+    );
     World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath =
         core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
-    World.AddOrReplace<world::ChildOfComponent>(Held).Parent = World.MakeRef(Camera);
+    World.AddOrReplace<world::ChildOfComponent>(Held, world::ChildOfComponent{.Parent = World.MakeRef(Camera)});
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);
 
@@ -357,7 +376,11 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
                 if (Moving) {
-                    Engine.GetWorld().Get<world::TransformComponent>(Player).Position.X += SpeedMps * TickSec;
+                    {
+                        auto Edited = Engine.GetWorld().Get<world::TransformComponent>(Player);
+                        Edited.Position.X += SpeedMps * TickSec;
+                        Engine.GetWorld().Set(Player, Edited);
+                    }
                 }
             },
         }
@@ -506,7 +529,11 @@ TEST_CASE(
             .Stage = world::SystemStage::PrePhysics,
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
-                Engine.GetWorld().Get<world::TransformComponent>(Moving.Camera).Position.X += SpeedMps * TickSec;
+                {
+                    auto Edited = Engine.GetWorld().Get<world::TransformComponent>(Moving.Camera);
+                    Edited.Position.X += SpeedMps * TickSec;
+                    Engine.GetWorld().Set(Moving.Camera, Edited);
+                }
             },
         }
     );

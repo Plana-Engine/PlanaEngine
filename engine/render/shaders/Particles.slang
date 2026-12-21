@@ -262,11 +262,10 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     float4 Shape = SpriteShape(Input, Material.Uv);
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     float Near = Globals.CameraParams.x;
-    float Far = Globals.CameraParams.y;
 
     float2 Uv = Input.Position.xy * Globals.ViewportSizeAndInverse.zw;
     float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
-    float SceneViewDepth = (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
+    float SceneViewDepth = LinearizeSceneDepth(Globals, DeviceDepth);
     float ParticleViewDepth = Input.DepthFadeAndBlend.x;
     float Fade = saturate((SceneViewDepth - ParticleViewDepth) / Input.DepthFadeAndBlend.y);
     Fade *= saturate((ParticleViewDepth - Near) / NearFadeDistanceM);

@@ -8,6 +8,7 @@
 // include this.
 
 #include <array>
+#include <deque>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -17,13 +18,14 @@
 #include <unordered_set>
 #include <vector>
 
+#include "ActivityPanel.h"
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
-#include "EditHistoryPanel.h"
 #include "EditorShell.h"
 #include "FieldRows.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
+#include "TimelinePanel.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
@@ -62,6 +64,11 @@ struct EditorSession::ImplState {
     u64 OutputLogClearedAfter = 0;
     std::optional<u64> OutputLogShownSequence;
     FieldRows InspectorRows;
+    // The cooked materials Details shows for the selected entity, listed again when the selection changes or while a
+    // mesh was still loading.
+    world::EntityId MaterialsShownFor{};
+    bool MaterialsPending = false;
+    std::vector<std::string> SelectedMaterials;
     // World Settings: the tunings' rows, kept until a tuning changes, and all rows of the page as shown.
     FieldRows TuningRows;
     FieldRows WorldSettingsRows;
@@ -71,7 +78,6 @@ struct EditorSession::ImplState {
     FieldSections Sections;
     bool PointerDown = false;
     bool DraggingSlider = false;
-    bool PlayedSinceOpen = true;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
@@ -113,13 +119,20 @@ struct EditorSession::ImplState {
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
     // The modal dialog shown over the Editor (shell "dialog"), and the text of its field.
-    enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath, Rename };
+    enum class EditorDialog : u8 { None, Handoff, LoadPath, SavePath, Rename, Import };
     EditorDialog Dialog = EditorDialog::None;
     std::string DialogText;
+    // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
+    std::deque<std::string> ImportQueue;
+    // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
+    bool ImportConfirmed = false;
+    // Why the last import of the front file failed; the dialog stays open to fix the target or cancel.
+    std::string ImportError;
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
-    EditHistoryPanel EditHistory;
+    ActivityPanel Activity;
+    TimelinePanel Timeline;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
 
@@ -134,8 +147,8 @@ struct EditorSession::ImplState {
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
         {.Label = "editor.panel.output_log", .Page = "page_output_log"},
-        {.Label = "editor.panel.undo_history", .Page = "page_undo_history"},
         {.Label = "editor.panel.activity", .Page = "page_activity"},
+        {.Label = "editor.panel.timeline", .Page = "page_timeline"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},
         {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
     }};
@@ -173,11 +186,15 @@ struct EditorSession::ImplState {
     );
     void SetPaused(bool Paused);
     void StopPlay();
-    void ReopenSceneStopped();
     void ChangePlaySpeed(bool Faster);
     void PauseIfEditorStart();
     [[nodiscard]] EditorPlayState CurrentPlayState() const;
     void StepOneTick();
+    void RewindTo(f64 TimeSec);
+    void StepBackOneTick();
+    // The Timeline page over the play a rewind goes back over; its requests rewind, pause or step.
+    [[nodiscard]] TimelineView DescribeRewindTimeline() const;
+    void RunTimelineRequest(const TimelineRequest& Request);
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
     [[nodiscard]] core::Json SelectedEntityParams() const;
@@ -209,6 +226,10 @@ struct EditorSession::ImplState {
     void UpdateDialog();
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
+    // Queues the files the window was given and opens the Import dialog for the first; runs a confirmed import.
+    void UpdateImports();
+    // File > Import...: the OS dialog that picks files to import.
+    void PickFilesToImport();
 
     // Outliner, Details, World Settings, Diagnostics and Output Log rows (EditorSessionPanels.cpp).
     // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so
@@ -217,6 +238,8 @@ struct EditorSession::ImplState {
     void UpdateHierarchyRows();
     void UpdateInspectorRows();
     void AddMotionMatchingRows(const world::World& WorldRef);
+    void AddMaterialRows();
+    void RunFieldButton(const FieldRowSource& Row);
     // World Settings: the Scene Look sections, then the tunings.
     void UpdateWorldSettingsRows();
     void UpdateTuningRows();

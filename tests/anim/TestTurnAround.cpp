@@ -110,8 +110,10 @@ struct MannequinDriver {
             YawRad += std::clamp(GoalYaw - YawRad, -TurnStep, TurnStep);
         }
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
-        Transform->Rotation = glm::angleAxis(YawRad, core::Axis::Up);
-        Transform->Position = Transform->Position.Translated(core::Axis::Forward * (SpeedZMps * TickSec));
+        auto EditedTransform = *Transform;
+        EditedTransform.Rotation = glm::angleAxis(YawRad, core::Axis::Up);
+        EditedTransform.Position = EditedTransform.Position.Translated(core::Axis::Forward * (SpeedZMps * TickSec));
+        World.Set(Entity, EditedTransform);
         const auto ToLocal = [&](f32 ForwardSpeed) {
             const core::Vec3 Local = glm::inverse(Transform->Rotation) * (core::Axis::Forward * ForwardSpeed);
             return core::Vec2{Local.x, Local.z};

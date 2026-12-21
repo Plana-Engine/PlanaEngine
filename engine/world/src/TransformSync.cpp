@@ -51,8 +51,7 @@ void UpdateGlobal(
     const GlobalTransformComponent& Result,
     bool Visible
 ) {
-    if (Global.Position != Result.Position || Global.Rotation != Result.Rotation || Global.Scale != Result.Scale ||
-        Global.TeleportSerial != Result.TeleportSerial) {
+    if (Global != Result) {
         Global = Result;
     }
     if (VisibilityResult.Visible != Visible) {
@@ -64,7 +63,9 @@ void UpdateGlobal(
 
 void SyncTransforms(TransformSyncWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("world::SyncTransforms");
-    // Local transforms can be edited through retained references. Compare values at the sync point.
+    if (!TargetWorld.GetResource<TransformSyncCache>().Refresh()) {
+        return;
+    }
     std::vector<VisitState> Visits;
     const auto Resolve = [&](auto& Self,
                              EntityId Entity,

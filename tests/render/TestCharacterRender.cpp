@@ -327,24 +327,22 @@ TEST_CASE(
 
     CHECK(Lens->FocusSmoothingPerSec == Catch::Approx(0.0f));
     const core::Vec3 Nudge = -glm::normalize(CameraTransform->GetForward()) * 0.25f;
-    CameraTransform->Position.X += static_cast<f64>(Nudge.x);
-    CameraTransform->Position.Y += static_cast<f64>(Nudge.y);
-    CameraTransform->Position.Z += static_cast<f64>(Nudge.z);
+    const auto MoveCamera = [&](const core::Vec3& Offset) {
+        auto Camera = WorldRef.Get<world::TransformComponent>(CameraEntity);
+        Camera.Position = Camera.Position.Translated(Offset);
+        WorldRef.Set(CameraEntity, Camera);
+    };
+    MoveCamera(Nudge);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
         Catch::Approx(Focus0 + 0.25f).margin(0.01f)
     );
-    CameraTransform->Position.X -= static_cast<f64>(Nudge.x);
-    CameraTransform->Position.Y -= static_cast<f64>(Nudge.y);
-    CameraTransform->Position.Z -= static_cast<f64>(Nudge.z);
+    MoveCamera(-Nudge);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
     Lens->FocusSmoothingPerSec = 8.0f;
-    const core::Vec3 Back = -glm::normalize(CameraTransform->GetForward());
-    CameraTransform->Position.X += static_cast<f64>(Back.x);
-    CameraTransform->Position.Y += static_cast<f64>(Back.y);
-    CameraTransform->Position.Z += static_cast<f64>(Back.z);
+    MoveCamera(-glm::normalize(WorldRef.Get<world::TransformComponent>(CameraEntity).GetForward()));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const f32 FocusMid = Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(FocusMid > Focus0 + 0.01f);
@@ -391,7 +389,8 @@ TEST_CASE(
     asset::AssetManager& Assets = Engine.GetAssetManager();
 
     const auto LoadMaterial = [&Assets](std::string_view Path) {
-        return Assets.GetMaterial(Assets.LoadMaterialSync(Path));
+        const asset::MaterialLease Lease = Assets.LoadMaterialSync(Path);
+        return Assets.GetMaterial(Lease.Get());
     };
 
     const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/mat_0");
@@ -429,7 +428,8 @@ TEST_CASE(
     CHECK_FALSE(Metal->MatCapTexturePath.empty());
     CHECK(Metal->Description.ToonParams[0] == Catch::Approx(0.6f));
 
-    const asset::MeshAssetPtr HairMesh = Assets.GetMesh(Assets.LoadMeshSync("engine://models/toon_test_kit/mesh_2"));
+    const asset::MeshLease HairMeshLease = Assets.LoadMeshSync("engine://models/toon_test_kit/mesh_2");
+    const asset::MeshAssetPtr HairMesh = Assets.GetMesh(HairMeshLease.Get());
     REQUIRE(HairMesh != nullptr);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasColor0) != 0u);

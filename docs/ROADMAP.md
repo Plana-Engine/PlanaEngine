@@ -119,14 +119,15 @@ flowchart TB
   - 출처 `EditSource`는 명령이 들어오는 입구가 채우고 입구 코드에 기본값이 없어, 빠뜨리면 컴파일 오류입니다.
   - 사람이 잡고 있는 엔티티를 바꾸려는 AI 명령은 실패해 서로의 작업을 덮지 않습니다.
 - **틱 스냅샷 & 리와인드**: 메모리 내 스냅샷(키프레임 + 입력 재시뮬레이션)으로 과거 틱에서 이어 플레이하고, 씬 재시작과 M23 예측 보정이 재사용합니다.
+  입력 재시뮬레이션 쪽(`sim_rewind`, Editor Timeline 탭)은 씬 시작을 유일한 키프레임으로 쓰고, 남은 일은 중간 키프레임 스냅샷입니다.
   되감기는 시뮬레이션만 되돌리고 저장 안 된 편집은 지킵니다([REWIND_SNAPSHOT_RESEARCH.md](research/REWIND_SNAPSHOT_RESEARCH.md)).
-- **편집/플레이 분리 (확정)**: Play가 편집 월드를 스냅샷으로 남기고 Stop이 되돌려(Unity Play Mode·Unreal PIE), 편집 상태에서 한 변경만 저장 대상입니다.
+- **편집/플레이 분리 (확정, 됨)**: Stop이 Play 직전의 편집 월드로 되돌리고(Unity Play Mode·Unreal PIE, `sim_stop`), 플레이 중에 명령으로 한 편집도 남아 저장 대상입니다(ARCHITECTURE 3.7).
 - **게임을 끄지 않고 고치기**: 코드는 켠 채로 빌드해 성공했을 때만 바꿉니다(됨, ARCHITECTURE 3.6의 `Hot Reload`와 Fast Restart).
   남은 것은 에셋만 바뀌면 다시 쿠킹해 바꿔 끼우기입니다.
 - **완료 조건**
   - 같은 편집을 MCP와 Editor로 했을 때 월드·변경 세트·되돌리기 기록이 같고, 섞인 변경이 시간 역순으로 한 칸씩 되돌려짐
   - 임의 틱으로 되감아 같은 입력으로 다시 진행한 월드 해시가 처음과 같음
-  - Play → 이동·스폰 → Stop 뒤 월드 해시가 Play 직전과 같고 저장 대상 변경이 생기지 않음
+  - Play → 이동·스폰 → Stop 뒤 월드 해시가 Play 직전과 같고 저장 대상 변경이 생기지 않음(됨, `tests/runtime/TestPlayStop.cpp`)
 
 ---
 
@@ -141,6 +142,10 @@ flowchart TB
 - **플레이 / 편집 두 모드**: 플레이 모드(인게임 오버레이)와 편집 모드(일시정지 + 한 틱 진행, 뷰어 카메라, 피킹 + 기즈모); 어느 모드든 저장 규칙은 같습니다.
 - **기본 사람 편집 UI (확정)**: 프리팹 끌어다 놓기, 다중 선택, 복제·삭제, 스냅, 컴포넌트 추가·제거, 프리팹 만들기·적용, 되돌리기·다시 하기, 명령 검색창.
   모두 M21 명령의 입구이고 같은 MCP 도구가 있으며, Inspector와 검색창은 리플렉션과 명령 등록부에서 자동으로 나옵니다.
+- **에셋 가져오기**: 파일을 Editor 창에 끌어다 놓거나 File > Import…로 고르면 같은 `asset_import` 명령이 게임 `content/`에 복사하고 쿠킹하며, 모델에는 뷰포트에 끌어다 놓을 프리팹을 만듭니다(모델 glTF·GLB·VRM, 이미지 PNG·JPG·TGA, 소리 WAV·MP3·FLAC).
+  FBX는 Blender에서 glTF로 내보내는 길을 씁니다.
+- **머티리얼 편집**: Details 아래 Materials 칸에서 고른 엔티티가 그리는 쿠킹된 머티리얼 값을 바로 바꾸고(`material_patch`, 되돌리기 가능), `material_save`가 모델의 `.cook.json` 규칙이나 `.material.json`에 써서 다음 빌드에 쿠킹합니다.
+  머티리얼 값 키는 `.cook.json`·`.material.json`·`material_patch`가 한 어휘(`plana/asset/MaterialRule.h`)를 씁니다.
 - **변경 표시**: 변경 세트에 든 필드 강조, 미저장 배지, 출처 표시로 "강조된 것만 저장된다"가 보이게 합니다.
 - **Blender 에셋 경로**: Blender는 에셋만 glTF로 내보내고 씬·프리팹을 쓰지 않아, 다시 내보내도 배치·튜닝이 덮이지 않습니다.
 - **화면 구성 (확정)**: 메뉴 바, Hierarchy, Viewport, Inspector, Chat, 아래쪽 Content Browser만 두고, 진단·성능·로그는 Debug 메뉴 아래입니다.
@@ -315,5 +320,5 @@ flowchart TB
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **M21 Editor Commands & Undo 착수**: 통일 `EditorCommand` 등록부(`EditSource` 필수)와 단일 `UndoStack`, 틱 스냅샷 & 리와인드, Play/Stop 편집·플레이 월드 분리를 구현하며 큰 파일(`tools/editor/src/EditorApp.cpp`)을 책임별로 나눕니다.
+- **M21 Editor Commands & Undo 착수**: 통일 `EditorCommand` 등록부(`EditSource` 필수)와 단일 `UndoStack`, 틱 스냅샷 & 리와인드를 구현하며(Play/Stop 편집·플레이 분리는 됨) 큰 파일(`tools/editor/src/EditorApp.cpp`)을 책임별로 나눕니다.
 - 이어서 **M22 Editor 남은 편집 워크플로**(`component_add`·`component_remove`, 시점 지정 `render_capture` → 편집 모드 뷰어 카메라·피킹·기즈모·프리팹 끌어다 놓기·스냅·명령 검색창)로 넘어갑니다.

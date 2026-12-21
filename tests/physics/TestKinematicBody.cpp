@@ -24,7 +24,10 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
     REQUIRE(Physics.Initialize(Jobs, nullptr, {.Gravity = core::Vec3{0.0f, 0.0f, 0.0f}}));
 
     const world::EntityId Platform = SimWorld.Spawn("Platform");
-    SimWorld.AddOrReplace<world::TransformComponent>(Platform).Position = core::WorldPosition64{0.0, 5.0, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Platform,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 5.0, 0.0}}
+    );
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Platform).MotionKind = physics::BodyMotionKind::Kinematic;
     auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Platform);
     Collider.Shape = physics::ColliderShapeKind::Sphere;
@@ -39,8 +42,11 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
     StepTick();
 
     for (i32 Tick = 1; Tick <= 10; ++Tick) {
-        SimWorld.Get<world::TransformComponent>(Platform).Position =
-            core::WorldPosition64{0.1 * static_cast<f64>(Tick), 5.0, 0.0};
+        {
+            auto Edited = SimWorld.Get<world::TransformComponent>(Platform);
+            Edited.Position = core::WorldPosition64{0.1 * static_cast<f64>(Tick), 5.0, 0.0};
+            SimWorld.Set(Platform, Edited);
+        }
         StepTick();
     }
     for (i32 Tick = 0; Tick < 30; ++Tick) {

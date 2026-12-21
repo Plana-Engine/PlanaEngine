@@ -1,10 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetFormat.h"
@@ -194,4 +199,62 @@ TEST_CASE("material_reset is an undo step only when it took an override off", "[
     CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
 
     Engine.Shutdown();
+}
+
+TEST_CASE(
+    "material_save writes the live look into the model's cook.json or the material instance file",
+    "[agent][material]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const plana::test::ScopedTemporaryDirectory Content{"plana_material_save"};
+    const std::filesystem::path KitFolder = Content.Path / "models" / "toon_test_kit";
+    std::filesystem::create_directories(KitFolder);
+    std::filesystem::copy_file(
+        plana::test::GetContentDirectory() / "models" / "toon_test_kit" / "toon_test_kit.cook.json",
+        KitFolder / "toon_test_kit.cook.json"
+    );
+    std::ofstream(KitFolder / "toon_test_kit.gltf") << "{}";
+
+    const runtime::RuntimeConfig Config = MakeCharacterSceneConfig();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.GetVfs().MountDirectory("engine", Content.Path.string(), 1000, true));
+    constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
+
+    const core::Result<core::Json> Unchanged = agent::SaveMaterial(Engine, Cloth);
+    REQUIRE_FALSE(Unchanged.has_value());
+    CHECK(Unchanged.error().Code == core::ErrorCode::NotFound);
+
+    REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Hair"}, {"roughness", 0.25}}).has_value());
+
+    SECTION("a model material becomes the last rule, keeping the textures of the rule that named it") {
+        const core::Result<core::Json> Saved = agent::SaveMaterial(Engine, Cloth);
+        REQUIRE(Saved.has_value());
+        CHECK((*Saved)["file"] == "engine://models/toon_test_kit/toon_test_kit.cook.json");
+        CHECK((*Saved)["saved"] == core::Json{{"role", "Hair"}, {"roughness", 0.25}});
+
+        std::ifstream File(KitFolder / "toon_test_kit.cook.json");
+        const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+        const core::Json Sidecar = core::Json::Parse(Text).value_or(core::Json());
+        REQUIRE(Sidecar.IsObject());
+        const core::Json& Rules = Sidecar["materials"];
+        const core::Json& Last = Rules[Rules.Size() - 1u];
+        CHECK(Last["match"] == "Kit_Tops_CLOTH");
+        CHECK(Last["role"] == "Hair");
+        CHECK(Last["roughness"] == 0.25);
+        CHECK(Last["ramp"] == "ramp_cloth.png");
+        CHECK(Last["fabric_sheen"] == true);
+        CHECK(Sidecar["outline_normals"] == true);
+        // The live look stays, so nothing on screen changes.
+        CHECK(Engine.GetMaterialOverrides()->contains(Cloth));
+    }
+    SECTION("a material instance takes the changed keys") {
+        std::ofstream(KitFolder / "mat_5.material.json") << R"({"metallic": 1.0})";
+        const core::Result<core::Json> Saved = agent::SaveMaterial(Engine, Cloth);
+        REQUIRE(Saved.has_value());
+        CHECK((*Saved)["file"] == "engine://models/toon_test_kit/mat_5.material.json");
+        std::ifstream File(KitFolder / "mat_5.material.json");
+        const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+        CHECK(core::Json::Parse(Text) == core::Json{{"metallic", 1.0}, {"role", "Hair"}, {"roughness", 0.25}});
+    }
 }

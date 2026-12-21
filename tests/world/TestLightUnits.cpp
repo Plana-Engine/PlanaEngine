@@ -102,7 +102,10 @@ TEST_CASE(
     OffLight.Enabled = false;
     OffLight.Color = core::Vec3{1.0f, 0.0f, 0.0f};
     const world::EntityId Sun = WorldRef.Spawn("Sun");
-    WorldRef.AddOrReplace<world::TransformComponent>(Sun).Rotation = core::RotationFacing(-core::Axis::Up);
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Sun,
+        world::TransformComponent{.Rotation = core::RotationFacing(-core::Axis::Up)}
+    );
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(Sun).Color = core::Vec3{0.0f, 1.0f, 0.0f};
     WorldRef.SyncTransforms();
 

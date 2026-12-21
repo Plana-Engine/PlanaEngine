@@ -126,7 +126,10 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     plana::world::World LiveWorld(0x5EEDULL);
     LiveWorld.SetSceneName("patch_back");
     const auto Crate = LiveWorld.Spawn("Crate");
-    LiveWorld.AddOrReplace<plana::world::TransformComponent>(Crate).Scale = plana::core::Vec3{1.5f, 1.5f, 1.5f};
+    LiveWorld.AddOrReplace<plana::world::TransformComponent>(
+        Crate,
+        plana::world::TransformComponent{.Scale = plana::core::Vec3{1.5f, 1.5f, 1.5f}}
+    );
     const auto Lamp = LiveWorld.Spawn("Lamp");
     LiveWorld.AddOrReplace<plana::world::TransformComponent>(Lamp);
 
@@ -151,11 +154,14 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
 
     auto* CrateTransform = LiveWorld.TryGet<plana::world::TransformComponent>(Crate);
     REQUIRE(CrateTransform != nullptr);
-    CrateTransform->Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f};
+    auto EditedCrateTransform = *CrateTransform;
+    EditedCrateTransform.Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f};
+    LiveWorld.Set(Crate, EditedCrateTransform);
     plana::world::SceneEditSet Edits;
     const std::vector<std::string> ScaleField{"scale"};
     Edits.RecordFields(LiveWorld, Crate, "Transform", ScaleField);
-    CrateTransform->Position = plana::core::WorldPosition64{99.0, 0.0, 0.0};
+    EditedCrateTransform.Position = plana::core::WorldPosition64{99.0, 0.0, 0.0};
+    LiveWorld.Set(Crate, EditedCrateTransform);
 
     plana::core::Json ToSave = OnDisk;
     std::vector<plana::core::Uuid> Skipped;

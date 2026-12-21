@@ -126,3 +126,65 @@ TEST_CASE("Look input turns a camera rig only on ticks that move", "[gameplay][c
     Engine.SetSimulationPaused(false);
     CHECK(LookAndStep() < StartYawDeg);
 }
+
+TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and ignores look input", "[gameplay][camera]") {
+    using namespace plana;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-fixed-angle")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Target = World.Spawn("RigTarget");
+    World.AddOrReplace<world::TransformComponent>(
+        Target,
+        world::TransformComponent{.Position = core::WorldPosition64{5.0, 0.0, 3.0}}
+    );
+    const world::EntityId Camera = World.Spawn("RigCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.GetOrAdd<world::ProjectionComponent>(Camera);
+    auto& Rig = World.AddOrReplace<gameplay::FixedAngleCameraComponent>(Camera);
+    Rig.FollowPlayerSlot = 1;
+    Rig.PitchDeg = core::Degrees{90.0f};
+    Rig.DistanceM = 10.0f;
+    Rig.PivotOffsetM = core::Vec3{0.0f, 1.0f, 0.0f};
+    Rig.FovDeg = core::Degrees{35.0f};
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("Player")) =
+        gameplay::PlayerComponent{.Slot = 1, .Controlled = World.MakeRef(Target)};
+
+    const auto CameraTransform = [&]() -> const world::TransformComponent& {
+        return World.Get<world::TransformComponent>(Camera);
+    };
+    REQUIRE(Engine.StepFrame());
+    CHECK(CameraTransform().Position.X == Catch::Approx(5.0).margin(1e-4));
+    CHECK(CameraTransform().Position.Y == Catch::Approx(11.0).margin(1e-4));
+    CHECK(CameraTransform().Position.Z == Catch::Approx(3.0).margin(1e-4));
+    CHECK(CameraTransform().GetForward().y == Catch::Approx(-1.0f).margin(1e-4f));
+    CHECK(World.Get<world::ProjectionComponent>(Camera).FovYDeg.Value == Catch::Approx(35.0f));
+
+    SECTION("Look input does not turn it") {
+        platform::ResolvedInputActions Look{};
+        Look.LookDelta = core::Vec2{50.0f, 20.0f};
+        REQUIRE(Engine.SubmitPlayerInput(1u, Look));
+        REQUIRE(Engine.StepFrame());
+        CHECK(CameraTransform().GetForward().y == Catch::Approx(-1.0f).margin(1e-4f));
+    }
+
+    SECTION("A side view looks level along its yaw and follows the target") {
+        REQUIRE(World.ApplyEntityComponentsJson(
+            Camera,
+            core::Json{{"FixedAngleCamera", {{"yaw_deg", 90.0}, {"pitch_deg", 0.0}}}}
+        ));
+        auto MovedTarget = World.Get<world::TransformComponent>(Target);
+        MovedTarget.Position.X = 8.0;
+        World.Set(Target, MovedTarget);
+        REQUIRE(Engine.StepFrame());
+        const core::Vec3 Forward = CameraTransform().GetForward();
+        CHECK(Forward.x == Catch::Approx(-1.0f).margin(1e-4f));
+        CHECK(Forward.y == Catch::Approx(0.0f).margin(1e-4f));
+        CHECK(CameraTransform().Position.X == Catch::Approx(18.0).margin(1e-4));
+        CHECK(CameraTransform().Position.Y == Catch::Approx(1.0).margin(1e-4));
+        CHECK(CameraTransform().Position.Z == Catch::Approx(3.0).margin(1e-4));
+    }
+
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Camera, core::Json{{"FixedAngleCamera", {{"pitch_deg", 95.0}}}}));
+}

@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <format>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include "ContentBrowser.h"
 #include "EditorSessionState.h"
@@ -32,22 +34,10 @@ void EditorSession::ImplState::StopPlay() {
     if (CurrentPlayState() == EditorPlayState::Editing) {
         return;
     }
-    if (!RuntimePtr->GetSceneEdits().IsEmpty()) {
-        OpenDialog(EditorDialog::Stop);
-        return;
-    }
-    ReopenSceneStopped();
-}
-
-void EditorSession::ImplState::ReopenSceneStopped() {
-    const std::string Path = RuntimePtr->GetLoadedScenePath();
-    if (!Path.empty() && InvokeAsPerson("scene_reload")) {
-        ShowOpenedScene(Path);
-    }
-    SetPaused(true);
-    PlayedSinceOpen = false;
-    if (Path.empty()) {
-        StatusBanner = "Stopped (this scene has no file to reopen)";
+    if (InvokeAsPerson("sim_stop")) {
+        SelectedEntity = {};
+        InitialSelectionDone = true;
+        StatusBanner = "Stopped: the world is back as it was at Play, with your unsaved edits";
     }
 }
 
@@ -71,15 +61,15 @@ void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
 void EditorSession::ImplState::PauseIfEditorStart() {
     if (Config.StartPaused) {
         SetPaused(true);
-        PlayedSinceOpen = false;
     }
 }
 
 EditorPlayState EditorSession::ImplState::CurrentPlayState() const {
-    if (!RuntimePtr->IsSimulationPaused()) {
+    // A rewind runs the simulation only to replay its ticks and pauses again: it never hands the game the input.
+    if (!RuntimePtr->IsSimulationPaused() && !RuntimePtr->GetRewindTimeline().Seeking) {
         return EditorPlayState::Playing;
     }
-    return PlayedSinceOpen ? EditorPlayState::Paused : EditorPlayState::Editing;
+    return RuntimePtr->HasPlayStarted() ? EditorPlayState::Paused : EditorPlayState::Editing;
 }
 
 void EditorSession::ImplState::StepOneTick() {
@@ -89,7 +79,95 @@ void EditorSession::ImplState::StepOneTick() {
     }
     // The running engine takes the tick on its next frame: no frame runs inside this call.
     (void)InvokeAsPerson("sim_step", {{"frames", 1}, {"queue", true}});
-    PlayedSinceOpen = true;
+}
+
+void EditorSession::ImplState::RewindTo(f64 TimeSec) {
+    if (const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
+        Rewind.Seeking || Rewind.LengthSec <= 0.0) {
+        return;
+    }
+    if (!RuntimePtr->IsSimulationPaused()) {
+        SetPaused(true);
+    }
+    // The running engine replays the ticks over its next frames: no frame runs inside this call.
+    (void)InvokeAsPerson("sim_rewind", {{"time_sec", std::max(TimeSec, 0.0)}, {"queue", true}});
+}
+
+void EditorSession::ImplState::StepBackOneTick() {
+    const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
+    if (CurrentPlayState() != EditorPlayState::Paused || Rewind.CurrentSec <= 0.0) {
+        return;
+    }
+    RewindTo(Rewind.CurrentSec - RuntimePtr->GetConfig().GetFixedTimestepSec());
+}
+
+TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
+    const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
+    const EditorPlayState Play = CurrentPlayState();
+    TimelineView View{
+        .LengthSec = Rewind.LengthSec,
+        .TimeSec = Rewind.CurrentSec,
+        .Playing = Play == EditorPlayState::Playing,
+        .Note = Rewind.Seeking                 ? "editor.timeline.rewinding"
+            : Rewind.LengthSec <= 0.0          ? "editor.timeline.empty"
+            : Play == EditorPlayState::Playing ? "editor.timeline.recording"
+                                               : "editor.timeline.paused",
+    };
+    if (Rewind.LengthSec <= 0.0) {
+        return View;
+    }
+    // One track per input action, in the order each was first used, then the changes made from outside.
+    const runtime::RecordedPlay Recorded = RuntimePtr->DescribeRecordedPlay();
+    for (const runtime::InputActionSpan& Span : Recorded.Inputs) {
+        const std::string_view Name = Span.Action.GetText();
+        auto Track = std::ranges::find(View.Tracks, Name, &TimelineTrack::Name);
+        if (Track == View.Tracks.end()) {
+            Track = View.Tracks.insert(View.Tracks.end(), TimelineTrack{.Name = std::string(Name)});
+        }
+        Track->Items.push_back(TimelineItem{.StartSec = Span.StartSec, .EndSec = Span.EndSec});
+    }
+    if (!Recorded.Changes.empty()) {
+        TimelineTrack& Changes = View.Tracks.emplace_back(TimelineTrack{.Name = "changes"});
+        for (const runtime::RecordedChange& Change : Recorded.Changes) {
+            Changes.Items.push_back(
+                TimelineItem{.StartSec = Change.TimeSec, .EndSec = Change.TimeSec, .Label = Change.Label}
+            );
+        }
+    }
+    return View;
+}
+
+void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request) {
+    const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
+    const f64 TickSec = RuntimePtr->GetConfig().GetFixedTimestepSec();
+    switch (Request.Action) {
+        case TimelineRequest::Kind::Seek:
+            RewindTo(Request.SeekSec);
+            return;
+        case TimelineRequest::Kind::ToStart:
+            RewindTo(0.0);
+            return;
+        case TimelineRequest::Kind::StepBack:
+            StepBackOneTick();
+            return;
+        case TimelineRequest::Kind::PlayPause:
+            RunCommand(ShortcutCommand::TogglePause);
+            return;
+        case TimelineRequest::Kind::StepForward:
+            // Inside the recorded play a step forward stays on it; at its end it plays one new tick.
+            if (CurrentPlayState() == EditorPlayState::Paused &&
+                Rewind.CurrentSec + (TickSec * 0.5) < Rewind.LengthSec) {
+                RewindTo(Rewind.CurrentSec + TickSec);
+            } else {
+                StepOneTick();
+            }
+            return;
+        case TimelineRequest::Kind::ToEnd:
+            if (CurrentPlayState() == EditorPlayState::Paused) {
+                RewindTo(Rewind.LengthSec);
+            }
+            return;
+    }
 }
 
 void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
@@ -102,7 +180,6 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             return;
         case ShortcutCommand::TogglePause:
             SetPaused(!RuntimePtr->IsSimulationPaused());
-            PlayedSinceOpen = true;
             return;
         case ShortcutCommand::StopPlay:
             StopPlay();
@@ -125,6 +202,7 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             FocusSelection();
             return;
         case ShortcutCommand::StepBackOneTick:
+            StepBackOneTick();
             return;
         case ShortcutCommand::RenameSelected:
             if (RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {

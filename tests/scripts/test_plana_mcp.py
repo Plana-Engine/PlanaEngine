@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Test for scripts/dev/plana_mcp.py (CTest `plana_plana_mcp_test`): the relay finds the newest running engine by its
 token file, authenticates, passes lines through, finds an engine again after a restart, and answers from the catalog
-while none runs. Engines here are fake agent servers; tests/agent/TestAgentIpcAndMcp.cpp checks that the real one
-answers MCP. Standard library only."""
+while none runs. A session holds its engine, and starts its own when every running one is held or built elsewhere.
+Engines here are fake agent servers; tests/agent/TestAgentIpcAndMcp.cpp checks that the real one answers MCP.
+Standard library only."""
 
 import json
 import os
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -22,10 +24,12 @@ import plana_mcp  # noqa: E402
 class FakeEngine:
     """An agent server that wants `agent.auth` with its token first, then answers every request with its name."""
 
-    def __init__(self, directory, name, modified_sec):
+    def __init__(self, directory, name, modified_sec, executable="", port=0):
         self.name = name
         self.token = "token-" + name
-        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.executable = executable
+        self.holder = None  # the connection that claimed this engine
+        self.listener = socket.create_server(("127.0.0.1", port))
         self.port = self.listener.getsockname()[1]
         self.token_path = os.path.join(directory, f"{self.port}.token")
         with open(self.token_path, "w", encoding="utf-8") as handle:
@@ -49,6 +53,8 @@ class FakeEngine:
             self.answer_lines(connection)
         except OSError:
             pass
+        if self.holder is connection:
+            self.holder = None
 
     def answer_lines(self, connection):
         authenticated = False
@@ -56,10 +62,17 @@ class FakeEngine:
             for line in reader:
                 message = json.loads(line)
                 if not authenticated:
-                    authenticated = message.get("params", {}).get("token") == self.token
-                    result = {"authenticated": True} if authenticated else None
+                    params = message.get("params", {})
                     reply = {"jsonrpc": "2.0", "id": message["id"]}
-                    reply.update({"result": result} if authenticated else {"error": {"message": "invalid agent token"}})
+                    if params.get("token") != self.token:
+                        reply["error"] = {"code": -32001, "message": "invalid agent token"}
+                    elif params.get("claim") and self.holder is not None:
+                        reply["error"] = {"code": plana_mcp.ENGINE_HELD_CODE, "message": "held"}
+                    else:
+                        authenticated = True
+                        if params.get("claim"):
+                            self.holder = connection
+                        reply["result"] = {"authenticated": True, "executable": self.executable}
                     connection.sendall(json.dumps(reply).encode("utf-8") + b"\n")
                     if not authenticated:
                         return
@@ -105,8 +118,8 @@ class PlanaMcpTest(unittest.TestCase):
             engine.close()
         self.temporary.cleanup()
 
-    def start_engine(self, name, modified_sec):
-        engine = FakeEngine(self.directory, name, modified_sec)
+    def start_engine(self, name, modified_sec, executable="", port=0):
+        engine = FakeEngine(self.directory, name, modified_sec, executable, port)
         self.engines.append(engine)
         return engine
 
@@ -204,7 +217,163 @@ class PlanaMcpTest(unittest.TestCase):
         self.assertEqual(answers[0], {"jsonrpc": "2.0", "id": 7, "result": {"engine": "stdio"}})
         self.assertEqual(answers[1]["error"]["code"], -32700)
         self.assertEqual(len(answers), 2)
-        self.assertEqual(engine.received[0]["method"], "notifications/initialized")
+        self.assertEqual([message.get("method") for message in engine.received], ["tools/call"])
+
+
+FAKE_STDIO_ENGINE = """
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" in message:
+        answer = {"jsonrpc": "2.0", "id": message["id"], "result": {"content": [{"type": "text", "text": "own"}]}}
+        sys.stdout.write(json.dumps(answer) + "\\n")
+        sys.stdout.flush()
+"""
+
+
+class FakeOwnEngineRelay(plana_mcp.Relay):
+    """Starts a Python stand-in for the engine's --mcp mode in place of the built executable."""
+
+    def own_engine_command(self, executable):
+        return [sys.executable, "-c", FAKE_STDIO_ENGINE, executable]
+
+
+class SessionEngineTest(unittest.TestCase):
+    """Parallel agent sessions: each holds one engine, and starts its own when none is free."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.directory = os.path.join(self.temporary.name, "agent")
+        os.makedirs(self.directory)
+        self.checkout = os.path.join(self.temporary.name, "checkout")
+        self.executable = os.path.join(self.checkout, "build", "windows-debug", "bin", "plana.exe")
+        os.makedirs(os.path.dirname(self.executable))
+        os.makedirs(os.path.join(self.checkout, "engine"))
+        self.write_source(1000)
+        open(self.executable, "w", encoding="utf-8").close()
+        self.engines = []
+        self.relays = []
+
+    def tearDown(self):
+        for relay in self.relays:
+            relay.close()
+        for engine in self.engines:
+            engine.close()
+        self.temporary.cleanup()
+
+    def write_source(self, modified_sec):
+        path = os.path.join(self.checkout, "engine", "Runtime.cpp")
+        open(path, "w", encoding="utf-8").close()
+        os.utime(path, (modified_sec, modified_sec))
+
+    def start_engine(self, name, modified_sec, executable=None, port=0):
+        engine = FakeEngine(
+            self.directory, name, modified_sec, self.executable if executable is None else executable, port
+        )
+        self.engines.append(engine)
+        return engine
+
+    def relay(self, port=None, max_own_engines=plana_mcp.DEFAULT_MAX_OWN_ENGINES):
+        relay = FakeOwnEngineRelay(self.directory, port, self.checkout, max_own_engines)
+        self.relays.append(relay)
+        return relay
+
+    def test_a_second_session_starts_its_own_engine_and_ends_it_with_the_session(self):
+        self.start_engine("window", 1000)
+        first, second = self.relay(), self.relay()
+        self.assertEqual(json.loads(first.handle(tool_call(1)))["result"], {"engine": "window"})
+
+        content = json.loads(second.handle(tool_call(2)))["result"]["content"]
+        self.assertEqual(content[0]["text"], "own")
+        self.assertIn("another agent session holds the running engine", content[1]["text"])
+        self.assertEqual(len(json.loads(second.handle(tool_call(3)))["result"]["content"]), 1)
+        engine = second.own_engine
+        self.assertTrue(os.path.isdir(engine.saves))
+
+        second.close()
+        self.assertIsNotNone(engine.process.poll())
+        self.assertFalse(os.path.exists(engine.saves))
+        self.assertEqual(json.loads(first.handle(tool_call(4)))["result"], {"engine": "window"})
+
+    def test_opening_a_session_holds_no_engine(self):
+        window = self.start_engine("window", 1000)
+        idle = self.relay()
+        initialize = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        self.assertIn("result", json.loads(idle.handle(initialize)))
+        self.assertIn(
+            "result", json.loads(idle.handle(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})))
+        )
+        self.assertIsNone(window.holder)
+        self.assertEqual(json.loads(self.relay().handle(tool_call(3)))["result"], {"engine": "window"})
+
+    def test_an_engine_is_free_again_once_its_session_ends(self):
+        self.start_engine("window", 1000)
+        first = self.relay()
+        self.assertEqual(json.loads(first.handle(tool_call(1)))["result"], {"engine": "window"})
+        first.close()
+        later = self.relay()
+        for _ in range(100):
+            answer = json.loads(later.handle(tool_call(2)))["result"]
+            if answer == {"engine": "window"}:
+                break
+            later.close()
+            time.sleep(0.02)
+        self.assertEqual(answer, {"engine": "window"})
+
+    def test_an_engine_built_in_another_checkout_is_left_alone(self):
+        elsewhere = self.start_engine("elsewhere", 1000, os.path.join(self.temporary.name, "other", "plana.exe"))
+        content = json.loads(self.relay().handle(tool_call(1)))["result"]["content"]
+        self.assertEqual(content[0]["text"], "own")
+        self.assertIn("built in another checkout", content[1]["text"])
+        self.assertEqual(elsewhere.received, [])
+        self.assertIsNone(elsewhere.holder)
+
+    def test_an_out_of_date_build_is_not_started(self):
+        self.start_engine("window", 1000)
+        self.relay().handle(tool_call(1))
+        os.utime(self.executable, (500, 500))
+        called = json.loads(self.relay().handle(tool_call(2)))["result"]
+        self.assertTrue(called["isError"])
+        self.assertIn("is older than", called["structuredContent"]["error"])
+        self.assertIn("build it first", called["structuredContent"]["error"])
+
+    def test_sessions_start_at_most_the_limit_of_engines(self):
+        self.start_engine("window", 1000)
+        self.relay().handle(tool_call(1))
+        taken = plana_mcp.FileLock.try_acquire(os.path.join(self.directory, "own_engine_1.lock"))
+        try:
+            called = json.loads(self.relay(max_own_engines=1).handle(tool_call(2)))["result"]
+        finally:
+            taken.release()  # before tearDown deletes the folder: Windows cannot delete an open file
+        self.assertIn("PLANA_MCP_MAX_OWN_ENGINES", called["structuredContent"]["error"])
+
+    def test_a_session_whose_engine_closed_takes_another_free_one(self):
+        window = self.start_engine("window", 1000)
+        self.start_engine("other window", 500)
+        held = self.relay()
+        self.assertEqual(json.loads(held.handle(tool_call(1)))["result"], {"engine": "window"})
+        window.close()
+        os.remove(window.token_path)
+        self.assertEqual(json.loads(held.handle(tool_call(2)))["result"], {"engine": "other window"})
+
+    def test_the_held_engine_is_found_again_on_its_port_after_a_restart(self):
+        self.start_engine("someone else's", 2000)
+        self.relay().handle(tool_call(3))
+        held = self.relay()
+        window = self.start_engine("window", 3000)
+        self.assertEqual(json.loads(held.handle(tool_call(4)))["result"], {"engine": "window"})
+        window.close()
+        called = json.loads(held.handle(tool_call(5)))["result"]
+        self.assertIn("does not answer", called["structuredContent"]["error"])
+        self.assertIsNone(held.own_engine)
+        restarted = self.start_engine("restarted", 3000, port=window.port)
+        self.assertEqual(json.loads(held.handle(tool_call(6)))["result"], {"engine": "restarted"})
+        self.assertIsNotNone(restarted.holder)
+
+    def test_a_relay_given_a_port_uses_that_engine_even_while_another_session_holds_it(self):
+        chat = self.start_engine("editor", 1000)
+        self.assertEqual(json.loads(self.relay().handle(tool_call(1)))["result"], {"engine": "editor"})
+        self.assertEqual(json.loads(self.relay(chat.port).handle(tool_call(2)))["result"], {"engine": "editor"})
 
 
 if __name__ == "__main__":

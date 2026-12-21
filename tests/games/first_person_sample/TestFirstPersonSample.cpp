@@ -261,7 +261,9 @@ TEST_CASE("First Person Sample: a gun off its camera does not fire", "[first_per
     REQUIRE(Gun.IsValid());
     auto* GunParent = World.TryGet<world::ChildOfComponent>(Gun);
     REQUIRE(GunParent != nullptr);
-    GunParent->Parent = World.MakeRef(World.FindEntityByName("FirstPersonCharacter"));
+    auto EditedGunParent = *GunParent;
+    EditedGunParent.Parent = World.MakeRef(World.FindEntityByName("FirstPersonCharacter"));
+    World.Set(Gun, EditedGunParent);
 
     const core::Json Shot = Session.Call("sim_step", {{"frames", 2}, {"inputs", BuildFireInputs(2)}});
     REQUIRE(Shot.Contains("result"));
@@ -349,6 +351,44 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "First Person Sample: with a first- and a third-person rig the character walks relative to the active one",
+    "[first_person_sample][game_project][camera]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId FirstPerson = World.FindEntityByName("PlayerCamera");
+    const world::EntityId Player = World.FindEntityByName("FirstPersonCharacter");
+    REQUIRE(FirstPerson.IsValid());
+    REQUIRE(Player.IsValid());
+
+    const world::EntityId ThirdPerson = World.Spawn("ThirdPersonView");
+    World.AddOrReplace<world::TransformComponent>(ThirdPerson);
+    auto& ThirdPersonCamera = World.AddOrReplace<world::CameraComponent>(ThirdPerson);
+    ThirdPersonCamera.Order = World.Get<world::CameraComponent>(FirstPerson).Order + 1;
+    ThirdPersonCamera.BlendInSec = 0.3f;
+    World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(ThirdPerson);
+    World.SendRequest(
+        gameplay::CameraAimRequest{
+            .Camera = World.MakeRef(ThirdPerson),
+            .YawDeg = core::Degrees{90.0f},
+            .PitchDeg = core::Degrees{10.0f},
+        }
+    );
+    REQUIRE(Session.Call("sim_step", {{"frames", 2}}).Contains("result"));
+    const auto* MoveIntent = World.TryGet<physics::CharacterMoveInputComponent>(Player);
+    REQUIRE(MoveIntent != nullptr);
+    CHECK(std::abs(MoveIntent->ReferenceYawRad.Value - core::ToRadians(core::Degrees{90.0f}).Value) < 1e-4f);
+
+    World.Get<world::CameraComponent>(ThirdPerson).IsActive = false;
+    REQUIRE(Session.Call("sim_step", {{"frames", 2}}).Contains("result"));
+    const auto* Look = World.TryGet<gameplay::FirstPersonCameraRuntimeComponent>(FirstPerson);
+    REQUIRE(Look != nullptr);
+    CHECK(std::abs(MoveIntent->ReferenceYawRad.Value - core::ToRadians(Look->YawDeg).Value) < 1e-5f);
+}
+
+TEST_CASE(
     "First Person Sample: in a scene without a PlayerStart the player controls nothing",
     "[first_person_sample][game_project][player]"
 ) {
@@ -384,7 +424,7 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
     asset::AssetManager& Assets = Engine.GetAssetManager();
     const asset::TextureLease Crosshair = Assets.LoadTextureSync("game://ui/crosshair");
-    const asset::TextureAssetPtr Image = Assets.GetTexture(Crosshair);
+    const asset::TextureAssetPtr Image = Assets.GetTexture(Crosshair.Get());
     REQUIRE(Image != nullptr);
     CHECK(Image->Header.Width == 64u);
     CHECK(Image->Header.Height == 64u);
@@ -442,7 +482,7 @@ TEST_CASE(
 
 #if defined(PLANA_BUILD_EDITOR)
 TEST_CASE(
-    "First Person Sample: Editor hides the runtime crosshair before Play, while paused, and after Stop",
+    "First Person Sample: the crosshair follows the game camera through step, play, pause and stop",
     "[first_person_sample][editor][ui]"
 ) {
     using namespace plana;
@@ -472,38 +512,41 @@ TEST_CASE(
     };
     const std::vector<std::string> CrosshairOnly{"game://ui/crosshair.ui.json"};
 
-    REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Editing);
-    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
-    CHECK(HasScheduledPass("Overlay2DPass"));
-    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+    const auto CheckView = [&](editor::EditorPlayState Expected) {
+        CHECK(Session.GetPlayState() == Expected);
+        const bool Editing = Expected == editor::EditorPlayState::Editing;
+        CHECK(Engine.GetViewerCameraInfo().Enabled == Editing);
+        if (Editing) {
+            CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
+        } else {
+            CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
+        }
+        CHECK(HasScheduledPass("GameUi2DPass") == !Editing);
+    };
 
-    // Even if one tick is stepped while paused (F9), the Editor viewer camera stays clear of runtime UI.
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CheckView(editor::EditorPlayState::Editing);
+    CHECK(HasScheduledPass("Overlay2DPass"));
+
+    // Stepping a tick (F9) enters the paused game view.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::F9);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Paused);
-    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
-    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+    CheckView(editor::EditorPlayState::Paused);
 
     // Play (F8) shows the runtime crosshair in the 3D viewport.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Playing);
-    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
-    CHECK(HasScheduledPass("GameUi2DPass"));
+    CheckView(editor::EditorPlayState::Playing);
 
-    // Pause (F8) returns to the Editor viewer camera and hides the runtime crosshair.
+    // Pause (F8) keeps the game view and its crosshair.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Paused);
-    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+    CheckView(editor::EditorPlayState::Paused);
 
     // Stop (Escape) reopens the scene in Editing with all runtime UI closed.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::Escape);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Editing);
-    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
-    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+    CheckView(editor::EditorPlayState::Editing);
 
     Session.Shutdown();
     Engine.Shutdown();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,6 +34,8 @@ struct SimStepParams;
 struct SimObserveParams;
 struct SimSetPausedParams;
 struct SimSetSpeedParams;
+struct SimRewindParams;
+struct SimStopParams;
 struct WorldSendRequestParams;
 struct WorldReadMessagesParams;
 struct LogReadParams;
@@ -51,6 +54,7 @@ struct PerformanceInspectParams;
 struct MaterialInspectParams;
 struct MaterialPatchParams;
 struct MaterialResetParams;
+struct MaterialSaveParams;
 struct ReplaySaveParams;
 struct ReplayPlayParams;
 struct ReplayInspectParams;
@@ -64,6 +68,7 @@ struct EntityPatchParams;
 struct PrefabSpawnParams;
 struct PrefabCreateParams;
 struct PrefabThumbnailParams;
+struct AssetImportParams;
 struct ContentReloadParams;
 struct TuningPatchParams;
 struct TuningSaveParams;
@@ -71,6 +76,28 @@ struct PlaytestRunParams;
 
 struct RebuildRestartOptions {
     bool Fresh = false;
+};
+
+// One agent session at a time may hold the engine: agent.auth with "claim": true, kept until that connection closes.
+// Every agent server of the engine shares it (the Editor AI chat runs its own), so plana_mcp.py relays take a free
+// engine or start their own and parallel agent sessions never drive one engine.
+class AgentSessionClaim {
+public:
+    [[nodiscard]] u64 MakeConnectionId() noexcept {
+        return NextConnectionId.fetch_add(1, std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool TryTake(u64 ConnectionId) noexcept {
+        u64 Free = 0;
+        return Holder.compare_exchange_strong(Free, ConnectionId, std::memory_order_acq_rel);
+    }
+    void Release(u64 ConnectionId) noexcept {
+        u64 Held = ConnectionId;
+        (void)Holder.compare_exchange_strong(Held, 0, std::memory_order_acq_rel);
+    }
+
+private:
+    std::atomic<u64> Holder{0};
+    std::atomic<u64> NextConnectionId{1};
 };
 
 class RebuildRestartSwitch {
@@ -156,6 +183,10 @@ public:
         return Undo;
     }
 
+    [[nodiscard]] AgentSessionClaim& GetAgentSessionClaim() noexcept {
+        return SessionClaim;
+    }
+
     // The Editor AI chat makes it available while it can carry the restart out.
     [[nodiscard]] RebuildRestartSwitch& GetRebuildRestartSwitch() noexcept {
         return RebuildRestart;
@@ -199,6 +230,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandlePrefabSpawn(const PrefabSpawnParams& Params);
     [[nodiscard]] core::Result<core::Json> HandlePrefabCreate(const PrefabCreateParams& Params);
     [[nodiscard]] core::Result<core::Json> HandlePrefabThumbnail(const PrefabThumbnailParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleAssetImport(const AssetImportParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityPatch(const EntityPatchParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimStep(const SimStepParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const RenderCaptureParams& Params);
@@ -220,10 +252,13 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const LogSetLevelParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetPaused(const SimSetPausedParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const SimSetSpeedParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSimRewind(const SimRewindParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSimStop(const SimStopParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const DebugDrawParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialInspect(const MaterialInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialPatch(const MaterialPatchParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialReset(const MaterialResetParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleMaterialSave(const MaterialSaveParams& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleReplaySave(const ReplaySaveParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleReplayPlay(const ReplayPlayParams& Params);
@@ -240,6 +275,7 @@ private:
     u64 CommandsFailed = 0;
     bool QuitRequested = false;
     RebuildRestartSwitch RebuildRestart;
+    AgentSessionClaim SessionClaim;
     std::vector<EditorCommand> CachedCommands;
     usize CachedComponentCount = 0;
 };

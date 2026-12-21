@@ -255,7 +255,7 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
         return;  // Nothing moves; anim.prepare keeps the motion for the next tick that does.
     }
     ActiveWorld.Each<world::TransformComponent, anim::AnimatorComponent>(
-        [&](world::EntityId Entity, world::TransformComponent& Transform, const anim::AnimatorComponent& /*Animator*/) {
+        [&](world::EntityId Entity, world::TransformComponent Transform, const anim::AnimatorComponent& /*Animator*/) {
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
             const anim::RootMotionDelta RootDelta = Run != nullptr ? Run->PendingRootMotion : anim::RootMotionDelta{};
             const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
@@ -286,6 +286,7 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
                     );
                 }
                 Transform.Position = Transform.Position.Translated(WorldDelta);
+                ActiveWorld.Set(Entity, Transform);
             }
         }
     );

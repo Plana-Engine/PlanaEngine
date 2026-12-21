@@ -115,12 +115,14 @@ public struct CustomSurface : ISurfaceMaterial {
     REQUIRE(Box.IsValid());
     REQUIRE(Camera.IsValid());
 
-    auto& BoxTransform = World.Get<world::TransformComponent>(Box);
+    auto BoxTransform = World.Get<world::TransformComponent>(Box);
     BoxTransform.Position = core::WorldPosition64{0.0, 1.0, 0.0};
     BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
-    auto& CameraTransform = World.Get<world::TransformComponent>(Camera);
+    World.Set(Box, BoxTransform);
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
     CameraTransform.Position = core::WorldPosition64{0.0, 1.0, 4.0};
     CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
 
     auto& Material = World.Get<world::MaterialOverrideComponent>(Box);
     Material.MaterialAssetPath = core::MaterialPath("game://materials/pulse");

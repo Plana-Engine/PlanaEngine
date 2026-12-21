@@ -88,7 +88,7 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 16> NamedTargets = {{
+constexpr std::array<BindTargetName, 18> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
@@ -99,6 +99,8 @@ constexpr std::array<BindTargetName, 16> NamedTargets = {{
     {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.value"},
     {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.selected"},
     {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.text"},
+    {.Target = ui::UiBindTarget::NodeLeft, .Name = "Node.left"},
+    {.Target = ui::UiBindTarget::NodeTop, .Name = "Node.top"},
     {.Target = ui::UiBindTarget::NodeWidth, .Name = "Node.width"},
     {.Target = ui::UiBindTarget::NodeHeight, .Name = "Node.height"},
     {.Target = ui::UiBindTarget::NodeDisplay, .Name = "Node.display"},

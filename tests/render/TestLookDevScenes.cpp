@@ -198,7 +198,7 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
 
     asset::AssetManager& Assets = Engine.GetAssetManager();
     const asset::MaterialLease WetTileLease = Assets.LoadMaterialSync("engine://models/pbr_material_kit/mat_0");
-    const asset::MaterialAssetPtr WetTile = Assets.GetMaterial(WetTileLease);
+    const asset::MaterialAssetPtr WetTile = Assets.GetMaterial(WetTileLease.Get());
     REQUIRE(WetTile != nullptr);
     CHECK(WetTile->SourceName == "Pbr_WetTile");
     CHECK(WetTile->Description.ClearcoatFactor == 1.0f);

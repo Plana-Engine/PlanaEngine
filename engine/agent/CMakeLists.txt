@@ -1,5 +1,6 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Agent)
 add_library(plana_agent STATIC
+    src/AgentAssetTools.cpp
     src/AgentAuth.cpp
     src/AiChatRestart.cpp
     src/AiChatCodeCheckpoint.cpp

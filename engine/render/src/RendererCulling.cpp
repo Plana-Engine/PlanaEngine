@@ -531,8 +531,12 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
             core::Vec2{1.0f / static_cast<f32>(std::max(1u, ViewW)), 1.0f / static_cast<f32>(std::max(1u, ViewH))};
         OcclusionPush.NearPlane = Camera.NearPlane;
         OcclusionPush.FarPlane = Camera.FarPlane;
-        OcclusionPush.HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f);
-        OcclusionPush.HalfFovSlopeX = OcclusionPush.HalfFovSlopeY * Camera.AspectRatio;
+        const ViewShape View = Camera.ComputeViewShape();
+        OcclusionPush.HalfSlopeX = View.HalfSlope.x;
+        OcclusionPush.HalfSlopeY = View.HalfSlope.y;
+        OcclusionPush.HalfOffsetX = View.HalfOffset.x;
+        OcclusionPush.HalfOffsetY = View.HalfOffset.y;
+        OcclusionPush.Orthographic = Camera.Orthographic ? 1u : 0u;
         OcclusionPush.AoRadiusM = AoConfig.RadiusM;
         OcclusionPush.AoFalloffRange = AoConfig.FalloffRange;
         OcclusionPush.AoPower = AoConfig.Power;

@@ -61,7 +61,7 @@ float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
         BindlessTextures[NonUniformResourceIndex(Globals.PrepassDepthBindless)]
             .SampleLevel(saturate(Uv), 0.0)
             .r;
-    return LinearizeViewDepth(DeviceDepth, Globals.CameraParams.x, Globals.CameraParams.y);
+    return LinearizeSceneDepth(Globals, DeviceDepth);
 }
 
 bool SampleToonHairViewDepth(GpuSceneGlobals Globals, bool SceneDepthOk, float2 Uv, out float OutViewDepth) {
@@ -77,7 +77,7 @@ bool SampleToonHairViewDepth(GpuSceneGlobals Globals, bool SceneDepthOk, float2 
         if (HairDeviceDepth >= 0.99999) {
             return false;
         }
-        OutViewDepth = LinearizeViewDepth(HairDeviceDepth, Globals.CameraParams.x, Globals.CameraParams.y);
+        OutViewDepth = LinearizeSceneDepth(Globals, HairDeviceDepth);
         return true;
     }
     if (!SceneDepthOk) {
@@ -90,12 +90,15 @@ bool SampleToonHairViewDepth(GpuSceneGlobals Globals, bool SceneDepthOk, float2 
     if (SceneDeviceDepth >= 0.99999) {
         return false;
     }
-    OutViewDepth = LinearizeViewDepth(SceneDeviceDepth, Globals.CameraParams.x, Globals.CameraParams.y);
+    OutViewDepth = LinearizeSceneDepth(Globals, SceneDeviceDepth);
     return true;
 }
 
 float ComputeToonFovScale(GpuSceneGlobals Globals) {
     const float ReferenceHalfFovSlope = 0.41421356; // tan(45 deg * 0.5)
+    if (Globals.CameraOrthographic != 0u) {
+        return 1.0; // no field of view: the reference look
+    }
     return clamp(ReferenceHalfFovSlope / max(Globals.CameraParams.z, 0.05), 0.35, 3.0);
 }
 
@@ -148,7 +151,7 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
                 .SampleLevel(saturate(ScreenUv), 0.0)
                 .r;
         if (HairDeviceDepth < 0.99999) {
-            float HairViewDepth = LinearizeViewDepth(HairDeviceDepth, Globals.CameraParams.x, Globals.CameraParams.y);
+            float HairViewDepth = LinearizeSceneDepth(Globals, HairDeviceDepth);
             float EyeViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
             float DepthGap = EyeViewDepth - HairViewDepth;
             float MaxGap = max(Globals.ToonSeeThroughParams.x * ModelScale, 0.02);

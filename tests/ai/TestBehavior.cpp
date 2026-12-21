@@ -60,7 +60,7 @@ struct WatcherScene {
         World.AddOrReplace<ai::AiControllerComponent>(Controller).Controlled = World.MakeRef(Watcher);
         World.AddOrReplace<ai::BehaviorComponent>(Controller).Behavior = core::BehaviorPath(WatcherPath);
         Target = World.Spawn("Target");
-        World.AddOrReplace<world::TransformComponent>(Target).Position = {0.0, 0.0, 20.0};
+        World.AddOrReplace<world::TransformComponent>(Target, world::TransformComponent{.Position = {0.0, 0.0, 20.0}});
         World.AddOrReplace<ai::PerceivableComponent>(Target);
     }
     WatcherScene(const WatcherScene&) = delete;
@@ -70,7 +70,11 @@ struct WatcherScene {
     }
 
     void MoveTarget(f64 ZM) {
-        Engine.GetWorld().Get<world::TransformComponent>(Target).Position = {0.0, 0.0, ZM};
+        {
+            auto Edited = Engine.GetWorld().Get<world::TransformComponent>(Target);
+            Edited.Position = {0.0, 0.0, ZM};
+            Engine.GetWorld().Set(Target, Edited);
+        }
     }
     [[nodiscard]] core::StringId State() {
         const auto* Behavior = Engine.GetWorld().TryGet<ai::BehaviorRuntimeComponent>(Controller);

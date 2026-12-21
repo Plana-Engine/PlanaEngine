@@ -137,6 +137,18 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
+        .Name = "--ai-chat-dir",
+        .ValueName = "<DIR>",
+        .Help = "Folder of the Editor AI chat's state (default <exe dir>/ai_chat, or ai_chat_2... when another Editor\n"
+                "holds it); a rebuild-and-restart passes it on",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.AiChatDirectory = std::string(Value);
+            return {};
+        },
+    },
+    LaunchFlag{
         .Name = "--render",
         .ValueName = "",
         .Help = "Render headless frames offscreen (a window always renders)",
@@ -237,6 +249,17 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
             Options.CaptureDirectory = std::string(Value);
+            return {};
+        },
+    },
+    LaunchFlag{
+        .Name = "--save-dir",
+        .ValueName = "<DIR>",
+        .Help = "Folder behind the writable save/ mount (default <repo>/scratch/saves/<game>)",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.SaveDirectory = std::string(Value);
             return {};
         },
     },
@@ -721,6 +744,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.InitialScenePath = Options.SceneFilePath;
     Config.InitialUiScreenPath = Options.UiScreenPath;
     Config.CaptureDirectory = Options.CaptureDirectory;
+    Config.SaveDirectory = Options.SaveDirectory;
     Config.EnableHotReload = Options.EnableHotReload;
     Config.UiLanguage = Options.UiLanguage;
     Config.UiPseudoLocalized = Options.UiPseudoLocalized;

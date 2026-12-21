@@ -116,7 +116,11 @@ constexpr std::string_view RoomScene = R"({
 void MoveTo(world::World& Target, std::string_view Name, core::WorldPosition64 Position) {
     const world::EntityId Entity = Target.FindEntityByName(Name);
     REQUIRE(Entity.IsValid());
-    Target.Get<world::TransformComponent>(Entity).Position = Position;
+    {
+        auto Edited = Target.Get<world::TransformComponent>(Entity);
+        Edited.Position = Position;
+        Target.Set(Entity, Edited);
+    }
 }
 
 void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
@@ -339,7 +343,7 @@ TEST_CASE(
         LiveWorld.SpawnAtRuntime(runtime::RuntimeWrite, "Ember", core::Uuid::FromName("plana://test/ember"));
     REQUIRE(Ember.IsValid());
     LiveWorld.AddOrReplace<gameplay::SavedComponent>(Ember);
-    LiveWorld.AddOrReplace<world::TransformComponent>(Ember).Position = {7.0, 0.0, 0.0};
+    LiveWorld.AddOrReplace<world::TransformComponent>(Ember, world::TransformComponent{.Position = {7.0, 0.0, 0.0}});
     LiveWorld.SendRequest(gameplay::SaveGameRequest{.Slot = "rooms"_id});
     REQUIRE(Engine.StepFrame());
 

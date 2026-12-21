@@ -48,6 +48,20 @@ enum class FieldRowKind : u8 {
     Note,
 };
 
+// What a section's edits go to: a tuning (tuning_patch), an entity's component (entity_patch) or a cooked material's
+// live look (material_patch).
+enum class FieldOwnerKind : u8 {
+    Tuning,
+    Component,
+    Material,
+};
+
+// What a button row does to its owner.
+enum class FieldButton : u8 {
+    Save,
+    Reset,
+};
+
 // Which sections and groups show their rows. Sections start open and groups closed; a click on the header flips one.
 struct FieldSections {
     std::set<std::string, std::less<>> Flipped;
@@ -63,23 +77,27 @@ struct FieldSections {
     void Flip(const std::string& Name);
 };
 
-// The component or tuning a section shows. Section names it in FieldSections, Label is the header's text, Owner the
-// component or tuning name an edit goes to, and Entity the component's entity (nothing for a tuning).
+// The component, tuning or material a section shows. Section names it in FieldSections, Label is the header's text,
+// Owner the component or tuning name or the material path an edit goes to, and Entity the component's entity.
 struct FieldSection {
     std::string Section;
     std::string Label;
+    FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
     std::string Owner;
     std::optional<core::Uuid> Entity;
 };
 
-// What a row stands for: Owner is the component or tuning name, and the name in FieldSections on Header and Group rows;
-// Field and Current are set on Field rows, with Entity when the field is a component's.
+// What a row stands for: Owner is the component or tuning name or the material path, and the name in FieldSections on
+// Header and Group rows; Field and Current are set on Field rows, with Entity when the field is a component's, and
+// Button on Button rows.
 struct FieldRowSource {
     FieldRowKind Kind = FieldRowKind::Note;
+    FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
     std::string Owner;
     std::optional<core::Uuid> Entity;
     const core::FieldDescriptor* Field = nullptr;
     core::Json Current;
+    FieldButton Button = FieldButton::Save;
 };
 
 struct FieldRows {
@@ -98,7 +116,11 @@ struct FieldRows {
         bool Editable,
         const FieldSections& Sections
     );
-    void AddButton(std::string_view Owner, std::string Label);
+    // Adds a closable group row (closed until a person opens it) and returns whether its rows are to follow.
+    [[nodiscard]] bool AddGroup(std::string_view Group, std::string_view Label, const FieldSections& Sections);
+    // Adds one row per field of Instance, all in the current section or group.
+    void AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance, bool Editable);
+    void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
     void AddNote(std::string Label, std::string Value);
 
     void Append(const FieldRows& Other);
@@ -108,6 +130,9 @@ struct FieldRows {
     void KeepMatching(std::string_view Search);
 
     [[nodiscard]] const FieldRowSource* Find(const ui::UiRequestedAction& Action) const;
+
+private:
+    void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance, bool Editable);
 };
 
 // True when Text contains Search, ignoring ASCII case; an empty Search matches everything.

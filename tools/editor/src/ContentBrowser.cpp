@@ -68,16 +68,13 @@ std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetR
         return std::nullopt;
     }
     const render::CameraData& Camera = TargetRenderer->GetRenderCamera();
-    const core::Vec3 Direction = Camera.ComputeViewRayDirection(NdcX, NdcY);
+    const render::ViewRay Ray = Camera.ComputeViewRay(NdcX, NdcY);
+    const core::WorldPosition64 Origin = Camera.WorldOrigin.Translated(Ray.OriginOffset);
     const physics::RaycastHit Hit = TargetRuntime.GetPhysicsWorld().RaycastClosest(
-        physics::RaycastQuery{.Origin = Camera.WorldOrigin, .Direction = Direction, .MaxDistance = DropRayLengthM}
+        physics::RaycastQuery{.Origin = Origin, .Direction = Ray.Direction, .MaxDistance = DropRayLengthM}
     );
     const f64 Distance = Hit.Hit ? Hit.Distance : MissDistanceM;
-    return core::WorldPosition64{
-        Camera.WorldOrigin.X + (static_cast<f64>(Direction.x) * Distance),
-        Camera.WorldOrigin.Y + (static_cast<f64>(Direction.y) * Distance),
-        Camera.WorldOrigin.Z + (static_cast<f64>(Direction.z) * Distance),
-    };
+    return Origin.Translated(core::DVec3{Ray.Direction} * Distance);
 }
 
 ContentBrowserPanel::ContentBrowserPanel(

@@ -68,7 +68,7 @@ void ReadLocalMeshBounds(
         return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshSync(MeshPath);
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease);
+    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
     if (Mesh == nullptr) {
         return;
     }
@@ -187,7 +187,9 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(const PrefabSp
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
     if (HasLookAt) {
-        WorldRef.GetOrAdd<world::TransformComponent>(Root).SetLookAt(*Params.LookAt);
+        auto Transform = WorldRef.GetOrAdd<world::TransformComponent>(Root);
+        Transform.SetLookAt(*Params.LookAt);
+        WorldRef.Set(Root, Transform);
     }
     WorldRef.SyncTransforms();
 
@@ -255,15 +257,16 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     const f64 Distance = (Radius / std::sin(HalfFov)) * 1.05;
     const core::DVec3 ViewOffset = glm::normalize(core::DVec3{0.55, 0.45, -1.0}) * Distance;
     const auto SavedCamera = WorldRef.Get<world::TransformComponent>(Camera);
-    auto& CameraTransform = WorldRef.Get<world::TransformComponent>(Camera);
+    auto CameraTransform = SavedCamera;
     CameraTransform.Position = core::WorldPosition64(Center + ViewOffset);
     CameraTransform.SetLookAt(core::WorldPosition64(Center));
+    WorldRef.Set(Camera, CameraTransform);
     WorldRef.SyncTransforms();
 
     render::ImageRgba8 Image{};
     const bool Captured = TargetRuntime.RenderAndCaptureOffscreen(Image);
 
-    WorldRef.Get<world::TransformComponent>(Camera) = SavedCamera;
+    WorldRef.Set(Camera, SavedCamera);
     (void)WorldRef.Despawn(Root);
     WorldRef.SyncTransforms();
 

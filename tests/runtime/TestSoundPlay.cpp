@@ -54,7 +54,7 @@ TEST_CASE(
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<world::ProjectionComponent>(Camera);
     const world::EntityId Emitter = World.Spawn("Emitter");
-    World.AddOrReplace<world::TransformComponent>(Emitter).Position = {3.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Emitter, world::TransformComponent{.Position = {3.0, 0.0, 0.0}});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
@@ -64,10 +64,18 @@ TEST_CASE(
     CHECK(Started["pan"].AsF32() == 1.0f);
     CHECK(test::ValueOf(Started["gain"].AsF32()) == Catch::Approx((1.0f / 3.0f) * (27.0f / 29.0f)));
 
-    World.Get<world::TransformComponent>(Emitter).Position = {0.0, 0.0, -2.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Emitter);
+        Edited.Position = {0.0, 0.0, -2.0};
+        World.Set(Emitter, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(OnlyStream(Engine)["pan"].AsF32() == 0.0f);
-    World.Get<world::TransformComponent>(Emitter).Position = {0.0, 0.0, -40.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Emitter);
+        Edited.Position = {0.0, 0.0, -40.0};
+        World.Set(Emitter, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(OnlyStream(Engine)["gain"].AsF32() == 0.0f);
 
@@ -86,7 +94,7 @@ TEST_CASE("A sound keeps playing where its emitter was; one without an emitter o
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<world::ProjectionComponent>(Camera);
     const world::EntityId Emitter = World.Spawn("Emitter");
-    World.AddOrReplace<world::TransformComponent>(Emitter).Position = {-2.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Emitter, world::TransformComponent{.Position = {-2.0, 0.0, 0.0}});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
@@ -115,11 +123,11 @@ TEST_CASE("A 2D sound plays centered and plays on through a scene change", "[run
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
     world::World& World = Engine.GetWorld();
     const world::EntityId Camera = World.Spawn("Camera");
-    World.AddOrReplace<world::TransformComponent>(Camera).Position = {50.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Camera, world::TransformComponent{.Position = {50.0, 0.0, 0.0}});
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<world::ProjectionComponent>(Camera);
     const world::EntityId Emitter = World.Spawn("Emitter");
-    World.AddOrReplace<world::TransformComponent>(Emitter).Position = {52.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Emitter, world::TransformComponent{.Position = {52.0, 0.0, 0.0}});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Spatial = false});
@@ -174,13 +182,13 @@ TEST_CASE("A sound behind a wall plays quieter and muffled, and clears when the 
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
     world::World& World = Engine.GetWorld();
     const world::EntityId Camera = World.Spawn("Camera");
-    World.AddOrReplace<world::TransformComponent>(Camera).Position = {0.0, 1.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Camera, world::TransformComponent{.Position = {0.0, 1.0, 0.0}});
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<world::ProjectionComponent>(Camera);
     const world::EntityId Emitter = World.Spawn("Emitter");
-    World.AddOrReplace<world::TransformComponent>(Emitter).Position = {0.0, 1.0, -4.0};
+    World.AddOrReplace<world::TransformComponent>(Emitter, world::TransformComponent{.Position = {0.0, 1.0, -4.0}});
     const world::EntityId Wall = World.Spawn("Wall");
-    World.AddOrReplace<world::TransformComponent>(Wall).Position = {0.0, 1.0, -2.0};
+    World.AddOrReplace<world::TransformComponent>(Wall, world::TransformComponent{.Position = {0.0, 1.0, -2.0}});
     auto& WallCollider = World.AddOrReplace<physics::ColliderComponent>(Wall);
     WallCollider.Shape = physics::ColliderShapeKind::Box;
     WallCollider.HalfExtents = core::Vec3{3.0f, 3.0f, 0.1f};
@@ -219,9 +227,10 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
     World.AddOrReplace<world::ReverbZoneComponent>(Hall) =
         world::ReverbZoneComponent{.HalfExtentsM = {10.0f, 3.0f, 10.0f}, .DecaySec = 2.5f, .WetDb = -6.0f};
     const world::EntityId Closet = World.Spawn("Closet");
-    auto& ClosetPlace = World.AddOrReplace<world::TransformComponent>(Closet);
+    world::TransformComponent ClosetPlace{};
     ClosetPlace.Position = {5.0, 0.0, 0.0};
     ClosetPlace.Scale = {2.0f, 2.0f, 2.0f};
+    World.AddOrReplace<world::TransformComponent>(Closet, ClosetPlace);
     World.AddOrReplace<world::ReverbZoneComponent>(Closet) =
         world::ReverbZoneComponent{.HalfExtentsM = {0.5f, 1.5f, 0.5f}, .DecaySec = 0.4f, .WetDb = -12.0f};
     const auto Reverb = [&Engine] {
@@ -234,16 +243,28 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(test::ValueOf(Reverb()["wet_gain"].AsF32()) == Catch::Approx(0.501187f));
 
-    World.Get<world::TransformComponent>(Camera).Position = {5.0, 0.0, 0.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Camera);
+        Edited.Position = {5.0, 0.0, 0.0};
+        World.Set(Camera, Edited);
+    }
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(Reverb()["decay_sec"].AsF32() == 0.4f);
     CHECK(test::ValueOf(Reverb()["wet_gain"].AsF32()) == Catch::Approx(0.251189f));
 
-    World.Get<world::TransformComponent>(Camera).Position = {6.2, 0.0, 0.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Camera);
+        Edited.Position = {6.2, 0.0, 0.0};
+        World.Set(Camera, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Reverb()["decay_sec"].AsF32() == 2.5f);
 
-    World.Get<world::TransformComponent>(Camera).Position = {30.0, 0.0, 0.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Camera);
+        Edited.Position = {30.0, 0.0, 0.0};
+        World.Set(Camera, Edited);
+    }
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Camera)});
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(Reverb()["wet_gain"].AsF32() == 0.0f);
@@ -270,12 +291,16 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(90) == 90ULL);
     CHECK(OnlyStream(Engine)["playing"] == true);
     const world::EntityId Camera = World.Spawn("Camera");
-    World.AddOrReplace<world::TransformComponent>(Camera).Position = {0.0, 0.0, 40.0};
+    World.AddOrReplace<world::TransformComponent>(Camera, world::TransformComponent{.Position = {0.0, 0.0, 40.0}});
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<world::ProjectionComponent>(Camera);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
-    World.Get<world::TransformComponent>(Camera).Position = {0.0, 0.0, 10.0};
+    {
+        auto Edited = World.Get<world::TransformComponent>(Camera);
+        Edited.Position = {0.0, 0.0, 10.0};
+        World.Set(Camera, Edited);
+    }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
     REQUIRE(World.Despawn(Camera));

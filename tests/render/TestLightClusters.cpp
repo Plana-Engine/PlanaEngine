@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <random>
 #include <span>
@@ -11,6 +12,14 @@
 namespace {
 
 using namespace plana;
+
+[[nodiscard]] render::LightClusterView PerspectiveView(f32 HalfSlopeY, f32 Aspect, f32 Near, f32 Far) {
+    return render::LightClusterView{
+        .Shape = render::ViewShape{.HalfSlope = core::Vec2{HalfSlopeY * Aspect, HalfSlopeY}},
+        .NearPlane = Near,
+        .FarPlane = Far,
+    };
+}
 
 [[nodiscard]] bool ClusterHasLight(const render::LightClusterResult& Result, u32 Cluster, u32 Light) {
     const u32 Offset = Result.ClusterOffsetCount[static_cast<usize>(Cluster) * 2u];
@@ -34,8 +43,9 @@ using namespace plana;
     if (Depth < View.NearPlane || Depth > View.FarPlane) {
         return false;
     }
-    const f32 NdcX = Point.x / (Depth * View.HalfFovSlopeY * View.AspectRatio);
-    const f32 NdcY = Point.y / (Depth * View.HalfFovSlopeY);
+    const core::Vec2 Half = View.Shape.HalfExtentAt(Depth);
+    const f32 NdcX = Point.x / Half.x;
+    const f32 NdcY = Point.y / Half.y;
     if (std::abs(NdcX) >= 1.0f || std::abs(NdcY) >= 1.0f) {
         return false;
     }
@@ -54,9 +64,9 @@ using namespace plana;
         const f32 T = static_cast<f32>(Slice) / static_cast<f32>(Grid.Slices);
         return View.NearPlane * std::pow(View.FarPlane / View.NearPlane, T);
     };
-    const auto Span = [](f32 Ndc0, f32 Ndc1, f32 Near, f32 Far, f32 Scale, f32& OutMin, f32& OutMax) {
-        OutMin = std::min({Ndc0 * Near, Ndc0 * Far, Ndc1 * Near, Ndc1 * Far}) * Scale;
-        OutMax = std::max({Ndc0 * Near, Ndc0 * Far, Ndc1 * Near, Ndc1 * Far}) * Scale;
+    const auto Span = [](f32 Ndc0, f32 Ndc1, f32 HalfAtNear, f32 HalfAtFar, f32& OutMin, f32& OutMax) {
+        OutMin = std::min({Ndc0 * HalfAtNear, Ndc0 * HalfAtFar, Ndc1 * HalfAtNear, Ndc1 * HalfAtFar});
+        OutMax = std::max({Ndc0 * HalfAtNear, Ndc0 * HalfAtFar, Ndc1 * HalfAtNear, Ndc1 * HalfAtFar});
     };
     const auto ToSlice = [&](f32 Depth) {
         const f32 SliceF = (std::log(std::max(Depth, 1.0e-4f)) * Built.ZScale) + Built.ZBias;
@@ -72,6 +82,8 @@ using namespace plana;
         for (u32 Slice = ToSlice(Depth - Sphere.Radius); Slice <= ToSlice(Depth + Sphere.Radius); ++Slice) {
             const f32 Near = SliceDepth(Slice);
             const f32 Far = SliceDepth(Slice + 1u);
+            const core::Vec2 HalfAtNear = View.Shape.HalfExtentAt(Near);
+            const core::Vec2 HalfAtFar = View.Shape.HalfExtentAt(Far);
             for (u32 TileY = 0; TileY < Grid.TilesY; ++TileY) {
                 for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
                     core::Vec3 Min{0.0f, 0.0f, -Far};
@@ -79,18 +91,16 @@ using namespace plana;
                     Span(
                         1.0f - (2.0f * static_cast<f32>(TileY + 1u) / static_cast<f32>(Grid.TilesY)),
                         1.0f - (2.0f * static_cast<f32>(TileY) / static_cast<f32>(Grid.TilesY)),
-                        Near,
-                        Far,
-                        View.HalfFovSlopeY,
+                        HalfAtNear.y,
+                        HalfAtFar.y,
                         Min.y,
                         Max.y
                     );
                     Span(
                         -1.0f + (2.0f * static_cast<f32>(TileX) / static_cast<f32>(Grid.TilesX)),
                         -1.0f + (2.0f * static_cast<f32>(TileX + 1u) / static_cast<f32>(Grid.TilesX)),
-                        Near,
-                        Far,
-                        View.HalfFovSlopeY * View.AspectRatio,
+                        HalfAtNear.x,
+                        HalfAtFar.x,
                         Min.x,
                         Max.x
                     );
@@ -125,12 +135,7 @@ using namespace plana;
 
 TEST_CASE("Light clusters bin a point light only where it reaches", "[render][lights]") {
     const render::LightClusterGrid Grid{};
-    const render::LightClusterView View{
-        .HalfFovSlopeY = 0.5f,
-        .AspectRatio = 16.0f / 9.0f,
-        .NearPlane = 0.1f,
-        .FarPlane = 200.0f
-    };
+    const render::LightClusterView View = PerspectiveView(0.5f, 16.0f / 9.0f, 0.1f, 200.0f);
     render::LightClusterResult Result;
 
     render::BuildLightClusters(Grid, View, {}, Result);
@@ -192,12 +197,15 @@ TEST_CASE("Spot bounding spheres contain the cone", "[render][lights]") {
 
 TEST_CASE("Every point inside a light's sphere finds the light in its cluster", "[render][lights]") {
     const render::LightClusterGrid Grid{};
-    const render::LightClusterView View{
-        .HalfFovSlopeY = 0.47f,
-        .AspectRatio = 4.0f / 3.0f,
-        .NearPlane = 0.1f,
-        .FarPlane = 300.0f
-    };
+    const bool Orthographic = GENERATE(false, true);
+    INFO("orthographic " << Orthographic);
+    const render::LightClusterView View = Orthographic
+        ? render::LightClusterView{
+              .Shape = render::ViewShape{.HalfOffset = core::Vec2{24.0f, 18.0f}},
+              .NearPlane = 0.1f,
+              .FarPlane = 300.0f,
+          }
+        : PerspectiveView(0.47f, 4.0f / 3.0f, 0.1f, 300.0f);
     std::mt19937 RandomEngine(0x4D37u);  // NOLINT(bugprone-random-generator-seed)
     std::uniform_real_distribution<f32> Unit(-1.0f, 1.0f);
     std::vector<render::LightClusterSphere> Lights;
@@ -237,12 +245,7 @@ TEST_CASE("Every point inside a light's sphere finds the light in its cluster", 
 
 TEST_CASE("Light clusters match a full tile scan exactly and reuse their storage", "[render][lights]") {
     const render::LightClusterGrid Grid{};
-    const render::LightClusterView View{
-        .HalfFovSlopeY = 0.55f,
-        .AspectRatio = 16.0f / 9.0f,
-        .NearPlane = 0.1f,
-        .FarPlane = 250.0f
-    };
+    const render::LightClusterView View = PerspectiveView(0.55f, 16.0f / 9.0f, 0.1f, 250.0f);
     render::LightClusterResult Result;
     const std::vector<render::LightClusterSphere> First = MakeRandomLights(200u, 0x4D38u);
     render::BuildLightClusters(Grid, View, First, Result);

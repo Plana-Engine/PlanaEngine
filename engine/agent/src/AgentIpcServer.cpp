@@ -26,6 +26,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 
 #if defined(_WIN32)
@@ -129,6 +130,7 @@ SocketWait WaitReadable(NativeSocket Socket, std::chrono::milliseconds Timeout) 
 }
 
 constexpr i32 RpcAuthError = -32001;
+constexpr i32 RpcEngineHeld = -32002;
 
 std::string MakeAuthErrorResponse(const core::Json& Id, std::string_view Message) {
     return core::ToCompactJsonText({
@@ -143,7 +145,13 @@ enum class AuthOutcome : u8 {
     Rejected,
 };
 
-AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view ExpectedToken, std::string& OutResponse) {
+AuthOutcome CheckAuthRequest(
+    std::string_view Payload,
+    std::string_view ExpectedToken,
+    AgentSessionClaim& Claim,
+    u64 ConnectionId,
+    std::string& OutResponse
+) {
     std::optional<core::Json> ParsedRequest = core::Json::Parse(Payload);
     if (!ParsedRequest.has_value() || !ParsedRequest->IsObject()) {
         OutResponse.clear();
@@ -163,10 +171,21 @@ AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view Expected
         OutResponse = MakeAuthErrorResponse(Id, "invalid agent token");
         return AuthOutcome::Rejected;
     }
+    if (Params->Contains("claim") && (*Params)["claim"] == true) {
+        if (!Claim.TryTake(ConnectionId)) {
+            OutResponse = core::ToCompactJsonText({
+                {"jsonrpc", "2.0"},
+                {"id", Id},
+                {"error", {{"code", RpcEngineHeld}, {"message", "another agent session holds this engine"}}},
+            });
+            return AuthOutcome::Rejected;
+        }
+    }
     OutResponse = core::ToCompactJsonText({
         {"jsonrpc", "2.0"},
         {"id", Id},
-        {"result", {{"authenticated", true}}},
+        // A relay uses only an engine built in its own checkout.
+        {"result", {{"authenticated", true}, {"executable", platform::GetCurrentExecutablePath()}}},
     });
     return AuthOutcome::Accepted;
 }
@@ -224,6 +243,8 @@ struct AgentIpcServer::ImplState {
         ReceiveBuffer.reserve(4096);
         std::vector<char> Chunk(4096);
         bool Authenticated = false;
+        AgentSessionClaim& Claim = Dispatcher.GetCommands().GetAgentSessionClaim();
+        const u64 ConnectionId = Claim.MakeConnectionId();
         const auto AuthExpiry = std::chrono::steady_clock::now() + AuthDeadline;
         SetSendTimeout(ClientSocket, SendTimeout);
 
@@ -265,7 +286,7 @@ struct AgentIpcServer::ImplState {
             while (ExtractJsonRpcMessage(ReceiveBuffer, Payload, UsedHeaders)) {
                 if (!Authenticated) {
                     std::string AuthResponse;
-                    const AuthOutcome Outcome = CheckAuthRequest(Payload, AuthToken, AuthResponse);
+                    const AuthOutcome Outcome = CheckAuthRequest(Payload, AuthToken, Claim, ConnectionId, AuthResponse);
                     if (!AuthResponse.empty()) {
                         const std::string WireFrame = FrameResponse(AuthResponse, UsedHeaders);
                         if (!SendAllBytes(ClientSocket, WireFrame.data(), WireFrame.size())) {
@@ -309,6 +330,7 @@ struct AgentIpcServer::ImplState {
             }
         }
 
+        Claim.Release(ConnectionId);
         ShutdownAndCloseSocket(ClientSocket);
     }
 

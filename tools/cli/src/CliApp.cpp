@@ -270,6 +270,20 @@ i32 RunCli(
     }
 
     agent::EditorCommandRegistry Commands(EngineRuntime);
+    // Before the Editor, whose rebuild-and-restart keeps this port so a relay holding it finds the engine again.
+    std::unique_ptr<agent::AgentIpcServer> IpcServer;
+    if (Parsed->AgentPort.has_value()) {
+        IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, "agent_port");
+        if (const core::Result<void> Started =
+                IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort});
+            !Started) {
+            PLANA_LOG_ERROR("The agent server did not start: {}", Started.error().Message);
+            EngineRuntime.Shutdown();
+            core::Logger::SetConsoleEnabled(PreviousConsole);
+            return 1;
+        }
+    }
+
 #if defined(PLANA_BUILD_EDITOR)
     std::unique_ptr<editor::EditorSession> ActiveEditor;
     if (Parsed->LaunchEditor) {
@@ -278,7 +292,12 @@ i32 RunCli(
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.StartPaused = true;
         ToolsConfig.GameLibrary = Library;
+        ToolsConfig.AiChatStateDirectory = Parsed->AiChatDirectory;
+        ToolsConfig.AgentPort = IpcServer != nullptr ? IpcServer->GetBoundPort() : 0;
         if (!ActiveEditor->Initialize(Commands, ToolsConfig)) {
+            if (IpcServer != nullptr) {
+                IpcServer->Stop();
+            }
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
@@ -294,25 +313,6 @@ i32 RunCli(
     }
 
     i32 ExitCode = 0;
-
-    std::unique_ptr<agent::AgentIpcServer> IpcServer;
-    if (Parsed->AgentPort.has_value()) {
-        IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, "agent_port");
-        if (const core::Result<void> Started =
-                IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort});
-            !Started) {
-            PLANA_LOG_ERROR("The agent server did not start: {}", Started.error().Message);
-#if defined(PLANA_BUILD_EDITOR)
-            if (ActiveEditor != nullptr) {
-                ActiveEditor->Shutdown();
-                ActiveEditor.reset();
-            }
-#endif
-            EngineRuntime.Shutdown();
-            core::Logger::SetConsoleEnabled(PreviousConsole);
-            return 1;
-        }
-    }
 
     if (!BatchCommands.empty()) {
         ExitCode = RunBatchCommands(Commands, BatchCommands);

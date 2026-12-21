@@ -3,14 +3,19 @@
 #include "plana/agent/MaterialOverrides.h"
 
 #include <algorithm>
+#include <array>
+#include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
 
@@ -25,7 +30,7 @@ namespace {
     std::string& OutSourceName
 ) {
     const asset::MaterialLease Lease = Assets.LoadMaterialSync(MaterialPath);
-    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Lease);
+    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Lease.Get());
     if (Material) {
         OutDescription = Material->Description;
         OutSourceName = Material->SourceName;
@@ -45,7 +50,7 @@ namespace {
             continue;
         }
         const asset::MeshLease Lease = Assets.LoadMeshSync(Node.MeshLogicalPath);
-        if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease)) {
+        if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get())) {
             for (const std::string& Path : Mesh->MaterialSlotPaths) {
                 if (!Path.empty() && std::ranges::find(Paths, Path) == Paths.end()) {
                     Paths.push_back(Path);
@@ -70,7 +75,144 @@ namespace {
     return Rule;
 }
 
+// The file a cooked material comes from: a model's source (.gltf/.glb/.vrm) for <model key>/mat_<n>, or the material
+// instance's .material.json. A model cooked to key K is K.<ext> (game content) or K/<last part of K>.<ext> (engine
+// content).
+struct MaterialSource {
+    std::string File;
+    bool Instance = false;
+};
+
+[[nodiscard]] std::optional<MaterialSource> FindMaterialSource(runtime::Runtime& TargetRuntime, std::string_view Path) {
+    platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
+    if (std::string Instance = std::format("{}.material.json", Path); Vfs.Exists(Instance)) {
+        return MaterialSource{.File = std::move(Instance), .Instance = true};
+    }
+    const usize Slash = Path.find_last_of('/');
+    if (Slash == std::string_view::npos) {
+        return std::nullopt;
+    }
+    const std::string_view Model = Path.substr(0, Slash);
+    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr) {
+        return std::nullopt;
+    }
+    const std::string_view Name = Model.substr(Model.find_last_of('/') + 1u);
+    for (const std::string_view Extension : std::array<std::string_view, 3>{".gltf", ".glb", ".vrm"}) {
+        for (std::string File :
+             {std::format("{}{}", Model, Extension), std::format("{}/{}{}", Model, Name, Extension)}) {
+            if (Vfs.Exists(File)) {
+                return MaterialSource{.File = std::move(File)};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] core::Result<core::Json> ReadJsonObjectFile(platform::VirtualFileSystem& Vfs, const std::string& File) {
+    if (!Vfs.Exists(File)) {
+        return core::Json::MakeObject();
+    }
+    core::Result<std::string> Text = Vfs.ReadText(File);
+    if (!Text) {
+        return core::Fail(std::move(Text).error());
+    }
+    std::optional<core::Json> Parsed = core::Json::Parse(*Text);
+    if (!Parsed.has_value() || !Parsed->IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a JSON object", File));
+    }
+    return *std::move(Parsed);
+}
+
+// The model's rules with one rule for SourceName last: the rule that named exactly that material before (keeping its
+// texture keys), with every look key it or Changed has set to the live value, which is the final value of each key, so
+// moving it after the other rules changes nothing else.
+[[nodiscard]] core::Result<core::Json> PlaceMaterialRule(
+    core::Json Sidecar,
+    const std::string& SourceName,
+    const core::Json& Changed,
+    const core::Json& Values
+) {
+    core::Json Rules = Sidecar.Contains("materials") ? Sidecar["materials"] : core::Json::MakeArray();
+    if (!Rules.IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, "the cook.json \"materials\" must be a list of rules");
+    }
+    core::Json Rule{{"name", SourceName}};
+    core::Json Kept = core::Json::MakeArray();
+    for (usize Index = 0; Index < Rules.Size(); ++Index) {
+        const core::Json& Each = Rules[Index];
+        const bool ForThisMaterial = Each.IsObject() &&
+            ((Each.Contains("name") && Each["name"] == core::Json(SourceName)) ||
+             (Each.Contains("match") && Each["match"] == core::Json(SourceName)));
+        if (ForThisMaterial) {
+            Rule = Each;
+        } else {
+            Kept.PushBack(Each);
+        }
+    }
+    for (const auto& [Key, Value] : Values.Members()) {
+        if (Rule.Contains(Key) || Changed.Contains(Key)) {
+            Rule[Key] = Value;
+        }
+    }
+    Kept.PushBack(std::move(Rule));
+    Sidecar["materials"] = std::move(Kept);
+    return Sidecar;
+}
+
 }  // namespace
+
+core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
+    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
+    if (!Current || !Current->contains(MaterialPath)) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("material '{}' has no live changes to save (material_patch it first)", MaterialPath)
+        );
+    }
+    asset::MaterialBinaryDescription Cooked{};
+    std::string SourceName;
+    if (!LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("material '{}' not found", MaterialPath));
+    }
+    const std::optional<MaterialSource> Source = FindMaterialSource(TargetRuntime, MaterialPath);
+    if (!Source.has_value()) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("the file material '{}' is cooked from is not in the content folders", MaterialPath)
+        );
+    }
+    if (!Source->Instance && SourceName.empty()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("material '{}' has no glTF name for a .cook.json rule to match", MaterialPath)
+        );
+    }
+    const core::Json Values = asset::DescribeMaterialRuleFields(Current->find(MaterialPath)->second);
+    core::Json Changed = MakeCookJsonRule(SourceName, asset::DescribeMaterialRuleFields(Cooked), Values);
+    (void)Changed.Erase("name");
+
+    platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
+    const std::string File =
+        Source->Instance ? Source->File : Source->File.substr(0, Source->File.find_last_of('.')) + ".cook.json";
+    core::Result<core::Json> Document = ReadJsonObjectFile(Vfs, File);
+    if (!Document) {
+        return core::Fail(std::move(Document).error());
+    }
+    if (Source->Instance) {
+        for (const auto& [Key, Value] : Changed.Members()) {
+            (*Document)[Key] = Value;
+        }
+    } else {
+        Document = PlaceMaterialRule(*std::move(Document), SourceName, Changed, Values);
+        if (!Document) {
+            return core::Fail(std::move(Document).error().WithContext(File));
+        }
+    }
+    if (core::Result<void> Written = Vfs.WriteTextAtomic(File, core::ToCanonicalJsonText(*Document)); !Written) {
+        return core::Fail(std::move(Written).error());
+    }
+    return core::Json{{"path", std::string(MaterialPath)}, {"file", File}, {"saved", std::move(Changed)}};
+}
 
 core::Result<core::Json> InspectMaterials(runtime::Runtime& TargetRuntime, std::string_view Target) {
     if (Target.empty()) {

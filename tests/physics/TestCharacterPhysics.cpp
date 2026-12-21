@@ -221,13 +221,19 @@ TEST_CASE(
     physics::PhysicsWorld::RegisterComponents(World);
 
     const world::EntityId Floor = World.Spawn("Floor");
-    World.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, -0.5, 0.0}}
+    );
     auto& FloorCollider = World.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
 
     const world::EntityId Driver = World.Spawn("TestDriver");
-    World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPosition64{-1.6, 0.95, 0.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Driver,
+        world::TransformComponent{.Position = core::WorldPosition64{-1.6, 0.95, 0.0}}
+    );
     World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
     auto& RedundantCollider = World.AddOrReplace<physics::ColliderComponent>(Driver);
     RedundantCollider.Shape = physics::ColliderShapeKind::Capsule;
@@ -250,8 +256,10 @@ TEST_CASE(
     CHECK(Physics.RaycastClosest(CharacterRay).Entity == Driver);
 
     const world::EntityId ZoneTrigger = World.Spawn("ZoneTrigger");
-    World.AddOrReplace<world::TransformComponent>(ZoneTrigger).Position =
-        OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, 0.0f});
+    World.AddOrReplace<world::TransformComponent>(
+        ZoneTrigger,
+        world::TransformComponent{.Position = OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, 0.0f})}
+    );
     auto& TriggerCollider = World.AddOrReplace<physics::ColliderComponent>(ZoneTrigger);
     TriggerCollider.Shape = physics::ColliderShapeKind::Box;
     TriggerCollider.HalfExtents = core::Vec3{1.0f, 1.0f, 1.0f};

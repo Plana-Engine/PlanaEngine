@@ -65,6 +65,13 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                     OpenDialog(EditorDialog::SavePath);
                 },
         },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.import", .GroupStart = true},
+            .Run =
+                [this] {
+                    PickFilesToImport();
+                },
+        },
         CommandRow("editor.item.reload_all", ShortcutCommand::ReloadAll, true),
     };
 }
@@ -287,6 +294,8 @@ void EditorSession::ImplState::UpdateShellState() {
     const core::StringId Tool = Shell.GetSelectedTab("tools");
     if (Tool == "diagnostics"_id) {
         UpdateDiagnosticsRows();
+    } else if (Tool == "timeline"_id) {
+        Timeline.Update(DescribeRewindTimeline(), State);
     } else if (Tool == "profiler"_id) {
         constexpr f32 PagePaddingPixels = 12.0f;
         const std::optional<ui::UiNodeRect> Graph = Shell.FindNode("frame_graph");
@@ -313,6 +322,7 @@ void EditorSession::ImplState::UpdateShellState() {
     State.PlayKeys = ShortcutLabel(ShortcutCommand::TogglePause);
     State.StopKeys = ShortcutLabel(ShortcutCommand::StopPlay);
     State.StepKeys = ShortcutLabel(ShortcutCommand::StepOneTick);
+    State.StepBackKeys = ShortcutLabel(ShortcutCommand::StepBackOneTick);
     State.SaveKeys = ShortcutLabel(ShortcutCommand::SaveScene);
     State.UndoKeys = ShortcutLabel(ShortcutCommand::Undo);
     State.RedoKeys = ShortcutLabel(ShortcutCommand::Redo);

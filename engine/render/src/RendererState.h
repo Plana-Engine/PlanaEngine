@@ -207,15 +207,16 @@ inline void ComputeCascadedShadowMatrices(
     OutSplits = core::Vec4{Splits[0], Splits[1], Splits[2], Splits[3]};
 
     const core::Vec3 Forward = glm::normalize(Camera.Forward);
-    const f32 HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f);
-    const f32 HalfFovSlopeX = HalfFovSlopeY * std::max(0.1f, Camera.AspectRatio);
-    const f32 CornerDiagonalRatio = std::sqrt(1.0f + HalfFovSlopeX * HalfFovSlopeX + HalfFovSlopeY * HalfFovSlopeY);
-    const f32 HalfFovSlopeSquaredSum = HalfFovSlopeX * HalfFovSlopeX + HalfFovSlopeY * HalfFovSlopeY;
+    const ViewShape Shape = Camera.ComputeViewShape();
+    const auto CornerRadiusSquared = [&Shape](f32 Depth) {
+        const core::Vec2 Half = Shape.HalfExtentAt(Depth);
+        return glm::dot(Half, Half);
+    };
 
     const core::Vec3 LightUp =
         (std::abs(SafeSunDirection.y) < 0.98f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{0.0f, 0.0f, 1.0f};
     const core::Mat4 LightBasis = glm::lookAtRH(SafeSunDirection, core::Vec3{0.0f, 0.0f, 0.0f}, LightUp);
-    const glm::dmat3 LightRotationD(LightBasis);
+    const glm::dmat3 LightRotationD{glm::mat3(LightBasis)};
     const glm::dvec3 CameraOriginD(Camera.WorldOrigin.X, Camera.WorldOrigin.Y, Camera.WorldOrigin.Z);
     const glm::dvec3 LightCameraOriginD = LightRotationD * CameraOriginD;
     const f64 AnchoredLightZ = std::floor(LightCameraOriginD.z / 64.0 + 0.5) * 64.0;
@@ -224,10 +225,11 @@ inline void ComputeCascadedShadowMatrices(
     f32 PreviousSplit = NearDistance;
     for (u32 CascadeIndex = 0; CascadeIndex < OutCascadeCount; ++CascadeIndex) {
         const f32 CurrentSplit = Splits[CascadeIndex];
-        const f32 SliceNear = std::min(PreviousSplit / CornerDiagonalRatio, CurrentSplit * 0.95f);
+        const f32 SliceNear =
+            std::max(std::min(Shape.NearestDepthAtDistance(PreviousSplit), CurrentSplit * 0.95f), 0.0f);
         const f32 SliceFar = CurrentSplit;
-        const f32 NearR2 = SliceNear * SliceNear * HalfFovSlopeSquaredSum;
-        const f32 FarR2 = SliceFar * SliceFar * HalfFovSlopeSquaredSum;
+        const f32 NearR2 = CornerRadiusSquared(SliceNear);
+        const f32 FarR2 = CornerRadiusSquared(SliceFar);
 
         const f32 SpanZ = std::max(SliceFar - SliceNear, 1e-3f);
         const f32 ZCenter =
@@ -954,16 +956,16 @@ struct Renderer::ImplState {
     [[nodiscard]] bool EnsureLocalShadowAtlas(u32 Resolution);
 
     [[nodiscard]] bool IsLightSphereInFrustum(u32 Index, const CameraData& Camera) const {
-        const f32 HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f);
-        const f32 HalfFovSlopeX = HalfFovSlopeY * ((Camera.AspectRatio > 1.0e-4f) ? Camera.AspectRatio : 1.0f);
-        const f32 SecantX = std::sqrt(1.0f + (HalfFovSlopeX * HalfFovSlopeX));
-        const f32 SecantY = std::sqrt(1.0f + (HalfFovSlopeY * HalfFovSlopeY));
+        const ViewShape Shape = Camera.ComputeViewShape();
+        const f32 SecantX = std::sqrt(1.0f + (Shape.HalfSlope.x * Shape.HalfSlope.x));
+        const f32 SecantY = std::sqrt(1.0f + (Shape.HalfSlope.y * Shape.HalfSlope.y));
         const LightClusterSphere& Sphere = LightClusters.CpuLightSpheres[Index];
         const f32 Depth = -Sphere.ViewCenter.z;
+        const core::Vec2 Half = Shape.HalfExtentAt(Depth);
         return !(
             Depth + Sphere.Radius < Camera.NearPlane || Depth - Sphere.Radius > Camera.FarPlane ||
-            std::abs(Sphere.ViewCenter.x) - (HalfFovSlopeX * Depth) > Sphere.Radius * SecantX ||
-            std::abs(Sphere.ViewCenter.y) - (HalfFovSlopeY * Depth) > Sphere.Radius * SecantY
+            std::abs(Sphere.ViewCenter.x) - Half.x > Sphere.Radius * SecantX ||
+            std::abs(Sphere.ViewCenter.y) - Half.y > Sphere.Radius * SecantY
         );
     }
 

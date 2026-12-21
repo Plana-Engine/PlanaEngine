@@ -14,6 +14,7 @@
 #include "plana/agent/AiChatSession.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Types.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/ui/UiWorld.h"
 
 namespace plana::runtime {
@@ -40,13 +41,24 @@ struct AiChatContextInfo {
 
 [[nodiscard]] std::filesystem::path GetDefaultAiChatStateDirectory();
 
+struct ClaimedAiChatDirectory {
+    std::filesystem::path Directory;
+    // Held while the Editor runs; empty only when no lock file could be made there.
+    std::optional<platform::ExclusiveFileLock> Lock;
+};
+
+// The first of Preferred, Preferred_2, Preferred_3... that no other running Editor holds, so two Editors never share
+// undo checkpoints or a restart plan.
+[[nodiscard]] ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Preferred);
+
 class AiChatPanel {
 public:
     static constexpr std::size_t MaxShownEntries = 120;
 
     AiChatPanel(
         agent::EditorCommandRegistry& InCommands,
-        std::filesystem::path ChatStateDirectory,
+        ClaimedAiChatDirectory ChatState,
+        u16 RestartAgentPort,
         bool ConnectAtStart,
         runtime::GameLibrary* GameLibrary
     );
@@ -56,9 +68,6 @@ public:
     AiChatPanel& operator=(const AiChatPanel&) = delete;
 
     [[nodiscard]] bool IsConnected() const noexcept;
-    [[nodiscard]] bool IsContinuingGame() const noexcept {
-        return ContinuesGame;
-    }
     // Talks to the agent and writes the page's toolbar and rows into Shell; Shown: its tab is selected.
     void Update(bool Shown, const AiChatContextInfo& Info, EditorShell& Shell);
     // The page's buttons, answer buttons, opened details and the field's Enter.
@@ -115,6 +124,8 @@ private:
     agent::EditorCommandRegistry& Commands;
     runtime::Runtime* RuntimePtr = nullptr;
     std::filesystem::path StateDirectory;
+    std::optional<platform::ExclusiveFileLock> StateLock;
+    u16 AgentPort = 0;
     bool AutoConnect = false;
     bool AutoConnectDone = false;
     std::vector<UndoTurn> UndoTurns;
@@ -139,7 +150,6 @@ private:
     std::optional<agent::RebuildRestartOptions> Rebuilding;
     std::optional<agent::AiChatRebuildResult> SwapBuild;
     std::string RebuildNotice;
-    bool ContinuesGame = false;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     // Rows (entry indexes) whose tool details are opened.
     std::set<std::size_t> OpenDetails;

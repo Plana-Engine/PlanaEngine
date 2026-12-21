@@ -37,7 +37,12 @@ struct TagComponent {
 };
 
 struct ChildOfComponent {
+    using WriteByValue = void;
     EntityRef Parent{};
+
+    bool operator==(const ChildOfComponent& Other) const noexcept {
+        return Parent.Id == Other.Parent.Id;
+    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -57,6 +62,7 @@ struct BoneSocketComponent {
 };
 
 struct BoneSocketRuntimeComponent {
+    using WriteByValue = void;
     using WriteKey = anim::AnimationWriteKey;
     using RuntimeOf = BoneSocketComponent;
 
@@ -65,10 +71,13 @@ struct BoneSocketRuntimeComponent {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
+    bool operator==(const BoneSocketRuntimeComponent&) const = default;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct TransformComponent {
+    using WriteByValue = void;
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
@@ -123,6 +132,8 @@ struct TransformComponent {
         ++TeleportSerial;
     }
 
+    bool operator==(const TransformComponent&) const = default;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -157,6 +168,8 @@ struct GlobalTransformComponent {
     [[nodiscard]] core::WorldPosition64 TransformPoint(const core::Vec3& Local) const noexcept {
         return Position.Translated(TransformVector(Local));
     }
+
+    bool operator==(const GlobalTransformComponent&) const = default;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -212,7 +225,10 @@ enum class Visibility : u8 {
 };
 
 struct VisibilityComponent {
+    using WriteByValue = void;
     Visibility Value = Visibility::Inherited;
+
+    bool operator==(const VisibilityComponent&) const = default;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -248,6 +264,7 @@ inline constexpr core::Degrees CameraMaxFovYDeg{150.0f};
 struct CameraComponent {
     bool IsActive = true;
     i32 Order = 0;
+    f32 BlendInSec = 0.0f;
     u32 CutSerial = 0;
 
     void MarkCut() noexcept {
@@ -257,8 +274,17 @@ struct CameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+enum class ProjectionKind : u8 {
+    Perspective = 0,
+    Orthographic = 1,
+};
+
+// How a camera maps the world onto the screen: Perspective uses FovYDeg, Orthographic (top/side views, no
+// foreshortening) shows OrthographicHeightM meters from the bottom to the top of the screen.
 struct ProjectionComponent {
+    ProjectionKind Kind = ProjectionKind::Perspective;
     core::Degrees FovYDeg{55.0f};
+    f32 OrthographicHeightM = 10.0f;
     f32 NearPlaneM = 0.1f;
     f32 FarPlaneM = 2000.0f;
 

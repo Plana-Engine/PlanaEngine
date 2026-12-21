@@ -27,7 +27,10 @@ using namespace plana;
 [[nodiscard]] f64 DropAfterOneSecond(runtime::Runtime& Engine, u32 TickHz) {
     world::World& World = Engine.GetWorld();
     const world::EntityId Ball = World.Spawn("FallingBall");
-    World.AddOrReplace<world::TransformComponent>(Ball).Position = core::WorldPosition64{0.0, 100.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Ball,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 100.0, 0.0}}
+    );
     auto& Body = World.AddOrReplace<physics::RigidBodyComponent>(Ball);
     Body.LinearDamping = 0.0f;
     Body.AllowSleeping = false;

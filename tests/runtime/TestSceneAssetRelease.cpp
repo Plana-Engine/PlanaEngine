@@ -55,8 +55,8 @@ TEST_CASE("A scene load drops the assets nothing holds once the next frame ends"
     asset::AssetManager& Assets = Engine.GetAssetManager();
     asset::MeshLease Kept = Assets.LoadMeshSync("engine://models/lookdev_kit/mesh_0");
     asset::MeshLease Dropped = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
-    REQUIRE(Assets.GetMeshState(Kept) == asset::AssetLoadState::Ready);
-    REQUIRE(Assets.GetMeshState(Dropped) == asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetMeshState(Kept.Get()) == asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetMeshState(Dropped.Get()) == asset::AssetLoadState::Ready);
     const asset::MeshAssetHandle DroppedHandle = Dropped.Get();
     Dropped.Reset();
 
@@ -65,7 +65,7 @@ TEST_CASE("A scene load drops the assets nothing holds once the next frame ends"
     REQUIRE(Engine.LoadScene(SandboxScene));
     REQUIRE(Engine.StepFrame());
     CHECK(Assets.GetMeshState(DroppedHandle) == asset::AssetLoadState::Unloaded);
-    CHECK(Assets.GetMeshState(Kept) == asset::AssetLoadState::Ready);
+    CHECK(Assets.GetMeshState(Kept.Get()) == asset::AssetLoadState::Ready);
 }
 
 TEST_CASE("Loading scenes back and forth keeps only what the current scene draws", "[runtime][scene][asset][gpu]") {

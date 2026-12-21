@@ -141,7 +141,9 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
 
     const RenderDepthOfFieldSettings& DofConfig = PostConfig.DepthOfField;
     const u32 DofDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
-    if (DofConfig.Enabled && Targets.DofColor.IsValid() && DofDepthBindless != rhi::Device::InvalidBindlessIndex) {
+    // A lens blur needs a lens: an orthographic camera has no field of view to focus.
+    if (DofConfig.Enabled && !Camera.Orthographic && Targets.DofColor.IsValid() &&
+        DofDepthBindless != rhi::Device::InvalidBindlessIndex) {
         RenderGraphDofColor = Graph.ImportTexture("BokehDofColor", Targets.DofColor, Targets.DofColorState);
         LastStats.DepthOfFieldRendered = true;
 
@@ -212,6 +214,7 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
     Push.InverseResolution = core::Vec2{1.0f / Push.Resolution.x, 1.0f / ViewHf};
     Push.NearPlane = F.Camera.NearPlane;
     Push.FarPlane = F.Camera.FarPlane;
+    Push.Orthographic = F.Camera.Orthographic ? 1u : 0u;
     Push.ShutterFraction = BlurConfig.ShutterFraction;
     Push.MaxRadiusPixels =
         std::clamp(BlurConfig.MaxRadiusPixels * ViewHf / std::max(1.0f, BlurConfig.ReferenceHeightPixels), 1.0f, 64.0f);

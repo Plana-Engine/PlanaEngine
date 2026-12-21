@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -12,11 +13,13 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/MaterialRule.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
@@ -28,6 +31,84 @@
 namespace plana::editor {
 
 namespace {
+
+// Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. False while
+// a mesh is still loading.
+bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
+    if (const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Mesh); Model != nullptr) {
+        bool Loaded = true;
+        for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
+            if (!Node.MeshLogicalPath.empty()) {
+                Loaded = AddMeshMaterials(Assets, Node.MeshLogicalPath, Out) && Loaded;
+            }
+        }
+        return Loaded;
+    }
+    const asset::MeshLease Lease = Assets.LoadMeshAsync(Mesh);
+    if (!Lease.IsValid()) {
+        return true;
+    }
+    const asset::AssetLoadState State = Assets.GetMeshState(Lease.Get());
+    if (State != asset::AssetLoadState::Ready) {
+        return State == asset::AssetLoadState::Failed;
+    }
+    if (const asset::MeshAssetPtr Data = Assets.GetMesh(Lease.Get()); Data != nullptr) {
+        for (const std::string& Path : Data->MaterialSlotPaths) {
+            if (!Path.empty() && !std::ranges::contains(Out, Path)) {
+                Out.push_back(Path);
+            }
+        }
+    }
+    return true;
+}
+
+// Whether Entity is Ancestor or under it.
+bool IsUnder(const world::World& WorldRef, world::EntityId Entity, world::EntityId Ancestor) {
+    for (u32 Depth = 0; Depth <= world::World::MaxTransformParentDepth && WorldRef.IsAlive(Entity); ++Depth) {
+        if (Entity == Ancestor) {
+            return true;
+        }
+        const auto* ChildOf = WorldRef.TryGet<world::ChildOfComponent>(Entity);
+        if (ChildOf == nullptr) {
+            return false;
+        }
+        Entity = WorldRef.Resolve(ChildOf->Parent);
+    }
+    return false;
+}
+
+// The cooked materials the entity and the entities under it draw with, in the order found. False while a mesh is still
+// loading, so the list is asked again.
+bool ListEntityMaterials(
+    runtime::Runtime& Engine,
+    const world::World& WorldRef,
+    world::EntityId Selected,
+    std::vector<std::string>& Out
+) {
+    Out.clear();
+    if (!WorldRef.IsAlive(Selected)) {
+        return true;
+    }
+    asset::AssetManager& Assets = Engine.GetAssetManager();
+    bool Loaded = true;
+    WorldRef.Each<world::MeshComponent>([&](world::EntityId Entity, const world::MeshComponent& Mesh) {
+        if (!IsUnder(WorldRef, Entity, Selected)) {
+            return;
+        }
+        const auto* Override = WorldRef.TryGet<world::MaterialOverrideComponent>(Entity);
+        if (Override != nullptr && Override->MaterialAssetPath.IsSet()) {
+            const std::string& Path = Override->MaterialAssetPath.GetPath();
+            if (!std::ranges::contains(Out, Path)) {
+                Out.push_back(Path);
+            }
+            return;
+        }
+        if (Mesh.MeshAssetPath.IsSet()) {
+            Loaded = AddMeshMaterials(Assets, Mesh.MeshAssetPath.GetPath(), Out) && Loaded;
+        }
+    });
+    return Loaded;
+}
 
 // The light the scene's sun comes from: the first enabled DirectionalLight, or the first one while all are off.
 world::EntityId FindSun(const world::World& WorldRef) {
@@ -137,6 +218,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
             FieldSection{
                 .Section = Component.Name,
                 .Label = Component.Name,
+                .OwnerKind = FieldOwnerKind::Component,
                 .Owner = Component.Name,
                 .Entity = WorldRef.GetUuid(SelectedEntity),
             },
@@ -149,6 +231,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     if (WorldRef.Has<anim::SkinnedMeshComponent>(SelectedEntity)) {
         AddMotionMatchingRows(WorldRef);
     }
+    AddMaterialRows();
     InspectorRows.KeepMatching(DetailsSearch);
     State.InspectorRows = std::move(InspectorRows.Items);
 }
@@ -240,6 +323,7 @@ void EditorSession::ImplState::AddSceneLookRows() {
                         Component.Name,
                         Name != nullptr ? Name->Name : std::format("Entity #{}", Entity.Index)
                     ),
+                    .OwnerKind = FieldOwnerKind::Component,
                     .Owner = Component.Name,
                     .Entity = WorldRef.GetUuid(Entity),
                 },
@@ -267,7 +351,12 @@ void EditorSession::ImplState::UpdateTuningRows() {
         const std::string Name(Slot.Name);
         const FieldSection Section{.Section = Name, .Label = Name, .Owner = Name};
         if (TuningRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), true, Sections)) {
-            TuningRows.AddButton(Slot.Name, std::format("Save {}", world::TuningConfigPath(Slot)));
+            TuningRows.AddButton(
+                FieldOwnerKind::Tuning,
+                Slot.Name,
+                FieldButton::Save,
+                std::format("Save {}", world::TuningConfigPath(Slot))
+            );
         }
     }
     TuningRows.KeepMatching(DetailsSearch);
@@ -298,7 +387,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         return;
     }
     if (Row->Kind == FieldRowKind::Button) {
-        SaveTuning(Row->Owner);
+        RunFieldButton(*Row);
         return;
     }
     std::optional<core::Json> Value = ReadFieldEdit(*Row, Action);
@@ -310,10 +399,80 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     }
     core::Json Changed = core::Json::MakeObject();
     Changed[Row->Field->JsonKey] = std::move(*Value);
-    if (Row->Entity.has_value()) {
-        EditComponent(*Row->Entity, Row->Owner, std::move(Changed));
-    } else if (InvokeAsPerson("tuning_patch", {{"domain", Row->Owner}, {"patch", std::move(Changed)}})) {
-        DirtyTuningDomains.insert(Row->Owner);
+    switch (Row->OwnerKind) {
+        case FieldOwnerKind::Component:
+            if (Row->Entity.has_value()) {
+                EditComponent(*Row->Entity, Row->Owner, std::move(Changed));
+            }
+            return;
+        case FieldOwnerKind::Tuning:
+            if (InvokeAsPerson("tuning_patch", {{"domain", Row->Owner}, {"patch", std::move(Changed)}})) {
+                DirtyTuningDomains.insert(Row->Owner);
+            }
+            return;
+        case FieldOwnerKind::Material:
+            (void)InvokeAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});
+            return;
+    }
+}
+
+void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
+    switch (Row.OwnerKind) {
+        case FieldOwnerKind::Tuning:
+            SaveTuning(Row.Owner);
+            return;
+        case FieldOwnerKind::Material:
+            if (Row.Button == FieldButton::Reset) {
+                (void)InvokeAsPerson("material_reset", {{"path", Row.Owner}});
+            } else if (const core::Result<core::Json> Saved = InvokeAsPerson("material_save", {{"path", Row.Owner}})) {
+                StatusBanner = std::format("Saved {} (cooked on the next build)", Saved->StringOr("file"));
+            }
+            return;
+        case FieldOwnerKind::Component:
+            return;
+    }
+}
+
+void EditorSession::ImplState::AddMaterialRows() {
+    if (MaterialsShownFor != SelectedEntity || MaterialsPending) {
+        MaterialsShownFor = SelectedEntity;
+        MaterialsPending = !ListEntityMaterials(*RuntimePtr, RuntimePtr->GetWorld(), SelectedEntity, SelectedMaterials);
+    }
+    constexpr std::string_view Header = "Materials";
+    if (SelectedMaterials.empty() ||
+        !InspectorRows.AddHeader(Header, std::format("Materials ({})", SelectedMaterials.size()), Sections)) {
+        return;
+    }
+    asset::AssetManager& Assets = RuntimePtr->GetAssetManager();
+    const std::shared_ptr<const render::MaterialOverrideMap> Overrides = RuntimePtr->GetMaterialOverrides();
+    for (const std::string& Path : SelectedMaterials) {
+        const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);
+        const asset::MaterialAssetPtr Material = Lease.IsValid() ? Assets.GetMaterial(Lease.Get()) : nullptr;
+        if (Material == nullptr) {
+            continue;
+        }
+        const asset::MaterialBinaryDescription* Live = nullptr;
+        if (Overrides) {
+            const auto Found = Overrides->find(Path);
+            Live = Found != Overrides->end() ? &Found->second : nullptr;
+        }
+        const std::string_view Slot = std::string_view(Path).substr(Path.find_last_of('/') + 1u);
+        const std::string_view Name = Material->SourceName.empty() ? Slot : std::string_view(Material->SourceName);
+        const std::string Label = std::format("{} ({}){}", Name, Slot, Live != nullptr ? "  · changed" : "");
+        if (!InspectorRows.AddGroup(std::format("{}/{}", Header, Path), Label, Sections)) {
+            continue;
+        }
+        const asset::MaterialLook Look = asset::ReadMaterialLook(Live != nullptr ? *Live : Material->Description);
+        InspectorRows.AddFields(
+            FieldSection{.Section = std::string(Header), .OwnerKind = FieldOwnerKind::Material, .Owner = Path},
+            asset::MaterialLook::DescribeType(),
+            &Look,
+            true
+        );
+        if (Live != nullptr) {
+            InspectorRows.AddButton(FieldOwnerKind::Material, Path, FieldButton::Save, "Save to the cook file");
+            InspectorRows.AddButton(FieldOwnerKind::Material, Path, FieldButton::Reset, "Reset to cooked");
+        }
     }
 }
 
@@ -446,8 +605,10 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
         ShownTuningRevisions.clear();
     } else if (Action.Action == "editor.toggle_visibility"_id) {
         ToggleVisibility(Action);
-    } else if (EditHistory.RunAction(Action, *Commands, StatusBanner)) {
+    } else if (Activity.RunAction(Action, *Commands, StatusBanner)) {
         return true;
+    } else if (const std::optional<TimelineRequest> Request = Timeline.RunAction(Action)) {
+        RunTimelineRequest(*Request);
     } else if (Action.Action == "editor.output_log_clear"_id) {
         OutputLogClearedAfter = RuntimePtr->GetLogHistory().GetLastSequence();
         OutputLogShownSequence.reset();

@@ -430,7 +430,10 @@ struct PauseSession {
         REQUIRE(Engine.Initialize(Config));
         world::World& LiveWorld = Engine.GetWorld();
         Crate = LiveWorld.Spawn("Crate");
-        LiveWorld.AddOrReplace<world::TransformComponent>(Crate).Position = core::WorldPosition64{0.0, 100.0, 0.0};
+        LiveWorld.AddOrReplace<world::TransformComponent>(
+            Crate,
+            world::TransformComponent{.Position = core::WorldPosition64{0.0, 100.0, 0.0}}
+        );
         LiveWorld.AddOrReplace<physics::ColliderComponent>(Crate);
         LiveWorld.AddOrReplace<physics::RigidBodyComponent>(Crate).MotionKind = physics::BodyMotionKind::Dynamic;
         REQUIRE(Engine.StepFrame());

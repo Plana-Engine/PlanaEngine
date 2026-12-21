@@ -20,7 +20,7 @@ using namespace plana;
     const world::EntityId Entity = World.Spawn(Name);
     World.AddOrReplace<world::TransformComponent>(Entity);
     if (Parent.IsValid()) {
-        World.AddOrReplace<world::ChildOfComponent>(Entity).Parent = World.MakeRef(Parent);
+        World.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = World.MakeRef(Parent)});
     }
     World.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
         core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
@@ -47,7 +47,10 @@ TEST_CASE("Mesh draws with its MaterialOverride; Hidden parents hide it", "[runt
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-mesh-components")));
     world::World& World = Engine.GetWorld();
     const world::EntityId Camera = World.Spawn("Camera");
-    World.AddOrReplace<world::TransformComponent>(Camera).Position = core::WorldPosition64{0.0, 1.0, 6.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Camera,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 6.0}}
+    );
     World.AddOrReplace<world::CameraComponent>(Camera);
 
     const world::EntityId Plain = SpawnBox(World, "Plain");
@@ -58,10 +61,16 @@ TEST_CASE("Mesh draws with its MaterialOverride; Hidden parents hide it", "[runt
     Material.UvScale = core::Vec2{4.0f, 2.0f};
     Material.ShadingModel = world::ShadingModelOverride::Unlit;
     const world::EntityId Parent = SpawnBox(World, "HiddenParent");
-    World.AddOrReplace<world::VisibilityComponent>(Parent).Value = world::Visibility::Hidden;
+    World.AddOrReplace<world::VisibilityComponent>(
+        Parent,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     const world::EntityId Child = SpawnBox(World, "InheritingChild", Parent);
     const world::EntityId Shown = SpawnBox(World, "VisibleChild", Parent);
-    World.AddOrReplace<world::VisibilityComponent>(Shown).Value = world::Visibility::Visible;
+    World.AddOrReplace<world::VisibilityComponent>(
+        Shown,
+        world::VisibilityComponent{.Value = world::Visibility::Visible}
+    );
 
     const render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     const render::RenderObject* PlainObject = FindObject(Scene, Plain);

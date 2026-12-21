@@ -33,6 +33,7 @@ inline constexpr f64 DefaultMovieDurationSec = 15.0;
 struct LaunchOptions {
     runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;  // --window (and --editor)
     bool LaunchEditor = false;  // --editor
+    std::string AiChatDirectory;  // --ai-chat-dir; empty = the default
     bool Render = false;  // --render (always on in a window)
     bool EnableValidation = true;  // --no-validation
     bool Maximized = false;  // --maximized
@@ -44,6 +45,7 @@ struct LaunchOptions {
     std::string ContentRootDirectory;  // --content-root
     std::string GameContentRootDirectory;  // --game-content-root
     std::string CaptureDirectory;  // --capture-dir
+    std::string SaveDirectory;  // --save-dir
     bool EnableHotReload = true;  // --no-hot-reload
     std::string UiLanguage;  // --language; empty = the project's default language
     bool UiPseudoLocalized = false;  // --pseudo-localize

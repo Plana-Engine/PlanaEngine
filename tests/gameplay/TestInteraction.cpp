@@ -43,11 +43,17 @@ struct InteractionScene {
         world::World& WorldRef = Engine.GetWorld();
 
         Camera = WorldRef.Spawn("Camera");
-        WorldRef.AddOrReplace<world::TransformComponent>(Camera).Position = core::WorldPosition64{0.0, 1.6, 3.0};
+        WorldRef.AddOrReplace<world::TransformComponent>(
+            Camera,
+            world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.6, 3.0}}
+        );
         WorldRef.AddOrReplace<world::CameraComponent>(Camera);
 
         Character = WorldRef.Spawn("Character");
-        WorldRef.AddOrReplace<world::TransformComponent>(Character).Position = core::WorldPosition64{0.0, 0.0, 2.0};
+        WorldRef.AddOrReplace<world::TransformComponent>(
+            Character,
+            world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, 2.0}}
+        );
         WorldRef.AddOrReplace<gameplay::InteractorComponent>(Character).ReachM = 3.0f;
 
         Player = WorldRef.Spawn("Player");
@@ -55,7 +61,10 @@ struct InteractionScene {
             gameplay::PlayerComponent{.Slot = 1, .Controlled = WorldRef.MakeRef(Character)};
 
         Door = WorldRef.Spawn("Door");
-        WorldRef.AddOrReplace<world::TransformComponent>(Door).Position = core::WorldPosition64{0.0, 1.0, 0.0};
+        WorldRef.AddOrReplace<world::TransformComponent>(
+            Door,
+            world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 0.0}}
+        );
         WorldRef.AddOrReplace<gameplay::InteractableComponent>(Door) = gameplay::InteractableComponent{
             .Actions = {gameplay::InteractionActionItem{
                 .Action = "open"_id,
@@ -317,7 +326,10 @@ TEST_CASE(
     };
 
     const world::EntityId CharacterTwo = WorldRef.Spawn("CharacterTwo");
-    WorldRef.AddOrReplace<world::TransformComponent>(CharacterTwo).Position = core::WorldPosition64{10.0, 0.0, 2.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        CharacterTwo,
+        world::TransformComponent{.Position = core::WorldPosition64{10.0, 0.0, 2.0}}
+    );
     WorldRef.AddOrReplace<gameplay::InteractorComponent>(CharacterTwo).ReachM = 3.0f;
     WorldRef.AddOrReplace<KeyCardComponent>(CharacterTwo).HasCard = true;
     WorldRef.AddOrReplace<gameplay::InteractorAffordancesComponent>(CharacterTwo);
@@ -327,12 +339,18 @@ TEST_CASE(
         gameplay::PlayerComponent{.Slot = 2, .Controlled = WorldRef.MakeRef(CharacterTwo)};
 
     const world::EntityId CameraTwo = WorldRef.Spawn("CameraTwo");
-    WorldRef.AddOrReplace<world::TransformComponent>(CameraTwo).Position = core::WorldPosition64{10.0, 1.6, 2.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        CameraTwo,
+        world::TransformComponent{.Position = core::WorldPosition64{10.0, 1.6, 2.0}}
+    );
     WorldRef.AddOrReplace<world::CameraComponent>(CameraTwo);
     WorldRef.AddOrReplace<gameplay::FirstPersonCameraComponent>(CameraTwo).FollowPlayerSlot = 2u;
 
     const world::EntityId DoorTwo = WorldRef.Spawn("DoorTwo");
-    WorldRef.AddOrReplace<world::TransformComponent>(DoorTwo).Position = core::WorldPosition64{10.0, 1.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        DoorTwo,
+        world::TransformComponent{.Position = core::WorldPosition64{10.0, 1.0, 0.0}}
+    );
     WorldRef.AddOrReplace<gameplay::InteractableComponent>(DoorTwo) = gameplay::InteractableComponent{
         .Actions = {gameplay::InteractionActionItem{.Action = "unlock"_id, .Prompt = "prompt.unlock"}},
         .MaxDistanceM = 3.0f,
@@ -369,11 +387,18 @@ TEST_CASE(
     REQUIRE(WorldRef.Despawn(Scene.Door));
 
     const world::EntityId Sensor = WorldRef.Spawn("ProximitySensor");
-    WorldRef.AddOrReplace<world::TransformComponent>(Sensor).Position = core::WorldPosition64{0.0, 1.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Sensor,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 0.0}}
+    );
     WorldRef.AddOrReplace<physics::ColliderComponent>(Sensor).HalfExtents = core::Vec3{4.0f, 2.0f, 4.0f};
     WorldRef.AddOrReplace<physics::SensorComponent>(Sensor);
 
-    WorldRef.Get<world::TransformComponent>(Scene.Character).Position = core::WorldPosition64{0.0, 0.0, 0.0};
+    {
+        auto Edited = WorldRef.Get<world::TransformComponent>(Scene.Character);
+        Edited.Position = core::WorldPosition64{0.0, 0.0, 0.0};
+        WorldRef.Set(Scene.Character, Edited);
+    }
     auto& Interactor = WorldRef.Get<gameplay::InteractorComponent>(Scene.Character);
     Interactor.ProbeMode = gameplay::InteractionProbeMode::Proximity;
     Interactor.ReachM = 3.5f;
@@ -382,7 +407,7 @@ TEST_CASE(
 
     const auto SpawnItem = [&](const char* Name, const core::Uuid& Id, core::WorldPosition64 Position) {
         const world::EntityId Item = WorldRef.SpawnWithUuid(Name, Id);
-        WorldRef.AddOrReplace<world::TransformComponent>(Item).Position = Position;
+        WorldRef.AddOrReplace<world::TransformComponent>(Item, world::TransformComponent{.Position = Position});
         WorldRef.AddOrReplace<physics::ColliderComponent>(Item).HalfExtents = core::Vec3{0.2f, 0.2f, 0.2f};
         WorldRef.AddOrReplace<physics::RigidBodyComponent>(Item).MotionKind = physics::BodyMotionKind::Kinematic;
         WorldRef.AddOrReplace<gameplay::InteractableComponent>(Item) = gameplay::InteractableComponent{
@@ -394,7 +419,10 @@ TEST_CASE(
 
     // BehindWall is closer (1.2m) than ClearA/ClearB (2.0m), but a solid wall stands between Character and BehindWall.
     const world::EntityId Wall = WorldRef.Spawn("Wall");
-    WorldRef.AddOrReplace<world::TransformComponent>(Wall).Position = core::WorldPosition64{0.0, 1.0, 0.6};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Wall,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 0.6}}
+    );
     WorldRef.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtents = core::Vec3{1.5f, 1.5f, 0.1f};
 
     (void)SpawnItem("BehindWall", core::Uuid{1, 1}, core::WorldPosition64{0.0, 1.0, 1.2});
@@ -408,12 +436,20 @@ TEST_CASE(
     CHECK(WorldRef.Resolve(Scene.GetFocus().Focused) == LowerUuidItem);
 
     // Slight step toward HigherUuidItem stays within FocusStickinessWeight hysteresis, avoiding boundary flicker.
-    WorldRef.Get<world::TransformComponent>(Scene.Character).Position = core::WorldPosition64{-0.08, 0.0, 0.0};
+    {
+        auto Edited = WorldRef.Get<world::TransformComponent>(Scene.Character);
+        Edited.Position = core::WorldPosition64{-0.08, 0.0, 0.0};
+        WorldRef.Set(Scene.Character, Edited);
+    }
     CHECK(Scene.Step().empty());
     CHECK(WorldRef.Resolve(Scene.GetFocus().Focused) == LowerUuidItem);
 
     // Stepping clearly closer to HigherUuidItem switches focus cleanly.
-    WorldRef.Get<world::TransformComponent>(Scene.Character).Position = core::WorldPosition64{-0.85, 0.0, 0.0};
+    {
+        auto Edited = WorldRef.Get<world::TransformComponent>(Scene.Character);
+        Edited.Position = core::WorldPosition64{-0.85, 0.0, 0.0};
+        WorldRef.Set(Scene.Character, Edited);
+    }
     CHECK(Scene.Step().empty());
     CHECK(WorldRef.Resolve(Scene.GetFocus().Focused) == HigherUuidItem);
 
@@ -430,7 +466,10 @@ TEST_CASE("An NPC without a camera executes validated actions through InteractRe
     WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
 
     const world::EntityId Npc = WorldRef.Spawn("Npc");
-    WorldRef.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, 1.5};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Npc,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, 1.5}}
+    );
     WorldRef.AddOrReplace<gameplay::InteractorComponent>(Npc) = gameplay::InteractorComponent{
         .ProbeMode = gameplay::InteractionProbeMode::Manual,
         .ReachM = 2.5f,
@@ -542,8 +581,11 @@ TEST_CASE(
     CHECK(HoldScene.Step().empty());
     REQUIRE(HoldScene.GetFocus().InProgress);
 
-    WorldRef.Get<world::TransformComponent>(HoldScene.Camera).Rotation =
-        core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 90.0f, 0.0f});
+    {
+        auto Edited = WorldRef.Get<world::TransformComponent>(HoldScene.Camera);
+        Edited.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 90.0f, 0.0f});
+        WorldRef.Set(HoldScene.Camera, Edited);
+    }
     HoldScene.HoldInteract();
     CHECK(HoldScene.Step().empty());
     CHECK(HoldScene.GetFocus().InProgress);
@@ -576,16 +618,25 @@ TEST_CASE(
     WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
 
     const world::EntityId FirstNpc = WorldRef.SpawnWithUuid("FirstNpc", core::Uuid{1, 10});
-    WorldRef.AddOrReplace<world::TransformComponent>(FirstNpc).Position = core::WorldPosition64{-0.5, 0.0, 1.5};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        FirstNpc,
+        world::TransformComponent{.Position = core::WorldPosition64{-0.5, 0.0, 1.5}}
+    );
     WorldRef.AddOrReplace<gameplay::InteractorComponent>(FirstNpc).ProbeMode = gameplay::InteractionProbeMode::Manual;
 
     const world::EntityId SecondNpc = WorldRef.SpawnWithUuid("SecondNpc", core::Uuid{1, 20});
-    WorldRef.AddOrReplace<world::TransformComponent>(SecondNpc).Position = core::WorldPosition64{0.5, 0.0, 1.5};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        SecondNpc,
+        world::TransformComponent{.Position = core::WorldPosition64{0.5, 0.0, 1.5}}
+    );
     WorldRef.AddOrReplace<gameplay::InteractorComponent>(SecondNpc).ProbeMode = gameplay::InteractionProbeMode::Manual;
 
     // 1. Same-tick SingleUse contention on a key item: FirstNpc (lower Uuid) wins even when SecondNpc sends first.
     const world::EntityId KeyItem = WorldRef.Spawn("SingleKey");
-    WorldRef.AddOrReplace<world::TransformComponent>(KeyItem).Position = core::WorldPosition64{0.0, 0.8, 0.5};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        KeyItem,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.8, 0.5}}
+    );
     WorldRef.AddOrReplace<physics::ColliderComponent>(KeyItem).HalfExtents = core::Vec3{0.15f, 0.15f, 0.15f};
     WorldRef.AddOrReplace<gameplay::InteractableComponent>(KeyItem) = gameplay::InteractableComponent{
         .Actions = {gameplay::InteractionActionItem{
@@ -616,7 +667,10 @@ TEST_CASE(
 
     // 2. Smart-object Chair slot: Claim -> rival blocked -> Complete -> Occupied -> Occupant despawn -> Free.
     const world::EntityId Chair = WorldRef.Spawn("Chair");
-    WorldRef.AddOrReplace<world::TransformComponent>(Chair).Position = core::WorldPosition64{0.0, 0.5, 0.5};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Chair,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.5, 0.5}}
+    );
     WorldRef.AddOrReplace<physics::ColliderComponent>(Chair).HalfExtents = core::Vec3{0.35f, 0.5f, 0.35f};
     WorldRef.AddOrReplace<gameplay::InteractableComponent>(Chair) = gameplay::InteractableComponent{
         .Actions = {gameplay::InteractionActionItem{

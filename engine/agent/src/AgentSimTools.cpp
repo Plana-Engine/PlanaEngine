@@ -78,6 +78,22 @@ const core::TypeDescriptor& SimSetPausedParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SimRewindParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimRewindParams>()
+                                                       .Field("TimeSec", &SimRewindParams::TimeSec)
+                                                       .Required()
+                                                       .Range(0.0, 3600.0)
+                                                       .Describe("Game seconds since the scene started running")
+                                                       .Field("Queue", &SimRewindParams::Queue)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SimStopParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStopParams>().Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& SimSetSpeedParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetSpeedParams>()
                                                        .Field("Speed", &SimSetSpeedParams::Speed)
@@ -270,6 +286,31 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimSetPaused(const SimSetP
     const bool Previous = TargetRuntime.IsSimulationPaused();
     TargetRuntime.SetSimulationPaused(Params.Paused);
     return core::Json{{"paused", Params.Paused}, {"previous_paused", Previous}};
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSimRewind(const SimRewindParams& Params) {
+    core::Result<core::Json> Started = TargetRuntime.RewindTo(Params.TimeSec);
+    if (!Started || Params.Queue) {
+        return Started;
+    }
+    // Each frame replays up to a few hundred ticks; an hour of play at a high tick rate still ends well inside this.
+    constexpr u32 MaxFrames = 100000;
+    for (u32 Frame = 0; Frame < MaxFrames && TargetRuntime.GetRewindTimeline().Seeking; ++Frame) {
+        if (!TargetRuntime.StepFrame()) {
+            return core::Fail(core::ErrorCode::Internal, "the engine stopped while the rewind replayed its ticks");
+        }
+    }
+    const runtime::RewindTimeline Timeline = TargetRuntime.GetRewindTimeline();
+    return core::Json{
+        {"time_sec", Timeline.CurrentSec},
+        {"length_sec", Timeline.LengthSec},
+        {"simulation_paused", TargetRuntime.IsSimulationPaused()},
+        {"warnings", (*Started)["warnings"]},
+    };
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSimStop(const SimStopParams& /*Params*/) {
+    return TargetRuntime.StopPlay();
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimSetSpeed(const SimSetSpeedParams& Params) {

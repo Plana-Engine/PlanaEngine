@@ -24,6 +24,8 @@ struct RigidBodyComponent {
     core::Vec3 InitialAngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
     bool Enabled = true;
 
+    bool operator==(const RigidBodyComponent&) const = default;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -34,6 +36,8 @@ struct LockedAxesComponent {
     bool LockRotationX = false;
     bool LockRotationY = false;
     bool LockRotationZ = false;
+
+    bool operator==(const LockedAxesComponent&) const = default;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -64,6 +68,8 @@ struct ColliderComponent {
     f32 RestitutionOverride = -1.0f;
     core::MeshPath MeshAssetPath;
     bool Enabled = true;
+
+    bool operator==(const ColliderComponent&) const = default;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
