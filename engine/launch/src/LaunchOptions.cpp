@@ -253,6 +253,17 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
+        .Name = "--save-dir",
+        .ValueName = "<DIR>",
+        .Help = "Folder behind the writable save/ mount (default <repo>/scratch/saves/<game>)",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.SaveDirectory = std::string(Value);
+            return {};
+        },
+    },
+    LaunchFlag{
         .Name = "--language",
         .ValueName = "<CODE>",
         .Help = "Language the UI shows: its localization/<CODE>.json string tables (default: the project's default "
@@ -733,6 +744,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.InitialScenePath = Options.SceneFilePath;
     Config.InitialUiScreenPath = Options.UiScreenPath;
     Config.CaptureDirectory = Options.CaptureDirectory;
+    Config.SaveDirectory = Options.SaveDirectory;
     Config.EnableHotReload = Options.EnableHotReload;
     Config.UiLanguage = Options.UiLanguage;
     Config.UiPseudoLocalized = Options.UiPseudoLocalized;

@@ -220,6 +220,7 @@ ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Pr
 AiChatPanel::AiChatPanel(
     agent::EditorCommandRegistry& InCommands,
     ClaimedAiChatDirectory ChatState,
+    u16 RestartAgentPort,
     bool ConnectAtStart,
     runtime::GameLibrary* GameLibrary
 )
@@ -227,6 +228,7 @@ AiChatPanel::AiChatPanel(
     , RuntimePtr(&InCommands.GetRuntime())
     , StateDirectory(std::move(ChatState.Directory))
     , StateLock(std::move(ChatState.Lock))
+    , AgentPort(RestartAgentPort)
     , AutoConnect(ConnectAtStart)
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
@@ -789,6 +791,10 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
         "--ai-chat-dir",
         platform::PathToUtf8(StateDirectory)
     );
+    if (AgentPort != 0) {
+        Plan.Arguments =
+            agent::ReplaceFlagArgument(std::move(Plan.Arguments), "--agent-port", std::to_string(AgentPort));
+    }
 
     const std::string PlanPath = GetRestartPlanPath(StateDirectory).string();
     const platform::ProcessLaunchRequest Script =

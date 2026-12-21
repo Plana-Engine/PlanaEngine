@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -72,6 +73,28 @@ struct PlaytestRunParams;
 
 struct RebuildRestartOptions {
     bool Fresh = false;
+};
+
+// One agent session at a time may hold the engine: agent.auth with "claim": true, kept until that connection closes.
+// Every agent server of the engine shares it (the Editor AI chat runs its own), so plana_mcp.py relays take a free
+// engine or start their own and parallel agent sessions never drive one engine.
+class AgentSessionClaim {
+public:
+    [[nodiscard]] u64 MakeConnectionId() noexcept {
+        return NextConnectionId.fetch_add(1, std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool TryTake(u64 ConnectionId) noexcept {
+        u64 Free = 0;
+        return Holder.compare_exchange_strong(Free, ConnectionId, std::memory_order_acq_rel);
+    }
+    void Release(u64 ConnectionId) noexcept {
+        u64 Held = ConnectionId;
+        (void)Holder.compare_exchange_strong(Held, 0, std::memory_order_acq_rel);
+    }
+
+private:
+    std::atomic<u64> Holder{0};
+    std::atomic<u64> NextConnectionId{1};
 };
 
 class RebuildRestartSwitch {
@@ -155,6 +178,10 @@ public:
     }
     [[nodiscard]] const UndoStack& GetUndoStack() const noexcept {
         return Undo;
+    }
+
+    [[nodiscard]] AgentSessionClaim& GetAgentSessionClaim() noexcept {
+        return SessionClaim;
     }
 
     // The Editor AI chat makes it available while it can carry the restart out.
@@ -242,6 +269,7 @@ private:
     u64 CommandsFailed = 0;
     bool QuitRequested = false;
     RebuildRestartSwitch RebuildRestart;
+    AgentSessionClaim SessionClaim;
     std::vector<EditorCommand> CachedCommands;
     usize CachedComponentCount = 0;
 };

@@ -45,6 +45,7 @@ struct LaunchOptions {
     std::string ContentRootDirectory;  // --content-root
     std::string GameContentRootDirectory;  // --game-content-root
     std::string CaptureDirectory;  // --capture-dir
+    std::string SaveDirectory;  // --save-dir
     bool EnableHotReload = true;  // --no-hot-reload
     std::string UiLanguage;  // --language; empty = the project's default language
     bool UiPseudoLocalized = false;  // --pseudo-localize
