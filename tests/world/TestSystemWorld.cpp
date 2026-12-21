@@ -282,6 +282,61 @@ TEST_CASE("Commands insert and remove components at the sync point with their en
     CHECK_FALSE(Target.IsAlive(Gone));
 }
 
+TEST_CASE("Component rule checks notice a transfer with unchanged pool sizes", "[world][ecs]") {
+    world::World Target;
+    const auto Camera = Target.Spawn("camera");
+    const auto Other = Target.Spawn("other");
+    Target.AddOrReplace<world::TransformComponent>(Camera);
+    Target.AddOrReplace<world::CameraComponent>(Camera);
+    Target.AddOrReplace<world::ProjectionComponent>(Camera);
+    REQUIRE(Target.RecheckComponentRules().empty());
+
+    REQUIRE(Target.Remove<world::ProjectionComponent>(Camera));
+    Target.AddOrReplace<world::ProjectionComponent>(Other);
+    CHECK(Target.RecheckComponentRules().find("Projection needs Camera") != std::string::npos);
+    Target.Set(Camera, world::TransformComponent{.Position = {1.0, 0.0, 0.0}});
+    CHECK(Target.RecheckComponentRules().empty());
+
+    REQUIRE(Target.Remove<world::ProjectionComponent>(Other));
+    Target.AddOrReplace<world::ProjectionComponent>(Camera);
+    CHECK(Target.RecheckComponentRules().empty());
+}
+
+TEST_CASE("Interleaved commands preserve first appearance and each entity's edit order", "[world][ecs][commands]") {
+    world::World Target;
+    const auto First = Target.Spawn("first");
+    const auto Second = Target.Spawn("second");
+    auto& Queue = Target.GetCommands();
+    Queue.Insert(Second, world::ProjectionComponent{});
+    Queue.Insert(First, world::TransformComponent{.Position = {1.0, 0.0, 0.0}});
+    Queue.Insert(Second, world::CameraComponent{});
+    Queue.Remove<world::TransformComponent>(First);
+    Queue.Insert(Second, world::TransformComponent{});
+    Queue.Insert(First, world::TransformComponent{.Position = {2.0, 0.0, 0.0}});
+    Target.ApplyCommands();
+
+    REQUIRE(Target.Has<world::ProjectionComponent>(Second));
+    CHECK(Target.Get<world::TransformComponent>(First).Position.X == 2.0);
+    const auto Entities = Target.RegisterComponent<world::TransformComponent>().GetDenseEntities();
+    REQUIRE(Entities.size() == 2);
+    CHECK(Entities[0] == Second);
+    CHECK(Entities[1] == First);
+}
+
+TEST_CASE("Queued edits distinguish a reused slot from its former occupant", "[world][ecs][commands]") {
+    world::World Target;
+    const auto Gone = Target.Spawn("gone");
+    Target.GetCommands().Insert(Gone, world::TransformComponent{});
+    REQUIRE(Target.Despawn(Gone));
+    const auto Live = Target.Spawn("live");
+    REQUIRE(Live.Index == Gone.Index);
+    REQUIRE(Live.Generation != Gone.Generation);
+    Target.GetCommands().Insert(Live, world::TransformComponent{.Position = {3.0, 0.0, 0.0}});
+    Target.ApplyCommands();
+    REQUIRE(Target.Has<world::TransformComponent>(Live));
+    CHECK(Target.Get<world::TransformComponent>(Live).Position.X == 3.0);
+}
+
 TEST_CASE("Commands edits that break the component rules change nothing and fail an assert", "[world][ecs][commands]") {
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     std::vector<std::string> Messages;
@@ -296,9 +351,12 @@ TEST_CASE("Commands edits that break the component rules change nothing and fail
     const test::ScopedConsoleSilence Silence;
     world::World Target;
     const world::EntityId Lonely = Target.Spawn("lonely");
+    const auto Valid = Target.Spawn("valid");
     Target.GetCommands().Insert(Lonely, world::TransformComponent{});
+    Target.GetCommands().Insert(Valid, world::TransformComponent{});
     Target.GetCommands().Insert(Lonely, world::DepthOfFieldComponent{});
     Target.ApplyCommands();
+    CHECK(Target.Has<world::TransformComponent>(Valid));
     CHECK_FALSE(Target.Has<world::DepthOfFieldComponent>(Lonely));
     CHECK_FALSE(Target.Has<world::TransformComponent>(Lonely));
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
