@@ -34,21 +34,8 @@ namespace {
 
 }  // namespace
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::World& SourceWorld) {
-    core::Json ComponentProperties = core::Json::MakeObject();
-    for (const core::TypeDescriptor* Description : SourceWorld.GetRegisteredComponents()) {
-        if (Description->Name != "Name") {
-            ComponentProperties[Description->Name] = Description->BuildJsonSchema();
-        }
-    }
-    const core::Json ComponentsMapSchema{
-        {"type", "object"},
-        {"properties", ComponentProperties},
-        {"additionalProperties", false},
-    };
-
-    std::vector<EditorCommand> Table;
+// Reads of the World and of one entity.
+void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Table) {
     core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
     for (const std::string_view Name : runtime::Runtime::GetEngineStateNames()) {
         EngineStateTargets.PushBack(Name);
@@ -117,6 +104,21 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .InputSchema = EntityLocalToWorldParams::DescribeType().BuildJsonSchema(),
         }
     );
+}
+
+// Spawning, changing and removing entities and prefabs, and importing content.
+void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld) {
+    core::Json ComponentProperties = core::Json::MakeObject();
+    for (const core::TypeDescriptor* Description : SourceWorld.GetRegisteredComponents()) {
+        if (Description->Name != "Name") {
+            ComponentProperties[Description->Name] = Description->BuildJsonSchema();
+        }
+    }
+    const core::Json ComponentsMapSchema{
+        {"type", "object"},
+        {"properties", ComponentProperties},
+        {"additionalProperties", false},
+    };
 
     Table.push_back(
         EditorCommand{
@@ -227,7 +229,10 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .InputSchema = EntityTargetParams::DescribeType().BuildJsonSchema(),
         }
     );
+}
 
+// Stepping, pausing and rewinding the simulation, and its requests and messages.
+void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
@@ -332,7 +337,10 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .InputSchema = SimStopParams::DescribeType().BuildJsonSchema(),
         }
     );
+}
 
+// Captures, the log and timings.
+void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
@@ -427,7 +435,10 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .InputSchema = PerformanceInspectParams::DescribeType().BuildJsonSchema(),
         }
     );
+}
 
+// Edit history, scenes, content and tuning files.
+void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
@@ -568,7 +579,10 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .InputSchema = TuningSaveParams::DescribeType().BuildJsonSchema(),
         }
     );
+}
 
+// Debug drawing, quitting or restarting the engine, and materials.
+void EditorCommandRegistry::AddEngineAndMaterialCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
@@ -665,7 +679,10 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .InputSchema = MaterialSaveParams::DescribeType().BuildJsonSchema(),
         }
     );
+}
 
+// Replays and playtests.
+void EditorCommandRegistry::AddReplayCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
@@ -732,7 +749,17 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
             .InputSchema = PlaytestRunParams::DescribeType().BuildJsonSchema(),
         }
     );
+}
 
+std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::World& SourceWorld) {
+    std::vector<EditorCommand> Table;
+    AddWorldQueryCommands(Table);
+    AddWorldEditCommands(Table, SourceWorld);
+    AddSimulationCommands(Table);
+    AddCaptureAndLogCommands(Table);
+    AddSceneCommands(Table);
+    AddEngineAndMaterialCommands(Table);
+    AddReplayCommands(Table);
     for (EditorCommand& Command : Table) {
         switch (Command.Kind) {
             case EditorCommandKind::Query:
