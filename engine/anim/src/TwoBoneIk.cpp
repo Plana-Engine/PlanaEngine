@@ -37,9 +37,9 @@ namespace {
     const core::Vec3 V = ToDirection / std::sqrt(ToLengthSquared);
     const f32 CosTheta = glm::dot(U, V);
     if (CosTheta <= -0.99999f) {
-        core::Vec3 Orthogonal = glm::cross(core::Vec3{1.0f, 0.0f, 0.0f}, U);
+        core::Vec3 Orthogonal = glm::cross(core::Axis::Right, U);
         if (glm::dot(Orthogonal, Orthogonal) < 1e-6f) {
-            Orthogonal = glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, U);
+            Orthogonal = glm::cross(core::Axis::Up, U);
         }
         Orthogonal = glm::normalize(Orthogonal);
         return core::Quat{0.0f, Orthogonal.x, Orthogonal.y, Orthogonal.z};
@@ -271,7 +271,7 @@ bool SolveTwoBoneIk(
             DesiredEndModelRotation = Target.TargetEndModelRotation;
             AlignWeight = std::clamp(Target.Weight * Target.EndRotationWeight, 0.0f, 1.0f);
         } else if (Target.AlignEndNormal) {
-            const core::Vec3 UpAxis{0.0f, 1.0f, 0.0f};
+            const core::Vec3 UpAxis = core::Axis::Up;
             const f32 NLengthSquared = glm::dot(Target.TargetEndModelNormal, Target.TargetEndModelNormal);
             if (NLengthSquared > 1e-6f) {
                 core::Vec3 ClampedN = Target.TargetEndModelNormal / std::sqrt(NLengthSquared);

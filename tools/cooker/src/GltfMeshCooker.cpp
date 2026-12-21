@@ -98,8 +98,8 @@ void GenerateMissingNormalsAndTangents(
         }
         for (usize Index = 0; Index < Vertices.size(); ++Index) {
             const f32 LengthSquared = glm::dot(AccumulatedNormals[Index], AccumulatedNormals[Index]);
-            const core::Vec3 Normal = LengthSquared > 1e-10f ? (AccumulatedNormals[Index] / std::sqrt(LengthSquared))
-                                                             : core::Vec3{0.0f, 1.0f, 0.0f};
+            const core::Vec3 Normal =
+                LengthSquared > 1e-10f ? (AccumulatedNormals[Index] / std::sqrt(LengthSquared)) : core::Axis::Up;
             Vertices[Index].Normal = {Normal.x, Normal.y, Normal.z};
         }
     }
@@ -159,8 +159,7 @@ void GenerateMissingNormalsAndTangents(
                     (glm::dot(glm::cross(Normal, OrthogonalTangent), Tangent2[Index]) > 0.0f) ? -1.0f : 1.0f;
                 Vertices[Index].Tangent = {OrthogonalTangent.x, OrthogonalTangent.y, OrthogonalTangent.z, Handedness};
             } else {
-                const core::Vec3 Axis =
-                    (std::abs(Normal.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
+                const core::Vec3 Axis = (std::abs(Normal.y) < 0.99f) ? core::Axis::Up : core::Axis::Right;
                 const core::Vec3 FallbackT = glm::normalize(glm::cross(Axis, Normal));
                 Vertices[Index].Tangent = {FallbackT.x, FallbackT.y, FallbackT.z, 1.0f};
             }

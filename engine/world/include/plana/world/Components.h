@@ -102,10 +102,7 @@ struct TransformComponent {
         return Position.Translated(TransformVector(Local));
     }
 
-    void SetLookAt(
-        const core::WorldPosition64& Target,
-        const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}
-    ) noexcept {
+    void SetLookAt(const core::WorldPosition64& Target, const core::Vec3& WorldUp = core::Axis::Up) noexcept {
         const core::DVec3 Delta = Target.OffsetFrom(Position);
         const f64 DistanceSquared = glm::dot(Delta, Delta);
         if (DistanceSquared <= 1e-16) {

@@ -169,7 +169,7 @@ std::vector<u8> DownsampleRgba8Mip(
                 if (LengthSquared > 1e-8f) {
                     NormalVector = NormalVector / std::sqrt(LengthSquared);
                 } else {
-                    NormalVector = core::Vec3{0.0f, 0.0f, 1.0f};
+                    NormalVector = core::FlatTangentSpaceNormal;
                 }
                 const core::Vec3 Packed = NormalVector * 0.5f + core::Vec3{0.5f};
                 Average = core::Vec4{Packed.x, Packed.y, Packed.z, Average.w};

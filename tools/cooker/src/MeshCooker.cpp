@@ -92,8 +92,8 @@ void ComputeBoundsForIndices(
 
 u32 EncodeOctahedralNormal(const core::Vec3& Normal) noexcept {
     const f32 LengthSquared = glm::dot(Normal, Normal);
-    core::Vec3 N = (LengthSquared > 1e-12f && std::isfinite(LengthSquared)) ? (Normal / std::sqrt(LengthSquared))
-                                                                            : core::Vec3{0.0f, 1.0f, 0.0f};
+    core::Vec3 N =
+        (LengthSquared > 1e-12f && std::isfinite(LengthSquared)) ? (Normal / std::sqrt(LengthSquared)) : core::Axis::Up;
     const f32 AbsoluteSum = std::abs(N.x) + std::abs(N.y) + std::abs(N.z);
     N /= std::max(AbsoluteSum, 1e-8f);
     core::Vec2 Oct{N.x, N.y};

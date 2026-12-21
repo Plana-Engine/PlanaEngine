@@ -171,7 +171,7 @@ struct SpringBoneJointDescription {
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
     f32 GravityPower = 0.0f;
-    core::Vec3 GravityDirection{0.0f, -1.0f, 0.0f};
+    core::Vec3 GravityDirection = -core::Axis::Up;
     f32 DragForce = 0.5f;
     // Largest swing (radians) of the tail away from its animated rest direction; 0 = unlimited. Set from
     // MMD joint rotation limits by the PMX converter (`extras.plana.maxAngle` on the VRMC_springBone joint).

@@ -183,7 +183,7 @@ core::Quat FlatFootRotation(
     }
     const f32 PitchRad = std::atan2(AnkleToBall.y, HeadingM);
     const f32 BindPitchRad = std::atan2(BindAnkleToBall.y, BindHeadingM);
-    const core::Vec3 Axis = glm::cross(Heading / HeadingM, core::Vec3{0.0f, 1.0f, 0.0f});
+    const core::Vec3 Axis = glm::cross(Heading / HeadingM, core::Axis::Up);
     return glm::angleAxis(BindPitchRad - PitchRad, Axis);
 }
 

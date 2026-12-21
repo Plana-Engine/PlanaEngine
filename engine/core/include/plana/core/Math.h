@@ -100,6 +100,9 @@ struct Axis {
     static constexpr Vec3 Up{0.0f, 1.0f, 0.0f};
 };
 
+// A tangent-space normal map's flat normal: straight out of the surface (+Z in tangent space, not a world axis).
+inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
+
 [[nodiscard]] inline Vec3 YawForward(f32 YawRad) noexcept {
     return Vec3{-std::sin(YawRad), 0.0f, -std::cos(YawRad)};
 }
@@ -150,7 +153,7 @@ struct Axis {
 [[nodiscard]] inline Quat QuatFromPitchYawRollDeg(const Vec3& PitchYawRollDeg) noexcept {
     const Vec3 Radians = glm::radians(PitchYawRollDeg);
     return glm::angleAxis(Radians.y, Axis::Up) * glm::angleAxis(Radians.x, Axis::Right) *
-        glm::angleAxis(Radians.z, Vec3{0.0f, 0.0f, 1.0f});
+        glm::angleAxis(Radians.z, -Axis::Forward);
 }
 
 [[nodiscard]] inline Vec3 PitchYawRollDegOf(const Quat& Rotation) noexcept {

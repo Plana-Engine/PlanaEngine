@@ -80,7 +80,7 @@ struct PhysicsQueryFilter {
 
 struct RaycastQuery {
     core::WorldPosition64 Origin{};
-    core::Vec3 Direction{0.0f, -1.0f, 0.0f};
+    core::Vec3 Direction = -core::Axis::Up;
     f64 MaxDistance = 1000.0;
     PhysicsQueryFilter Filter{};
 };
@@ -88,7 +88,7 @@ struct RaycastQuery {
 struct RaycastHit {
     bool Hit = false;
     core::WorldPosition64 Position{};
-    core::Vec3 Normal{0.0f, 1.0f, 0.0f};
+    core::Vec3 Normal = core::Axis::Up;
     f64 Distance = 0.0;
     f64 Fraction = 1.0;
     world::EntityId Entity{};
@@ -117,7 +117,7 @@ struct SweepHit {
     bool Hit = false;
     core::WorldPosition64 CentroidAtHit{};
     core::WorldPosition64 ContactPoint{};
-    core::Vec3 Normal{0.0f, 1.0f, 0.0f};
+    core::Vec3 Normal = core::Axis::Up;
     f64 Fraction = 1.0;
     world::EntityId Entity{};
     SurfaceType Surface = SurfaceType::Default;
@@ -149,7 +149,7 @@ struct CapsuleOverlapQuery {
 struct OverlapHit {
     world::EntityId Entity{};
     core::WorldPosition64 ContactPoint{};
-    core::Vec3 PenetrationNormal{0.0f, 1.0f, 0.0f};
+    core::Vec3 PenetrationNormal = core::Axis::Up;
     f32 PenetrationDepthM = 0.0f;
     SurfaceType Surface = SurfaceType::Default;
     core::StringId Layer = DefaultPhysicsLayer;
@@ -162,7 +162,7 @@ struct CollisionMessage {
     world::EntityRef EntityA{};
     world::EntityRef EntityB{};
     core::WorldPosition64 ContactPoint{};
-    core::Vec3 WorldNormal{0.0f, 1.0f, 0.0f};
+    core::Vec3 WorldNormal = core::Axis::Up;
     f32 NormalImpulseNs = 0.0f;
     f32 RelativeSpeedMps = 0.0f;
     SurfaceType SurfaceA = SurfaceType::Default;
@@ -174,7 +174,7 @@ struct CollisionMessage {
 struct ContactSide {
     world::EntityId Mine{};
     world::EntityId Other{};
-    core::Vec3 NormalToOther{0.0f, 1.0f, 0.0f};
+    core::Vec3 NormalToOther = core::Axis::Up;
 };
 
 template <typename SourceType>

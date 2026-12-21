@@ -140,9 +140,9 @@ core::Quat ShortestArcQuat(const core::Vec3& FromUnit, const core::Vec3& ToUnit)
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
     if (CosTheta < -0.99995f) {
-        core::Vec3 Orthogonal = glm::cross(core::Vec3{0.0f, 0.0f, 1.0f}, FromUnit);
+        core::Vec3 Orthogonal = glm::cross(-core::Axis::Forward, FromUnit);
         if (glm::dot(Orthogonal, Orthogonal) < 1e-6f) {
-            Orthogonal = glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, FromUnit);
+            Orthogonal = glm::cross(core::Axis::Up, FromUnit);
         }
         Orthogonal = glm::normalize(Orthogonal);
         return core::Quat{0.0f, Orthogonal.x, Orthogonal.y, Orthogonal.z};
@@ -574,7 +574,7 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
     const core::Quat IdentityQ{1.0f, 0.0f, 0.0f, 0.0f};
     const core::Vec3 LeftAxis = -core::Axis::Right;
     const core::Vec3 RightAxis = core::Axis::Right;
-    const core::Vec3 DownAxis{0.0f, -1.0f, 0.0f};
+    const core::Vec3 DownAxis = -core::Axis::Up;
 
     const core::Quat LUpperSwing =
         CalibrateLimbSegment(HumanoidBoneId::LeftUpperArm, HumanoidBoneId::LeftLowerArm, LeftAxis, IdentityQ);

@@ -2046,9 +2046,9 @@ void PhysicsWorld::EmitDebugDraw(
                             OutDebugDraw.AddWireCapsule(ShapeCenter, Rad, HalfH, ShapeRotation, WireColor);
                             break;
                         }
-                        const core::Vec3 UpAxis = ShapeRotation * core::Vec3{0.0f, 1.0f, 0.0f};
-                        const core::Vec3 RightAxis = ShapeRotation * core::Vec3{1.0f, 0.0f, 0.0f};
-                        const core::Vec3 ForwardAxis = ShapeRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+                        const core::Vec3 UpAxis = ShapeRotation * core::Axis::Up;
+                        const core::Vec3 RightAxis = ShapeRotation * core::Axis::Right;
+                        const core::Vec3 ForwardAxis = ShapeRotation * core::Axis::Forward;
                         const core::WorldPosition64 Top = ShapeCenter.Translated(UpAxis * HalfH);
                         const core::WorldPosition64 Bot = ShapeCenter.Translated(-UpAxis * HalfH);
                         DrawWireCircle(OutDebugDraw, Top, RightAxis, ForwardAxis, Rad, WireColor, 14);

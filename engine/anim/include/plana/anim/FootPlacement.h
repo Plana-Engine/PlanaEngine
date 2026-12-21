@@ -21,7 +21,7 @@ namespace plana::anim {
 struct FootGroundHit {
     bool Hit = false;
     core::WorldPosition64 Position{};
-    core::Vec3 Normal{0.0f, 1.0f, 0.0f};
+    core::Vec3 Normal = core::Axis::Up;
 };
 
 // Casts one ray straight down from Origin for DistanceM. Animation has no scene queries, so the caller that can see

@@ -214,7 +214,7 @@ void SolveFootPlacement(
     const anim::FootGroundProbe ProbeGround = [&](const core::WorldPosition64& Origin, f64 DistanceM) {
         physics::RaycastQuery Ray{};
         Ray.Origin = Origin;
-        Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
+        Ray.Direction = -core::Axis::Up;
         Ray.MaxDistance = DistanceM;
         Ray.Filter.LayerMask = IkGroundMask;
         Ray.Filter.IgnoreEntities = std::span<const world::EntityId>(&ProbedEntity, 1u);
@@ -281,9 +281,8 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
                 );
             } else {
                 if (std::abs(RootDelta.YawDeltaRad) > 1e-6f) {
-                    Transform.Rotation = glm::normalize(
-                        glm::angleAxis(RootDelta.YawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Transform.Rotation
-                    );
+                    Transform.Rotation =
+                        glm::normalize(glm::angleAxis(RootDelta.YawDeltaRad, core::Axis::Up) * Transform.Rotation);
                 }
                 Transform.Position = Transform.Position.Translated(WorldDelta);
                 ActiveWorld.Set(Entity, Transform);

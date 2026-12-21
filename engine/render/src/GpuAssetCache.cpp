@@ -279,10 +279,8 @@ bool GpuAssetCache::ImplState::UploadProceduralGeometry() {
     std::vector<asset::PbrStaticVertex> ProceduralVertices(Atlas.Vertices.size());
     for (usize Index = 0; Index < Atlas.Vertices.size(); ++Index) {
         const StaticMeshVertex& Source = Atlas.Vertices[Index];
-        const core::Vec3 Normal =
-            glm::length(Source.Normal) > 1e-5f ? glm::normalize(Source.Normal) : core::Vec3{0.0f, 1.0f, 0.0f};
-        const core::Vec3 Axis =
-            (std::abs(Normal.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
+        const core::Vec3 Normal = glm::length(Source.Normal) > 1e-5f ? glm::normalize(Source.Normal) : core::Axis::Up;
+        const core::Vec3 Axis = (std::abs(Normal.y) < 0.99f) ? core::Axis::Up : core::Axis::Right;
         const core::Vec3 Tangent = glm::normalize(glm::cross(Axis, Normal));
         ProceduralVertices[Index].Position = {Source.Position.x, Source.Position.y, Source.Position.z};
         ProceduralVertices[Index].Normal = {Normal.x, Normal.y, Normal.z};

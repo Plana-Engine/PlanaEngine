@@ -25,9 +25,9 @@ constexpr f32 MinRodContactParam = 0.1f;
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
     if (CosAngle <= -1.0f + 1.0e-6f) {
-        core::Vec3 Axis = glm::cross(core::Vec3{1.0f, 0.0f, 0.0f}, From);
+        core::Vec3 Axis = glm::cross(core::Axis::Right, From);
         if (glm::dot(Axis, Axis) < 1.0e-6f) {
-            Axis = glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, From);
+            Axis = glm::cross(core::Axis::Up, From);
         }
         Axis = glm::normalize(Axis);
         return core::Quat{0.0f, Axis.x, Axis.y, Axis.z};
@@ -132,10 +132,10 @@ bool ResolveColliderOnBoneSphere(
         Perpendicular = FallbackDirection - Axis * glm::dot(FallbackDirection, Axis);
         PerpendicularLengthSquared = glm::dot(Perpendicular, Perpendicular);
         if (PerpendicularLengthSquared <= 1.0e-10f) {
-            Perpendicular = glm::cross(Axis, core::Vec3{0.0f, 1.0f, 0.0f});
+            Perpendicular = glm::cross(Axis, core::Axis::Up);
             PerpendicularLengthSquared = glm::dot(Perpendicular, Perpendicular);
             if (PerpendicularLengthSquared <= 1.0e-10f) {
-                Perpendicular = glm::cross(Axis, core::Vec3{1.0f, 0.0f, 0.0f});
+                Perpendicular = glm::cross(Axis, core::Axis::Right);
                 PerpendicularLengthSquared = glm::dot(Perpendicular, Perpendicular);
             }
         }
@@ -162,10 +162,10 @@ bool ClampSwingAngle(
     core::Vec3 Perpendicular = TailDirection - RestDirection * CosTail;
     f32 PerpendicularLengthSquared = glm::dot(Perpendicular, Perpendicular);
     if (PerpendicularLengthSquared <= 1.0e-10f) {
-        Perpendicular = glm::cross(RestDirection, core::Vec3{0.0f, 1.0f, 0.0f});
+        Perpendicular = glm::cross(RestDirection, core::Axis::Up);
         PerpendicularLengthSquared = glm::dot(Perpendicular, Perpendicular);
         if (PerpendicularLengthSquared <= 1.0e-10f) {
-            Perpendicular = glm::cross(RestDirection, core::Vec3{1.0f, 0.0f, 0.0f});
+            Perpendicular = glm::cross(RestDirection, core::Axis::Right);
             PerpendicularLengthSquared = glm::dot(Perpendicular, Perpendicular);
         }
     }
@@ -360,7 +360,7 @@ void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, S
     const f32 DirectionLengthSquared = glm::dot(Source.GravityDirection, Source.GravityDirection);
     Destination.GravityDirection = (std::isfinite(DirectionLengthSquared) && DirectionLengthSquared > 1.0e-12f)
         ? (Source.GravityDirection / std::sqrt(DirectionLengthSquared))
-        : core::Vec3{0.0f, -1.0f, 0.0f};
+        : -core::Axis::Up;
     Destination.DragForce = std::isfinite(Source.DragForce) ? std::clamp(Source.DragForce, 0.0f, 1.0f) : 0.5f;
     Destination.MaxAngleRad =
         (std::isfinite(Source.MaxAngleRad) && Source.MaxAngleRad > 0.0f && Source.MaxAngleRad < std::numbers::pi_v<f32>)

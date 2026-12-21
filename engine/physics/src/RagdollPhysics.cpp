@@ -69,10 +69,10 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .DefaultEndModel = core::Vec3{0.0f, 1.50f, 0.0f},
         .MassFraction = 0.26f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
-        .ParentTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
-        .ChildTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
+        .ParentTPoseAxis = core::Axis::Up,
+        .ParentTPoseSecondaryAxis = core::Axis::Forward,
+        .ChildTPoseAxis = core::Axis::Up,
+        .ChildTPoseSecondaryAxis = core::Axis::Forward,
     },
     RagdollPartDescription{
         .Name = "Head",
@@ -84,10 +84,10 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .DefaultEndModel = core::Vec3{0.0f, 1.72f, 0.0f},
         .MassFraction = 0.08f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
-        .ParentTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
-        .ChildTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
+        .ParentTPoseAxis = core::Axis::Up,
+        .ParentTPoseSecondaryAxis = core::Axis::Forward,
+        .ChildTPoseAxis = core::Axis::Up,
+        .ChildTPoseSecondaryAxis = core::Axis::Forward,
     },
     RagdollPartDescription{
         .Name = "LeftUpperArm",
@@ -100,9 +100,9 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .MassFraction = 0.05f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
         .ParentTPoseAxis = core::Vec3{-ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
-        .ChildTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
+        .ParentTPoseSecondaryAxis = core::Axis::Forward,
+        .ChildTPoseAxis = -core::Axis::Right,
+        .ChildTPoseSecondaryAxis = core::Axis::Forward,
     },
     RagdollPartDescription{
         .Name = "LeftLowerArm",
@@ -114,10 +114,10 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .DefaultEndModel = core::Vec3{-0.72f, 1.44f, 0.0f},
         .MassFraction = 0.03f,
         .ConstraintKind = LimbConstraintKind::HingeLeftElbow,
-        .ParentTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
-        .ChildTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
+        .ParentTPoseAxis = -core::Axis::Up,
+        .ParentTPoseSecondaryAxis = -core::Axis::Right,
+        .ChildTPoseAxis = -core::Axis::Up,
+        .ChildTPoseSecondaryAxis = -core::Axis::Right,
     },
     RagdollPartDescription{
         .Name = "RightUpperArm",
@@ -130,9 +130,9 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .MassFraction = 0.05f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
         .ParentTPoseAxis = core::Vec3{ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
-        .ChildTPoseAxis = core::Vec3{1.0f, 0.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
+        .ParentTPoseSecondaryAxis = core::Axis::Forward,
+        .ChildTPoseAxis = core::Axis::Right,
+        .ChildTPoseSecondaryAxis = core::Axis::Forward,
     },
     RagdollPartDescription{
         .Name = "RightLowerArm",
@@ -144,10 +144,10 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .DefaultEndModel = core::Vec3{0.72f, 1.44f, 0.0f},
         .MassFraction = 0.03f,
         .ConstraintKind = LimbConstraintKind::HingeRightElbow,
-        .ParentTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{1.0f, 0.0f, 0.0f},
-        .ChildTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{1.0f, 0.0f, 0.0f},
+        .ParentTPoseAxis = core::Axis::Up,
+        .ParentTPoseSecondaryAxis = core::Axis::Right,
+        .ChildTPoseAxis = core::Axis::Up,
+        .ChildTPoseSecondaryAxis = core::Axis::Right,
     },
     RagdollPartDescription{
         .Name = "LeftUpperLeg",
@@ -159,10 +159,10 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .DefaultEndModel = core::Vec3{-0.10f, 0.50f, 0.0f},
         .MassFraction = 0.09f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
-        .ParentTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
-        .ChildTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
+        .ParentTPoseAxis = -core::Axis::Up,
+        .ParentTPoseSecondaryAxis = core::Axis::Forward,
+        .ChildTPoseAxis = -core::Axis::Up,
+        .ChildTPoseSecondaryAxis = core::Axis::Forward,
     },
     RagdollPartDescription{
         .Name = "LeftLowerLeg",
@@ -174,10 +174,10 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .DefaultEndModel = core::Vec3{-0.10f, 0.08f, 0.0f},
         .MassFraction = 0.06f,
         .ConstraintKind = LimbConstraintKind::HingeKnee,
-        .ParentTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, -1.0f, 0.0f},
+        .ParentTPoseAxis = -core::Axis::Right,
+        .ParentTPoseSecondaryAxis = -core::Axis::Up,
+        .ChildTPoseAxis = -core::Axis::Right,
+        .ChildTPoseSecondaryAxis = -core::Axis::Up,
     },
     RagdollPartDescription{
         .Name = "RightUpperLeg",
@@ -189,10 +189,10 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .DefaultEndModel = core::Vec3{0.10f, 0.50f, 0.0f},
         .MassFraction = 0.09f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
-        .ParentTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
-        .ChildTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
+        .ParentTPoseAxis = -core::Axis::Up,
+        .ParentTPoseSecondaryAxis = core::Axis::Forward,
+        .ChildTPoseAxis = -core::Axis::Up,
+        .ChildTPoseSecondaryAxis = core::Axis::Forward,
     },
     RagdollPartDescription{
         .Name = "RightLowerLeg",
@@ -204,10 +204,10 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         .DefaultEndModel = core::Vec3{0.10f, 0.08f, 0.0f},
         .MassFraction = 0.06f,
         .ConstraintKind = LimbConstraintKind::HingeKnee,
-        .ParentTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, -1.0f, 0.0f},
+        .ParentTPoseAxis = -core::Axis::Right,
+        .ParentTPoseSecondaryAxis = -core::Axis::Up,
+        .ChildTPoseAxis = -core::Axis::Right,
+        .ChildTPoseSecondaryAxis = -core::Axis::Up,
     },
 }};
 
@@ -241,9 +241,9 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
     if (DotY < -0.9999f) {
-        return glm::angleAxis(glm::pi<f32>(), core::Vec3{1.0f, 0.0f, 0.0f});
+        return glm::angleAxis(glm::pi<f32>(), core::Axis::Right);
     }
-    const core::Vec3 Axis = glm::normalize(glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, TargetUnitDirection));
+    const core::Vec3 Axis = glm::normalize(glm::cross(core::Axis::Up, TargetUnitDirection));
     return SafeNormalizeQuat(glm::angleAxis(std::acos(DotY), Axis));
 }
 
@@ -254,8 +254,7 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
 ) {
     const f32 SafeRadius = std::max(0.025f, Radius);
     const f32 SegmentLength = glm::length(SegmentLocalVector);
-    const core::Vec3 UnitDirection =
-        (SegmentLength > 1e-4f) ? (SegmentLocalVector / SegmentLength) : core::Vec3{0.0f, 1.0f, 0.0f};
+    const core::Vec3 UnitDirection = (SegmentLength > 1e-4f) ? (SegmentLocalVector / SegmentLength) : core::Axis::Up;
     const core::Vec3 MidLocal = SegmentLocalVector * 0.5f;
     const f32 HalfCylHeight = std::max(0.008f, 0.5f * (SegmentLength - 2.0f * SafeRadius));
 
@@ -282,7 +281,7 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
         Candidate = glm::cross(UnitPrimary, Alt);
         LengthSquared = glm::dot(Candidate, Candidate);
     }
-    return (LengthSquared > 1e-8f) ? (Candidate / std::sqrt(LengthSquared)) : core::Vec3{0.0f, 1.0f, 0.0f};
+    return (LengthSquared > 1e-8f) ? (Candidate / std::sqrt(LengthSquared)) : core::Axis::Up;
 }
 
 }  // namespace
@@ -789,13 +788,13 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld,
         FacingXz = core::Vec2{PelvisForwardWorld.x, PelvisForwardWorld.z};
     }
     const f32 UprightYaw = (glm::dot(FacingXz, FacingXz) > 1e-6f) ? core::YawOfXz(FacingXz) : 0.0f;
-    const core::Quat UprightRotation = glm::angleAxis(UprightYaw, core::Vec3{0.0f, 1.0f, 0.0f});
+    const core::Quat UprightRotation = glm::angleAxis(UprightYaw, core::Axis::Up);
 
     const f64 GroundFallbackOffset = static_cast<f64>(Record.ActiveTuning.FallbackGroundOffsetM);
     core::WorldPosition64 GroundOrigin{PelvisPosition.X, PelvisPosition.Y - GroundFallbackOffset, PelvisPosition.Z};
     RaycastQuery FloorRay{};
     FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.85f, 0.0f});
-    FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
+    FloorRay.Direction = -core::Axis::Up;
     FloorRay.MaxDistance = 2.60;
     FloorRay.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
     FloorRay.Filter.IgnoreEntities = std::span<const world::EntityId>(&Entity, 1u);
@@ -1027,7 +1026,7 @@ void SyncRagdollsToWorld(
         };
         RaycastQuery FloorRay{};
         FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.75f, 0.0f});
-        FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
+        FloorRay.Direction = -core::Axis::Up;
         FloorRay.MaxDistance = 2.00;
         FloorRay.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
         FloorRay.Filter.IgnoreEntities = std::span<const world::EntityId>(&Record.Entity, 1u);
@@ -1054,7 +1053,7 @@ void SyncRagdollsToWorld(
             Transform.Position = GroundedOrigin;
             if (glm::dot(FacingXz, FacingXz) > 1e-6f) {
                 const f32 Yaw = core::YawOfXz(FacingXz);
-                Transform.Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
+                Transform.Rotation = glm::angleAxis(Yaw, core::Axis::Up);
             }
             TargetWorld.Set(Record.Entity, Transform);
         }

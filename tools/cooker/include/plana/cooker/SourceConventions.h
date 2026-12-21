@@ -96,7 +96,7 @@ struct EngineCameraOrbit {
 }
 
 [[nodiscard]] inline core::Quat TurnToEngineForward(const core::Quat& FacingPositiveZ) noexcept {
-    return glm::angleAxis(std::numbers::pi_v<f32>, core::Vec3{0.0f, 1.0f, 0.0f}) * FacingPositiveZ;
+    return glm::angleAxis(std::numbers::pi_v<f32>, core::Axis::Up) * FacingPositiveZ;
 }
 
 [[nodiscard]] inline core::Mat4 TurnToEngineForwardMatrix() noexcept {

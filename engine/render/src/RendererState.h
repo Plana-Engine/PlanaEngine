@@ -213,8 +213,7 @@ inline void ComputeCascadedShadowMatrices(
         return glm::dot(Half, Half);
     };
 
-    const core::Vec3 LightUp =
-        (std::abs(SafeSunDirection.y) < 0.98f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 LightUp = (std::abs(SafeSunDirection.y) < 0.98f) ? core::Axis::Up : -core::Axis::Forward;
     const core::Mat4 LightBasis = glm::lookAtRH(SafeSunDirection, core::Vec3{0.0f, 0.0f, 0.0f}, LightUp);
     const glm::dmat3 LightRotationD{glm::mat3(LightBasis)};
     const glm::dvec3 CameraOriginD(Camera.WorldOrigin.X, Camera.WorldOrigin.Y, Camera.WorldOrigin.Z);
@@ -660,7 +659,7 @@ struct Renderer::ImplState {
         u32 BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
         bool BrdfLutBaked = false;
         bool IblDirty = true;
-        core::Vec3 BakedSunDirection{0.0f, 1.0f, 0.0f};
+        core::Vec3 BakedSunDirection = core::Axis::Up;
         core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
         core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
         core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
@@ -1040,7 +1039,7 @@ struct Renderer::ImplState {
         std::vector<DebugLineGpuVertex> OverlayVertices{};
         bool HasDebugLines{false};
         bool HasOverlay{false};
-        core::Vec3 SafeSun{0.0f, 1.0f, 0.0f};
+        core::Vec3 SafeSun = core::Axis::Up;
         u32 PbrInstanceCount{0};
         u32 TotalPbrTriangles{0};
         bool HasDoubleSidedInstances{false};
