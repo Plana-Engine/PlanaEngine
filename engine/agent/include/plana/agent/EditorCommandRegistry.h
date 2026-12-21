@@ -194,6 +194,13 @@ public:
 
 private:
     [[nodiscard]] static std::vector<EditorCommand> BuildCommands(const world::World& SourceWorld);
+    static void AddWorldQueryCommands(std::vector<EditorCommand>& Table);
+    static void AddWorldEditCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld);
+    static void AddSimulationCommands(std::vector<EditorCommand>& Table);
+    static void AddCaptureAndLogCommands(std::vector<EditorCommand>& Table);
+    static void AddSceneCommands(std::vector<EditorCommand>& Table);
+    static void AddEngineAndMaterialCommands(std::vector<EditorCommand>& Table);
+    static void AddReplayCommands(std::vector<EditorCommand>& Table);
     // A command whose params are a reflected struct: the struct's schema is the command's InputSchema, and its
     // reflection reads the params (an unknown key or a value out of range is an error).
     template <typename ParamsType, core::Result<core::Json> (EditorCommandRegistry::*Handler)(const ParamsType&)>
