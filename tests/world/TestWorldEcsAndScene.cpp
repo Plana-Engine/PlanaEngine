@@ -276,13 +276,14 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
 
     const auto Child = SourceWorld.Spawn("RoofBeacon");
-    auto ChildTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Child);
+    SourceWorld.AddOrReplace<plana::world::TransformComponent>(
+        Child,
+        plana::world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 2.5, 0.0}}
+    );  // Relative to the parent.
     SourceWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Child,
         plana::world::ChildOfComponent{.Parent = SourceWorld.MakeRef(Parent)}
     );
-    ChildTransform.Position = plana::core::WorldPosition64{0.0, 2.5, 0.0};
-    SourceWorld.Set(Child, ChildTransform);  // Relative to the parent.
     SourceWorld.SyncTransforms();
     const auto* ChildGlobal = SourceWorld.TryGet<plana::world::GlobalTransformComponent>(Child);
     REQUIRE(ChildGlobal != nullptr);
@@ -356,10 +357,10 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     );
 
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
-    auto CameraTransform = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
+    plana::world::TransformComponent CameraTransform{};
     CameraTransform.Position = plana::core::WorldPosition64{250000.0, 123.0, -179992.0};
     CameraTransform.SetLookAt(plana::core::WorldPosition64{250000.0, 120.0, -180000.0});
-    EngineRuntime.GetWorld().Set(CameraEntity, CameraTransform);
+    EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity, CameraTransform);
     EngineRuntime.GetWorld().AddOrReplace<plana::world::CameraComponent>(CameraEntity);
 
     const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene();
@@ -456,14 +457,14 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     CHECK(ParentGlobal->Position.X == Catch::Approx(10.0));
 
     const world::EntityId Child = TestWorld.Spawn("Child");
-    auto ChildTransform = TestWorld.AddOrReplace<world::TransformComponent>(Child);
+    world::TransformComponent ChildTransform{};
     TestWorld.AddOrReplace<world::ChildOfComponent>(
         Child,
         world::ChildOfComponent{.Parent = TestWorld.MakeRef(Parent)}
     );
     ChildTransform.Position = plana::core::WorldPosition64{0.0, 0.0, 1.0};
     ChildTransform.Scale = plana::core::Vec3{0.5f, 1.0f, 3.0f};
-    TestWorld.Set(Child, ChildTransform);
+    TestWorld.AddOrReplace<world::TransformComponent>(Child, ChildTransform);
     TestWorld.SyncTransforms();
 
     const auto* ChildGlobal = TestWorld.TryGet<world::GlobalTransformComponent>(Child);
@@ -519,29 +520,32 @@ TEST_CASE("World ApplyCommands handles cascading destroys and deep hierarchy Syn
         plana::world::TransformComponent{.Position = plana::core::WorldPosition64{10.0, 0.0, 0.0}}
     );
 
-    auto T1 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child1);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(
+        Child1,
+        plana::world::TransformComponent{.Position = plana::core::WorldPosition64{1.0, 0.0, 0.0}}
+    );
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Child1,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
     );
-    T1.Position = plana::core::WorldPosition64{1.0, 0.0, 0.0};
-    TestWorld.Set(Child1, T1);
 
-    auto T2 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child2);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(
+        Child2,
+        plana::world::TransformComponent{.Position = plana::core::WorldPosition64{2.0, 0.0, 0.0}}
+    );
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Child2,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child1)}
     );
-    T2.Position = plana::core::WorldPosition64{2.0, 0.0, 0.0};
-    TestWorld.Set(Child2, T2);
 
-    auto T3 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child3);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(
+        Child3,
+        plana::world::TransformComponent{.Position = plana::core::WorldPosition64{4.0, 0.0, 0.0}}
+    );
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Child3,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child2)}
     );
-    T3.Position = plana::core::WorldPosition64{4.0, 0.0, 0.0};
-    TestWorld.Set(Child3, T3);
 
     TestWorld.SyncTransforms();
     REQUIRE(TestWorld.Get<plana::world::GlobalTransformComponent>(Child3).Position.X == Catch::Approx(17.0));
@@ -675,10 +679,10 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE_FALSE(WorldA.IsAlive(FirstHandle));
     REQUIRE(WorldA.IsAlive(Reallocated));
 
-    auto Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Reallocated);
+    plana::world::TransformComponent Transform{};
     Transform.Position = plana::core::WorldPosition64{0.0, 0.0, 0.0};
     Transform.SetLookAt(plana::core::WorldPosition64{0.0, 10.0, 0.0});
-    WorldA.Set(Reallocated, Transform);
+    WorldA.AddOrReplace<plana::world::TransformComponent>(Reallocated, Transform);
     REQUIRE(std::isfinite(Transform.Rotation.w));
     REQUIRE(Transform.GetForward().y == Catch::Approx(1.0f).margin(1e-4f));
     Transform.SetLookAt(plana::core::WorldPosition64{0.0, -10.0, 0.0});
