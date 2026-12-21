@@ -34,6 +34,11 @@ public:
     }
 
     void ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const;
+    // Game time the first Ticks ticks advance.
+    [[nodiscard]] f64 GetSimTimeSec(u64 Ticks) const noexcept;
+    // How many leading ticks advance SimTimeSec of game time; paused ticks right after that moment are not counted.
+    // Every tick when the log holds less time.
+    [[nodiscard]] u64 CountTicksForSimTime(f64 SimTimeSec) const noexcept;
 
     [[nodiscard]] core::Json ToJson(f64 DefaultSimDeltaSec) const;
     [[nodiscard]] core::Result<void> FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec);

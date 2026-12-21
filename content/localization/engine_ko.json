@@ -112,6 +112,7 @@
   "editor.tip.save": "Save the scene ({keys})",
   "editor.tip.step": "Step 1 tick, then stay paused ({keys})",
   "editor.tip.stop": "Stop: end play and reopen the scene as its file has it, paused ({keys})",
+  "editor.tip.timeline": "Rewind: drag to an earlier moment of this play; it replays from the scene start ({keys} steps back 1 tick)",
   "editor.tip.undo": "Undo ({keys})",
   "editor.viewport.game": "Click to give the game input",
   "editor.viewport.game_focused": "Game has input  |  {release}: back to Editor  |  {stop}: stop",

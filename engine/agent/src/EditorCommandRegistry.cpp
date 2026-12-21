@@ -289,6 +289,22 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
+            .Name = "sim_rewind",
+            .Run = &CallTyped<SimRewindParams, &EditorCommandRegistry::HandleSimRewind>,
+            .Description =
+                "Rewind the simulation to an earlier moment of this scene's play, like the timeline slider of "
+                "Editor's paused toolbar: time_sec is game seconds since the scene started running (engine_state "
+                "all: rewind.length_sec is the latest). The scene's start loads again and the recorded input "
+                "replays up to that moment, then the simulation pauses; unsaved scene edits stay unsaved. Later "
+                "moments stay reachable until a tick moves game time again (play or sim_step), which starts a new "
+                "play from there. queue: true hands the replay to the running engine's next frames",
+            .InputSchema = SimRewindParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "render_capture",
             .Run = &CallTyped<RenderCaptureParams, &EditorCommandRegistry::HandleRenderCapture>,
             .Description =

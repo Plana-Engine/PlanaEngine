@@ -71,6 +71,8 @@ struct EditorSession::ImplState {
     FieldSections Sections;
     bool PointerDown = false;
     bool DraggingSlider = false;
+    // The timeline slider's place while the pointer drags it; the rewind runs when the pointer lets go.
+    std::optional<f32> DraggedTimelineFraction;
     bool PlayedSinceOpen = true;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
@@ -178,6 +180,10 @@ struct EditorSession::ImplState {
     void PauseIfEditorStart();
     [[nodiscard]] EditorPlayState CurrentPlayState() const;
     void StepOneTick();
+    void RewindTo(f64 TimeSec);
+    void StepBackOneTick();
+    void FinishTimelineDrag();
+    void UpdateTimeline();
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
     [[nodiscard]] core::Json SelectedEntityParams() const;

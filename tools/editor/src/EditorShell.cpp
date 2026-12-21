@@ -115,6 +115,10 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PlayKeys", &EditorShellResource::PlayKeys)
             .Field("StopKeys", &EditorShellResource::StopKeys)
             .Field("StepKeys", &EditorShellResource::StepKeys)
+            .Field("TimelineShown", &EditorShellResource::TimelineShown)
+            .Field("TimelineFraction", &EditorShellResource::TimelineFraction)
+            .Field("TimelineText", &EditorShellResource::TimelineText)
+            .Field("StepBackKeys", &EditorShellResource::StepBackKeys)
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
             .Field("Status", &EditorShellResource::Status)
@@ -199,6 +203,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
+        "editor.timeline"_id,
         "editor.deselect"_id,
         "editor.select_entity"_id,
         "editor.field_header"_id,

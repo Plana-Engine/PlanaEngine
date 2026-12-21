@@ -141,6 +141,11 @@ struct EditorShellResource {
     std::string PlayKeys;
     std::string StopKeys;
     std::string StepKeys;
+    // Timeline slider, shown while paused after play: where the simulation is in this play, 0 to 1, for rewinding.
+    bool TimelineShown = false;
+    f32 TimelineFraction = 0.0f;
+    std::string TimelineText;
+    std::string StepBackKeys;
     std::string PlayState = "editor.state.editing";
     std::string PlayStateStyle = "editor_muted";
     // Status line: the last Editor message, the tick, and the visualization mode and play speed when not the default.
