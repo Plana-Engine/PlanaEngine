@@ -399,8 +399,25 @@ const core::TypeDescriptor& AssetImportParams::DescribeType() {
     return Descriptor;
 }
 
-// NOLINTNEXTLINE(readability-function-size): one import from checks to prefab, in order; split when it grows.
-core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImportParams& Params) {
+namespace {
+
+constexpr std::string_view CookedManifestPath = "game://cooked/asset_manifest.json";
+
+// Where one import reads from and writes to, worked out before anything is written.
+struct AssetImportJob {
+    std::string SourcePath;
+    std::string Extension;
+    AssetImportKind Kind = AssetImportKind::Model;
+    std::string Name;
+    std::string Key;
+    std::string AssetPhysical;
+    std::string CookedManifest;
+    std::string PrefabPath;
+    std::string PrefabPhysical;
+    std::vector<std::pair<std::filesystem::path, std::filesystem::path>> Copies;
+};
+
+core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, const AssetImportParams& Params) {
     const std::filesystem::path Source = platform::Utf8ToPath(Params.SourcePath);
     std::error_code Error;
     if (!Source.is_absolute() || !std::filesystem::is_regular_file(Source, Error)) {
@@ -409,30 +426,31 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
             std::format("'{}' is not a file (source_path must be an absolute path)", Params.SourcePath)
         );
     }
-    const std::string Extension = core::ToLowerAscii(platform::PathToUtf8(Source.extension()));
-    const std::optional<AssetImportKind> Found = FindAssetImportKind(Extension);
+    AssetImportJob Job;
+    Job.SourcePath = Params.SourcePath;
+    Job.Extension = core::ToLowerAscii(platform::PathToUtf8(Source.extension()));
+    const std::optional<AssetImportKind> Found = FindAssetImportKind(Job.Extension);
     if (!Found.has_value()) {
-        return core::Fail(core::ErrorCode::Unsupported, ExplainRefusedImport(Extension));
+        return core::Fail(core::ErrorCode::Unsupported, ExplainRefusedImport(Job.Extension));
     }
-    const AssetImportKind Kind = *Found;
-    const std::string Target = Params.Target.empty() ? MakeDefaultImportTarget(Params.SourcePath, Kind) : Params.Target;
-    if (core::Result<void> Checked = CheckImportTarget(Target, Kind); !Checked) {
+    Job.Kind = *Found;
+    const std::string Target =
+        Params.Target.empty() ? MakeDefaultImportTarget(Params.SourcePath, Job.Kind) : Params.Target;
+    if (core::Result<void> Checked = CheckImportTarget(Target, Job.Kind); !Checked) {
         return core::Fail(std::move(Checked).error());
     }
-    const std::string Name = LastSegment(Target);
+    Job.Name = LastSegment(Target);
 
     // A .gltf and the files it names go in a folder of their own; the build cooks it to the same key.
-    const bool SplitGltf = Extension == ".gltf";
-    const std::string AssetFile =
-        SplitGltf ? std::format("{}/{}{}", Target, Name, Extension) : std::format("{}{}", Target, Extension);
-    const std::string Key = Kind == AssetImportKind::Sound ? AssetFile
-        : SplitGltf                                        ? std::format("{}/{}", Target, Name)
-                                                           : Target;
-    platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    const std::string AssetPhysical = Vfs.ResolveMountedWritePath(AssetFile);
-    constexpr std::string_view CookedManifestPath = "game://cooked/asset_manifest.json";
-    const std::string CookedManifest = Vfs.ResolveMountedWritePath(CookedManifestPath);
-    if (AssetPhysical.empty() || CookedManifest.empty()) {
+    const bool SplitGltf = Job.Extension == ".gltf";
+    const std::string AssetFile = SplitGltf ? std::format("{}/{}{}", Target, Job.Name, Job.Extension)
+                                            : std::format("{}{}", Target, Job.Extension);
+    Job.Key = Job.Kind == AssetImportKind::Sound ? AssetFile
+        : SplitGltf                              ? std::format("{}/{}", Target, Job.Name)
+                                                 : Target;
+    Job.AssetPhysical = Vfs.ResolveMountedWritePath(AssetFile);
+    Job.CookedManifest = Vfs.ResolveMountedWritePath(CookedManifestPath);
+    if (Job.AssetPhysical.empty() || Job.CookedManifest.empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
             "no game content is open: asset_import writes into a game's content (game://), so open the Editor from a "
@@ -440,36 +458,39 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
         );
     }
 
-    std::vector<std::pair<std::filesystem::path, std::filesystem::path>> Copies{
-        {Source, platform::Utf8ToPath(AssetPhysical)}
-    };
+    Job.Copies.emplace_back(Source, platform::Utf8ToPath(Job.AssetPhysical));
     if (SplitGltf) {
         core::Result<std::vector<std::string>> Companions = ListGltfCompanions(Vfs, Source);
         if (!Companions) {
             return core::Fail(std::move(Companions).error());
         }
-        const std::filesystem::path TargetFolder = platform::Utf8ToPath(AssetPhysical).parent_path();
+        const std::filesystem::path TargetFolder = platform::Utf8ToPath(Job.AssetPhysical).parent_path();
         for (const std::string& Companion : *Companions) {
             const std::filesystem::path Relative = platform::Utf8ToPath(Companion);
-            Copies.emplace_back(Source.parent_path() / Relative, TargetFolder / Relative);
+            Job.Copies.emplace_back(Source.parent_path() / Relative, TargetFolder / Relative);
         }
     }
-    const std::string PrefabPath = Kind == AssetImportKind::Model
-        ? std::format("game://prefabs/{}{}", Name, core::PrefabFileSuffix)
-        : std::string();
-    const std::string PrefabPhysical = PrefabPath.empty() ? std::string() : Vfs.ResolveMountedWritePath(PrefabPath);
+    if (Job.Kind == AssetImportKind::Model) {
+        Job.PrefabPath = std::format("game://prefabs/{}{}", Job.Name, core::PrefabFileSuffix);
+        Job.PrefabPhysical = Vfs.ResolveMountedWritePath(Job.PrefabPath);
+    }
+    return Job;
+}
+
+core::Result<void> CheckImportIsNew(const AssetImportJob& Job) {
+    std::error_code Error;
     std::vector<std::filesystem::path> MustBeNew;
-    for (const auto& [From, To] : Copies) {
+    for (const auto& [From, To] : Job.Copies) {
         if (!std::filesystem::is_regular_file(From, Error)) {
             return core::Fail(
                 core::ErrorCode::NotFound,
-                std::format("'{}' names '{}', which is not there", Params.SourcePath, platform::PathToUtf8(From))
+                std::format("'{}' names '{}', which is not there", Job.SourcePath, platform::PathToUtf8(From))
             );
         }
         MustBeNew.push_back(To);
     }
-    if (!PrefabPhysical.empty()) {
-        MustBeNew.emplace_back(platform::Utf8ToPath(PrefabPhysical));
+    if (!Job.PrefabPhysical.empty()) {
+        MustBeNew.emplace_back(platform::Utf8ToPath(Job.PrefabPhysical));
     }
     for (const std::filesystem::path& Path : MustBeNew) {
         if (std::filesystem::exists(Path, Error)) {
@@ -479,10 +500,13 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
             );
         }
     }
+    return {};
+}
 
-    ImportedFiles Written;
+core::Result<core::Json> CopyImportFiles(const AssetImportJob& Job, ImportedFiles& Written) {
+    std::error_code Error;
     core::Json Files = core::Json::MakeArray();
-    for (const auto& [From, To] : Copies) {
+    for (const auto& [From, To] : Job.Copies) {
         std::filesystem::create_directories(To.parent_path(), Error);
         if (!std::filesystem::copy_file(From, To, Error)) {
             return core::Fail(
@@ -498,45 +522,78 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
         Written.Add(To);
         Files.PushBack(platform::PathToUtf8(To));
     }
+    return Files;
+}
 
-    core::Json Result{
-        {"kind", AssetImportKindName(Kind)},
-        {"asset", Key},
-        {"files", std::move(Files)},
-    };
-    if (Kind != AssetImportKind::Sound) {
-        core::Result<core::Json> Report =
-            RunCooker(platform::Utf8ToPath(AssetPhysical), platform::Utf8ToPath(CookedManifest).parent_path(), Key);
-        if (!Report) {
-            return core::Fail(std::move(Report).error());
-        }
-        Result["cooked"] = *std::move(Report);
+core::Result<void> WriteModelPrefab(
+    const AssetImportJob& Job,
+    const core::Json& Cooked,
+    runtime::Runtime& TargetRuntime,
+    ImportedFiles& Written
+) {
+    const core::Json* const Skeletons = Cooked.Find("skeletons_cooked");
+    const bool Skinned = Skeletons != nullptr && Skeletons->AsU64().value_or(0) > 0;
+    const core::Json Prefab = MakeModelPrefab(Job.Name, Job.Key, Skinned, Job.Extension == ".vrm");
+    if (core::Result<void> Saved =
+            TargetRuntime.GetVfs().WriteTextAtomic(Job.PrefabPath, core::ToCanonicalJsonText(Prefab));
+        !Saved) {
+        return core::Fail(std::move(Saved).error().WithContext("prefab"));
     }
-    if (Kind == AssetImportKind::Model) {
-        const core::Json* const Skeletons = Result["cooked"].Find("skeletons_cooked");
-        const bool Skinned = Skeletons != nullptr && Skeletons->AsU64().value_or(0) > 0;
-        const core::Json Prefab = MakeModelPrefab(Name, Key, Skinned, Extension == ".vrm");
-        if (core::Result<void> Saved = Vfs.WriteTextAtomic(PrefabPath, core::ToCanonicalJsonText(Prefab)); !Saved) {
-            return core::Fail(std::move(Saved).error().WithContext("prefab"));
+    Written.Add(platform::Utf8ToPath(Job.PrefabPhysical));
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    if (const auto ReadBack = WorldRef.GetPrefabs().Get(WorldRef, core::PrefabPath(Job.PrefabPath)); !ReadBack) {
+        return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing was imported"));
+    }
+    return {};
+}
+
+}  // namespace
+
+core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImportParams& Params) {
+    core::Result<AssetImportJob> Planned = PlanAssetImport(TargetRuntime.GetVfs(), Params);
+    if (!Planned) {
+        return core::Fail(std::move(Planned).error());
+    }
+    const AssetImportJob& Job = *Planned;
+    if (core::Result<void> New = CheckImportIsNew(Job); !New) {
+        return core::Fail(std::move(New).error());
+    }
+    ImportedFiles Written;
+    core::Result<core::Json> Files = CopyImportFiles(Job, Written);
+    if (!Files) {
+        return core::Fail(std::move(Files).error());
+    }
+    core::Json Result{
+        {"kind", AssetImportKindName(Job.Kind)},
+        {"asset", Job.Key},
+        {"files", *std::move(Files)},
+    };
+    if (Job.Kind == AssetImportKind::Sound) {
+        Written.Keep();
+        PLANA_LOG_INFO("Imported '{}' as {}", Params.SourcePath, Job.Key);
+        return Result;
+    }
+    core::Result<core::Json> Report = RunCooker(
+        platform::Utf8ToPath(Job.AssetPhysical),
+        platform::Utf8ToPath(Job.CookedManifest).parent_path(),
+        Job.Key
+    );
+    if (!Report) {
+        return core::Fail(std::move(Report).error());
+    }
+    Result["cooked"] = *std::move(Report);
+    if (Job.Kind == AssetImportKind::Model) {
+        if (core::Result<void> Prefab = WriteModelPrefab(Job, Result["cooked"], TargetRuntime, Written); !Prefab) {
+            return core::Fail(std::move(Prefab).error());
         }
-        Written.Add(platform::Utf8ToPath(PrefabPhysical));
-        world::World& WorldRef = TargetRuntime.GetWorld();
-        if (const auto ReadBack = WorldRef.GetPrefabs().Get(WorldRef, core::PrefabPath(PrefabPath)); !ReadBack) {
-            return core::Fail(
-                ReadBack.error().WithContext("the new prefab does not read back, so nothing was imported")
-            );
-        }
-        Result["prefab"] = PrefabPath;
+        Result["prefab"] = Job.PrefabPath;
     }
     // The cooker wrote the game's manifest, which the runtime watches only when it was there at start: read it now.
-    if (Kind != AssetImportKind::Sound) {
-        if (core::Result<void> Reloaded = TargetRuntime.GetAssetManager().ReloadManifest(CookedManifestPath);
-            !Reloaded) {
-            return core::Fail(std::move(Reloaded).error().WithContext("the cooked asset does not load"));
-        }
+    if (core::Result<void> Reloaded = TargetRuntime.GetAssetManager().ReloadManifest(CookedManifestPath); !Reloaded) {
+        return core::Fail(std::move(Reloaded).error().WithContext("the cooked asset does not load"));
     }
     Written.Keep();
-    PLANA_LOG_INFO("Imported '{}' as {}", Params.SourcePath, Key);
+    PLANA_LOG_INFO("Imported '{}' as {}", Params.SourcePath, Job.Key);
     return Result;
 }
 
