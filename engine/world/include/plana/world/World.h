@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <typeindex>
 #include <unordered_map>
 #include <utility>
@@ -179,8 +180,7 @@ public:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] const ComponentPool<ComponentType>* FindPool() const noexcept {
-        const auto Index = FindPoolIndex(ComponentNameId<ComponentType>());
-        return Index ? static_cast<const ComponentPool<ComponentType>*>(Pools[*Index].get()) : nullptr;
+        return FindStoragePool<ComponentType>();
     }
 
     template <ValueComponent ComponentType>
@@ -692,21 +692,16 @@ private:
         return *RawPtr;
     }
 
-    template <ReflectableComponent ComponentType>
-    [[nodiscard]] ComponentPool<ComponentType>* FindMutablePool() noexcept {
-        const auto Index = FindPoolIndex(ComponentNameId<ComponentType>());
-        return Index ? static_cast<ComponentPool<ComponentType>*>(Pools[*Index].get()) : nullptr;
+    template <ReflectableComponent ComponentType, typename SelfType>
+    [[nodiscard]] auto* FindStoragePool(this SelfType& Self) noexcept {
+        using Pool = ComponentPool<ComponentType>;
+        using Storage = std::conditional_t<std::is_const_v<SelfType>, const Pool, Pool>;
+        const auto Found = Self.PoolsByName.find(ComponentNameId<ComponentType>());
+        return Found == Self.PoolsByName.end() ? nullptr : static_cast<Storage*>(Self.Pools[Found->second].get());
     }
 
-    [[nodiscard]] std::optional<usize> FindPoolIndex(core::StringId Name) const noexcept {
-        const auto Found = PoolsByName.find(Name);
-        if (Found == PoolsByName.end()) {
-            return std::nullopt;
-        }
-        return Found->second;
-    }
-
-    enum class PatchTarget { Editable, EngineState };
+    [[nodiscard]] std::optional<usize> FindPoolIndex(std::string_view Name) const noexcept;
+    enum class PatchTarget { Authored, EngineState };
     [[nodiscard]] core::Result<usize> ResolvePatchPool(std::string_view Name, PatchTarget Target) const;
     [[nodiscard]] core::Result<void> PatchComponents(
         EntityId Entity,
@@ -715,19 +710,9 @@ private:
         PatchTarget Target
     );
 
-    template <ReflectableComponent ComponentType>
-    [[nodiscard]] auto* FindIterationPool() noexcept {
-        return FindMutablePool<ComponentType>();
-    }
-
-    template <ReflectableComponent ComponentType>
-    [[nodiscard]] const auto* FindIterationPool() const noexcept {
-        return FindPool<ComponentType>();
-    }
-
     template <ValueComponent ComponentType>
     void SetComponent(EntityId Entity, const ComponentType& Value) {
-        auto* Pool = FindMutablePool<ComponentType>();
+        auto* Pool = FindStoragePool<ComponentType>();
         PLANA_VERIFY(Pool != nullptr, "component is not registered");
         Pool->Set(Entity, Value);
     }
@@ -760,7 +745,7 @@ private:
 
     template <ReflectableComponent... ComponentTypes, typename WorldType, typename PredicateType>
     static EntityId FindIn(WorldType& Owner, PredicateType& Predicate) {
-        const auto Pools = std::make_tuple(Owner.template FindIterationPool<ComponentTypes>()...);
+        const auto Pools = std::make_tuple(Owner.template FindStoragePool<ComponentTypes>()...);
         return std::apply(
             [&](auto*... Pool) -> EntityId {
                 const std::array<const IComponentPool*, sizeof...(ComponentTypes)> AllPools{Pool...};
@@ -826,13 +811,13 @@ private:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentAccess<ComponentType>* TryGetMutable(EntityId Entity) noexcept {
-        auto* Pool = FindMutablePool<ComponentType>();
+        auto* Pool = FindStoragePool<ComponentType>();
         return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
     }
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] bool RemoveComponent(EntityId Entity) {
-        auto* Pool = FindMutablePool<ComponentType>();
+        auto* Pool = FindStoragePool<ComponentType>();
         const bool Removed = Pool != nullptr && Pool->Remove(Entity);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);

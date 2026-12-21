@@ -552,8 +552,16 @@ core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> 
     return {};
 }
 
+std::optional<usize> World::FindPoolIndex(std::string_view Name) const noexcept {
+    const auto Found = PoolsByName.find(core::StringId::FromText(Name));
+    if (Found == PoolsByName.end()) {
+        return std::nullopt;
+    }
+    return Found->second;
+}
+
 const IComponentPool* World::FindPoolByName(std::string_view ComponentName) const noexcept {
-    const auto Index = FindPoolIndex(core::StringId::FromText(ComponentName));
+    const auto Index = FindPoolIndex(ComponentName);
     return Index ? Pools[*Index].get() : nullptr;
 }
 
@@ -651,7 +659,7 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
 }
 
 core::Result<usize> World::ResolvePatchPool(std::string_view Name, PatchTarget Target) const {
-    const auto Index = FindPoolIndex(core::StringId::FromText(Name));
+    const auto Index = FindPoolIndex(Name);
     if (Target == PatchTarget::EngineState) {
         if (!Index || !Pools[*Index]->HasWriteOwner()) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not engine state", Name));
@@ -687,7 +695,7 @@ core::Result<void> World::ValidateEntityComponentsJson(
     }
 
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
-        const auto Index = ResolvePatchPool(ComponentName, PatchTarget::Editable);
+        const auto Index = ResolvePatchPool(ComponentName, PatchTarget::Authored);
         if (!Index) {
             return core::Fail(Index.error());
         }
@@ -703,7 +711,7 @@ core::Result<void> World::ApplyEntityComponentsJson(
     const core::Json& ComponentsJson,
     core::FieldFilter Filter
 ) {
-    return PatchComponents(Entity, ComponentsJson, Filter, PatchTarget::Editable);
+    return PatchComponents(Entity, ComponentsJson, Filter, PatchTarget::Authored);
 }
 
 core::Result<void> World::RestoreEngineStateJson(
@@ -821,7 +829,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             }
         );
     } else if (Transform == nullptr && HasGlobal) {
-        (void)FindMutablePool<GlobalTransformComponent>()->Remove(Entity);
+        (void)FindStoragePool<GlobalTransformComponent>()->Remove(Entity);
     }
     const bool HasGlobalVisibility = Has<GlobalVisibilityComponent>(Entity);
     if (Transform != nullptr && !HasGlobalVisibility) {
@@ -831,7 +839,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             GlobalVisibilityComponent{.Visible = OwnVisibility == nullptr || OwnVisibility->Value != Visibility::Hidden}
         );
     } else if (Transform == nullptr && HasGlobalVisibility) {
-        (void)FindMutablePool<GlobalVisibilityComponent>()->Remove(Entity);
+        (void)FindStoragePool<GlobalVisibilityComponent>()->Remove(Entity);
     }
     MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
 }
