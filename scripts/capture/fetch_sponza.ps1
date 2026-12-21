@@ -80,7 +80,7 @@ try {
           "illuminance_lux": 117000.0,
           "shadow_cascade_count": 4,
           "shadow_max_distance_m": 90.0,
-          "shadow_normal_bias": 0.02
+          "shadow_normal_bias_m": 0.02
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

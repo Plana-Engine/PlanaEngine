@@ -95,7 +95,7 @@ TEST_CASE(
     );
     auto& WeakCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(WeakPoint);
     WeakCollider.Shape = plana::physics::ColliderShapeKind::Box;
-    WeakCollider.HalfExtents = {1.0f, 0.5f, 1.0f};
+    WeakCollider.HalfExtentsM = {1.0f, 0.5f, 1.0f};
     WeakCollider.Layer = EnemyHitboxLayer;
 
     const plana::world::EntityId Prop = Harness.World.Spawn("FallingProp");
@@ -107,7 +107,7 @@ TEST_CASE(
         plana::physics::BodyMotionKind::Dynamic;
     auto& PropCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Prop);
     PropCollider.Shape = plana::physics::ColliderShapeKind::Sphere;
-    PropCollider.Radius = 0.25f;
+    PropCollider.RadiusM = 0.25f;
 
     const plana::world::EntityId Bullet = Harness.World.Spawn("Projectile");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
@@ -118,7 +118,7 @@ TEST_CASE(
         plana::physics::BodyMotionKind::Dynamic;
     auto& BulletCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Bullet);
     BulletCollider.Shape = plana::physics::ColliderShapeKind::Sphere;
-    BulletCollider.Radius = 0.25f;
+    BulletCollider.RadiusM = 0.25f;
     BulletCollider.Layer = ProjectileLayer;
 
     // Sensor keeps its own Collider.Layer ("interactable") instead of being overwritten, and can filter DetectLayers.
@@ -129,7 +129,7 @@ TEST_CASE(
     );
     auto& SensorCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(ProjectileSensor);
     SensorCollider.Shape = plana::physics::ColliderShapeKind::Box;
-    SensorCollider.HalfExtents = {2.0f, 2.0f, 2.0f};
+    SensorCollider.HalfExtentsM = {2.0f, 2.0f, 2.0f};
     SensorCollider.Layer = InteractableLayer;
     Harness.World.AddOrReplace<plana::physics::SensorComponent>(ProjectileSensor).DetectLayers = {ProjectileLayer};
 
@@ -184,7 +184,7 @@ TEST_CASE(
         }
         auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
         Collider.Shape = plana::physics::ColliderShapeKind::Sphere;
-        Collider.Radius = 0.4f;
+        Collider.RadiusM = 0.4f;
         Collider.Layer = Layer;
         return Entity;
     };
@@ -312,7 +312,7 @@ TEST_CASE("GamePhysics answers every query the same as the physics world it read
     );
     auto& WallCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Wall);
     WallCollider.Shape = plana::physics::ColliderShapeKind::Sphere;
-    WallCollider.Radius = 0.5f;
+    WallCollider.RadiusM = 0.5f;
 
     const plana::world::EntityId Ball = Harness.World.Spawn("Ball");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
@@ -323,7 +323,7 @@ TEST_CASE("GamePhysics answers every query the same as the physics world it read
         plana::physics::BodyMotionKind::Dynamic;
     auto& BallCollider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Ball);
     BallCollider.Shape = plana::physics::ColliderShapeKind::Sphere;
-    BallCollider.Radius = 0.25f;
+    BallCollider.RadiusM = 0.25f;
 
     Harness.StepTicks(1);
 
@@ -404,12 +404,12 @@ TEST_CASE("Only a shape change wakes a sleeping body when editing its collider",
     Harness.StepTicks(120);
     REQUIRE_FALSE(Harness.Physics.IsBodyActive(Entity));
 
-    Collider.FrictionOverride = 0.23f;
-    Collider.RestitutionOverride = 0.48f;
+    Collider.OverrideFriction = 0.23f;
+    Collider.OverrideRestitution = 0.48f;
     Harness.StepTicks();
     CHECK_FALSE(Harness.Physics.IsBodyActive(Entity));
 
-    Collider.HalfExtents.y = 1.0f;
+    Collider.HalfExtentsM.y = 1.0f;
     Harness.StepTicks();
     CHECK(Harness.Physics.IsBodyActive(Entity));
 }

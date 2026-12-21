@@ -11,7 +11,7 @@
           "contact_shadow_length_m": 0.15,
           "illuminance_lux": 94000.0,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012
+          "shadow_normal_bias_m": 0.012
         },
         "Environment": {
           "sky_luminance_nits": 15000.0,

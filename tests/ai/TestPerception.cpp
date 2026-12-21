@@ -35,7 +35,7 @@ world::EntityId SpawnTarget(world::World& World, const char* Name, core::WorldPo
 void SpawnWall(world::World& World, f64 Z) {
     const world::EntityId Wall = World.Spawn("Wall");
     World.AddOrReplace<world::TransformComponent>(Wall, world::TransformComponent{.Position = {0.0, 1.5, Z}});
-    World.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtents = {2.0f, 1.5f, 0.1f};
+    World.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtentsM = {2.0f, 1.5f, 0.1f};
 }
 
 const ai::PerceptionRuntimeComponent& Perception(const world::World& World, world::EntityId Observer) {

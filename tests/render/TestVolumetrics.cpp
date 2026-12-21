@@ -35,19 +35,19 @@ using namespace plana;
 [[nodiscard]] const core::Json& FogPresets() {
     static const core::Json Presets = plana::test::ParseJsonText(R"({
   "light_haze": {
-    "fog_ambient_radiance": [
+    "fog_ambient_radiance_nits": [
       0.01,
       0.012,
       0.018
     ],
     "fog_anisotropy": 0.35,
-    "fog_density": 0.012,
+    "fog_density_per_m": 0.012,
     "fog_enabled": true,
     "fog_froxel_slices": 96,
     "fog_froxel_tile_size_pixels": 8,
-    "fog_height_base_y": 0.0,
-    "fog_height_density": 0.025,
-    "fog_height_falloff": 0.5,
+    "fog_base_height_m": 0.0,
+    "fog_height_density_per_m": 0.025,
+    "fog_height_falloff_per_m": 0.5,
     "fog_local_light_scatter_scale": 3.0,
     "fog_max_distance_m": 60.0,
     "fog_spot_beams_enabled": false,
@@ -55,19 +55,19 @@ using namespace plana;
     "fog_temporal_blend": 0.85
   },
   "stage_haze": {
-    "fog_ambient_radiance": [
+    "fog_ambient_radiance_nits": [
       0.01,
       0.012,
       0.018
     ],
     "fog_anisotropy": 0.35,
-    "fog_density": 0.05,
+    "fog_density_per_m": 0.05,
     "fog_enabled": true,
     "fog_froxel_slices": 96,
     "fog_froxel_tile_size_pixels": 8,
-    "fog_height_base_y": 0.0,
-    "fog_height_density": 0.05,
-    "fog_height_falloff": 0.4,
+    "fog_base_height_m": 0.0,
+    "fog_height_density_per_m": 0.05,
+    "fog_height_falloff_per_m": 0.4,
     "fog_local_light_scatter_scale": 3.0,
     "fog_max_distance_m": 40.0,
     "fog_spot_beams_enabled": false,
@@ -75,7 +75,7 @@ using namespace plana;
     "fog_temporal_blend": 0.85
   },
   "stage_haze_beams": {
-    "fog_ambient_radiance": [
+    "fog_ambient_radiance_nits": [
       0.01,
       0.012,
       0.018
@@ -84,13 +84,13 @@ using namespace plana;
     "fog_beam_max_lights": 16,
     "fog_beam_method": "Raymarch",
     "fog_beam_steps": 24,
-    "fog_density": 0.05,
+    "fog_density_per_m": 0.05,
     "fog_enabled": true,
     "fog_froxel_slices": 64,
     "fog_froxel_tile_size_pixels": 16,
-    "fog_height_base_y": 0.0,
-    "fog_height_density": 0.05,
-    "fog_height_falloff": 0.4,
+    "fog_base_height_m": 0.0,
+    "fog_height_density_per_m": 0.05,
+    "fog_height_falloff_per_m": 0.4,
     "fog_local_light_scatter_scale": 3.0,
     "fog_max_distance_m": 40.0,
     "fog_spot_beams_enabled": true,
@@ -98,7 +98,7 @@ using namespace plana;
     "fog_temporal_blend": 0.85
   },
   "stage_haze_beams_analytic": {
-    "fog_ambient_radiance": [
+    "fog_ambient_radiance_nits": [
       0.01,
       0.012,
       0.018
@@ -107,13 +107,13 @@ using namespace plana;
     "fog_beam_max_lights": 16,
     "fog_beam_method": "Analytic",
     "fog_beam_steps": 24,
-    "fog_density": 0.05,
+    "fog_density_per_m": 0.05,
     "fog_enabled": true,
     "fog_froxel_slices": 64,
     "fog_froxel_tile_size_pixels": 16,
-    "fog_height_base_y": 0.0,
-    "fog_height_density": 0.05,
-    "fog_height_falloff": 0.4,
+    "fog_base_height_m": 0.0,
+    "fog_height_density_per_m": 0.05,
+    "fog_height_falloff_per_m": 0.4,
     "fog_local_light_scatter_scale": 3.0,
     "fog_max_distance_m": 40.0,
     "fog_spot_beams_enabled": true,
@@ -121,7 +121,7 @@ using namespace plana;
     "fog_temporal_blend": 0.85
   },
   "stage_show": {
-    "fog_ambient_radiance": [
+    "fog_ambient_radiance_nits": [
       0.008,
       0.01,
       0.016
@@ -130,13 +130,13 @@ using namespace plana;
     "fog_beam_max_lights": 8,
     "fog_beam_method": "Analytic",
     "fog_beam_steps": 24,
-    "fog_density": 0.035,
+    "fog_density_per_m": 0.035,
     "fog_enabled": true,
     "fog_froxel_slices": 96,
     "fog_froxel_tile_size_pixels": 8,
-    "fog_height_base_y": 0.0,
-    "fog_height_density": 0.04,
-    "fog_height_falloff": 0.35,
+    "fog_base_height_m": 0.0,
+    "fog_height_density_per_m": 0.04,
+    "fog_height_falloff_per_m": 0.35,
     "fog_local_light_scatter_scale": 2.0,
     "fog_max_distance_m": 40.0,
     "fog_spot_beams_enabled": true,
@@ -144,7 +144,7 @@ using namespace plana;
     "fog_temporal_blend": 0.85
   },
   "street_night_beams": {
-    "fog_ambient_radiance": [
+    "fog_ambient_radiance_nits": [
       0.0005,
       0.0006,
       0.001
@@ -153,13 +153,13 @@ using namespace plana;
     "fog_beam_max_lights": 8,
     "fog_beam_method": "Analytic",
     "fog_beam_steps": 24,
-    "fog_density": 0.02,
+    "fog_density_per_m": 0.02,
     "fog_enabled": true,
     "fog_froxel_slices": 96,
     "fog_froxel_tile_size_pixels": 8,
-    "fog_height_base_y": 0.0,
-    "fog_height_density": 0.02,
-    "fog_height_falloff": 0.35,
+    "fog_base_height_m": 0.0,
+    "fog_height_density_per_m": 0.02,
+    "fog_height_falloff_per_m": 0.35,
     "fog_local_light_scatter_scale": 2.0,
     "fog_max_distance_m": 40.0,
     "fog_spot_beams_enabled": true,
@@ -260,7 +260,7 @@ TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime
     CHECK_FALSE(Params.ToRenderSettings().Enabled);
     Params.Fog.Enabled = true;
     CHECK_FALSE(Params.ToRenderSettings().Enabled);
-    Params.Fog.Density = 0.05f;
+    Params.Fog.DensityPerM = 0.05f;
     CHECK(Params.ToRenderSettings().Enabled);
     CHECK(Params.ToRenderSettings().BeamMethod == render::SpotBeamMethod::Analytic);
     CHECK(Params.ToRenderSettings().BeamMaxLights == 8u);

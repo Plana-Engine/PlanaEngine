@@ -28,7 +28,7 @@ struct RenderTuningParams {
     f32 TaaReactiveCurrentWeight = 0.75f;
 
     bool AutoExposureEnabled = true;
-    f32 ExposureAdaptationSpeed = 3.0f;
+    f32 ExposureAdaptationPerSec = 3.0f;
 
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
@@ -58,34 +58,34 @@ struct RenderTuningParams {
 struct ToonComponent {
     render::RenderToonRampRow RampDefault{};
     render::RenderToonRampRow RampSkin{
-        .ShadowThreshold = 0.50f,
-        .ShadowSoftness = 0.035f,
-        .DeepShadowThreshold = 0.14f,
-        .DeepShadowSoftness = 0.10f,
+        .ShadowThresholdRatio = 0.50f,
+        .ShadowSoftnessRatio = 0.035f,
+        .DeepShadowThresholdRatio = 0.14f,
+        .DeepShadowSoftnessRatio = 0.10f,
         .ShadowTint = {0.88f, 0.66f, 0.66f},
         .DeepShadowTint = {0.70f, 0.50f, 0.56f},
     };
     render::RenderToonRampRow RampHair{
-        .ShadowThreshold = 0.48f,
-        .ShadowSoftness = 0.06f,
-        .DeepShadowThreshold = 0.16f,
-        .DeepShadowSoftness = 0.12f,
+        .ShadowThresholdRatio = 0.48f,
+        .ShadowSoftnessRatio = 0.06f,
+        .DeepShadowThresholdRatio = 0.16f,
+        .DeepShadowSoftnessRatio = 0.12f,
         .ShadowTint = {0.62f, 0.56f, 0.70f},
         .DeepShadowTint = {0.42f, 0.38f, 0.54f},
     };
     render::RenderToonRampRow RampCloth{
-        .ShadowThreshold = 0.50f,
-        .ShadowSoftness = 0.045f,
-        .DeepShadowThreshold = 0.18f,
-        .DeepShadowSoftness = 0.10f,
+        .ShadowThresholdRatio = 0.50f,
+        .ShadowSoftnessRatio = 0.045f,
+        .DeepShadowThresholdRatio = 0.18f,
+        .DeepShadowSoftnessRatio = 0.10f,
         .ShadowTint = {0.60f, 0.58f, 0.72f},
         .DeepShadowTint = {0.40f, 0.38f, 0.55f},
     };
     render::RenderToonRampRow RampMetal{
-        .ShadowThreshold = 0.48f,
-        .ShadowSoftness = 0.025f,
-        .DeepShadowThreshold = 0.18f,
-        .DeepShadowSoftness = 0.06f,
+        .ShadowThresholdRatio = 0.48f,
+        .ShadowSoftnessRatio = 0.025f,
+        .DeepShadowThresholdRatio = 0.18f,
+        .DeepShadowSoftnessRatio = 0.06f,
         .ShadowTint = {0.56f, 0.56f, 0.68f},
         .DeepShadowTint = {0.36f, 0.36f, 0.50f},
     };

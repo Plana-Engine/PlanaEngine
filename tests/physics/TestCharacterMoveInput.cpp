@@ -31,7 +31,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     );
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
-    FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+    FloorCollider.HalfExtentsM = core::Vec3{200.0f, 0.5f, 200.0f};
     const world::EntityId Walker = SimWorld.Spawn("Walker");
     SimWorld.AddOrReplace<world::TransformComponent>(
         Walker,

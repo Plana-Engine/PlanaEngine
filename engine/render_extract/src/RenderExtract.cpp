@@ -201,7 +201,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                 Scene.Environment.SunColor = SunColor;
                 Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
                 Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
-                Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
+                Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
                 Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
                 Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
                 FoundSun = true;

@@ -33,12 +33,12 @@ TEST_CASE(
     const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Position, core::Vec3 HalfExtents) {
         const world::EntityId Entity = SimWorld.Spawn(Name);
         SimWorld.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{.Position = Position});
-        SimWorld.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtents = HalfExtents;
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtentsM = HalfExtents;
         return Entity;
     };
     (void)SpawnBox("Floor", {0.0, -0.1, 0.0}, {5.0f, 0.1f, 5.0f});
     const world::EntityId Wall = SpawnBox("Wall", {0.0, 0.0, -1.0}, {0.25f, 1.0f, 4.0f});
-    SimWorld.Get<physics::ColliderComponent>(Wall).LocalOffset = {0.0f, 1.0f, 0.0f};
+    SimWorld.Get<physics::ColliderComponent>(Wall).LocalOffsetM = {0.0f, 1.0f, 0.0f};
     const world::EntityId Ramp = SpawnBox("Ramp", {-4.0, 0.2, -4.0}, {0.5f, 0.5f, 0.5f});
     auto RampPlace = SimWorld.Get<world::TransformComponent>(Ramp);
     RampPlace.Rotation = core::Quat{0.99254615f, 0.12186934f, 0.0f, 0.0f};
@@ -84,12 +84,12 @@ TEST_CASE(
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor, world::TransformComponent{.Position = {0.0, -0.1, 0.0}});
-    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = {5.0f, 0.1f, 5.0f};
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = {5.0f, 0.1f, 5.0f};
     const world::EntityId Door = SimWorld.Spawn("Door");
     SimWorld.AddOrReplace<world::TransformComponent>(Door);
     auto& Leaf = SimWorld.AddOrReplace<physics::ColliderComponent>(Door);
-    Leaf.HalfExtents = {0.03f, 1.0f, 1.0f};
-    Leaf.LocalOffset = {0.0f, 1.0f, 1.0f};
+    Leaf.HalfExtentsM = {0.03f, 1.0f, 1.0f};
+    Leaf.LocalOffsetM = {0.0f, 1.0f, 1.0f};
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});

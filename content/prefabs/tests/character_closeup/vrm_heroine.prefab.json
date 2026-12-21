@@ -13,8 +13,8 @@
         },
         "Expression": {
           "auto_blink_enabled": false,
-          "happy": 0.35,
-          "relaxed": 0.2
+          "happy_weight": 0.35,
+          "relaxed_weight": 0.2
         },
         "Mesh": {
           "mesh_asset_path": "engine://models/vroid_sample_a"

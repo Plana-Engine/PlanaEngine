@@ -44,7 +44,7 @@ struct LeaderPoseComponent {
 };
 
 struct AnimatorComponent {
-    f32 PlaybackSpeed = 1.0f;
+    f32 PlaybackSpeedScale = 1.0f;
     f32 StartTimeSec = 0.0f;
 
     f32 TransitionHalfLifeSec = 0.05f;
@@ -112,10 +112,10 @@ struct FootPlacementComponent {
     f32 SoleHeightM = 0.045f;
     f32 MaxPelvisDropM = 0.38f;
     f32 MaxPelvisRaiseM = 0.25f;
-    f32 PelvisInterpSpeed = 14.0f;
+    f32 PelvisInterpPerSec = 14.0f;
     core::Degrees KneeSwivelAngleDeg{4.0f};
     f32 MaxSpeedMps = 7.5f;
-    f32 BlendOutSpeed = 10.0f;
+    f32 BlendOutPerSec = 10.0f;
 
     f32 GroundHalfLifeSec = 0.04f;
     f32 SlopeHalfLifeSec = 0.01f;
@@ -135,10 +135,10 @@ struct FootPlacementRuntimeComponent {
     bool Active = false;
     f32 Weight = 0.0f;
     f32 PelvisHeightOffsetM = 0.0f;
-    core::Vec3 LeftFootTargetModel{0.0f, 0.0f, 0.0f};
-    core::Vec3 RightFootTargetModel{0.0f, 0.0f, 0.0f};
-    core::Vec3 LeftFootNormalModel{0.0f, 1.0f, 0.0f};
-    core::Vec3 RightFootNormalModel{0.0f, 1.0f, 0.0f};
+    core::Vec3 LeftFootTargetModelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 RightFootTargetModelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 LeftFootModelNormal{0.0f, 1.0f, 0.0f};
+    core::Vec3 RightFootModelNormal{0.0f, 1.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -170,10 +170,10 @@ struct LookAtIkComponent {
 
 struct HandIkComponent {
     bool Enabled = true;
-    core::Vec3 LeftTargetModel{-0.18f, 1.02f, -0.42f};
-    core::Vec3 RightTargetModel{0.18f, 1.02f, -0.42f};
-    core::Vec3 LeftPoleModel{-0.45f, -0.80f, 0.38f};
-    core::Vec3 RightPoleModel{0.45f, -0.80f, 0.38f};
+    core::Vec3 LeftTargetModelM{-0.18f, 1.02f, -0.42f};
+    core::Vec3 RightTargetModelM{0.18f, 1.02f, -0.42f};
+    core::Vec3 LeftPoleModelDirection{-0.45f, -0.80f, 0.38f};
+    core::Vec3 RightPoleModelDirection{0.45f, -0.80f, 0.38f};
     f32 Weight = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -182,17 +182,17 @@ struct HandIkComponent {
 // Facial Expression & Morph Target preset weights (VRM 1.0 / ARKit compatible + deterministic
 // blink).
 struct ExpressionComponent {
-    f32 Happy = 0.0f;
-    f32 Angry = 0.0f;
-    f32 Sad = 0.0f;
-    f32 Relaxed = 0.0f;
-    f32 Surprised = 0.0f;
-    f32 Blink = 0.0f;
-    f32 Aa = 0.0f;
-    f32 Ih = 0.0f;
-    f32 Ou = 0.0f;
-    f32 Ee = 0.0f;
-    f32 Oh = 0.0f;
+    f32 HappyWeight = 0.0f;
+    f32 AngryWeight = 0.0f;
+    f32 SadWeight = 0.0f;
+    f32 RelaxedWeight = 0.0f;
+    f32 SurprisedWeight = 0.0f;
+    f32 BlinkWeight = 0.0f;
+    f32 AaWeight = 0.0f;
+    f32 IhWeight = 0.0f;
+    f32 OuWeight = 0.0f;
+    f32 EeWeight = 0.0f;
+    f32 OhWeight = 0.0f;
 
     bool AutoBlinkEnabled = true;
     f32 BlinkIntervalSec = 3.8f;

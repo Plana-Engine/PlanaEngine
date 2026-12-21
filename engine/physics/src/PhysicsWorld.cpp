@@ -237,10 +237,10 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
 [[nodiscard]] auto ShapeInputs(const ColliderComponent& Collider) {
     return std::tie(
         Collider.Shape,
-        Collider.HalfExtents,
-        Collider.Radius,
-        Collider.HalfHeight,
-        Collider.LocalOffset,
+        Collider.HalfExtentsM,
+        Collider.RadiusM,
+        Collider.HalfHeightM,
+        Collider.LocalOffsetM,
         Collider.LocalRotation,
         Collider.Surface,
         Collider.MeshAssetPath
@@ -273,7 +273,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
 
     switch (Collider.Shape) {
         case ColliderShapeKind::Sphere: {
-            const f32 Radius = std::max(0.01f, Collider.Radius * MaxScale);
+            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxScale);
             JPH::SphereShapeSettings Settings(Radius, MaterialPtr);
             auto Result = Settings.Create();
             if (Result.IsValid()) {
@@ -282,8 +282,8 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
             break;
         }
         case ColliderShapeKind::Capsule: {
-            const f32 Radius = std::max(0.01f, Collider.Radius * MaxXzScale);
-            const f32 HalfHeight = std::max(0.005f, Collider.HalfHeight * AbsoluteScale.y);
+            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxXzScale);
+            const f32 HalfHeight = std::max(0.005f, Collider.HalfHeightM * AbsoluteScale.y);
             JPH::CapsuleShapeSettings Settings(HalfHeight, Radius, MaterialPtr);
             auto Result = Settings.Create();
             if (Result.IsValid()) {
@@ -292,8 +292,8 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
             break;
         }
         case ColliderShapeKind::Cylinder: {
-            const f32 Radius = std::max(0.01f, Collider.Radius * MaxXzScale);
-            const f32 HalfHeight = std::max(0.01f, Collider.HalfHeight * AbsoluteScale.y);
+            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxXzScale);
+            const f32 HalfHeight = std::max(0.01f, Collider.HalfHeightM * AbsoluteScale.y);
             const f32 ConvexRadius = std::min(0.05f, std::min(Radius, HalfHeight) * 0.45f);
             JPH::CylinderShapeSettings Settings(HalfHeight, Radius, ConvexRadius, MaterialPtr);
             auto Result = Settings.Create();
@@ -316,7 +316,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     }
 
     if (BaseShape == nullptr) {
-        const core::Vec3 ScaledHalf = glm::max(glm::abs(Collider.HalfExtents) * AbsoluteScale, core::Vec3{0.01f});
+        const core::Vec3 ScaledHalf = glm::max(glm::abs(Collider.HalfExtentsM) * AbsoluteScale, core::Vec3{0.01f});
         const f32 MinAxis = std::min({ScaledHalf.x, ScaledHalf.y, ScaledHalf.z});
         const f32 ConvexRadius = std::min(0.05f, MinAxis * 0.45f);
         JPH::BoxShapeSettings BoxSettings(ToJoltVec3(ScaledHalf), ConvexRadius, MaterialPtr);
@@ -325,10 +325,10 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         BaseShape = Result.Get();
     }
 
-    const bool HasOffset = glm::dot(Collider.LocalOffset, Collider.LocalOffset) > 1e-8f;
+    const bool HasOffset = glm::dot(Collider.LocalOffsetM, Collider.LocalOffsetM) > 1e-8f;
     const bool HasRotation = std::abs(glm::dot(Collider.LocalRotation, core::Quat{1.0f, 0.0f, 0.0f, 0.0f})) < 0.99999f;
     if (HasOffset || HasRotation) {
-        const core::Vec3 ScaledOffset = Collider.LocalOffset * AbsoluteScale;
+        const core::Vec3 ScaledOffset = Collider.LocalOffsetM * AbsoluteScale;
         JPH::RotatedTranslatedShapeSettings OffsetSettings(
             ToJoltVec3(ScaledOffset),
             ToJoltQuat(Collider.LocalRotation),
@@ -884,8 +884,8 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
     Settings.mIsSensor = IsSensor;
     Settings.mFriction = Applied.Friction;
     Settings.mRestitution = Applied.Restitution;
-    Settings.mLinearDamping = RigidBody.LinearDamping;
-    Settings.mAngularDamping = RigidBody.AngularDamping;
+    Settings.mLinearDamping = RigidBody.LinearDampingPerSec;
+    Settings.mAngularDamping = RigidBody.AngularDampingPerSec;
     Settings.mGravityFactor = RigidBody.GravityFactor;
     Settings.mAllowSleeping = RigidBody.AllowSleeping;
     Settings.mMotionQuality =
@@ -1021,8 +1021,8 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
             JPH::MassProperties MassProps = JoltBody.GetShape()->GetMassProperties();
             MassProps.ScaleToMass(Applied.Body.MassKg);
             JoltBody.GetMotionProperties()->SetMassProperties(BuildAllowedDofs(Applied.Locked), MassProps);
-            JoltBody.GetMotionProperties()->SetLinearDamping(Applied.Body.LinearDamping);
-            JoltBody.GetMotionProperties()->SetAngularDamping(Applied.Body.AngularDamping);
+            JoltBody.GetMotionProperties()->SetLinearDamping(Applied.Body.LinearDampingPerSec);
+            JoltBody.GetMotionProperties()->SetAngularDamping(Applied.Body.AngularDampingPerSec);
             JoltBody.SetAllowSleeping(Applied.Body.AllowSleeping);
         }
     }
@@ -1105,8 +1105,8 @@ bool SyncStandaloneCollider(
     const u8 EffectiveLayerIndex = State.ResolveLayerIndex(EffectiveLayer);
 
     const SurfaceMaterialParams& SurfParams = State.Surfaces.Get(Collider.Surface);
-    Applied.Friction = Collider.FrictionOverride >= 0.0f ? Collider.FrictionOverride : SurfParams.Friction;
-    Applied.Restitution = Collider.RestitutionOverride >= 0.0f ? Collider.RestitutionOverride : SurfParams.Restitution;
+    Applied.Friction = Collider.OverrideFriction >= 0.0f ? Collider.OverrideFriction : SurfParams.Friction;
+    Applied.Restitution = Collider.OverrideRestitution >= 0.0f ? Collider.OverrideRestitution : SurfParams.Restitution;
 
     if (ExistingIt != Sim.BodiesByEntity.end() &&
         (ExistingIt->second.MotionKind != Applied.Body.MotionKind || ExistingIt->second.IsSensor != IsSensor ||
@@ -2019,7 +2019,7 @@ void PhysicsWorld::EmitDebugDraw(
 
             const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.001f});
             const core::WorldPosition64 ShapeCenter =
-                Transform->Position.Translated(Transform->Rotation * (Collider->LocalOffset * AbsoluteScale));
+                Transform->Position.Translated(Transform->Rotation * (Collider->LocalOffsetM * AbsoluteScale));
             const core::Quat ShapeRotation = glm::normalize(Transform->Rotation * Collider->LocalRotation);
 
             if (Settings.DrawColliders) {
@@ -2035,13 +2035,13 @@ void PhysicsWorld::EmitDebugDraw(
                 switch (Collider->Shape) {
                     case ColliderShapeKind::Sphere: {
                         const f32 MaxS = std::max({AbsoluteScale.x, AbsoluteScale.y, AbsoluteScale.z});
-                        OutDebugDraw.AddWireSphere(ShapeCenter, Collider->Radius * MaxS, WireColor, 16, true, 1);
+                        OutDebugDraw.AddWireSphere(ShapeCenter, Collider->RadiusM * MaxS, WireColor, 16, true, 1);
                         break;
                     }
                     case ColliderShapeKind::Capsule:
                     case ColliderShapeKind::Cylinder: {
-                        const f32 Rad = Collider->Radius * std::max(AbsoluteScale.x, AbsoluteScale.z);
-                        const f32 HalfH = Collider->HalfHeight * AbsoluteScale.y;
+                        const f32 Rad = Collider->RadiusM * std::max(AbsoluteScale.x, AbsoluteScale.z);
+                        const f32 HalfH = Collider->HalfHeightM * AbsoluteScale.y;
                         if (Collider->Shape == ColliderShapeKind::Capsule) {
                             OutDebugDraw.AddWireCapsule(ShapeCenter, Rad, HalfH, ShapeRotation, WireColor);
                             break;
@@ -2068,7 +2068,7 @@ void PhysicsWorld::EmitDebugDraw(
                     case ColliderShapeKind::StaticTriangleMesh: {
                         OutDebugDraw.AddWireBox(
                             ShapeCenter,
-                            Collider->HalfExtents * AbsoluteScale,
+                            Collider->HalfExtentsM * AbsoluteScale,
                             ShapeRotation,
                             WireColor,
                             true,

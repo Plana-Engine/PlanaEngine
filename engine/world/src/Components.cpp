@@ -365,7 +365,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             .Describe("Maximum view distance covered by CSM cascades in meters")
             .AtLeast(0.0)
             .Step(1.0)
-            .Field("ShadowNormalBias", &DirectionalLightComponent::ShadowNormalBias)
+            .Field("ShadowNormalBiasM", &DirectionalLightComponent::ShadowNormalBiasM)
             .Describe("World-space surface normal shadow bias in meters")
             .Field("ShadowCascadeCount", &DirectionalLightComponent::ShadowCascadeCount)
             .Describe("Active CSM cascade count (1..4)")

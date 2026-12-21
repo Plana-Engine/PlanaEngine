@@ -77,12 +77,12 @@ using InteractionWorld = world::SystemWorld<
         case physics::ColliderShapeKind::Box:
         case physics::ColliderShapeKind::ConvexHull:
         case physics::ColliderShapeKind::StaticTriangleMesh: {
-            const core::Vec3 ScaledHalf = Collider.HalfExtents * AbsoluteScale;
+            const core::Vec3 ScaledHalf = Collider.HalfExtentsM * AbsoluteScale;
             return glm::clamp(LocalPoint, -ScaledHalf, ScaledHalf);
         }
         case physics::ColliderShapeKind::Sphere: {
             const f32 MaxScale = std::max({AbsoluteScale.x, AbsoluteScale.y, AbsoluteScale.z});
-            const f32 RadiusM = Collider.Radius * MaxScale;
+            const f32 RadiusM = Collider.RadiusM * MaxScale;
             const f32 DistanceM = glm::length(LocalPoint);
             if (DistanceM <= RadiusM || DistanceM <= 1.0e-6f) {
                 return LocalPoint;
@@ -90,9 +90,9 @@ using InteractionWorld = world::SystemWorld<
             return LocalPoint * (RadiusM / DistanceM);
         }
         case physics::ColliderShapeKind::Capsule: {
-            const f32 HalfHeightM = Collider.HalfHeight * AbsoluteScale.y;
+            const f32 HalfHeightM = Collider.HalfHeightM * AbsoluteScale.y;
             const f32 RadialScale = std::max(AbsoluteScale.x, AbsoluteScale.z);
-            const f32 RadiusM = Collider.Radius * RadialScale;
+            const f32 RadiusM = Collider.RadiusM * RadialScale;
             const core::Vec3 SpinePoint{0.0f, std::clamp(LocalPoint.y, -HalfHeightM, HalfHeightM), 0.0f};
             const core::Vec3 FromSpine = LocalPoint - SpinePoint;
             const f32 DistanceM = glm::length(FromSpine);
@@ -102,9 +102,9 @@ using InteractionWorld = world::SystemWorld<
             return SpinePoint + FromSpine * (RadiusM / DistanceM);
         }
         case physics::ColliderShapeKind::Cylinder: {
-            const f32 HalfHeightM = Collider.HalfHeight * AbsoluteScale.y;
+            const f32 HalfHeightM = Collider.HalfHeightM * AbsoluteScale.y;
             const f32 RadialScale = std::max(AbsoluteScale.x, AbsoluteScale.z);
-            const f32 RadiusM = Collider.Radius * RadialScale;
+            const f32 RadiusM = Collider.RadiusM * RadialScale;
             core::Vec2 Horizontal{LocalPoint.x, LocalPoint.z};
             const f32 HorizontalLength = glm::length(Horizontal);
             if (HorizontalLength > RadiusM && HorizontalLength > 1.0e-6f) {
@@ -123,7 +123,7 @@ using InteractionWorld = world::SystemWorld<
     if (Collider == nullptr || !Collider->Enabled) {
         return TargetTransform.Position;
     }
-    return TargetTransform.TransformPoint(Collider->LocalOffset);
+    return TargetTransform.TransformPoint(Collider->LocalOffsetM);
 }
 
 [[nodiscard]] core::WorldPosition64 ClosestTargetPoint(
@@ -134,7 +134,7 @@ using InteractionWorld = world::SystemWorld<
     if (Collider == nullptr || !Collider->Enabled) {
         return TargetTransform.Position;
     }
-    const core::WorldPosition64 Center = TargetTransform.TransformPoint(Collider->LocalOffset);
+    const core::WorldPosition64 Center = TargetTransform.TransformPoint(Collider->LocalOffsetM);
     const core::Quat ShapeRotation = glm::normalize(TargetTransform.Rotation * Collider->LocalRotation);
     const core::Vec3 WorldDelta{FromPosition.OffsetFrom(Center)};
     const core::Vec3 LocalPoint = glm::inverse(ShapeRotation) * WorldDelta;

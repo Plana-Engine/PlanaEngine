@@ -310,16 +310,16 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     if (!BloomConfig.Enabled) {
         return;
     }
-    if (BloomConfig.Intensity > 0.0f && Targets.BloomChain.MipCount > 0u) {
+    if (BloomConfig.IntensityScale > 0.0f && Targets.BloomChain.MipCount > 0u) {
         AddBloomChainPasses(
             F,
             Targets.BloomChain,
             F.BloomFrame,
             BloomChainRun{
                 .PassPrefix = "Bloom",
-                .Threshold = std::max(BloomConfig.Threshold, 0.0f),
-                .SoftKnee = BloomConfig.SoftKnee,
-                .Scatter = BloomConfig.Scatter,
+                .Threshold = std::max(BloomConfig.ThresholdRatio, 0.0f),
+                .SoftKnee = BloomConfig.SoftKneeRatio,
+                .Scatter = BloomConfig.ScatterFraction,
                 .MipCount = BloomConfig.MipCount,
             }
         );
@@ -523,7 +523,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
             Push.ToneCurveBufferBindless = ToneCurveBindless;
             Push.ManualExposureScale = RawVisualizationMode ? 1.0f : std::exp2(PostConfig.ExposureCompensationEv);
             Push.BloomTextureBindless = BloomResultBindless;
-            Push.BloomIntensity = std::max(PostConfig.Bloom.Intensity, 0.0f);
+            Push.BloomIntensity = std::max(PostConfig.Bloom.IntensityScale, 0.0f);
             if (DiffusionResultBindless != rhi::Device::InvalidBindlessIndex) {
                 Push.DiffusionTextureBindless = DiffusionResultBindless;
                 Push.DiffusionStrength = std::clamp(PostConfig.Bloom.DiffusionStrength, 0.0f, 1.0f);

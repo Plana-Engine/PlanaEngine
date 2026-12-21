@@ -24,7 +24,7 @@ struct GamepadCurveParams {
     f32 TriggerDeadzone = 0.06f;
     f32 StickResponseExponent = 1.60f;
     f32 SignedAxisResponseExponent = 1.85f;
-    f32 GamepadLookSensitivity = 2.60f;
+    f32 GamepadLookSensitivityScale = 2.60f;
     bool InvertLookY = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

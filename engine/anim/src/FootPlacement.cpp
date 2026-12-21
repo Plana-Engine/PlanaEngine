@@ -101,7 +101,7 @@ void BlendOutFootPlacement(
     f32 StepDeltaSec,
     FootPlacementRuntimeComponent& FootRun
 ) {
-    const f32 DecayAlpha = std::min(1.0f, StepDeltaSec * Foot.BlendOutSpeed);
+    const f32 DecayAlpha = std::min(1.0f, StepDeltaSec * Foot.BlendOutPerSec);
     FootRun.Weight = glm::mix(FootRun.Weight, 0.0f, DecayAlpha);
     FootRun.PelvisHeightOffsetM = glm::mix(FootRun.PelvisHeightOffsetM, 0.0f, DecayAlpha);
     if (FootRun.Weight < 1e-3f) {
@@ -128,8 +128,8 @@ void UpdateFootPlacement(
     const FootPositions Feet = FindAnimatedFeet(Pose);
     FootGround Left = ProbeFootGround(Foot, Pose.Transform, ProbeGround, Feet.LeftXz);
     FootGround Right = ProbeFootGround(Foot, Pose.Transform, ProbeGround, Feet.RightXz);
-    RaiseToToes(Foot, Pose, FootRun, ProbeGround, StepDeltaSec, Feet.LeftXz, FootRun.LeftFootTargetModel, Left);
-    RaiseToToes(Foot, Pose, FootRun, ProbeGround, StepDeltaSec, Feet.RightXz, FootRun.RightFootTargetModel, Right);
+    RaiseToToes(Foot, Pose, FootRun, ProbeGround, StepDeltaSec, Feet.LeftXz, FootRun.LeftFootTargetModelM, Left);
+    RaiseToToes(Foot, Pose, FootRun, ProbeGround, StepDeltaSec, Feet.RightXz, FootRun.RightFootTargetModelM, Right);
 
     if (!Left.Hit && !Right.Hit) {
         FootRun.Weight = 0.0f;
@@ -141,13 +141,13 @@ void UpdateFootPlacement(
     const f32 RightDeltaY = Right.Hit ? Right.DeltaY : 0.0f;
     const f32 LowestFootDelta = std::min({0.0f, LeftDeltaY, RightDeltaY});
     const f32 TargetPelvisOffset = std::clamp(LowestFootDelta / ScaleY, -Foot.MaxPelvisDropM, 0.0f);
-    const f32 InterpAlpha = 1.0f - std::exp(-Foot.PelvisInterpSpeed * StepDeltaSec);
+    const f32 InterpAlpha = 1.0f - std::exp(-Foot.PelvisInterpPerSec * StepDeltaSec);
     FootRun.PelvisHeightOffsetM = glm::mix(FootRun.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
-    FootRun.LeftFootTargetModel = core::Vec3{Feet.LeftXz.x, (LeftDeltaY / ScaleY) + Foot.SoleHeightM, Feet.LeftXz.z};
-    FootRun.RightFootTargetModel =
+    FootRun.LeftFootTargetModelM = core::Vec3{Feet.LeftXz.x, (LeftDeltaY / ScaleY) + Foot.SoleHeightM, Feet.LeftXz.z};
+    FootRun.RightFootTargetModelM =
         core::Vec3{Feet.RightXz.x, (RightDeltaY / ScaleY) + Foot.SoleHeightM, Feet.RightXz.z};
-    FootRun.LeftFootNormalModel = Left.ModelNormal;
-    FootRun.RightFootNormalModel = Right.ModelNormal;
+    FootRun.LeftFootModelNormal = Left.ModelNormal;
+    FootRun.RightFootModelNormal = Right.ModelNormal;
     FootRun.Active = true;
     FootRun.Weight = glm::mix(FootRun.Weight, 1.0f, InterpAlpha);
 }

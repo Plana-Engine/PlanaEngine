@@ -316,7 +316,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Range(0.0, 1.0)
             .Field("AutoExposureEnabled", &Self::AutoExposureEnabled)
             .Describe("Enable GPU luminance histogram auto-exposure")
-            .Field("ExposureAdaptationSpeed", &Self::ExposureAdaptationSpeed)
+            .Field("ExposureAdaptationPerSec", &Self::ExposureAdaptationPerSec)
             .Describe("Temporal auto-exposure adaptation rate")
             .AtLeast(0.1)
             .Field("GpuCullingEnabled", &Self::GpuCullingEnabled)
@@ -427,7 +427,7 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AntiAliasing = AntiAliasing;
     Settings.TaaReactiveCurrentWeight = TaaReactiveCurrentWeight;
     Settings.AutoExposureEnabled = AutoExposureEnabled;
-    Settings.AdaptationSpeed = ExposureAdaptationSpeed;
+    Settings.AdaptationSpeed = ExposureAdaptationPerSec;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
     Settings.TextureMaxAnisotropy = static_cast<u32>(std::clamp(TextureMaxAnisotropy, 1, 16));
@@ -443,53 +443,86 @@ namespace {
 
 void RegisterToonRamps(core::TypeBuilder<ToonComponent>& Builder) {
     using Self = ToonComponent;
-    Builder.Field("RampDefault.ShadowThreshold", &Self::RampDefault, &render::RenderToonRampRow::ShadowThreshold)
+    Builder
+        .Field("RampDefault.ShadowThresholdRatio", &Self::RampDefault, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
-        .Field("RampDefault.ShadowSoftness", &Self::RampDefault, &render::RenderToonRampRow::ShadowSoftness)
+        .Field("RampDefault.ShadowSoftnessRatio", &Self::RampDefault, &render::RenderToonRampRow::ShadowSoftnessRatio)
         .Range(0.0, 1.0)
-        .Field("RampDefault.DeepShadowThreshold", &Self::RampDefault, &render::RenderToonRampRow::DeepShadowThreshold)
+        .Field(
+            "RampDefault.DeepShadowThresholdRatio",
+            &Self::RampDefault,
+            &render::RenderToonRampRow::DeepShadowThresholdRatio
+        )
         .Range(0.0, 1.0)
-        .Field("RampDefault.DeepShadowSoftness", &Self::RampDefault, &render::RenderToonRampRow::DeepShadowSoftness)
+        .Field(
+            "RampDefault.DeepShadowSoftnessRatio",
+            &Self::RampDefault,
+            &render::RenderToonRampRow::DeepShadowSoftnessRatio
+        )
         .Range(0.0, 1.0)
         .Field("RampDefault.ShadowTint", &Self::RampDefault, &render::RenderToonRampRow::ShadowTint)
         .Field("RampDefault.DeepShadowTint", &Self::RampDefault, &render::RenderToonRampRow::DeepShadowTint)
-        .Field("RampSkin.ShadowThreshold", &Self::RampSkin, &render::RenderToonRampRow::ShadowThreshold)
+        .Field("RampSkin.ShadowThresholdRatio", &Self::RampSkin, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
-        .Field("RampSkin.ShadowSoftness", &Self::RampSkin, &render::RenderToonRampRow::ShadowSoftness)
+        .Field("RampSkin.ShadowSoftnessRatio", &Self::RampSkin, &render::RenderToonRampRow::ShadowSoftnessRatio)
         .Range(0.0, 1.0)
-        .Field("RampSkin.DeepShadowThreshold", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowThreshold)
+        .Field(
+            "RampSkin.DeepShadowThresholdRatio",
+            &Self::RampSkin,
+            &render::RenderToonRampRow::DeepShadowThresholdRatio
+        )
         .Range(0.0, 1.0)
-        .Field("RampSkin.DeepShadowSoftness", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowSoftness)
+        .Field("RampSkin.DeepShadowSoftnessRatio", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowSoftnessRatio)
         .Range(0.0, 1.0)
         .Field("RampSkin.ShadowTint", &Self::RampSkin, &render::RenderToonRampRow::ShadowTint)
         .Field("RampSkin.DeepShadowTint", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowTint)
-        .Field("RampHair.ShadowThreshold", &Self::RampHair, &render::RenderToonRampRow::ShadowThreshold)
+        .Field("RampHair.ShadowThresholdRatio", &Self::RampHair, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
-        .Field("RampHair.ShadowSoftness", &Self::RampHair, &render::RenderToonRampRow::ShadowSoftness)
+        .Field("RampHair.ShadowSoftnessRatio", &Self::RampHair, &render::RenderToonRampRow::ShadowSoftnessRatio)
         .Range(0.0, 1.0)
-        .Field("RampHair.DeepShadowThreshold", &Self::RampHair, &render::RenderToonRampRow::DeepShadowThreshold)
+        .Field(
+            "RampHair.DeepShadowThresholdRatio",
+            &Self::RampHair,
+            &render::RenderToonRampRow::DeepShadowThresholdRatio
+        )
         .Range(0.0, 1.0)
-        .Field("RampHair.DeepShadowSoftness", &Self::RampHair, &render::RenderToonRampRow::DeepShadowSoftness)
+        .Field("RampHair.DeepShadowSoftnessRatio", &Self::RampHair, &render::RenderToonRampRow::DeepShadowSoftnessRatio)
         .Range(0.0, 1.0)
         .Field("RampHair.ShadowTint", &Self::RampHair, &render::RenderToonRampRow::ShadowTint)
         .Field("RampHair.DeepShadowTint", &Self::RampHair, &render::RenderToonRampRow::DeepShadowTint)
-        .Field("RampCloth.ShadowThreshold", &Self::RampCloth, &render::RenderToonRampRow::ShadowThreshold)
+        .Field("RampCloth.ShadowThresholdRatio", &Self::RampCloth, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
-        .Field("RampCloth.ShadowSoftness", &Self::RampCloth, &render::RenderToonRampRow::ShadowSoftness)
+        .Field("RampCloth.ShadowSoftnessRatio", &Self::RampCloth, &render::RenderToonRampRow::ShadowSoftnessRatio)
         .Range(0.0, 1.0)
-        .Field("RampCloth.DeepShadowThreshold", &Self::RampCloth, &render::RenderToonRampRow::DeepShadowThreshold)
+        .Field(
+            "RampCloth.DeepShadowThresholdRatio",
+            &Self::RampCloth,
+            &render::RenderToonRampRow::DeepShadowThresholdRatio
+        )
         .Range(0.0, 1.0)
-        .Field("RampCloth.DeepShadowSoftness", &Self::RampCloth, &render::RenderToonRampRow::DeepShadowSoftness)
+        .Field(
+            "RampCloth.DeepShadowSoftnessRatio",
+            &Self::RampCloth,
+            &render::RenderToonRampRow::DeepShadowSoftnessRatio
+        )
         .Range(0.0, 1.0)
         .Field("RampCloth.ShadowTint", &Self::RampCloth, &render::RenderToonRampRow::ShadowTint)
         .Field("RampCloth.DeepShadowTint", &Self::RampCloth, &render::RenderToonRampRow::DeepShadowTint)
-        .Field("RampMetal.ShadowThreshold", &Self::RampMetal, &render::RenderToonRampRow::ShadowThreshold)
+        .Field("RampMetal.ShadowThresholdRatio", &Self::RampMetal, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
-        .Field("RampMetal.ShadowSoftness", &Self::RampMetal, &render::RenderToonRampRow::ShadowSoftness)
+        .Field("RampMetal.ShadowSoftnessRatio", &Self::RampMetal, &render::RenderToonRampRow::ShadowSoftnessRatio)
         .Range(0.0, 1.0)
-        .Field("RampMetal.DeepShadowThreshold", &Self::RampMetal, &render::RenderToonRampRow::DeepShadowThreshold)
+        .Field(
+            "RampMetal.DeepShadowThresholdRatio",
+            &Self::RampMetal,
+            &render::RenderToonRampRow::DeepShadowThresholdRatio
+        )
         .Range(0.0, 1.0)
-        .Field("RampMetal.DeepShadowSoftness", &Self::RampMetal, &render::RenderToonRampRow::DeepShadowSoftness)
+        .Field(
+            "RampMetal.DeepShadowSoftnessRatio",
+            &Self::RampMetal,
+            &render::RenderToonRampRow::DeepShadowSoftnessRatio
+        )
         .Range(0.0, 1.0)
         .Field("RampMetal.ShadowTint", &Self::RampMetal, &render::RenderToonRampRow::ShadowTint)
         .Field("RampMetal.DeepShadowTint", &Self::RampMetal, &render::RenderToonRampRow::DeepShadowTint);
@@ -501,17 +534,21 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .AtLeast(0.0)
         .Field("Shading.AmbientScale", &Self::Shading, &render::ToonShadingParams::AmbientScale)
         .AtLeast(0.0)
-        .Field("Shading.IblFlatten", &Self::Shading, &render::ToonShadingParams::IblFlatten)
+        .Field("Shading.IblFlattenBlend", &Self::Shading, &render::ToonShadingParams::IblFlattenBlend)
         .Range(0.0, 1.0)
-        .Field("Shading.MinShadowLight", &Self::Shading, &render::ToonShadingParams::MinShadowLight)
+        .Field("Shading.MinShadowLightRatio", &Self::Shading, &render::ToonShadingParams::MinShadowLightRatio)
         .AtLeast(0.0)
-        .Field("Shading.LightMax", &Self::Shading, &render::ToonShadingParams::LightMax)
+        .Field("Shading.LightMaxRatio", &Self::Shading, &render::ToonShadingParams::LightMaxRatio)
         .AtLeast(0.001)
-        .Field("Shading.RimLightFacing", &Self::Shading, &render::ToonShadingParams::RimLightFacing)
+        .Field("Shading.RimLightFacingBlend", &Self::Shading, &render::ToonShadingParams::RimLightFacingBlend)
         .Range(0.0, 1.0)
-        .Field("Shading.IndirectCameraPull", &Self::Shading, &render::ToonShadingParams::IndirectCameraPull)
+        .Field("Shading.IndirectCameraPullBlend", &Self::Shading, &render::ToonShadingParams::IndirectCameraPullBlend)
         .Range(0.0, 1.0)
-        .Field("Shading.IndirectHeadSpherical", &Self::Shading, &render::ToonShadingParams::IndirectHeadSpherical)
+        .Field(
+            "Shading.IndirectHeadSphericalBlend",
+            &Self::Shading,
+            &render::ToonShadingParams::IndirectHeadSphericalBlend
+        )
         .Range(0.0, 1.0)
         .Field("Shading.IndirectMaxSaturation", &Self::Shading, &render::ToonShadingParams::IndirectMaxSaturation)
         .Range(0.0, 1.0)
@@ -553,7 +590,7 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
     using Self = ToonComponent;
-    Builder.Field("Shading.FaceSdfSoftness", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftness)
+    Builder.Field("Shading.FaceSdfSoftnessRatio", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftnessRatio)
         .Range(0.0, 1.0)
         .Field("Shading.FaceSphericalNormalBlend", &Self::Shading, &render::ToonShadingParams::FaceSphericalNormalBlend)
         .Range(0.0, 1.0)
@@ -573,17 +610,17 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .AtLeast(0.0)
         .Field("Shading.HairSpecularExponent", &Self::Shading, &render::ToonShadingParams::HairSpecularExponent)
         .AtLeast(1.0)
-        .Field("Shading.HairSpecularShift", &Self::Shading, &render::ToonShadingParams::HairSpecularShift)
+        .Field("Shading.HairSpecularShiftRatio", &Self::Shading, &render::ToonShadingParams::HairSpecularShiftRatio)
         .Field("Shading.HairSphericalBlend", &Self::Shading, &render::ToonShadingParams::HairSphericalBlend)
         .Range(0.0, 1.0)
         .Field("Shading.HairSecondaryStrength", &Self::Shading, &render::ToonShadingParams::HairSecondaryStrength)
         .AtLeast(0.0)
         .Field("Shading.HairSecondaryExponent", &Self::Shading, &render::ToonShadingParams::HairSecondaryExponent)
         .AtLeast(1.0)
-        .Field("Shading.HairSecondaryShift", &Self::Shading, &render::ToonShadingParams::HairSecondaryShift)
+        .Field("Shading.HairSecondaryShiftRatio", &Self::Shading, &render::ToonShadingParams::HairSecondaryShiftRatio)
         .Field("Shading.HairViewLockBlend", &Self::Shading, &render::ToonShadingParams::HairViewLockBlend)
         .Range(0.0, 1.0)
-        .Field("Shading.EyeParallaxDepth", &Self::Shading, &render::ToonShadingParams::EyeParallaxDepth)
+        .Field("Shading.EyeParallaxDepthUv", &Self::Shading, &render::ToonShadingParams::EyeParallaxDepthUv)
         .Range(-0.25, 0.25)
         .Field("Shading.EyeHighlightStrength", &Self::Shading, &render::ToonShadingParams::EyeHighlightStrength)
         .AtLeast(0.0)
@@ -633,7 +670,7 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .AtLeast(0.0)
         .Field("Shading.OutlineFadeLengthM", &Self::Shading, &render::ToonShadingParams::OutlineFadeLengthM)
         .AtLeast(0.01)
-        .Field("Shading.OutlineDepthBias", &Self::Shading, &render::ToonShadingParams::OutlineDepthBias)
+        .Field("Shading.OutlineDepthBiasNdc", &Self::Shading, &render::ToonShadingParams::OutlineDepthBiasNdc)
         .Range(0.0, 0.05)
         .Field("Shading.OutlineFlattenViewZBlend", &Self::Shading, &render::ToonShadingParams::OutlineFlattenViewZBlend)
         .Range(0.0, 1.0)
@@ -695,13 +732,13 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Field("MotionBlur.SampleCount", &Self::MotionBlur, &render::RenderMotionBlurSettings::SampleCount)
             .Range(2.0, 32.0)
             .Field("Bloom.Enabled", &Self::Bloom, &render::RenderBloomSettings::Enabled)
-            .Field("Bloom.Threshold", &Self::Bloom, &render::RenderBloomSettings::Threshold)
+            .Field("Bloom.ThresholdRatio", &Self::Bloom, &render::RenderBloomSettings::ThresholdRatio)
             .AtLeast(0.0)
-            .Field("Bloom.SoftKnee", &Self::Bloom, &render::RenderBloomSettings::SoftKnee)
+            .Field("Bloom.SoftKneeRatio", &Self::Bloom, &render::RenderBloomSettings::SoftKneeRatio)
             .Range(0.0, 1.0)
-            .Field("Bloom.Intensity", &Self::Bloom, &render::RenderBloomSettings::Intensity)
+            .Field("Bloom.IntensityScale", &Self::Bloom, &render::RenderBloomSettings::IntensityScale)
             .Range(0.0, 4.0)
-            .Field("Bloom.Scatter", &Self::Bloom, &render::RenderBloomSettings::Scatter)
+            .Field("Bloom.ScatterFraction", &Self::Bloom, &render::RenderBloomSettings::ScatterFraction)
             .Range(0.0, 1.0)
             .Field("Bloom.MipCount", &Self::Bloom, &render::RenderBloomSettings::MipCount)
             .Range(1.0, 6.0)
@@ -743,9 +780,9 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Field("Ao.Enabled", &Self::Ao, &render::RenderAmbientOcclusionSettings::Enabled)
             .Field("Ao.RadiusM", &Self::Ao, &render::RenderAmbientOcclusionSettings::RadiusM)
             .Range(0.001, 8.0)
-            .Field("Ao.FalloffRange", &Self::Ao, &render::RenderAmbientOcclusionSettings::FalloffRange)
+            .Field("Ao.FalloffRangeFraction", &Self::Ao, &render::RenderAmbientOcclusionSettings::FalloffRangeFraction)
             .Range(0.001, 1.0)
-            .Field("Ao.Power", &Self::Ao, &render::RenderAmbientOcclusionSettings::Power)
+            .Field("Ao.PowerExponent", &Self::Ao, &render::RenderAmbientOcclusionSettings::PowerExponent)
             .Range(0.5, 8.0)
             .Field("Ao.SliceCount", &Self::Ao, &render::RenderAmbientOcclusionSettings::SliceCount)
             .Range(1.0, 4.0)
@@ -794,12 +831,12 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .Requires<world::EnvironmentComponent>()
             .MarkRootOnly()
             .Field("Fog.Enabled", &Self::Fog, &render::RenderVolumetricSettings::Enabled)
-            .Field("Fog.Density", &Self::Fog, &render::RenderVolumetricSettings::Density)
+            .Field("Fog.DensityPerM", &Self::Fog, &render::RenderVolumetricSettings::DensityPerM)
             .Range(0.0, 10.0)
-            .Field("Fog.HeightDensity", &Self::Fog, &render::RenderVolumetricSettings::HeightDensity)
+            .Field("Fog.HeightDensityPerM", &Self::Fog, &render::RenderVolumetricSettings::HeightDensityPerM)
             .Range(0.0, 10.0)
-            .Field("Fog.HeightBaseY", &Self::Fog, &render::RenderVolumetricSettings::HeightBaseY)
-            .Field("Fog.HeightFalloff", &Self::Fog, &render::RenderVolumetricSettings::HeightFalloff)
+            .Field("Fog.BaseHeightM", &Self::Fog, &render::RenderVolumetricSettings::BaseHeightM)
+            .Field("Fog.HeightFalloffPerM", &Self::Fog, &render::RenderVolumetricSettings::HeightFalloffPerM)
             .Range(0.0, 100.0)
             .Field("Fog.Albedo", &Self::Fog, &render::RenderVolumetricSettings::Albedo)
             .Field("Fog.Anisotropy", &Self::Fog, &render::RenderVolumetricSettings::Anisotropy)
@@ -808,7 +845,7 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .Range(0.0, 100.0)
             .Field("Fog.LocalLightScatterScale", &Self::Fog, &render::RenderVolumetricSettings::LocalLightScatterScale)
             .Range(0.0, 100.0)
-            .Field("Fog.AmbientRadiance", &Self::Fog, &render::RenderVolumetricSettings::AmbientRadiance)
+            .Field("Fog.AmbientRadianceNits", &Self::Fog, &render::RenderVolumetricSettings::AmbientRadianceNits)
             .Field("Fog.MaxDistanceM", &Self::Fog, &render::RenderVolumetricSettings::MaxDistanceM)
             .Range(1.0, 2000.0)
             .Field("Fog.FroxelTileSizePixels", &Self::Fog, &render::RenderVolumetricSettings::FroxelTileSizePixels)
@@ -830,7 +867,7 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
 
 render::RenderVolumetricSettings FogComponent::ToRenderSettings() const {
     render::RenderVolumetricSettings Settings = Fog;
-    Settings.Enabled = Fog.Enabled && (Fog.Density > 0.0f || Fog.HeightDensity > 0.0f);
+    Settings.Enabled = Fog.Enabled && (Fog.DensityPerM > 0.0f || Fog.HeightDensityPerM > 0.0f);
     return Settings;
 }
 

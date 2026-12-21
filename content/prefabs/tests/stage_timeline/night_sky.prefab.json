@@ -11,7 +11,7 @@
           "illuminance_lux": 1.54,
           "shadow_cascade_count": 2,
           "shadow_max_distance_m": 30.0,
-          "shadow_normal_bias": 0.02
+          "shadow_normal_bias_m": 0.02
         },
         "Environment": {
           "ground_color": [0.02, 0.02, 0.025],
@@ -20,13 +20,13 @@
           "sky_zenith_color": [0.005, 0.008, 0.02]
         },
         "Fog": {
-          "fog_ambient_radiance": [0.008, 0.01, 0.016],
+          "fog_ambient_radiance_nits": [0.008, 0.01, 0.016],
           "fog_anisotropy": 0.4,
-          "fog_density": 0.035,
+          "fog_density_per_m": 0.035,
           "fog_enabled": true,
           "fog_froxel_slices": 96,
-          "fog_height_density": 0.04,
-          "fog_height_falloff": 0.35,
+          "fog_height_density_per_m": 0.04,
+          "fog_height_falloff_per_m": 0.35,
           "fog_local_light_scatter_scale": 2.0,
           "fog_max_distance_m": 40.0,
           "fog_spot_beams_enabled": true,

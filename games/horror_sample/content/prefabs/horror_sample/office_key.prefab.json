@@ -9,8 +9,8 @@
         "Saved": {},
         "Transform": {},
         "Collider": {
-          "half_extents": [0.15, 0.05, 0.15],
-          "local_offset": [0.0, 0.05, 0.0],
+          "half_extents_m": [0.15, 0.05, 0.15],
+          "local_offset_m": [0.0, 0.05, 0.0],
           "surface": "Metal"
         },
         "Interactable": {

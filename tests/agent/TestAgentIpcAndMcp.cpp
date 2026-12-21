@@ -86,11 +86,15 @@ plana::core::Json CallMcpTool(
 }
 
 [[nodiscard]] plana::core::Json DriftBody(const plana::core::Json& LinearVelocityMps) {
-    return {{"gravity_factor", 0.0}, {"initial_linear_velocity_mps", LinearVelocityMps}, {"linear_damping", 0.0}};
+    return {
+        {"gravity_factor", 0.0},
+        {"initial_linear_velocity_mps", LinearVelocityMps},
+        {"linear_damping_per_sec", 0.0}
+    };
 }
 
 [[nodiscard]] plana::core::Json DriftCollider() {
-    return {{"shape", "Sphere"}, {"radius", 0.25}};
+    return {{"shape", "Sphere"}, {"radius_m", 0.25}};
 }
 }  // namespace
 
@@ -517,7 +521,7 @@ TEST_CASE(
                  {"MaterialOverride",
                   {{"material_asset_path", "engine://materials/checker"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
                  {"RigidBody",
-                  {{"angular_damping", 0.0},
+                  {{"angular_damping_per_sec", 0.0},
                    {"gravity_factor", 0.0},
                    {"initial_angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}}},
                  {"Collider", DriftCollider()},
@@ -1545,7 +1549,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         LiveWorld.AddOrReplace<plana::physics::ColliderComponent>(PostEntity);
         auto& GameAdded = LiveWorld.AddOrReplace<plana::physics::RigidBodyComponent>(PostEntity);
         GameAdded.GravityFactor = 0.0f;
-        GameAdded.LinearDamping = 0.0f;
+        GameAdded.LinearDampingPerSec = 0.0f;
         GameAdded.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 4.0f};
         (void)TryInvoke("sim_step", {{"frames", 10}}, Error);
         REQUIRE(TryInvoke(
@@ -1634,7 +1638,7 @@ TEST_CASE("navigation_bake saves the static scene for the next load", "[agent][n
     const plana::test::ScopedConsoleSilence Quiet;
     AgentSceneFixture Fixture("plana_navigation_cook");
     auto Scene = Fixture.ReadSaved();
-    Scene["entities"][1]["components"]["Collider"] = plana::core::Json{{"half_extents", {5.0, 0.1, 5.0}}};
+    Scene["entities"][1]["components"]["Collider"] = plana::core::Json{{"half_extents_m", {5.0, 0.1, 5.0}}};
     Scene["entities"][1]["components"]["NavigationSurface"] = plana::core::Json::MakeObject();
     std::ofstream(Fixture.TemporaryContent / "scenes" / "agent.scene.json") << plana::core::ToCanonicalJsonText(Scene);
     REQUIRE(Fixture.Start());

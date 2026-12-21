@@ -15,8 +15,8 @@ namespace plana::physics {
 struct RigidBodyComponent {
     BodyMotionKind MotionKind = BodyMotionKind::Dynamic;
     f32 MassKg = 25.0f;
-    f32 LinearDamping = 0.05f;
-    f32 AngularDamping = 0.05f;
+    f32 LinearDampingPerSec = 0.05f;
+    f32 AngularDampingPerSec = 0.05f;
     f32 GravityFactor = 1.0f;
     bool AllowSleeping = true;
     bool ContinuousCollisionDetection = false;
@@ -58,14 +58,14 @@ struct RigidBodyRuntimeComponent {
 struct ColliderComponent {
     ColliderShapeKind Shape = ColliderShapeKind::Box;
     core::StringId Layer = DefaultPhysicsLayer;
-    core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
-    f32 Radius = 0.5f;
-    f32 HalfHeight = 0.5f;
-    core::Vec3 LocalOffset{0.0f, 0.0f, 0.0f};
+    core::Vec3 HalfExtentsM{0.5f, 0.5f, 0.5f};
+    f32 RadiusM = 0.5f;
+    f32 HalfHeightM = 0.5f;
+    core::Vec3 LocalOffsetM{0.0f, 0.0f, 0.0f};
     core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
     SurfaceType Surface = SurfaceType::Default;
-    f32 FrictionOverride = -1.0f;
-    f32 RestitutionOverride = -1.0f;
+    f32 OverrideFriction = -1.0f;
+    f32 OverrideRestitution = -1.0f;
     core::MeshPath MeshAssetPath;
     bool Enabled = true;
 

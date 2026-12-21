@@ -126,11 +126,11 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
     VolumetricFog.CpuFogParams.GridZ = GridZ;
     VolumetricFog.CpuFogParams.TilePixels = Tile;
     VolumetricFog.CpuFogParams.DepthParams = DepthParams;
-    VolumetricFog.CpuFogParams.AlbedoAndDensity = core::Vec4{Fog.Albedo, Fog.Density};
+    VolumetricFog.CpuFogParams.AlbedoAndDensity = core::Vec4{Fog.Albedo, Fog.DensityPerM};
     VolumetricFog.CpuFogParams.HeightFog = core::Vec4{
-        Fog.HeightDensity,
-        static_cast<f32>(Fog.HeightBaseY - Camera.WorldOrigin.Y),
-        Fog.HeightFalloff,
+        Fog.HeightDensityPerM,
+        static_cast<f32>(Fog.BaseHeightM - Camera.WorldOrigin.Y),
+        Fog.HeightFalloffPerM,
         Fog.Anisotropy,
     };
     VolumetricFog.CpuFogParams.LightScales = core::Vec4{
@@ -140,7 +140,7 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         HistoryValid ? 1.0f : 0.0f,
     };
     VolumetricFog.CpuFogParams.AmbientAndJitter =
-        core::Vec4{Fog.AmbientRadiance, (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f};
+        core::Vec4{Fog.AmbientRadianceNits, (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f};
     VolumetricFog.CpuFogParams.BeamSteps = std::clamp(Fog.BeamSteps, 4u, 128u);
     VolumetricFog.CpuFogParams.Flags = static_cast<u32>(Fog.BeamMethod) & 3u;
     if (Fog.TemporalBlend > 0.0f) {

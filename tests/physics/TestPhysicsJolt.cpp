@@ -40,7 +40,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
         SimWorld.AddOrReplace<plana::world::TransformComponent>(Ground, Transform);
         auto& Column = SimWorld.AddOrReplace<plana::physics::ColliderComponent>(Ground);
         Column.Shape = plana::physics::ColliderShapeKind::Box;
-        Column.HalfExtents = plana::core::Vec3{25.0f, 0.5f, 25.0f};
+        Column.HalfExtentsM = plana::core::Vec3{25.0f, 0.5f, 25.0f};
         Column.Surface = plana::physics::SurfaceType::Asphalt;
     }
 
@@ -54,7 +54,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
         RigidBody.MassKg = 40.0f;
         auto& Column = SimWorld.AddOrReplace<plana::physics::ColliderComponent>(Crate);
         Column.Shape = plana::physics::ColliderShapeKind::Box;
-        Column.HalfExtents = plana::core::Vec3{0.5f, 0.5f, 0.5f};
+        Column.HalfExtentsM = plana::core::Vec3{0.5f, 0.5f, 0.5f};
         Column.Surface = plana::physics::SurfaceType::Metal;
     }
 
@@ -166,7 +166,7 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
         RigidBody.MotionKind = plana::physics::BodyMotionKind::Dynamic;
         auto& Column = TargetWorld.AddOrReplace<plana::physics::ColliderComponent>(Ball);
         Column.Shape = plana::physics::ColliderShapeKind::Sphere;
-        Column.Radius = 0.5f;
+        Column.RadiusM = 0.5f;
         return Ball;
     };
 
@@ -213,7 +213,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     );
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
-    FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
+    FloorCollider.HalfExtentsM = plana::core::Vec3{200.0f, 0.5f, 200.0f};
 
     const world::EntityId Walker = SimWorld.Spawn("Walker");
     SimWorld.AddOrReplace<world::TransformComponent>(
@@ -302,7 +302,7 @@ TEST_CASE(
         );
         auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
         FloorCollider.Shape = physics::ColliderShapeKind::Box;
-        FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
+        FloorCollider.HalfExtentsM = plana::core::Vec3{200.0f, 0.5f, 200.0f};
         const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(
             Walker,
@@ -369,7 +369,7 @@ TEST_CASE(
     );
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
-    FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
+    FloorCollider.HalfExtentsM = plana::core::Vec3{200.0f, 0.5f, 200.0f};
     FloorCollider.Surface = physics::SurfaceType::Asphalt;
 
     const world::EntityId Walker = SimWorld.Spawn("Walker");
@@ -439,13 +439,13 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
             Floor,
             world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, -0.5, 0.0}}
         );
-        SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = plana::core::Vec3{50.0f, 0.5f, 50.0f};
         const world::EntityId Ledge = SimWorld.Spawn("Ledge");
         SimWorld.AddOrReplace<world::TransformComponent>(
             Ledge,
             world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 0.3, 5.0}}
         );
-        SimWorld.AddOrReplace<physics::ColliderComponent>(Ledge).HalfExtents = plana::core::Vec3{1.5f, 0.3f, 1.0f};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Ledge).HalfExtentsM = plana::core::Vec3{1.5f, 0.3f, 1.0f};
 
         const f64 TakeOffZ = 2.5 + (0.05 * static_cast<f64>(TakeOffStep));
         const world::EntityId Walker = SimWorld.Spawn("Walker");
@@ -523,14 +523,14 @@ TEST_CASE("Walking off a step is a step down, walking off a drop is a fall", "[p
             Floor,
             world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, -0.5, 0.0}}
         );
-        SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = plana::core::Vec3{50.0f, 0.5f, 50.0f};
         const f32 HalfHeightM = Edge.HeightM * 0.5f;
         const world::EntityId Platform = SimWorld.Spawn("Platform");
         SimWorld.AddOrReplace<world::TransformComponent>(
             Platform,
             world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, static_cast<f64>(HalfHeightM), 0.0}}
         );
-        SimWorld.AddOrReplace<physics::ColliderComponent>(Platform).HalfExtents =
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Platform).HalfExtentsM =
             plana::core::Vec3{1.0f, HalfHeightM, 1.0f};
 
         const world::EntityId Walker = SimWorld.Spawn("Walker");
@@ -588,7 +588,7 @@ TEST_CASE("A changed character field reaches that character only, while it runs"
         Floor,
         world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, -0.5, 0.0}}
     );
-    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = plana::core::Vec3{50.0f, 0.5f, 50.0f};
     const auto SpawnCharacter = [&](std::string_view Name, f64 X) {
         const world::EntityId Entity = SimWorld.Spawn(Name);
         SimWorld.AddOrReplace<world::TransformComponent>(
@@ -660,7 +660,7 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
         Floor,
         world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, -0.5, 0.0}}
     );
-    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = plana::core::Vec3{50.0f, 0.5f, 50.0f};
     const world::EntityId Walker = SimWorld.Spawn("Walker");
     SimWorld.AddOrReplace<world::TransformComponent>(
         Walker,
@@ -720,7 +720,7 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         );
         auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
         FloorCollider.Shape = physics::ColliderShapeKind::Box;
-        FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
+        FloorCollider.HalfExtentsM = plana::core::Vec3{200.0f, 0.5f, 200.0f};
         const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(
             Walker,
@@ -793,11 +793,11 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         );
         auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Body);
         RigidBody.MotionKind = Motion;
-        RigidBody.LinearDamping = 0.0f;
+        RigidBody.LinearDampingPerSec = 0.0f;
         RigidBody.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 2.0f};
         auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Body);
         Collider.Shape = physics::ColliderShapeKind::Sphere;
-        Collider.Radius = 0.25f;
+        Collider.RadiusM = 0.25f;
         return Body;
     };
     const world::EntityId Ball = SpawnBody("Ball", physics::BodyMotionKind::Dynamic, 0.0);
@@ -943,13 +943,13 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
             world::TransformComponent{.Position = plana::core::WorldPosition64{X, 10.0, 0.0}}
         );
         auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Ball);
-        RigidBody.LinearDamping = 0.0f;
-        RigidBody.AngularDamping = 0.0f;
+        RigidBody.LinearDampingPerSec = 0.0f;
+        RigidBody.AngularDampingPerSec = 0.0f;
         RigidBody.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 2.0f};
         RigidBody.InitialAngularVelocityRadPerSec = plana::core::Vec3{0.0f, 3.0f, 0.0f};
         auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Ball);
         Collider.Shape = physics::ColliderShapeKind::Sphere;
-        Collider.Radius = 0.25f;
+        Collider.RadiusM = 0.25f;
         return Ball;
     };
     const world::EntityId Free = SpawnBall("Free", 0.0);
@@ -1002,13 +1002,13 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
         const world::EntityId Ball = SimWorld.Spawn(Name);
         SimWorld.AddOrReplace<world::TransformComponent>(Ball, world::TransformComponent{.Position = Position});
         auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Ball);
-        RigidBody.LinearDamping = 0.4f;
-        RigidBody.AngularDamping = 0.3f;
+        RigidBody.LinearDampingPerSec = 0.4f;
+        RigidBody.AngularDampingPerSec = 0.3f;
         RigidBody.AllowSleeping = false;
         auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Ball);
         Collider.Shape = physics::ColliderShapeKind::Sphere;
         Collider.Layer = Layer;
-        Collider.Radius = 0.25f;
+        Collider.RadiusM = 0.25f;
         auto& Axes = SimWorld.AddOrReplace<physics::LockedAxesComponent>(Ball);
         Axes.LockTranslationY = true;
         Axes.LockRotationX = true;
@@ -1101,7 +1101,7 @@ TEST_CASE("Repeated static body sync follows collider edits, scaling and removal
     };
     REQUIRE(SyncAndCast().Hit);
     CHECK(SyncAndCast().Position.Y == Catch::Approx(0.5));
-    Collider.HalfExtents.y = 1.0f;
+    Collider.HalfExtentsM.y = 1.0f;
     CHECK(SyncAndCast().Position.Y == Catch::Approx(1.0));
     Transform.Scale.y = 2.0f;
     World.Set(Entity, Transform);
@@ -1133,7 +1133,7 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
     auto& Body = World.AddOrReplace<physics::RigidBodyComponent>(Entity);
     Body.AllowSleeping = false;
     Body.GravityFactor = 0.0f;
-    Body.LinearDamping = 0.0f;
+    Body.LinearDampingPerSec = 0.0f;
     Body.InitialLinearVelocityMps.x = 1.0f;
     const auto Step = [&]() {
         constexpr f64 DeltaSec = 0.01;
@@ -1151,7 +1151,7 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
     CHECK(Moving.y < 0.0f);
     Body.GravityFactor = 0.0f;
     CHECK(Step().y == Catch::Approx(Moving.y));
-    Body.LinearDamping = 1.0f;
+    Body.LinearDampingPerSec = 1.0f;
     CHECK(Step().x < Moving.x);
     Physics.Shutdown();
     Jobs.Shutdown();

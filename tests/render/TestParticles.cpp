@@ -1478,7 +1478,7 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
     const render::ImageRgba8 Clear = RenderSprites(TargetRenderer, {Lamp});
     render::RenderVolumetricSettings Fog{};
     Fog.Enabled = true;
-    Fog.Density = 0.4f;
+    Fog.DensityPerM = 0.4f;
     Fog.Albedo = core::Vec3{0.0f, 0.0f, 0.0f};
     Fog.TemporalBlend = 0.0f;
     Lamp.Key = 14u;
@@ -1592,7 +1592,7 @@ namespace {
             {"illuminance_lux", 40.0},
             {"shadow_cascade_count", 4},
             {"shadow_max_distance_m", 40.0},
-            {"shadow_normal_bias", 0.02}}},
+            {"shadow_normal_bias_m", 0.02}}},
           {"Transform", {{"rotation", core::FieldCodec<core::Quat>::ToJson(SunRotation)}}},
           {"Environment",
            {{"ground_color", {0.03, 0.03, 0.035}},

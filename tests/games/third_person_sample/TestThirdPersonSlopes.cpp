@@ -163,8 +163,8 @@ TEST_CASE(
         CHECK(Foot.Active);
         CHECK(Foot.Weight > 0.7f);
         const f32 ExpectedNormalY = std::cos(glm::radians(AngleDeg));
-        CHECK(std::abs(Foot.LeftFootNormalModel.y - ExpectedNormalY) < 0.02f);
-        CHECK(std::abs(Foot.RightFootNormalModel.y - ExpectedNormalY) < 0.02f);
+        CHECK(std::abs(Foot.LeftFootModelNormal.y - ExpectedNormalY) < 0.02f);
+        CHECK(std::abs(Foot.RightFootModelNormal.y - ExpectedNormalY) < 0.02f);
         CheckFootOnSlope(Session, asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::LeftToes);
         CheckFootOnSlope(Session, asset::HumanoidBoneId::RightFoot, asset::HumanoidBoneId::RightToes);
     }
@@ -175,7 +175,7 @@ TEST_CASE(
     StepUntilFeetStill(Session, 3.0);
     const anim::FootPlacementRuntimeComponent& Foot = Session.PlayerFootPlacement();
     CHECK(Foot.Active);
-    CHECK(std::abs(Foot.LeftFootTargetModel.y - Foot.RightFootTargetModel.y) > 0.03f);
+    CHECK(std::abs(Foot.LeftFootTargetModelM.y - Foot.RightFootTargetModelM.y) > 0.03f);
     CHECK(Foot.PelvisHeightOffsetM < -0.01f);
     CheckFootOnSlope(Session, asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::LeftToes);
     CheckFootOnSlope(Session, asset::HumanoidBoneId::RightFoot, asset::HumanoidBoneId::RightToes);

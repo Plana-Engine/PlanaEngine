@@ -68,7 +68,7 @@ struct RenderEnvironmentSettings {
     f32 SunIntensity = 3.2f;
     f32 IblIntensity = 1.0f;
     f32 ShadowMaxDistanceM = 85.0f;
-    f32 ShadowNormalBias = 0.025f;
+    f32 ShadowNormalBiasM = 0.025f;
     u32 ShadowCascadeCount = 4;
     f32 ShadowCascadeSplitBlend = 0.65f;
     u32 ShadowMapResolution = 2048;
@@ -96,10 +96,10 @@ struct RenderMotionBlurSettings {
 
 struct RenderBloomSettings {
     bool Enabled = false;
-    f32 Threshold = 1.0f;
-    f32 SoftKnee = 0.5f;
-    f32 Intensity = 0.06f;
-    f32 Scatter = 0.7f;
+    f32 ThresholdRatio = 1.0f;
+    f32 SoftKneeRatio = 0.5f;
+    f32 IntensityScale = 0.06f;
+    f32 ScatterFraction = 0.7f;
     u32 MipCount = 5;
     f32 DiffusionStrength = 0.0f;
     f32 DiffusionScatterFraction = 0.8f;
@@ -125,8 +125,8 @@ struct RenderColorGradingSettings {
 struct RenderAmbientOcclusionSettings {
     bool Enabled = false;
     f32 RadiusM = 0.75f;
-    f32 FalloffRange = 0.6f;
-    f32 Power = 1.6f;
+    f32 FalloffRangeFraction = 0.6f;
+    f32 PowerExponent = 1.6f;
     u32 SliceCount = 2;
     u32 StepsPerSlice = 4;
 };
@@ -246,10 +246,10 @@ struct RenderPostProcessSettings {
 };
 
 struct RenderToonRampRow {
-    f32 ShadowThreshold = 0.50f;
-    f32 ShadowSoftness = 0.045f;
-    f32 DeepShadowThreshold = 0.18f;
-    f32 DeepShadowSoftness = 0.10f;
+    f32 ShadowThresholdRatio = 0.50f;
+    f32 ShadowSoftnessRatio = 0.045f;
+    f32 DeepShadowThresholdRatio = 0.18f;
+    f32 DeepShadowSoftnessRatio = 0.10f;
     core::Vec3 ShadowTint{0.60f, 0.58f, 0.72f};
     core::Vec3 DeepShadowTint{0.40f, 0.38f, 0.55f};
 
@@ -261,13 +261,13 @@ inline constexpr u32 ToonRampRowCount = 8;
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;
     f32 AmbientScale = 0.45f;
-    f32 LightMax = 1.0f;
-    f32 IblFlatten = 0.75f;
-    f32 MinShadowLight = 0.0f;
+    f32 LightMaxRatio = 1.0f;
+    f32 IblFlattenBlend = 0.75f;
+    f32 MinShadowLightRatio = 0.0f;
     // Character indirect light (Wuthering Waves, Unreal Fest 2025): normals lean toward the camera, head parts use a
     // sphere around the head, and the result is clamped in HSV against the sky's up/down average irradiance.
-    f32 IndirectCameraPull = 0.35f;
-    f32 IndirectHeadSpherical = 1.0f;
+    f32 IndirectCameraPullBlend = 0.35f;
+    f32 IndirectHeadSphericalBlend = 1.0f;
     f32 IndirectMaxSaturation = 0.45f;
     f32 IndirectSkinSaturation = 0.6f;
     f32 IndirectMinValueRatio = 0.6f;
@@ -285,11 +285,11 @@ struct ToonShadingParams {
     f32 RimWidthPixels = 3.5f;
     f32 RimDepthThresholdM = 0.06f;
     f32 RimShadowSideScale = 0.35f;
-    f32 RimLightFacing = 1.0f;
+    f32 RimLightFacingBlend = 1.0f;
     f32 RimFresnelExponent = 2.0f;
     f32 RimDarkStrength = 0.12f;
 
-    f32 FaceSdfSoftness = 0.04f;
+    f32 FaceSdfSoftnessRatio = 0.04f;
     f32 FaceSphericalNormalBlend = 0.80f;
     f32 FaceCenterHeightM = 0.085f;
     f32 FaceRadiusM = 0.13f;
@@ -301,14 +301,14 @@ struct ToonShadingParams {
 
     f32 HairSpecularStrength = 0.20f;
     f32 HairSpecularExponent = 220.0f;
-    f32 HairSpecularShift = 0.12f;
+    f32 HairSpecularShiftRatio = 0.12f;
     f32 HairSphericalBlend = 0.65f;
     f32 HairSecondaryStrength = 0.06f;
     f32 HairSecondaryExponent = 40.0f;
-    f32 HairSecondaryShift = -0.18f;
+    f32 HairSecondaryShiftRatio = -0.18f;
     f32 HairViewLockBlend = 0.30f;
 
-    f32 EyeParallaxDepth = 0.012f;
+    f32 EyeParallaxDepthUv = 0.012f;
     f32 EyeHighlightStrength = 1.4f;
     f32 EyeHighlightExponent = 180.0f;
     f32 EyeAlwaysLitRatio = 0.72f;
@@ -332,7 +332,7 @@ struct ToonShadingParams {
     f32 OutlineMaxWidthM = 0.004f;
     f32 OutlineFadeStartM = 14.0f;
     f32 OutlineFadeLengthM = 24.0f;
-    f32 OutlineDepthBias = 0.0006f;
+    f32 OutlineDepthBiasNdc = 0.0006f;
     f32 OutlineFlattenViewZBlend = 0.60f;
     core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
 };
@@ -359,15 +359,15 @@ enum class SpotBeamMethod : u8 {
 
 struct RenderVolumetricSettings {
     bool Enabled = false;
-    f32 Density = 0.0f;
-    f32 HeightDensity = 0.0f;
-    f64 HeightBaseY = 0.0;
-    f32 HeightFalloff = 0.5f;
+    f32 DensityPerM = 0.0f;
+    f32 HeightDensityPerM = 0.0f;
+    f64 BaseHeightM = 0.0;
+    f32 HeightFalloffPerM = 0.5f;
     core::Vec3 Albedo{1.0f, 1.0f, 1.0f};
     f32 Anisotropy = 0.3f;
     f32 SunScatterScale = 1.0f;
     f32 LocalLightScatterScale = 1.0f;
-    core::Vec3 AmbientRadiance{0.0f, 0.0f, 0.0f};
+    core::Vec3 AmbientRadianceNits{0.0f, 0.0f, 0.0f};
     f32 MaxDistanceM = 64.0f;
     u32 FroxelTileSizePixels = 8;
     u32 FroxelSlices = 64;
