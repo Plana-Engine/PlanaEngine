@@ -78,6 +78,16 @@ struct PhysicsQueryFilter {
     std::span<const world::EntityId> IgnoreEntities{};
 };
 
+// Static level triangles for a navigation mesh, three corners each, as offsets from Origin: a point near the geometry
+// on a NavigationOriginGridM grid, so the float corners stay exact anywhere in a large world and a small level edit
+// keeps the same origin.
+struct NavigationGeometry {
+    static constexpr f64 NavigationOriginGridM = 1024.0;
+
+    core::WorldPosition64 Origin{};
+    std::vector<core::Vec3> Triangles;
+};
+
 struct RaycastQuery {
     core::WorldPosition64 Origin{};
     core::Vec3 Direction{0.0f, -1.0f, 0.0f};

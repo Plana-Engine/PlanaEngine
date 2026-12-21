@@ -58,7 +58,7 @@ struct NavigationAgentRuntimeComponent {
 
     NavigationAgentStatus Status = NavigationAgentStatus::Idle;
     core::WorldPosition64 Destination{0.0, 0.0, 0.0};
-    std::vector<core::Vec3> Corners;
+    std::vector<core::WorldPosition64> Corners;
     u32 NextCorner = 0;
     u64 PlannedMeshVersion = 0;
 
@@ -86,8 +86,12 @@ class NavigationService {
 public:
     static constexpr std::string_view ServiceName = "NavigationService";
 
+    // The mesh works in float offsets from GetOrigin(), so it stays exact anywhere in a large world.
     [[nodiscard]] const NavigationMesh* TryGetMesh() const noexcept {
         return Mesh.get();
+    }
+    [[nodiscard]] const core::WorldPosition64& GetOrigin() const noexcept {
+        return Origin;
     }
     [[nodiscard]] u64 GetMeshVersion() const noexcept {
         return MeshVersion;
@@ -95,11 +99,17 @@ public:
     [[nodiscard]] bool IsBuilt() const noexcept {
         return Built;
     }
-    // Builds the scene's mesh from the level's triangles; no triangles, or none walkable, leaves no mesh.
-    void Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs = nullptr);
+    // Builds the scene's mesh from the level's triangles, given as offsets from InOrigin; no triangles, or none
+    // walkable, leaves no mesh.
+    void Build(
+        const core::WorldPosition64& InOrigin,
+        std::span<const core::Vec3> Triangles,
+        core::JobSystem* Jobs = nullptr
+    );
+    // Obstacle boxes are centered on offsets from GetOrigin().
     void UpdateObstacles(std::vector<NavigationObstacle> Boxes);
     void SetCookedTiles(std::vector<u8> Bytes);
-    void BeginRebuild(std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
+    void BeginRebuild(const core::WorldPosition64& InOrigin, std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
     void FinishRebuild(core::JobSystem& Jobs);
     // Forgets the mesh when the scene is replaced, so the next scene builds its own.
     void Reset() noexcept;
@@ -110,6 +120,7 @@ private:
     struct PendingBuild;
     std::shared_ptr<PendingBuild> Pending;
     std::shared_ptr<const NavigationMesh> Mesh;
+    core::WorldPosition64 Origin{};
     u64 MeshVersion = 0;
     bool Built = false;
 };

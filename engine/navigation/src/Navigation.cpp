@@ -91,6 +91,7 @@ const core::TypeDescriptor& NavigationRebuildRequest::DescribeType() {
 }
 
 struct NavigationService::PendingBuild {
+    core::WorldPosition64 Origin{};
     core::JobHandle Work;
     std::optional<core::Result<NavigationMesh>> Result;
 };
@@ -114,10 +115,15 @@ void NavigationService::SetCookedTiles(std::vector<u8> Bytes) {
     CookedTiles = std::move(Bytes);
 }
 
-void NavigationService::Build(std::span<const core::Vec3> Triangles, core::JobSystem* Jobs) {
+void NavigationService::Build(
+    const core::WorldPosition64& InOrigin,
+    std::span<const core::Vec3> Triangles,
+    core::JobSystem* Jobs
+) {
     const auto Cooked = std::exchange(CookedTiles, {});
     Reset();
     Built = true;
+    Origin = InOrigin;
     if (Triangles.empty()) {
         PLANA_LOG_WARN("No navigation mesh: the scene has no static colliders");
         return;
@@ -130,13 +136,19 @@ void NavigationService::Build(std::span<const core::Vec3> Triangles, core::JobSy
     Mesh = std::make_shared<NavigationMesh>(std::move(*Made));
 }
 
-void NavigationService::BeginRebuild(std::vector<core::Vec3> Triangles, core::JobSystem& Jobs) {
+void NavigationService::BeginRebuild(
+    const core::WorldPosition64& InOrigin,
+    std::vector<core::Vec3> Triangles,
+    core::JobSystem& Jobs
+) {
     Pending = std::make_shared<PendingBuild>();
-    // Capture only owned snapshots. Reset can abandon the result while a worker finishes.
-    Pending->Work =
-        Jobs.Dispatch([Output = Pending, Previous = Mesh, Input = std::move(Triangles), Settings = Config, &Jobs] {
-            Output->Result.emplace(NavigationMesh::Build(Input, Settings, &Jobs, Previous.get()));
-        });
+    Pending->Origin = InOrigin;
+    // Capture only owned snapshots. Reset can abandon the result while a worker finishes. Tiles from a mesh around
+    // another origin share no coordinates, so it is no previous mesh to reuse.
+    const std::shared_ptr<const NavigationMesh> Previous = InOrigin == Origin ? Mesh : nullptr;
+    Pending->Work = Jobs.Dispatch([Output = Pending, Previous, Input = std::move(Triangles), Settings = Config, &Jobs] {
+        Output->Result.emplace(NavigationMesh::Build(Input, Settings, &Jobs, Previous.get()));
+    });
 }
 
 void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
@@ -158,10 +170,11 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
         Mesh.reset();
     } else {
         // Compare the shared static tiles. Obstacles can hide whole tiles or split them into several layers.
-        if (Mesh && Made->ReusesStaticTilesOf(*Mesh)) {
+        if (Mesh && Completed->Origin == Origin && Made->ReusesStaticTilesOf(*Mesh)) {
             return;
         }
         Mesh = std::make_shared<NavigationMesh>(std::move(*Made));
+        Origin = Completed->Origin;
     }
     ++MeshVersion;
 }
@@ -171,6 +184,7 @@ void NavigationService::Reset() noexcept {
     CookedTiles.clear();
     Pending.reset();
     Mesh.reset();
+    Origin = {};
     Built = false;
 }
 
@@ -186,10 +200,8 @@ void RegisterNavigationTypes(world::World& TargetWorld) {
 
 namespace {
 
-// Recast/Detour work in float world positions: exact enough for the 4 km test world; planned tile streaming gives
-// navigation a local origin.
-[[nodiscard]] core::Vec3 ToNavigationSpace(const core::WorldPosition64& Position) noexcept {
-    return core::Vec3{Position.ToDVec3()};  // NOLINT(custom-world-position-float64): see above
+[[nodiscard]] core::Vec3 ToMeshSpace(const NavigationService& Navigation, const core::WorldPosition64& Position) {
+    return core::Vec3{Position.OffsetFrom(Navigation.GetOrigin())};
 }
 
 using BuildNavigationMeshWorld = world::SystemWorld<
@@ -220,16 +232,19 @@ void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
     auto& Jobs = World.GetResource<core::JobSystem>();
     Navigation.FinishRebuild(Jobs);
     if (!Navigation.IsBuilt()) {
-        Navigation.Build(World.GetResource<physics::PhysicsWorld>().CollectNavigationTriangles(), &Jobs);
+        const physics::NavigationGeometry Level =
+            World.GetResource<physics::PhysicsWorld>().CollectNavigationGeometry();
+        Navigation.Build(Level.Origin, Level.Triangles, &Jobs);
     } else if (Rebuild) {
-        Navigation.BeginRebuild(World.GetResource<physics::PhysicsWorld>().CollectNavigationTriangles(), Jobs);
+        physics::NavigationGeometry Level = World.GetResource<physics::PhysicsWorld>().CollectNavigationGeometry();
+        Navigation.BeginRebuild(Level.Origin, std::move(Level.Triangles), Jobs);
     }
     std::vector<NavigationObstacle> Boxes;
     World.Each<NavigationObstacleComponent, world::GlobalTransformComponent>(
         [&](world::EntityId,
             const NavigationObstacleComponent& Obstacle,
             const world::GlobalTransformComponent& Place) {
-            Boxes.push_back({.Center = ToNavigationSpace(Place.Position), .HalfExtents = Obstacle.HalfExtentsM});
+            Boxes.push_back({.Center = ToMeshSpace(Navigation, Place.Position), .HalfExtents = Obstacle.HalfExtentsM});
         }
     );
     Navigation.UpdateObstacles(std::move(Boxes));
@@ -254,14 +269,18 @@ void Halt(physics::CharacterMoveInputComponent* MoveInput) {
 void Steer(
     NavigationAgentRuntimeComponent& Agent,
     const NavigationAgentComponent& Settings,
+    const NavigationService& Navigation,
     const NavigationMesh& Mesh,
-    u64 MeshVersion,
-    const core::Vec3& Position,
+    const core::WorldPosition64& Position,
     physics::CharacterMoveInputComponent* MoveInput
 ) {
-    if (Agent.PlannedMeshVersion != MeshVersion) {
-        Agent.PlannedMeshVersion = MeshVersion;
-        Agent.Corners = Mesh.FindPath(Position, ToNavigationSpace(Agent.Destination));
+    if (Agent.PlannedMeshVersion != Navigation.GetMeshVersion()) {
+        Agent.PlannedMeshVersion = Navigation.GetMeshVersion();
+        Agent.Corners.clear();
+        for (const core::Vec3& Corner :
+             Mesh.FindPath(ToMeshSpace(Navigation, Position), ToMeshSpace(Navigation, Agent.Destination))) {
+            Agent.Corners.push_back(Navigation.GetOrigin().Translated(Corner));
+        }
         Agent.NextCorner = 1;
         if (Agent.Corners.empty()) {
             Agent.Status = NavigationAgentStatus::Unreachable;
@@ -270,7 +289,7 @@ void Steer(
         }
     }
     while (Agent.NextCorner < Agent.Corners.size()) {
-        const core::Vec3 Offset = Agent.Corners[Agent.NextCorner] - Position;
+        const core::Vec3 Offset{Agent.Corners[Agent.NextCorner].OffsetFrom(Position)};
         const f32 Across = glm::length(core::Vec2{Offset.x, Offset.z});
         const bool IsLast = Agent.NextCorner + 1 == Agent.Corners.size();
         if (Across > Settings.ArriveDistanceM) {
@@ -290,7 +309,7 @@ void Steer(
     if (MoveInput == nullptr) {
         return;
     }
-    const core::Vec3 Offset = Agent.Corners[Agent.NextCorner] - Position;
+    const core::Vec3 Offset{Agent.Corners[Agent.NextCorner].OffsetFrom(Position)};
     const core::Vec3 Direction = glm::normalize(core::Vec3{Offset.x, 0.0f, Offset.z});
     MoveInput->ReferenceYawRad = core::Radians{0.0f};
     MoveInput->MoveInput = core::Vec2{glm::dot(Direction, core::Axis::Right), glm::dot(Direction, core::Axis::Forward)};
@@ -339,7 +358,7 @@ void FollowPaths(FollowPathsWorld& World) {
                 Halt(MoveInput);
                 return;
             }
-            Steer(Agent, Settings, *Mesh, Navigation.GetMeshVersion(), ToNavigationSpace(Place.Position), MoveInput);
+            Steer(Agent, Settings, Navigation, *Mesh, Place.Position, MoveInput);
         }
     );
 }

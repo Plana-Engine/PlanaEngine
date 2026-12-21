@@ -170,7 +170,7 @@ public:
     [[nodiscard]] std::vector<OverlapHit> OverlapCapsule(const CapsuleOverlapQuery& Query) const;
     // The level a navigation mesh is built from: every static, non-sensor collider's triangles. Kinematic bodies
     // (doors, drawers) never count, so a closed door is walked through and an open one is not walked around.
-    [[nodiscard]] std::vector<core::Vec3> CollectNavigationTriangles() const;
+    [[nodiscard]] NavigationGeometry CollectNavigationGeometry() const;
 
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
     void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);

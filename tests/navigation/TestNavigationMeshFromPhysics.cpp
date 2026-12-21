@@ -1,4 +1,4 @@
-// A navigation mesh built from the level's colliders (physics::PhysicsWorld::CollectNavigationTriangles).
+// A navigation mesh built from the level's colliders (physics::PhysicsWorld::CollectNavigationGeometry).
 
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
@@ -52,7 +52,9 @@ TEST_CASE(
     SimWorld.AddOrReplace<physics::SensorComponent>(Zone);
     test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
 
-    const std::vector<core::Vec3> Triangles = Physics.CollectNavigationTriangles();
+    const physics::NavigationGeometry Level = Physics.CollectNavigationGeometry();
+    CHECK(Level.Origin.ToDVec3() == core::DVec3{0.0});
+    const std::vector<core::Vec3>& Triangles = Level.Triangles;
     REQUIRE(Triangles.size() == plana::usize{108});
     CHECK(std::ranges::all_of(Triangles, [](const core::Vec3& Corner) {
         return std::abs(Corner.x) <= 5.001f && Corner.y >= -0.201f && Corner.y <= 2.001f &&
@@ -92,7 +94,7 @@ TEST_CASE(
     Leaf.LocalOffset = {0.0f, 1.0f, 1.0f};
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
-    CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
+    CHECK(Physics.CollectNavigationGeometry().Triangles.size() == plana::usize{36});
 
     {
         auto Edited = SimWorld.Get<world::TransformComponent>(Door);
@@ -101,9 +103,46 @@ TEST_CASE(
     }
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
-    CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
+    CHECK(Physics.CollectNavigationGeometry().Triangles.size() == plana::usize{36});
     const plana::core::Result<navigation::NavigationMesh> Mesh =
-        navigation::NavigationMesh::Build(Physics.CollectNavigationTriangles(), {});
+        navigation::NavigationMesh::Build(Physics.CollectNavigationGeometry().Triangles, {});
     REQUIRE(Mesh.has_value());
     CHECK(Mesh->FindPath({-3.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}).size() == plana::usize{2});
+}
+
+TEST_CASE(
+    "A level far from the world origin gives exact triangles around a nearby origin and a working mesh",
+    "[navigation][navmesh][physics]"
+) {
+    using namespace plana;
+    const test::ScopedConsoleSilence Quiet;
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+
+    // At 5000 km a float position steps by 0.5 m, so world-space float triangles could not hold a 0.37 m offset.
+    const core::WorldPosition64 FloorCenter{5'000'000.37, -0.1, -3'000'000.37};
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor, world::TransformComponent{.Position = FloorCenter});
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = {5.0f, 0.1f, 5.0f};
+    test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
+
+    const physics::NavigationGeometry Level = Physics.CollectNavigationGeometry();
+    REQUIRE(Level.Triangles.size() == plana::usize{36});
+    const core::DVec3 FromOrigin = FloorCenter.OffsetFrom(Level.Origin);
+    CHECK(std::abs(FromOrigin.x) <= physics::NavigationGeometry::NavigationOriginGridM);
+    CHECK(std::abs(FromOrigin.z) <= physics::NavigationGeometry::NavigationOriginGridM);
+    const auto Highest = std::ranges::max(Level.Triangles, {}, [](const core::Vec3& Corner) {
+        return Corner.x;
+    });
+    CHECK(Level.Origin.Translated(Highest).X == Catch::Approx(FloorCenter.X + 5.0).margin(1e-3));
+
+    const plana::core::Result<navigation::NavigationMesh> Mesh = navigation::NavigationMesh::Build(Level.Triangles, {});
+    REQUIRE(Mesh.has_value());
+    const core::Vec3 From{FloorCenter.Translated(core::Vec3{-3.0f, 0.1f, 0.0f}).OffsetFrom(Level.Origin)};
+    const core::Vec3 To{FloorCenter.Translated(core::Vec3{3.0f, 0.1f, 0.0f}).OffsetFrom(Level.Origin)};
+    CHECK_FALSE(Mesh->FindPath(From, To).empty());
 }
