@@ -195,19 +195,23 @@ std::string BuildAiChatSwapMessage(
     );
 }
 
-std::vector<std::string> ReplaceSceneArgument(std::vector<std::string> Arguments, std::string_view ScenePath) {
+std::vector<std::string> ReplaceFlagArgument(
+    std::vector<std::string> Arguments,
+    std::string_view Flag,
+    std::string_view Value
+) {
     std::vector<std::string> Out;
     Out.reserve(Arguments.size() + 2u);
     for (std::size_t Index = 0; Index < Arguments.size(); ++Index) {
-        if (Arguments[Index] == "--scene") {
+        if (Arguments[Index] == Flag) {
             ++Index;  // drop the value too
             continue;
         }
         Out.push_back(std::move(Arguments[Index]));
     }
-    if (!ScenePath.empty()) {
-        Out.emplace_back("--scene");
-        Out.emplace_back(ScenePath);
+    if (!Value.empty()) {
+        Out.emplace_back(Flag);
+        Out.emplace_back(Value);
     }
     return Out;
 }
