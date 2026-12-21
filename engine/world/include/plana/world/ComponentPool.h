@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <concepts>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -86,11 +87,13 @@ public:
         const core::Json& Json,
         core::FieldFilter Filter = core::FieldFilter::All
     ) const = 0;
-    [[nodiscard]] virtual core::Result<void> PatchOrEmplaceJson(
+    [[nodiscard]] core::Result<void> PatchOrEmplaceJson(
         EntityId Entity,
         const core::Json& Json,
         core::FieldFilter Filter = core::FieldFilter::All
-    ) = 0;
+    ) {
+        return PatchJson(Entity, Json, Filter, nullptr);
+    }
     [[nodiscard]] virtual bool SerializeEntityJson(
         EntityId Entity,
         core::Json& OutJson,
@@ -103,6 +106,16 @@ public:
 
     virtual void LockIteration() const noexcept = 0;
     virtual void UnlockIteration() const noexcept = 0;
+
+private:
+    friend class World;
+    // Multi-component edits defer writes until every field has passed validation.
+    [[nodiscard]] virtual core::Result<void> PatchJson(
+        EntityId Entity,
+        const core::Json& Json,
+        core::FieldFilter Filter,
+        std::function<void()>* Deferred
+    ) = 0;
 };
 
 // Membership changes are the only way to invalidate the ordered view and its revision.
@@ -266,22 +279,8 @@ public:
         const core::Json& Json,
         core::FieldFilter Filter = core::FieldFilter::All
     ) const override {
-        ComponentType Staged = (TryGet(Entity) != nullptr) ? *TryGet(Entity) : ComponentType{};
+        auto Staged = CurrentOrDefault(Entity);
         return Descriptor.PatchFromJson(&Staged, Json, Filter);
-    }
-
-    [[nodiscard]] core::Result<void> PatchOrEmplaceJson(
-        EntityId Entity,
-        const core::Json& Json,
-        core::FieldFilter Filter = core::FieldFilter::All
-    ) override {
-        const auto* Existing = TryGet(Entity);
-        ComponentType Patched = Existing != nullptr ? *Existing : ComponentType{};
-        if (core::Result<void> Written = Descriptor.PatchFromJson(&Patched, Json, Filter); !Written) {
-            return Written;
-        }
-        EmplaceOrReplace(Entity, std::move(Patched));
-        return {};
     }
 
     [[nodiscard]] bool SerializeEntityJson(
@@ -344,6 +343,31 @@ public:
     }
 
 private:
+    [[nodiscard]] ComponentType CurrentOrDefault(EntityId Entity) const {
+        const auto* Existing = TryGet(Entity);
+        return Existing != nullptr ? *Existing : ComponentType{};
+    }
+
+    [[nodiscard]] core::Result<void> PatchJson(
+        EntityId Entity,
+        const core::Json& Json,
+        core::FieldFilter Filter,
+        std::function<void()>* Deferred
+    ) override {
+        auto Patched = CurrentOrDefault(Entity);
+        if (auto Written = Descriptor.PatchFromJson(&Patched, Json, Filter); !Written) {
+            return Written;
+        }
+        if (Deferred == nullptr) {
+            EmplaceOrReplace(Entity, std::move(Patched));
+        } else {
+            *Deferred = [this, Entity, Value = std::move(Patched)]() mutable {
+                EmplaceOrReplace(Entity, std::move(Value));
+            };
+        }
+        return {};
+    }
+
     void Assign(ComponentType& Stored, const ComponentType& Value)
         requires ValueComponent<ComponentType>
     {
