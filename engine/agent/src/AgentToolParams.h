@@ -345,6 +345,13 @@ struct PrefabCreateParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct AssetImportParams {
+    std::string SourcePath;
+    std::string Target;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct PrefabThumbnailParams {
     std::string Prefab;
     std::string OutputPath;

@@ -65,6 +65,13 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                     OpenDialog(EditorDialog::SavePath);
                 },
         },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.import", .GroupStart = true},
+            .Run =
+                [this] {
+                    PickFilesToImport();
+                },
+        },
         CommandRow("editor.item.reload_all", ShortcutCommand::ReloadAll, true),
     };
 }

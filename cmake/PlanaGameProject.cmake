@@ -261,14 +261,18 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-# Cooks a game's images (.png), models (.gltf/.glb), material instances (.material.json) and videos
+# Cooks a game's images (.png/.jpg/.jpeg/.tga), models (.gltf/.glb/.vrm), material instances (.material.json) and videos
 # (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/) to the keys
 # game://<path without extension>.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
+        "${CONTENT_DIR}/*.jpg"
+        "${CONTENT_DIR}/*.jpeg"
+        "${CONTENT_DIR}/*.tga"
         "${CONTENT_DIR}/*.gltf"
         "${CONTENT_DIR}/*.glb"
+        "${CONTENT_DIR}/*.vrm"
         "${CONTENT_DIR}/*.material.json"
         "${CONTENT_DIR}/*.mp4"
         "${CONTENT_DIR}/*.mov"
