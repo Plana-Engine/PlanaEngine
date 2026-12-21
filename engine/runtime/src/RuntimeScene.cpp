@@ -699,6 +699,7 @@ core::Result<core::Json> Runtime::StopPlay() {
         Self->SceneEdits = Kept;
     }
     ResetRuntimeSession();
+    Self->Stats.SimTicksExecuted = Self->PlayStart.Tick;
     Self->Rewind = {};
     Self->PlayStart = {};
     Self->SimulationPaused = true;

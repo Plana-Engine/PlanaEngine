@@ -224,6 +224,7 @@ struct Runtime::Impl {
     struct PlayStartState {
         bool Started = false;
         std::string ScenePath;
+        u64 Tick = 0;
     };
     PlayStartState PlayStart;
     bool Initialized = false;

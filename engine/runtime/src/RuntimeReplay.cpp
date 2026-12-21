@@ -156,7 +156,11 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         Self->Rewind = {};  // Play goes on from here: the moments a rewind left behind are gone.
     }
     if (SimDeltaSec > 0.0 && !Self->PlayStart.Started) {
-        Self->PlayStart = Impl::PlayStartState{.Started = true, .ScenePath = Self->WatchedSceneLogicalPath};
+        Self->PlayStart = Impl::PlayStartState{
+            .Started = true,
+            .ScenePath = Self->WatchedSceneLogicalPath,
+            .Tick = Self->Stats.SimTicksExecuted,
+        };
     }
     if (Recording.StartPending) {
         if (SimDeltaSec == 0.0) {

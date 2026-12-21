@@ -127,7 +127,7 @@ flowchart TB
 - **완료 조건**
   - 같은 편집을 MCP와 Editor로 했을 때 월드·변경 세트·되돌리기 기록이 같고, 섞인 변경이 시간 역순으로 한 칸씩 되돌려짐
   - 임의 틱으로 되감아 같은 입력으로 다시 진행한 월드 해시가 처음과 같음
-  - Play → 이동·스폰 → Stop 뒤 월드 해시가 Play 직전과 같고 저장 대상 변경이 생기지 않음(됨, `TestPlayStop.cpp`)
+  - Play → 이동·스폰 → Stop 뒤 월드 해시가 Play 직전과 같고 저장 대상 변경이 생기지 않음(됨, `tests/runtime/TestPlayStop.cpp`)
 
 ---
 
