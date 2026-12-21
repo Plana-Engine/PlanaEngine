@@ -482,7 +482,7 @@ TEST_CASE(
 
 #if defined(PLANA_BUILD_EDITOR)
 TEST_CASE(
-    "First Person Sample: Editor hides the runtime crosshair before Play, while paused, and after Stop",
+    "First Person Sample: the crosshair follows the game camera through step, play, pause and stop",
     "[first_person_sample][editor][ui]"
 ) {
     using namespace plana;
@@ -512,38 +512,41 @@ TEST_CASE(
     };
     const std::vector<std::string> CrosshairOnly{"game://ui/crosshair.ui.json"};
 
-    REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Editing);
-    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
-    CHECK(HasScheduledPass("Overlay2DPass"));
-    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+    const auto CheckView = [&](editor::EditorPlayState Expected) {
+        CHECK(Session.GetPlayState() == Expected);
+        const bool Editing = Expected == editor::EditorPlayState::Editing;
+        CHECK(Engine.GetViewerCameraInfo().Enabled == Editing);
+        if (Editing) {
+            CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
+        } else {
+            CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
+        }
+        CHECK(HasScheduledPass("GameUi2DPass") == !Editing);
+    };
 
-    // Even if one tick is stepped while paused (F9), the Editor viewer camera stays clear of runtime UI.
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CheckView(editor::EditorPlayState::Editing);
+    CHECK(HasScheduledPass("Overlay2DPass"));
+
+    // Stepping a tick (F9) enters the paused game view.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::F9);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Paused);
-    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
-    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+    CheckView(editor::EditorPlayState::Paused);
 
     // Play (F8) shows the runtime crosshair in the 3D viewport.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Playing);
-    CHECK(Engine.TryGetUi()->GetOpenScreens() == CrosshairOnly);
-    CHECK(HasScheduledPass("GameUi2DPass"));
+    CheckView(editor::EditorPlayState::Playing);
 
-    // Pause (F8) returns to the Editor viewer camera and hides the runtime crosshair.
+    // Pause (F8) keeps the game view and its crosshair.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Paused);
-    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+    CheckView(editor::EditorPlayState::Paused);
 
     // Stop (Escape) reopens the scene in Editing with all runtime UI closed.
     test::PressKey(Engine.GetPlatform(), platform::KeyCode::Escape);
     REQUIRE(Engine.StepFrames(2) == 2u);
-    CHECK(Session.GetPlayState() == editor::EditorPlayState::Editing);
-    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
-    CHECK_FALSE(HasScheduledPass("GameUi2DPass"));
+    CheckView(editor::EditorPlayState::Editing);
 
     Session.Shutdown();
     Engine.Shutdown();
