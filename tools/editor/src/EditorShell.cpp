@@ -203,6 +203,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
+        "editor.timeline"_id,
         "editor.deselect"_id,
         "editor.select_entity"_id,
         "editor.field_header"_id,
