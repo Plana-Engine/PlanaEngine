@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <span>
 #include <string>
 
 #include "TestConsoleSilence.h"
@@ -16,6 +17,7 @@
 #include "plana/physics/SurfaceType.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, and SurfaceType", "[physics]") {
@@ -1153,6 +1155,59 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
     CHECK(Step().y == Catch::Approx(Moving.y));
     Body.LinearDamping = 1.0f;
     CHECK(Step().x < Moving.x);
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
+TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][debug-draw]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+
+    // Pitch +90 tilts the cylinder's up axis onto world +Z.
+    const core::WorldPosition64 Center{3.0, 2.0, -1.0};
+    const world::EntityId Pipe = SimWorld.Spawn("Pipe");
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Pipe,
+        world::TransformComponent{.Position = Center, .Rotation = core::QuatFromPitchYawRollDeg({90.0f, 0.0f, 0.0f})}
+    );
+    auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Pipe);
+    Collider.Shape = physics::ColliderShapeKind::Cylinder;
+    Collider.Radius = 0.5f;
+    Collider.HalfHeight = 1.0f;
+    plana::test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
+
+    physics::PhysicsDebugDrawSettings DebugSettings{};
+    DebugSettings.DrawColliders = true;
+    Physics.EmitDebugDraw(physics::PhysicsDebugDrawWorld(SimWorld), SimWorld.GetDebugDraw(), Center, DebugSettings);
+
+    const std::span<const world::DebugLineCommand> Lines = SimWorld.GetDebugDraw().GetLines();
+    REQUIRE(Lines.size() == 2u * 14u + 4u);
+    i32 SideLines = 0;
+    for (const world::DebugLineCommand& Line : Lines) {
+        for (const core::WorldPosition64& End : {Line.Start, Line.End}) {
+            const core::Vec3 FromCenter{End.OffsetFrom(Center)};
+            CHECK(std::abs(FromCenter.z) == Catch::Approx(1.0f).margin(1e-4));
+            CHECK(std::hypot(FromCenter.x, FromCenter.y) == Catch::Approx(0.5f).margin(1e-4));
+        }
+        const core::Vec3 Along{Line.End.OffsetFrom(Line.Start)};
+        if (std::abs(Along.z) > 1.0f) {
+            ++SideLines;
+            CHECK(std::abs(Along.z) == Catch::Approx(2.0f).margin(1e-4));
+            CHECK(std::hypot(Along.x, Along.y) == Catch::Approx(0.0f).margin(1e-4));
+        }
+    }
+    CHECK(SideLines == 4);
+
     Physics.Shutdown();
     Jobs.Shutdown();
 }

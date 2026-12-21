@@ -235,18 +235,6 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
     }
 }
 
-[[nodiscard]] core::Quat RotationFromUnitY(const core::Vec3& TargetUnitDirection) noexcept {
-    const f32 DotY = std::clamp(TargetUnitDirection.y, -1.0f, 1.0f);
-    if (DotY > 0.9999f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    if (DotY < -0.9999f) {
-        return glm::angleAxis(glm::pi<f32>(), core::Axis::Right);
-    }
-    const core::Vec3 Axis = glm::normalize(glm::cross(core::Axis::Up, TargetUnitDirection));
-    return SafeNormalizeQuat(glm::angleAxis(std::acos(DotY), Axis));
-}
-
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildLimbSegmentShape(
     JoltSimulationState& Sim,
     const core::Vec3& SegmentLocalVector,
@@ -254,7 +242,7 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
 ) {
     const f32 SafeRadius = std::max(0.025f, Radius);
     const f32 SegmentLength = glm::length(SegmentLocalVector);
-    const core::Vec3 UnitDirection = (SegmentLength > 1e-4f) ? (SegmentLocalVector / SegmentLength) : core::Axis::Up;
+    const core::Vec3 UnitDirection = core::SafeNormalize(SegmentLocalVector, core::Axis::Up);
     const core::Vec3 MidLocal = SegmentLocalVector * 0.5f;
     const f32 HalfCylHeight = std::max(0.008f, 0.5f * (SegmentLength - 2.0f * SafeRadius));
 
@@ -264,7 +252,7 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
     auto CapResult = CapSettings.Create();
     PLANA_VERIFY(CapResult.IsValid(), "Failed to build Jolt Ragdoll CapsuleShape");
 
-    const core::Quat AxisRotation = RotationFromUnitY(UnitDirection);
+    const core::Quat AxisRotation = core::ShortestArcRotation(core::Axis::Up, UnitDirection);
     JPH::RotatedTranslatedShapeSettings OffsetSettings(ToJoltVec3(MidLocal), ToJoltQuat(AxisRotation), CapResult.Get());
     auto OffsetResult = OffsetSettings.Create();
     if (OffsetResult.IsValid()) {
@@ -275,13 +263,11 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
 
 [[nodiscard]] core::Vec3 BuildOrthogonalUnitAxis(const core::Vec3& UnitPrimary, const core::Vec3& HintAxis) noexcept {
     core::Vec3 Candidate = HintAxis - UnitPrimary * glm::dot(HintAxis, UnitPrimary);
-    f32 LengthSquared = glm::dot(Candidate, Candidate);
-    if (LengthSquared <= 1e-6f) {
+    if (glm::dot(Candidate, Candidate) <= 1e-6f) {
         const core::Vec3 Alt = (std::abs(UnitPrimary.y) < 0.9f) ? core::Axis::Up : -core::Axis::Right;
         Candidate = glm::cross(UnitPrimary, Alt);
-        LengthSquared = glm::dot(Candidate, Candidate);
     }
-    return (LengthSquared > 1e-8f) ? (Candidate / std::sqrt(LengthSquared)) : core::Axis::Up;
+    return core::SafeNormalize(Candidate, core::Axis::Up);
 }
 
 }  // namespace

@@ -97,9 +97,7 @@ void GenerateMissingNormalsAndTangents(
             AccumulatedNormals[I2] += FaceN;
         }
         for (usize Index = 0; Index < Vertices.size(); ++Index) {
-            const f32 LengthSquared = glm::dot(AccumulatedNormals[Index], AccumulatedNormals[Index]);
-            const core::Vec3 Normal =
-                LengthSquared > 1e-10f ? (AccumulatedNormals[Index] / std::sqrt(LengthSquared)) : core::Axis::Up;
+            const core::Vec3 Normal = core::SafeNormalize(AccumulatedNormals[Index], core::Axis::Up);
             Vertices[Index].Normal = {Normal.x, Normal.y, Normal.z};
         }
     }

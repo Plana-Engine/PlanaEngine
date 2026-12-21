@@ -54,11 +54,10 @@ struct FootPositions {
         return FootGround{};
     }
     const core::Vec3 LocalNormal = glm::inverse(Transform.Rotation) * Hit.Normal;
-    const f32 NLength = glm::length(LocalNormal);
     return FootGround{
         .Hit = true,
         .DeltaY = static_cast<f32>(Hit.Position.Y - Transform.Position.Y),
-        .ModelNormal = (NLength > 1e-4f) ? (LocalNormal / NLength) : core::Axis::Up,
+        .ModelNormal = core::SafeNormalize(LocalNormal, core::Axis::Up),
     };
 }
 

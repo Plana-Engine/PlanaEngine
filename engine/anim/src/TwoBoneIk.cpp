@@ -33,19 +33,10 @@ namespace {
     if (FromLengthSquared <= 1e-10f || ToLengthSquared <= 1e-10f) {
         return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
-    const core::Vec3 U = FromDirection / std::sqrt(FromLengthSquared);
-    const core::Vec3 V = ToDirection / std::sqrt(ToLengthSquared);
-    const f32 CosTheta = glm::dot(U, V);
-    if (CosTheta <= -0.99999f) {
-        core::Vec3 Orthogonal = glm::cross(core::Axis::Right, U);
-        if (glm::dot(Orthogonal, Orthogonal) < 1e-6f) {
-            Orthogonal = glm::cross(core::Axis::Up, U);
-        }
-        Orthogonal = glm::normalize(Orthogonal);
-        return core::Quat{0.0f, Orthogonal.x, Orthogonal.y, Orthogonal.z};
-    }
-    const core::Vec3 Axis = glm::cross(U, V);
-    return glm::normalize(core::Quat{1.0f + CosTheta, Axis.x, Axis.y, Axis.z});
+    return core::ShortestArcRotation(
+        FromDirection / std::sqrt(FromLengthSquared),
+        ToDirection / std::sqrt(ToLengthSquared)
+    );
 }
 
 void RecomputeMatricesWithOptionalScratch(

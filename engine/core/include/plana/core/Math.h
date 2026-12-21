@@ -147,6 +147,22 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Rotation / std::sqrt(LengthSquared);
 }
 
+// The shortest rotation that turns unit vector FromUnit onto unit vector ToUnit. Opposite vectors turn half a circle
+// about an axis at right angles to FromUnit.
+[[nodiscard]] inline Quat ShortestArcRotation(const Vec3& FromUnit, const Vec3& ToUnit) noexcept {
+    const f32 CosAngle = glm::dot(FromUnit, ToUnit);
+    if (CosAngle <= -1.0f + 1e-6f) {
+        Vec3 HalfTurnAxis = glm::cross(Axis::Right, FromUnit);
+        if (glm::dot(HalfTurnAxis, HalfTurnAxis) < 1e-6f) {
+            HalfTurnAxis = glm::cross(Axis::Up, FromUnit);
+        }
+        HalfTurnAxis = glm::normalize(HalfTurnAxis);
+        return Quat{0.0f, HalfTurnAxis.x, HalfTurnAxis.y, HalfTurnAxis.z};
+    }
+    const Vec3 TurnAxis = glm::cross(FromUnit, ToUnit);
+    return glm::normalize(Quat{1.0f + CosAngle, TurnAxis.x, TurnAxis.y, TurnAxis.z});
+}
+
 // The text form of a rotation (scene and prefab files, saves, agent tools): degrees [pitch, yaw, roll] about the
 // x, y and z axes, right-hand rule (positive pitch tilts -Z forward up, positive yaw turns it left), applied yaw first,
 // then pitch, then roll (Godot's YXZ order).

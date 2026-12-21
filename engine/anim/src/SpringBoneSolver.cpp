@@ -19,23 +19,6 @@ constexpr f32 MinRodContactParam = 0.1f;
     return core::Vec3{Matrix * core::Vec4{Point, 1.0f}};
 }
 
-[[nodiscard]] core::Quat RotationBetween(const core::Vec3& From, const core::Vec3& To) noexcept {
-    const f32 CosAngle = glm::dot(From, To);
-    if (CosAngle >= 1.0f - 1.0e-7f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    if (CosAngle <= -1.0f + 1.0e-6f) {
-        core::Vec3 Axis = glm::cross(core::Axis::Right, From);
-        if (glm::dot(Axis, Axis) < 1.0e-6f) {
-            Axis = glm::cross(core::Axis::Up, From);
-        }
-        Axis = glm::normalize(Axis);
-        return core::Quat{0.0f, Axis.x, Axis.y, Axis.z};
-    }
-    const core::Vec3 Axis = glm::cross(From, To);
-    return glm::normalize(core::Quat{1.0f + CosAngle, Axis.x, Axis.y, Axis.z});
-}
-
 [[nodiscard]] core::Vec3 ConstrainLength(
     const core::Vec3& Tail,
     const core::Vec3& JointPosition,
@@ -915,7 +898,7 @@ struct SpringSubstep {
     const core::Vec3& Tail
 ) noexcept {
     const core::Vec3 SwingDirection = (Tail - Rest.Head) / Rest.Length;
-    const core::Quat Swing = RotationBetween(Rest.Direction, glm::normalize(SwingDirection));
+    const core::Quat Swing = core::ShortestArcRotation(Rest.Direction, glm::normalize(SwingDirection));
     core::Mat4 NewMatrix = RestMatrix;
     NewMatrix[0] = core::Vec4{Swing * core::Vec3{RestMatrix[0]}, 0.0f};
     NewMatrix[1] = core::Vec4{Swing * core::Vec3{RestMatrix[1]}, 0.0f};
