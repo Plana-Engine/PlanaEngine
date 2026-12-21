@@ -17,7 +17,7 @@ enum class AssetImportKind : u8 {
     Model,
     // PNG, JPG or TGA: cooked into a texture.
     Image,
-    // WAV, MP3 or FLAC: copied as is (the runtime plays them).
+    // WAV, MP3 or FLAC: cooked into an Opus stream, under the key of its own path (what sound cues name).
     Sound,
 };
 

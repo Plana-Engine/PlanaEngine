@@ -568,11 +568,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
         {"asset", Job.Key},
         {"files", *std::move(Files)},
     };
-    if (Job.Kind == AssetImportKind::Sound) {
-        Written.Keep();
-        PLANA_LOG_INFO("Imported '{}' as {}", Params.SourcePath, Job.Key);
-        return Result;
-    }
     core::Result<core::Json> Report = RunCooker(
         platform::Utf8ToPath(Job.AssetPhysical),
         platform::Utf8ToPath(Job.CookedManifest).parent_path(),

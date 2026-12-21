@@ -82,23 +82,11 @@ TEST_CASE("asset import kinds, refusals and default targets", "[agent]") {
     CHECK(MakeDefaultImportTarget("/tmp/__.wav", AssetImportKind::Sound) == "game://audio/imported");
 }
 
-TEST_CASE("asset_import copies a sound as is and refuses what it cannot take", "[agent]") {
+TEST_CASE("asset_import refuses what it cannot take", "[agent]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
     const std::filesystem::path Blip = Fixture.Copy("audio/blip.wav", "Blip Sound.wav");
 
-    const plana::core::Result<plana::core::Json> Imported = Import(Commands, Blip);
-    REQUIRE(Imported);
-    CHECK((*Imported)["asset"] == "game://audio/blip_sound.wav");
-    CHECK(std::filesystem::is_regular_file(Fixture.GameRoot.Path / "audio" / "blip_sound.wav"));
-    CHECK_FALSE(Imported->Contains("cooked"));
-    CHECK(Fixture.Engine.GetVfs().Exists("game://audio/blip_sound.wav"));
-
-    SECTION("an existing target is refused and left alone") {
-        const auto Again = Import(Commands, Blip);
-        REQUIRE_FALSE(Again);
-        CHECK(Again.error().Message.find("already exists") != std::string::npos);
-    }
     SECTION("unsupported files, bad targets and relative sources are refused without writing") {
         const std::filesystem::path Ogg = Fixture.Write("music.ogg", "OggS");
         const std::filesystem::path Fbx = Fixture.Write("tree.fbx", "Kaydara");
@@ -139,6 +127,25 @@ TEST_CASE("asset_import refuses when no game content is open", "[agent]") {
 }
 
 #if defined(PLANA_HAS_COOKER)
+TEST_CASE("asset_import cooks a sound under the path its cue names", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    const std::filesystem::path Blip = Fixture.Copy("audio/blip.wav", "Blip Sound.wav");
+
+    const plana::core::Result<plana::core::Json> Imported = Import(Commands, Blip);
+    REQUIRE(Imported);
+    CHECK((*Imported)["asset"] == "game://audio/blip_sound.wav");
+    CHECK(std::filesystem::is_regular_file(Fixture.GameRoot.Path / "audio" / "blip_sound.wav"));
+    CHECK(Imported->Contains("cooked"));
+    CHECK(Fixture.Engine.GetAssetManager().ResolveCookedPath("game://audio/blip_sound.wav").ends_with(".passet"));
+
+    SECTION("an existing target is refused and left alone") {
+        const auto Again = Import(Commands, Blip);
+        REQUIRE_FALSE(Again);
+        CHECK(Again.error().Message.find("already exists") != std::string::npos);
+    }
+}
+
 TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that spawns it", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
