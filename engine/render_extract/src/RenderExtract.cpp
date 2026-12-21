@@ -40,6 +40,14 @@ u64 MakeCameraCutKey(world::EntityId Entity, u32 CutSerial) noexcept {
     return Key != 0ULL ? Key : 1ULL;
 }
 
+// The game camera's history key changes only when its drawn view jumps, so a blended camera switch keeps TAA, fog and
+// exposure history. The salt keeps it apart from the viewer camera's keys.
+u64 MakeGameCameraCutKey(u32 ViewCutSerial) noexcept {
+    constexpr u64 GameCameraSalt = 0x5851F42D4C957F2DULL;
+    const u64 Key = MakeCameraCutKey(world::EntityId{}, ViewCutSerial) ^ GameCameraSalt;
+    return Key != 0ULL ? Key : 1ULL;
+}
+
 void PlaceViewerCamera(
     ViewerCameraState& Viewer,
     const std::optional<world::GlobalTransformComponent>& DrawnGameCamera
@@ -1152,9 +1160,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
     if (Camera != nullptr) {
         const world::GlobalTransformComponent* const CameraTransform = &Context.Camera.Pose;
-        const auto* Found = Context.ActiveWorld.TryGet<world::ProjectionComponent>(CameraEntity);
-        const world::ProjectionComponent Projection = Found != nullptr ? *Found : world::ProjectionComponent{};
-        Scene.CameraCutKey = MakeCameraCutKey(CameraEntity, Camera->CutSerial);
+        const world::ProjectionComponent& Projection = Context.Camera.Projection;
+        Scene.CameraCutKey = MakeGameCameraCutKey(Context.Camera.ViewCutSerial);
         Scene.Camera.WorldOrigin = CameraTransform->Position;
         Scene.Camera.Forward = CameraTransform->GetForward();
         Scene.Camera.Up = CameraTransform->GetUp();
