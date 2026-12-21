@@ -540,8 +540,9 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
         Material.EmissiveAndNormalScale.xyz;
 
-    float3 V = (Globals.CameraOrthographic != 0u) ? Globals.CameraRelativeView[2].xyz
-                                                  : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
+    float3 V = (Globals.CameraOrthographic != 0u)
+        ? Globals.CameraRelativeView[2].xyz
+        : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
 
     SurfaceEvaluationInput EvaluationInput;
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
