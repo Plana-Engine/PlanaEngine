@@ -64,6 +64,11 @@ struct EditorSession::ImplState {
     u64 OutputLogClearedAfter = 0;
     std::optional<u64> OutputLogShownSequence;
     FieldRows InspectorRows;
+    // The cooked materials Details shows for the selected entity, listed again when the selection changes or while a
+    // mesh was still loading.
+    world::EntityId MaterialsShownFor{};
+    bool MaterialsPending = false;
+    std::vector<std::string> SelectedMaterials;
     // World Settings: the tunings' rows, kept until a tuning changes, and all rows of the page as shown.
     FieldRows TuningRows;
     FieldRows WorldSettingsRows;
@@ -235,6 +240,8 @@ struct EditorSession::ImplState {
     void UpdateHierarchyRows();
     void UpdateInspectorRows();
     void AddMotionMatchingRows(const world::World& WorldRef);
+    void AddMaterialRows();
+    void RunFieldButton(const FieldRowSource& Row);
     // World Settings: the Scene Look sections, then the tunings.
     void UpdateWorldSettingsRows();
     void UpdateTuningRows();

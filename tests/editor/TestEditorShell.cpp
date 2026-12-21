@@ -28,6 +28,7 @@
 #include "plana/platform/InputFrame.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
@@ -950,6 +951,55 @@ TEST_CASE("plana::editor Profiler graph fits recent bars to its width and picks 
     Test.Click(ShellTestEditor::Center(Test.Node("report_button")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK_FALSE(Test.Session.FindShellNode("report_button").has_value());
+}
+
+TEST_CASE("plana::editor Details edits a material of the selected entity live and undoes it", "[editor][shell][undo]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Piece = World.Spawn("kit_piece");
+    World.AddOrReplace<world::TransformComponent>(Piece);
+    World.AddOrReplace<world::MeshComponent>(
+        Piece,
+        world::MeshComponent{.MeshAssetPath = core::MeshPath("engine://primitives/box")}
+    );
+    World.AddOrReplace<world::MaterialOverrideComponent>(
+        Piece,
+        world::MaterialOverrideComponent{.MaterialAssetPath = core::MaterialPath(Cloth)}
+    );
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    Test.Session.SelectEntity(Piece);
+    REQUIRE(Test.Engine.StepFrames(4) == 4);
+
+    // A search opens every group: "roughn" leaves the Materials header, the material's group and its Roughness slider.
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("roughn");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Rows = Test.Node("inspector_rows");
+    const core::Vec2 OnSlider = Rows.MinPixels + core::Vec2{Rows.SizePixels.x * 0.55f, (24.0f * 2.0f) + 12.0f};
+    const auto LiveRoughness = [&]() -> std::optional<f32> {
+        const auto Overrides = Test.Engine.GetMaterialOverrides();
+        if (!Overrides || !Overrides->contains(Cloth)) {
+            return std::nullopt;
+        }
+        return Overrides->find(Cloth)->second.RoughnessFactor;
+    };
+
+    Test.Click(OnSlider);
+    const std::optional<f32> Edited = LiveRoughness();
+    REQUIRE(Edited.has_value());
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
+
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(LiveRoughness().has_value());
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyY, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(LiveRoughness() == Edited);
 }
 
 #endif
