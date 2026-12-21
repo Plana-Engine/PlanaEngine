@@ -96,6 +96,45 @@ TEST_CASE(
     CHECK(Log.CountTicksForSimTime(60.0) == 7u);
 }
 
+TEST_CASE("Input tick log lists when each action was held or pressed, in game time", "[runtime][rewind]") {
+    runtime::InputTickLog Log;
+    Log.Reset(0);
+    const f64 TickSec = 1.0 / 60.0;
+    platform::ResolvedInputActions Walk{};
+    Walk.MoveVector = core::Vec2{0.0f, 1.0f};
+    platform::ResolvedInputActions WalkFire = Walk;
+    WalkFire.ActionDown["fire"_id] = true;
+    platform::ResolvedInputActions Fire{};
+    Fire.ActionDown["fire"_id] = true;
+    platform::ResolvedInputActions Jump{};
+    Jump.ActionPressed["jump"_id] = true;
+    const platform::ResolvedInputActions Idle{};
+    const std::vector<std::pair<const platform::ResolvedInputActions*, f64>> Ticks = {
+        {&Walk, TickSec},
+        {&WalkFire, TickSec},
+        {&Fire, 0.0},
+        {&Fire, TickSec},
+        {&Idle, TickSec},
+        {&Jump, TickSec},
+        {&Idle, TickSec},
+    };
+    for (const auto& [Actions, DeltaSec] : Ticks) {
+        REQUIRE(Log.Append(*Actions, DeltaSec));
+    }
+
+    const std::vector<runtime::InputActionSpan> Spans = Log.ListActionSpans();
+    REQUIRE(Spans.size() == 3u);
+    CHECK(Spans[0].Action == "move"_id);
+    CHECK(Spans[0].StartSec == 0.0);
+    CHECK(Spans[0].EndSec == Catch::Approx(2.0 * TickSec));
+    CHECK(Spans[1].Action == "fire"_id);
+    CHECK(Spans[1].StartSec == Catch::Approx(TickSec));
+    CHECK(Spans[1].EndSec == Catch::Approx(3.0 * TickSec));
+    CHECK(Spans[2].Action == "jump"_id);
+    CHECK(Spans[2].StartSec == Catch::Approx(4.0 * TickSec));
+    CHECK(Spans[2].EndSec == Spans[2].StartSec);
+}
+
 TEST_CASE(
     "Rewind puts the simulation back at an earlier moment, and the same input then ends the same",
     "[runtime][replay][rewind][agent][slow]"
@@ -132,6 +171,9 @@ TEST_CASE(
     const std::string HashAt120 = Engine.ComputeSimulationStateHash();
     REQUIRE(HashAt60 != HashAt120);
     CHECK(Engine.GetRewindTimeline().LengthSec == Catch::Approx(120.0 * TickSec));
+    const runtime::RecordedPlay Played = Engine.DescribeRecordedPlay();
+    CHECK(Played.LengthSec == Catch::Approx(120.0 * TickSec));
+    CHECK_FALSE(Played.Inputs.empty());
 
     const core::Json Back = Rewind(Dispatcher, 60.0 * TickSec);
     CHECK(test::ValueOf(Back["time_sec"].AsF64()) == Catch::Approx(60.0 * TickSec));
@@ -141,6 +183,10 @@ TEST_CASE(
     CHECK(Engine.ComputeSimulationStateHash() == HashAt60);
     CHECK(Engine.GetSceneEdits().GetEntityCount() == EditedEntities);
     CHECK(CrateTint(Engine) == Tint);
+    // The timeline still holds the whole play while the playhead is in its middle.
+    const runtime::RecordedPlay Kept = Engine.DescribeRecordedPlay();
+    CHECK(Kept.LengthSec == Played.LengthSec);
+    CHECK(Kept.Inputs.size() == Played.Inputs.size());
 
     // Paused frames do not drop the later moments: forward again to where play stopped.
     REQUIRE(Engine.StepFrames(3) == 3u);

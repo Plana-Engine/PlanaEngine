@@ -9,6 +9,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -221,6 +222,39 @@ u64 InputTickLog::CountTicksForSimTime(f64 SimTimeSec) const noexcept {
         Elapsed += static_cast<f64>(Source.Count) * Source.SimDeltaSec;
     }
     return TickCount;
+}
+
+std::vector<InputActionSpan> InputTickLog::ListActionSpans() const {
+    const core::StringId Move = core::StringId::FromText("move");
+    std::vector<InputActionSpan> Spans;
+    std::vector<std::pair<core::StringId, usize>> Open;
+    std::vector<core::StringId> Held;
+    f64 StartSec = 0.0;
+    for (const Run& Source : Runs) {
+        const f64 EndSec = StartSec + (static_cast<f64>(Source.Count) * Source.SimDeltaSec);
+        Held.assign(NameList.begin() + Source.FirstDown, NameList.begin() + Source.FirstDown + Source.DownCount);
+        if (!IsPositiveZero(Source.MoveVector)) {
+            Held.push_back(Move);
+        }
+        std::erase_if(Open, [&Held](const std::pair<core::StringId, usize>& Entry) {
+            return std::ranges::find(Held, Entry.first) == Held.end();
+        });
+        for (const core::StringId Action : Held) {
+            const auto Found = std::ranges::find(Open, Action, &std::pair<core::StringId, usize>::first);
+            if (Found != Open.end()) {
+                Spans[Found->second].EndSec = EndSec;
+            } else {
+                Open.emplace_back(Action, Spans.size());
+                Spans.push_back(InputActionSpan{.Action = Action, .StartSec = StartSec, .EndSec = EndSec});
+            }
+        }
+        for (u32 Offset = 0; Offset < Source.PressedCount; ++Offset) {
+            const core::StringId Action = NameList[Source.FirstPressed + Offset];
+            Spans.push_back(InputActionSpan{.Action = Action, .StartSec = StartSec, .EndSec = StartSec});
+        }
+        StartSec = EndSec;
+    }
+    return Spans;
 }
 
 core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {

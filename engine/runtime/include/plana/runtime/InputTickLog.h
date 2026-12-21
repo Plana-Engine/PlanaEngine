@@ -17,6 +17,14 @@
 
 namespace plana::runtime {
 
+// A stretch of game time an input was held: an action down, or "move" while the move vector is not zero. A pressed
+// action is an instant (StartSec == EndSec).
+struct InputActionSpan {
+    core::StringId Action;
+    f64 StartSec = 0.0;
+    f64 EndSec = 0.0;
+};
+
 class InputTickLog {
 public:
     InputTickLog() = default;
@@ -39,6 +47,8 @@ public:
     // How many leading ticks advance SimTimeSec of game time; paused ticks right after that moment are not counted.
     // Every tick when the log holds less time.
     [[nodiscard]] u64 CountTicksForSimTime(f64 SimTimeSec) const noexcept;
+    // When each action was held or pressed, in game time, in the order the stretches start.
+    [[nodiscard]] std::vector<InputActionSpan> ListActionSpans() const;
 
     [[nodiscard]] core::Json ToJson(f64 DefaultSimDeltaSec) const;
     [[nodiscard]] core::Result<void> FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec);

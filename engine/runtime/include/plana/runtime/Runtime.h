@@ -21,6 +21,7 @@
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/GameProjectConfig.h"
+#include "plana/runtime/InputTickLog.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
 
@@ -189,6 +190,20 @@ struct RewindTimeline {
     bool Seeking = false;
 };
 
+// Something done from outside during the play a rewind goes back over: a tuning change or a request the replay makes
+// again, or a change it cannot repeat (a scene edit, a hot reload).
+struct RecordedChange {
+    f64 TimeSec = 0.0;
+    std::string Label;
+};
+
+// What the play a rewind goes back over holds, for a timeline to draw: the held inputs and the outside changes.
+struct RecordedPlay {
+    f64 LengthSec = 0.0;
+    std::vector<InputActionSpan> Inputs;
+    std::vector<RecordedChange> Changes;
+};
+
 // One system's run times, as Runtime::GetSystemsByTotalTime lists them.
 struct SystemTimingInfo {
     std::string_view Name;
@@ -354,6 +369,7 @@ public:
     // after it stay reachable until a tick that moves game time runs again.
     [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
     [[nodiscard]] RewindTimeline GetRewindTimeline() const;
+    [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;

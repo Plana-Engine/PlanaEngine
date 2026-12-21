@@ -193,45 +193,75 @@ TEST_CASE("plana::editor shell play button plays and pauses, the stop button sto
     CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
 }
 
-TEST_CASE("plana::editor timeline slider rewinds a paused play and F7 steps back one tick", "[editor][shell][rewind]") {
+TEST_CASE(
+    "plana::editor Timeline tab rewinds a paused play by its ruler, its step buttons and F7",
+    "[editor][shell][rewind]"
+) {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.FindShellNode("timeline_slider").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("timeline_scrub").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_timeline")));
+    REQUIRE(Test.Session.FindShellNode("timeline_scrub").has_value());
 
     const f64 TickSec = Test.Engine.GetConfig().GetFixedTimestepSec();
-    Test.Click(ShellTestEditor::Center(Test.Node("play_pause")));
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_play")));
+    REQUIRE(Test.Session.GetPlayState() == editor::EditorPlayState::Playing);
     for (u32 Frame = 0; Frame < 600 && Test.Engine.GetRewindTimeline().LengthSec < 20.0 * TickSec; ++Frame) {
         REQUIRE(Test.Engine.StepFrames(1) == 1);
     }
-    CHECK_FALSE(Test.Session.FindShellNode("timeline_slider").has_value());
-    Test.Click(ShellTestEditor::Center(Test.Node("play_pause")));
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_play")));
     REQUIRE(Test.Session.GetPlayState() == editor::EditorPlayState::Paused);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     const f64 PlayedSec = Test.Engine.GetRewindTimeline().LengthSec;
     REQUIRE(PlayedSec >= 20.0 * TickSec);
+    const auto SettleRewind = [&Test] {
+        for (u32 Frame = 0; Frame < 60 && (Frame == 0 || Test.Engine.GetRewindTimeline().Seeking); ++Frame) {
+            REQUIRE(Test.Engine.StepFrames(1) == 1);
+        }
+    };
 
-    const ui::UiNodeRect Slider = Test.Node("timeline_slider");
-    Test.Click(Slider.MinPixels + core::Vec2{Slider.SizePixels.x * 0.25f, Slider.SizePixels.y * 0.5f});
-    for (u32 Frame = 0; Frame < 60 && Test.Engine.GetRewindTimeline().Seeking; ++Frame) {
-        REQUIRE(Test.Engine.StepFrames(1) == 1);
-    }
+    const ui::UiNodeRect Ruler = Test.Node("timeline_scrub");
+    Test.Click(Ruler.MinPixels + core::Vec2{Ruler.SizePixels.x * 0.25f, Ruler.SizePixels.y * 0.5f});
+    SettleRewind();
     const runtime::RewindTimeline Rewound = Test.Engine.GetRewindTimeline();
     CHECK(Rewound.LengthSec == PlayedSec);
     CHECK(Rewound.CurrentSec > 0.0);
     CHECK(Rewound.CurrentSec < PlayedSec * 0.5);
     CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Paused);
     CHECK(Test.Engine.IsSimulationPaused());
+    // The red line over the tracks stands where the ruler's playhead is.
+    const ui::UiNodeRect Area = Test.Node("timeline_playhead_area");
+    CHECK(Area.MinPixels.x == Catch::Approx(Ruler.MinPixels.x + 1.0f).margin(0.5));
+    CHECK(Area.SizePixels.x == Catch::Approx(Ruler.SizePixels.x - 2.0f).margin(0.5));
+    const ui::UiNodeRect Playhead = Test.Node("timeline_playhead");
+    const f32 Fraction = static_cast<f32>(Rewound.CurrentSec / PlayedSec);
+    CHECK(Playhead.MinPixels.x + 1.0f == Catch::Approx(Area.MinPixels.x + (Area.SizePixels.x * Fraction)).margin(1.0));
 
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F7);
-    for (u32 Frame = 0; Frame < 60 && (Frame == 0 || Test.Engine.GetRewindTimeline().Seeking); ++Frame) {
-        REQUIRE(Test.Engine.StepFrames(1) == 1);
-    }
+    SettleRewind();
     CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(Rewound.CurrentSec - TickSec).margin(1.0e-6));
+
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_step_forward")));
+    SettleRewind();
+    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(Rewound.CurrentSec).margin(1.0e-6));
+
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_step_back")));
+    SettleRewind();
+    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(Rewound.CurrentSec - TickSec).margin(1.0e-6));
+
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_to_start")));
+    SettleRewind();
+    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == 0.0);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_to_end")));
+    SettleRewind();
+    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(PlayedSec).margin(1.0e-6));
     CHECK(Test.Engine.GetRewindTimeline().LengthSec == PlayedSec);
+    CHECK(Test.Engine.IsSimulationPaused());
 }
 
 TEST_CASE("plana::editor shell menus open on click and close on a click elsewhere", "[editor][shell]") {

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <format>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -95,7 +96,8 @@ void EditorSession::ImplState::StepOneTick() {
 }
 
 void EditorSession::ImplState::RewindTo(f64 TimeSec) {
-    if (RuntimePtr->GetRewindTimeline().Seeking) {
+    if (const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
+        Rewind.Seeking || Rewind.LengthSec <= 0.0) {
         return;
     }
     if (!RuntimePtr->IsSimulationPaused()) {
@@ -106,35 +108,80 @@ void EditorSession::ImplState::RewindTo(f64 TimeSec) {
 }
 
 void EditorSession::ImplState::StepBackOneTick() {
-    const runtime::RewindTimeline Timeline = RuntimePtr->GetRewindTimeline();
-    if (CurrentPlayState() != EditorPlayState::Paused || Timeline.CurrentSec <= 0.0) {
+    const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
+    if (CurrentPlayState() != EditorPlayState::Paused || Rewind.CurrentSec <= 0.0) {
         return;
     }
-    RewindTo(Timeline.CurrentSec - RuntimePtr->GetConfig().GetFixedTimestepSec());
+    RewindTo(Rewind.CurrentSec - RuntimePtr->GetConfig().GetFixedTimestepSec());
 }
 
-void EditorSession::ImplState::FinishTimelineDrag() {
-    if (const std::optional<f32> Fraction = std::exchange(DraggedTimelineFraction, std::nullopt)) {
-        RewindTo(static_cast<f64>(*Fraction) * RuntimePtr->GetRewindTimeline().LengthSec);
+TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
+    const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
+    const EditorPlayState Play = CurrentPlayState();
+    TimelineView View{
+        .LengthSec = Rewind.LengthSec,
+        .TimeSec = Rewind.CurrentSec,
+        .Playing = Play == EditorPlayState::Playing,
+        .Note = Rewind.Seeking                 ? "editor.timeline.rewinding"
+            : Rewind.LengthSec <= 0.0          ? "editor.timeline.empty"
+            : Play == EditorPlayState::Playing ? "editor.timeline.recording"
+                                               : "editor.timeline.paused",
+    };
+    if (Rewind.LengthSec <= 0.0) {
+        return View;
     }
+    // One track per input action, in the order each was first used, then the changes made from outside.
+    const runtime::RecordedPlay Recorded = RuntimePtr->DescribeRecordedPlay();
+    for (const runtime::InputActionSpan& Span : Recorded.Inputs) {
+        const std::string_view Name = Span.Action.GetText();
+        auto Track = std::ranges::find(View.Tracks, Name, &TimelineTrack::Name);
+        if (Track == View.Tracks.end()) {
+            Track = View.Tracks.insert(View.Tracks.end(), TimelineTrack{.Name = std::string(Name)});
+        }
+        Track->Items.push_back(TimelineItem{.StartSec = Span.StartSec, .EndSec = Span.EndSec});
+    }
+    if (!Recorded.Changes.empty()) {
+        TimelineTrack& Changes = View.Tracks.emplace_back(TimelineTrack{.Name = "changes"});
+        for (const runtime::RecordedChange& Change : Recorded.Changes) {
+            Changes.Items.push_back(
+                TimelineItem{.StartSec = Change.TimeSec, .EndSec = Change.TimeSec, .Label = Change.Label}
+            );
+        }
+    }
+    return View;
 }
 
-void EditorSession::ImplState::UpdateTimeline() {
-    EditorShellResource& State = Shell.GetResource();
-    const runtime::RewindTimeline Timeline = RuntimePtr->GetRewindTimeline();
-    State.StepBackKeys = ShortcutLabel(ShortcutCommand::StepBackOneTick);
-    State.TimelineShown =
-        Timeline.LengthSec > 0.0 && (Timeline.Seeking || CurrentPlayState() == EditorPlayState::Paused);
-    if (!State.TimelineShown) {
-        DraggedTimelineFraction.reset();
-        return;
+void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request) {
+    const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
+    const f64 TickSec = RuntimePtr->GetConfig().GetFixedTimestepSec();
+    switch (Request.Action) {
+        case TimelineRequest::Kind::Seek:
+            RewindTo(Request.SeekSec);
+            return;
+        case TimelineRequest::Kind::ToStart:
+            RewindTo(0.0);
+            return;
+        case TimelineRequest::Kind::StepBack:
+            StepBackOneTick();
+            return;
+        case TimelineRequest::Kind::PlayPause:
+            RunCommand(ShortcutCommand::TogglePause);
+            return;
+        case TimelineRequest::Kind::StepForward:
+            // Inside the recorded play a step forward stays on it; at its end it plays one new tick.
+            if (CurrentPlayState() == EditorPlayState::Paused &&
+                Rewind.CurrentSec + (TickSec * 0.5) < Rewind.LengthSec) {
+                RewindTo(Rewind.CurrentSec + TickSec);
+            } else {
+                StepOneTick();
+            }
+            return;
+        case TimelineRequest::Kind::ToEnd:
+            if (CurrentPlayState() == EditorPlayState::Paused) {
+                RewindTo(Rewind.LengthSec);
+            }
+            return;
     }
-    const f64 ShownSec = DraggedTimelineFraction.has_value()
-        ? static_cast<f64>(*DraggedTimelineFraction) * Timeline.LengthSec
-        : Timeline.CurrentSec;
-    State.TimelineFraction = static_cast<f32>(std::clamp(ShownSec / Timeline.LengthSec, 0.0, 1.0));
-    State.TimelineText =
-        std::format("{}{:.2f} / {:.2f} s", Timeline.Seeking ? "Rewinding " : "", ShownSec, Timeline.LengthSec);
 }
 
 void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
