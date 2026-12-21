@@ -134,7 +134,10 @@ TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and igno
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-fixed-angle")));
     world::World& World = Engine.GetWorld();
     const world::EntityId Target = World.Spawn("RigTarget");
-    World.AddOrReplace<world::TransformComponent>(Target).Position = core::WorldPosition64{5.0, 0.0, 3.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Target,
+        world::TransformComponent{.Position = core::WorldPosition64{5.0, 0.0, 3.0}}
+    );
     const world::EntityId Camera = World.Spawn("RigCamera");
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
@@ -171,7 +174,9 @@ TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and igno
             Camera,
             core::Json{{"FixedAngleCamera", {{"yaw_deg", 90.0}, {"pitch_deg", 0.0}}}}
         ));
-        World.Get<world::TransformComponent>(Target).Position.X = 8.0;
+        auto MovedTarget = World.Get<world::TransformComponent>(Target);
+        MovedTarget.Position.X = 8.0;
+        World.Set(Target, MovedTarget);
         REQUIRE(Engine.StepFrame());
         const core::Vec3 Forward = CameraTransform().GetForward();
         CHECK(Forward.x == Catch::Approx(-1.0f).margin(1e-4f));

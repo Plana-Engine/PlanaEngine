@@ -100,9 +100,10 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     world::World& SimWorld = Engine.GetWorld();
     const auto SpawnDecal = [&SimWorld](const core::Vec3& Color, i32 SortOrder) {
         const world::EntityId Entity = SimWorld.Spawn("TestDecal");
-        auto& Transform = SimWorld.AddOrReplace<world::TransformComponent>(Entity);
+        world::TransformComponent Transform{};
         Transform.Position = core::WorldPosition64{-0.5, 0.0, 0.0};
         Transform.Rotation = glm::angleAxis(glm::radians(-90.0f), core::Axis::Right);
+        SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
         auto& Decal = SimWorld.AddOrReplace<world::DecalComponent>(Entity);
         Decal.Color = Color;
         Decal.SizeM = core::Vec3{8.0f, 8.0f, 1.0f};
@@ -143,7 +144,11 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     SimWorld.Get<world::DecalComponent>(Red).Opacity = 0.0f;
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
     SimWorld.Get<world::DecalComponent>(Red).Opacity = 1.0f;
-    SimWorld.Get<world::TransformComponent>(Red).Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    {
+        auto Edited = SimWorld.Get<world::TransformComponent>(Red);
+        Edited.Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        SimWorld.Set(Red, Edited);
+    }
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
     CHECK(SimWorld.Despawn(Red));
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);

@@ -24,7 +24,10 @@ namespace {
 void WriteCameraScene(platform::VirtualFileSystem& Vfs, std::string_view Path, f64 Height) {
     world::World Scene;
     const world::EntityId Camera = Scene.Spawn("Camera");
-    Scene.AddOrReplace<world::TransformComponent>(Camera).Position = core::WorldPosition64{1.0, Height, 3.0};
+    Scene.AddOrReplace<world::TransformComponent>(
+        Camera,
+        world::TransformComponent{.Position = core::WorldPosition64{1.0, Height, 3.0}}
+    );
     Scene.AddOrReplace<world::CameraComponent>(Camera);
     Scene.AddOrReplace<world::FreeFlyCameraComponent>(Camera);
     REQUIRE(Vfs.WriteTextAtomic(Path, core::ToCanonicalJsonText(world::SceneSerializer::ToJson(Scene))));

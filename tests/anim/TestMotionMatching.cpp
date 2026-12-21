@@ -884,8 +884,10 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         const core::Quat Rotation = glm::angleAxis(YawRad, core::Axis::Up);
         Position += Rotation * (core::Axis::Forward * (Speed * DeltaSec));
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
-        Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
-        Transform->Rotation = Rotation;
+        auto EditedTransform = *Transform;
+        EditedTransform.Position = core::WorldPosition64{Position.x, Position.y, Position.z};
+        EditedTransform.Rotation = Rotation;
+        World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
@@ -1125,7 +1127,9 @@ TEST_CASE(
         const bool InAir = AirTimeSec >= 0.0f && AirTimeSec < AirSec;
         const f32 HeightM = InAir ? AirTimeSec * (JumpUpMps - 0.5f * GravityMps2 * AirTimeSec) : 0.0f;
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
-        Transform->Position = core::WorldPosition64{0.0, HeightM, -Distance};
+        auto EditedTransform = *Transform;
+        EditedTransform.Position = core::WorldPosition64{0.0, HeightM, -Distance};
+        World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};

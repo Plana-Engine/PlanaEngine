@@ -272,7 +272,10 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     physics::PhysicsWorld& Physics = Engine.GetPhysicsWorld();
 
     const world::EntityId HitboxEntity = WorldRef.Spawn("HeadHitbox");
-    WorldRef.AddOrReplace<world::TransformComponent>(HitboxEntity).Position = core::WorldPosition64{-8.0, 2.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        HitboxEntity,
+        world::TransformComponent{.Position = core::WorldPosition64{-8.0, 2.0, 0.0}}
+    );
     auto& HitboxRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(HitboxEntity);
     HitboxRigidBody.MotionKind = physics::BodyMotionKind::Kinematic;
     auto& HitboxCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(HitboxEntity);
@@ -281,7 +284,10 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     HitboxCollider.Radius = 0.35f;
 
     const world::EntityId FallingProp = WorldRef.Spawn("FallingPropThroughHitbox");
-    WorldRef.AddOrReplace<world::TransformComponent>(FallingProp).Position = core::WorldPosition64{-8.0, 3.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        FallingProp,
+        world::TransformComponent{.Position = core::WorldPosition64{-8.0, 3.0, 0.0}}
+    );
     auto& PropRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(FallingProp);
     PropRigidBody.MotionKind = physics::BodyMotionKind::Dynamic;
     auto& PropCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(FallingProp);

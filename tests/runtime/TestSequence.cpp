@@ -637,9 +637,10 @@ TEST_CASE("A camera track's shot is placed from the player entity, wherever it s
         false
     );
     world::World& World = S.Engine.GetWorld();
-    auto& Anchor = World.Get<world::TransformComponent>(S.Player);
+    auto Anchor = World.Get<world::TransformComponent>(S.Player);
     Anchor.Position = core::WorldPosition64{30000.25, 5.0, -20000.5};
     Anchor.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 90.0f, 0.0f});
+    World.Set(S.Player, Anchor);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
 
     S.Play(0.0f);

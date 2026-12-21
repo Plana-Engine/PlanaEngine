@@ -26,7 +26,10 @@ struct MoverRun {
         REQUIRE(Engine.Initialize(Config));
         world::World& WorldRef = Engine.GetWorld();
         Door = WorldRef.Spawn("Door");
-        WorldRef.AddOrReplace<world::TransformComponent>(Door).Position = core::WorldPosition64{1.0, 0.0, 0.0};
+        WorldRef.AddOrReplace<world::TransformComponent>(
+            Door,
+            world::TransformComponent{.Position = core::WorldPosition64{1.0, 0.0, 0.0}}
+        );
         WorldRef.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
         WorldRef.AddOrReplace<physics::ColliderComponent>(Door);
         WorldRef.AddOrReplace<gameplay::KinematicMoverComponent>(Door).MoveDurationSec =

@@ -60,6 +60,8 @@ World::World(u64 InDeterministicSeed)
     RegisterRequest<SequencePlayRequest>();
     RegisterRequest<SoundPlayRequest>();
     RegisterRequest<ParticleBurstRequest>();
+    TransformCache = std::make_unique<TransformSyncCache>(*this);
+    SetService(*TransformCache);
 }
 
 World::~World() noexcept = default;
@@ -549,7 +551,7 @@ core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> 
     return {};
 }
 
-IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {
+IComponentPool* World::FindMutablePoolByName(std::string_view ComponentName) noexcept {
     const auto Found = PoolsByName.find(core::StringId::FromText(ComponentName));
     return Found != PoolsByName.end() ? Pools[Found->second].get() : nullptr;
 }
@@ -699,7 +701,7 @@ core::Result<void> World::ApplyEntityComponentsJson(
     }
 
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
-        IComponentPool* Pool = FindPoolByName(ComponentName);
+        IComponentPool* Pool = FindMutablePoolByName(ComponentName);
         if (core::Result<void> Patched = Pool->PatchOrEmplaceJson(Entity, ComponentPayload, Filter); !Patched) {
             return Patched;
         }
@@ -729,8 +731,11 @@ core::Result<void> World::RestoreEngineStateJson(
             return Valid;
         }
     }
+    // Restoring derived poses can change the outputs without touching any local inputs.
+    TransformCache->Invalidate();
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
-        if (core::Result<void> Patched = FindPoolByName(ComponentName)->PatchOrEmplaceJson(Entity, ComponentPayload);
+        if (core::Result<void> Patched =
+                FindMutablePoolByName(ComponentName)->PatchOrEmplaceJson(Entity, ComponentPayload);
             !Patched) {
             return Patched;
         }
@@ -781,7 +786,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
     const TransformComponent* Transform = TryGet<TransformComponent>(Entity);
     const bool HasGlobal = Has<GlobalTransformComponent>(Entity);
     if (Transform != nullptr && !HasGlobal) {
-        RegisterComponent<GlobalTransformComponent>().EmplaceOrReplace(
+        EnsurePool<GlobalTransformComponent>().EmplaceOrReplace(
             Entity,
             GlobalTransformComponent{
                 .Position = Transform->Position,
@@ -791,17 +796,17 @@ void World::MatchGlobalTransform(EntityId Entity) {
             }
         );
     } else if (Transform == nullptr && HasGlobal) {
-        (void)FindPool<GlobalTransformComponent>()->Remove(Entity);
+        (void)FindMutablePool<GlobalTransformComponent>()->Remove(Entity);
     }
     const bool HasGlobalVisibility = Has<GlobalVisibilityComponent>(Entity);
     if (Transform != nullptr && !HasGlobalVisibility) {
         const auto* OwnVisibility = TryGet<VisibilityComponent>(Entity);
-        RegisterComponent<GlobalVisibilityComponent>().EmplaceOrReplace(
+        EnsurePool<GlobalVisibilityComponent>().EmplaceOrReplace(
             Entity,
             GlobalVisibilityComponent{.Visible = OwnVisibility == nullptr || OwnVisibility->Value != Visibility::Hidden}
         );
     } else if (Transform == nullptr && HasGlobalVisibility) {
-        (void)FindPool<GlobalVisibilityComponent>()->Remove(Entity);
+        (void)FindMutablePool<GlobalVisibilityComponent>()->Remove(Entity);
     }
     MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
 }

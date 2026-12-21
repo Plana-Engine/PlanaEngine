@@ -39,6 +39,7 @@
 namespace plana::world {
 
 class World;
+class TransformSyncCache;
 
 class Commands {
 public:
@@ -172,57 +173,8 @@ public:
     }
 
     template <ReflectableComponent ComponentType>
-    ComponentPool<ComponentType>& RegisterComponent() {
-        static_assert(
-            core::TypeName<ComponentType>().ends_with("Component"),
-            "a component type is named <Name>Component"
-        );
-        static_assert(
-            core::ReflectedName<ComponentType>().ends_with("Runtime") == RuntimeComponent<ComponentType>,
-            "a <Name>RuntimeComponent and `using RuntimeOf = <Name>Component;` go together"
-        );
-        static_assert(
-            !OwnedComponent<ComponentType> || RuntimeComponent<ComponentType> ||
-                core::ReflectedName<ComponentType>().starts_with("Global"),
-            "a component with a WriteKey is a <Name>RuntimeComponent or a Global<Name>Component"
-        );
-        const core::StringId NameId = ComponentNameId<ComponentType>();
-        if (const auto Found = PoolsByName.find(NameId); Found != PoolsByName.end()) {
-            IComponentPool& Existing = *Pools[Found->second];
-            PLANA_ASSERT(
-                Existing.GetCppType() == std::type_index(typeid(ComponentType)),
-                "component name '{}' is registered under two C++ types",
-                Existing.GetTypeDescriptor().Name
-            );
-            return static_cast<ComponentPool<ComponentType>&>(Existing);
-        }
-
-        const core::TypeDescriptor& Descriptor = ComponentType::DescribeType();
-        usize InputPool = 0;
-        if constexpr (RuntimeComponent<ComponentType>) {
-            using InputType = typename ComponentType::RuntimeOf;
-            (void)RegisterComponent<InputType>();
-            InputPool = PoolsByName.at(ComponentNameId<InputType>());
-        }
-        auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
-        auto* RawPtr = PoolPtr.get();
-        const usize PoolIndex = Pools.size();
-        Pools.push_back(std::move(PoolPtr));
-        PoolsByName.emplace(NameId, PoolIndex);
-        RuntimeFollowers.emplace_back();
-        if constexpr (RuntimeComponent<ComponentType>) {
-            AddRuntimeFollower(InputPool, PoolIndex);
-        }
-        return *RawPtr;
-    }
-
-    template <ReflectableComponent ComponentType>
-    [[nodiscard]] ComponentPool<ComponentType>* FindPool() noexcept {
-        const auto Found = PoolsByName.find(ComponentNameId<ComponentType>());
-        if (Found == PoolsByName.end()) {
-            return nullptr;
-        }
-        return static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
+    const ComponentPool<ComponentType>& RegisterComponent() {
+        return EnsurePool<ComponentType>();
     }
 
     template <ReflectableComponent ComponentType>
@@ -234,33 +186,49 @@ public:
         return static_cast<const ComponentPool<ComponentType>*>(Pools[Found->second].get());
     }
 
+    template <ValueComponent ComponentType>
+        requires(!OwnedComponent<ComponentType>)
+    void Set(EntityId Entity, const ComponentType& Value) {
+        SetComponent(Entity, Value);
+    }
+
+    template <ValueComponent ComponentType>
+        requires OwnedComponent<ComponentType>
+    void Set(const typename ComponentType::WriteKey&, EntityId Entity, const ComponentType& Value) {
+        SetComponent(Entity, Value);
+    }
+
     template <ReflectableComponent ComponentType, typename... Args>
         requires(!OwnedComponent<ComponentType>)
-    ComponentType& AddOrReplace(EntityId Entity, Args&&... InArgs) {
+    ComponentAccess<ComponentType>& AddOrReplace(EntityId Entity, Args&&... InArgs) {
         return AddOrReplaceComponent<ComponentType>(Entity, std::forward<Args>(InArgs)...);
     }
     template <ReflectableComponent ComponentType, typename... Args>
         requires OwnedComponent<ComponentType>
-    ComponentType& AddOrReplace(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity, Args&&... InArgs) {
+    ComponentAccess<ComponentType>& AddOrReplace(
+        const typename ComponentType::WriteKey& /*Key*/,
+        EntityId Entity,
+        Args&&... InArgs
+    ) {
         return AddOrReplaceComponent<ComponentType>(Entity, std::forward<Args>(InArgs)...);
     }
     template <ReflectableComponent ComponentType, typename... Args>
         requires OwnedComponent<ComponentType>
-    ComponentType& AddOrReplace(EntityId Entity, Args&&... InArgs) = delete;
+    ComponentAccess<ComponentType>& AddOrReplace(EntityId Entity, Args&&... InArgs) = delete;
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    ComponentType& GetOrAdd(EntityId Entity) {
+    ComponentAccess<ComponentType>& GetOrAdd(EntityId Entity) {
         return GetOrAddComponent<ComponentType>(Entity);
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    ComponentType& GetOrAdd(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity) {
+    ComponentAccess<ComponentType>& GetOrAdd(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity) {
         return GetOrAddComponent<ComponentType>(Entity);
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    ComponentType& GetOrAdd(EntityId Entity) = delete;
+    ComponentAccess<ComponentType>& GetOrAdd(EntityId Entity) = delete;
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] bool Has(EntityId Entity) const noexcept {
@@ -270,12 +238,15 @@ public:
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
+    [[nodiscard]] ComponentAccess<ComponentType>* TryGet(EntityId Entity) noexcept {
         return TryGetMutable<ComponentType>(Entity);
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    [[nodiscard]] ComponentType* TryGet(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity) noexcept {
+    [[nodiscard]] ComponentAccess<ComponentType>* TryGet(
+        const typename ComponentType::WriteKey& /*Key*/,
+        EntityId Entity
+    ) noexcept {
         return TryGetMutable<ComponentType>(Entity);
     }
 
@@ -286,7 +257,7 @@ public:
     }
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    [[nodiscard]] ComponentType* TryGet(const EntityRef& Ref) noexcept {
+    [[nodiscard]] ComponentAccess<ComponentType>* TryGet(const EntityRef& Ref) noexcept {
         return TryGet<ComponentType>(Resolve(Ref));
     }
     template <ReflectableComponent ComponentType>
@@ -296,14 +267,17 @@ public:
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    [[nodiscard]] ComponentType& Get(EntityId Entity) noexcept {
+    [[nodiscard]] ComponentAccess<ComponentType>& Get(EntityId Entity) noexcept {
         auto* const Found = TryGetMutable<ComponentType>(Entity);
         PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
         return *Found;
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    [[nodiscard]] ComponentType& Get(const typename ComponentType::WriteKey& Key, EntityId Entity) noexcept {
+    [[nodiscard]] ComponentAccess<ComponentType>& Get(
+        const typename ComponentType::WriteKey& Key,
+        EntityId Entity
+    ) noexcept {
         auto* const Found = TryGet<ComponentType>(Key, Entity);
         PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
         return *Found;
@@ -331,7 +305,10 @@ public:
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
-    [[nodiscard]] RuntimeType* RuntimeOf(const typename RuntimeType::WriteKey& /*Key*/, EntityId Entity) {
+    [[nodiscard]] ComponentAccess<RuntimeType>* RuntimeOf(
+        const typename RuntimeType::WriteKey& /*Key*/,
+        EntityId Entity
+    ) {
         return RuntimeOfMutable<RuntimeType>(Entity);
     }
 
@@ -576,7 +553,6 @@ public:
         );
     }
 
-    [[nodiscard]] IComponentPool* FindPoolByName(std::string_view ComponentName) noexcept;
     [[nodiscard]] const IComponentPool* FindPoolByName(std::string_view ComponentName) const noexcept;
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRegisteredComponents() const;
     // Only pools containing this entity, in component name order.
@@ -674,13 +650,86 @@ private:
         );
     }
 
+    template <ReflectableComponent ComponentType>
+    ComponentPool<ComponentType>& EnsurePool() {
+        static_assert(
+            core::TypeName<ComponentType>().ends_with("Component"),
+            "a component type is named <Name>Component"
+        );
+        static_assert(
+            core::ReflectedName<ComponentType>().ends_with("Runtime") == RuntimeComponent<ComponentType>,
+            "a <Name>RuntimeComponent and `using RuntimeOf = <Name>Component;` go together"
+        );
+        static_assert(
+            !OwnedComponent<ComponentType> || RuntimeComponent<ComponentType> ||
+                core::ReflectedName<ComponentType>().starts_with("Global"),
+            "a component with a WriteKey is a <Name>RuntimeComponent or a Global<Name>Component"
+        );
+        const core::StringId NameId = ComponentNameId<ComponentType>();
+        if (const auto Found = PoolsByName.find(NameId); Found != PoolsByName.end()) {
+            IComponentPool& Existing = *Pools[Found->second];
+            PLANA_ASSERT(
+                Existing.GetCppType() == std::type_index(typeid(ComponentType)),
+                "component name '{}' is registered under two C++ types",
+                Existing.GetTypeDescriptor().Name
+            );
+            return static_cast<ComponentPool<ComponentType>&>(Existing);
+        }
+
+        const core::TypeDescriptor& Descriptor = ComponentType::DescribeType();
+        usize InputPool = 0;
+        if constexpr (RuntimeComponent<ComponentType>) {
+            using InputType = typename ComponentType::RuntimeOf;
+            (void)RegisterComponent<InputType>();
+            InputPool = PoolsByName.at(ComponentNameId<InputType>());
+        }
+        auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
+        auto* RawPtr = PoolPtr.get();
+        const usize PoolIndex = Pools.size();
+        Pools.push_back(std::move(PoolPtr));
+        PoolsByName.emplace(NameId, PoolIndex);
+        RuntimeFollowers.emplace_back();
+        if constexpr (RuntimeComponent<ComponentType>) {
+            AddRuntimeFollower(InputPool, PoolIndex);
+        }
+        return *RawPtr;
+    }
+
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] ComponentPool<ComponentType>* FindMutablePool() noexcept {
+        const auto Found = PoolsByName.find(ComponentNameId<ComponentType>());
+        if (Found == PoolsByName.end()) {
+            return nullptr;
+        }
+        return static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
+    }
+
+    [[nodiscard]] IComponentPool* FindMutablePoolByName(std::string_view ComponentName) noexcept;
+
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] auto* FindIterationPool() noexcept {
+        return FindMutablePool<ComponentType>();
+    }
+
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] const auto* FindIterationPool() const noexcept {
+        return FindPool<ComponentType>();
+    }
+
+    template <ValueComponent ComponentType>
+    void SetComponent(EntityId Entity, const ComponentType& Value) {
+        auto* Pool = FindMutablePool<ComponentType>();
+        PLANA_VERIFY(Pool != nullptr, "component is not registered");
+        Pool->Set(Entity, Value);
+    }
+
     friend class Commands;
     template <typename, typename, typename, typename>
     friend class SystemWorld;
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
-    [[nodiscard]] RuntimeType* RuntimeOfMutable(EntityId Entity) {
+    [[nodiscard]] ComponentAccess<RuntimeType>* RuntimeOfMutable(EntityId Entity) {
         if (!Has<typename RuntimeType::RuntimeOf>(Entity)) {
             return nullptr;
         }
@@ -702,7 +751,7 @@ private:
 
     template <ReflectableComponent... ComponentTypes, typename WorldType, typename PredicateType>
     static EntityId FindIn(WorldType& Owner, PredicateType& Predicate) {
-        const auto Pools = std::make_tuple(Owner.template FindPool<ComponentTypes>()...);
+        const auto Pools = std::make_tuple(Owner.template FindIterationPool<ComponentTypes>()...);
         return std::apply(
             [&](auto*... Pool) -> EntityId {
                 const std::array<const IComponentPool*, sizeof...(ComponentTypes)> AllPools{Pool...};
@@ -744,11 +793,11 @@ private:
     };
 
     template <ReflectableComponent ComponentType, typename... Args>
-    ComponentType& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
+    ComponentAccess<ComponentType>& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
         PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
-        ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
+        auto& Pool = EnsurePool<ComponentType>();
         const bool WasThere = Pool.Contains(Entity);
-        ComponentType& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
+        auto& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
@@ -759,7 +808,7 @@ private:
     }
 
     template <ReflectableComponent ComponentType>
-    ComponentType& GetOrAddComponent(EntityId Entity) {
+    ComponentAccess<ComponentType>& GetOrAddComponent(EntityId Entity) {
         if (auto* Existing = TryGetMutable<ComponentType>(Entity)) {
             return *Existing;
         }
@@ -767,14 +816,14 @@ private:
     }
 
     template <ReflectableComponent ComponentType>
-    [[nodiscard]] ComponentType* TryGetMutable(EntityId Entity) noexcept {
-        auto* Pool = FindPool<ComponentType>();
+    [[nodiscard]] ComponentAccess<ComponentType>* TryGetMutable(EntityId Entity) noexcept {
+        auto* Pool = FindMutablePool<ComponentType>();
         return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
     }
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] bool RemoveComponent(EntityId Entity) {
-        auto* Pool = FindPool<ComponentType>();
+        auto* Pool = FindMutablePool<ComponentType>();
         const bool Removed = Pool != nullptr && Pool->Remove(Entity);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
@@ -808,6 +857,7 @@ private:
     std::unordered_map<core::Uuid, EntityId, core::UuidHasher> UuidToEntity;
 
     std::vector<std::unique_ptr<IComponentPool>> Pools;
+    std::unique_ptr<TransformSyncCache> TransformCache;
     std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;

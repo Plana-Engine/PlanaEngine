@@ -829,8 +829,10 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
     // here a before-ticks frame hook), and physics moves the Jolt body there instead of snapping the Transform back.
     plana::world::World& WorldRef = EngineRuntime.GetWorld();
     const plana::world::EntityId Platform = WorldRef.Spawn("MovingPlatform");
-    WorldRef.AddOrReplace<plana::world::TransformComponent>(Platform).Position =
-        plana::core::WorldPosition64{0.0, 1.0, 0.0};
+    WorldRef.AddOrReplace<plana::world::TransformComponent>(
+        Platform,
+        plana::world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 1.0, 0.0}}
+    );
     WorldRef.AddOrReplace<plana::physics::RigidBodyComponent>(Platform).MotionKind =
         plana::physics::BodyMotionKind::Kinematic;
     WorldRef.AddOrReplace<plana::physics::ColliderComponent>(Platform);
@@ -838,7 +840,11 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
     const plana::u64 MoveHook = EngineRuntime.RegisterFrameHook(
         plana::runtime::FrameHookPoint::BeforeTicks,
         [&](const plana::runtime::FrameContext& Context) {
-            WorldRef.Get<plana::world::TransformComponent>(Platform).Position.X += SpeedMps * Context.FixedDeltaSec;
+            {
+                auto Edited = WorldRef.Get<plana::world::TransformComponent>(Platform);
+                Edited.Position.X += SpeedMps * Context.FixedDeltaSec;
+                WorldRef.Set(Platform, Edited);
+            }
         }
     );
 

@@ -98,7 +98,7 @@ public:
     template <typename RequestType>
     static constexpr bool CanTake = (std::is_same_v<RequestType, TakeTypes> || ...);
     template <typename AccessType>
-    using Access = std::conditional_t<CanWrite<AccessType>, AccessType&, const AccessType&>;
+    using Access = std::conditional_t<CanWrite<AccessType>, ComponentAccess<AccessType>&, const AccessType&>;
 
     explicit SystemWorld(World& InTarget) noexcept
         requires std::same_as<WriteKey, NoOwnerKey>
@@ -137,11 +137,16 @@ public:
         return DeclaredCommands<WriteTypes...>(Target->GetCommands());
     }
 
+    template <ValueComponent ComponentType>
+        requires CanWrite<ComponentType>
+    void Set(EntityId Entity, const ComponentType& Value) const {
+        Target->SetComponent(Entity, Value);
+    }
+
     template <ReflectableComponent ComponentType>
         requires CanRead<ComponentType>
-    [[nodiscard]] std::conditional_t<CanWrite<ComponentType>, ComponentType*, const ComponentType*> TryGet(
-        EntityId Entity
-    ) const noexcept {
+    [[nodiscard]] std::conditional_t<CanWrite<ComponentType>, ComponentAccess<ComponentType>*, const ComponentType*>
+    TryGet(EntityId Entity) const noexcept {
         if constexpr (CanWrite<ComponentType>) {
             return Target->template TryGetMutable<ComponentType>(Entity);
         } else {
@@ -150,9 +155,8 @@ public:
     }
     template <ReflectableComponent ComponentType>
         requires CanRead<ComponentType>
-    [[nodiscard]] std::conditional_t<CanWrite<ComponentType>, ComponentType*, const ComponentType*> TryGet(
-        const EntityRef& Ref
-    ) const noexcept {
+    [[nodiscard]] std::conditional_t<CanWrite<ComponentType>, ComponentAccess<ComponentType>*, const ComponentType*>
+    TryGet(const EntityRef& Ref) const noexcept {
         return TryGet<ComponentType>(Resolve(Ref));
     }
     template <ReflectableComponent ComponentType>
@@ -171,7 +175,7 @@ public:
     template <ReflectableComponent... ComponentTypes, typename FunctionType>
         requires(sizeof...(ComponentTypes) > 0 && (CanRead<ComponentTypes> && ...))
     void Each(FunctionType&& Function) const {
-        auto Forward = [&Function](EntityId Entity, ComponentTypes&... Components) {
+        auto Forward = [&Function](EntityId Entity, auto&... Components) {
             Function(Entity, static_cast<Access<ComponentTypes>>(Components)...);
         };
         World::EachIn<ComponentTypes...>(*Target, Forward);
@@ -190,7 +194,7 @@ public:
 
     template <RuntimeComponent RuntimeType>
         requires(CanWrite<RuntimeType> && CanRead<typename RuntimeType::RuntimeOf>)
-    [[nodiscard]] RuntimeType* RuntimeOf(EntityId Entity) const {
+    [[nodiscard]] ComponentAccess<RuntimeType>* RuntimeOf(EntityId Entity) const {
         return Target->template RuntimeOfMutable<RuntimeType>(Entity);
     }
 

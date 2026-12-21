@@ -293,7 +293,10 @@ TEST_CASE("On paused ticks a teleport places a body and a velocity waits", "[run
     REQUIRE(Engine.Initialize(plana::test::MakeHeadlessConfig("plana-paused-requests")));
     world::World& World = Engine.GetWorld();
     const world::EntityId Crate = World.Spawn("Crate");
-    World.AddOrReplace<world::TransformComponent>(Crate).Position = core::WorldPosition64{0.0, 100.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(
+        Crate,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 100.0, 0.0}}
+    );
     World.AddOrReplace<physics::ColliderComponent>(Crate);
     World.AddOrReplace<physics::RigidBodyComponent>(Crate).MotionKind = physics::BodyMotionKind::Dynamic;
     Engine.SetSimulationPaused(true);

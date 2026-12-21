@@ -44,19 +44,21 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
     Entities.reserve(Count);
     for (u32 Run = 0; Run < Runs; ++Run) {
         Entities.clear();
-        Best.SpawnMs = std::min(Best.SpawnMs, MeasureMs([&] {
-                                    for (u32 Index = 0; Index < Count; ++Index) {
-                                        const world::EntityId Entity = World.Spawn();
-                                        // The grid is about square at 100k.
-                                        const u32 Row = Index / GridWidth;
-                                        World.AddOrReplace<world::TransformComponent>(Entity).Position = {
-                                            static_cast<f64>(Index - Row * GridWidth),
-                                            0.0,
-                                            static_cast<f64>(Row)
-                                        };
-                                        Entities.push_back(Entity);
-                                    }
-                                }));
+        Best.SpawnMs =
+            std::min(Best.SpawnMs, MeasureMs([&] {
+                         for (u32 Index = 0; Index < Count; ++Index) {
+                             const world::EntityId Entity = World.Spawn();
+                             // The grid is about square at 100k.
+                             const u32 Row = Index / GridWidth;
+                             World.AddOrReplace<world::TransformComponent>(
+                                 Entity,
+                                 world::TransformComponent{
+                                     .Position = {static_cast<f64>(Index - Row * GridWidth), 0.0, static_cast<f64>(Row)}
+                                 }
+                             );
+                             Entities.push_back(Entity);
+                         }
+                     }));
         // The first tick after the spawns sets the engine's own state up; it is not timed.
         REQUIRE(Engine.StepFrames(1) == 1ULL);
 
@@ -83,7 +85,11 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
                                     }));
         // A tick after every entity moved: the work that has to happen either way.
         for (const world::EntityId Entity : Entities) {
-            World.Get<world::TransformComponent>(Entity).Position.Y += 0.01;
+            {
+                auto Edited = World.Get<world::TransformComponent>(Entity);
+                Edited.Position.Y += 0.01;
+                World.Set(Entity, Edited);
+            }
         }
         Best.MovedTickMs = std::min(Best.MovedTickMs, MeasureMs([&] {
                                         REQUIRE(Engine.StepFrames(1) == 1ULL);

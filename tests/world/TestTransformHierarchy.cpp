@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -17,7 +18,10 @@ namespace {
         const world::EntityId Entity = World.Spawn(std::string{Name} + std::to_string(Index));
         World.AddOrReplace<world::TransformComponent>(Entity);
         if (!Chain.empty()) {
-            World.AddOrReplace<world::ChildOfComponent>(Entity).Parent = World.MakeRef(Chain.back());
+            World.AddOrReplace<world::ChildOfComponent>(
+                Entity,
+                world::ChildOfComponent{.Parent = World.MakeRef(Chain.back())}
+            );
         }
         Chain.push_back(Entity);
     }
@@ -94,33 +98,98 @@ TEST_CASE("TryGet takes an EntityRef and finds nothing once its entity is gone",
     CHECK(World.TryGet<world::TransformComponent>(Ref) == nullptr);
 }
 
-TEST_CASE("Transform sync observes retained edits, reparenting and loss of a parent transform", "[world][hierarchy]") {
+TEST_CASE("Transform sync observes replacements, reparenting and loss of a parent transform", "[world][hierarchy]") {
     world::World World;
     const auto Child = World.Spawn();
     const auto Parent = World.Spawn();
     const auto Root = World.Spawn();
-    World.AddOrReplace<world::TransformComponent>(Child).Position.X = 1.0;
-    World.AddOrReplace<world::TransformComponent>(Parent).Position.X = 2.0;
-    auto& Local = World.AddOrReplace<world::TransformComponent>(Root);
+    World.AddOrReplace<world::TransformComponent>(Child, world::TransformComponent{.Position = {1.0, 0.0, 0.0}});
+    World.AddOrReplace<world::TransformComponent>(Parent, world::TransformComponent{.Position = {2.0, 0.0, 0.0}});
+    world::TransformComponent Local{};
     Local.Position.X = 3.0;
-    World.AddOrReplace<world::ChildOfComponent>(Child).Parent = World.MakeRef(Parent);
-    World.AddOrReplace<world::ChildOfComponent>(Parent).Parent = World.MakeRef(Root);
+    World.AddOrReplace<world::TransformComponent>(Root, Local);
+    World.AddOrReplace<world::ChildOfComponent>(Child, world::ChildOfComponent{.Parent = World.MakeRef(Parent)});
+    World.AddOrReplace<world::ChildOfComponent>(Parent, world::ChildOfComponent{.Parent = World.MakeRef(Root)});
     World.SyncTransforms();
     const auto& Global = World.Get<world::GlobalTransformComponent>(Child);
     CHECK(Global.Position.X == 6.0);
     World.SyncTransforms();
     Local.Position.X = 9.0;
     Local.MarkTeleported();
-    World.AddOrReplace<world::VisibilityComponent>(Root).Value = world::Visibility::Hidden;
+    World.Set(Root, Local);
+    World.AddOrReplace<world::VisibilityComponent>(
+        Root,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     World.SyncTransforms();
     CHECK(Global.Position.X == 12.0);
     CHECK(Global.TeleportSerial == 1);
     CHECK_FALSE(World.IsVisible(Child));
-    World.Get<world::ChildOfComponent>(Child).Parent = World.MakeRef(Root);
+    World.Set(Child, world::ChildOfComponent{.Parent = World.MakeRef(Root)});
     World.SyncTransforms();
     CHECK(Global.Position.X == 10.0);
     REQUIRE(World.Remove<world::TransformComponent>(Root));
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Child).Position.X == 1.0);
     CHECK(World.IsVisible(Child));
+}
+
+TEST_CASE("Transform sync sees only committed edits when membership stays fixed", "[world][hierarchy]") {
+    world::World World;
+    const auto Chain = SpawnChain(World, "Chain", 2);
+    const auto Parent = Chain.front();
+    const auto Child = Chain.back();
+    auto Local = World.Get<world::TransformComponent>(Parent);
+    auto Visibility = World.AddOrReplace<world::VisibilityComponent>(Parent);
+    World.AddOrReplace<world::BoneSocketComponent>(Child);
+    auto Socket = World.Get<world::BoneSocketRuntimeComponent>(anim::AnimationWrite, Child);
+    const auto& Global = World.Get<world::GlobalTransformComponent>(Child);
+    World.SyncTransforms();
+    World.SyncTransforms();
+    Local.Position.X = 4.0;
+    World.SyncTransforms();
+    CHECK(Global.Position.X == 0.0);
+    World.Set(Parent, Local);
+    World.SyncTransforms();
+    CHECK(Global.Position.X == 4.0);
+    Local.MarkTeleported();
+    World.Set(Parent, Local);
+    World.SyncTransforms();
+    CHECK(Global.TeleportSerial == 1u);
+    Visibility.Value = world::Visibility::Hidden;
+    World.Set(Parent, Visibility);
+    World.SyncTransforms();
+    CHECK_FALSE(World.IsVisible(Child));
+    Socket.Found = true;
+    Socket.OffsetM.x = 2.0f;
+    World.Set(anim::AnimationWrite, Child, Socket);
+    World.SyncTransforms();
+    CHECK(Global.Position.X == 6.0);
+    Socket.OffsetM.x = 3.0f;
+    World.Set(anim::AnimationWrite, Child, Socket);
+    World.SyncTransforms();
+    CHECK(Global.Position.X == 7.0);
+    REQUIRE(World.Remove<world::BoneSocketComponent>(Child));
+    World.SyncTransforms();
+    CHECK(Global.Position.X == 4.0);
+}
+
+TEST_CASE("Moving an identical parent link between children invalidates both poses", "[world][hierarchy]") {
+    world::World World;
+    const auto Chain = SpawnChain(World, "Chain", 2);
+    const auto Other = World.Spawn();
+    World.AddOrReplace<world::TransformComponent>(Other);
+    {
+        auto Edited = World.Get<world::TransformComponent>(Chain.front());
+        Edited.Position.X = 8.0;
+        World.Set(Chain.front(), Edited);
+    }
+    const auto Parent = World.MakeRef(Chain.front());
+    World.SyncTransforms();
+    CHECK(World.Get<world::GlobalTransformComponent>(Chain.back()).Position.X == 8.0);
+    REQUIRE(World.Remove<world::ChildOfComponent>(Chain.back()));
+    World.AddOrReplace<world::ChildOfComponent>(Other, world::ChildOfComponent{.Parent = Parent});
+    World.SyncTransforms();
+    CHECK(World.Get<world::GlobalTransformComponent>(Chain.back()).Position.X == 0.0);
+    CHECK(World.Get<world::GlobalTransformComponent>(Other).Position.X == 8.0);
 }

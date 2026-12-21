@@ -427,8 +427,9 @@ namespace {
 
 void PlaceCamera(runtime::Runtime& Engine, const core::WorldPosition64& Position, bool Cut) {
     Engine.GetWorld().Each<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId, world::TransformComponent& Transform, world::CameraComponent& Camera) {
+        [&](world::EntityId Entity, world::TransformComponent Transform, world::CameraComponent& Camera) {
             Transform.Position = Position;
+            Engine.GetWorld().Set(Entity, Transform);
             if (Cut) {
                 Camera.MarkCut();
             }
@@ -520,9 +521,10 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Plate = World.Spawn("BeamOccluder");
-    auto& PlateTransform = World.AddOrReplace<world::TransformComponent>(Plate);
+    world::TransformComponent PlateTransform{};
     PlateTransform.Position = core::WorldPosition64{0.0, 3.6, 0.0};
     PlateTransform.Scale = core::Vec3{0.8f, 0.05f, 0.8f};
+    World.AddOrReplace<world::TransformComponent>(Plate, PlateTransform);
     World.AddOrReplace<world::MeshComponent>(Plate).MeshAssetPath = core::MeshPath("engine://primitives/box");
     World.AddOrReplace<world::MaterialOverrideComponent>(Plate).MaterialAssetPath =
         core::MaterialPath("engine://materials/checker");
@@ -583,9 +585,10 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Block = World.Spawn("BeamOccluder");
-    auto& BlockTransform = World.AddOrReplace<world::TransformComponent>(Block);
+    world::TransformComponent BlockTransform{};
     BlockTransform.Position = core::WorldPosition64{0.0, 3.6, 0.0};
     BlockTransform.Scale = core::Vec3{0.25f, 0.05f, 0.25f};
+    World.AddOrReplace<world::TransformComponent>(Block, BlockTransform);
     World.AddOrReplace<world::MeshComponent>(Block).MeshAssetPath = core::MeshPath("engine://primitives/box");
     World.AddOrReplace<world::MaterialOverrideComponent>(Block).MaterialAssetPath =
         core::MaterialPath("engine://materials/checker");

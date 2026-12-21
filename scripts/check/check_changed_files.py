@@ -38,7 +38,7 @@ TIDY_ROOTS = ("engine/", "tools/", "tests/", "games/")
 # GCC one the GCC-only warning flags (-Wno-maybe-uninitialized), which clang-tidy would report as errors.
 # /Y-: clang cannot read cl's precompiled header (PLANA_PRECOMPILED_HEADERS), so it parses the forced-include header.
 MSVC_TIDY_ARGS = ["--extra-arg=-Wno-unused-command-line-argument", "--extra-arg=/Y-"]
-GCC_TIDY_ARGS = ["--extra-arg=-Wno-unknown-warning-option"]
+GCC_TIDY_ARGS = ["--extra-arg=-Wno-unknown-warning-option", "--removed-arg=-fno-gnu-unique"]
 DIAGNOSTIC_LINE = re.compile(r"(error|warning):")
 MISSING_HEADER = re.compile(r"'([^']+)' file not found")
 

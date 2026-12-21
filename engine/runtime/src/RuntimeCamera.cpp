@@ -44,22 +44,6 @@ world::EntityId Runtime::UpdateActiveCamera() {
     return world::UpdateActiveCamera(Self->ActiveWorld);
 }
 
-Runtime::FreeFlightTarget Runtime::FindFreeFlightTarget() {
-    if (Self->ViewerCamera.Enabled) {
-        if (!Self->ViewerCamera.Placed) {
-            return {};
-        }
-        return {.Transform = &Self->ViewerCamera.Pose, .Controls = &Self->ViewerCamera.Controls};
-    }
-    world::World& World = Self->ActiveWorld;
-    const world::EntityId CameraEntity = world::ActiveCameraOf(World);
-    const auto* const Controls = std::as_const(World).TryGet<world::FreeFlyCameraComponent>(CameraEntity);
-    if (Controls == nullptr) {
-        return {};
-    }
-    return {.Transform = World.TryGet<world::TransformComponent>(CameraEntity), .Controls = Controls};
-}
-
 void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept {
     const world::World& World = Self->ActiveWorld;
     const auto* const Projection = World.TryGet<world::ProjectionComponent>(world::ActiveCameraOf(World));
@@ -88,12 +72,19 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         return;
     }
 
-    const FreeFlightTarget Target = FindFreeFlightTarget();
-    if (Target.Transform == nullptr) {
+    auto& Viewer = Self->ViewerCamera;
+    if (Viewer.Enabled && !Viewer.Placed) {
         return;
     }
-    world::TransformComponent& Transform = *Target.Transform;
-    const world::FreeFlyCameraComponent& Controls = *Target.Controls;
+    const world::World& World = Self->ActiveWorld;
+    const auto Camera = Viewer.Enabled ? world::EntityId{} : world::ActiveCameraOf(World);
+    const auto* Current = Viewer.Enabled ? &Viewer.Pose : World.TryGet<world::TransformComponent>(Camera);
+    const auto* InputControls = Viewer.Enabled ? &Viewer.Controls : World.TryGet<world::FreeFlyCameraComponent>(Camera);
+    if (Current == nullptr || InputControls == nullptr) {
+        return;
+    }
+    auto Transform = *Current;
+    const auto& Controls = *InputControls;
     f32 Speed = Controls.MoveSpeedMps;
     if (platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "sprint"_id, Input)) {
         Speed *= Controls.SprintMultiplier;
@@ -132,6 +123,11 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
             const core::Vec3 StepDelta = LocalDirection * (Speed * static_cast<f32>(DeltaSec));
             Transform.Position = Transform.Position.Translated(StepDelta);
         }
+    }
+    if (Viewer.Enabled) {
+        Viewer.Pose = Transform;
+    } else {
+        Self->ActiveWorld.Set(Camera, Transform);
     }
 }
 

@@ -808,9 +808,11 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld,
 
     DestroyTrackedRagdoll(Sim, Entity);
 
-    if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-        Transform->Position = GroundOrigin;
-        Transform->Rotation = UprightRotation;
+    if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+        auto Transform = *CurrentTransform;
+        Transform.Position = GroundOrigin;
+        Transform.Rotation = UprightRotation;
+        TargetWorld.Set(Entity, Transform);
     }
 
     if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
@@ -1047,12 +1049,14 @@ void SyncRagdollsToWorld(
             FacingXz = core::Vec2{PelvisForward.x, PelvisForward.z};
         }
 
-        if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-            Transform->Position = GroundedOrigin;
+        if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+            auto Transform = *CurrentTransform;
+            Transform.Position = GroundedOrigin;
             if (glm::dot(FacingXz, FacingXz) > 1e-6f) {
                 const f32 Yaw = core::YawOfXz(FacingXz);
-                Transform->Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
+                Transform.Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
             }
+            TargetWorld.Set(Record.Entity, Transform);
         }
 
         constexpr f32 MinLimbReachM = 1.2f;

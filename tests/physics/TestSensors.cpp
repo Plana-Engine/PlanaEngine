@@ -73,17 +73,26 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     REQUIRE(Physics.Initialize(Jobs));
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, -0.5, 0.0}}
+    );
     SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = core::Vec3{20.0f, 0.5f, 20.0f};
     const world::EntityId Sensor = SimWorld.Spawn("Sensor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Sensor).Position = core::WorldPosition64{0.0, 1.0, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Sensor,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 0.0}}
+    );
     SimWorld.AddOrReplace<physics::ColliderComponent>(Sensor).HalfExtents = core::Vec3{2.0f, 1.0f, 2.0f};
     SimWorld.AddOrReplace<physics::SensorComponent>(Sensor);
     REQUIRE(SimWorld.TryGet<physics::SensorRuntimeComponent>(Sensor) != nullptr);
     std::vector<world::EntityId> Crates;
     for (const f64 X : {-1.0, 1.0}) {
         const world::EntityId Crate = SimWorld.Spawn("Crate");
-        SimWorld.AddOrReplace<world::TransformComponent>(Crate).Position = core::WorldPosition64{X, 4.0, 0.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(
+            Crate,
+            world::TransformComponent{.Position = core::WorldPosition64{X, 4.0, 0.0}}
+        );
         SimWorld.AddOrReplace<physics::RigidBodyComponent>(Crate).MotionKind = physics::BodyMotionKind::Dynamic;
         SimWorld.AddOrReplace<physics::ColliderComponent>(Crate).HalfExtents = core::Vec3{0.3f, 0.3f, 0.3f};
         Crates.push_back(Crate);

@@ -1,13 +1,58 @@
 #pragma once
 
+#include <array>
+#include <optional>
+#include <tuple>
+#include <utility>
+
 #include "plana/world/Components.h"
 #include "plana/world/SystemWorld.h"
 
 namespace plana::world {
 
+template <ValueComponent... Types>
+struct TransformInputs {
+    using ReadAccess = Reads<Types...>;
+    using Revisions = std::array<u64, sizeof...(Types)>;
+
+    explicit TransformInputs(World& Owner)
+        : Pools(Owner.RegisterComponent<Types>()...) {}
+
+    [[nodiscard]] Revisions GetRevisions() const {
+        return {std::get<const ComponentPool<Types>&>(Pools).GetRevision()...};
+    }
+
+    std::tuple<const ComponentPool<Types>&...> Pools;
+};
+
+class TransformSyncCache {
+    using Inputs =
+        TransformInputs<TransformComponent, ChildOfComponent, BoneSocketRuntimeComponent, VisibilityComponent>;
+
+public:
+    static constexpr std::string_view ServiceName = "TransformSyncCache";
+    using ReadAccess = Inputs::ReadAccess;
+
+    explicit TransformSyncCache(World& Owner)
+        : Sources(Owner) {}
+
+    [[nodiscard]] bool Refresh() {
+        const auto Current = Sources.GetRevisions();
+        return std::exchange(Previous, Current) != Current;
+    }
+
+    void Invalidate() {
+        Previous.reset();
+    }
+
+private:
+    Inputs Sources;
+    std::optional<Inputs::Revisions> Previous;
+};
+
 using TransformSyncWorld = SystemWorld<
-    Reads<TransformComponent, ChildOfComponent, BoneSocketRuntimeComponent, VisibilityComponent>,
-    Writes<GlobalTransformComponent, GlobalVisibilityComponent>>;
+    TransformSyncCache::ReadAccess,
+    Writes<GlobalTransformComponent, GlobalVisibilityComponent, TransformSyncCache>>;
 
 void SyncTransforms(TransformSyncWorld TargetWorld);
 

@@ -109,7 +109,7 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
 
     World.Each<world::TransformComponent, KinematicMoverComponent, KinematicMoverRuntimeComponent>(
         [&](world::EntityId Entity,
-            world::TransformComponent& Transform,
+            world::TransformComponent Transform,
             const KinematicMoverComponent& Authored,
             KinematicMoverRuntimeComponent& Mover) {
             if (!Mover.HasRest) {
@@ -132,6 +132,7 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
                 Mover.FromPosition.ToDVec3() + (Mover.ToPosition.ToDVec3() - Mover.FromPosition.ToDVec3()) * Alpha
             );
             Transform.Rotation = core::SlerpShortest(Mover.FromRotation, Mover.ToRotation, Mover.MoveProgressFraction);
+            World.Set(Entity, Transform);
             if (Mover.MoveProgressFraction >= 1.0f) {
                 Mover.Moving = false;
                 World.WriteMessage(MoverReachedMessage{.Mover = World.MakeRef(Entity)});

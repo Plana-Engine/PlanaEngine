@@ -1138,8 +1138,10 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     std::vector<core::Mat4> Before;
     for (i32 Tick = 0; Tick < 41; ++Tick) {
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
-        Transform->Position =
+        auto EditedTransform = *Transform;
+        EditedTransform.Position =
             core::WorldPosition64{0.0, 0.0, static_cast<f64>(-WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
+        World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -WalkSpeedMps};  // [x, z]: forward is -Z.
         Motion.LocomotionSpeedMps = WalkSpeedMps;

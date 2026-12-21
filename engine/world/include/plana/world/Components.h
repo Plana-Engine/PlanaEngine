@@ -37,7 +37,12 @@ struct TagComponent {
 };
 
 struct ChildOfComponent {
+    using WriteByValue = void;
     EntityRef Parent{};
+
+    bool operator==(const ChildOfComponent& Other) const noexcept {
+        return Parent.Id == Other.Parent.Id;
+    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -57,6 +62,7 @@ struct BoneSocketComponent {
 };
 
 struct BoneSocketRuntimeComponent {
+    using WriteByValue = void;
     using WriteKey = anim::AnimationWriteKey;
     using RuntimeOf = BoneSocketComponent;
 
@@ -65,10 +71,13 @@ struct BoneSocketRuntimeComponent {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
+    bool operator==(const BoneSocketRuntimeComponent&) const = default;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct TransformComponent {
+    using WriteByValue = void;
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
@@ -123,6 +132,8 @@ struct TransformComponent {
         ++TeleportSerial;
     }
 
+    bool operator==(const TransformComponent&) const = default;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -157,6 +168,8 @@ struct GlobalTransformComponent {
     [[nodiscard]] core::WorldPosition64 TransformPoint(const core::Vec3& Local) const noexcept {
         return Position.Translated(TransformVector(Local));
     }
+
+    bool operator==(const GlobalTransformComponent&) const = default;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -212,7 +225,10 @@ enum class Visibility : u8 {
 };
 
 struct VisibilityComponent {
+    using WriteByValue = void;
     Visibility Value = Visibility::Inherited;
+
+    bool operator==(const VisibilityComponent&) const = default;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

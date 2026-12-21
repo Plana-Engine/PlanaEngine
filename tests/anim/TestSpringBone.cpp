@@ -1707,8 +1707,9 @@ TEST_CASE(
         std::vector<world::EntityId> Dancers;
         for (i32 Index = 0; Index < ExtraDancers; ++Index) {
             const world::EntityId Entity = W.Spawn("SpringDancer_" + std::to_string(Index));
-            auto& Transform = W.AddOrReplace<world::TransformComponent>(Entity);
+            world::TransformComponent Transform{};
             Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
+            W.AddOrReplace<world::TransformComponent>(Entity, Transform);
             W.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
                 core::MeshPath("engine://models/vroid_sample_a");
             auto& SkeletonMesh = W.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
@@ -1787,8 +1788,10 @@ TEST_CASE(
                 if (Index == 3u && (Tick % 97u) == 0u) {
                     Position.Z += 0.6;  // sub-teleport hitch (inertia clamp path)
                 }
-                Transform->Position = Position;
-                Transform->Rotation = glm::angleAxis(static_cast<f32>(-Angle), core::Vec3{0.0f, 1.0f, 0.0f});
+                auto Placed = *Transform;
+                Placed.Position = Position;
+                Placed.Rotation = glm::angleAxis(static_cast<f32>(-Angle), core::Axis::Up);
+                W.Set(Dancers[Index], Placed);
                 if (Index == 5u) {
                     auto* Spring = W.TryGet<anim::SpringBoneComponent>(Dancers[Index]);
                     Spring->Enabled = ((Tick / 150u) % 2u) == 0u;  // live toggling

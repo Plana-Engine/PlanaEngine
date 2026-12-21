@@ -25,12 +25,18 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     REQUIRE(Physics.Initialize(Jobs));
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, -0.5, 0.0}}
+    );
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
     const world::EntityId Walker = SimWorld.Spawn("Walker");
-    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Walker,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.95, 0.0}}
+    );
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
@@ -104,7 +110,11 @@ TEST_CASE(
     CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Walker));
 
     for (i32 Tick = 0; Tick < 10; ++Tick) {
-        SimWorld.Get<world::TransformComponent>(Walker).Position = core::WorldPosition64{3.0, 2.0, 1.0};
+        {
+            auto Edited = SimWorld.Get<world::TransformComponent>(Walker);
+            Edited.Position = core::WorldPosition64{3.0, 2.0, 1.0};
+            SimWorld.Set(Walker, Edited);
+        }
         plana::test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
         plana::test::StepPhysics(Physics, SimWorld, 1.0 / 60.0);
         plana::test::SyncPhysicsToWorld(Physics, SimWorld);

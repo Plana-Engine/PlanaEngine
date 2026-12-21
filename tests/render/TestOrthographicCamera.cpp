@@ -36,10 +36,11 @@ TEST_CASE("An orthographic camera draws the same picture from any distance", "[r
     auto& Projection = World.GetOrAdd<world::ProjectionComponent>(Camera);
     const auto CaptureAt = [&](f64 BackM) {
         // A quarter view: 45 degrees around, 35 degrees down, BackM meters back from a point above the origin.
-        auto& CameraTransform = World.Get<world::TransformComponent>(Camera);
+        auto CameraTransform = World.Get<world::TransformComponent>(Camera);
         CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-35.0f, 45.0f, 0.0f});
         CameraTransform.Position =
             core::WorldPosition64{0.0, 0.5, 0.0}.Translated(-CameraTransform.GetForward() * static_cast<f32>(BackM));
+        World.Set(Camera, CameraTransform);
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));

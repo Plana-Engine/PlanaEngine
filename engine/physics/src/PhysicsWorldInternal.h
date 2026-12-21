@@ -284,15 +284,10 @@ enum class BodyOwnerKind : u8 {
 };
 
 struct AppliedBodySettings {
+    RigidBodyComponent Body{};
+    LockedAxesComponent Locked{};
     f32 Friction = 0.0f;
     f32 Restitution = 0.0f;
-    f32 MassKg = 0.0f;
-    f32 LinearDamping = 0.0f;
-    f32 AngularDamping = 0.0f;
-    f32 GravityFactor = 0.0f;
-    JPH::EAllowedDOFs AllowedDofs = JPH::EAllowedDOFs::None;
-    bool AllowSleeping = false;
-    bool ContinuousCollisionDetection = false;
 
     bool operator==(const AppliedBodySettings&) const = default;
 };

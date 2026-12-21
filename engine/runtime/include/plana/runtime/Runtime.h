@@ -493,11 +493,6 @@ private:
     [[nodiscard]] bool IsTimeHeld() const noexcept;
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
-    struct FreeFlightTarget {
-        world::TransformComponent* Transform = nullptr;
-        const world::FreeFlyCameraComponent* Controls = nullptr;
-    };
-    [[nodiscard]] FreeFlightTarget FindFreeFlightTarget();
     void UpdateMouseLock(platform::InputFrame& Input);
 
     [[nodiscard]] core::Result<void> LoadSceneFile(

@@ -464,7 +464,10 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
             const plana::world::EntityId Link = World.Spawn("Link" + std::to_string(Index));
             (void)World.GetOrAdd<plana::world::TransformComponent>(Link);
             if (!Chain.empty()) {
-                World.AddOrReplace<plana::world::ChildOfComponent>(Link).Parent = World.MakeRef(Chain.back());
+                World.AddOrReplace<plana::world::ChildOfComponent>(
+                    Link,
+                    plana::world::ChildOfComponent{.Parent = World.MakeRef(Chain.back())}
+                );
             }
             Chain.push_back(Link);
         }

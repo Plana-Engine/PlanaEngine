@@ -1063,8 +1063,7 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
     TargetWorld.Each<world::BoneSocketComponent, world::ChildOfComponent>([&](world::EntityId AttachEntity,
                                                                               const world::BoneSocketComponent& Socket,
                                                                               const world::ChildOfComponent& ChildOf) {
-        auto* SocketRun = TargetWorld.RuntimeOf<world::BoneSocketRuntimeComponent>(AttachEntity);
-        if (SocketRun == nullptr) {
+        if (!TargetWorld.Has<world::BoneSocketRuntimeComponent>(AttachEntity)) {
             return;
         }
         const world::EntityId HostEntity = TargetWorld.Resolve(ChildOf.Parent);
@@ -1076,7 +1075,7 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
                   Socket.SocketName
               )
             : world::BoneSocketRuntimeComponent{};
-        *SocketRun = Placed;
+        TargetWorld.Set(AttachEntity, Placed);
     });
 
     Impl->LastEvaluatedEntities = Evaluated ? static_cast<u32>(Impl->WorkItems.size()) : 0u;

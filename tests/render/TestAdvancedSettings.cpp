@@ -28,29 +28,41 @@ struct LiveValue {
 
 void SpawnLitScene(world::World& SimWorld) {
     const world::EntityId Camera = SimWorld.Spawn("Camera");
-    SimWorld.AddOrReplace<world::TransformComponent>(Camera).Position = core::WorldPosition64{0.0, 1.5, 4.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Camera,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.5, 4.0}}
+    );
     SimWorld.AddOrReplace<world::CameraComponent>(Camera).Order = 100;
     SimWorld.AddOrReplace<world::ProjectionComponent>(Camera);
     SimWorld.AddOrReplace<world::ExposureComponent>(Camera).Ev100 = 16.5f;
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Scale = core::Vec3{20.0f, 0.1f, 20.0f};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Scale = core::Vec3{20.0f, 0.1f, 20.0f}}
+    );
     SimWorld.AddOrReplace<world::MeshComponent>(Floor).MeshAssetPath = core::MeshPath{"engine://primitives/box"};
     const world::EntityId Ball = SimWorld.Spawn("Ball");
-    SimWorld.AddOrReplace<world::TransformComponent>(Ball).Position = core::WorldPosition64{0.0, 0.7, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Ball,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.7, 0.0}}
+    );
     SimWorld.AddOrReplace<world::MeshComponent>(Ball).MeshAssetPath = core::MeshPath{"engine://primitives/sphere"};
 
     const world::EntityId Environment = SimWorld.Spawn("Environment");
     SimWorld.AddOrReplace<world::TransformComponent>(Environment);
     SimWorld.AddOrReplace<world::EnvironmentComponent>(Environment);
     const world::EntityId Sun = SimWorld.Spawn("Sun");
-    SimWorld.AddOrReplace<world::TransformComponent>(Sun).Rotation =
-        core::QuatFromPitchYawRollDeg({-35.0f, 60.0f, 0.0f});
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Sun,
+        world::TransformComponent{.Rotation = core::QuatFromPitchYawRollDeg({-35.0f, 60.0f, 0.0f})}
+    );
     SimWorld.AddOrReplace<world::DirectionalLightComponent>(Sun).ContactShadowLengthM = 0.4f;
     const world::EntityId Spot = SimWorld.Spawn("Spot");
-    auto& SpotTransform = SimWorld.AddOrReplace<world::TransformComponent>(Spot);
+    world::TransformComponent SpotTransform{};
     SpotTransform.Position = core::WorldPosition64{2.0, 4.0, 0.0};
     SpotTransform.Rotation = core::QuatFromPitchYawRollDeg({-60.0f, 90.0f, 0.0f});
+    SimWorld.AddOrReplace<world::TransformComponent>(Spot, SpotTransform);
     auto& SpotLight = SimWorld.AddOrReplace<world::SpotLightComponent>(Spot);
     SpotLight.IntensityLm = 2000000.0f;
     SpotLight.OuterConeDeg = core::Degrees{35.0f};
