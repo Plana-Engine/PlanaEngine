@@ -109,7 +109,7 @@ void TurnLook(
     }
     YawDeg = core::WrapSigned(YawDeg - core::Degrees{LookDelta.x * Rig.LookSensitivityDegPerUnit});
     PitchDeg = std::clamp(
-        PitchDeg + core::Degrees{LookDelta.y * Rig.LookSensitivityDegPerUnit},
+        PitchDeg - core::Degrees{LookDelta.y * Rig.LookSensitivityDegPerUnit},
         Rig.PitchMinDeg,
         Rig.PitchMaxDeg
     );
@@ -309,7 +309,7 @@ const core::TypeDescriptor& FixedAngleCameraComponent::DescribeType() {
             .Field("YawDeg", &FixedAngleCameraComponent::YawDeg)
             .Describe("Turn around the up axis; 0 looks along -Z, and the player walks up the screen along it")
             .Field("PitchDeg", &FixedAngleCameraComponent::PitchDeg)
-            .Describe("Downward tilt: 90 = top view, 0 = side view")
+            .Describe("Tilt as in a Transform rotation (positive looks up): -90 = top view, 0 = side view")
             .Range(-90.0, 90.0)
             .Field("DistanceM", &FixedAngleCameraComponent::DistanceM)
             .Describe("Distance from the pivot back along the view")
@@ -330,6 +330,7 @@ const core::TypeDescriptor& CameraAimRequest::DescribeType() {
             .Describe("Uuid of the camera rig entity")
             .Field("YawDeg", &CameraAimRequest::YawDeg)
             .Field("PitchDeg", &CameraAimRequest::PitchDeg)
+            .Describe("Tilt as in a Transform rotation: positive looks up")
             .Build();
     return Descriptor;
 }
@@ -520,9 +521,7 @@ world::EntityId FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::Enti
 }
 
 core::Quat FixedAngleRotation(core::Degrees YawDeg, core::Degrees PitchDeg) noexcept {
-    const core::Quat Yaw = glm::angleAxis(core::ToRadians(YawDeg).Value, core::Axis::Up);
-    const core::Quat Pitch = glm::angleAxis(-core::ToRadians(PitchDeg).Value, core::Axis::Right);
-    return glm::normalize(Yaw * Pitch);
+    return core::QuatFromPitchYawRollDeg(core::Vec3{PitchDeg.Value, YawDeg.Value, 0.0f});
 }
 
 bool WantsMouseLock(const world::World& SourceWorld) {

@@ -275,9 +275,6 @@ struct RingStorageBuffer {
         if (Required <= CapacityBytes && Buffers[0].IsValid()) {
             return true;
         }
-        if (Buffers[0].IsValid()) {
-            Device.WaitIdle();
-        }
         Release(Device);
         const usize NewCap = std::max<usize>(Required * 2u, 4096u);
         for (u32 Slot = 0; Slot < SlotCount; ++Slot) {

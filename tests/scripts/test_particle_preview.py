@@ -60,7 +60,7 @@ class CameraTest(unittest.TestCase):
         camera = particle_preview.camera_transform(6.0, 1.5, 0.0)
         self.assertEqual(camera, {"position": [0.0, 1.5, 6.0], "rotation": [-0.0, 0.0, 0.0]})
 
-    def test_pitched_camera_rises_and_tilts_down(self):
+    def test_tilted_camera_rises_and_looks_down(self):
         camera = particle_preview.camera_transform(2.0, 1.0, 30.0)
         self.assertEqual(camera["position"], [0.0, 2.0, 1.7321])
         self.assertEqual(camera["rotation"], [-30.0, 0.0, 0.0])

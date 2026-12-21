@@ -7,9 +7,6 @@ bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureLocalShadowAtlas");
-    if (Shadows.LocalShadowAtlasTexture.IsValid()) {
-        RhiDevice.WaitIdle();
-    }
     if (Shadows.LocalShadowAtlasBindless != rhi::Device::InvalidBindlessIndex) {
         RhiDevice.UnregisterBindlessShadowArray(Shadows.LocalShadowAtlasBindless);
         Shadows.LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
@@ -509,7 +506,6 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
 }
 
 void Renderer::ImplState::DestroyReflectionProbeTextures() {
-    RhiDevice.WaitIdle();
     const auto DestroyCube = [&](rhi::TextureHandle Cube, u32 Bindless) {
         RhiDevice.UnregisterBindlessCubemap(Bindless);
         RhiDevice.DestroyTexture(Cube);

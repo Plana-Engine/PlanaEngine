@@ -83,11 +83,11 @@ def once_length_sec(effect):
     return length + ONCE_TAIL_SEC
 
 
-def camera_transform(distance_m, target_height_m, pitch_deg):
-    """Camera on +Z looking back at the point target_height_m above the origin, tilted pitch_deg down."""
-    pitch = math.radians(pitch_deg)
-    position = [0.0, target_height_m + distance_m * math.sin(pitch), distance_m * math.cos(pitch)]
-    return {"position": [round(value, 4) for value in position], "rotation": [-pitch_deg, 0.0, 0.0]}
+def camera_transform(distance_m, target_height_m, tilt_down_deg):
+    """Camera on +Z looking back at the point target_height_m above the origin, tilted tilt_down_deg down."""
+    tilt_down = math.radians(tilt_down_deg)
+    position = [0.0, target_height_m + distance_m * math.sin(tilt_down), distance_m * math.cos(tilt_down)]
+    return {"position": [round(value, 4) for value in position], "rotation": [-tilt_down_deg, 0.0, 0.0]}
 
 
 def write_json(path, value):
@@ -177,7 +177,7 @@ def prepare_effect(args, source, label, output_directory, repeat=False):
     once = plays_once(effect) if args.mode == "auto" else args.mode == "once"
     effect_path, game_content_root = effect_content(source)
     scene = os.path.join(output_directory, "scenes", f"{label}.scene.json")
-    camera = camera_transform(args.distance, args.target_height, args.pitch)
+    camera = camera_transform(args.distance, args.target_height, args.tilt_down)
     write_scene(scene, args.stage, effect_path, once, camera, args.effect_height, args.backdrop, repeat)
     command = ["--scene", scene]
     if game_content_root is not None:
@@ -292,7 +292,7 @@ def main(argv=None):
     parser.add_argument("--height", type=int, default=720, help="height (default 720)")
     parser.add_argument("--distance", type=float, default=5.0, help="camera distance in meters (default 5)")
     parser.add_argument("--target-height", type=float, default=1.2, help="height the camera looks at (default 1.2)")
-    parser.add_argument("--pitch", type=float, default=8.0, help="camera tilt down in degrees (default 8)")
+    parser.add_argument("--tilt-down", type=float, default=8.0, help="camera tilt down in degrees (default 8)")
     parser.add_argument("--effect-height", type=float, default=0.0, help="height of the effect origin (default 0)")
     parser.add_argument("--backdrop", action="store_true", help="checkered wall behind the effect (distortion)")
     parser.add_argument("--seed", type=int, default=1, help="engine random seed (default 1)")
