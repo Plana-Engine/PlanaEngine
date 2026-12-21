@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 import zlib
+from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CAPTURE_DIRECTORY = os.path.join(ROOT, "scripts", "capture")
@@ -101,10 +102,51 @@ class LookDevCaptureTest(unittest.TestCase):
 
 
 class MaterialSamplesTest(unittest.TestCase):
-    def test_mesh_triangles_face_outward(self):
-        positions, normals, uvs, indices = fetch_material_samples.sample_mesh(2)
-        self.assertEqual(len(positions), len(uvs))
-        self.assertAlmostEqual(min(p[1] for p in positions), 0.0)
+    def test_shader_ball_preserves_geometry_and_tiles_the_original_uvs(self):
+        source = fetch_material_samples.SHADER_BALL
+        template = json.loads(source.read_text(encoding="utf-8"))
+        original = source.with_name(template["buffers"][0]["uri"]).read_bytes()
+        material = next(item for item in fetch_material_samples.MATERIALS if item.name == "car_paint")
+        with tempfile.TemporaryDirectory() as directory:
+            path = fetch_material_samples.write_gltf(material, Path(directory), "orm.png")
+            model = json.loads(path.read_text(encoding="utf-8"))
+            data = path.with_name(model["buffers"][0]["uri"]).read_bytes()
+        self.assertEqual(model["materials"][0]["extensions"], material.extensions)
+        self.assertEqual(model["meshes"][0]["primitives"][0]["material"], 0)
+        self.assertEqual(model["accessors"], template["accessors"])
+        self.assertEqual(model["bufferViews"], template["bufferViews"])
+        self.assertEqual(len(data), model["buffers"][0]["byteLength"])
+        positions, normals, uvs, indices = model["accessors"]
+        self.assertEqual(positions["min"][1], 0.0)
+        self.assertAlmostEqual(positions["max"][1], 0.84, places=5)
+        self.assertEqual(positions["count"], normals["count"])
+        self.assertEqual(positions["count"], uvs["count"])
+        self.assertEqual(indices["count"] % 3, 0)
+        view = model["bufferViews"][uvs["bufferView"]]
+        start = view["byteOffset"]
+        end = start + view["byteLength"]
+        self.assertEqual(original[:start], data[:start])
+        self.assertEqual(original[end:], data[end:])
+        for offset in range(start, end, 4):
+            expected = struct.unpack_from("<f", original, offset)[0] * material.repeats
+            self.assertAlmostEqual(struct.unpack_from("<f", data, offset)[0], expected, places=6)
+
+    def test_shader_ball_triangles_face_outward(self):
+        source = fetch_material_samples.SHADER_BALL
+        model = json.loads(source.read_text(encoding="utf-8"))
+        data = source.with_name(model["buffers"][0]["uri"]).read_bytes()
+        primitive = model["meshes"][0]["primitives"][0]
+
+        def unpack(index, layout):
+            accessor = model["accessors"][index]
+            view = model["bufferViews"][accessor["bufferView"]]
+            start = view["byteOffset"]
+            self.assertEqual(view["byteLength"], accessor["count"] * struct.calcsize(layout))
+            return list(struct.iter_unpack(layout, data[start : start + view["byteLength"]]))
+
+        positions = unpack(primitive["attributes"]["POSITION"], "<3f")
+        normals = unpack(primitive["attributes"]["NORMAL"], "<3f")
+        indices = [index for (index,) in unpack(primitive["indices"], "<H")]
         for first in range(0, len(indices), 3):
             a, b, c = (positions[index] for index in indices[first : first + 3])
             ab = [b[i] - a[i] for i in range(3)]

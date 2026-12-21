@@ -394,3 +394,22 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     CHECK(Hit.Entity == Wall);
     CHECK(Hit.Distance == Catch::Approx(4.0f).margin(0.05f));
 }
+
+TEST_CASE("Only a shape change wakes a sleeping body when editing its collider", "[physics]") {
+    PhysicsTestHarness Harness;
+    const auto Entity = Harness.World.Spawn();
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Entity);
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Entity).GravityFactor = 0.0f;
+    Harness.StepTicks(120);
+    REQUIRE_FALSE(Harness.Physics.IsBodyActive(Entity));
+
+    Collider.FrictionOverride = 0.23f;
+    Collider.RestitutionOverride = 0.48f;
+    Harness.StepTicks();
+    CHECK_FALSE(Harness.Physics.IsBodyActive(Entity));
+
+    Collider.HalfExtents.y = 1.0f;
+    Harness.StepTicks();
+    CHECK(Harness.Physics.IsBodyActive(Entity));
+}

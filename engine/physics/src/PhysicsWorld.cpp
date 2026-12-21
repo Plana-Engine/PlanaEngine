@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 #include "PhysicsWorldInternal.h"
 #include "PhysicsWriteKey.h"
@@ -230,6 +231,20 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         return {};
     }
     return Result.Get();
+}
+
+// Jolt stores the surface on the shape. Friction and restitution live on the body.
+[[nodiscard]] auto ShapeInputs(const ColliderComponent& Collider) {
+    return std::tie(
+        Collider.Shape,
+        Collider.HalfExtents,
+        Collider.Radius,
+        Collider.HalfHeight,
+        Collider.LocalOffset,
+        Collider.LocalRotation,
+        Collider.Surface,
+        Collider.MeshAssetPath
+    );
 }
 
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildJoltShape(
@@ -1125,11 +1140,8 @@ bool SyncStandaloneCollider(
 
     TrackedBodyRecord& Record = ExistingIt->second;
 
-    // Material overrides go through Applied. They must not wake the body by rebuilding its shape.
-    Record.LastCollider.FrictionOverride = Collider.FrictionOverride;
-    Record.LastCollider.RestitutionOverride = Collider.RestitutionOverride;
-    const bool ShapeChanged =
-        !Record.ShapeReady || Record.LastScale != Transform.Scale || Record.LastCollider != Collider;
+    const bool ShapeChanged = !Record.ShapeReady || Record.LastScale != Transform.Scale ||
+        ShapeInputs(Record.LastCollider) != ShapeInputs(Collider);
     if (ShapeChanged) {
         bool UsedMesh = true;
         JPH::RefConst<JPH::Shape> UpdatedShape =
