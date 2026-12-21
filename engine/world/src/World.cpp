@@ -6,6 +6,7 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -484,40 +485,35 @@ void World::ApplyCommands() {
 }
 
 void World::ApplyComponentEdits() {
-    std::vector<Commands::PendingComponentEdit> Edits;
+    using Edit = Commands::PendingComponentEdit;
+    std::vector<Edit> Edits;
     Edits.swap(PendingCommands.PendingComponentEdits);
-    std::vector<EntityId> Entities;
-    for (const Commands::PendingComponentEdit& Edit : Edits) {
-        if (std::ranges::find(Entities, Edit.Entity) == Entities.end()) {
-            Entities.push_back(Edit.Entity);
+
+    // The map is only an index. Apply entities in first-seen order and edits in submission order.
+    std::unordered_map<u64, usize> GroupByEntity;
+    std::vector<std::vector<const Edit*>> Groups;
+    for (const Edit& Entry : Edits) {
+        const auto [Found, Inserted] = GroupByEntity.try_emplace(Entry.Entity.Pack64(), Groups.size());
+        if (Inserted) {
+            Groups.emplace_back();
         }
+        Groups[Found->second].push_back(&Entry);
     }
-    for (const EntityId Entity : Entities) {
+
+    for (const auto& Group : Groups) {
+        const EntityId Entity = Group.front()->Entity;
         if (!IsAlive(Entity)) {
             continue;
         }
-        std::vector<std::pair<std::string, bool>> Outcome;
-        for (const Commands::PendingComponentEdit& Edit : Edits) {
-            if (Edit.Entity != Entity) {
-                continue;
-            }
-            const auto Found = std::ranges::find(Outcome, Edit.Type->Name, &std::pair<std::string, bool>::first);
-            if (Found != Outcome.end()) {
-                Found->second = Edit.Adds;
+        auto Held = GetComponentNames(Entity);
+        for (const Edit* Entry : Group) {
+            if (Entry->Adds) {
+                Held.insert(Entry->Type->Name);
             } else {
-                Outcome.emplace_back(Edit.Type->Name, Edit.Adds);
+                Held.erase(Entry->Type->Name);
             }
         }
-        core::Json Added = core::Json::MakeObject();
-        std::vector<std::string> Removed;
-        for (const auto& [Name, Adds] : Outcome) {
-            if (Adds) {
-                Added[Name] = core::Json::MakeObject();
-            } else {
-                Removed.push_back(Name);
-            }
-        }
-        const std::string Errors = FindComponentRuleErrors(Entity, Added, Removed);
+        const std::string Errors = CheckComponentRules(Held);
         if (!Errors.empty()) {
             PLANA_LOG_ERROR(
                 "Component edits on entity {} refused, nothing changed: {}",
@@ -527,10 +523,8 @@ void World::ApplyComponentEdits() {
             PLANA_ASSERT(false, "Commands::Insert/Remove broke the component rules: {}", Errors);
             continue;
         }
-        for (const Commands::PendingComponentEdit& Edit : Edits) {
-            if (Edit.Entity == Entity) {
-                Edit.Apply(*this);
-            }
+        for (const Edit* Entry : Group) {
+            Entry->Apply(*this);
         }
     }
 }
@@ -893,11 +887,7 @@ std::string World::FindRootOnlyComponent(EntityId Entity) const {
     return {};
 }
 
-std::string World::FindComponentRuleErrors(
-    EntityId Entity,
-    const core::Json& AddedComponents,
-    std::span<const std::string> RemovedComponents
-) const {
+std::set<std::string> World::GetComponentNames(EntityId Entity) const {
     std::set<std::string> Held;
     if (Entity.IsValid()) {
         for (const auto& Pool : Pools) {
@@ -906,6 +896,15 @@ std::string World::FindComponentRuleErrors(
             }
         }
     }
+    return Held;
+}
+
+std::string World::FindComponentRuleErrors(
+    EntityId Entity,
+    const core::Json& AddedComponents,
+    std::span<const std::string> RemovedComponents
+) const {
+    auto Held = GetComponentNames(Entity);
     if (AddedComponents.IsObject()) {
         for (const auto& [ComponentName, Payload] : AddedComponents.Members()) {
             (void)Payload;
@@ -915,6 +914,10 @@ std::string World::FindComponentRuleErrors(
     for (const std::string& Removed : RemovedComponents) {
         Held.erase(Removed);
     }
+    return CheckComponentRules(Held);
+}
+
+std::string World::CheckComponentRules(const std::set<std::string>& Held) const {
     std::string Missing;
     std::set<std::pair<std::string, std::string>> Conflicts;
     for (const std::string& ComponentName : Held) {
@@ -972,15 +975,16 @@ std::string World::FindAllComponentRuleErrors() const {
 }
 
 std::string World::RecheckComponentRules() const {
-    u64 Signature = AliveCount;
-    for (const auto& Pool : Pools) {
-        Signature = Signature * 1099511628211ULL + Pool->Size();
+    bool Changed = CheckedMembershipRevisions.size() != Pools.size();
+    CheckedMembershipRevisions.resize(Pools.size());
+    for (usize Index = 0; Index < Pools.size(); ++Index) {
+        const u64 Revision = Pools[Index]->GetMembershipRevision();
+        if (CheckedMembershipRevisions[Index] != Revision) {
+            CheckedMembershipRevisions[Index] = Revision;
+            Changed = true;
+        }
     }
-    if (Signature == LastComponentRuleCheckSignature) {
-        return {};
-    }
-    LastComponentRuleCheckSignature = Signature;
-    return FindAllComponentRuleErrors();
+    return Changed ? FindAllComponentRuleErrors() : std::string{};
 }
 
 core::Json World::Inspect() const {

@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <queue>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -739,6 +740,8 @@ private:
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     void DespawnSingle(EntityId Entity);
     void ApplyComponentEdits();
+    [[nodiscard]] std::set<std::string> GetComponentNames(EntityId Entity) const;
+    [[nodiscard]] std::string CheckComponentRules(const std::set<std::string>& Held) const;
 
     template <ReflectableComponent... ComponentTypes, typename WorldType, typename FunctionType>
     static void EachIn(WorldType& Owner, FunctionType& Function) {
@@ -845,7 +848,7 @@ private:
 
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
-    mutable u64 LastComponentRuleCheckSignature = 0;
+    mutable std::vector<u64> CheckedMembershipRevisions;
     u64 DeterministicSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
     u32 UuidNamespace = 0;

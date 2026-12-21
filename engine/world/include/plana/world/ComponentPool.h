@@ -64,6 +64,9 @@ template <ReflectableComponent ComponentType>
 }
 
 class IComponentPool {
+    friend class World;
+    [[nodiscard]] virtual u64 GetMembershipRevision() const noexcept = 0;
+
 public:
     virtual ~IComponentPool() = default;
 
@@ -203,7 +206,7 @@ public:
         return Entities.Ordered();
     }
 
-    [[nodiscard]] u64 GetMembershipRevision() const noexcept {
+    [[nodiscard]] u64 GetMembershipRevision() const noexcept override {
         return Entities.GetRevision();
     }
 
