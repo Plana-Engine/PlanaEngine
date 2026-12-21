@@ -16,7 +16,7 @@ class JobSystem;
 
 namespace plana::navigation {
 
-// World-axis box. Navigation expands it by the walker's radius and headroom.
+// World-axis box, centered in the mesh's own space. Navigation expands it by the walker's radius and headroom.
 struct NavigationObstacle {
     core::Vec3 Center{};
     core::Vec3 HalfExtents{};
@@ -34,7 +34,8 @@ struct NavigationMeshConfig {
 };
 
 // Where a walker can go: the floor of a level shrunk by the walker's radius, as polygons (Recast/Detour). Built from
-// world-space triangles; queries take and give world positions.
+// float triangles in the mesh's own space (NavigationService keeps them as offsets from its origin); queries take and
+// give positions in that space.
 class NavigationMesh final {
 public:
     [[nodiscard]] static core::Result<NavigationMesh> Build(

@@ -231,12 +231,8 @@ void OpenDoorsForChaser(OpenDoorsWorld& World) {
             Walk->NextCorner >= Walk->Corners.size()) {
             return;
         }
-        const core::Vec3& Corner = Walk->Corners[Walk->NextCorner];
-        const core::Vec3 Toward{
-            static_cast<f32>(static_cast<f64>(Corner.x) - Transform->Position.X),
-            0.0f,
-            static_cast<f32>(static_cast<f64>(Corner.z) - Transform->Position.Z)
-        };
+        const core::Vec3 Offset{Walk->Corners[Walk->NextCorner].OffsetFrom(Transform->Position)};
+        const core::Vec3 Toward{Offset.x, 0.0f, Offset.z};
         if (glm::length(Toward) <= 0.0f) {
             return;
         }

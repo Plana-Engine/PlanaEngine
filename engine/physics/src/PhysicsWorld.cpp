@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <format>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <string>
@@ -1421,14 +1422,15 @@ bool IsNavigationGeometry(const TrackedBodyRecord& Record) noexcept {
         Record.MotionKind == BodyMotionKind::Static;
 }
 
-std::vector<core::Vec3> PhysicsWorld::CollectNavigationTriangles() const {
-    std::vector<core::Vec3> Triangles;
+NavigationGeometry PhysicsWorld::CollectNavigationGeometry() const {
+    NavigationGeometry Geometry;
     if (!IsInitialized()) {
-        return Triangles;
+        return Geometry;
     }
     const JoltSimulationState& Sim = *Impl->Sim;
-    constexpr i32 BatchTriangles = JPH::Shape::cGetTrianglesMinTrianglesRequested;
-    std::array<JPH::Float3, static_cast<usize>(BatchTriangles) * 3> Batch{};
+    std::vector<JPH::BodyID> Bodies;
+    core::DVec3 Lowest{std::numeric_limits<f64>::max()};
+    core::DVec3 Highest{std::numeric_limits<f64>::lowest()};
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
         if (!IsNavigationGeometry(Record)) {
             continue;
@@ -1437,17 +1439,36 @@ std::vector<core::Vec3> PhysicsWorld::CollectNavigationTriangles() const {
         if (!Lock.Succeeded()) {
             continue;
         }
+        Bodies.push_back(Record.BodyId);
+        const core::DVec3 Center = FromJoltRVec3(Lock.GetBody().GetCenterOfMassPosition()).ToDVec3();
+        Lowest = glm::min(Lowest, Center);
+        Highest = glm::max(Highest, Center);
+    }
+    if (Bodies.empty()) {
+        return Geometry;
+    }
+    const core::DVec3 Snapped = glm::round((Lowest + Highest) * 0.5 / NavigationGeometry::NavigationOriginGridM) *
+        NavigationGeometry::NavigationOriginGridM;
+    Geometry.Origin = core::WorldPosition64{Snapped};
+
+    constexpr i32 BatchTriangles = JPH::Shape::cGetTrianglesMinTrianglesRequested;
+    std::array<JPH::Float3, static_cast<usize>(BatchTriangles) * 3> Batch{};
+    for (const JPH::BodyID BodyId : Bodies) {
+        const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
+        if (!Lock.Succeeded()) {
+            continue;
+        }
         const JPH::Body& Body = Lock.GetBody();
         // Jolt gives triangles only for leaf shapes (a collider with a local offset is a RotatedTranslatedShape around
-        // its box), in float positions: they come around the body's center of mass, and the double precision position
-        // is added after.
+        // its box), in float positions around the body's center of mass; the center's offset from the origin is
+        // added in double precision.
         const JPH::TransformedShape Whole = Body.GetTransformedShape();
         JPH::AABox Bounds = Whole.GetWorldSpaceBounds();
         Bounds.ExpandBy(JPH::Vec3::sReplicate(0.01f));
         JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> Leaves;
         Whole.CollectTransformedShapes(Bounds, Leaves);
         const JPH::RVec3 Base = Body.GetCenterOfMassPosition();
-        const core::WorldPosition64 Center = FromJoltRVec3(Base);
+        const core::DVec3 CenterOffset = FromJoltRVec3(Base).OffsetFrom(Geometry.Origin);
         for (const JPH::TransformedShape& Leaf : Leaves.mHits) {
             JPH::Shape::GetTrianglesContext Context{};
             Leaf.GetTrianglesStart(Context, Bounds, Base);
@@ -1457,16 +1478,13 @@ std::vector<core::Vec3> PhysicsWorld::CollectNavigationTriangles() const {
                     break;
                 }
                 for (usize Vertex = 0; Vertex < static_cast<usize>(Count) * 3; ++Vertex) {
-                    Triangles.emplace_back(
-                        static_cast<f32>(Center.X + static_cast<f64>(Batch[Vertex].x)),
-                        static_cast<f32>(Center.Y + static_cast<f64>(Batch[Vertex].y)),
-                        static_cast<f32>(Center.Z + static_cast<f64>(Batch[Vertex].z))
-                    );
+                    const JPH::Float3& Corner = Batch[Vertex];
+                    Geometry.Triangles.emplace_back(CenterOffset + core::DVec3{Corner.x, Corner.y, Corner.z});
                 }
             }
         }
     }
-    return Triangles;
+    return Geometry;
 }
 
 u32 PhysicsWorld::LayerBit(core::StringId Layer) const {
