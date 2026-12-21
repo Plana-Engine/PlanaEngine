@@ -41,12 +41,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     if (BottomShown && BottomTab == "output_log"_id) {
         UpdateOutputLogRows();
     }
-    EditHistory.Update(
-        *Commands,
-        Shell.GetResource(),
-        BottomShown && BottomTab == "undo_history"_id,
-        BottomShown && BottomTab == "activity"_id
-    );
+    Activity.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "activity"_id);
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();

@@ -163,10 +163,8 @@ struct EditorShellResource {
     // Output Log: the newest log lines (Label the line, Style its level) and the note beside Clear.
     std::vector<EditorReportItem> OutputLogRows;
     std::string OutputLogNote;
-    // Undo History (every step of the shared UndoStack, Value its who-icon key) and Activity (the AI's steps, Value the
-    // Diff button's string key, and under an open Diff one row per change: Label what, Value before, Third now).
-    std::vector<EditorReportItem> HistoryRows;
-    std::string HistoryNote;
+    // Activity: the AI's steps (Value the Diff button's string key), and under an open Diff one row per change: Label
+    // what, Value before, Third now.
     std::vector<EditorReportItem> ActivityRows;
     std::string ActivityNote;
     // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and

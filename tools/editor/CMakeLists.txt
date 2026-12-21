@@ -1,7 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
 add_library(plana_editor_lib STATIC
+    src/ActivityPanel.cpp
     src/AiChatPanel.cpp
-    src/EditHistoryPanel.cpp
     src/EditorShell.cpp
     src/FieldRows.cpp
     src/ContentBrowser.cpp
