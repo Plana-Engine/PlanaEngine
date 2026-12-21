@@ -29,6 +29,8 @@ struct EditorConfig {
     bool ConnectAiChatAtStart = false;
     bool StartPaused = false;
     std::string AiChatStateDirectory;
+    // The agent server's port, which a rebuild-and-restart keeps; 0 = none.
+    u16 AgentPort = 0;
     std::string ProjectRegistryPath;
     std::string ThumbnailRendererPath;
     // The DLL the running game module comes from; null when the game is linked into the executable.

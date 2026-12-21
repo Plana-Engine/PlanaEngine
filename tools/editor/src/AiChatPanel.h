@@ -58,6 +58,7 @@ public:
     AiChatPanel(
         agent::EditorCommandRegistry& InCommands,
         ClaimedAiChatDirectory ChatState,
+        u16 RestartAgentPort,
         bool ConnectAtStart,
         runtime::GameLibrary* GameLibrary
     );
@@ -127,6 +128,7 @@ private:
     runtime::Runtime* RuntimePtr = nullptr;
     std::filesystem::path StateDirectory;
     std::optional<platform::ExclusiveFileLock> StateLock;
+    u16 AgentPort = 0;
     bool AutoConnect = false;
     bool AutoConnectDone = false;
     std::vector<UndoTurn> UndoTurns;

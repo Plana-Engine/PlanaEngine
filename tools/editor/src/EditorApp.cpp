@@ -207,6 +207,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
             Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
                                                 : platform::Utf8ToPath(Config.AiChatStateDirectory)
         ),
+        Config.AgentPort,
         Config.ConnectAiChatAtStart,
         Config.GameLibrary
     );
