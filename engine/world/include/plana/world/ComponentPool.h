@@ -65,9 +65,6 @@ template <ReflectableComponent ComponentType>
 }
 
 class IComponentPool {
-    friend class World;
-    [[nodiscard]] virtual u64 GetMembershipRevision() const noexcept = 0;
-
 public:
     virtual ~IComponentPool() = default;
 
@@ -109,6 +106,9 @@ public:
 
 private:
     friend class World;
+
+    [[nodiscard]] virtual u64 GetMembershipRevision() const noexcept = 0;
+
     // Multi-component edits defer writes until every field has passed validation.
     [[nodiscard]] virtual core::Result<void> PatchJson(
         EntityId Entity,
