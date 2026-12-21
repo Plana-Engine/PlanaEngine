@@ -291,6 +291,10 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         return()
     endif()
     list(SORT _sources_rel)
+    # A model's <model>.cook.json (its material overrides) is read by the model's cook, so a change to it alone must
+    # cook again.
+    file(GLOB_RECURSE _sidecars CONFIGURE_DEPENDS "${CONTENT_DIR}/*.cook.json")
+    list(FILTER _sidecars EXCLUDE REGEX "/content/(local|cooked)/")
     # Without ffmpeg the video cook fails deep in the build; say so here, before anything builds.
     set(_videos_rel "${_sources_rel}")
     list(FILTER _videos_rel INCLUDE REGEX "\\.(mp4|mov|webm|mkv)$")
@@ -336,7 +340,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${_cooked_dir}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content/cooked"
-        DEPENDS plana_cooker ${_sources}
+        DEPENDS plana_cooker ${_sources} ${_sidecars}
         COMMENT "Cooking the images, models, sounds and videos of game project '${NAME}' into ${_cooked_dir}"
         VERBATIM
     )
