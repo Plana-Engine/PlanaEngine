@@ -311,6 +311,7 @@ target_compile_features(plana_compiler_options INTERFACE cxx_std_23)
 target_compile_definitions(plana_compiler_options INTERFACE
     GLM_FORCE_RADIANS
     GLM_FORCE_DEPTH_ZERO_TO_ONE
+    GLM_FORCE_EXPLICIT_CTOR
     $<$<AND:$<CONFIG:Debug>,$<BOOL:$<TARGET_PROPERTY:PLANA_OPTIMIZE_IN_DEBUG>>>:GLM_FORCE_INLINE>
     $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>
     $<$<PLATFORM_ID:Windows>:NOMINMAX>
