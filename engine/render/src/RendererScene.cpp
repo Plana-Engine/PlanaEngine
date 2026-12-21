@@ -791,8 +791,11 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         const u32 SampleIndex = static_cast<u32>((TemporalFrame() % 8ULL) + 1ULL);
         const f32 JitterX = (HaltonSequence(SampleIndex, 2u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewW));
         const f32 JitterY = (HaltonSequence(SampleIndex, 3u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewH));
-        JitteredProj[2][0] += JitterX;
-        JitteredProj[2][1] += JitterY;
+        // A perspective projection divides by view depth, so its shift scales with it; an orthographic one shifts
+        // every point the same.
+        const i32 ShiftColumn = Camera.Orthographic ? 3 : 2;
+        JitteredProj[ShiftColumn][0] += JitterX;
+        JitteredProj[ShiftColumn][1] += JitterY;
         ScreenJitterNdc = core::Vec2{-JitterX, -JitterY};
     }
     const core::Mat4 JitteredViewProj = JitteredProj * Camera.ComputeCameraRelativeView();
@@ -846,6 +849,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         std::tan(Camera.FovYRadians * 0.5f),
         Camera.AspectRatio,
     };
+    Globals.CameraOrthographic = Camera.Orthographic ? 1u : 0u;
+    Globals.CameraOrthographicHalfHeight = Camera.Orthographic ? 0.5f * Camera.OrthographicHeight : 0.0f;
     PopulateToonSceneGlobals(F, PixelScale, Globals);
     if (F.RunScreenReflections) {
         const ScreenReflectionTraceShape Shape =
@@ -1072,8 +1077,7 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
     }
 
     const LightClusterView ClusterView{
-        .HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f),
-        .AspectRatio = Camera.AspectRatio,
+        .Shape = Camera.ComputeViewShape(),
         .NearPlane = Camera.NearPlane,
         .FarPlane = Camera.FarPlane,
     };

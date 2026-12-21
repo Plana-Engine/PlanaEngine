@@ -230,7 +230,8 @@ void CollideWithDepth(
 ) {
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     float4 Clip = mul(Globals.UnjitteredViewProj, float4(Position, 1.0));
-    if (Clip.w <= Globals.CameraParams.x) {
+    bool BeforeNearPlane = (Globals.CameraOrthographic != 0u) ? (Clip.z < 0.0) : (Clip.w <= Globals.CameraParams.x);
+    if (BeforeNearPlane) {
         return;
     }
     float2 Ndc = Clip.xy / Clip.w;

@@ -70,6 +70,7 @@ void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& V
     Scene.Camera.WorldOrigin = Viewer.Pose.Position;
     Scene.Camera.Forward = Viewer.Pose.GetForward();
     Scene.Camera.Up = Viewer.Pose.GetUp();
+    Scene.Camera.Orthographic = false;
     Scene.PostProcess.DepthOfField.Enabled = false;
 }
 
@@ -1165,7 +1166,9 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         Scene.Camera.WorldOrigin = CameraTransform->Position;
         Scene.Camera.Forward = CameraTransform->GetForward();
         Scene.Camera.Up = CameraTransform->GetUp();
+        Scene.Camera.Orthographic = Projection.Kind == world::ProjectionKind::Orthographic;
         Scene.Camera.FovYRadians = core::ToRadians(Projection.FovYDeg).Value;
+        Scene.Camera.OrthographicHeight = Projection.OrthographicHeightM;
         Scene.Camera.NearPlane = Projection.NearPlaneM;
         Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
 

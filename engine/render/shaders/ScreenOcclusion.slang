@@ -22,8 +22,8 @@ struct ScreenOcclusionPushConstants {
     float2 InverseResolution;
     float NearPlane;
     float FarPlane;
-    float HalfFovSlopeX;
-    float HalfFovSlopeY;
+    float HalfSlopeX;     // the view shape (render::ViewShape): visible half-size at depth z is
+    float HalfSlopeY;     // HalfSlope * z + HalfOffset
     float AoRadiusM;
     float AoFalloffRange; // fraction of AoRadiusM
     float AoPower;
@@ -35,9 +35,9 @@ struct ScreenOcclusionPushConstants {
     float ContactThicknessM;    // how thick the contact shadow ray assumes every surface to be,
     float ContactThicknessPerM; // plus this much per meter of view depth
     uint ContactStepCount;
-    uint Reserved0;
-    uint Reserved1;
-    uint Reserved2;
+    uint Orthographic;    // 1 = orthographic projection
+    float HalfOffsetX;
+    float HalfOffsetY;
 };
 
 static const uint ScreenOcclusionFlagAo = 1u;
@@ -64,17 +64,26 @@ float SampleDeviceDepth(float2 Uv) {
     return BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)].SampleLevel(Uv, 0.0).r;
 }
 
+float2 HalfExtentAt(float ViewZ) {
+    return float2(Push.HalfSlopeX, Push.HalfSlopeY) * ViewZ + float2(Push.HalfOffsetX, Push.HalfOffsetY);
+}
+
+// Unit vector from a view-space point toward the eye: the same everywhere for an orthographic view.
+float3 TowardEye(float3 P) {
+    return (Push.Orthographic != 0u) ? float3(0.0, 0.0, -1.0) : normalize(-P);
+}
+
 float ViewDepthFromDevice(float DeviceDepth) {
-    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane);
+    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane, Push.Orthographic != 0u);
 }
 
 float3 ViewPositionFromUv(float2 Uv, float ViewZ) {
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
-    return float3(Ndc.x * Push.HalfFovSlopeX * ViewZ, Ndc.y * Push.HalfFovSlopeY * ViewZ, ViewZ);
+    return float3(Ndc * HalfExtentAt(ViewZ), ViewZ);
 }
 
 float2 UvFromViewPosition(float3 P) {
-    float2 Ndc = float2(P.x / (P.z * Push.HalfFovSlopeX), P.y / (P.z * Push.HalfFovSlopeY)) + Push.JitterNdc;
+    float2 Ndc = P.xy / HalfExtentAt(P.z) + Push.JitterNdc;
     return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
 }
 
@@ -94,7 +103,7 @@ float3 ReconstructViewNormal(float2 Uv, float3 P) {
     float3 N = cross(DyDown, Dx);
     float LengthSquared = dot(N, N);
     if (LengthSquared < 1e-20) {
-        return normalize(-P);
+        return TowardEye(P);
     }
     N *= rsqrt(LengthSquared);
     return (dot(N, P) > 0.0) ? -N : N; // face the camera
@@ -114,8 +123,8 @@ float FastAcos(float X) {
 }
 
 float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
-    float3 V = normalize(-P);
-    float PixelSizeAtDepth = P.z * Push.HalfFovSlopeY * 2.0 * Push.InverseResolution.y;
+    float3 V = TowardEye(P);
+    float PixelSizeAtDepth = HalfExtentAt(P.z).y * 2.0 * Push.InverseResolution.y;
     float ScreenRadiusPx = Push.AoRadiusM / max(PixelSizeAtDepth, 1e-6);
     if (ScreenRadiusPx < 1.3) {
         return 1.0;
