@@ -108,8 +108,9 @@ struct Axis {
     return Vec3{std::cos(YawRad), 0.0f, -std::sin(YawRad)};
 }
 
+// The forward of QuatFromPitchYawRollDeg's yaw and pitch: positive pitch tilts it up, as everywhere else.
 [[nodiscard]] inline Vec3 YawPitchForward(f32 YawRad, f32 PitchRad) noexcept {
-    return Vec3{-std::sin(YawRad) * std::cos(PitchRad), -std::sin(PitchRad), -std::cos(YawRad) * std::cos(PitchRad)};
+    return Vec3{-std::sin(YawRad) * std::cos(PitchRad), std::sin(PitchRad), -std::cos(YawRad) * std::cos(PitchRad)};
 }
 
 [[nodiscard]] inline f32 YawOf(const Vec3& Direction) noexcept {

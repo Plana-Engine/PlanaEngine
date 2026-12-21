@@ -193,15 +193,15 @@ TEST_CASE("Third Person Sample: slope station frames for review", "[third_person
         f32 CameraPitchDeg = 0.0f;
     };
     const std::array<SlopeShot, 5> Shots = {{
-        {.Name = "overview", .SlopeIndex = 1, .PlayerYawDeg = 0.0f, .CameraYawDeg = 0.0f, .CameraPitchDeg = 14.0f},
-        {.Name = "side_10deg", .SlopeIndex = 0, .PlayerYawDeg = 0.0f, .CameraYawDeg = -90.0f, .CameraPitchDeg = 4.0f},
-        {.Name = "side_20deg", .SlopeIndex = 1, .PlayerYawDeg = 0.0f, .CameraYawDeg = -90.0f, .CameraPitchDeg = 4.0f},
-        {.Name = "side_30deg", .SlopeIndex = 2, .PlayerYawDeg = 0.0f, .CameraYawDeg = -90.0f, .CameraPitchDeg = 4.0f},
+        {.Name = "overview", .SlopeIndex = 1, .PlayerYawDeg = 0.0f, .CameraYawDeg = 0.0f, .CameraPitchDeg = -14.0f},
+        {.Name = "side_10deg", .SlopeIndex = 0, .PlayerYawDeg = 0.0f, .CameraYawDeg = -90.0f, .CameraPitchDeg = -4.0f},
+        {.Name = "side_20deg", .SlopeIndex = 1, .PlayerYawDeg = 0.0f, .CameraYawDeg = -90.0f, .CameraPitchDeg = -4.0f},
+        {.Name = "side_30deg", .SlopeIndex = 2, .PlayerYawDeg = 0.0f, .CameraYawDeg = -90.0f, .CameraPitchDeg = -4.0f},
         {.Name = "across_20deg",
          .SlopeIndex = 1,
          .PlayerYawDeg = 90.0f,
          .CameraYawDeg = -90.0f,
-         .CameraPitchDeg = 6.0f},
+         .CameraPitchDeg = -6.0f},
     }};
 
     ThirdPersonSampleSession Session(true);

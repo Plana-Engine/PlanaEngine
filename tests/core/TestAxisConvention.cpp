@@ -43,11 +43,17 @@ TEST_CASE("Yaw 0 faces forward and a positive yaw turns left, like a rotation ab
     }
 }
 
-TEST_CASE("A positive pitch looks down, a rotation about the left axis", "[core]") {
+TEST_CASE("YawPitchForward is the forward of the same yaw and pitch as a Transform rotation", "[core]") {
     const f32 PitchRad = 0.35f;
-    const core::Vec3 Look = core::YawPitchForward(0.0f, PitchRad);
-    CHECK(Look.y < 0.0f);
-    CheckNear(Look, glm::angleAxis(PitchRad, -core::Axis::Right) * core::Axis::Forward);
+    CHECK(core::YawPitchForward(0.0f, PitchRad).y > 0.0f);
+    for (const core::Vec2 YawPitchDeg :
+         {core::Vec2{0.0f, 20.0f}, core::Vec2{135.0f, -40.0f}, core::Vec2{-60.0f, 75.0f}}) {
+        const core::Quat Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{YawPitchDeg.y, YawPitchDeg.x, 0.0f});
+        CheckNear(
+            core::YawPitchForward(glm::radians(YawPitchDeg.x), glm::radians(YawPitchDeg.y)),
+            Rotation * core::Axis::Forward
+        );
+    }
     CheckNear(core::YawPitchForward(HalfPi, 0.0f), core::YawForward(HalfPi));
 }
 
