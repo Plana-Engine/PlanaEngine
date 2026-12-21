@@ -39,7 +39,7 @@ struct ThirdPersonCameraComponent {
     bool LockMouse = false;
 
     core::Degrees StartYawDeg{0.0f};
-    core::Degrees StartPitchDeg{16.0f};
+    core::Degrees StartPitchDeg{-16.0f};
 
     f32 ArmLengthM = 3.60f;
     core::Vec3 PivotOffsetM{0.0f, 1.52f, 0.0f};
@@ -47,8 +47,8 @@ struct ThirdPersonCameraComponent {
     f32 ProbeSphereRadiusM = 0.22f;
     f32 MinWallClearanceDistanceM = 0.45f;
     f32 CollisionRecoverRatePerSec = 7.5f;
-    core::Degrees PitchMinDeg{-52.0f};
-    core::Degrees PitchMaxDeg{70.0f};
+    core::Degrees PitchMinDeg{-70.0f};
+    core::Degrees PitchMaxDeg{52.0f};
     f32 LookSensitivityDegPerUnit = 0.22f;
     core::Degrees FovDeg{58.0f};
 
@@ -62,7 +62,7 @@ struct ThirdPersonCameraRuntimeComponent {
     using RuntimeOf = ThirdPersonCameraComponent;
 
     core::Degrees OrbitYawDeg{0.0f};
-    core::Degrees OrbitPitchDeg{16.0f};
+    core::Degrees OrbitPitchDeg{-16.0f};
     f32 CurrentArmLengthM = 3.60f;
     bool WallOccluded = false;
     bool HasStarted = false;
@@ -101,14 +101,14 @@ struct FirstPersonCameraRuntimeComponent {
 };
 
 // A camera that keeps one fixed angle and distance to the character it follows and never turns with the look input:
-// top view (PitchDeg 90), side view (PitchDeg 0), quarter view (in between). With an orthographic Projection the
+// top view (PitchDeg -90), side view (PitchDeg 0), quarter view (in between). With an orthographic Projection the
 // distance only places the camera; OrthographicHeightM sets how much is seen.
 struct FixedAngleCameraComponent {
     bool Enabled = true;
     u32 FollowPlayerSlot = 0;
     world::EntityRef Target{};
     core::Degrees YawDeg{0.0f};
-    core::Degrees PitchDeg{55.0f};
+    core::Degrees PitchDeg{-55.0f};
     f32 DistanceM = 14.0f;
     core::Vec3 PivotOffsetM{0.0f, 1.0f, 0.0f};
     core::Degrees FovDeg{40.0f};
@@ -204,7 +204,7 @@ void StepCameraRigs(CameraRigStepWorld TargetWorld);
 
 [[nodiscard]] world::EntityId FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::EntityId CameraEntity);
 
-// The direction a fixed-angle rig looks along (positive pitch looks down).
+// The direction a fixed-angle rig looks along (negative pitch looks down, as in a Transform rotation).
 [[nodiscard]] core::Quat FixedAngleRotation(core::Degrees YawDeg, core::Degrees PitchDeg) noexcept;
 
 // Whether the active camera is an enabled rig with LockMouse that follows something.

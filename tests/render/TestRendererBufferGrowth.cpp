@@ -20,12 +20,14 @@ namespace {
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
     Scene.PostProcess.AutoExposureEnabled = false;
     for (u32 Index = 0; Index < BoxCount; ++Index) {
+        const u32 Column = Index % 100u;
+        const u32 Row = Index / 100u;
         render::RenderObject Box{};
         Box.MeshKind = render::RenderMeshKind::Box;
         Box.UseBindlessChecker = false;
         Box.WorldPosition = core::WorldPosition64{
-            static_cast<f64>(Index % 100u) * 0.02 - 1.0,
-            static_cast<f64>(Index / 100u) * 0.02 + 1.5,
+            (static_cast<f64>(Column) * 0.02) - 1.0,
+            (static_cast<f64>(Row) * 0.02) + 1.5,
             0.0,
         };
         Box.Scale = core::Vec3{0.01f};
