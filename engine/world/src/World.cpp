@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <functional>
 #include <optional>
 #include <set>
 #include <span>
@@ -551,14 +552,9 @@ core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> 
     return {};
 }
 
-IComponentPool* World::FindMutablePoolByName(std::string_view ComponentName) noexcept {
-    const auto Found = PoolsByName.find(core::StringId::FromText(ComponentName));
-    return Found != PoolsByName.end() ? Pools[Found->second].get() : nullptr;
-}
-
 const IComponentPool* World::FindPoolByName(std::string_view ComponentName) const noexcept {
-    const auto Found = PoolsByName.find(core::StringId::FromText(ComponentName));
-    return Found != PoolsByName.end() ? Pools[Found->second].get() : nullptr;
+    const auto Index = FindPoolIndex(core::StringId::FromText(ComponentName));
+    return Index ? Pools[*Index].get() : nullptr;
 }
 
 std::vector<const core::TypeDescriptor*> World::GetRegisteredComponents() const {
@@ -654,6 +650,30 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
     };
 }
 
+core::Result<usize> World::ResolvePatchPool(std::string_view Name, PatchTarget Target) const {
+    const auto Index = FindPoolIndex(core::StringId::FromText(Name));
+    if (Target == PatchTarget::EngineState) {
+        if (!Index || !Pools[*Index]->HasWriteOwner()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not engine state", Name));
+        }
+    } else {
+        if (!Index) {
+            return core::Fail(core::ErrorCode::NotFound, std::format("unknown component type '{}'", Name));
+        }
+        if (Pools[*Index]->HasWriteOwner()) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "{} is engine state only its module changes; send that module a request instead "
+                    "(world_send_request)",
+                    Name
+                )
+            );
+        }
+    }
+    return *Index;
+}
+
 core::Result<void> World::ValidateEntityComponentsJson(
     EntityId Entity,
     const core::Json& ComponentsJson,
@@ -667,21 +687,11 @@ core::Result<void> World::ValidateEntityComponentsJson(
     }
 
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
-        const IComponentPool* Pool = FindPoolByName(ComponentName);
-        if (Pool == nullptr) {
-            return core::Fail(core::ErrorCode::NotFound, std::format("unknown component type '{}'", ComponentName));
+        const auto Index = ResolvePatchPool(ComponentName, PatchTarget::Editable);
+        if (!Index) {
+            return core::Fail(Index.error());
         }
-        if (Pool->HasWriteOwner()) {
-            return core::Fail(
-                core::ErrorCode::Refused,
-                std::format(
-                    "{} is engine state only its module changes; send that module a request instead "
-                    "(world_send_request)",
-                    ComponentName
-                )
-            );
-        }
-        if (core::Result<void> Valid = Pool->ValidatePatchJson(Entity, ComponentPayload, Filter); !Valid) {
+        if (auto Valid = Pools[*Index]->ValidatePatchJson(Entity, ComponentPayload, Filter); !Valid) {
             return Valid;
         }
     }
@@ -693,22 +703,7 @@ core::Result<void> World::ApplyEntityComponentsJson(
     const core::Json& ComponentsJson,
     core::FieldFilter Filter
 ) {
-    if (!IsAlive(Entity)) {
-        return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
-    }
-    if (core::Result<void> Valid = ValidateEntityComponentsJson(Entity, ComponentsJson, Filter); !Valid) {
-        return Valid;
-    }
-
-    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
-        IComponentPool* Pool = FindMutablePoolByName(ComponentName);
-        if (core::Result<void> Patched = Pool->PatchOrEmplaceJson(Entity, ComponentPayload, Filter); !Patched) {
-            return Patched;
-        }
-        MatchRuntimeFollowers(PoolsByName.at(core::StringId::FromText(ComponentName)), Entity);
-    }
-    MatchGlobalTransform(Entity);
-    return {};
+    return PatchComponents(Entity, ComponentsJson, Filter, PatchTarget::Editable);
 }
 
 core::Result<void> World::RestoreEngineStateJson(
@@ -716,29 +711,59 @@ core::Result<void> World::RestoreEngineStateJson(
     EntityId Entity,
     const core::Json& ComponentsJson
 ) {
+    return PatchComponents(Entity, ComponentsJson, core::FieldFilter::All, PatchTarget::EngineState);
+}
+
+core::Result<void> World::PatchComponents(
+    EntityId Entity,
+    const core::Json& ComponentsJson,
+    core::FieldFilter Filter,
+    PatchTarget Target
+) {
     if (!IsAlive(Entity)) {
         return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
+    const bool Restore = Target == PatchTarget::EngineState;
     if (!ComponentsJson.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "engine state must be a JSON object");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            Restore ? "engine state must be a JSON object" : "'components' must be a JSON object"
+        );
     }
-    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
-        const IComponentPool* Pool = FindPoolByName(ComponentName);
-        if (Pool == nullptr || !Pool->HasWriteOwner()) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not engine state", ComponentName));
-        }
-        if (core::Result<void> Valid = Pool->ValidatePatchJson(Entity, ComponentPayload); !Valid) {
-            return Valid;
-        }
+
+    struct PendingPatch {
+        usize Index;
+        std::function<void()> Commit;
+    };
+    std::vector<PendingPatch> Pending;
+    const bool Batch = ComponentsJson.Size() > 1;
+    if (Batch) {
+        Pending.reserve(ComponentsJson.Size());
     }
-    // Restoring derived poses can change the outputs without touching any local inputs.
-    TransformCache->Invalidate();
-    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
-        if (core::Result<void> Patched =
-                FindMutablePoolByName(ComponentName)->PatchOrEmplaceJson(Entity, ComponentPayload);
-            !Patched) {
+    for (const auto& [Name, Payload] : ComponentsJson.Members()) {
+        const auto Index = ResolvePatchPool(Name, Target);
+        if (!Index) {
+            return core::Fail(Index.error());
+        }
+        auto* Deferred = Batch ? &Pending.emplace_back(*Index).Commit : nullptr;
+        if (auto Patched = Pools[*Index]->PatchJson(Entity, Payload, Filter, Deferred); !Patched) {
             return Patched;
         }
+        if (!Batch && !Restore) {
+            MatchRuntimeFollowers(*Index, Entity);
+        }
+    }
+    for (auto& Patch : Pending) {
+        Patch.Commit();
+        if (!Restore) {
+            MatchRuntimeFollowers(Patch.Index, Entity);
+        }
+    }
+    if (Restore) {
+        // Derived poses can change without any local input changing.
+        TransformCache->Invalidate();
+    } else {
+        MatchGlobalTransform(Entity);
     }
     return {};
 }

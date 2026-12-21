@@ -93,3 +93,29 @@ TEST_CASE("Only a committed change advances the transform revision", "[world][ec
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Entity).Position.X == 1.0);
 }
+
+TEST_CASE("A rejected component batch leaves values, membership and derived poses untouched", "[world][ecs]") {
+    world::World World;
+    const auto Entity = World.Spawn("Box");
+    const auto& Pool = World.RegisterComponent<world::TransformComponent>();
+    const core::Json Move{{"position", {2.0, 0.0, 0.0}}};
+    const core::Json Invalid{{"Transform", Move}, {"Visibility", {{"value", "invalid"}}}};
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, Invalid));
+    CHECK_FALSE(World.Has<world::TransformComponent>(Entity));
+    CHECK_FALSE(World.Has<world::GlobalTransformComponent>(Entity));
+
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    World.SyncTransforms();
+    const u64 Before = Pool.GetRevision();
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, Invalid));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"Transform", Move}, {"Unknown", core::Json::MakeObject()}}));
+    CHECK(Pool.GetRevision() == Before);
+    CHECK(World.Get<world::TransformComponent>(Entity).Position.X == 0.0);
+    CHECK_FALSE(World.Has<world::VisibilityComponent>(Entity));
+
+    REQUIRE(World.ApplyEntityComponentsJson(Entity, {{"Transform", Move}, {"Visibility", {{"value", "Hidden"}}}}));
+    CHECK(Pool.GetRevision() == Before + 1);
+    World.SyncTransforms();
+    CHECK(World.Get<world::GlobalTransformComponent>(Entity).Position.X == 2.0);
+    CHECK_FALSE(World.IsVisible(Entity));
+}

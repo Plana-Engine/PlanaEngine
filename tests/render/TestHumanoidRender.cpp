@@ -211,11 +211,11 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
     world::World& WorldRef = Engine.GetWorld();
 
     const world::EntityId CameraEntity = WorldRef.Spawn("CrowdCamera");
-    auto CameraTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
+    world::TransformComponent CameraTransform{};
     CameraTransform.Position = core::WorldPosition64{0.0, 3.2, -6.0};
     CameraTransform.Rotation =
         glm::angleAxis(glm::pi<f32>(), core::Axis::Up) * glm::angleAxis(glm::radians(8.0f), -core::Axis::Right);
-    WorldRef.Set(CameraEntity, CameraTransform);
+    WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity, CameraTransform);
     WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
 
     const world::EntityId EnvironmentEntity = WorldRef.Spawn("CrowdSun");

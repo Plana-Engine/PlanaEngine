@@ -179,11 +179,8 @@ public:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] const ComponentPool<ComponentType>* FindPool() const noexcept {
-        const auto Found = PoolsByName.find(ComponentNameId<ComponentType>());
-        if (Found == PoolsByName.end()) {
-            return nullptr;
-        }
-        return static_cast<const ComponentPool<ComponentType>*>(Pools[Found->second].get());
+        const auto Index = FindPoolIndex(ComponentNameId<ComponentType>());
+        return Index ? static_cast<const ComponentPool<ComponentType>*>(Pools[*Index].get()) : nullptr;
     }
 
     template <ValueComponent ComponentType>
@@ -697,14 +694,26 @@ private:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentPool<ComponentType>* FindMutablePool() noexcept {
-        const auto Found = PoolsByName.find(ComponentNameId<ComponentType>());
-        if (Found == PoolsByName.end()) {
-            return nullptr;
-        }
-        return static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
+        const auto Index = FindPoolIndex(ComponentNameId<ComponentType>());
+        return Index ? static_cast<ComponentPool<ComponentType>*>(Pools[*Index].get()) : nullptr;
     }
 
-    [[nodiscard]] IComponentPool* FindMutablePoolByName(std::string_view ComponentName) noexcept;
+    [[nodiscard]] std::optional<usize> FindPoolIndex(core::StringId Name) const noexcept {
+        const auto Found = PoolsByName.find(Name);
+        if (Found == PoolsByName.end()) {
+            return std::nullopt;
+        }
+        return Found->second;
+    }
+
+    enum class PatchTarget { Editable, EngineState };
+    [[nodiscard]] core::Result<usize> ResolvePatchPool(std::string_view Name, PatchTarget Target) const;
+    [[nodiscard]] core::Result<void> PatchComponents(
+        EntityId Entity,
+        const core::Json& ComponentsJson,
+        core::FieldFilter Filter,
+        PatchTarget Target
+    );
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] auto* FindIterationPool() noexcept {
