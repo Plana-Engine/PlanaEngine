@@ -6,6 +6,8 @@
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,6 +17,7 @@
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
@@ -61,8 +64,9 @@ struct ShellTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    ShellTestEditor() {
+    explicit ShellTestEditor(const std::string& GameContentRoot = {}) {
         runtime::RuntimeConfig Config{};
+        Config.GameContentRootDirectory = GameContentRoot;
         Config.InstanceName = "plana-editor-shell-test";
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Enabled;
@@ -800,6 +804,41 @@ TEST_CASE("plana::editor Load from path dialog waits for a path and Escape close
     Test.Engine.GetPlatform().InjectInput(Escape);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+}
+
+TEST_CASE("plana::editor files dropped on the window open the Import dialog one at a time", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_import_game");
+    const test::ScopedTemporaryDirectory Sources("plana_editor_import_sources");
+    const std::filesystem::path Sound = Sources.Path / "Door Creak.wav";
+    std::filesystem::copy_file(test::GetContentDirectory() / "audio" / "blip.wav", Sound);
+    const std::filesystem::path Fbx = Sources.Path / "tree.fbx";
+    std::ofstream(Fbx) << "Kaydara";
+    ShellTestEditor Test(GameRoot.Path.string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+
+    Test.Engine.GetPlatform().InjectOpenedFile(Sound.string());
+    Test.Engine.GetPlatform().InjectOpenedFile(Fbx.string());
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK(Test.Session.FindShellNode("dialog_field").has_value());
+
+    // Import shows "Importing" for a frame, then copies the sound to the target the dialog filled in.
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(std::filesystem::is_regular_file(GameRoot.Path / "audio" / "door_creak.wav"));
+
+    // The next file is one Import does not take: the dialog says why and only Cancel closes it.
+    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_field").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_cancel")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "models"));
 }
 
 TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its button", "[editor][shell]") {

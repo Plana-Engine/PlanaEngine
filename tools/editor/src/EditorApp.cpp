@@ -26,6 +26,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         return;
     }
 
+    UpdateImports();
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
         if (!Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
             RunShellAction(Action);

@@ -165,6 +165,22 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     Table.push_back(
         EditorCommand{
             .Kind = EditorCommandKind::Control,
+            .Name = "asset_import",
+            .Run = &CallTyped<AssetImportParams, &EditorCommandRegistry::HandleAssetImport>,
+            .Description =
+                "Import a file from this computer into the open game's content: copies it to target (game://<folder>/"
+                "<name>), cooks models (.gltf/.glb/.vrm) and images (.png/.jpg/.jpeg/.tga) with plana_cooker to the "
+                "asset key the game's build gives them, and copies sounds (.wav/.mp3/.flac) as they are. A model also "
+                "gets game://prefabs/<name>.prefab.json (one entity showing it) to place with prefab_spawn. Existing "
+                "files are refused, nothing is left behind on failure, and the new assets load at once. Returns the "
+                "asset key, the files written, the cook report and the prefab",
+            .InputSchema = AssetImportParams::DescribeType().BuildJsonSchema(),
+        }
+    );
+
+    Table.push_back(
+        EditorCommand{
+            .Kind = EditorCommandKind::Control,
             .Name = "prefab_thumbnail",
             .Run = &CallTyped<PrefabThumbnailParams, &EditorCommandRegistry::HandlePrefabThumbnail>,
             .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "

@@ -8,6 +8,7 @@
 // include this.
 
 #include <array>
+#include <deque>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -113,9 +114,15 @@ struct EditorSession::ImplState {
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
     // The modal dialog shown over the Editor (shell "dialog"), and the text of its field.
-    enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath, Rename };
+    enum class EditorDialog : u8 { None, Stop, Handoff, LoadPath, SavePath, Rename, Import };
     EditorDialog Dialog = EditorDialog::None;
     std::string DialogText;
+    // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
+    std::deque<std::string> ImportQueue;
+    // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
+    bool ImportConfirmed = false;
+    // Why the last import of the front file failed; the dialog stays open to fix the target or cancel.
+    std::string ImportError;
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
@@ -209,6 +216,10 @@ struct EditorSession::ImplState {
     void UpdateDialog();
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
+    // Queues the files the window was given and opens the Import dialog for the first; runs a confirmed import.
+    void UpdateImports();
+    // File > Import...: the OS dialog that picks files to import.
+    void PickFilesToImport();
 
     // Outliner, Details, World Settings, Diagnostics and Output Log rows (EditorSessionPanels.cpp).
     // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so

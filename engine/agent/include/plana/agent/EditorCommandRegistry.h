@@ -64,6 +64,7 @@ struct EntityPatchParams;
 struct PrefabSpawnParams;
 struct PrefabCreateParams;
 struct PrefabThumbnailParams;
+struct AssetImportParams;
 struct ContentReloadParams;
 struct TuningPatchParams;
 struct TuningSaveParams;
@@ -199,6 +200,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandlePrefabSpawn(const PrefabSpawnParams& Params);
     [[nodiscard]] core::Result<core::Json> HandlePrefabCreate(const PrefabCreateParams& Params);
     [[nodiscard]] core::Result<core::Json> HandlePrefabThumbnail(const PrefabThumbnailParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleAssetImport(const AssetImportParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityPatch(const EntityPatchParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimStep(const SimStepParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const RenderCaptureParams& Params);

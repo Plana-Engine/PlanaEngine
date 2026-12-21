@@ -294,6 +294,18 @@ struct Platform::ImplState {
     TextInputFrame Text;
     bool TextInputOn = false;
 
+    // Dropped files and the open-file dialog's picks; the dialog answers on another thread.
+    std::mutex OpenedFilesMutex;
+    std::vector<std::string> OpenedFiles;
+    // The open-file dialog's filter text, kept until it answers.
+    std::string OpenDialogFilterName;
+    std::string OpenDialogExtensions;
+
+    void AddOpenedFile(std::string_view Path) {
+        std::scoped_lock Lock(OpenedFilesMutex);
+        OpenedFiles.emplace_back(Path);
+    }
+
     // The next queued injected frame (AI input, replay) stamped for this tick, if any.
     [[nodiscard]] std::optional<InputFrame> TakeInjectedFrame(u64 Tick, f32 DeltaSec) {
         std::scoped_lock Lock(InjectedMutex);
@@ -328,6 +340,8 @@ struct Platform::ImplState {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
+    // The open-file dialog's filter, which SDL reads until the dialog answers.
+    SDL_DialogFileFilter OpenDialogFilter{};
     SDL_Gamepad* ActiveGamepad = nullptr;
     SDL_JoystickID ActiveGamepadId = 0;
     bool SdlInitialized = false;
@@ -682,6 +696,12 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     Impl->RecordMouseButton(Event.button, Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN, Frame);
                     break;
 
+                case SDL_EVENT_DROP_FILE:
+                    if (Event.drop.data != nullptr) {
+                        Impl->AddOpenedFile(Event.drop.data);
+                    }
+                    break;
+
                 default:
                     break;
             }
@@ -980,6 +1000,45 @@ void Platform::InjectTextInput(std::string_view Typed) {
     if (Impl->TextInputOn) {
         Impl->Text.Typed.append(Typed);
     }
+}
+
+std::vector<std::string> Platform::TakeOpenedFiles() {
+    std::scoped_lock Lock(Impl->OpenedFilesMutex);
+    return std::exchange(Impl->OpenedFiles, {});
+}
+
+void Platform::InjectOpenedFile(std::string_view Path) {
+    Impl->AddOpenedFile(Path);
+}
+
+bool Platform::ShowOpenFileDialog(std::string_view FilterName, std::string_view Extensions) {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow == nullptr) {
+        return false;
+    }
+    Impl->OpenDialogFilterName = FilterName;
+    Impl->OpenDialogExtensions = Extensions;
+    static const SDL_DialogFileCallback OnPicked = [](void* UserData, const char* const* Files, int /*Filter*/) {
+        if (Files == nullptr) {
+            PLANA_LOG_WARN("The open-file dialog failed: {}", SDL_GetError());
+            return;
+        }
+        auto* const Self = static_cast<ImplState*>(UserData);
+        for (const char* const* File = Files; *File != nullptr; ++File) {
+            Self->AddOpenedFile(*File);
+        }
+    };
+    Impl->OpenDialogFilter = SDL_DialogFileFilter{
+        .name = Impl->OpenDialogFilterName.c_str(),
+        .pattern = Impl->OpenDialogExtensions.c_str(),
+    };
+    SDL_ShowOpenFileDialog(OnPicked, Impl.get(), Impl->SdlWindow, &Impl->OpenDialogFilter, 1, nullptr, true);
+    return true;
+#else
+    (void)FilterName;
+    (void)Extensions;
+    return false;
+#endif
 }
 
 void Platform::SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept {

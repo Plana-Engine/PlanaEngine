@@ -55,6 +55,8 @@ public:
     void Update(bool Shown, EditorShell& Shell);
     // The page's Refresh button and "Show engine content" checkbox.
     void RunAction(const ui::UiRequestedAction& Action);
+    // Lists the prefabs again (after an import adds one).
+    void Refresh();
     [[nodiscard]] usize CountShownThumbnails() const noexcept;
     [[nodiscard]] bool IsShowingContents() const noexcept;
     // Spawns Prefab where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters ahead.
@@ -69,7 +71,6 @@ private:
         u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
     };
 
-    void Refresh();
     void UpdateThumbnails();
     void StartThumbnailRender(const core::PrefabPath& Prefab, Thumbnail& Entry);
     [[nodiscard]] bool UploadThumbnail(Thumbnail& Entry);
