@@ -596,6 +596,8 @@ enum class UiBindTarget : u8 {
     DropdownSelected,
     TextInputText,
     WorldAnchor,
+    NodeLeft,
+    NodeTop,
     NodeWidth,
     NodeHeight,
     NodeDisplay,

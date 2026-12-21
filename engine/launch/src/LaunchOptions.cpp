@@ -137,6 +137,18 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
+        .Name = "--ai-chat-dir",
+        .ValueName = "<DIR>",
+        .Help = "Folder of the Editor AI chat's state (default <exe dir>/ai_chat, or ai_chat_2... when another Editor\n"
+                "holds it); a rebuild-and-restart passes it on",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.AiChatDirectory = std::string(Value);
+            return {};
+        },
+    },
+    LaunchFlag{
         .Name = "--render",
         .ValueName = "",
         .Help = "Render headless frames offscreen (a window always renders)",

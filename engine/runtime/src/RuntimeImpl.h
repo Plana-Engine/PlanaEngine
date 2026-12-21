@@ -213,6 +213,7 @@ struct Runtime::Impl {
     // kept while rewinds move back and forth and dropped once a tick moves game time again or another scene loads.
     struct RewindState {
         core::Json Timeline;
+        InputTickLog Ticks;
         f64 LengthSec = 0.0;
         u64 SceneGeneration = 0;
     };

@@ -33,7 +33,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     if (!PointerDown) {
         EndSliderDrag();
-        FinishTimelineDrag();
+        if (const std::optional<TimelineRequest> Seek = Timeline.FinishDrag()) {
+            RunTimelineRequest(*Seek);
+        }
     }
     UpdateShellState();
     const bool BottomShown = Shell.GetResource().BottomPanelShown;
@@ -198,8 +200,10 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
 
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
         Commands,
-        Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
-                                            : platform::Utf8ToPath(Config.AiChatStateDirectory),
+        ClaimAiChatStateDirectory(
+            Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
+                                                : platform::Utf8ToPath(Config.AiChatStateDirectory)
+        ),
         Config.ConnectAiChatAtStart,
         Config.GameLibrary
     );

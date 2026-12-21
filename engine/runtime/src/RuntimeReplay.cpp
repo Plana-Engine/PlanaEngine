@@ -542,6 +542,7 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
         }
         Self->Rewind = Impl::RewindState{
             .Timeline = *std::move(Built),
+            .Ticks = Recording.Ticks,
             .LengthSec = PlayedSec,
             .SceneGeneration = Self->SceneGeneration,
         };
@@ -568,6 +569,41 @@ RewindTimeline Runtime::GetRewindTimeline() const {
         .CurrentSec = Seeking ? Replay.Ticks.GetSimTimeSec(Replay.EndTick) : PlayedSec,
         .Seeking = Seeking,
     };
+}
+
+RecordedPlay Runtime::DescribeRecordedPlay() const {
+    const Impl::InputRecordingState& Recording = Self->Recording;
+    const bool OnTimeline = HasRewindTimeline();
+    if (!OnTimeline && Recording.StartPending) {
+        return {};
+    }
+    const InputTickLog& Ticks = OnTimeline ? Self->Rewind.Ticks : Recording.Ticks;
+    const core::Json& Repeated = OnTimeline ? Self->Rewind.Timeline["repeated_changes"] : Recording.RepeatedChanges;
+    const core::Json& Unrepeated =
+        OnTimeline ? Self->Rewind.Timeline["unrepeated_changes"] : Recording.UnrepeatedChanges;
+    const u64 StartTick = OnTimeline ? Self->Rewind.Timeline["start_tick"].AsU64().value_or(0) : Recording.StartTick;
+    RecordedPlay Play{
+        .LengthSec = Ticks.GetSimTimeSec(Ticks.GetTickCount()),
+        .Inputs = Ticks.ListActionSpans(),
+    };
+    for (const core::Json& Change : Repeated.Elements()) {
+        const std::string Label = Change.Contains("request") ? std::format("request {}", Change.StringOr("request"))
+                                                             : std::format("tuning {}", Change.StringOr("domain"));
+        Play.Changes.push_back(
+            RecordedChange{.TimeSec = Ticks.GetSimTimeSec(Change["tick"].AsU64().value_or(0)), .Label = Label}
+        );
+    }
+    for (const core::Json& Change : Unrepeated.Elements()) {
+        const u64 Tick = Change["tick"].AsU64().value_or(StartTick);
+        Play.Changes.push_back(
+            RecordedChange{
+                .TimeSec = Ticks.GetSimTimeSec(Tick > StartTick ? Tick - StartTick : 0u),
+                .Label = std::format("{} (not replayed)", Change.StringOr("change")),
+            }
+        );
+    }
+    std::ranges::stable_sort(Play.Changes, {}, &RecordedChange::TimeSec);
+    return Play;
 }
 
 bool Runtime::HasRewindTimeline() const noexcept {

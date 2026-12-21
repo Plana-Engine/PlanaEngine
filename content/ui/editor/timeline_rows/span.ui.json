@@ -1,0 +1,38 @@
+{
+  "schema_version": 5,
+  "screen": "editor_timeline_span",
+  "entities": [
+    {
+      "name": "span",
+      "components": {
+        "Node": {
+          "height": "16px",
+          "left": "0%",
+          "min_width": "2px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "0%"
+        },
+        "Panel": {
+          "style": "editor_timeline_span"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.left",
+              "to": "Node.left"
+            },
+            {
+              "from": "item.top",
+              "to": "Node.top"
+            },
+            {
+              "from": "item.width",
+              "to": "Node.width"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -448,6 +448,8 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
         ToggleVisibility(Action);
     } else if (Activity.RunAction(Action, *Commands, StatusBanner)) {
         return true;
+    } else if (const std::optional<TimelineRequest> Request = Timeline.RunAction(Action)) {
+        RunTimelineRequest(*Request);
     } else if (Action.Action == "editor.output_log_clear"_id) {
         OutputLogClearedAfter = RuntimePtr->GetLogHistory().GetLastSequence();
         OutputLogShownSequence.reset();

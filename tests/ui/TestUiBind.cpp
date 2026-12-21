@@ -569,6 +569,8 @@ struct MeterResource {
     static constexpr std::string_view ResourceName = "Meter";
     std::string Fill = "25%";
     std::string Height = "12px";
+    std::string Left = "50%";
+    std::string Top = "6px";
     std::string Payload = "game://prefabs/crate.prefab.json";
     std::string Texture = "thumbnail_crate";
     bool Disabled = true;
@@ -577,6 +579,8 @@ struct MeterResource {
         static const core::TypeDescriptor Descriptor = core::TypeBuilder<MeterResource>("Test meter")
                                                            .Field("Fill", &MeterResource::Fill)
                                                            .Field("Height", &MeterResource::Height)
+                                                           .Field("Left", &MeterResource::Left)
+                                                           .Field("Top", &MeterResource::Top)
                                                            .Field("Payload", &MeterResource::Payload)
                                                            .Field("Texture", &MeterResource::Texture)
                                                            .Field("Disabled", &MeterResource::Disabled)
@@ -597,16 +601,17 @@ constexpr const char* MeterScreen = R"({
       "UiBind": {"bindings": [{"to": "Node.width", "from": "Meter.fill"}, {"to": "Node.height", "from": "Meter.height"}]}}},
     {"name": "tile", "components": {
       "ChildOf": {"parent": "track"},
-      "Node": {"width": "20px", "height": "20px"}, "Button": {"style": "button"}, "DragSource": {"payload": ""},
-      "TextureNode": {"texture": ""},
-      "UiBind": {"bindings": [{"to": "DragSource.payload", "from": "Meter.payload"},
+      "Node": {"position_type": "Absolute", "width": "20px", "height": "20px"}, "Button": {"style": "button"},
+      "DragSource": {"payload": ""}, "TextureNode": {"texture": ""},
+      "UiBind": {"bindings": [{"to": "Node.left", "from": "Meter.left"}, {"to": "Node.top", "from": "Meter.top"},
+        {"to": "DragSource.payload", "from": "Meter.payload"},
         {"to": "TextureNode.texture", "from": "Meter.texture"}, {"to": "Button.disabled", "from": "Meter.disabled"}]}}}
   ]
 })";
 
 }  // namespace
 
-TEST_CASE("A binding sets a Node's width and height from a length string", "[ui][bind]") {
+TEST_CASE("A binding sets a Node's left and top edges, width and height from a length string", "[ui][bind]") {
     world::World Game;
     Game.RegisterGameResource<MeterResource>();
     ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
@@ -625,6 +630,17 @@ TEST_CASE("A binding sets a Node's width and height from a length string", "[ui]
     CHECK(World.Get<ui::NodeComponent>(Fill).Width == ui::UiLength::Percent(25.0f));
     CHECK(World.Get<ui::NodeComponent>(Fill).Height == ui::UiLength::Px(12.0f));
     CHECK(World.Get<ui::NodeRuntimeComponent>(Fill).SizePixels.x == 100.0f);
+    const world::EntityId Tile = World.FindEntityByName("tile");
+    CHECK(World.Get<ui::NodeComponent>(Tile).Left == ui::UiLength::Percent(50.0f));
+    CHECK(
+        World.Get<ui::NodeRuntimeComponent>(Tile).PositionPixels.x ==
+        World.Get<ui::NodeRuntimeComponent>(World.FindEntityByName("track")).PositionPixels.x + 200.0f
+    );
+    CHECK(World.Get<ui::NodeComponent>(Tile).Top == ui::UiLength::Px(6.0f));
+    CHECK(
+        World.Get<ui::NodeRuntimeComponent>(Tile).PositionPixels.y ==
+        World.Get<ui::NodeRuntimeComponent>(World.FindEntityByName("track")).PositionPixels.y + 6.0f
+    );
 
     Game.TryGetResource<MeterResource>()->Fill = "not a length";
     Update();

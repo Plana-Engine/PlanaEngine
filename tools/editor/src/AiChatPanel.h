@@ -14,6 +14,7 @@
 #include "plana/agent/AiChatSession.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Types.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/ui/UiWorld.h"
 
 namespace plana::runtime {
@@ -40,13 +41,23 @@ struct AiChatContextInfo {
 
 [[nodiscard]] std::filesystem::path GetDefaultAiChatStateDirectory();
 
+struct ClaimedAiChatDirectory {
+    std::filesystem::path Directory;
+    // Held while the Editor runs; empty only when no lock file could be made there.
+    std::optional<platform::ExclusiveFileLock> Lock;
+};
+
+// The first of Preferred, Preferred_2, Preferred_3... that no other running Editor holds, so two Editors never share
+// undo checkpoints or a restart plan.
+[[nodiscard]] ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Preferred);
+
 class AiChatPanel {
 public:
     static constexpr std::size_t MaxShownEntries = 120;
 
     AiChatPanel(
         agent::EditorCommandRegistry& InCommands,
-        std::filesystem::path ChatStateDirectory,
+        ClaimedAiChatDirectory ChatState,
         bool ConnectAtStart,
         runtime::GameLibrary* GameLibrary
     );
@@ -115,6 +126,7 @@ private:
     agent::EditorCommandRegistry& Commands;
     runtime::Runtime* RuntimePtr = nullptr;
     std::filesystem::path StateDirectory;
+    std::optional<platform::ExclusiveFileLock> StateLock;
     bool AutoConnect = false;
     bool AutoConnectDone = false;
     std::vector<UndoTurn> UndoTurns;
