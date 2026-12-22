@@ -65,7 +65,9 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
 
     void SelectEntity(world::EntityId Entity) noexcept;
+    // The active one of the selected entities; invalid while nothing is selected.
     [[nodiscard]] world::EntityId GetSelectedEntity() const noexcept;
+    [[nodiscard]] std::span<const world::EntityId> GetSelectedEntities() const noexcept;
 
     void SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept;
     [[nodiscard]] std::string GetScenePath() const;

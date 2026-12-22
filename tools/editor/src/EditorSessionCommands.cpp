@@ -35,7 +35,7 @@ void EditorSession::ImplState::StopPlay() {
         return;
     }
     if (InvokeAsPerson("sim_stop")) {
-        SelectedEntity = {};
+        Selection.Clear();
         InitialSelectionDone = true;
         StatusBanner = "Stopped: the world is back as it was at Play, with your unsaved edits";
     }
@@ -229,11 +229,23 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
         case ShortcutCommand::FocusSelection:
             FocusSelection();
             return;
+        case ShortcutCommand::GizmoMove:
+            Handles.Mode = GizmoMode::Move;
+            return;
+        case ShortcutCommand::GizmoRotate:
+            Handles.Mode = GizmoMode::Rotate;
+            return;
+        case ShortcutCommand::GizmoScale:
+            Handles.Mode = GizmoMode::Scale;
+            return;
+        case ShortcutCommand::SearchCommands:
+            OpenDialog(EditorDialog::SearchCommands);
+            return;
         case ShortcutCommand::StepBackOneTick:
             StepBackOneTick();
             return;
         case ShortcutCommand::RenameSelected:
-            if (RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+            if (RuntimePtr->GetWorld().IsAlive(Selection.GetActive())) {
                 OpenDialog(EditorDialog::Rename);
             }
             return;
@@ -283,20 +295,43 @@ void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::s
     }
 }
 
-core::Json EditorSession::ImplState::SelectedEntityParams() const {
-    return core::Json{{"uuid", RuntimePtr->GetWorld().GetUuid(SelectedEntity).ToString()}};
+std::vector<core::Json> EditorSession::ImplState::EditEachSelected(std::string_view CommandName) {
+    std::vector<core::Uuid> Ids;
+    const world::World& World = RuntimePtr->GetWorld();
+    for (const world::EntityId Entity : Selection.ListTopmost(World)) {
+        Ids.push_back(World.GetUuid(Entity));
+    }
+    // During a pointer drag these edits belong to the drag's step.
+    agent::UndoStack& Undo = Commands->GetUndoStack();
+    const bool OwnStep = !Undo.HasOpenGroup(agent::EditSource::Human());
+    if (OwnStep) {
+        Undo.BeginGroup(agent::EditSource::Human());
+    }
+    std::vector<core::Json> Done;
+    for (const core::Uuid& Id : Ids) {
+        if (core::Result<core::Json> Edited = InvokeAsPerson(CommandName, {{"uuid", Id.ToString()}})) {
+            Done.push_back(std::move(*Edited));
+        }
+    }
+    if (OwnStep) {
+        Undo.EndGroup(agent::EditSource::Human());
+    }
+    return Done;
 }
 
 void EditorSession::ImplState::DuplicateSelected() {
-    if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+    const std::vector<core::Json> Copies = EditEachSelected("entity_duplicate");
+    if (Copies.empty()) {
         return;
     }
-    if (const core::Result<core::Json> Copy = InvokeAsPerson("entity_duplicate", SelectedEntityParams())) {
+    Selection.Clear();
+    for (const core::Json& Copy : Copies) {
         core::Uuid CopyId{};
-        (void)core::Uuid::TryParse(Copy->StringOr("uuid"), CopyId);
-        SelectedEntity = RuntimePtr->GetWorld().FindEntityByUuid(CopyId);
-        StatusBanner = std::format("Duplicated '{}'", Copy->StringOr("name"));
+        (void)core::Uuid::TryParse(Copy.StringOr("uuid"), CopyId);
+        Selection.Add(RuntimePtr->GetWorld().FindEntityByUuid(CopyId));
     }
+    StatusBanner = Copies.size() == 1u ? std::format("Duplicated '{}'", Copies.front().StringOr("name"))
+                                       : std::format("Duplicated {} entities", Copies.size());
 }
 
 void EditorSession::ImplState::CreateEntity(std::string_view Name, core::Json Components) {
@@ -307,25 +342,24 @@ void EditorSession::ImplState::CreateEntity(std::string_view Name, core::Json Co
     if (const core::Result<core::Json> Spawned = InvokeAsPerson("entity_spawn", Params)) {
         core::Uuid Id{};
         (void)core::Uuid::TryParse(Spawned->StringOr("uuid"), Id);
-        SelectedEntity = RuntimePtr->GetWorld().FindEntityByUuid(Id);
+        Selection.Set(RuntimePtr->GetWorld().FindEntityByUuid(Id));
         InitialSelectionDone = true;
         StatusBanner = std::format("Created '{}'", Name);
     }
 }
 
 void EditorSession::ImplState::DeleteSelected() {
-    if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+    const std::vector<core::Json> Removed = EditEachSelected("entity_despawn");
+    if (Removed.empty()) {
         return;
     }
-    if (const core::Result<core::Json> Removed = InvokeAsPerson("entity_despawn", SelectedEntityParams())) {
-        SelectedEntity = {};
-        InitialSelectionDone = true;
-        StatusBanner = std::format(
-            "Deleted {} entities ({} takes it back)",
-            (*Removed)["despawned_uuids"].Size(),
-            ShortcutLabel(ShortcutCommand::Undo)
-        );
+    usize Count = 0;
+    for (const core::Json& One : Removed) {
+        Count += One["despawned_uuids"].Size();
     }
+    Selection.ForgetDead(RuntimePtr->GetWorld());
+    InitialSelectionDone = true;
+    StatusBanner = std::format("Deleted {} entities ({} takes it back)", Count, ShortcutLabel(ShortcutCommand::Undo));
 }
 
 void EditorSession::ImplState::FocusSelection() {
@@ -333,13 +367,13 @@ void EditorSession::ImplState::FocusSelection() {
     if (!RuntimePtr->GetViewerCameraInfo().Enabled) {
         return;
     }
-    if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
+    if (!RuntimePtr->GetWorld().IsAlive(Selection.GetActive())) {
         StatusBanner = "Focus: select an entity in the Outliner first";
         return;
     }
-    const std::optional<EntityBounds> Bounds = MeasureEntityBounds(*RuntimePtr, SelectedEntity);
+    const std::optional<EntityBounds> Bounds = MeasureEntityBounds(*RuntimePtr, Selection.GetAll());
     if (!Bounds.has_value()) {
-        StatusBanner = "Focus: the selected entity has no position";
+        StatusBanner = "Focus: nothing selected has a position";
         return;
     }
     RuntimePtr->FocusViewerCamera(Bounds->Center, Bounds->RadiusM);
