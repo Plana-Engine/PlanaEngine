@@ -1,15 +1,5 @@
 import PbrCommon;
 
-struct VolumetricPushConstants {
-    uint GlobalsBufferBindless;
-    uint FogParamsBindless;
-    uint ScatterCurrentBindless;
-    uint ScatterPreviousBindless;
-    uint IntegratedBindless;
-    uint DepthTextureBindless;
-    uint RawBindless;
-};
-
 static const uint BeamMethodRaymarch = 0u;
 static const uint BeamMethodAnalytic = 1u;
 static const uint FogFlagXyJitter = 1u << 2u;

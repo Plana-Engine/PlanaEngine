@@ -21,7 +21,7 @@
         "Node": {
           "flex_shrink_factor": 0,
           "overflow_x": "Clip",
-          "width": "200px"
+          "width": "160px"
         },
         "Text": {
           "key": "editor.text",

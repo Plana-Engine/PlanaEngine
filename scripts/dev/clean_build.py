@@ -4,7 +4,8 @@ them: the person checks the list and removes what they want by hand (`git worktr
 Two options delete, and print each removed path:
   - --remove-finished-worktrees removes finished worktrees and their local branches: only worktrees on a branch
     pushed as origin/<same name> that is merged into origin/main or whose upstream is gone after `git fetch --prune`
-    (squash-merged PR), with no uncommitted or untracked files. Links inside (content/local junctions) are unlinked
+    (squash-merged PR), with no uncommitted or untracked files and no commit that was never pushed (such a worktree
+    is kept and printed). Links inside (content/local junctions) are unlinked
     first, so their targets stay. Detached worktrees, branches never pushed (local experiments), build folders,
     scratch/, downloads/ and content/local/ are never touched. Claude Code sessions run it at start (SessionStart
     hook in .claude/settings.json).
@@ -192,28 +193,60 @@ def unlink_links(folder: str) -> int:
     return total
 
 
+def pushed_commits() -> list[str]:
+    """Commits origin holds now: branch tips and the last pushed commit of every pull request. GitHub keeps
+    refs/pull/<number>/head after a squash merge deletes the branch. Empty offline."""
+    return [line.split()[0] for line in git("ls-remote", "origin", "refs/heads/*", "refs/pull/*/head").splitlines()]
+
+
+def unpushed_error(branch: str, pushed: list[str]) -> str | None:
+    """Why branch must stay: it has commits origin does not hold, or git could not tell. None when all are pushed."""
+    tip = git("rev-parse", "--verify", f"refs/heads/{branch}").strip()
+    if not tip:
+        return f"cannot read branch {branch}"
+    # --ignore-missing: commits of other people's pull requests are not in this clone.
+    result = subprocess.run(
+        ["git", "rev-list", "--count", "--ignore-missing", "--stdin", tip, "--not", "--remotes=origin"],
+        input="".join(f"^{commit}\n" for commit in pushed),
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return f"cannot tell whether {branch} is pushed: {result.stderr.strip()}"
+    count = int(result.stdout)
+    return f"{branch} has {count} commits not found on origin; push them or remove it by hand" if count else None
+
+
 def remove_finished_worktrees() -> tuple[list[dict], list[dict]]:
-    """(removed, failed): finished worktrees on a branch (merged or upstream gone), clean, removed with their branch."""
+    """(removed, kept): finished worktrees on a branch (merged or upstream gone), clean and fully pushed, are removed
+    with their branch; kept ones carry an error that says why they stay."""
     git("fetch", "--prune", "--quiet", "origin")  # marks squash-merged branches [gone]; fails quietly offline
+    pushed = pushed_commits()
     removed: list[dict] = []
-    failed: list[dict] = []
+    kept: list[dict] = []
     for tree in worktrees():
         if tree["branch"] is None or tree["dirty"] or not tree["reason"] or not os.path.isdir(tree["path"]):
             continue
         upstream = git("for-each-ref", "--format=%(upstream:short)", f"refs/heads/{tree['branch']}").strip()
         if upstream != f"origin/{tree['branch']}":
             continue
+        error = unpushed_error(tree["branch"], pushed)
+        if error:
+            kept.append({**tree, "error": error})
+            continue
         size = unlink_links(tree["path"])
         result = subprocess.run(
             ["git", "worktree", "remove", tree["path"]], cwd=REPO_ROOT, capture_output=True, text=True, check=False
         )
         if result.returncode != 0:
-            failed.append({**tree, "error": result.stderr.strip()})
+            kept.append({**tree, "error": f"git worktree remove failed: {result.stderr.strip()}"})
             continue
         git("branch", "-D", tree["branch"])
         removed.append({**tree, "size": size})
     git("worktree", "prune")
-    return removed, failed
+    return removed, kept
 
 
 def collect_scratch(scratch_directory: str, output_days: float, now: float) -> list[dict]:
@@ -277,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--remove-finished-worktrees",
         action="store_true",
-        help="remove clean worktrees whose branch is merged or whose upstream is gone, with their branches",
+        help="remove clean, fully pushed worktrees whose branch is merged or upstream is gone, with their branches",
     )
     parser.add_argument(
         "--remove-empty-dirs", action="store_true", help="remove empty folders outside .git and git-ignored folders"
@@ -289,11 +322,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.remove_finished_worktrees:
-        removed, failed = remove_finished_worktrees()
+        removed, kept = remove_finished_worktrees()
         for tree in removed:
             print(f"Removed worktree {tree['path']} and branch {tree['branch']} ({format_size(tree['size'])}).")
-        for tree in failed:
-            print(f"Kept worktree {tree['path']}: git worktree remove failed: {tree['error']}")
+        for tree in kept:
+            print(f"Kept worktree {tree['path']}: {tree['error']}")
         if removed:
             print(f"Freed {format_size(sum(tree['size'] for tree in removed))}.")
         return 0

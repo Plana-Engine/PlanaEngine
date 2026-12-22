@@ -1,5 +1,7 @@
 module PbrCommon;
 
+__exported import GpuTypes;
+
 public static const float Pi = 3.14159265359;
 
 public static const uint ShadingModelLitPbr = 0u;
@@ -81,33 +83,7 @@ public static const uint MaterialFlagWorldGrid = 8u;
 public static const uint CheckerSquaresPerUv = 8u;
 public static const uint WorldPatternPeriodM = 1024u;
 
-public struct GpuMaterialData {
-    public float4 BaseColorFactor;
-    public float4 EmissiveAndNormalScale;
-    public float4 PbrFactors;
-    public uint AlbedoBindlessIndex;
-    public uint NormalBindlessIndex;
-    public uint OrmBindlessIndex;
-    public uint EmissiveBindlessIndex;
-    public uint CustomBindlessIndex;
-    public uint ShadingModel;
-    public uint MaterialFlags;
-    public uint PartRole;
-    public float4 CustomParams;
-    public float4 ToonParams;
-    public float4 ShadeColorFactor;
-    public float4 OutlineColor;
-    public uint RampBindlessIndex;
-    public uint FaceSdfBindlessIndex;
-    public uint MatCapBindlessIndex;
-    public uint ToonFlags;
-    public float4 DielectricSpecular;
-    public float4 ClearcoatParams;
-    public uint DetailNormalBindlessIndex;
-    public float DetailUvScale;
-    public float DetailNormalScale;
-    public uint ToonControlBindlessIndex;
-
+public extension GpuMaterialData {
     public float GetMetallicFactor() { return PbrFactors.x; }
     public float GetRoughnessFactor() { return PbrFactors.y; }
     public float GetOcclusionStrength() { return PbrFactors.z; }
@@ -119,33 +95,20 @@ public struct GpuMaterialData {
     public float GetShadingShift() { return CustomParams.x; }
     public float GetClearcoatFactor() { return ClearcoatParams.x; }
     public float GetClearcoatRoughness() { return ClearcoatParams.y; }
-};
+}
 
-public struct GpuInstanceData {
-    public float4x4 CameraRelativeModel;
-    public float4x4 PreviousCameraRelativeModel;
-    public float4 BoundingSphere;
-    public float4 TintColor;
-    public uint FirstIndex;
-    public uint IndexCount;
-    public int BaseVertex;
-    public uint MaterialIndex;
-    public float2 UvScale;
-    public uint Flags;
-    public uint ExtraVertexBase;
-    public uint SkinVertexBase;
-    public uint BonePaletteOffset;
-    public uint PreviousBonePaletteOffset;
-    public uint BoneCount;
-    public uint MorphDeltaBase;
-    public uint MorphVertexStride;
-    public uint ActiveMorphOffset;
-    public uint ActiveMorphCount;
-    public float4 FaceCenterAndRadius;
-    public float4 FaceForward;
-    public float4 FaceRight;
-    public float4 ShaderParams;
-};
+public extension GpuSceneGlobals {
+    public float GetFaceSdfSoftness() { return ToonFaceParams.x; }
+    public float GetFaceSphericalNormalBlend() { return ToonFaceParams.y; }
+    public float GetFaceNoseLineStrength() { return ToonFaceParams.z; }
+    public float GetEyeAlwaysLitRatio() { return ToonFaceParams.w; }
+    public float GetSeeThroughMaxDepthM() { return ToonSeeThroughParams.x; }
+    public float GetSeeThroughHorizontalCosSpan() { return ToonSeeThroughParams.y; }
+    public float GetSeeThroughVerticalCosSpan() { return ToonSeeThroughParams.z; }
+    public float GetLocalValueKeep() { return ToonSeeThroughParams.w; }
+    public float GetFabricSheenStrength() { return ToonFabricParams.x; }
+    public float GetFabricRimDarkening() { return ToonFabricParams.y; }
+}
 
 public struct GpuExtraVertex {
     public uint Color0Rgba8;
@@ -167,182 +130,12 @@ public struct GpuMorphDeltaVertex {
     public float Pad1;
 };
 
-public struct GpuActiveMorphChannel {
-    public uint TargetIndex;
-    public float Weight;
-    public float PreviousWeight;
-    public uint Reserved;
-};
-
 public struct GpuIndirectDrawCommand {
     public uint IndexCount;
     public uint InstanceCount;
     public uint FirstIndex;
     public int VertexOffset;
     public uint FirstInstance;
-};
-
-public struct GpuSceneGlobals {
-    public float4x4 CameraRelativeViewProj;
-    public float4x4 UnjitteredViewProj;
-    public float4x4 PreviousUnjitteredViewProj;
-    public float4x4 InverseViewProj;
-    public float4x4 CascadeViewProj[4];
-    public float4 CascadeSplitsViewZ;
-    public float4 SunDirectionAndIntensity;
-    public float4 SunColorAndIblIntensity;
-    public float4 SkyHorizonColor;
-    public float4 SkyZenithColor;
-    public float4 GroundAlbedoColor;
-    public uint IrradianceCubeBindless;
-    public uint PrefilteredCubeBindless;
-    public uint SkyCubeBindless;
-    public uint BrdfLutBindless;
-    public uint ShadowArrayBindless;
-    public uint CascadeCount;
-    public uint ExtraVertexBufferBindless;
-    public uint MaterialBufferBindless;
-    public float ShadowNormalBias;
-    public float ShadowPcfRadius;
-    public uint VisualizationMode;
-    public uint SkinVertexBufferBindless;
-    public uint BonePaletteBufferBindless;
-    public uint MorphDeltaBufferBindless;
-    public uint ActiveMorphBufferBindless;
-    public uint ScreenOcclusionBindless;
-
-    public float4x4 CameraRelativeView;
-    public float4 ViewportSizeAndInverse;
-    public float4 CameraParams;
-    public float4 ToonLightParams;
-    public float4 ToonSssTintAndStrength;
-    public float4 ToonRimColorAndStrength;
-    public float4 ToonRimParams;
-    public float4 ToonFaceParams;
-    public float4 ToonHairShadowParams;
-    public float4 ToonHairSpecularParams;
-    public float4 ToonHairSpecularParams2;
-    public float4 ToonEyeParams;
-    public float4 ToonSpecularParams;
-    public float4 ToonOutlineParams;
-    public float4 ToonOutlineColorAndBias;
-    public uint ToonRampAtlasBindless;
-    public uint ToonMatCapBindless;
-    public uint PrepassDepthBindless;
-    public float ToonScreenAoStrength;
-
-    public uint LocalLightBufferBindless;
-    public uint ClusterGridBindless;
-    public uint ClusterLightIndexBindless;
-    public uint LocalLightCount;
-    public uint ClusterTilesX;
-    public uint ClusterTilesY;
-    public uint ClusterSlices;
-    public uint ToonKeyLightIndex;
-    public float4 ClusterZParams;
-
-    public uint LocalShadowBufferBindless;
-    public uint LocalShadowAtlasBindless;
-    public uint LocalShadowCount;
-    public float LocalShadowAtlasTexel;
-
-    public float4 ToonIndirectParams;
-    public float4 ToonIndirectRangeAndSelfShadow;
-
-    public float4 ToonLightLimitParams;
-    public float4 ToonCoolTintAndBlend;
-    public float4 ToonSeeThroughParams;
-    public float4 ToonFabricParams;
-
-    public uint ReflectionProbeBufferBindless;
-    public uint ReflectionProbeCount;
-    public uint ScreenReflectionBindless;
-    public uint ToonHairDepthBindless;
-    public float4 ShadingEyePosition;
-
-    public uint FogParamsBindless;
-    public uint FogIntegratedBindless;
-    public uint CameraOrthographic;
-    public float CameraOrthographicHalfHeight;
-    public uint DecalBufferBindless;
-    public uint DecalClusterGridBindless;
-    public uint DecalClusterIndexBindless;
-    public uint DecalCount;
-
-    public uint GiVolumeBufferBindless;
-    public uint GiVolumeCount;
-    public uint GiIrradianceBindless;
-    public uint GiDistanceBindless;
-    public uint GiProbeStateBindless;
-    public float GiSurfaceBias;
-    public float LocalShadowFilterScale;
-    public uint GiReserved0;
-
-    public float4 PatternOriginAndTime;
-
-    public float GetFaceSdfSoftness() { return ToonFaceParams.x; }
-    public float GetFaceSphericalNormalBlend() { return ToonFaceParams.y; }
-    public float GetFaceNoseLineStrength() { return ToonFaceParams.z; }
-    public float GetEyeAlwaysLitRatio() { return ToonFaceParams.w; }
-    public float GetSeeThroughMaxDepthM() { return ToonSeeThroughParams.x; }
-    public float GetSeeThroughHorizontalCosSpan() { return ToonSeeThroughParams.y; }
-    public float GetSeeThroughVerticalCosSpan() { return ToonSeeThroughParams.z; }
-    public float GetLocalValueKeep() { return ToonSeeThroughParams.w; }
-    public float GetFabricSheenStrength() { return ToonFabricParams.x; }
-    public float GetFabricRimDarkening() { return ToonFabricParams.y; }
-};
-
-public struct GpuGiVolume {
-    public float4 Origin;
-    public float4 Spacing;
-    public uint4 CountsAndFirst;
-};
-
-public struct GpuOcclusionCullParams {
-    public float4 FrustumPlanes[6];
-    public float4x4 ViewProj;
-    public uint InstanceCount;
-    public uint IndirectSliceCapacity;
-    public uint DepthPyramidLevelCount;
-    public uint Reserved0;
-    public float2 DepthSize;
-    public uint2 DepthPyramidBaseSize;
-    public uint FirstEarlyView;
-    public uint FirstLateView;
-    public uint2 Reserved1;
-    public uint4 DepthPyramidLevelOffsets[4];
-};
-
-public struct GpuReflectionProbe {
-    public float4 CenterAndBlendDistance;
-    public float4 HalfExtentsAndIntensity;
-    public uint PrefilteredCubeBindless;
-    public uint IrradianceCubeBindless;
-    public uint Reserved0;
-    public uint Reserved1;
-};
-
-public struct GpuLocalLight {
-    public float4 PositionAndRange;
-    public float4 RadianceAndType;
-    public float4 DirectionAndCosOuter;
-    public float4 SpotParams;
-    public float4 CookieRightAndTexture;
-    public float4 IesProfile;
-};
-
-public struct GpuDecal {
-    public float4 RightAndTexture;
-    public float4 Up;
-    public float4 Forward;
-    public float4 Center;
-    public float4 ColorAndOpacity;
-    public float4 Params;
-};
-
-public struct GpuLocalShadow {
-    public float4x4 CameraRelativeViewProj;
-    public float4 AtlasRect;
 };
 
 public bool IsPointLocalLight(GpuLocalLight Light) {

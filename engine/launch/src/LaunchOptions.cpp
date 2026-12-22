@@ -746,6 +746,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.CaptureDirectory = Options.CaptureDirectory;
     Config.SaveDirectory = Options.SaveDirectory;
     Config.EnableHotReload = Options.EnableHotReload;
+    Config.KeepRewindKeyframes = Options.KeepRewindKeyframes;
     Config.UiLanguage = Options.UiLanguage;
     Config.UiPseudoLocalized = Options.UiPseudoLocalized;
     Config.EnableAgentIpc = Options.AgentPort.has_value();

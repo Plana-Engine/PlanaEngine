@@ -18,7 +18,7 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr std::array<std::string_view, 16> EngineStateNames = {
+constexpr std::array<std::string_view, 17> EngineStateNames = {
     "world",
     "render",
     "rhi",
@@ -27,6 +27,7 @@ constexpr std::array<std::string_view, 16> EngineStateNames = {
     "vfs",
     "watcher",
     "asset",
+    "hot_reload",
     "physics",
     "anim",
     "input",
@@ -64,6 +65,15 @@ bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) c
         OutResult = Self->Watcher.Inspect();
     } else if (Name == "asset") {
         OutResult = Self->Assets.Inspect();
+    } else if (Name == "hot_reload") {
+        core::Json Failed = core::Json::MakeArray();
+        for (const auto& [Path, Message] : Self->ReloadFailures) {
+            Failed.PushBack({{"path", Path}, {"error", Message}});
+        }
+        OutResult = core::Json{
+            {"failed", std::move(Failed)},
+            {"asset_cooking", Self->Recooker != nullptr ? Self->Recooker->Inspect() : core::Json()},
+        };
     } else if (Name == "physics") {
         OutResult = Self->Physics.Inspect();
     } else if (Name == "anim") {
@@ -332,6 +342,8 @@ core::Json Runtime::Inspect() const {
         (void)InspectEngineState(Name, Result);
         return Result;
     };
+    core::Json HotReload;
+    (void)InspectEngineState("hot_reload", HotReload);
     core::Json Json{
         {"subsystem", "plana::runtime::Runtime"},
         {"instance_name", Self->Config.InstanceName},
@@ -372,6 +384,7 @@ core::Json Runtime::Inspect() const {
              {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
              {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
          }},
+        {"hot_reload", std::move(HotReload)},
         {"job_system", core::Json{{"frame", Self->Jobs.Inspect()}, {"background", Self->BackgroundJobs.Inspect()}}},
         {"platform", Self->PlatformLayer.Inspect()},
         {"vfs", Self->Vfs.Inspect()},

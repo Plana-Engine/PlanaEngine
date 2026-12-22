@@ -103,6 +103,7 @@ struct AnimationEngine::ImplState {
     };
     std::unordered_map<std::string, CachedMotionDatabase> MotionDatabases;
     std::vector<world::EntityId> RequiredPoseEntities;
+    u64 AssetManifestRevision = 0;
 
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
     AnimationLodThrottleConfig ThrottleConfig{};
@@ -756,6 +757,39 @@ void AnimationEngine::ResetState() {
     }
 }
 
+struct AnimationSnapshot::Data {
+    std::map<world::EntityId, EntityAnimationCache> CachesByEntity;
+    SpringBoneTuningParams SpringTuningSnapshot{};
+    u64 SpringTuningRevision = 0;
+    f64 SpringSimTimeSec = 0.0;
+};
+
+AnimationSnapshot::AnimationSnapshot() = default;
+AnimationSnapshot::AnimationSnapshot(AnimationSnapshot&&) noexcept = default;
+AnimationSnapshot& AnimationSnapshot::operator=(AnimationSnapshot&&) noexcept = default;
+AnimationSnapshot::~AnimationSnapshot() = default;
+
+AnimationSnapshot AnimationEngine::CaptureSnapshot() const {
+    AnimationSnapshot Snapshot;
+    Snapshot.Saved = std::make_unique<AnimationSnapshot::Data>(AnimationSnapshot::Data{
+        .CachesByEntity = Impl->CachesByEntity,
+        .SpringTuningSnapshot = Impl->SpringTuningSnapshot,
+        .SpringTuningRevision = Impl->SpringTuningRevision,
+        .SpringSimTimeSec = Impl->SpringSimTimeSec,
+    });
+    return Snapshot;
+}
+
+void AnimationEngine::RestoreSnapshot(const AnimationSnapshot& Snapshot) {
+    const AnimationSnapshot::Data& Saved = *Snapshot.Saved;
+    Impl->CachesByEntity = Saved.CachesByEntity;
+    Impl->SpringTuningSnapshot = Saved.SpringTuningSnapshot;
+    Impl->SpringTuningRevision = Saved.SpringTuningRevision;
+    Impl->SpringSimTimeSec = Saved.SpringSimTimeSec;
+    Impl->WorkItems.clear();
+    Impl->RequiredPoseEntities.clear();
+}
+
 AnimationGraphLibrary& AnimationEngine::GetAnimationGraphs() noexcept {
     return Impl->Graphs;
 }
@@ -848,6 +882,10 @@ void AnimationEngine::Prepare(
     core::Timer StepTimer;
     Impl->StepDeltaSec = DeltaSec;
 
+    if (const u64 Revision = Assets.GetManifestRevision(); Revision != Impl->AssetManifestRevision) {
+        ResetCaches();
+        Impl->AssetManifestRevision = Revision;
+    }
     Impl->WorkItems.clear();
     Impl->CollectRequiredPoseEntities(TargetWorld);
     u32 ThrottledCount = 0;

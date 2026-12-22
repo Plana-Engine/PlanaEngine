@@ -26,6 +26,8 @@ public:
 
     void Reset(u64 MaxTicks);
     [[nodiscard]] bool Append(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
+    // Drops every tick from Ticks on, as if the log had stopped there.
+    void KeepFirst(u64 Ticks);
 
     [[nodiscard]] u64 GetTickCount() const noexcept {
         return TickCount;

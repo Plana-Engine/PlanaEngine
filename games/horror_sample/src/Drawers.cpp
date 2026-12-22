@@ -125,8 +125,8 @@ void RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.use_drawers",
-         .Stage = world::SystemStage::PostPhysics,
-         .After = {"gameplay.interaction", "horror_sample.use_doors"}},
+         .Stage = world::SystemStage::Gameplay,
+         .After = {"horror_sample.use_doors"}},
         UseDrawers
     );
 }

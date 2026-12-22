@@ -10,6 +10,7 @@
 
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
+#include "plana/agent/AiChatReloadNotice.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
 #include "plana/agent/EditorCommandRegistry.h"
@@ -108,6 +109,7 @@ private:
     void LoadRestartedGame(agent::AiChatRestartInfo& Info);
     void SendRestartResult(const AiChatContextInfo& Info);
     void SendRebuildNotice(const AiChatContextInfo& Info);
+    void SendReloadNotice(const AiChatContextInfo& Info);
     [[nodiscard]] std::string MakeContextHeader(const AiChatContextInfo& Info);
     void UpdateTurnRecording();
     void BeginUndoTurn();
@@ -157,6 +159,7 @@ private:
     std::optional<agent::RebuildRestartOptions> Rebuilding;
     std::optional<agent::AiChatRebuildResult> SwapBuild;
     std::string RebuildNotice;
+    agent::AiChatReloadNotice ReloadNotice;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     // Rows (entry indexes) whose tool details are opened.
     std::set<std::size_t> OpenDetails;

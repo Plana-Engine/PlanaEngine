@@ -24,16 +24,16 @@ namespace plana::world {
 class World;
 
 enum class SystemStage : u8 {
-    Input = 0,
-    PrePhysics = 1,
-    Physics = 2,
-    TransformSync = 3,
-    PostPhysics = 4,
-    Animation = 5,
-    StateTransition = 6,
-    FrameUpdate = 7,
-    Extract = 8,
-    Render = 9,
+    Input = 0,  // turn input, UI and cutscenes into what characters should do
+    PrePhysics = 1,  // move things physics must see this tick
+    Physics = 2,  // engine only: Transforms into physics, the step, and back
+    PostPhysics = 3,  // correct what physics placed, before the camera and the game rules see it
+    Gameplay = 4,  // the camera, interaction, AI and the game rules
+    Animation = 5,  // engine only: poses, then the particles and sounds they place
+    StateTransition = 6,  // game state changes (AddOnEnter, AddOnExit)
+    FrameUpdate = 7,  // engine only, once per frame: what to draw between two ticks
+    Extract = 8,  // engine only: the data the renderer takes
+    Render = 9,  // no systems, only the time drawing takes
 };
 
 enum class StageClock : u8 {
@@ -51,8 +51,8 @@ struct StageRules {
         case SystemStage::Input:
         case SystemStage::PrePhysics:
         case SystemStage::Physics:
-        case SystemStage::TransformSync:
         case SystemStage::PostPhysics:
+        case SystemStage::Gameplay:
         case SystemStage::Animation:
         case SystemStage::StateTransition:
             return StageRules{.Clock = StageClock::FixedTick, .ChangesStructure = true};
@@ -213,8 +213,6 @@ public:
         return Systems.size();
     }
 
-    void SetEngineOrder(std::vector<std::string> Order);
-
     [[nodiscard]] core::Result<void> AddSyncPoint(std::string Name, StageType Stage);
     void RunFrameStartSyncPoint(World& TargetWorld);
 
@@ -268,19 +266,39 @@ private:
         SystemTiming Timing{};
     };
 
-    [[nodiscard]] std::string AddRequestEdges(
-        std::vector<std::vector<usize>>& Successors,
-        std::vector<usize>& InDegree
+    struct OrderEdge {
+        usize From = 0;
+        usize To = 0;
+        std::string Reason;
+    };
+
+    [[nodiscard]] std::string AddDeclaredEdges(std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] std::string AddMessageEdges(std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] std::string AddRequestEdges(std::vector<OrderEdge>& OutEdges) const;
+    void AddAccessEdges(const std::vector<std::vector<usize>>& Order, std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] std::string SortStages(
+        const std::vector<OrderEdge>& UsedEdges,
+        std::vector<std::vector<usize>>& OutOrder
+    ) const;
+    [[nodiscard]] std::string DescribeCycle(
+        usize Waiting,
+        const std::vector<bool>& Placed,
+        const std::vector<OrderEdge>& UsedEdges
+    ) const;
+    [[nodiscard]] std::vector<std::vector<bool>> FindRunsBefore(
+        const std::vector<std::vector<usize>>& Order,
+        const std::vector<OrderEdge>& UsedEdges
     ) const;
     [[nodiscard]] std::string DescribeUnorderedSharers(
         const std::vector<std::vector<usize>>& Order,
-        const std::vector<std::vector<usize>>& Successors
+        const std::vector<OrderEdge>& UsedEdges
     ) const;
+    [[nodiscard]] core::Json DescribeRunsAfter(usize Index, const std::vector<std::vector<bool>>& RunsBefore) const;
     [[nodiscard]] SystemEntry* FindEntry(std::string_view Name) noexcept;
     [[nodiscard]] const SystemEntry* FindEntry(std::string_view Name) const noexcept;
 
     std::vector<SystemEntry> Systems;
-    std::vector<std::string> EngineOrder;
+    std::vector<OrderEdge> Edges;
     std::vector<std::vector<usize>> StageOrder;
     bool Dirty = true;
     bool Running = false;

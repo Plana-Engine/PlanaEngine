@@ -77,37 +77,6 @@ std::vector<std::vector<u8>> BuildCheckerMipChain() {
 
 }  // namespace
 
-template <typename MeshPredicate, typename MaterialPredicate, typename TexturePredicate>
-u32 GpuAssetCache::ImplState::RetireWhere(
-    MeshPredicate RetireMesh,
-    MaterialPredicate RetireMaterial,
-    TexturePredicate RetireTexture
-) {
-    u32 Retired = 0;
-    Retired += static_cast<u32>(std::erase_if(MeshesByPath, [&](const auto& Entry) {
-        if (!RetireMesh(Entry.second)) {
-            return false;
-        }
-        RetireMeshRanges(Entry.second);
-        return true;
-    }));
-    Retired += static_cast<u32>(std::erase_if(MaterialsByPath, [&](const auto& Entry) {
-        if (!RetireMaterial(Entry.second)) {
-            return false;
-        }
-        RetireMaterialSlot(Entry.second);
-        return true;
-    }));
-    Retired += static_cast<u32>(std::erase_if(TexturesByPath, [&](const auto& Entry) {
-        if (!RetireTexture(Entry.second)) {
-            return false;
-        }
-        RetireTextureResources(Entry.second);
-        return true;
-    }));
-    return Retired;
-}
-
 GpuAssetCache::GpuAssetCache()
     : Impl(std::make_unique<ImplState>()) {}
 
@@ -378,7 +347,7 @@ void GpuAssetCache::SetMaterialSampler(rhi::SamplerHandle MaterialSampler) {
     Impl->MaterialSampler = MaterialSampler;
     Impl->Device->WaitIdle();
     for (const auto& [Key, Entry] : Impl->TexturesByPath) {
-        if (Entry.Uploaded && !Entry.IsCubemap) {
+        if (Entry.UploadedFrom.IsValid() && !Entry.IsCubemap) {
             Impl->Device->UpdateBindlessTexture(Entry.BindlessIndex, Entry.GpuTexture, MaterialSampler);
         }
     }
@@ -485,23 +454,6 @@ GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(RenderMeshKind Kind, bool 
     return Slice;
 }
 
-u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
-    if (!IsInitialized()) {
-        return 0;
-    }
-    return Impl->RetireWhere(
-        [&](const CachedGpuMesh& Mesh) {
-            return Assets.GetMeshState(Mesh.CpuLease.Get()) == asset::AssetLoadState::Unloaded;
-        },
-        [&](const CachedGpuMaterial& Material) {
-            return Assets.GetMaterialState(Material.CpuLease.Get()) == asset::AssetLoadState::Unloaded;
-        },
-        [&](const CachedGpuTexture& Texture) {
-            return Assets.GetTextureState(Texture.CpuLease.Get()) == asset::AssetLoadState::Unloaded;
-        }
-    );
-}
-
 void GpuAssetCache::MarkAllUnused() {
     if (IsInitialized()) {
         ++Impl->UseMark;
@@ -557,17 +509,30 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
             Texture.LastUseMark = Mark;
         }
     }
-    return Impl->RetireWhere(
-        [Mark](const CachedGpuMesh& Mesh) {
-            return Mesh.LastUseMark != Mark;
-        },
-        [Mark](const CachedGpuMaterial& Material) {
-            return Material.LastUseMark != Mark;
-        },
-        [Mark](const CachedGpuTexture& Texture) {
-            return Texture.LastUseMark != Mark;
-        }
-    );
+    const auto RetireUnmarked = [Mark](auto& EntriesByPath, auto Retire) {
+        return static_cast<u32>(std::erase_if(EntriesByPath, [&](const auto& Entry) {
+            if (Entry.second.LastUseMark == Mark) {
+                return false;
+            }
+            Retire(Entry.second);
+            return true;
+        }));
+    };
+    return RetireUnmarked(
+               Impl->MeshesByPath,
+               [&](const CachedGpuMesh& Mesh) {
+                   Impl->RetireMeshRanges(Mesh);
+               }
+           ) +
+        RetireUnmarked(
+               Impl->MaterialsByPath,
+               [&](const CachedGpuMaterial& Material) {
+                   Impl->RetireMaterialSlot(Material);
+               }
+        ) +
+        RetireUnmarked(Impl->TexturesByPath, [&](const CachedGpuTexture& Texture) {
+               Impl->RetireTextureResources(Texture);
+           });
 }
 
 rhi::BufferHandle GpuAssetCache::GetVertexBuffer() const noexcept {

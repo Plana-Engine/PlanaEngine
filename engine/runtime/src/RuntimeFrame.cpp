@@ -230,6 +230,7 @@ void Runtime::PollHotReloadIfDue() {
         return;
     }
     Self->HotReloadPollTimer.Reset();
+    UpdateAssetRecook();
     const u32 Reloaded = PollHotReload() + PollShaderHotReload();
     if (!Self->FullReloadRequested) {
         return;
@@ -396,6 +397,7 @@ std::optional<f64> Runtime::RunFixedTick(
 
     Context.Input.ClearKeyTransitions();
     ++Self->Stats.SimTicksExecuted;
+    CaptureKeyframeIfDue();
     return Time.DeltaSec;
 }
 

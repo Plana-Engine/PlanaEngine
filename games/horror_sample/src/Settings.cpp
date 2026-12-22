@@ -109,19 +109,17 @@ void RegisterSettingsComponents(gameplay::GameComponentRegistrar& Components) {
 void RegisterSettingsSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Title,
-        {.Name = "horror_sample.open_settings",
-         .Stage = world::SystemStage::Input,
-         .After = {"horror_sample.spawn_player"}},
+        {.Name = "horror_sample.open_settings", .Stage = world::SystemStage::Input},
         OpenSettings
     );
     Systems.AddInState(
         HorrorState::Title,
-        {.Name = "horror_sample.handle_settings_actions", .Stage = world::SystemStage::PrePhysics},
+        {.Name = "horror_sample.handle_settings_actions", .Stage = world::SystemStage::Gameplay},
         HandleSettingsActions
     );
     Systems.AddInState(
         HorrorState::Title,
-        {.Name = "horror_sample.show_settings", .Stage = world::SystemStage::PostPhysics},
+        {.Name = "horror_sample.show_settings", .Stage = world::SystemStage::Gameplay},
         ShowSettings
     );
 }

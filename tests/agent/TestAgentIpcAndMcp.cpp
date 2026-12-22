@@ -321,6 +321,35 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     EngineRuntime.Shutdown();
 }
 
+TEST_CASE("An MCP answer carries the warnings logged since the last answer", "[agent][mcp]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+    plana::agent::EditorCommandRegistry Commands(Engine);
+    plana::agent::AgentDispatcher Dispatcher(Commands, "test");
+    PLANA_LOG_WARN("logged before the AI connects");
+    plana::agent::McpServerBridge Bridge(Dispatcher);
+    const auto Ask = [&](const plana::core::Json& Arguments) {
+        return plana::core::Json(CallMcpTool(Bridge, 1, "engine_state", Arguments)["structuredContent"]);
+    };
+    const plana::core::Json Good{{"subsystem", "jobs"}};
+
+    CHECK_FALSE(Ask(Good).Contains("new_log_problems"));
+    PLANA_LOG_INFO("nothing wrong");
+    CHECK_FALSE(Ask(Good).Contains("new_log_problems"));
+    PLANA_LOG_WARN("the paint is broken");
+    const plana::core::Json Problems = Ask(Good)["new_log_problems"];
+    REQUIRE(Problems["lines"].Size() == 1u);
+    CHECK(Problems["lines"][0]["message"] == plana::core::Json("the paint is broken"));
+    CHECK_FALSE(Ask(Good).Contains("new_log_problems"));
+
+    PLANA_LOG_ERROR("the floor is broken");
+    CHECK(Ask({{"subsystem", "no_such_part"}}).Contains("new_log_problems"));
+}
+
 TEST_CASE("JSON-RPC Content-Length headers match any letter case and refuse trailing junk", "[agent][ipc][mcp]") {
     using plana::agent::ContentLengthHeader;
     using plana::agent::ParseContentLengthHeader;

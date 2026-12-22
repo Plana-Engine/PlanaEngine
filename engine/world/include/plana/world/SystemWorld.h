@@ -291,10 +291,24 @@ private:
     World* Target = nullptr;
 };
 
+// Has no default, so a placement that names no stage does not compile.
+template <SchedulerStage StageType>
+struct RequiredStage {
+    StageType Value;
+
+    constexpr RequiredStage(StageType InValue) noexcept  // NOLINT(google-explicit-constructor)
+        : Value(InValue) {}
+    constexpr operator StageType() const noexcept {  // NOLINT(google-explicit-constructor)
+        return Value;
+    }
+};
+
+// Within its stage a system runs after the systems that write what it reads. After and Before order what the declared
+// access cannot: both write the same data, each reads what the other writes, or the value of the last tick is wanted.
 template <SchedulerStage StageType>
 struct BasicSystemPlacement {
     std::string Name{};
-    StageType Stage = StagesOf<StageType>.front();
+    RequiredStage<StageType> Stage;
     std::vector<std::string> After{};
     std::vector<std::string> Before{};
 };

@@ -65,9 +65,14 @@ struct ScrollTestWorld {
         return Entity;
     }
 
-    void Update() {
+    void Update(u64 ImageRevision = 0) {
         REQUIRE(Ui.Update(
-            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+            ui::UiFrameOptions{
+                .DeltaSec = 1.0 / 60.0,
+                .DisplayWidthPixels = 1920,
+                .DisplayHeightPixels = 1080,
+                .ImageRevision = ImageRevision,
+            }
         ));
     }
 
@@ -233,6 +238,17 @@ TEST_CASE("An ImageNode draws its image over its box once the renderer has it", 
     CHECK(std::ranges::count(Test.Asked, std::string("game://ui/icon.png")) == 1);
     CHECK(std::ranges::count(Test.Asked, std::string("game://ui/missing.png")) == 2);
     CHECK(Test.Ui.Inspect()["images"] == core::Json(1u));
+}
+
+TEST_CASE("A new image revision resolves an ImageNode's image again", "[ui][image]") {
+    ScrollTestWorld Test;
+    const world::EntityId Icon = Test.Spawn(Box(64.0f, 64.0f));
+    Test.Entities().AddOrReplace<ui::ImageNodeComponent>(Icon, ui::ImageNodeComponent{.Image = "game://ui/icon.png"});
+    Test.Update();
+    Test.Update(1);
+    CHECK(Test.Asked.size() == 2u);
+    Test.Update(1);
+    CHECK(Test.Asked.size() == 2u);
 }
 
 TEST_CASE("A panel style image draws as a 9-slice over the fill", "[ui][image]") {

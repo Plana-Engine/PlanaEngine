@@ -2,6 +2,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -70,6 +71,7 @@ class AnimationEngine;
 namespace plana::ui {
 class UiWorld;
 struct UiInput;
+struct UiInputUse;
 }  // namespace plana::ui
 
 namespace plana::runtime {
@@ -134,8 +136,10 @@ struct RuntimeConfig {
     std::string SaveDirectory;
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
+    bool KeepRewindKeyframes = true;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
+    std::optional<bool> EnableAssetRecook{};
     std::string ShaderSearchDirectory{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
@@ -258,6 +262,8 @@ public:
     void SetPlaySpeed(f64 Speed) noexcept;
     [[nodiscard]] f64 GetPlaySpeed() const noexcept;
     [[nodiscard]] const core::LogHistory& GetLogHistory() const noexcept;
+    // Why each changed file still keeps its old version, by path; a file leaves once it loads.
+    [[nodiscard]] const std::map<std::string, std::string>& GetReloadFailures() const noexcept;
 
     [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] core::Result<void> SaveScene(
@@ -281,6 +287,8 @@ public:
 
     u32 PollHotReload();
     void RequestFullReload() noexcept;
+    // Loads a cooked asset manifest, swapping the assets it changes, and watches it from then on.
+    [[nodiscard]] core::Result<void> LoadAssetManifest(std::string_view LogicalPath);
     u32 PollShaderHotReload();
 
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
@@ -391,11 +399,14 @@ private:
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);
-    void SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels);
+    void SetUiTextInput(const platform::TextInputRequest& Request);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     void WatchShaderSources();
+    void WatchAssetSources();
+    void UpdateAssetRecook();
+    void ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded);
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
 
     struct FrameClock;
@@ -493,11 +504,16 @@ private:
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
+    void CaptureKeyframeIfDue();
+    [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
+    [[nodiscard]] core::Result<core::Json> RewindFromKeyframe(f64 TargetSec);
 
     struct Impl;
     std::unique_ptr<Impl> Self;
 };
 
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
+// ToWindow scales the UI's pixels to the window's points.
+[[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow);
 
 }  // namespace plana::runtime

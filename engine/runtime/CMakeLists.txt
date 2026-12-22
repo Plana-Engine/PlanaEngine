@@ -1,5 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Runtime)
 add_library(plana_runtime STATIC
+    src/AssetCooking.cpp
+    src/AssetRecooker.cpp
     src/AudioSystems.cpp
     src/EntityBounds.cpp
     src/FrameHistory.cpp
@@ -15,6 +17,7 @@ add_library(plana_runtime STATIC
     src/RuntimeFrame.cpp
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
+    src/RuntimeKeyframes.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp

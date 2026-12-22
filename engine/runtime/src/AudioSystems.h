@@ -58,6 +58,9 @@ public:
         return Cues;
     }
     [[nodiscard]] u32 NextDraw() noexcept;
+    [[nodiscard]] u32& GetDrawCount() noexcept {
+        return DrawCount;
+    }
     [[nodiscard]] f32& GetReverbDecaySec() noexcept {
         return ReverbDecaySec;
     }

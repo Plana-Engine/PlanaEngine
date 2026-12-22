@@ -74,6 +74,21 @@ core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::s
     return Strings;
 }
 
+UiFileReader ReaderForPurpose(UiPurpose Purpose, UiFileReader ReadFile) {
+    if (Purpose == UiPurpose::Runtime || !ReadFile) {
+        return ReadFile;
+    }
+    return [ReadFile = std::move(ReadFile)](std::string_view Path) -> core::Result<std::vector<u8>> {
+        if (!Path.starts_with("engine://")) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("'{}': Editor UI reads only engine:// files, so a game cannot change it", Path)
+            );
+        }
+        return ReadFile(Path);
+    };
+}
+
 struct ScreenFile {
     std::string Path;
     core::Json Scene;
@@ -88,9 +103,9 @@ struct ScreenFile {
 struct UiWorld::Impl {
     explicit Impl(UiWorldConfig Config)
         : Purpose(Config.Purpose)
-        , ReadFile(Config.ReadFile)
+        , ReadFile(ReaderForPurpose(Config.Purpose, std::move(Config.ReadFile)))
         , DefaultLanguage(std::move(Config.DefaultLanguage))
-        , Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels)
+        , Text(ReadFile, Config.GlyphAtlasSizePixels)
         , Images(std::move(Config.ResolveImage))
         , Videos(std::move(Config.PlayVideo)) {}
 
@@ -769,6 +784,7 @@ UiInputUse UiWorld::HandleInput(const UiInput& Input) {
 bool UiWorld::Update(const UiFrameOptions& Options) {
     PLANA_PROFILE_SCOPE("UiWorld::Update");
     world::World& Entities = Self->Entities;
+    Self->Images.ForgetSwapped(Options.ImageRevision);
     if (auto* Time = Entities.TryGetResource<UiTime>(); Time != nullptr) {
         Time->DeltaSec = std::max(0.0, Options.DeltaSec);
         Time->ElapsedSec += Time->DeltaSec;

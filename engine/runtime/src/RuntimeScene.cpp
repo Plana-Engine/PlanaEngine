@@ -9,6 +9,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <thread>
 #include <unordered_set>
 #include <utility>
@@ -39,8 +41,10 @@
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/JsonFileLibrary.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -57,6 +61,8 @@
 namespace plana::runtime {
 
 namespace {
+
+constexpr std::string_view ShaderPathPrefix = "shader/";
 
 [[nodiscard]] bool IsPrefabFile(std::string_view Path) {
     return Path.ends_with(core::PrefabFileSuffix);
@@ -805,7 +811,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 void Runtime::ResetRuntimeSession() {
     Self->UiScreenChanges = {};
     Self->UiTakesAllInput = false;
-    SetUiTextInput(false, {}, {});
+    SetUiTextInput({});
     if (Self->Ui != nullptr && Self->Config.InitialUiScreenPath.empty()) {
         Self->Ui->ClearScreens();
         if (Self->UiVideos != nullptr) {
@@ -862,7 +868,8 @@ void Runtime::WatchShaderSources() {
     }
     std::ranges::sort(Sources);
     for (const std::filesystem::path& Source : Sources) {
-        const std::string Logical = "shader/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
+        const std::string Logical =
+            std::string(ShaderPathPrefix) + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         WatchForHotReload(Self->ShaderWatcher, Logical, Source.string());
     }
     PLANA_LOG_INFO("Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
@@ -878,17 +885,73 @@ u32 Runtime::PollShaderHotReload() {
         return 0;
     }
     const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
+    // A reload compiles every shader, so its result replaces the last one.
+    std::erase_if(Self->ReloadFailures, [](const auto& Failure) {
+        return Failure.first.starts_with(ShaderPathPrefix);
+    });
     if (!Result.Success) {
-        PLANA_LOG_WARN(
-            "Shader reload after '{}' failed; previous shaders kept:\n{}",
+        ReportReload(
+            "shader",
             Events.front().LogicalPath,
-            Result.Diagnostics
+            core::Fail(core::ErrorCode::InvalidData, Result.Diagnostics)
         );
         return 0;
     }
     ++Self->Stats.ShaderHotReloadsApplied;
-    PLANA_LOG_INFO("Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
+    ReportReload("shader", Events.front().LogicalPath, {});
     return 1;
+}
+
+core::Result<void> Runtime::LoadAssetManifest(std::string_view LogicalPath) {
+    if (!std::ranges::contains(Self->WatchedManifestLogicalPaths, LogicalPath)) {
+        Self->WatchedManifestLogicalPaths.emplace_back(LogicalPath);
+    }
+    if (Self->Config.EnableHotReload) {
+        if (const std::string Physical = Self->Vfs.ResolveReadPath(LogicalPath); !Physical.empty()) {
+            WatchForHotReload(Self->Watcher, LogicalPath, Physical);
+        }
+    }
+    return Self->Assets.ReloadManifest(LogicalPath);
+}
+
+void Runtime::WatchAssetSources() {
+    Self->Recooker.reset();
+    const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath);
+    std::error_code Error;
+    if (!Self->Config.EnableHotReload ||
+        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) || Manifest.empty() ||
+        !std::filesystem::is_regular_file(FindCooker(), Error)) {
+        return;
+    }
+    const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
+    Self->Recooker = std::make_unique<AssetRecooker>(Content, Self->BackgroundJobs);
+    PLANA_LOG_INFO("Changed models, textures and sounds in '{}' are cooked and swapped", platform::PathToUtf8(Content));
+}
+
+void Runtime::UpdateAssetRecook() {
+    if (Self->Recooker == nullptr) {
+        return;
+    }
+    const std::optional<AssetRecooker::Outcome> Done = Self->Recooker->Update();
+    if (!Done.has_value()) {
+        return;
+    }
+    ReportReload("asset", "game://" + Done->Source, Done->Cooked);
+    if (!Done->Cooked || std::ranges::contains(Self->WatchedManifestLogicalPaths, GameAssetManifestPath)) {
+        return;
+    }
+    // The game's first cooked asset: no manifest was there to watch.
+    ReportReload("cooked asset manifest", std::string(GameAssetManifestPath), LoadAssetManifest(GameAssetManifestPath));
+}
+
+void Runtime::ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded) {
+    if (Loaded) {
+        Self->ReloadFailures.erase(Path);
+        PLANA_LOG_INFO("Live-reloaded {} '{}'", Kind, Path);
+    } else {
+        Self->ReloadFailures.insert_or_assign(Path, Loaded.error().Message);
+        PLANA_LOG_WARN("{} '{}' reload failed, kept the old one: {}", Kind, Path, Loaded.error().Message);
+    }
 }
 
 core::Result<core::Json> Runtime::ReadUiScreenFile(std::string_view Path) {
@@ -981,19 +1044,17 @@ u32 Runtime::PollHotReload() {
     const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless) || Self->FullReloadRequested;
     const std::vector<platform::WatchedFileEvent> Events = Self->Watcher.PollChanges(ForceHash);
     u32 Reloaded = 0;
-    const auto Report = [&](std::string_view Kind, std::string_view Path, const core::Result<void>& Applied) {
+    const auto Report = [&](std::string_view Kind, const std::string& Path, const core::Result<void>& Applied) {
+        ReportReload(Kind, Path, Applied);
         if (Applied) {
             ++Reloaded;
             ++Self->Stats.HotReloadEventsApplied;
-            PLANA_LOG_INFO("Live-reloaded {} '{}'", Kind, Path);
-        } else {
-            PLANA_LOG_WARN("{} '{}' reload failed, kept the old one: {}", Kind, Path, Applied.error().Message);
         }
     };
     for (const platform::WatchedFileEvent& Event : Events) {
         std::optional<core::Json> ParsedText = core::Json::Parse(Event.Content);
         if (!ParsedText.has_value()) {
-            PLANA_LOG_WARN("Ignored malformed JSON in '{}'", Event.LogicalPath);
+            Report("JSON", Event.LogicalPath, core::Fail(core::ErrorCode::InvalidData, "malformed JSON"));
             continue;
         }
         const core::Json& Parsed = *ParsedText;

@@ -171,8 +171,7 @@ public:
     void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
         Systems.Add(
             {.Name = "affordance_override_test.evaluate_cards",
-             .Stage = world::SystemStage::PostPhysics,
-             .After = {"gameplay.interaction_candidates"},
+             .Stage = world::SystemStage::Gameplay,
              .Before = {"gameplay.interaction"}},
             EvaluateKeyCardOverrides
         );

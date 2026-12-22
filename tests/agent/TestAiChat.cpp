@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -19,6 +20,7 @@
 #include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
+#include "plana/agent/AiChatReloadNotice.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
 #include "plana/core/CanonicalJson.h"
@@ -362,6 +364,39 @@ TEST_CASE("A build result reaches the AI before the messages that waited for it"
     REQUIRE(Replies.size() == 2u);
     CHECK(Replies[0].Text.ends_with("build result"));
     CHECK(Replies[1].Text.ends_with("is it done?"));
+}
+
+TEST_CASE("A failed reload wakes an idle AI once", "[agent][ai_chat]") {
+    using plana::agent::AiChatReloadNotice;
+    using Failures = std::map<std::string, std::string>;
+    AiChatReloadNotice Notice;
+    AiChatReloadNotice::TimePoint Now{};
+    // Asks as the first frame that sees Failed does, then once the failure has settled.
+    const auto Settle = [&](const Failures& Failed, bool Idle = true) {
+        CHECK_FALSE(Notice.Update(Failed, Idle, Now).has_value());
+        Now += AiChatReloadNotice::SettleTime;
+        return Notice.Update(Failed, Idle, Now);
+    };
+    const Failures Broken{{"game://a.png", "unknown image type"}, {"shader/b.slang", "syntax error"}};
+
+    CHECK_FALSE(Settle({}).has_value());
+    CHECK_FALSE(Settle(Broken, false).has_value());
+    const std::optional<std::string> Told = Notice.Update(Broken, true, Now);
+    REQUIRE(Told.has_value());
+    CHECK(plana::test::ValueOf(Told).contains("game://a.png: unknown image type"));
+    CHECK(plana::test::ValueOf(Told).contains("shader/b.slang: syntax error"));
+    CHECK_FALSE(Settle(Broken).has_value());
+
+    // A file that loads again and breaks again is news.
+    CHECK_FALSE(Settle({}).has_value());
+    CHECK(Settle(Broken).has_value());
+
+    // Fixes that keep failing stop waking the AI until the person writes.
+    CHECK(Settle({{"game://a.png", "third problem"}}).has_value());
+    const Failures Fourth{{"game://a.png", "fourth problem"}};
+    CHECK_FALSE(Settle(Fourth).has_value());
+    Notice.OnPersonMessage();
+    CHECK(Notice.Update(Fourth, true, Now).has_value());
 }
 
 TEST_CASE("AI chat shows the agent's permission options and sends the chosen one", "[agent][ai_chat]") {

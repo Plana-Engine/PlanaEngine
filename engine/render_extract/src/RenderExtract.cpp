@@ -1120,7 +1120,10 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
         return Added;
     }
     if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "render_extract.view", .Stage = world::SystemStage::Extract}, &ResolveFrameView)
+            world::MakeSystem(
+                {.Name = "render_extract.view", .Stage = world::SystemStage::Extract, .Before = {"physics.debug_draw"}},
+                &ResolveFrameView
+            )
         );
         !Added) {
         return Added;

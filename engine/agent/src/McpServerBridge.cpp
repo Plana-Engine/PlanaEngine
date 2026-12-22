@@ -123,7 +123,10 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
 }  // namespace
 
 McpServerBridge::McpServerBridge(AgentDispatcher& InDispatcher)
-    : Dispatcher(InDispatcher) {}
+    : Dispatcher(InDispatcher) {
+    core::Json Unseen;
+    AddNewProblems(Unseen);
+}
 
 core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
     if (!Message.IsObject()) {
@@ -261,6 +264,17 @@ core::Json McpServerBridge::BuildToolList() const {
     return ToolsArray;
 }
 
+void McpServerBridge::AddNewProblems(core::Json& Answer) {
+    core::Json Read = Dispatcher.GetCommands().ReadNewProblems(LogSequenceSeen);
+    LogSequenceSeen = Read["last_sequence"].AsU64().value_or(LogSequenceSeen);
+    if (Answer.IsObject() && !Read["lines"].IsEmpty()) {
+        Answer["new_log_problems"] = core::Json{
+            {"lines", std::move(Read["lines"])},
+            {"omitted", std::move(Read["omitted"])},
+        };
+    }
+}
+
 core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Json& Params) {
     if (!Params.Contains("name") || !Params["name"].IsString()) {
         return MakeMcpError(Id, RpcInvalidParams, "tools/call requires string parameter 'name'");
@@ -283,7 +297,8 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
     }
 
     if (IsError) {
-        const core::Json ErrorObject{{"error", ErrorMessage}};
+        core::Json ErrorObject{{"error", ErrorMessage}};
+        AddNewProblems(ErrorObject);
         return MakeMcpResult(
             Id,
             core::Json{
@@ -297,6 +312,7 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
         );
     }
 
+    AddNewProblems(ToolResult);
     core::Json ContentBlocks = core::Json::MakeArray();
     std::string Base64Png;
     if (ToolResult.IsObject() && ToolResult.Contains("png_base64") && ToolResult["png_base64"].IsString()) {
