@@ -1,7 +1,5 @@
 #pragma once
 
-// What render_extract.extract reads, through one view (RenderExtract.h).
-
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"

@@ -35,7 +35,6 @@ i32 RunShippingGame(
         return 0;
     }
     ApplyLogLevels(*Parsed);
-    // A player's PC has no Vulkan SDK, and the validation layers only help development.
     LaunchOptions Options = *Parsed;
     Options.EnableValidation = false;
 

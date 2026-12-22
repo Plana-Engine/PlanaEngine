@@ -1,9 +1,3 @@
-// Reflection probe capture helpers (fullscreen passes writing one cube face of one mip each):
-// Mode 0: copies a rendered face view (2D, the renderer's usual flipped-Y screen layout) into the capture cube face,
-//         by projecting each cube texel's direction through that face view's rotation-only view-projection.
-// Mode 1: fills a mip of the source cube from the capture cube's mip 0 with a 4x4 box of taps over the texel's
-//         footprint, so the GGX prefilter and irradiance passes can read blurred mips.
-
 import PbrCommon;
 
 struct ReflectionProbeCapturePushConstants {
@@ -32,7 +26,6 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     return Out;
 }
 
-// Cube face texel -> direction (Vulkan cube map convention, same as IblBake.slang).
 float3 CubeFaceUvToDirectionUnnormalized(uint FaceIndex, float2 Uv) {
     float U = Uv.x * 2.0 - 1.0;
     float V = Uv.y * 2.0 - 1.0;

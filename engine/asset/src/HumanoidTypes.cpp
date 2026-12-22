@@ -161,9 +161,6 @@ HumanoidBoneId ParseHumanoidBoneId(std::string_view Name) noexcept {
             return Entry.Id;
         }
     }
-    // VRM 0.x thumb naming aliases:
-    // VRM 0.x used thumbProximal / thumbIntermediate / thumbDistal instead of
-    // metacarpal/proximal/distal.
     if (EqualsAlnumIgnoreCase(Name, "leftthumbintermediate")) {
         return HumanoidBoneId::LeftThumbProximal;
     }
@@ -177,8 +174,6 @@ HumanoidBoneId ParseVrm0HumanoidBoneId(std::string_view Name) noexcept {
     if (Name.empty()) {
         return HumanoidBoneId::Invalid;
     }
-    // VRM 0.x names the 3 thumb segments thumbProximal (metacarpal) / thumbIntermediate (proximal)
-    // / thumbDistal (distal), whereas VRM 1.0 uses thumbMetacarpal / thumbProximal / thumbDistal.
     if (EqualsAlnumIgnoreCase(Name, "leftthumbproximal")) {
         return HumanoidBoneId::LeftThumbMetacarpal;
     }
@@ -634,8 +629,6 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar) {
 
 namespace {
 
-// A rig joint name reduced to a bare humanoid token: namespace and rig prefixes (Mixamo, Rigify, VRM) dropped, side
-// suffixes turned into a left/right prefix, then only lowercase letters and digits.
 [[nodiscard]] std::string NormalizeRigJointName(std::string_view RawName) {
     std::string Name(RawName);
     if (const usize Colon = Name.rfind(':'); Colon != std::string::npos) {
@@ -774,7 +767,6 @@ constexpr std::array<FingerAlias, 90> FingerAliases = {{
     {"rightpinky3", HumanoidBoneId::RightLittleDistal},
 }};
 
-// The humanoid bone a normalized joint name stands for, by its exact name or a known rig alias.
 [[nodiscard]] HumanoidBoneId MatchHumanoidBoneAlias(std::string_view Clean) {
     const HumanoidBoneId Exact = ParseHumanoidBoneId(Clean);
     if (Exact != HumanoidBoneId::Invalid) {
@@ -851,7 +843,6 @@ constexpr std::array<FingerAlias, 90> FingerAliases = {{
     return HumanoidBoneId::Invalid;
 }
 
-// Maps each humanoid bone to the first joint whose name matches it; a joint named "root" stands in for missing hips.
 void MapHumanoidBonesByName(
     const SkeletonAssetData& Skeleton,
     const std::vector<core::Mat4>& BindModel,
@@ -887,7 +878,6 @@ void MapHumanoidBonesByName(
     }
 }
 
-// Sets the reference hips height and total height from the bind pose, measured from the lowest foot (or 0).
 void MeasureAvatarHeights(const std::vector<core::Mat4>& BindModel, HumanoidAvatarData& Avatar) {
     f32 MinFootY = 0.0f;
     bool HasFootY = false;
@@ -1208,7 +1198,6 @@ core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     Parsed.ReferenceHipsHeightM = std::max(0.10f, Parsed.ReferenceHipsHeightM);
     Parsed.TotalHeightM = std::max(0.20f, Parsed.TotalHeightM);
 
-    // "bones": VRM bone name -> {joint_index, joint_name, rotations}, or just the joint name.
     Reader.ReadObject("bones", [&Parsed](core::JsonObjectReader& Bones) {
         for (const std::string& Key : Bones.Keys()) {
             const HumanoidBoneId BoneId = ParseHumanoidBoneId(Key);

@@ -1,5 +1,3 @@
-// Device deferred deletion: GPU objects are destroyed once the frames that used them have finished.
-
 #include "DeviceInternal.h"
 
 namespace plana::rhi {

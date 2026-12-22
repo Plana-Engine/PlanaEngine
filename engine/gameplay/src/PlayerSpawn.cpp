@@ -13,7 +13,7 @@ namespace {
 
 [[nodiscard]] bool IsStartTaken(PlayerStartWorld World, const world::TransformComponent& Start) {
     bool Taken = false;
-    World.Each<PlayerComponent>([&](world::EntityId /*Player*/, const PlayerComponent& Player) {
+    World.Each<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
         const auto* const Character = World.TryGet<world::TransformComponent>(Player.Controlled);
         Taken = Taken ||
             (Character != nullptr && Character->Position.DistanceTo(Start.Position) < PlayerStartOccupiedRadiusM);
@@ -49,12 +49,11 @@ std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
     if (!World.Find<PlayerStartComponent>().IsValid()) {
         return std::nullopt;
     }
-    const world::EntityId Found =
-        World.Find<PlayerStartComponent, world::TransformComponent>([&](world::EntityId /*Start*/,
-                                                                        const PlayerStartComponent& /*Marker*/,
-                                                                        const world::TransformComponent& Transform) {
+    const world::EntityId Found = World.Find<PlayerStartComponent, world::TransformComponent>(
+        [&](world::EntityId, const PlayerStartComponent&, const world::TransformComponent& Transform) {
             return !IsStartTaken(World, Transform);
-        });
+        }
+    );
     if (!Found.IsValid()) {
         PLANA_LOG_ERROR("No PlayerStart for a player: every PlayerStart of scene '{}' is taken", World.GetSceneName());
         PLANA_ASSERT(false, "every PlayerStart of scene '{}' has a player's character on it", World.GetSceneName());

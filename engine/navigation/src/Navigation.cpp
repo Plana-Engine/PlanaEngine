@@ -128,12 +128,12 @@ void NavigationService::Build(
         PLANA_LOG_WARN("No navigation mesh: the scene has no static colliders");
         return;
     }
-    core::Result<NavigationMesh> Made = NavigationMesh::Build(Triangles, Config, Jobs, nullptr, Cooked);
-    if (!Made) {
-        PLANA_LOG_WARN("No navigation mesh: {}", Made.error().Message);
+    core::Result<NavigationMesh> BuildResult = NavigationMesh::Build(Triangles, Config, Jobs, nullptr, Cooked);
+    if (!BuildResult) {
+        PLANA_LOG_WARN("No navigation mesh: {}", BuildResult.error().Message);
         return;
     }
-    Mesh = std::make_shared<NavigationMesh>(std::move(*Made));
+    Mesh = std::make_shared<NavigationMesh>(std::move(*BuildResult));
 }
 
 void NavigationService::BeginRebuild(
@@ -143,38 +143,35 @@ void NavigationService::BeginRebuild(
 ) {
     Pending = std::make_shared<PendingBuild>();
     Pending->Origin = InOrigin;
-    // Capture only owned snapshots. Reset can abandon the result while a worker finishes. Tiles from a mesh around
-    // another origin share no coordinates, so it is no previous mesh to reuse.
-    const std::shared_ptr<const NavigationMesh> Previous = InOrigin == Origin ? Mesh : nullptr;
-    Pending->Work = Jobs.Dispatch([Output = Pending, Previous, Input = std::move(Triangles), Settings = Config, &Jobs] {
-        Output->Result.emplace(NavigationMesh::Build(Input, Settings, &Jobs, Previous.get()));
-    });
+    const std::shared_ptr<const NavigationMesh> MeshAtSameOrigin = InOrigin == Origin ? Mesh : nullptr;
+    Pending->Work =
+        Jobs.Dispatch([Output = Pending, MeshAtSameOrigin, Input = std::move(Triangles), Settings = Config, &Jobs] {
+            Output->Result.emplace(NavigationMesh::Build(Input, Settings, &Jobs, MeshAtSameOrigin.get()));
+        });
 }
 
 void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
     if (!Pending) {
         return;
     }
-    // Always publish on the next fixed tick, independent of worker timing.
-    const auto Completed = std::exchange(Pending, nullptr);
-    Jobs.Wait(Completed->Work);
-    if (!Completed->Result) {
+    const auto FinishedBuild = std::exchange(Pending, nullptr);
+    Jobs.Wait(FinishedBuild->Work);
+    if (!FinishedBuild->Result) {
         return;
     }
-    auto& Made = *Completed->Result;
-    if (!Made) {
-        if (Made.error().Code != core::ErrorCode::InvalidData) {
-            PLANA_LOG_WARN("Navigation rebuild failed: {}", Made.error().Message);
+    auto& BuildResult = *FinishedBuild->Result;
+    if (!BuildResult) {
+        if (BuildResult.error().Code != core::ErrorCode::InvalidData) {
+            PLANA_LOG_WARN("Navigation rebuild failed: {}", BuildResult.error().Message);
             return;
         }
         Mesh.reset();
     } else {
-        // Compare the shared static tiles. Obstacles can hide whole tiles or split them into several layers.
-        if (Mesh && Completed->Origin == Origin && Made->ReusesStaticTilesOf(*Mesh)) {
+        if (Mesh && FinishedBuild->Origin == Origin && BuildResult->ReusesStaticTilesOf(*Mesh)) {
             return;
         }
-        Mesh = std::make_shared<NavigationMesh>(std::move(*Made));
-        Origin = Completed->Origin;
+        Mesh = std::make_shared<NavigationMesh>(std::move(*BuildResult));
+        Origin = FinishedBuild->Origin;
     }
     ++MeshVersion;
 }

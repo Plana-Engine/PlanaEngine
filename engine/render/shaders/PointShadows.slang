@@ -1,7 +1,3 @@
-// Single-tap shadows at a point with no surface (fog froxels, particle centers): no normal offset, one compare tap.
-//
-// Textually included after LocalLighting.slang by shaders that declare BindlessShadowArrays and LocalShadowBuffers.
-
 float SampleSunShadowAtPoint(GpuSceneGlobals Globals, float3 P) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
         return 1.0;

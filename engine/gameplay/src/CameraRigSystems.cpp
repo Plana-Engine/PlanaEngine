@@ -58,10 +58,6 @@ using DrawnCameraSystemWorld = world::SystemWorld<
         PlayerComponent>,
     world::Writes<world::DrawnCamera>>;
 
-// A spring-arm camera drawn between ticks orbits by the look input no tick has taken yet, around its focus as drawn
-// this frame, with the arm swept against walls again (ResolveThirdPersonView). nullopt for any other
-// camera or when the frame shows the latest tick. When simulation and rendering run on separate threads (ROADMAP "CPU
-// 프레임 병렬화"), this sweep must not query the physics world the simulation thread is changing.
 std::optional<CameraRigView> ResolveThirdPersonDrawView(
     const DrawnCameraSystemWorld& World,
     const world::FrameTime& Time,
@@ -98,7 +94,6 @@ std::optional<core::Quat> ResolveFirstPersonDrawLook(
     return glm::normalize(TickTransform.Rotation * glm::inverse(Local->Rotation) * *Turned);
 }
 
-// Where the active camera's own rig puts the view this frame, between the fixed ticks.
 world::GlobalTransformComponent ResolveRigPose(
     const DrawnCameraSystemWorld& World,
     world::EntityId CameraEntity,
@@ -122,8 +117,6 @@ world::GlobalTransformComponent ResolveRigPose(
     return Pose;
 }
 
-// Starts, continues or ends the ease from the previous active camera (CameraComponent::BlendInSec), and counts a
-// jump of the view (ViewCutSerial) when the switch has no blend or the camera marked a cut.
 void TrackCameraSwitch(
     world::DrawnCamera& Drawn,
     const world::DrawnCamera& Previous,
@@ -147,7 +140,6 @@ void TrackCameraSwitch(
         Drawn.BlendFromPose = Previous.BlendFromPose;
         Drawn.BlendFromProjection = Previous.BlendFromProjection;
         Drawn.BlendDurationSec = Previous.BlendDurationSec;
-        // The scene can be drawn more than once a frame (a capture); the ease advances once per frame.
         const f64 Advance = Time.Frame != Previous.Frame ? std::max(Time.GameDeltaSec, 0.0) : 0.0;
         Drawn.BlendElapsedSec = Previous.BlendElapsedSec + Advance;
     }

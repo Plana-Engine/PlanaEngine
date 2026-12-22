@@ -84,7 +84,6 @@ f32 Renderer::ImplState::FogLightChange(const RenderVolumetricSettings& Fog) {
 bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingSlot, u32 ViewW, u32 ViewH) {
     VolumetricFog.FogActive = false;
     const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
-    // The froxel grid and its light rays start at the eye; an orthographic view has none, so it draws without fog.
     if (!Fog.Enabled || Camera.Orthographic || IsRawVisualizationMode(ActiveScene.PostProcess.VisualizationMode)) {
         VolumetricFog.FogHistoryValid = false;
         return true;

@@ -111,7 +111,7 @@ float4 MaskFragmentMain(MaskVertexOutput Input) : SV_Target0 {
                               .Sample(Input.Uv0)
                               .a *
                           Material.BaseColorFactor.a * Push.OutlineColor.a;
-            if (Alpha < Material.PbrFactors.w) {
+            if (Alpha < Material.GetAlphaCutoff()) {
                 discard;
             }
         }

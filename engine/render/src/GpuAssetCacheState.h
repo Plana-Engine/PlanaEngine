@@ -1,8 +1,5 @@
 #pragma once
 
-// GpuAssetCache's private state, shared by its files: GpuAssetCache.cpp (setup, frame bookkeeping, eviction),
-// GpuAssetCacheTextures.cpp, GpuAssetCacheMaterials.cpp and GpuAssetCacheMeshes.cpp (upload per asset kind).
-
 #include <array>
 #include <functional>
 #include <memory>
@@ -15,7 +12,6 @@
 
 namespace plana::render {
 
-// Buffer usages, the arena allocator and the cache entries only GpuAssetCache's files use.
 inline constexpr rhi::BufferUsage VertexArenaUsage = rhi::BufferUsage::Vertex | rhi::BufferUsage::Storage |
     rhi::BufferUsage::ShaderDeviceAddress | rhi::BufferUsage::AccelerationStructureInput;
 inline constexpr rhi::BufferUsage IndexArenaUsage = rhi::BufferUsage::Index | rhi::BufferUsage::Storage |
@@ -209,7 +205,6 @@ struct CachedGpuMesh {
     u64 LastUseMark = 0;
 };
 
-// How a geometry arena's GPU buffer grows when an allocation does not fit.
 struct ArenaGrowth {
     u32 MinSlack = 0;
     usize ElementBytes = 0;
@@ -270,7 +265,6 @@ struct GpuAssetCache::ImplState {
     u32 DefaultSolidMaterialIndex = 0;
     u32 DefaultCheckerMaterialIndex = 1;
     u32 DefaultGridMaterialIndex = 2;
-    // Slots [0, BuiltinMaterialCount) hold the built-in materials above and are never retired.
     static constexpr u32 BuiltinMaterialCount = 3;
 
     std::vector<GpuMaterialData> MaterialCpuTable;
@@ -295,7 +289,6 @@ struct GpuAssetCache::ImplState {
         u32& OutNewCap
     ) const noexcept;
 
-    // Initialize's steps, in order.
     [[nodiscard]] bool CreateArenaBuffers();
     [[nodiscard]] bool CreateDefaultTextures();
     void ResetBuiltinMaterials();
@@ -330,7 +323,6 @@ struct GpuAssetCache::ImplState {
         u32* OptionalBindlessSlot
     );
 
-    // Allocates Count elements in Arena, growing Buffer when the arena is full.
     [[nodiscard]] bool AllocateGrowing(
         LinearWithFreeListAllocator& Arena,
         rhi::BufferHandle& Buffer,
@@ -340,8 +332,6 @@ struct GpuAssetCache::ImplState {
         u32& OutOffset
     );
 
-    // Copies a loaded mesh into the arenas and fills MeshEntry; false (nothing kept) when the frame's upload budget
-    // or an arena runs out.
     [[nodiscard]] bool UploadCookedMesh(
         CachedGpuMesh& MeshEntry,
         const asset::MeshAssetData& CpuMesh,

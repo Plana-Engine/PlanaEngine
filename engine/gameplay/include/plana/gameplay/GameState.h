@@ -1,27 +1,5 @@
 #pragma once
 
-// Game flow state (Bevy's States): the game declares one enum of the states it moves through (Menu, Playing,
-// GameOver) with GameComponentRegistrar::RegisterGameState. The engine keeps the current state in the GameStateResource
-// resource and changes it only in the StateTransition stage, from a GameStateChangeRequest that a game system sends
-// (Sends<>) or an agent sends (world_send_request); the last request of a tick wins. Game systems run only in one state
-// (GameSystemRegistrar::AddInState) or once on entering or leaving it (AddOnEnter / AddOnExit), and an entity with
-// DespawnOnExitComponent is despawned, with its children, when the game leaves that state.
-//
-// One tick's transition, in the StateTransition stage:
-//   gameplay.state_transition   takes the request; GameStateResource says what was left (Exited) and entered (Entered)
-//   OnExit systems              of the state left
-//   gameplay.despawn_on_exit    queues the despawn of the entities of the state left
-//   gameplay.apply_state_exit   sync point: they are gone
-//   OnEnter systems             of the state entered
-//   sync point                  the stage's queued spawns and despawns apply
-// The first tick enters the initial state the same way (OnEnter runs; nothing is left), or the requested state when a
-// GameStateChangeRequest came before it (the initial state is then never entered nor left).
-//
-// A state registered as paused (an Esc menu: RegisterGameState(FlowState::Menu, {FlowState::Paused})) pauses the game:
-// from the tick after it is entered until it is left, every tick is a paused one (world::FixedTime::IsPaused), of the
-// game's systems only the state's own AddInState systems run, and the UI keeps its real-time clock. It is the same
-// paused tick tools make (Runtime::SetSimulationPaused), held apart from theirs: neither pause ends the other.
-
 #include <string>
 #include <string_view>
 #include <type_traits>

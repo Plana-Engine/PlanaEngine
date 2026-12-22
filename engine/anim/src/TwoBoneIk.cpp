@@ -69,7 +69,7 @@ void ComputeModelAndSkinningMatrices(
         return;
     }
 
-    ScratchVisitState.assign(JointCount, 0u);  // 0=unvisited, 1=visiting, 2=done
+    ScratchVisitState.assign(JointCount, 0u);
     auto EvaluateJoint = [&](auto&& Self, usize JIndex) -> void {
         if (ScratchVisitState[JIndex] == 2u) {
             return;
@@ -142,8 +142,6 @@ bool SolveTwoBoneIk(
         );
     }
 
-    // Preserve pre-IK model-space rotation of EndJoint so ankle alignment tilts relative to the
-    // animated foot orientation rather than compounding calf knee-bend pitch!
     const core::Quat PreIkEndModelRotation = core::ExtractRotation(InOutModelMatrices[EndIndex]);
 
     const core::Vec3 PositionA{InOutModelMatrices[RootIndex][3]};
@@ -248,7 +246,6 @@ bool SolveTwoBoneIk(
         OptionalVisitScratch
     );
 
-    // 3. Optional EndJoint alignment (ankle pitch/roll to ground normal or hand grip rotation).
     if (Target.AlignEndNormal || (Target.OverrideEndModelRotation && Target.EndRotationWeight > 1e-4f)) {
         const i32 EndParent = Skeleton.Joints[EndIndex].ParentIndex;
         const core::Quat EndParentModelRotation = (IsValidJointIndex(EndParent, JointCount))

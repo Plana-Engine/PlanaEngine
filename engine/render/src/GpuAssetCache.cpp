@@ -376,7 +376,6 @@ void GpuAssetCache::SetMaterialSampler(rhi::SamplerHandle MaterialSampler) {
         return;
     }
     Impl->MaterialSampler = MaterialSampler;
-    // The texture descriptors below are rewritten in place, and frames in flight still read them.
     Impl->Device->WaitIdle();
     for (const auto& [Key, Entry] : Impl->TexturesByPath) {
         if (Entry.Uploaded && !Entry.IsCubemap) {

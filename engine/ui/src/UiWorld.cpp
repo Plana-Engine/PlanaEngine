@@ -39,7 +39,6 @@ bool IsLanguageCode(std::string_view Code) {
 core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::string_view Language) {
     UiStrings Strings;
     bool AnyTable = false;
-    // The engine's tables have their own file name, so a game's table never sits at an engine file's path.
     for (const std::string_view PathFormat : {"engine://localization/engine_{}.json", "game://localization/{}.json"}) {
         const std::string Path = std::vformat(PathFormat, std::make_format_args(Language));
         const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
@@ -202,8 +201,6 @@ std::string OwnUuid(const core::Json& Entity) {
     return Entity["uuid"].AsString() != nullptr ? *Entity["uuid"].AsString() : std::string();
 }
 
-// Every Dropdown and Menu has one Popup child, and a Popup is such a child; a Tooltip is a Button's child, a TabPage a
-// Tabs' child, and a Splitter resizes a sibling Node.
 core::Result<void> CheckWidgetParents(const core::Json& Screen) {
     const std::string_view Popup = PopupComponent::DescribeType().Name;
     std::map<std::string, u32, std::less<>> PopupsOfOwner;
@@ -579,7 +576,6 @@ core::Result<core::Json> ReadListTemplate(
     return Template;
 }
 
-// A list in a list template lists an array field of its row's item; its items' kind shows only when they come.
 core::Result<core::FieldKind> FindRowListElementKind(const UiBindSource& Source, const UiListItemKind& Row) {
     if (Source.Resource != UiListItemSource || Source.Field.empty() || Row.ElementKind != core::FieldKind::Object) {
         return core::Fail(
@@ -617,8 +613,6 @@ core::Result<void> CheckScreenPurpose(UiPurpose Purpose, std::string_view Path, 
     return {};
 }
 
-// Reads the templates of the UiList in Components, and of each list in their rows. Row is the item kind of the list
-// whose template holds this one, or nothing for a list on the screen.
 core::Result<void> ReadList(
     const core::Json& Components,
     UiPurpose Purpose,

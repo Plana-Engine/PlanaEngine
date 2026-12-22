@@ -10,8 +10,6 @@ namespace plana::rhi {
 
 class Device;
 
-// Thin command recording wrapper over a Vulkan 1.3 command buffer.
-// No Vulkan SDK headers or Vk* types leak into public headers.
 class CommandList {
 public:
     CommandList() noexcept = default;
@@ -95,7 +93,6 @@ public:
 
     void BlitToSwapchain(TextureHandle SourceTexture);
 
-    // Records Vulkan 1.3 Synchronization2 GPU timestamp scope outside render pass instances.
     void BeginGpuTimestampScope(std::string_view ScopeName);
     void EndGpuTimestampScope();
 

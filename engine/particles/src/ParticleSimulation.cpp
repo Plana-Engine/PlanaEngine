@@ -85,8 +85,6 @@ void EmitBursts(ParticleEffectInstance& Instance) {
     return EndSec;
 }
 
-// Plays the instance again from its start: a Once effect bursts again and every emitter spawns from count 0, so with
-// the same seeds (MakeParticleSpawnSeed) it spawns the same particles.
 void RestartInstance(ParticleEffectInstance& Instance) {
     Instance.AgeSec = 0.0f;
     Instance.PendingBursts = Instance.Once ? 1u : 0u;

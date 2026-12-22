@@ -1,10 +1,5 @@
 #pragma once
 
-// The disk cache of ShaderCompiler (ShaderCompilerConfig::CacheDirectory): one file per module, entry point and
-// stage holding the SPIR-V, the reflection and the content hash of every source file the compile read. A cache file
-// is used only while each of those files still hashes the same, so a kept result never differs from a fresh compile;
-// a changed source overwrites the file on the next compile.
-
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -30,7 +25,6 @@ struct Entry {
 
 [[nodiscard]] u64 HashText(std::string_view Text) noexcept;
 
-// The cache file of Request in Directory; SlangBuildTag keeps results of another Slang build apart.
 [[nodiscard]] std::filesystem::path EntryPath(
     const std::filesystem::path& Directory,
     const ShaderCompileRequest& Request,

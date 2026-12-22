@@ -1,11 +1,5 @@
 #pragma once
 
-// What NPCs see and hear. An entity with PerceptionComponent looks for every PerceivableComponent entity in its sight
-// cone that no collider hides, and listens to the noises sent since its last look:
-//   World.SendRequest(ai::NoiseRequest{.Source = World.MakeRef(Player), .Position = Feet, .RangeM = 8.0f});
-// ai.perceive writes what it found in the observer's PerceptionRuntimeComponent each tick; the game decides what an NPC
-// does about it.
-
 #include <string_view>
 
 #include "plana/core/Angle.h"

@@ -1,9 +1,5 @@
 #pragma once
 
-// Plays the videos that UI VideoNodes show (ui::UiVideoPlayer). Each Node gets a VideoDecoder, the video's sound as
-// an audio stream, and three plane textures. The picture follows the sound's cursor, which the fixed-tick audio mix
-// advances, so picture and sound stay together and both stop while the game is paused.
-
 #include <functional>
 #include <optional>
 #include <span>
@@ -22,7 +18,6 @@ class AudioEngine;
 
 namespace plana::runtime {
 
-// The renderer's UI textures (8-bit, one channel); tests pass fakes.
 struct UiVideoTextures {
     std::function<u32(u32 Width, u32 Height)> Create;
     std::function<bool(u32 TextureIndex, std::span<const u8> Pixels)> Upload;
@@ -41,7 +36,6 @@ public:
 
     [[nodiscard]] std::optional<ui::UiVideoFrame> Show(const ui::UiVideoShow& Shown);
 
-    // Ends a UI frame: stops the videos no Node showed in it and returns the FinishedActions of videos that ended.
     [[nodiscard]] std::vector<core::StringId> EndFrame();
 
     [[nodiscard]] usize GetPlayingCount() const noexcept;

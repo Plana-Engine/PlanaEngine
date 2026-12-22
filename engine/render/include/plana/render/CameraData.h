@@ -8,8 +8,6 @@
 
 namespace plana::render {
 
-// A ray through a point of the image: it starts at WorldOrigin + OriginOffset (the eye of a perspective camera, a point
-// on the image plane of an orthographic one) and runs along Direction.
 struct ViewRay {
     core::Vec3 OriginOffset{0.0f, 0.0f, 0.0f};
     core::Vec3 Direction = core::Axis::Forward;

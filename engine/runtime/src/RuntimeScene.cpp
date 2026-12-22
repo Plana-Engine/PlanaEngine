@@ -1,5 +1,3 @@
-// Scene/Tuning file load and save, and Hot Reload of watched files.
-
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -66,7 +64,6 @@ std::string NavigationPath(std::string_view Scene, const gameplay::IGameModule* 
     );
 }
 
-// A content library whose files are watched once read: an edit to one of them reloads that file.
 struct HotReloadLibrary {
     std::string_view Kind;
     std::function<std::vector<std::string>()> TakeNewlyReadPaths;
@@ -93,7 +90,6 @@ template <typename FormatTraits>
     };
 }
 
-// The last request of the tick wins; the others are reported.
 template <typename RequestType, typename DescribeFunction>
 [[nodiscard]] std::optional<RequestType> TakeLastRequest(world::World& Source, DescribeFunction&& Describe) {
     std::vector<RequestType> Requests = Source.TakeRequests<RequestType>();
@@ -118,8 +114,7 @@ template <typename RequestType, typename DescribeFunction>
     std::vector<world::EntityId> Covered;
     switch (Scope) {
         case gameplay::SaveScope::Game:
-            TargetWorld.Each<gameplay::SavedComponent>([&](world::EntityId Marked,
-                                                           const gameplay::SavedComponent& /*Marker*/) {
+            TargetWorld.Each<gameplay::SavedComponent>([&](world::EntityId Marked, const gameplay::SavedComponent&) {
                 const std::vector<world::EntityId> Family = TargetWorld.CollectWithDescendants(Marked);
                 Covered.insert(Covered.end(), Family.begin(), Family.end());
             });
@@ -337,7 +332,6 @@ constexpr std::string_view PlayerSettingsPath = "save://settings.json";
 
 }  // namespace
 
-// save://settings.json holds what the player chose in a settings screen: {"schema_version": 1, "graphics": {...}}.
 void Runtime::LoadPlayerSettings() {
     if (!Self->Vfs.Exists(PlayerSettingsPath)) {
         return;
@@ -475,7 +469,6 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
     SetSimulationPaused(Contents->Run.Paused);
-    // Stop of a restarted play goes back to this scene's file: the world play began in did not outlive the restart.
     Self->PlayStart = Impl::PlayStartState{.Started = Contents->Run.Played, .ScenePath = GetLoadedScenePath()};
     return Dropped;
 }
@@ -489,9 +482,6 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
     if (!Saved) {
         return core::Fail(std::move(Saved).error().WithContext("rebuild world"));
     }
-    // The world object is made again in place, so everything that holds the runtime's world (UI, extractor,
-    // services) still holds it. Nothing of the old world survives: pools, queues and resources are gone, so none can
-    // point into game code that is no longer loaded.
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     std::destroy_at(&Self->ActiveWorld);
     std::construct_at(&Self->ActiveWorld);
@@ -647,7 +637,6 @@ core::Result<core::Json> Runtime::StopPlay() {
     }
     StopReplay();
     const std::string ScenePath = Self->PlayStart.ScenePath;
-    // The unsaved edits belong to the scene they were made in; the game may have loaded another one since Play.
     const bool SameScene = ScenePath == Self->WatchedSceneLogicalPath;
     const world::SceneEditSet Kept = SameScene ? Self->SceneEdits : world::SceneEditSet{};
     const usize DiscardedEditedEntities = SameScene ? 0u : Self->SceneEdits.GetEntityCount();
@@ -678,9 +667,6 @@ core::Result<core::Json> Runtime::StopPlay() {
             FileRoot["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
         }
     }
-    // The world play began in is the scene file with the unsaved edits, those made while playing included: the file
-    // loads first, so that every entity the edits name is alive to tell prefab instance edits from scene file edits,
-    // then again with the edits, the way the start of an input recording is built (BeginInputRecording).
     if (core::Result<void> Loaded = LoadSceneJson(ScenePath, FileRoot, FileText); !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext("stop"));
     }

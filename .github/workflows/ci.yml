@@ -4,9 +4,7 @@ on:
   push:
     branches: ["main"]
   # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the pull request run.
-  # A pull request runs the fast jobs (clang-format, Linux headless-debug and headless-release, Windows (windows-debug)
-  # build and clang-tidy, mutation); the slow jobs (Windows release, Linux sanitizers) report success without building
-  # and run for real in the merge queue. See "Queue-only jobs" below.
+  # A pull request runs the fast jobs; the merge queue runs every job (scripts/ci/ci_matrix.py lists them by event).
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   # Merge queue: GitHub tests each queued pull request merged on top of main and the pull requests ahead of it,
@@ -17,7 +15,8 @@ on:
   # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
   workflow_dispatch:
   # Nightly cold build of main: compiles and clang-tidy-checks every file without the build cache (see Restore
-  # build cache), which also covers any input the clang-tidy cache key cannot see. 18:00 UTC = 03:00 KST.
+  # build cache), which also covers any input the clang-tidy cache key cannot see, and runs the slow reports (AI
+  # playtests, Windows shipping games, mutation testing of the day's changes). 18:00 UTC = 03:00 KST.
   schedule:
     - cron: '0 18 * * *'
 
@@ -36,23 +35,18 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'merge_group' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Queue-only jobs: Windows release and Linux headless-sanitize-* take the longest and rarely fail
-# where the fast jobs pass, so a pull request run skips their steps (the job still runs and succeeds, which satisfies the
-# required checks so the pull request can enter the merge queue). The merge queue, main pushes, manual runs and the
-# nightly run build and test them in full. main only takes changes through the merge queue, and the queue requires the
-# checks of its own run, so a pull request's skipped success never lets a change into main. To run the whole matrix on
-# a pull request's branch before queueing it, start this workflow by hand on that branch (workflow_dispatch).
-# A pull request still builds and tests Windows (windows-debug), so Windows-only code (Editor) that does not compile
-# fails on the pull request instead of in the merge queue. It also runs the windows-debug clang-tidy jobs: Windows
-# clang-tidy findings were the most common merge queue failure (6 of 11 failed queue runs on Dec 16-17, 2026), and
-# each one rebuilt the entries queued behind it. windows-debug alone is enough: in each of those runs the
-# windows-debug clang-tidy jobs failed along with the windows-release ones.
+# One required check: branch protection requires only "CI" (the last job), which passes when every other required
+# job succeeded or was skipped. A run lists only the jobs it needs (scripts/ci/ci_matrix.py): a pull request runs the
+# fast jobs, and the slow ones (Windows release, the Linux sanitizers) run in the merge queue. main only takes changes
+# through the merge queue, and the queue requires the "CI" check of its own run, so nothing reaches main that the whole
+# set has not built and tested. To run the whole set on a pull request's branch before queueing it, start this workflow
+# by hand on that branch (workflow_dispatch).
+# Each Windows and Linux preset with clang-tidy runs it on its debug build only, in three parallel parts: the release
+# clang-tidy jobs never failed alone (Dec 14-22, 2026: each time the debug ones failed too).
 
 jobs:
-  # Decides whether the C++ matrix must build. Only pull requests and merge queue entries that touch nothing but
-  # docs/ and *.md files skip the heavy steps; push and workflow_dispatch always build. The build jobs still run (and succeed) when
-  # skipping, so their required status checks are always reported. The document checks (cmake/Check*.cmake,
-  # e.g. doc-paths-exist) still run on a skipped build: see Linux (headless-debug).
+  # Decides which jobs run. Pull requests and merge queue entries that touch nothing but docs/ and *.md files skip the
+  # Windows and Linux jobs (the lint job still runs the document checks); push and workflow_dispatch always build.
   changes:
     name: Detect changes
     runs-on: ubuntu-24.04
@@ -62,6 +56,8 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
       review_movies: ${{ steps.filter.outputs.review_movies }}
+      windows: ${{ steps.jobs.outputs.windows }}
+      linux: ${{ steps.jobs.outputs.linux }}
     steps:
       # A draft is still being pushed to, so its runs would mostly be cancelled by the next push. Cancel the whole
       # run instead of skipping jobs: a skipped job reports success, and that success on the same commit could
@@ -81,10 +77,13 @@ jobs:
           exit 1
 
       - name: Checkout repository
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '0' || '1' }}
+
+      - name: Plan the Windows and Linux jobs
+        id: jobs
+        run: python3 -I scripts/ci/ci_matrix.py "${{ github.event_name }}" | tee -a "$GITHUB_OUTPUT"
 
       - name: Classify changed paths
         id: filter
@@ -125,8 +124,9 @@ jobs:
           echo "Run C++ build and tests: $code"
           echo "Render review movies: $review_movies"
 
-  format:
-    name: clang-format
+  # Formatting, the repository checks (cmake/Check*.cmake, which read the documents too) and the copy-paste report.
+  lint:
+    name: Lint
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -143,35 +143,26 @@ jobs:
       - name: Check formatting
         run: CLANG_FORMAT=clang-format scripts/check/format.sh --check
 
-      # Runs here too because docs-only pull requests skip the build jobs, where CTest runs this check.
-      - name: Check paths named in Markdown documents
-        run: cmake -DSOURCE_ROOT="$GITHUB_WORKSPACE" -P cmake/CheckDocPaths.cmake
+      # Here too because docs-only pull requests skip the build jobs, where CTest runs these checks.
+      - name: Repository checks
+        run: bash scripts/ci/repository_checks.sh
 
-  # Report only: lists copy-pasted blocks in the job summary and never fails. Not a required check.
-  duplicates:
-    name: Duplicate code report
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    continue-on-error: true
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
+      # Report only: lists copy-pasted blocks in the job summary and never fails.
       - name: Report copy-pasted code (jscpd)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
         run: python3 -I scripts/ci/duplicate_report.py --summary "$GITHUB_STEP_SUMMARY"
 
-  # Each preset runs as four jobs: `build` compiles without clang-tidy and runs the tests; `clang-tidy 1/3` to
-  # `clang-tidy 3/3` each build a third of the objects with clang-tidy on (scripts/ci/clang_tidy_shard.py), in
-  # parallel. clang-tidy took about half of a Windows build. windows-result reports them under the preset's check name.
+  # `build` compiles without clang-tidy and runs the tests; `clang-tidy 1/3` to `clang-tidy 3/3` each build a third of
+  # the windows-debug objects with clang-tidy on (scripts/ci/clang_tidy_shard.py), in parallel. clang-tidy took about
+  # half of a Windows build.
   # No Windows headless preset: windows-debug builds everything it would, and Linux checks the headless-only branches.
   windows:
-    name: Windows (${{ matrix.preset }}) ${{ matrix.part.name }}
+    name: Windows (${{ matrix.preset }}) ${{ matrix.name }}
     needs: changes
-    # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
-    if: ${{ !cancelled() }}
-    # On a pull request only the windows-debug jobs build; the windows-release jobs only report the check (see
-    # Queue-only jobs at the top), so they take a Linux runner, which starts sooner than a Windows one.
-    runs-on: ${{ (github.event_name != 'pull_request' || matrix.preset == 'windows-debug') && 'windows-latest' || 'ubuntu-latest' }}
+    if: needs.changes.outputs.code != 'false'
+    runs-on: windows-latest
     # A hung test fails at its CTest timeout (CMakePresets.json, 20 min); this catches anything else that hangs, well above
     # a cold run that rebuilds every vcpkg port (~2 h on Windows), instead of GitHub's 6 h default holding the merge queue.
     timeout-minutes: 180
@@ -180,38 +171,23 @@ jobs:
       actions: write # main pushes delete the build cache entries they replace
     strategy:
       fail-fast: false
-      matrix:
-        preset: [windows-debug, windows-release]
-        part:
-          - { name: build }
-          - { name: clang-tidy 1/3, tidy_shard: 1, shards: 3 }
-          - { name: clang-tidy 2/3, tidy_shard: 2, shards: 3 }
-          - { name: clang-tidy 3/3, tidy_shard: 3, shards: 3 }
+      matrix: ${{ fromJSON(needs.changes.outputs.windows) }}
     env:
-      # Queue-only jobs: pull requests skip the windows-release build and clang-tidy (see Queue-only jobs at the top).
-      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || matrix.preset == 'windows-debug') }}
       # The clang-tidy shard (1 to SHARDS) of a clang-tidy job, empty for the build job.
-      TIDY_SHARD: ${{ matrix.part.tidy_shard }}
-      SHARDS: ${{ matrix.part.shards }}
+      TIDY_SHARD: ${{ matrix.tidy_shard }}
+      SHARDS: ${{ matrix.shards }}
       # Build cache entry of this job: the build job's sccache objects, or a clang-tidy job's results and objects.
-      CACHE_PREFIX: ${{ matrix.part.tidy_shard && format('tidy-cache-win-{0}-{1}', matrix.preset, matrix.part.tidy_shard) || format('build-cache-win-{0}', matrix.preset) }}
+      CACHE_PREFIX: ${{ matrix.tidy_shard && format('tidy-cache-win-{0}-{1}', matrix.preset, matrix.tidy_shard) || format('build-cache-win-{0}', matrix.preset) }}
       # A main push builds and saves the caches without testing: main only takes commits through the merge queue,
       # whose run built and tested that same commit (the queue's merge commit becomes main).
       RUN_TESTS: ${{ github.event_name != 'push' }}
       CTEST_PARALLEL_LEVEL: '4'
     steps:
-      - name: Skip build (pull request or docs-only change)
-        if: env.RUN_BUILD != 'true'
-        shell: pwsh
-        run: echo "Docs-only change, or a pull request run (Windows release runs in the merge queue); skipping the C++ build and tests."
-
       - name: Checkout repository
-        if: env.RUN_BUILD == 'true'
         uses: actions/checkout@v7
 
       # The build cooks the sample games' videos with ffmpeg (a person installs it with `winget install ffmpeg`).
       - name: Install ffmpeg
-        if: env.RUN_BUILD == 'true'
         shell: pwsh
         run: |
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
@@ -222,7 +198,6 @@ jobs:
 
       - name: Read runner image version
         id: runner-image
-        if: env.RUN_BUILD == 'true'
         shell: bash
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
@@ -231,7 +206,6 @@ jobs:
       # runner image update that keeps them shares the old entry instead of saving a duplicate ~1 GB copy.
       - name: Read vcpkg toolchain
         id: vcpkg-toolchain
-        if: env.RUN_BUILD == 'true'
         shell: bash
         run: bash scripts/ci/vcpkg_toolchain_id.sh msvc >> "$GITHUB_OUTPUT"
 
@@ -242,7 +216,6 @@ jobs:
       # vcpkg's default binary cache on Windows is %LOCALAPPDATA%\vcpkg\archives.
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
-        if: env.RUN_BUILD == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
@@ -253,18 +226,15 @@ jobs:
 
       - name: Count restored vcpkg archives
         id: vcpkg-archives
-        if: env.RUN_BUILD == 'true'
         shell: bash
         run: bash scripts/ci/check_vcpkg_cache_key.sh count "$LOCALAPPDATA/vcpkg/archives" >> "$GITHUB_OUTPUT"
 
       - name: Setup MSVC Developer Command Prompt
-        if: env.RUN_BUILD == 'true'
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
       - name: Locate vcpkg
-        if: env.RUN_BUILD == 'true'
         shell: pwsh
         run: |
           if ($env:VCPKG_INSTALLATION_ROOT -and (Test-Path "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake")) {
@@ -272,11 +242,9 @@ jobs:
           }
 
       - name: Install sccache
-        if: env.RUN_BUILD == 'true'
         uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure build caches
-        if: env.RUN_BUILD == 'true'
         shell: bash
         run: bash scripts/ci/configure_build_cache.sh
 
@@ -289,7 +257,7 @@ jobs:
       # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
-        if: env.RUN_BUILD == 'true' && github.event_name != 'schedule'
+        if: github.event_name != 'schedule'
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -304,7 +272,7 @@ jobs:
 
       # The steps of `cmake --workflow --preset <preset>`, without clang-tidy (the clang-tidy jobs run it).
       - name: Configure, Build, and Test
-        if: env.RUN_BUILD == 'true' && env.TIDY_SHARD == ''
+        if: env.TIDY_SHARD == ''
         shell: pwsh
         env:
           PRESET: ${{ matrix.preset }}
@@ -330,7 +298,7 @@ jobs:
       # Nightly and dispatched runs only: the step took about 25 minutes of the merge queue's Windows release job, and
       # the Linux shipping step still builds, packages and runs the games on every pull request.
       - name: Build, package, and run the Windows shipping games
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'windows-release' && matrix.part.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: matrix.preset == 'windows-release' && matrix.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         run: |
           cmake --preset windows-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
@@ -371,7 +339,7 @@ jobs:
           }
 
       - name: Build this shard's objects with clang-tidy
-        if: env.RUN_BUILD == 'true' && env.TIDY_SHARD != ''
+        if: env.TIDY_SHARD != ''
         shell: pwsh
         env:
           PRESET: ${{ matrix.preset }}
@@ -384,12 +352,12 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Build cache statistics
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' }}
+        if: ${{ !cancelled() }}
         shell: bash
         run: bash scripts/ci/build_cache_stats.sh
 
       - name: Save build cache
-        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -398,7 +366,7 @@ jobs:
           key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         shell: bash
         env:
@@ -407,63 +375,64 @@ jobs:
         run: bash scripts/ci/delete_old_build_caches.sh "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-" "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
 
       - name: Check the vcpkg cache key
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && steps.vcpkg-cache.outputs.cache-hit == 'true' }}
+        if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit == 'true' }}
         shell: bash
         run: bash scripts/ci/check_vcpkg_cache_key.sh check "$LOCALAPPDATA/vcpkg/archives" "${{ steps.vcpkg-archives.outputs.count }}"
 
       # Saved even when tests fail: the vcpkg archives are produced at configure time and stay valid.
       # windows-debug and windows-release produce identical archives; the first to finish saves the shared entry.
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.part.name == 'build' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.name == 'build' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
-  # Mutation testing of the changed lines (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the
-  # engine/tools/games lines a pull request changes (rendering and Editor left out) and fails when the tests that
-  # cover those files notice fewer than 60% of them; a pull request without such lines ends after the plan step. The
-  # Clang build has no build cache entry of its own, to keep the shared cache small.
-  # This job runs on ubuntu-24.04 (Clang 19 and Mull packages) while the other Linux jobs use ubuntu-latest, so it
-  # keeps its own vcpkg archives: a main push builds the ports once (configure only) when this image has no entry for
-  # the current vcpkg.json, and pull requests restore them instead of rebuilding every port (~23 min).
+  # Mutation testing (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the engine/tools/games lines
+  # changed since the previous nightly run (rendering and Editor left out) and reports how many of them the tests that
+  # cover those files notice (fewer than 60% shows as a failed job). Report only: not part of the "CI" check. It ran on
+  # every pull request until Dec 2026, where it failed (not required) in 29 of 70 failed runs and was the last job of
+  # most runs. A manual run on a branch mutates the lines of its last commit.
+  # The Clang build has no build cache entry of its own, to keep the shared cache small. This job runs on ubuntu-24.04
+  # (Clang 19 and Mull packages) while the other Linux jobs use ubuntu-latest, so it keeps its own vcpkg archives.
   mutation:
     name: Mutation (changed lines)
-    needs: changes
-    # Pull requests, main pushes and manual runs only: merge queue entries skip it (a skipped job reports success),
-    # because the pull request run already mutated the same changed lines. A manual run on a branch mutates the lines
-    # of its last commit (HEAD^1 is then that commit's parent).
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    continue-on-error: true
     env:
       # vcpkg builds the ports with the compiler in CC/CXX. Plana code and its ports must come from the same compiler:
       # Clang 19 code calling into the GCC-built Jolt crashed in NarrowPhaseQuery::CastShape.
       CC: clang-19
       CXX: clang++-19
-      WARM_VCPKG: ${{ github.event_name == 'push' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          # The merge commit's first parent (HEAD^1) is the base the changed lines are found against.
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Find changed C++ lines to mutate
         id: plan
-        if: env.WARM_VCPKG != 'true'
-        run: python3 scripts/ci/mutation_changed_lines.py plan HEAD^1
+        run: |
+          if [ "${{ github.event_name }}" = schedule ]; then
+            base=$(git rev-list -1 --before='24 hours ago' HEAD)
+          else
+            base=$(git rev-parse HEAD^1)
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          python3 scripts/ci/mutation_changed_lines.py plan "$base"
 
       - name: Read runner image version
         id: runner-image
-        if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
+        if: steps.plan.outputs.mutate == 'true'
         shell: bash
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
       # Only this image's own Clang 19 entries: archives from another image or compiler have other ABI hashes.
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
-        if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
+        if: steps.plan.outputs.mutate == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
@@ -471,21 +440,8 @@ jobs:
           restore-keys: |
             vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-
 
-      - name: Decide what to run
-        id: work
-        if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
-        shell: bash
-        run: |
-          if [ "$WARM_VCPKG" != "true" ]; then
-            echo "build=mutate" >> "$GITHUB_OUTPUT"
-          elif [ "${{ steps.vcpkg-cache.outputs.cache-hit }}" != "true" ]; then
-            echo "build=vcpkg" >> "$GITHUB_OUTPUT"
-          else
-            echo "vcpkg archives for this image and vcpkg.json are already cached."
-          fi
-
       - name: Install Clang 19, Mull and build tools
-        if: steps.work.outputs.build != ''
+        if: steps.plan.outputs.mutate == 'true'
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           # Before Cloudsmith's setup script, which runs `apt-get update` itself (scripts/ci/apt_update.sh).
@@ -499,13 +455,13 @@ jobs:
           ls -l /usr/lib/mull-ir-frontend-19
 
       - name: Set up Python
-        if: steps.work.outputs.build != ''
+        if: steps.plan.outputs.mutate == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Locate vcpkg
-        if: steps.work.outputs.build != ''
+        if: steps.plan.outputs.mutate == 'true'
         shell: bash
         run: |
           if [ -n "${VCPKG_INSTALLATION_ROOT:-}" ] && [ -f "${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake" ]; then
@@ -513,31 +469,25 @@ jobs:
           fi
 
       - name: Build with Mull and run mutants
-        if: steps.work.outputs.build == 'mutate'
-        run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation HEAD^1
+        if: steps.plan.outputs.mutate == 'true'
+        run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation "${{ steps.plan.outputs.base }}"
 
-      # Configuring the preset installs every vcpkg port into the binary archive directory.
-      - name: Build vcpkg ports for the cache
-        if: steps.work.outputs.build == 'vcpkg'
-        run: cmake --preset headless-mutation
-
+      # Saved even when mutants survive: the archives are produced at configure time and stay valid.
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && steps.work.outputs.build == 'vcpkg' }}
+        if: ${{ !cancelled() && steps.plan.outputs.mutate == 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
-  # headless-debug and headless-release run like the Windows presets, without clang-tidy, but split their tests over
-  # two runners (`tests 1/2`, `tests 2/2`, each building the preset), plus three clang-tidy jobs. Lavapipe renders on the
-  # runner's 4 CPU cores, so their ~1,100 tests took 7 to 12 minutes on one runner, the longest step of a merge queue
-  # run whose build was cached. The sanitizer presets (no clang-tidy) split their tests the same way, into more parts.
-  # linux-result reports each preset's jobs under the preset's check name.
+  # headless-debug runs like windows-debug: `build` (no clang-tidy, tests, coverage) and three clang-tidy jobs.
+  # headless-release only builds the shipping games (`shipping games`): its tests and clang-tidy jobs found nothing in
+  # Dec 14-22, 2026 that the headless-debug ones did not, apart from one navigation mesh test. The sanitizer presets
+  # (no clang-tidy) split their tests over several runners, each building the preset.
   linux-headless:
     name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
     needs: changes
-    # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
-    if: ${{ !cancelled() }}
+    if: needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
     # See the Windows job.
     timeout-minutes: 180
@@ -546,82 +496,42 @@ jobs:
       actions: write # main pushes delete the build cache entries they replace
     strategy:
       fail-fast: false
-      matrix:
-        # headless-sanitize-address: AddressSanitizer + UndefinedBehaviorSanitizer; headless-sanitize-thread:
-        # ThreadSanitizer (CMakePresets.json, PLANA_SANITIZER).
-        include:
-          - { preset: headless-debug, name: tests 1/2, test_shard: 1, shards: 2 }
-          - { preset: headless-debug, name: tests 2/2, test_shard: 2, shards: 2 }
-          - { preset: headless-debug, name: clang-tidy 1/3, tidy_shard: 1, shards: 3 }
-          - { preset: headless-debug, name: clang-tidy 2/3, tidy_shard: 2, shards: 3 }
-          - { preset: headless-debug, name: clang-tidy 3/3, tidy_shard: 3, shards: 3 }
-          - { preset: headless-release, name: tests 1/2, test_shard: 1, shards: 2 }
-          - { preset: headless-release, name: tests 2/2, test_shard: 2, shards: 2 }
-          - { preset: headless-release, name: clang-tidy 1/3, tidy_shard: 1, shards: 3 }
-          - { preset: headless-release, name: clang-tidy 2/3, tidy_shard: 2, shards: 3 }
-          - { preset: headless-release, name: clang-tidy 3/3, tidy_shard: 3, shards: 3 }
-          - { preset: headless-sanitize-address, name: tests 1/6, test_shard: 1, shards: 6 }
-          - { preset: headless-sanitize-address, name: tests 2/6, test_shard: 2, shards: 6 }
-          - { preset: headless-sanitize-address, name: tests 3/6, test_shard: 3, shards: 6 }
-          - { preset: headless-sanitize-address, name: tests 4/6, test_shard: 4, shards: 6 }
-          - { preset: headless-sanitize-address, name: tests 5/6, test_shard: 5, shards: 6 }
-          - { preset: headless-sanitize-address, name: tests 6/6, test_shard: 6, shards: 6 }
-          - { preset: headless-sanitize-thread, name: tests 1/3, test_shard: 1, shards: 3 }
-          - { preset: headless-sanitize-thread, name: tests 2/3, test_shard: 2, shards: 3 }
-          - { preset: headless-sanitize-thread, name: tests 3/3, test_shard: 3, shards: 3 }
+      # headless-sanitize-address: AddressSanitizer + UndefinedBehaviorSanitizer; headless-sanitize-thread:
+      # ThreadSanitizer (CMakePresets.json, PLANA_SANITIZER).
+      matrix: ${{ fromJSON(needs.changes.outputs.linux) }}
     env:
       # The clang-tidy shard (1 to SHARDS) of a clang-tidy job, empty otherwise.
       TIDY_SHARD: ${{ matrix.tidy_shard }}
-      # Each test job runs a part of the tests, split by CTest number: `tests 1/3` runs tests 1, 4, 7, ..., `tests 2/3`
-      # runs 2, 5, 8, .... Tests run under the sanitizers 3 to 10 times slower, so those presets use more parts; ASan,
-      # the slowest, splits them 6 ways so that its shards are not the last jobs of the merge queue run. Tests tagged
-      # [slow] (5 to 15 minutes each under ASan) are dealt to the shards in turn instead, so that no shard gets several
-      # of them. Tests tagged [review_movie] all run in `tests 1/N`, the job that encodes their frames into movies.
+      # Tests run under the sanitizers 3 to 10 times slower, so those presets split them by CTest number: `tests 1/3`
+      # runs tests 1, 4, 7, ..., `tests 2/3` runs 2, 5, 8, .... ASan, the slowest, splits them 6 ways so that its shards
+      # are not the last jobs of the merge queue run. Tests tagged [slow] (5 to 15 minutes each under ASan) are dealt
+      # to the shards in turn instead, so that no shard gets several of them.
       TEST_SHARD: ${{ matrix.test_shard }}
       SHARDS: ${{ matrix.shards }}
-      # Build cache entry of this job (see the Windows job); the test shards of a preset share one.
+      # Build cache entry of this job (see the Windows job); the test shards of a sanitizer preset share one.
       CACHE_PREFIX: ${{ matrix.tidy_shard && format('tidy-cache-linux-{0}-{1}', matrix.preset, matrix.tidy_shard) || format('build-cache-linux-{0}', matrix.preset) }}
-      # headless-sanitize-* are queue-only: pull requests skip their build (see Queue-only jobs at the top).
-      # A main push builds and saves the caches without testing (see the Windows job), so the test shards of a
-      # preset after the first, which save nothing, skip it.
-      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !startsWith(matrix.preset, 'headless-sanitize')) && !(github.event_name == 'push' && matrix.test_shard > 1) }}
-      RUN_TESTS: ${{ github.event_name != 'push' }}
+      # A main push builds and saves the caches without testing (see the Windows job); `shipping games` runs no CTest.
+      RUN_TESTS: ${{ github.event_name != 'push' && matrix.name != 'shipping games' }}
       # Lavapipe (mesa-vulkan-drivers) provides a software Vulkan 1.3 ICD, so GPU tests must run here: a GPU
       # test that cannot initialize fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
-      # Visual tests save the frames they compare here (tests/support/TestGpu.h SaveTestImage); uploaded below for review
-      # and merged into one `test-images` artifact by linux-result. Set only in the jobs that upload them: tests that
-      # only render review frames skip when it is unset.
-      PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-release' && format('{0}/scratch/test-images', github.workspace) || '' }}
+      # Visual tests save the frames they compare here (tests/support/TestGpu.h SaveTestImage); uploaded below for review.
+      # Set only in the job that uploads them: tests that only render review frames skip when it is unset.
+      PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-debug' && matrix.name == 'build' && format('{0}/scratch/test-images', github.workspace) || '' }}
       # Review movies (tests tagged [review_movie]) are rendered here when `changes` asks for them; encoded and
       # uploaded below.
-      PLANA_REVIEW_MOVIE_DIR: ${{ matrix.preset == 'headless-release' && needs.changes.outputs.review_movies == 'true' && format('{0}/scratch/review-movies', github.workspace) || '' }}
+      PLANA_REVIEW_MOVIE_DIR: ${{ matrix.preset == 'headless-debug' && matrix.name == 'build' && needs.changes.outputs.review_movies == 'true' && format('{0}/scratch/review-movies', github.workspace) || '' }}
       # Motion quality of the motion matching setups (tests/games/third_person_sample/TestMotionQuality.cpp) takes
       # minutes: measured on the same pull requests as the review movies (animation, character tuning, motion capture),
-      # in the Linux debug and release jobs. The sanitizer builds run it 7 to 9 times slower (12 to 17 more minutes on
+      # in the Linux debug job. The sanitizer builds run it 7 to 9 times slower (12 to 17 more minutes on
       # the longest job) and find nothing the blend space setup, run there every time, does not.
       PLANA_MOTION_MATCHING_QUALITY: ${{ !startsWith(matrix.preset, 'headless-sanitize') && needs.changes.outputs.review_movies == 'true' && '1' || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
       CTEST_PARALLEL_LEVEL: '4'
-      # headless-debug is built with gcov instrumentation for the changed-line coverage check (linux-coverage).
+      # headless-debug is built with gcov instrumentation for the changed-line coverage check below.
       PLANA_ENABLE_COVERAGE: ${{ matrix.preset == 'headless-debug' && 'ON' || 'OFF' }}
     steps:
-      - name: Skip build (docs-only change or queue-only preset)
-        if: env.RUN_BUILD != 'true'
-        run: echo "Docs-only change, a sanitizer preset on a pull request (it runs in the merge queue), or a main push's sanitizer test shard after the first (main pushes do not test); skipping the C++ build and tests."
-
-      # The skipped build would have run the cmake/Check*.cmake scripts as CTest tests, and some of them read the
-      # documents (doc-paths-exist). Run them here without a build, once, in this required job.
-      - name: Checkout repository (docs-only checks)
-        if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
-        uses: actions/checkout@v7
-
-      - name: Repository checks (docs-only change)
-        if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
-        run: bash scripts/ci/repository_checks.sh
-
       - name: Checkout repository
-        if: env.RUN_BUILD == 'true'
         uses: actions/checkout@v7
         with:
           # A pull request checks out its merge commit; its first parent (HEAD^1) is the base the coverage
@@ -630,7 +540,6 @@ jobs:
 
       - name: Read runner image version
         id: runner-image
-        if: env.RUN_BUILD == 'true'
         shell: bash
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
@@ -639,7 +548,6 @@ jobs:
       # the exact package versions apt would download, so a cache hit skips the mirror entirely.
       - name: Update apt package lists
         id: apt-list
-        if: env.RUN_BUILD == 'true'
         run: |
           # Skip rebuilding the man page index after each install (tens of seconds on some runs).
           sudo rm -f /var/lib/man-db/auto-update
@@ -661,7 +569,6 @@ jobs:
       # Restore only on PRs and dispatched runs; main pushes and the nightly run save (see the Windows job).
       - name: Restore apt package downloads
         id: apt-cache
-        if: env.RUN_BUILD == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~/apt-archives
@@ -670,7 +577,6 @@ jobs:
             apt-${{ steps.runner-image.outputs.version }}-
 
       - name: Install Ninja, Vulkan Lavapipe, and build essentials
-        if: env.RUN_BUILD == 'true'
         env:
           PACKAGES: ${{ steps.apt-list.outputs.packages }}
         run: |
@@ -686,7 +592,7 @@ jobs:
 
       # All presets install the same packages; headless-debug saves the entry.
       - name: Save apt package downloads
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.preset == 'headless-debug' && matrix.test_shard == 1 && steps.apt-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.preset == 'headless-debug' && matrix.name == 'build' && steps.apt-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -694,30 +600,27 @@ jobs:
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
 
       - name: Set up Python
-        if: env.RUN_BUILD == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       # Pinned to major 22 like clang-format: Ubuntu's apt clang-tidy is too old for --experimental-custom-checks,
       # so the AGENTS.md auto rule (cmake/ClangTidyCustomChecks.yaml) would be skipped. 22.1.3 is not on PyPI.
-      # clang-format is not installed here: the required `clang-format` job already checks every file, so the
+      # clang-format is not installed here: the `Lint` job already checks every file, so the
       # CTest style check skips only its clang-format part (file names and spelled-out words still run).
       - name: Install clang-tidy 22
-        if: env.RUN_BUILD == 'true' && env.TIDY_SHARD != ''
+        if: env.TIDY_SHARD != ''
         run: python3 -m pip install clang-tidy==22.1.8
 
       # Keyed on the tools in vcpkg's ABI hashes, not the runner image (see the Windows job).
       # Restore only on PRs and dispatched runs; main pushes and the nightly run save (see the Windows job).
       - name: Read vcpkg toolchain
         id: vcpkg-toolchain
-        if: env.RUN_BUILD == 'true'
         shell: bash
         run: bash scripts/ci/vcpkg_toolchain_id.sh "${CXX:-c++}" --version >> "$GITHUB_OUTPUT"
 
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
-        if: env.RUN_BUILD == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
@@ -728,12 +631,10 @@ jobs:
 
       - name: Count restored vcpkg archives
         id: vcpkg-archives
-        if: env.RUN_BUILD == 'true'
         shell: bash
         run: bash scripts/ci/check_vcpkg_cache_key.sh count ~/.cache/vcpkg/archives >> "$GITHUB_OUTPUT"
 
       - name: Locate vcpkg
-        if: env.RUN_BUILD == 'true'
         shell: bash
         run: |
           if [ -n "${VCPKG_INSTALLATION_ROOT:-}" ] && [ -f "${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake" ]; then
@@ -741,11 +642,9 @@ jobs:
           fi
 
       - name: Install sccache
-        if: env.RUN_BUILD == 'true'
         uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure build caches
-        if: env.RUN_BUILD == 'true'
         run: bash scripts/ci/configure_build_cache.sh
 
       # sccache objects + clang-tidy results (scripts/check/clang_tidy_cache.py). PRs, dispatched runs and main pushes
@@ -757,7 +656,7 @@ jobs:
       # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
-        if: env.RUN_BUILD == 'true' && github.event_name != 'schedule'
+        if: github.event_name != 'schedule'
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -773,39 +672,38 @@ jobs:
       # ThreadSanitizer's runtime cannot map its shadow memory under Ubuntu 24.04's default 32 bits of mmap
       # randomization and aborts with "unexpected memory mapping"; 28 bits is the value it supports.
       - name: Lower mmap randomization for ThreadSanitizer
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-sanitize-thread'
+        if: matrix.preset == 'headless-sanitize-thread'
         run: sudo sysctl vm.mmap_rnd_bits=28
 
       # The steps of `cmake --workflow --preset <preset>`, without clang-tidy (the clang-tidy jobs run it) and with this
-      # job's part of the tests.
+      # job's half of the tests on a sanitizer preset.
       - name: Configure, Build, and Test
-        if: env.RUN_BUILD == 'true' && env.TIDY_SHARD == ''
+        if: env.TIDY_SHARD == ''
         env:
           PRESET: ${{ matrix.preset }}
         run: |
           cmake --preset "$PRESET" -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
           cmake --build --preset "$PRESET"
           if [ "$RUN_TESTS" != true ]; then
-            echo "Main push: the merge queue run tested this commit; building for the caches only."
+            echo "A main push (the merge queue run tested this commit) or the shipping games job: no tests here."
+          elif [ -z "$TEST_SHARD" ]; then
+            ctest --preset "$PRESET"
           else
             numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
             mine=$({
-              numbers -LE '^(slow|review_movie)$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
-              numbers -L '^slow$' -LE '^review_movie$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
-              if [ "$TEST_SHARD" = 1 ]; then
-                numbers -L '^review_movie$'
-              fi
+              numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
+              numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
             } | paste -sd, -)
             ctest --preset "$PRESET" -I "0,0,0,$mine"
           fi
 
       # The sample games built as shipping games (PLANA_SHIPPING: plana::launch only, no agent, Editor, CLI, tests
       # or shader compiler), so game code that reaches for a development tool fails to link here. The engine objects
-      # other than rhi and render match the headless-release build above, so they come from its sccache. The shaders
+      # other than rhi and render match this job's headless-release build above, so they come from its sccache. The shaders
       # are cooked by that build's plana and drawn once (--render) from the cooked SPIR-V, then again from the game's
       # package (plana_cooker --package).
       - name: Build and run the shipping games
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.test_shard == 1
+        if: matrix.name == 'shipping games'
         run: |
           cmake --preset headless-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
           cmake --build --preset headless-shipping
@@ -835,7 +733,7 @@ jobs:
       # 15 s video of each run's end. Nightly and manual runs only: rendering the videos on Lavapipe takes minutes.
       - name: AI playtests
         id: playtests
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.test_shard == 1 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: matrix.name == 'shipping games' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
           python3 -B scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests \
             --runs 3 --video-sec 15 --summary "$GITHUB_STEP_SUMMARY"
@@ -850,7 +748,7 @@ jobs:
           retention-days: 30
 
       - name: Build this shard's objects with clang-tidy
-        if: env.RUN_BUILD == 'true' && env.TIDY_SHARD != ''
+        if: env.TIDY_SHARD != ''
         env:
           PRESET: ${{ matrix.preset }}
         run: |
@@ -859,33 +757,34 @@ jobs:
           # shellcheck disable=SC2086 # one target per line
           cmake --build --preset "$PRESET" --target $objects
 
-      # The line counts of this shard's tests, merged with the other shard's by linux-coverage (pull requests and the
-      # nightly run).
-      - name: Coverage counts
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.test_shard && (github.event_name == 'pull_request' || github.event_name == 'schedule')
-        run: bash scripts/ci/coverage.sh counts build/headless-debug "scratch/coverage/counts-${TEST_SHARD}.json"
+      # AGENTS.md rule tests-with-every-change: the tests must run at least 80% of the engine/tools/games lines a
+      # pull request changes. The job summary lists the lines they miss.
+      # Whole-engine coverage numbers (report only) on pull requests and the nightly run, and on a pull request the
+      # changed-line check that fails below 80%. The daily quality report reads the nightly run's engine-coverage
+      # artifact.
+      - name: Coverage
+        if: matrix.preset == 'headless-debug' && matrix.name == 'build' && (github.event_name == 'pull_request' || github.event_name == 'schedule')
+        run: bash scripts/ci/coverage.sh build/headless-debug ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
-      - name: Upload coverage counts
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.test_shard && (github.event_name == 'pull_request' || github.event_name == 'schedule')
+      - name: Upload engine coverage numbers
+        if: ${{ !cancelled() && matrix.preset == 'headless-debug' && matrix.name == 'build' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-counts-${{ matrix.test_shard }}
-          overwrite: true # a re-run of the job replaces its first attempt's upload
-          path: scratch/coverage/counts-${{ matrix.test_shard }}.json
-          if-no-files-found: error
-          retention-days: 1
+          name: engine-coverage
+          path: build/headless-debug/coverage/engine_coverage.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Build cache statistics
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' }}
+        if: ${{ !cancelled() }}
         run: bash scripts/ci/build_cache_stats.sh
 
       # Lets a reviewer without a GPU PC see what the visual tests rendered (before/after images of a render change).
       - name: Upload test images
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.test_shard }}
+        if: ${{ !cancelled() && matrix.preset == 'headless-debug' && matrix.name == 'build' }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-images-${{ matrix.test_shard }}
-          overwrite: true # a re-run of the job replaces its first attempt's upload
+          name: test-images
           path: scratch/test-images/
           if-no-files-found: ignore
           retention-days: 7
@@ -894,7 +793,7 @@ jobs:
       # CheckGoldenImage). The log carries each as base64 lines (GOLDEN64 <name>.png <chunk>) so a machine that
       # cannot download artifacts can commit the Lavapipe frame as the new golden.
       - name: Print missing goldens
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.test_shard }}
+        if: ${{ !cancelled() && matrix.preset == 'headless-debug' && matrix.name == 'build' }}
         run: |
           shopt -s nullglob
           for frame in scratch/test-images/missing_golden_*.png; do
@@ -910,7 +809,7 @@ jobs:
       # (REVIEW_MOVIE64 <name> <chunk>) for machines that cannot download artifacts.
       - name: Encode review movies
         id: review-movies
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.test_shard == 1 && env.PLANA_REVIEW_MOVIE_DIR != '' }}
+        if: ${{ !cancelled() && matrix.name == 'build' && env.PLANA_REVIEW_MOVIE_DIR != '' }}
         run: |
           root="$PLANA_REVIEW_MOVIE_DIR"
           if [ ! -d "$root" ]; then
@@ -948,7 +847,7 @@ jobs:
 
       # The test shards of a sanitizer preset build the same objects; the first saves them.
       - name: Save build cache
-        if: ${{ success() && env.RUN_BUILD == 'true' && (matrix.test_shard || 1) == 1 && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && (matrix.test_shard || 1) == 1 && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -957,7 +856,7 @@ jobs:
           key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && env.RUN_BUILD == 'true' && (matrix.test_shard || 1) == 1 && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && (matrix.test_shard || 1) == 1 && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -965,137 +864,36 @@ jobs:
         run: bash scripts/ci/delete_old_build_caches.sh "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-" "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
 
       - name: Check the vcpkg cache key
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && steps.vcpkg-cache.outputs.cache-hit == 'true' }}
+        if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit == 'true' }}
         shell: bash
         run: bash scripts/ci/check_vcpkg_cache_key.sh check ~/.cache/vcpkg/archives "${{ steps.vcpkg-archives.outputs.count }}"
 
       # All presets build the same ports; the first to finish saves the shared entry.
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
-  # AGENTS.md rule tests-with-every-change: the tests must run at least 80% of the engine/tools/games lines a pull
-  # request changes. The job summary lists the lines they miss. Merges the line counts of the two headless-debug test
-  # shards: the whole-engine coverage numbers (report only) on pull requests and the nightly run, and on a pull request
-  # the changed-line check that fails below 80%. The daily quality report reads the nightly run's engine-coverage
-  # artifact. Named under headless-debug so that its required check "Linux (headless-debug)" counts this job too; on
-  # other events and docs-only changes its steps skip and it succeeds.
-  linux-coverage:
-    name: Linux (headless-debug) coverage
-    needs: [changes, linux-headless]
+  # The one required check of main (branch protection): passes when every job it needs succeeded or was skipped (a
+  # docs-only change skips the Windows and Linux jobs), and fails when any failed or was cancelled. Mutation is a
+  # nightly report and is not listed.
+  ci-result:
+    name: CI
+    needs: [changes, lint, windows, linux-headless]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      RUN_COVERAGE: ${{ needs.changes.outputs.code != 'false' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
+    timeout-minutes: 5
     steps:
-      - name: Skip coverage
-        if: env.RUN_COVERAGE != 'true'
-        run: echo "Coverage is measured on pull requests and the nightly run that change code."
-
-      - name: Checkout repository
-        if: env.RUN_COVERAGE == 'true'
-        uses: actions/checkout@v7
-        with:
-          # A pull request checks out its merge commit; its first parent (HEAD^1) is the base the check compares against.
-          fetch-depth: 2
-
-      - name: Set up Python
-        if: env.RUN_COVERAGE == 'true'
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
-      - name: Download coverage counts
-        if: env.RUN_COVERAGE == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          pattern: coverage-counts-*
-          path: scratch/coverage
-          merge-multiple: true
-
-      - name: Coverage
-        if: env.RUN_COVERAGE == 'true'
+      - name: Result of the required jobs
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          shopt -s nullglob
-          counts=(scratch/coverage/counts-*.json)
-          if [ "${#counts[@]}" -ne 2 ]; then
-            echo "::error::Expected the line counts of both headless-debug test shards, found ${#counts[@]}."
-            exit 1
-          fi
-          bash scripts/ci/coverage.sh report scratch/coverage/report "$BASE" "${counts[@]}"
-
-      - name: Upload engine coverage numbers
-        if: ${{ !cancelled() && env.RUN_COVERAGE == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: engine-coverage
-          path: scratch/coverage/report/engine_coverage.json
-          if-no-files-found: ignore
-          retention-days: 30
-
-  # Report each preset's jobs under the preset's own name, the required checks "Windows (<preset>)" and
-  # "Linux (<preset>)". GitHub gives a matrix job one joint result, so each check reads the results of its own
-  # preset's jobs from this run (scripts/ci/preset_result.sh): a failing headless-debug job no longer marks the
-  # sanitizer checks failed. The check fails if the matrix was cancelled, if no job of the preset is found, or if any
-  # of them did not succeed. For each failed job it also prints the log lines that name the cause, as annotations too.
-  windows-result:
-    name: Windows (${{ matrix.preset }})
-    needs: windows
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read # lists this run's jobs
-    strategy:
-      matrix:
-        preset: [windows-debug, windows-release]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Result of the Windows jobs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          MATRIX_RESULT: ${{ needs.windows.result }}
-        run: bash scripts/ci/preset_result.sh "Windows (${{ matrix.preset }}) "
-
-  linux-result:
-    name: Linux (${{ matrix.preset }})
-    needs: [linux-headless, linux-coverage]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read # lists this run's jobs
-    strategy:
-      matrix:
-        preset: [headless-debug, headless-release, headless-sanitize-address, headless-sanitize-thread]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      # The two headless-release test shards upload their frames separately; one `test-images` artifact holds both.
-      - name: Merge test images
-        if: matrix.preset == 'headless-release'
-        continue-on-error: true # a docs-only change renders none
-        uses: actions/upload-artifact/merge@v7
-        with:
-          name: test-images
-          pattern: test-images-*
-          delete-merged: true
-          retention-days: 7
-      - name: Result of the Linux jobs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          MATRIX_RESULT: ${{ needs.linux-headless.result }}
-        run: bash scripts/ci/preset_result.sh "Linux (${{ matrix.preset }}) "
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ] && [ "$result" != skipped ]; then
+              echo "::error::A required job ended as '$result'."
+              exit 1
+            fi
+          done

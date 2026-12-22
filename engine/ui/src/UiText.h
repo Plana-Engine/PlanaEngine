@@ -14,13 +14,9 @@
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Entity.h"
 
-// Text shaping (HarfBuzz), glyph signed distance fields (FreeType) and line breaking. Only UiText.cpp includes the
-// FreeType and HarfBuzz headers.
-
 namespace plana::ui {
 
 struct UiShapedGlyph {
-    // Byte offset of the glyph's character cluster in the shaped string.
     u32 Byte = 0;
     u32 FontIndex = 0;
     u32 GlyphIndex = 0;
@@ -67,7 +63,6 @@ public:
     UiTextService(const UiTextService&) = delete;
     UiTextService& operator=(const UiTextService&) = delete;
 
-    // A Text's cached shaping and what its Yoga measure function needs.
     struct Entry {
         std::string String;
         std::string Font;
@@ -76,7 +71,6 @@ public:
         f32 EmPixels = 0.0f;
         f32 LineHeightPixels = 0.0f;
         UiLineBreak LineBreak = UiLineBreak::WordOrCharacter;
-        // The ShapeRevision Yoga last measured.
         u64 MeasuredShapeRevision = 0;
         u64 PlacedShapeRevision = 0;
         u64 PlacedAtlasGeneration = 0;

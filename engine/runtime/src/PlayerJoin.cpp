@@ -14,8 +14,7 @@ namespace plana::runtime {
 namespace {
 
 [[nodiscard]] world::EntityId FindPlayer(const world::World& TargetWorld, u32 Slot) {
-    return TargetWorld.Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/,
-                                                           const gameplay::PlayerComponent& Player) {
+    return TargetWorld.Find<gameplay::PlayerComponent>([&](world::EntityId, const gameplay::PlayerComponent& Player) {
         return Player.Slot == Slot;
     });
 }

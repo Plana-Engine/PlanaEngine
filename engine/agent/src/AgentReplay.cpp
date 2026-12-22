@@ -1,5 +1,3 @@
-// Agent replay_save / replay_play / replay_inspect / replay_stop (ARCHITECTURE 3.7, Input Replay).
-
 #include <chrono>
 #include <ctime>
 #include <filesystem>
@@ -91,11 +89,11 @@ const core::TypeDescriptor& ReplayStopParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleReplayInspect(const ReplayInspectParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleReplayInspect(const ReplayInspectParams&) {
     return TargetRuntime.InspectReplay();
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleReplayStop(const ReplayStopParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleReplayStop(const ReplayStopParams&) {
     const bool WasActive = TargetRuntime.IsReplayActive();
     TargetRuntime.StopReplay();
     return core::Json{{"stopped", WasActive}};

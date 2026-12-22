@@ -1,26 +1,5 @@
 #pragma once
 
-// Named looks for UI nodes, like CommonUI styles: a screen names a style (Text.Style, Panel.Style) and never holds a
-// color, font or size itself, so a game restyles every screen from one file. Style files are
-// engine://ui/default_styles.json, the engine's default set, then game://ui/styles.json, whose styles and colors
-// replace the engine's of the same name (two file names: a game file never sits at an engine file's path):
-//
-//   {
-//     "palette": {"text_primary": [0.95, 0.95, 0.97, 1.0], "panel_dark": [0.08, 0.09, 0.11, 0.9]},
-//     "text_styles": {"body": {"font": "engine://fonts/pretendard/Pretendard-Regular.otf", "size_pixels": 32,
-//                              "line_height_factor": 1.25, "color": "text_primary"}},
-//     "panel_styles": {"dark": {"background_color": "panel_dark", "border_color": "accent"}},
-//     "button_styles": {"primary": {"normal": {"panel": "dark", "text": "body"}, "hovered": ..., "pressed": ...,
-//                                   "disabled": ..., "click_sound": "engine://audio/blip.soundcue.json"}},
-//     "checkbox_styles": {"check": {"box": "box", "check": "check_mark", "box_size_pixels": 32}},
-//     "slider_styles": {"bar": {"track": "track", "fill": "accent_fill", "thumb": "thumb",
-//                               "track_thickness_pixels": 8, "thumb_size_pixels": [24, 24]}},
-//     "text_input_styles": {"field": {"caret": "caret", "selection": "selection", "caret_width_pixels": 2}}
-//   }
-//
-// Colors are sRGB and alpha, 0..1, and a style names them from the palette only. Changing a node's look at runtime
-// means switching its style name.
-
 #include <array>
 #include <optional>
 #include <span>
@@ -97,7 +76,6 @@ struct UiSliderStyle {
     f32 BorderPixels = 0.0f;
 };
 
-// The bar a scrolling Node (ScrollPosition.Bar) draws along its right edge while its content is taller than its box.
 struct UiScrollBarStyle {
     core::StringId Track;
     core::StringId Thumb;
@@ -110,7 +88,6 @@ struct UiScrollBarStyle {
 struct UiTextInputStyle {
     core::StringId Caret;
     core::StringId Selection;
-    // Text style of the Text child while it shows the placeholder (nothing typed).
     core::StringId Placeholder;
     f32 CaretWidthPixels = 2.0f;
 };

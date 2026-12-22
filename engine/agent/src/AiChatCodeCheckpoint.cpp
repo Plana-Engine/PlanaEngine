@@ -129,7 +129,7 @@ constexpr std::chrono::seconds GitTimeout{30};
 [[nodiscard]] std::string ReadHead(std::string_view RepositoryRoot) {
     const core::Result<std::vector<std::string>> Lines = RunGit(RepositoryRoot, {"rev-parse", "HEAD"});
     if (!Lines || Lines->empty()) {
-        return {};  // a repository without commits yet
+        return {};
     }
     return Lines->front();
 }

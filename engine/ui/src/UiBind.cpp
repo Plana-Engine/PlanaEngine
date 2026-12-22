@@ -1,6 +1,3 @@
-// ui.bind and the list step: game resource fields copied into UI fields (UiBind) and lists of template copies, one
-// per item of a game array (UiList); and the checks a screen file's bindings pass when it loads.
-
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -290,7 +287,6 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
             }
             return;
         case UiBindTarget::NodeDisplay:
-            // A bool: true lays the node out (Flex), false takes it and its subtree out of the layout (None).
             if (auto* Node = World.TryGet<NodeComponent>(Entity); Node != nullptr && Value.IsBool()) {
                 const UiDisplay Display = Value.AsBool().value_or(true) ? UiDisplay::Flex : UiDisplay::None;
                 if (Node->Display != Display) {
@@ -452,15 +448,11 @@ core::Result<void> CheckEntityBindings(
 
 namespace {
 
-// usize, not u32: MSVC 14.52 /O2 returned two u32s packed in one register and indexed the rows with the whole
-// register, upper half included (Windows-only crash in the virtual list tests).
 struct RowRange {
     usize First = 0;
     usize End = 0;
 };
 
-// A virtual list's rows in view, one row more on each side so focus can move onto the next row; before the list's
-// first layout its height counts as the whole display's.
 RowRange FindRowsInView(const world::World& Ui, world::EntityId List, f32 RowHeight, u32 Count) {
     constexpr u32 ExtraRows = 1;
     const auto* Scale = Ui.TryGetResource<UiScale>();
@@ -509,7 +501,6 @@ bool HasChildren(const TreeShape& Shape, u32 Item) {
     return Item + 1 < Shape.Depths.size() && Shape.Depths[Item + 1] > Shape.Depths[Item];
 }
 
-// Element-by-element view of a list's source array so a virtual UiList converts only its visible rows to JSON.
 struct ListArrayView {
     UiBindingFrame* Frame = nullptr;
     const core::FieldDescriptor* Field = nullptr;
@@ -529,7 +520,6 @@ struct ListArrayView {
     }
 };
 
-// The items whose ancestors are all expanded, in array order.
 TreeShape ShapeTree(const ListArrayView& Array, const std::vector<u32>& Expanded) {
     TreeShape Shape;
     Shape.Depths.reserve(Array.Count);
@@ -549,7 +539,6 @@ TreeShape ShapeTree(const ListArrayView& Array, const std::vector<u32>& Expanded
     return Shape;
 }
 
-// Each TreeToggle under one of Rows (row entity -> item index), with that item.
 std::vector<std::pair<world::EntityId, u32>> FindToggles(world::World& Ui, const std::unordered_map<u64, u32>& Rows) {
     std::vector<std::pair<world::EntityId, u32>> Toggles;
     if (Rows.empty()) {
@@ -579,7 +568,6 @@ std::unordered_map<u64, u32> RowItems(const world::World& Ui, const UiListRuntim
     return Items;
 }
 
-// Takes the expanded state of the toggles a person clicked since the toggles were last written.
 void ReadToggles(world::World& Ui, const UiListRuntimeComponent& Rows, std::vector<u32>& Expanded) {
     for (const auto& [Toggle, Item] : FindToggles(Ui, RowItems(Ui, Rows))) {
         const bool Checked = Ui.Get<CheckboxComponent>(Toggle).Checked;
@@ -608,7 +596,6 @@ void WriteToggles(
     }
 }
 
-// 0 for the list's Template, n for ItemTemplates[n - 1] when the item object names it in its "template" field.
 u32 PickTemplate(const UiListComponent& List, const core::Json& Item) {
     const std::string* Named = Item.IsObject() ? Item["template"].AsString() : nullptr;
     if (Named == nullptr) {
@@ -638,8 +625,6 @@ std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
 
 namespace {
 
-// True when List sits under an unselected TabPage, a closed Menu Popup (Dropdown Popups stay live so the closed
-// Dropdown button shows its chosen option's text), or a Display::None Node.
 bool IsListInHiddenSubtree(const world::World& Ui, world::EntityId List) {
     world::EntityId At = List;
     for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && At.IsValid(); ++Depth) {
@@ -664,7 +649,6 @@ bool IsListInHiddenSubtree(const world::World& Ui, world::EntityId List) {
     return false;
 }
 
-// The array a list shows: a game resource field, or for a list in a list row, a field of that row's item.
 std::optional<ListArrayView> ReadListArray(
     const world::World& Ui,
     UiBindingFrame& Frame,
@@ -827,7 +811,6 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
 
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame) {
     PLANA_PROFILE_SCOPE("ui.list");
-    // Lists of game fields first: a list in a list row reads its row's item, also of a row spawned this frame.
     for (const bool OfRowItem : {false, true}) {
         std::vector<world::EntityId> Lists;
         Ui.Each<UiListComponent>([&](world::EntityId Entity, const UiListComponent& List) {

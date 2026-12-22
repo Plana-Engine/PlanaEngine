@@ -171,7 +171,7 @@ Result<void> FieldDescriptor::CheckLimits(std::optional<f64> Min, std::optional<
     const auto CheckOne = [&](const Json& Item) -> Result<void> {
         const std::optional<f64> Number = Item.AsF64();
         if (!Number) {
-            return {};  // the field codec reports the wrong type or a non-finite number
+            return {};
         }
         if ((Min.has_value() && !(*Number >= *Min)) || (Max.has_value() && !(*Number <= *Max))) {
             return Fail(

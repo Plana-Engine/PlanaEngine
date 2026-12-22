@@ -1,11 +1,5 @@
 #pragma once
 
-// Per-frame look settings the renderer reads from RenderScene (tone mapping, post-processing, toon shading,
-// local light and volumetric fog settings). The runtime fills them each frame from the engine-wide render settings
-// and budgets ("render", render_extract::RenderTuningParams), the scene's toon look (render_extract::ToonComponent),
-// its fog (render_extract::FogComponent) and the camera's post-processing (render_extract::PostProcessComponent).
-// Nothing else writes them.
-
 #include <array>
 #include <memory>
 #include <string>
@@ -62,7 +56,7 @@ struct RenderEnvironmentSettings {
     core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
     core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
-    std::string SkyTexturePath;  // cooked equirectangular HDR panorama; empty = the gradient of the three colors above
+    std::string SkyTexturePath;
     f32 SkyYawRadians = 0.0f;
     core::Vec3 SunColor{1.0f, 0.96f, 0.90f};
     f32 SunIntensity = 3.2f;
@@ -84,8 +78,6 @@ struct RenderDepthOfFieldSettings {
     f32 ReferenceHeightPixels = 1080.0f;
 };
 
-// Camera and object motion blur from the velocity buffer (McGuire et al. 2012 reconstruction filter), after TAA and
-// depth of field.
 struct RenderMotionBlurSettings {
     bool Enabled = false;
     f32 ShutterFraction = 0.5f;
@@ -120,8 +112,6 @@ struct RenderColorGradingSettings {
     std::shared_ptr<const std::vector<u8>> LutStripRgba8;
 };
 
-// Screen-space ambient occlusion (GTAO after Jimenez et al. 2016, following Intel XeGTAO, MIT). Darkens only ambient
-// / IBL light, never direct light. Needs the depth prepass, which the renderer then runs for every scene.
 struct RenderAmbientOcclusionSettings {
     bool Enabled = false;
     f32 RadiusM = 0.75f;
@@ -157,7 +147,6 @@ struct RenderScreenEffectSettings {
     f32 FilmGrainStrength = 0.0f;
 };
 
-// Fine quality and cost values of the single effects, the same for every scene. The defaults suit most scenes.
 struct RenderAdvancedSettings {
     f32 SunShadowFilterScale = 1.25f;
     f32 LocalShadowFilterScale = 1.0f;
@@ -192,8 +181,6 @@ struct RenderAdvancedSettings {
     u32 SkyLightSampleCount = 64;
 };
 
-// The curve constants of the tone mapping operators that have any; each operator reads only its own. The renderer
-// uploads this struct as it is: ToneCurveSettings in ToneMap.slang mirrors it.
 struct RenderToneCurveSettings {
     f32 NeutralCompressionStartRatio = 0.76f;
     f32 NeutralDesaturationStrength = 0.15f;
@@ -264,8 +251,6 @@ struct ToonShadingParams {
     f32 LightMaxRatio = 1.0f;
     f32 IblFlattenBlend = 0.75f;
     f32 MinShadowLightRatio = 0.0f;
-    // Character indirect light (Wuthering Waves, Unreal Fest 2025): normals lean toward the camera, head parts use a
-    // sphere around the head, and the result is clamped in HSV against the sky's up/down average irradiance.
     f32 IndirectCameraPullBlend = 0.35f;
     f32 IndirectHeadSphericalBlend = 1.0f;
     f32 IndirectMaxSaturation = 0.45f;

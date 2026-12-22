@@ -9,7 +9,6 @@
 
 namespace plana::render {
 
-// File name of the Tony McMapface display-transform LUT, shipped next to the Slang shaders.
 inline constexpr const char* TonyMcMapfaceLutFileName = "TonyMcMapface.dds";
 
 struct DecodedLut3D {

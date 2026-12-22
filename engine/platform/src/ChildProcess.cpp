@@ -30,7 +30,6 @@
 #include <cstring>
 #include <ctime>
 
-// POSIX-mandated global (unistd.h); its name is not ours to choose.
 // NOLINTNEXTLINE(readability-identifier-naming)
 extern char** environ;
 #endif
@@ -39,7 +38,6 @@ namespace plana::platform {
 
 namespace {
 
-// Bytes read from one output pipe, cut into lines on demand. Written by a reader thread, read by the owner.
 class LineBuffer {
 public:
     void Append(const char* Data, std::size_t Size) {
@@ -415,8 +413,6 @@ struct ChildProcess::ImplState {
         }
         std::string Data(Line);
         Data.push_back('\n');
-        // A write to a pipe whose reader exited raises SIGPIPE; block it on this thread and drop the pending signal so
-        // a dead child shows up as a failed write instead of killing the engine.
         sigset_t PipeSignal{};
         sigemptyset(&PipeSignal);
         sigaddset(&PipeSignal, SIGPIPE);

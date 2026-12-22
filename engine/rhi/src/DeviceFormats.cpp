@@ -1,5 +1,3 @@
-// Translation from rhi enums and flags to Vulkan ones (formats, resource states, depth/stencil, raster, usage).
-
 #include "DeviceInternal.h"
 
 namespace plana::rhi {

@@ -1,7 +1,3 @@
-// PLANA_SHIPPING builds: the renderer's shaders are the SPIR-V files render::CookShaders wrote, read from
-// 'shader://cooked/' (the game's .pak, or '<executable dir>/shaders/cooked' of an unpackaged build); nothing compiles
-// shaders at run time (ShaderLoader.h).
-
 #include <filesystem>
 #include <format>
 #include <string>

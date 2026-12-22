@@ -15,9 +15,9 @@ public:
 
 private:
     f64 TickSec = DefaultFixedTickSec;
-    f64 AverageSec = 0.0;  // Smoothed measured frame time.
+    f64 AverageSec = 0.0;
     u32 AveragedFrames = 0;
-    f64 OwedSec = 0.0;  // Measured minus handed-out time.
+    f64 OwedSec = 0.0;
     f64 SmoothedOwedSec = 0.0;
 };
 

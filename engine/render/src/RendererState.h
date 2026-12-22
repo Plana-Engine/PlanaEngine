@@ -1,9 +1,5 @@
 #pragma once
 
-// Internal state of plana::render::Renderer, shared by the Renderer*.cpp files that implement it (one file per
-// group of passes: culling, shadows and probes, surfaces, volumetrics, particles, post-processing, debug and overlay).
-// Not part of the public render API.
-
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -159,7 +155,6 @@ inline f32 HaltonSequence(u32 Index, u32 Base) noexcept {
     return Result;
 }
 
-// Extracts 6 inward-pointing Vulkan ZO [0, 1] frustum planes from a column-major ViewProj matrix.
 inline std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewProj) noexcept {
     const core::Vec4 Row0{ViewProj[0][0], ViewProj[1][0], ViewProj[2][0], ViewProj[3][0]};
     const core::Vec4 Row1{ViewProj[0][1], ViewProj[1][1], ViewProj[2][1], ViewProj[3][1]};
@@ -167,12 +162,12 @@ inline std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewPr
     const core::Vec4 Row3{ViewProj[0][3], ViewProj[1][3], ViewProj[2][3], ViewProj[3][3]};
 
     std::array<core::Vec4, 6> Planes = {
-        Row3 + Row0,  // Left
-        Row3 - Row0,  // Right
-        Row3 + Row1,  // Bottom
-        Row3 - Row1,  // Top
-        Row2,  // Near (Vulkan [0, 1])
-        Row3 - Row2,  // Far
+        Row3 + Row0,
+        Row3 - Row0,
+        Row3 + Row1,
+        Row3 - Row1,
+        Row2,
+        Row3 - Row2,
     };
 
     for (core::Vec4& Plane : Planes) {
@@ -348,7 +343,6 @@ struct Renderer::ImplState {
     }
     [[nodiscard]] static SkyCubeSizes PanoramaSkyCubes(u32 Resolution) {
         const u32 SkyDimension = std::clamp(Resolution, 256u, 2048u);
-        // The coarsest mip is always about 8 texels wide, so the baked ambient light keeps its brightness.
         const auto SkyMips = static_cast<u32>(std::bit_width(SkyDimension / 8u));
         return {.SkyDimension = SkyDimension, .SkyMips = SkyMips, .PrefilterDimension = SkyDimension / 4u};
     }
@@ -432,7 +426,7 @@ struct Renderer::ImplState {
         std::array<core::Mat4, ReflectionProbeFaceCount> FaceRotationViewProj{};
     };
     struct ReflectionProbeState {
-        u32 Resolution = 0;  // of a face of the capture cube; the prefiltered cubes have half of it
+        u32 Resolution = 0;
         std::array<ReflectionProbeSlot, MaxReflectionProbes> Slots{};
         std::array<u64, MaxReflectionProbes> SlotEntityIds{};
         rhi::TextureHandle FaceColor{};
@@ -460,7 +454,7 @@ struct Renderer::ImplState {
     };
     ReflectionProbeState Probes{};
 
-    std::array<rhi::SamplerHandle, 16> MaterialSamplers{};  // by max anisotropy - 1, made when first used
+    std::array<rhi::SamplerHandle, 16> MaterialSamplers{};
     rhi::SamplerHandle LinearClampSampler{};
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
@@ -1142,7 +1136,6 @@ struct Renderer::ImplState {
         const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
         std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
     );
-    // AppendObjectInstances's steps.
     struct ActiveMorphRange {
         u32 Offset = 0u;
         u32 Count = 0u;
@@ -1250,7 +1243,6 @@ struct Renderer::ImplState {
     void AddSelectionOutlinePass(FrameState& F);
     void AddDebugLinePass(FrameState& F);
     void MergeUiDrawLayers();
-    // The 2D draw lists: the game UI onto the game image, then the Editor over the window.
     void AddOverlayCompositionPass(FrameState& F);
     void DrawUiCommands(
         rhi::CommandList& PassCommand,

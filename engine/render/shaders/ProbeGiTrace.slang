@@ -1,12 +1,3 @@
-// Realtime probe GI, step 1: trace RaysPerProbe rays from each probe updated this frame (ray queries against the
-// scene's top-level acceleration structure) and record what each ray sees.
-//
-// A ray that hits a front face records the light leaving that point toward the probe: emissive, the sun and the
-// local lights (each tested with a shadow ray) and the GI already stored around the hit point (so light keeps
-// bouncing from frame to frame), all diffuse. A ray that hits a back face is inside a wall: it records a short
-// negative distance and no light, which both the visibility test and the probe relocation read. A ray that hits
-// nothing records the sky.
-
 import PbrCommon;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -64,8 +55,6 @@ bool IsOccluded(float3 Origin, float3 Direction, float Distance) {
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
     float IblIntensity = Globals.SunColorAndIblIntensity.w;
     if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
-        // 32 x 32 texels per face whatever the cube's size, with a panorama's sun clamped as in IblBake.slang: the
-        // directional light already casts it.
         uint Width;
         uint Height;
         BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].GetDimensions(Width, Height);
@@ -166,7 +155,7 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     if (Material.ShadingModel == ShadingModelUnlit) {
         return BaseColor + Emissive;
     }
-    float3 DiffuseAlbedo = BaseColor * (1.0 - saturate(Material.PbrFactors.x));
+    float3 DiffuseAlbedo = BaseColor * (1.0 - saturate(Material.GetMetallicFactor()));
 
     float3 V = -RayDirection;
     float3 Direct = EvaluateDirectIrradiance(Globals, HitP, GeomN);
@@ -174,7 +163,6 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     return DiffuseAlbedo * (Direct * (1.0 / Pi) + Indirect) + Emissive;
 }
 
-// One thread per ray: x = ray of the probe, group y = the probe's slot among this frame's probes.
 [shader("compute")]
 [numthreads(GiRayGroupSize, 1, 1)]
 void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {

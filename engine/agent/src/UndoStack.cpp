@@ -114,7 +114,7 @@ void UndoStep::BeforeComponentFields(
 ) {
     EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
     if (!Record.Existed) {
-        return;  // spawned in this step: undo removes it whole
+        return;
     }
     auto [Iterator, Inserted] = Record.Components.try_emplace(std::string(Component));
     ComponentBefore& Before = Iterator->second;
@@ -123,7 +123,7 @@ void UndoStep::BeforeComponentFields(
         Before.Existed = !Value.IsNull();
     }
     if (!Before.Existed || !Before.Removed.IsNull()) {
-        return;  // undo removes it, or puts the whole removed component back
+        return;
     }
     core::JsonObjectReader Reader(Value, std::string(Component), core::JsonObjectReader::UnknownKeys::Allow);
     for (const std::string& Field : Fields) {
@@ -149,7 +149,7 @@ void UndoStep::BeforeComponentRemoved(
         Before.Existed = !Value.IsNull();
     }
     if (Before.Existed && Before.Removed.IsNull() && !Value.IsNull()) {
-        Before.Removed = Value;  // field changes recorded earlier in this step still apply on top
+        Before.Removed = Value;
     }
 }
 
@@ -175,7 +175,7 @@ void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::Ent
     if (LiveComponents.IsObject()) {
         for (const auto& [Component, Values] : LiveComponents.Members()) {
             if (!Whole["components"].Contains(Component)) {
-                continue;  // runtime-only components come back from their systems
+                continue;
             }
             core::Json& Target = Whole["components"][Component];
             for (const auto& [Field, Value] : Values.Members()) {
@@ -446,7 +446,6 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
         RestoreEntity(TargetRuntime, Before, Result);
     }
     TargetWorld.SyncTransforms();
-    // The scene file was saved since: it holds the edit, so what was put back is a new unsaved change.
     if (SceneEditsBefore.GetFileRevision() != TargetRuntime.GetSceneEdits().GetFileRevision()) {
         RecordRestoredAsSceneEdits(TargetRuntime);
     } else {
@@ -465,7 +464,7 @@ void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const
         }
         if (!Before.Destroyed.IsNull()) {
             if (!world::IsPrefabInstanceMember(RestoredWorld, Entity)) {
-                SceneEdits.RecordSpawn(RestoredWorld, Entity);  // a scene names only the root of an instance
+                SceneEdits.RecordSpawn(RestoredWorld, Entity);
             }
             continue;
         }
@@ -589,7 +588,6 @@ UndoResult UndoStack::Revert(usize Index, runtime::Runtime& TargetRuntime, const
         return Result;
     }
     UndoStep Inverse = Steps[Index].Restore(TargetRuntime, Result);
-    // Inside By's open group (a command, an AI reply) it is part of that group's undo.
     const auto Open = std::ranges::find(OpenGroups, By, &OpenGroup::Source);
     Inverse.Source = By;
     Inverse.Group = Open != OpenGroups.end() ? Open->Id : ++LastGroup;

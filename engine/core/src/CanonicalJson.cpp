@@ -22,7 +22,6 @@ namespace {
 constexpr i32 MinFixedExponent = -5;
 constexpr i32 MaxFixedExponent = 15;
 
-// Keys that say what an object is come first, in this order (scripts/check/format_json.py LEAD_KEYS).
 constexpr std::array<std::string_view, 5> LeadKeys{"schema_version", "name", "type", "do", "tool"};
 
 template <typename T>

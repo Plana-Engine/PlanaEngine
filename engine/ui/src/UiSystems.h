@@ -18,13 +18,11 @@
 #include "plana/world/Entity.h"
 #include "plana/world/World.h"
 
-// Yoga keeps its nodes behind this opaque pointer; only UiLayout.cpp includes <yoga/Yoga.h>.
 using YGNodeRef = struct YGNode*;
 using YGConfigRef = struct YGConfig*;
 
 namespace plana::ui {
 
-// The UiList row that holds Entity (the nearest list): the list entity's name and the row's item index.
 struct UiListRow {
     core::StringId List;
     u32 Item = 0;
@@ -54,7 +52,6 @@ template <typename WorldType>
     return std::nullopt;
 }
 
-// A control's action, with the list row it is in.
 template <typename WorldType>
 [[nodiscard]] UiRequestedAction MakeAction(
     WorldType& World,
@@ -71,9 +68,6 @@ template <typename WorldType>
     return Asked;
 }
 
-// The Yoga node of every UI Node entity, kept between frames so Yoga's layout cache skips unchanged subtrees. A cache
-// only: losing it costs one full layout, never a different result (AGENTS.md rule `ecs-state-placement`). ui.layout
-// prunes the entries of entities that no longer hold a Node every frame.
 class UiLayoutService {
 public:
     static constexpr std::string_view ServiceName = "UiLayout";
@@ -93,13 +87,10 @@ public:
         u64 SeenFrame = 0;
     };
 
-    // Rebuild links in ECS order each frame. ui.stack may reorder them only after Yoga has placed the nodes.
-    // Entries live in an unordered_map, so inserts preserve pointers. Clear links before pruning stale entries.
     std::vector<Entry*> Nodes;
     std::vector<Entry*> Roots;
 
     [[nodiscard]] Entry& Acquire(world::EntityId Entity);
-    // Frees the Yoga nodes of entries SeenFrame did not see.
     void Prune(u64 SeenFrame);
     [[nodiscard]] usize GetNodeCount() const noexcept {
         return Entries.size();
@@ -160,21 +151,17 @@ struct UiBindingFrame {
     }
 
     const world::World* Game = nullptr;
-    // Read each source once. Rows point into immutable field values, stable across unordered_map rehashes.
     std::unordered_map<const core::FieldDescriptor*, core::Json> Fields;
     std::unordered_map<const core::FieldDescriptor*, std::unordered_map<usize, core::Json>> ArrayElements;
     std::unordered_map<u64, const core::Json*> Rows;
 };
 
-// The textures TextureNodes name, set by the UiWorld's owner (UiWorld::SetTexture).
 struct UiTextures {
     static constexpr std::string_view ResourceName = "UiTextures";
 
     std::unordered_map<core::StringId, UiImageInfo, core::StringIdHasher> Textures;
 };
 
-// A press on a DragSource: it becomes a drag once the pointer moves a few pixels, and a drop on release.
-// The scroll bar thumb the pointer holds: its Node, and where on the thumb (display pixels from its top) it was taken.
 struct UiScrollBarDrag {
     static constexpr std::string_view ResourceName = "UiScrollBarDrag";
 
@@ -190,7 +177,6 @@ struct UiDrag {
     bool Dragging = false;
 };
 
-// Where the pointer stood on the last frame that had one, so only real pointer motion clears keyboard focus.
 struct UiPointer {
     static constexpr std::string_view ResourceName = "UiPointer";
 
@@ -219,7 +205,6 @@ using UiListTemplates = std::unordered_map<std::string, core::Json>;
     const world::World* Game,
     const UiListItemKind* Item
 );
-// A list template's row height: its root Node's height when that is a length in pixels.
 [[nodiscard]] std::optional<f32> FindTemplateRowHeight(const core::Json& Template);
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame);
 [[nodiscard]] world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent);
@@ -234,13 +219,11 @@ struct SliderTrack {
 
 [[nodiscard]] SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale);
 
-// A scrolling Node's bar along its right edge (display pixels), or nothing while its content fits its box.
 struct ScrollBarPlace {
     core::Vec2 TrackMin{0.0f, 0.0f};
     core::Vec2 TrackSize{0.0f, 0.0f};
     core::Vec2 ThumbMin{0.0f, 0.0f};
     core::Vec2 ThumbSize{0.0f, 0.0f};
-    // How far the thumb can move, and how far the content can scroll, in display pixels.
     f32 TravelPixels = 0.0f;
     f32 ReachPixels = 0.0f;
 };
@@ -251,16 +234,13 @@ struct ScrollBarPlace {
     f32 Scale
 );
 
-// The x of a caret before Byte (or after the last stop at or before it), from the text's left edge.
 [[nodiscard]] f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte);
-// The first line's caret stop nearest to XPixels.
 [[nodiscard]] u32 NearestCaretByte(const std::vector<UiCaretStop>& Stops, f32 XPixels);
 
 [[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddTextInputSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
-// Progress T (0..1) shaped by Easing, for UiTransition and UiClip.
 [[nodiscard]] f32 Ease(UiEasing Easing, f32 T);
 
 [[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);

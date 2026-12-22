@@ -1,8 +1,5 @@
 #pragma once
 
-// A cooked video (AssetKind::Video, layout next to VideoHeaderBinaryDescription in plana/asset/AssetFormat.h) read
-// from memory: the AV1 frames VideoDecoder decodes and the .paudio sound the runtime plays as an audio stream.
-
 #include <span>
 #include <vector>
 

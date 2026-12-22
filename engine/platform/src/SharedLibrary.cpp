@@ -19,8 +19,6 @@ SharedLibrary::SharedLibrary(SharedLibrary&& Other) noexcept
 #if defined(_WIN32)
 
 core::Result<SharedLibrary> SharedLibrary::Load(const std::filesystem::path& Path) {
-    // By default Windows shows a message box about a broken DLL and waits for a click; the caller gets the error
-    // instead.
     DWORD PreviousMode = 0;
     SetThreadErrorMode(SEM_FAILCRITICALERRORS, &PreviousMode);
     HMODULE Module = LoadLibraryW(Path.c_str());

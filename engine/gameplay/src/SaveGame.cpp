@@ -35,7 +35,7 @@ constexpr usize MaxSlotNameLength = 64;
     std::set<std::pair<std::string, world::EntityId>> Ordered;
     switch (Scope) {
         case SaveScope::Game:
-            Source.Each<SavedComponent>([&](world::EntityId Marked, const SavedComponent& /*Marker*/) {
+            Source.Each<SavedComponent>([&](world::EntityId Marked, const SavedComponent&) {
                 for (const world::EntityId Entity : Source.CollectWithDescendants(Marked)) {
                     Ordered.emplace(Source.GetUuid(Entity).ToString(), Entity);
                 }
@@ -139,7 +139,7 @@ template <typename CheckType>
         for (core::Json& Entry : Entities->Elements()) {
             const core::Json* const Components = Entry.IsObject() ? Entry.Find("components") : nullptr;
             if (Components == nullptr || !Components->IsObject()) {
-                continue;  // the strict read reports it
+                continue;
             }
             core::Json Kept = core::Json::MakeObject();
             for (const auto& [Name, Fields] : Components->Members()) {
@@ -291,7 +291,7 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
         Entities.PushBack(std::move(Entry));
     }
     core::Json Players = core::Json::MakeArray();
-    Source.Each<PlayerComponent>([&](world::EntityId /*PlayerEntity*/, const PlayerComponent& Player) {
+    Source.Each<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
         const world::EntityId Controlled = Source.Resolve(Player.Controlled);
         if (Controlled.IsValid() && SavedSet.contains(Controlled)) {
             Players.PushBack(core::Json{{"slot", Player.Slot}, {"controlled", Source.GetUuid(Controlled).ToString()}});

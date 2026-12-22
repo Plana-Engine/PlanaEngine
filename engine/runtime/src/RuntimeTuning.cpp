@@ -1,5 +1,3 @@
-// The one way the world's tuning resources change while the engine runs.
-
 #include <format>
 
 #include "RuntimeImpl.h"

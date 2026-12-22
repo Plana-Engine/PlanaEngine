@@ -8,7 +8,7 @@ struct CullPushConstants {
     uint CountBufferBindless;
     uint CountElementIndex;
     uint IndirectBaseOffset;
-    uint FilterFlags; // CullFilter* bits
+    uint FilterFlags;
     uint CullingEnabled;
 };
 

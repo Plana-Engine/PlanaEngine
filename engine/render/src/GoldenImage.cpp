@@ -23,7 +23,6 @@ f64 ComputeLuma(const u8* Rgba) noexcept {
     return 0.2126 * R + 0.7152 * G + 0.0722 * B;
 }
 
-// Block-averaged 8x8 Structural Similarity Index (Wang et al. 2004, L = 1.0).
 f64 ComputeMeanSsim(const ImageRgba8& ImageA, const ImageRgba8& ImageB) noexcept {
     constexpr u32 WindowSize = 8;
     constexpr f64 C1 = (0.01 * 1.0) * (0.01 * 1.0);
@@ -188,7 +187,7 @@ core::Result<std::string> ReadPngCaptureMetadata(const std::filesystem::path& Fi
                 std::string_view Rest = Data.substr(KeyEnd + 1);
                 if (Type == "iTXt") {
                     if (Rest.size() < 2 || Rest[0] != 0) {
-                        return Malformed("the capture metadata is compressed");  // EncodePng never compresses it
+                        return Malformed("the capture metadata is compressed");
                     }
                     Rest.remove_prefix(2);
                     for (i32 Field = 0; Field < 2; ++Field) {

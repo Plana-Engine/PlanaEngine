@@ -38,8 +38,6 @@ struct ProceduralGeometryAtlas {
 [[nodiscard]] ProceduralGeometryAtlas BuildProceduralGeometryAtlas();
 
 inline constexpr std::string_view BuiltinCheckerMaterialPath = "engine://materials/checker";
-// The checker laid out by world position (one square per meter, times the instance's UV scale) instead of the mesh UV,
-// so a floor keeps its square size whatever its Transform scale.
 inline constexpr std::string_view BuiltinGridMaterialPath = "engine://materials/grid";
 
 [[nodiscard]] std::optional<RenderMeshKind> FindBuiltinMesh(std::string_view MeshAssetPath) noexcept;

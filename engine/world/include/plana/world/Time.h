@@ -1,9 +1,5 @@
 #pragma once
 
-// The two clocks a system reads, as World resources (World::SetResource) the runtime sets before the stages run.
-// They are the only source of time for engine and game systems: no system takes a delta as an argument, keeps its own
-// copy of the step, or reads a clock of its own.
-
 #include <string_view>
 
 #include "plana/core/EngineRates.h"
@@ -21,8 +17,6 @@ struct FixedTime {
 
     u64 Tick = 0;
     f64 StepSec = core::DefaultFixedTickSec;
-    // The tick's step times Speed, as f32 like the f32 math that uses it (Unity, Unreal and Bevy do the same).
-    // Code that sums time over many ticks or rounds it to whole steps uses StepSec and Speed, which stay f64.
     f32 DeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     f64 Speed = 1.0;
     bool RealTime = true;

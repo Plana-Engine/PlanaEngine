@@ -1,5 +1,3 @@
-// Run-length encoded per-tick input of a play session (InputTickLog.h).
-
 #include "plana/runtime/InputTickLog.h"
 
 #include <algorithm>

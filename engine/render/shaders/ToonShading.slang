@@ -1,41 +1,30 @@
-// Subculture (NPR / PBR hybrid) character shading for ShadingModel::Toon.
-//
-// Textually included by PbrLit.slang AFTER its Bindless resource declarations (BindlessTextures,
-// BindlessCubemaps) and `import PbrCommon;`, so every Toon sub-profile shares the single Uber-Shader
-// lighting path instead of exploding into shader variants:
-//   other roles (cloth, metal)  : 2-tier Double-Shade Ramp LUT + ToonControl LightMap + stylized GGX / MatCap / sheen
-//   PartRoleFace / PartRoleSkin : FaceSdf shadow (with optional nose-line & blush feature channels) + SSS warm tint
-//   PartRoleHair                : Head-ellipsoid + view-stabilized Kajiya-Kay angel-ring highlight
-//   PartRoleEye                 : Parallax iris + catchlight highlight + shadow illumination protection
-// plus hair-only depth-offset bangs shadow, Fresnel-gated dual-polarity rim, and HSV-clamped character IBL.
-
 struct ToonSurface {
-    float3 BaseColor;          // Albedo * BaseColorFactor * VertexColor
-    float3 ShadeTextureColor;  // MToon shade-multiply texture sample (white when absent)
+    float3 BaseColor;
+    float3 ShadeTextureColor;
     float3 Emissive;
-    float3 N;                  // Normal-mapped shading normal
+    float3 N;
     float3 GeomN;
     float3 T;
     float3 B;
     float3 V;
     float3 L;
-    float3 KeyRadiance;        // Radiance of the key light along L (sun, or the ToonKeyLight spot)
+    float3 KeyRadiance;
     float3 CameraRelativePosition;
     float2 Uv0;
     float2 FragmentCoordinate;
     float Roughness;
     float Metallic;
     float Ao;
-    float ScreenAo;            // screen-space AO visibility (1 = off)
-    float ContactShadow;       // sun contact shadow visibility (1 = off or the key light is a spot)
-    bool AllowSceneDepth;      // false while the prepass depth target is bound as an attachment
+    float ScreenAo;
+    float ContactShadow;
+    bool AllowSceneDepth;
 };
 
 struct ToonControlSample {
-    float SpecularAndRimMask;  // R: specular intensity and screen-space rim width scale (1 when unbound)
-    float ShadowBias;          // G: NPR shadow / AO bias (0.5 neutral, < 0.05 fixed shadow, > 0.95 lit pocket)
-    float SpecularThreshold;   // B: stylized specular threshold bias (0.5 neutral, higher = lower threshold)
-    float SubResponseMask;     // A: per-pixel fabric sheen / metallic MatCap / outline weight (1 when unbound)
+    float SpecularAndRimMask;
+    float ShadowBias;
+    float SpecularThreshold;
+    float SubResponseMask;
     bool HasControlMap;
 };
 
@@ -95,9 +84,9 @@ bool SampleToonHairViewDepth(GpuSceneGlobals Globals, bool SceneDepthOk, float2 
 }
 
 float ComputeToonFovScale(GpuSceneGlobals Globals) {
-    const float ReferenceHalfFovSlope = 0.41421356; // tan(45 deg * 0.5)
+    const float ReferenceHalfFovSlope = 0.41421356;
     if (Globals.CameraOrthographic != 0u) {
-        return 1.0; // no field of view: the reference look
+        return 1.0;
     }
     return clamp(ReferenceHalfFovSlope / max(Globals.CameraParams.z, 0.05), 0.35, 3.0);
 }
@@ -135,8 +124,8 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
                            ? dot(FaceForward, VerticalView * rsqrt(VerticalLengthSquared))
                            : 1.0;
 
-        float HorizontalSpan = max(Globals.ToonSeeThroughParams.y, 1e-3);
-        float VerticalSpan = max(Globals.ToonSeeThroughParams.z, 1e-3);
+        float HorizontalSpan = max(Globals.GetSeeThroughHorizontalCosSpan(), 1e-3);
+        float VerticalSpan = max(Globals.GetSeeThroughVerticalCosSpan(), 1e-3);
         float HorizontalFade = 1.0 - saturate((1.0 - max(0.0, CosTheta)) / HorizontalSpan);
         float VerticalFade = 1.0 - saturate((1.0 - max(0.0, CosPhi)) / VerticalSpan);
         float Combined = min(HorizontalFade, VerticalFade);
@@ -154,7 +143,7 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
             float HairViewDepth = LinearizeSceneDepth(Globals, HairDeviceDepth);
             float EyeViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
             float DepthGap = EyeViewDepth - HairViewDepth;
-            float MaxGap = max(Globals.ToonSeeThroughParams.x * ModelScale, 0.02);
+            float MaxGap = max(Globals.GetSeeThroughMaxDepthM() * ModelScale, 0.02);
             DepthGate = smoothstep(-0.006, 0.0, DepthGap) * (1.0 - smoothstep(MaxGap * 0.75, MaxGap, DepthGap));
         } else {
             DepthGate = 0.0;
@@ -223,15 +212,16 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float3 SphereOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
             float SphereOffsetLength = length(SphereOffset);
             if (SphereOffsetLength > 1e-4) {
-                N = normalize(lerp(N, SphereOffset / SphereOffsetLength, saturate(Globals.ToonFaceParams.y)));
+                float Blend = saturate(Globals.GetFaceSphericalNormalBlend());
+                N = normalize(lerp(N, SphereOffset / SphereOffsetLength, Blend));
             }
         }
     }
 
     float NdotL = dot(N, S.L);
-    float BaseRampU = saturate(NdotL * 0.5 + 0.5 + Material.CustomParams.x * 0.5);
+    float BaseRampU = saturate(NdotL * 0.5 + 0.5 + Material.GetShadingShift() * 0.5);
     if (Globals.VisualizationMode == VisualizationModeToonFaceSdf && Role == PartRoleFace) {
-        DebugColor = float3(0.0, 0.0, BaseRampU); // blue: no face SDF, spherical-normal fallback
+        DebugColor = float3(0.0, 0.0, BaseRampU);
     }
 
     float NoseLineMask = 0.0;
@@ -250,7 +240,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                     .SampleLevel(SdfUv, 0.0)
                     .r;
             float Threshold = 1.0 - (FdotL * 0.5 + 0.5);
-            float Soft = max(Globals.ToonFaceParams.x, 1e-3);
+            float Soft = max(Globals.GetFaceSdfSoftness(), 1e-3);
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
             BaseRampU = lerp(BaseRampU, SdfLit, saturate(LhLength * 1.5));
             if (Globals.VisualizationMode == VisualizationModeToonFaceSdf) {
@@ -262,7 +252,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                 BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
                     .SampleLevel(S.Uv0, 0.0);
             float NoseViewGate = smoothstep(0.20, 0.65, dot(FaceForward, S.V));
-            NoseLineMask = saturate(FaceFeatures.g) * NoseViewGate * saturate(Globals.ToonFaceParams.z);
+            NoseLineMask = saturate(FaceFeatures.g) * NoseViewGate * saturate(Globals.GetFaceNoseLineStrength());
             CheekBlushMask = saturate(FaceFeatures.b);
         }
     }
@@ -281,7 +271,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     } else {
         Shadow *= S.ContactShadow;
     }
-    Shadow = lerp(1.0, Shadow, saturate(Material.ToonParams.w));
+    Shadow = lerp(1.0, Shadow, saturate(Material.GetShadowScale()));
 
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(S.CameraRelativePosition, 1.0)).z;
     float2 InverseViewport = Globals.ViewportSizeAndInverse.zw;
@@ -310,8 +300,6 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         }
     }
 
-    // Two-tier Double Shade: primary shade boundary responds to cast shadow and bangs hair shadow, while the
-    // secondary core-shadow boundary stays anchored to BaseRampU (normal / SDF + AO) without crushing under bangs.
     float EffectiveShadow = lerp(Shadow, 1.0, HighlightProtect);
     float PrimaryRampU = BaseRampU * EffectiveShadow * (1.0 - HairShadow) * PermanentShadow;
     float SecondaryRampU = BaseRampU * PermanentShadow;
@@ -352,7 +340,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         RampTint = lerp(CustomShadowFloor, CustomPrimary, lerp(1.0 - HairShadow, 1.0, RampLit));
     }
     if (Role == PartRoleEye) {
-        float EyeKeep = saturate(Globals.ToonFaceParams.w);
+        float EyeKeep = saturate(Globals.GetEyeAlwaysLitRatio());
         RampLit = lerp(RampLit, 1.0, EyeKeep);
         RampTint = lerp(RampTint, float3(1.0, 1.0, 1.0), EyeKeep);
     }
@@ -373,15 +361,15 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     if ((Material.ToonFlags & ToonFlagFabricSheen) != 0u && !IsFaceLike) {
         float NdotV = saturate(dot(N, S.V));
         float SheenMask = Control.SpecularAndRimMask * Control.SubResponseMask;
-        float CenterSheen = pow(NdotV, 3.0) * Globals.ToonFabricParams.x * SheenMask;
+        float CenterSheen = pow(NdotV, 3.0) * Globals.GetFabricSheenStrength() * SheenMask;
         float EdgeDarken =
-            1.0 - saturate(pow(1.0 - NdotV, 2.2) * Globals.ToonFabricParams.y * Control.SubResponseMask);
+            1.0 - saturate(pow(1.0 - NdotV, 2.2) * Globals.GetFabricRimDarkening() * Control.SubResponseMask);
         Diffuse = (Diffuse + SurfaceColor * (CenterSheen * lerp(0.40, 1.0, RampLit))) * EdgeDarken;
     }
 
     float3 H = normalize(S.V + S.L);
     float3 Specular = float3(0.0, 0.0, 0.0);
-    float SpecularScale = Material.ToonParams.z;
+    float SpecularScale = Material.GetSpecularScale();
     float3 ViewN = mul(Globals.CameraRelativeView, float4(N, 0.0)).xyz;
 
     if (Role == PartRoleHair) {
@@ -447,19 +435,15 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float FacingMask = lerp(1.0, Facing, saturate(ScreenLLength * 2.0) * Globals.ToonLightLimitParams.y);
             Rim = Globals.ToonRimColorAndStrength.rgb *
                   lerp(S.BaseColor, float3(1.0, 1.0, 1.0), 0.5) *
-                  (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Material.ToonParams.y);
+                  (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Material.GetRimScale());
 
             float DarkRim =
                 saturate(RimMask * (1.0 - RampLit) * (1.0 - Facing * 0.7) * Globals.ToonLightLimitParams.w *
-                         Material.ToonParams.y);
+                         Material.GetRimScale());
             Diffuse *= (1.0 - DarkRim);
         }
     }
 
-    // --- Character indirect light (Wuthering Waves UE Fest 2025 talk): head parts take the indirect light on a
-    //     sphere around the head, every part's normal leans toward the camera, then the result is clamped in HSV
-    //     against the sky's average so coloured skies cannot stain or crush the character, and skin keeps even less
-    //     of the surrounding hue. ---
     float3 IndirectN = N;
     if (HasFaceFrame && (IsFaceLike || Role == PartRoleHair)) {
         float3 SphereOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;

@@ -119,8 +119,6 @@ struct TextureAssetData {
 
 struct MaterialAssetData {
     std::string LogicalPath;
-    // Material name in the source glTF (what `<model>.cook.json` rules match). Empty for materials cooked before
-    // the cooker recorded it.
     std::string SourceName;
     core::Uuid ContentHash{};
     MaterialBinaryDescription Description{};
@@ -146,8 +144,6 @@ struct SkeletonJointDescription {
     core::Mat4 InverseBindMatrix{1.0f};
 };
 
-// MMD rig of a skeleton converted from PMX (scripts/content/convert_pmx_to_gltf.py `extras.mmd`, cooked into
-// ChunkSkeletonMmdRig). Joint indices refer to SkeletonAssetData::Joints; angles are radians in the engine frame.
 struct MmdIkLinkDescription {
     u32 Joint = 0;
     bool HasLimit = false;
@@ -160,7 +156,6 @@ struct MmdIkChainDescription {
     u32 EffectorJoint = 0;
     u32 LoopCount = 40;
     f32 LimitAngle = 2.0f;
-    // Effector side first (PMX order).
     std::vector<MmdIkLinkDescription> Links;
 };
 
@@ -174,7 +169,6 @@ struct MmdAppendDescription {
 };
 
 struct MmdRigData {
-    // Rig joints in MMD deform order (after-physics flag, deform layer, PMX index): appends and IK solve in it.
     std::vector<u32> EvaluationOrder;
     std::vector<MmdIkChainDescription> IkChains;
     std::vector<MmdAppendDescription> Appends;
@@ -189,7 +183,6 @@ struct SkeletonAssetData {
     core::Uuid ContentHash{};
     u32 RootJointIndex = 0;
     std::vector<SkeletonJointDescription> Joints;
-    // Empty unless the skeleton came from a PMX conversion.
     MmdRigData MmdRig;
 
     [[nodiscard]] i32 FindJointIndexByName(std::string_view JointName) const noexcept {

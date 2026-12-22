@@ -1,9 +1,5 @@
 #pragma once
 
-// Visual particle effects placed in the world (ARCHITECTURE 3.2): authoring data and burst requests live in
-// plana::world so game code never links plana::particles, while render_extract drives plana::particles to emit
-// instances for the renderer.
-
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"

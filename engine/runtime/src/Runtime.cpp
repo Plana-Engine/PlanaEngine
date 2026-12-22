@@ -63,7 +63,6 @@ namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     render_extract::RenderExtractor::RegisterComponents(TargetWorld);
-    // Key bindings belong to the game: game://config/input_bindings.json adds or replaces named contexts.
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
@@ -495,9 +494,6 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
     }
     Started.PhysicsUp = true;
 
-    // Mixing is offline (miniaudio noDevice) in every mode, so simulation never depends on the machine. Window mode
-    // also plays the mixed frames on the sound card (output ring) and lets its level pace the ticks. The clock
-    // resource starts at frame 0 with the engine.
     if (core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
         return core::Fail(std::move(AudioUp).error().WithContext("audio engine"));
     }
@@ -536,9 +532,6 @@ void Runtime::LoadTuningConfigs() {
     }
 }
 
-// Everything the active world holds for the running game, on a world that has only the engine components: the
-// fixed seed, the prefab library, the engine resources, the game module's types, tunings and every system. Initialize
-// runs it once; RebuildWorld runs it again on a fresh world.
 core::Result<void> Runtime::PrepareWorld() {
     world::World& Active = Self->ActiveWorld;
     Active.Clear();
@@ -951,7 +944,6 @@ core::Json Runtime::BuildGpuTimingsJson() const {
     if (!IsGraphicsActive()) {
         return core::Json{{"graphics_active", false}};
     }
-    // The last frame whose GPU timestamps came back: one or two frames behind, read without waiting for the GPU.
     const rhi::Device& Device = Self->RendererLayer->GetDevice();
     const render::RenderFrameStats& RStats = Self->RendererLayer->GetLastFrameStats();
     core::Json PassesArray = core::Json::MakeArray();
@@ -1206,7 +1198,6 @@ constexpr std::array<EditKeyName, 12> EditKeyNames = {{
     {.Key = platform::KeyCode::Escape, .Edit = ui::UiEditKey::Cancel},
 }};
 
-// The UI's edit key for a text-editing key press, if it means one (Control+A/C/X/V, or the key alone).
 std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Press) {
     for (const EditKeyName& Named : EditKeyNames) {
         if (Named.Key == Press.Key && (!Named.Control || Press.Control)) {
@@ -1232,8 +1223,6 @@ void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
     }
 }
 
-// Leaves the platform's text input alone unless the game UI edits text or just stopped: a tool on the window (the
-// editor) may be editing its own field.
 void Runtime::SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) {
     if (Editing || Self->UiTextEditing) {
         Self->PlatformLayer.SetTextInput(Editing, AreaMinPixels, AreaSizePixels);

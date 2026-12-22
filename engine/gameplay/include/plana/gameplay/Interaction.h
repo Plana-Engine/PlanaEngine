@@ -1,20 +1,5 @@
 #pragma once
 
-// Interaction framework: separates finding a candidate target from evaluating and choosing an affordance (action +
-// optional slot) on that target, and runs player inputs and NPC/script requests through the same validation, progress
-// and slot-reservation rules.
-//   InteractableComponent         on the target object, listing its InteractionActionItems and optional smart-object
-//                                 InteractionSlotItems
-//   InteractorComponent           on the character (player-steered or NPC) with its probe mode, reach and input policy
-//   InteractorAffordancesComponent optional per-interactor overrides written by a game system between
-//                                 gameplay.interaction_candidates and gameplay.interaction
-//   gameplay.interaction_candidates finds each interactor's candidate target (per-player camera sweep, body sweep or
-//                                 proximity sensor with line-of-sight, hysteresis and UUID tie-breaking)
-//   gameplay.interaction          prunes and updates slot reservations, resolves visible options, handles option
-//                                 cycling, instant/hold/toggle progress, cancellation and InteractRequests, and writes
-//                                 InteractionMessage / InteractionCanceledMessage
-//   game execution systems        Read<InteractionMessage>, re-validate game state and apply game rules
-
 #include <string>
 #include <type_traits>
 #include <vector>

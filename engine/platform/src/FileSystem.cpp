@@ -120,9 +120,6 @@ bool IsUnsafeMountSubpath(std::string_view PathText) {
     if (PathText.empty()) {
         return true;
     }
-    // ':' is rejected on every platform: on Windows it names a drive ("C:/...") or an NTFS alternate data stream
-    // ("file.json:stream"); on Linux it would be a plain directory name, so the same logical path would mean
-    // different files per platform. Logical content paths stay portable and sandboxed everywhere.
     if (PathText.find(':') != std::string_view::npos) {
         return true;
     }
@@ -234,8 +231,6 @@ struct VirtualFileSystem::ImplState {
             return FindInAliasUnlocked(Alias, Subpath);
         }
 
-        // 2. Leading '/alias/subpath' is treated as a mount ONLY when 'alias' is actually mounted
-        //    (preserving POSIX '/tmp/...' and UNC '//server/share/...' physical paths).
         if (Clean.size() >= 2 && Clean[0] == '/' && Clean[1] != '/') {
             const std::string_view Trimmed(Clean.data() + 1, Clean.size() - 1);
             const usize SlashPosition = Trimmed.find('/');

@@ -114,7 +114,6 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     ApplyPoseInertialization(Run.Inertialization, Item.MeshRun->LocalPoses);
 }
 
-// Samples the base pose for the active state, then root motion, the state transition, upper-body layer, MMD rig and IK.
 void EvaluateAnimatedPose(
     EvaluationWorkItem& Item,
     f32 SafeDeltaSec,
@@ -141,8 +140,6 @@ void EvaluateAnimatedPose(
     State.LastBlendClips2D.clear();
     State.LastActiveClipPath.clear();
 
-    // MMD IK chains run by default (MMD's own rule); a clip cooked for this skeleton switches them with its VMD IK
-    // keys, and a pose with any clip retargeted from another skeleton turns them off before solving (below).
     MmdIkEnabledScratch().assign(Skeleton.MmdRig.IkChains.size(), 1u);
     Scratch.SampledRetargetedClip = false;
     if (Item.ClipPlayer != nullptr) {
@@ -230,9 +227,6 @@ void EvaluateAnimatedPose(
 
     ApplyUpperBodyLayer(Item, SafeDeltaSec);
 
-    // MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order. A retargeted pose already
-    // holds the leg rotations of its source and leaves the IK goal bones at bind: solving its chains would pull the
-    // legs onto the bind stance.
     if (!Skeleton.MmdRig.IsEmpty()) {
         if (Scratch.SampledRetargetedClip) {
             MmdIkEnabledScratch().assign(Skeleton.MmdRig.IkChains.size(), 0u);
@@ -460,7 +454,6 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
                     );
                 }
             } else {
-                // Direct morph-name fallback when mesh lacks explicit VRM expression bindings.
                 AccumulateMorphWeight(Item.MeshRun->MorphWeights, {}, Sample.FallbackMorphName, -1, ClampedValue);
             }
         }
@@ -536,7 +529,6 @@ core::StringId GraphStateKey(LocomotionAnimationState State, core::StringId Cust
     if (State == LocomotionAnimationState::CustomState && !CustomStateName.IsEmpty()) {
         return CustomStateName;
     }
-    // One id per posture, made once: this runs for every animated entity every tick.
     static const std::array<core::StringId, core::EnumValues<LocomotionAnimationState>.size()> PostureKeys = [] {
         std::array<core::StringId, core::EnumValues<LocomotionAnimationState>.size()> Keys{};
         for (const LocomotionAnimationState Posture : core::EnumValues<LocomotionAnimationState>) {

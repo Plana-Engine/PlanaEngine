@@ -114,8 +114,6 @@ enum class UiEditKey : u8 {
     Cancel,
 };
 
-// One edit key a person pressed (repeats included) while a TextInput is being edited; Extend moves the caret and keeps
-// the selection's other end (Shift).
 struct UiEditPress {
     UiEditKey Key = UiEditKey::Left;
     bool Extend = false;
@@ -131,7 +129,6 @@ struct UiInput {
     bool PointerPressed = false;
     bool PointerDown = false;
     bool PointerReleased = false;
-    // Mouse wheel notches this frame; positive scrolls up.
     f32 WheelSteps = 0.0f;
     bool UpPressed = false;
     bool DownPressed = false;
@@ -139,11 +136,9 @@ struct UiInput {
     bool RightPressed = false;
     bool ConfirmPressed = false;
     bool CancelPressed = false;
-    // Text the person finished typing this frame (UTF-8), the IME's unfinished text now, and the edit keys in order.
     std::string TypedText;
     std::string ComposingText;
     std::vector<UiEditPress> EditPresses;
-    // The clipboard's text, read only for a frame that holds a Paste press.
     std::string ClipboardText;
 };
 
@@ -157,7 +152,6 @@ struct UiRequestedAction {
     core::StringId Action;
     f32 Input = 0.0f;
     std::string Text;
-    // The UiList row the control is in, if any: its item index, and the name of the list's entity.
     std::optional<u32> Item;
     core::StringId List;
 
@@ -173,7 +167,6 @@ struct UiInputUse {
     bool AllInputUsed = false;
     std::vector<UiRequestedAction> Actions;
     std::vector<core::SoundCuePath> Sounds;
-    // A TextInput is being edited: the platform takes typed text and its IME draws near TextAreaMinPixels.
     bool TextEditing = false;
     core::Vec2 TextAreaMinPixels{0.0f, 0.0f};
     core::Vec2 TextAreaSizePixels{0.0f, 0.0f};
@@ -238,7 +231,6 @@ struct UiNodeRect {
 
 using UiImageResolver = std::function<std::optional<UiImageInfo>(std::string_view Path)>;
 
-// One drawn VideoNode this frame. NodeKey names the Node (a new Node, even at the same place, is a new key).
 struct UiVideoShow {
     u64 NodeKey = 0;
     std::string_view Video;
@@ -246,14 +238,11 @@ struct UiVideoShow {
     core::StringId FinishedAction;
 };
 
-// The picture to draw: its Y plane and its half-size U (blue) and V (red) planes.
 struct UiVideoFrame {
     u32 LumaTextureIndex = core::UiNoTexture;
     core::UiVideoPlanes Chroma{};
 };
 
-// Plays the video and returns its current picture, or nothing yet. The runtime stops a video its Node did not show in a
-// frame.
 using UiVideoPlayer = std::function<std::optional<UiVideoFrame>(const UiVideoShow& Show)>;
 
 inline constexpr std::string_view EngineContentLanguage = "ko";
@@ -342,12 +331,8 @@ public:
 
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
 
-    // The texture TextureNodes named Name draw (a 3D view rendered to a texture); set again whenever it changes.
     void SetTexture(core::StringId Name, UiImageInfo Texture);
-    // Focuses the TextInput named EntityName, sets its text and starts editing it with the caret at the end, as if the
-    // person had clicked it (a chat field that stays ready for the next message). False when no such field exists.
     [[nodiscard]] bool EditText(std::string_view EntityName, std::string Text);
-    // Where the named Node was placed by the last Update, while it is shown.
     [[nodiscard]] std::optional<UiNodeRect> FindNodeRect(std::string_view EntityName) const;
 
     [[nodiscard]] UiGlyphAtlasInfo GetGlyphAtlas() const noexcept;

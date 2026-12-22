@@ -38,7 +38,6 @@ void StepParticlesWithSimulation(ViewType& TargetWorld, particles::ParticleSimul
                                                    const world::ParticleEffectComponent& Component,
                                                    const world::ParticleEffectRuntimeComponent& Runtime) {
         const core::Uuid Id = TargetWorld.GetUuid(Entity);
-        // count_if, not count: MSVC's vectorized count rejects 16-byte values.
         const auto RequestedBursts =
             static_cast<u32>(std::ranges::count_if(Bursts, [&Id](const world::ParticleBurstRequest& Burst) {
                 return Burst.Effect.Id == Id;

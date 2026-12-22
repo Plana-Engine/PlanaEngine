@@ -179,8 +179,6 @@ struct HandIkComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Facial Expression & Morph Target preset weights (VRM 1.0 / ARKit compatible + deterministic
-// blink).
 struct ExpressionComponent {
     f32 HappyWeight = 0.0f;
     f32 AngryWeight = 0.0f;
@@ -201,8 +199,6 @@ struct ExpressionComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Optional VRM SpringBone secondary physics (hair / cloth / accessories) for a SkinnedMesh entity whose
-// cooked avatar carries "spring_bones" data. Scales multiply the global "spring_bone" tuning domain.
 struct SpringBoneComponent {
     bool Enabled = true;
     f32 WindScale = 1.0f;

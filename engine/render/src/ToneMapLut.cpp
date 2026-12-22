@@ -11,10 +11,10 @@ namespace plana::render {
 
 namespace {
 
-constexpr u32 DdsMagic = 0x20534444u;  // "DDS "
-constexpr u32 Dx10FourCc = 0x30315844u;  // "DX10"
-constexpr u32 DxgiRgb9e5 = 67u;  // DXGI_FORMAT_R9G9B9E5_SHAREDEXP
-constexpr u32 DdsDimensionTexture3D = 4u;  // D3D10_RESOURCE_DIMENSION_TEXTURE3D
+constexpr u32 DdsMagic = 0x20534444u;
+constexpr u32 Dx10FourCc = 0x30315844u;
+constexpr u32 DxgiRgb9e5 = 67u;
+constexpr u32 DdsDimensionTexture3D = 4u;
 constexpr usize DdsHeaderBytes = 4 + 124;
 constexpr usize Dx10HeaderBytes = 20;
 

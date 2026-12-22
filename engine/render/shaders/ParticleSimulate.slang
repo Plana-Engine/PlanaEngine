@@ -1,36 +1,3 @@
-// GPU particle simulation (RenderScene::ParticleEmitters): every emitter owns `Capacity` slots of one persistent
-// state buffer. Each frame, in order (barriers between dispatches):
-// Mesh emitters (ParticleFlagMesh) run first, before the culling passes, in their own pass (MeshPass = 1): SpawnMain
-// and MeshUpdateMain step them and write their mesh instances, which the scene's meshes then cull and draw (shadows,
-// depth, velocity, opaque lighting). The pass after the opaque passes (MeshPass = 0) leaves them alone.
-//   SpawnMain: thread (i, emitter) starts particle i of the emitter's spawns this frame in slot
-//     SlotOffset + (SpawnStart + i) % Capacity (a full emitter replaces its oldest particle).
-//   UpdateMain: thread (i, emitter) ages, accelerates, drags, turns and moves slot i by DeltaSec, bounces it off the
-//     scene depth buffer (DepthCollision emitters: this frame's opaque depth, so the simulation runs after the opaque
-//     passes), then appends every live particle to the draw buffer (camera-relative sprite with its light, flipbook
-//     frame and stretch: GpuParticle in Particles.slang) with a sort key, and counts the live particles and sprites
-//     (stats words below). A lit particle takes the sun (cascade shadow), the sky and the clustered local lights
-//     (atlas shadows) at its center, once per frame. A ribbon emitter's particles are only moved here (RibbonMain
-//     draws them).
-//   MeshUpdateMain: thread (i, emitter) of a mesh emitter moves slot i like UpdateMain and writes its mesh instances
-//     (MeshInstances.y per particle, from MeshInstances.x): the camera-relative model of this frame and of the last
-//     one (the particle stepped back by DeltaSec, for motion vectors), the bounding sphere and the tint. The renderer
-//     filled them with the submeshes' draw ranges and their mesh-space bounding spheres; a dead particle's instances
-//     get IndexCount 0, which no culling pass draws.
-//   RibbonMain: thread (i, emitter) of a ribbon emitter appends the segment from slot i to the slot spawned just
-//     before it (GpuParticleRibbonSegment in Particles.slang) when both are alive, with the same append counter and
-//     sort key as a sprite and ParticleRibbonDrawBit in its sort pair. Slots hold the particles in spawn order, so
-//     neighboring slots are neighboring ribbon points, except that the newest particle's next slot is the oldest.
-//   SortLocalMain / SortStepMain / SortMergeMain: bitonic sort of the (key, draw index) pairs ascending. The key is
-//     the emitter's draw run in its top 12 bits and the inverted distance below, so each run's sprites are together,
-//     farthest first. SortCount is a power of two >= 1024; unused pairs hold key 0xFFFFFFFF and sort last.
-//   RunRangesMain: one thread writes the first sorted pair of each run (the sprite counts of the runs before it).
-// A draw run is a group of emitters drawn by one particle pass between transparent surfaces (TransparentOrder.h).
-// Stats words: 0 = sprites appended, 1 + emitter = live particles of that emitter, then RunCount sprite counts, then
-// RunCount first pairs.
-// A slot whose age reached its lifetime is dead (a cleared slot is all zeros, so it starts dead). Particles are
-// visual only and not deterministic: random values hash the emitter's seed of this frame and the spawn index.
-
 import PbrCommon;
 
 struct ParticleSimulatePushConstants {
@@ -58,9 +25,9 @@ struct ParticleSimulatePushConstants {
 #include "ParticleTypes.slang"
 
 struct GpuParticleState {
-    float4 OffsetAndAge;            // xyz = position relative to the emitter's anchor, w = age (s)
-    float4 VelocityAndLifetime;     // xyz = m/s, w = lifetime (s)
-    float4 SizeBlendAndRotation;    // x = size at spawn (m), y = color blend, z = angle (radians), w = turn rate
+    float4 OffsetAndAge;
+    float4 VelocityAndLifetime;
+    float4 SizeBlendAndRotation;
 };
 
 struct GpuParticleRibbonSegment {
@@ -76,6 +43,7 @@ struct GpuParticleRibbonSegment {
 static const uint ParticleRibbonDrawBit = 0x80000000u;
 
 static const uint SortLocalSize = 1024u;
+static const uint SortThreadCount = SortLocalSize / 2u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> EmitterBuffers[];
@@ -125,7 +93,7 @@ float3 RandomConeDirection(inout uint State, float3 Axis, float ConeHalfAngle) {
 }
 
 float EvaluateSizeCurve(GpuParticleEmitter Emitter, float LifeFraction) {
-    return EvaluatePairCurve(Emitter.SizeKeys, Emitter.Keys.y, 1.0, LifeFraction);
+    return EvaluatePairCurve(Emitter.SizeKeys, Emitter.SizeKeyCount, 1.0, LifeFraction);
 }
 
 float EvaluatePairCurve(float4 Keys[4], uint Count, float Default, float LifeFraction) {
@@ -149,7 +117,7 @@ float EvaluatePairCurve(float4 Keys[4], uint Count, float Default, float LifeFra
 }
 
 float4 EvaluateColorGradient(GpuParticleEmitter Emitter, float LifeFraction) {
-    uint Count = Emitter.Keys.z;
+    uint Count = Emitter.ColorKeyCount;
     if (Count == 0u) {
         return float4(1.0, 1.0, 1.0, 1.0);
     }
@@ -172,7 +140,7 @@ float4 EvaluateColorGradient(GpuParticleEmitter Emitter, float LifeFraction) {
 }
 
 float FlipbookFrame(GpuParticleEmitter Emitter, float AgeSec, float LifeFraction, float Lifetime, uint Slot) {
-    float FrameCount = float(max(Emitter.Texture.y * Emitter.Texture.z, 1u));
+    float FrameCount = float(max(Emitter.FlipbookColumns * Emitter.FlipbookRows, 1u));
     if (Emitter.Flipbook.x <= 0.0) {
         return LifeFraction * (FrameCount - 1.0);
     }
@@ -274,13 +242,36 @@ void CollideWithDepth(
     }
 }
 
+static const uint TotalDrawCountWord = 0u;
+static const uint FirstEmitterCountWord = TotalDrawCountWord + 1u;
+
+uint RunDrawCountWord(uint Run) {
+    return FirstEmitterCountWord + Push.EmitterCount + Run;
+}
+
+uint RunFirstDrawWord(uint Run) {
+    return RunDrawCountWord(Run) + Push.RunCount;
+}
+
+void CountLiveParticle(uint EmitterIndex) {
+    uint CountWord = FirstEmitterCountWord + EmitterIndex;
+    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][CountWord], 1u);
+}
+
+uint ReserveDrawIndex(uint Run) {
+    uint DrawIndex = 0u;
+    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][TotalDrawCountWord], 1u, DrawIndex);
+    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][RunDrawCountWord(Run)], 1u);
+    return DrawIndex;
+}
+
 uint ParticleSortKey(uint Run, float3 Position) {
     uint DistanceBits = min(asuint(dot(Position, Position)), 0x7F800000u) >> 11u;
     return (Run << 20u) | (0xFFFFFu - DistanceBits);
 }
 
 bool IsMeshEmitter(GpuParticleEmitter Emitter) {
-    return (Emitter.Keys.w & ParticleFlagMesh) != 0u;
+    return (Emitter.Flags & ParticleFlagMesh) != 0u;
 }
 
 [shader("compute")]
@@ -292,11 +283,11 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
     GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
     uint SpawnIndex = DispatchThreadId.x;
-    uint Capacity = Emitter.Slots.y;
-    if (SpawnIndex >= Emitter.Slots.w || Capacity == 0u || IsMeshEmitter(Emitter) != (Push.MeshPass != 0u)) {
+    uint Capacity = Emitter.Capacity;
+    if (SpawnIndex >= Emitter.SpawnCount || Capacity == 0u || IsMeshEmitter(Emitter) != (Push.MeshPass != 0u)) {
         return;
     }
-    uint Random = HashUint(Emitter.Keys.x ^ HashUint(SpawnIndex));
+    uint Random = HashUint(Emitter.SpawnSeed ^ HashUint(SpawnIndex));
     float3 Direction = RandomConeDirection(Random, Emitter.AxisAndConeAngle.xyz, Emitter.AxisAndConeAngle.w);
     float3 Offset = float3(0.0, 0.0, 0.0);
     if (Emitter.SpawnOffsetAndRadius.w > 0.0) {
@@ -312,8 +303,8 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 
     float3 Origin = Emitter.SpawnOffsetAndRadius.xyz;
     float Age = 0.0;
-    if ((Emitter.Keys.w & ParticleFlagRibbon) != 0u) {
-        float Along = float(SpawnIndex + 1u) / float(Emitter.Slots.w);
+    if ((Emitter.Flags & ParticleFlagRibbon) != 0u) {
+        float Along = float(SpawnIndex + 1u) / float(Emitter.SpawnCount);
         Origin = lerp(Emitter.PreviousSpawnOffset.xyz, Origin, Along);
         Age = (1.0 - Along) * Push.DeltaSec;
     }
@@ -321,7 +312,7 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     State.OffsetAndAge = float4(Origin + Offset, Age);
     State.VelocityAndLifetime = float4(Direction * Speed, Lifetime);
     State.SizeBlendAndRotation = float4(Size, ColorBlend, Angle, TurnRate);
-    uint Slot = Emitter.Slots.x + (Emitter.Slots.z + SpawnIndex) % Capacity;
+    uint Slot = Emitter.SlotOffset + (Emitter.SpawnCursor + SpawnIndex) % Capacity;
     StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
 }
 
@@ -333,10 +324,10 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
-    if (DispatchThreadId.x >= Emitter.Slots.y || IsMeshEmitter(Emitter)) {
+    if (DispatchThreadId.x >= Emitter.Capacity || IsMeshEmitter(Emitter)) {
         return;
     }
-    uint Slot = Emitter.Slots.x + DispatchThreadId.x;
+    uint Slot = Emitter.SlotOffset + DispatchThreadId.x;
     GpuParticleState State = StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot];
     float Lifetime = State.VelocityAndLifetime.w;
     if (State.OffsetAndAge.w >= Lifetime) {
@@ -360,8 +351,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (State.OffsetAndAge.w >= Lifetime) {
         return;
     }
-    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + EmitterIndex], 1u);
-    if ((Emitter.Keys.w & ParticleFlagRibbon) != 0u) {
+    CountLiveParticle(EmitterIndex);
+    if ((Emitter.Flags & ParticleFlagRibbon) != 0u) {
         return;
     }
 
@@ -372,13 +363,11 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (!(Size > 0.0) || !(Color.a > 0.0)) {
         return;
     }
-    uint DrawIndex = 0u;
-    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][0], 1u, DrawIndex);
-    uint Run = Emitter.Texture.w;
-    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + Push.EmitterCount + Run], 1u);
+    uint Run = Emitter.DrawRun;
+    uint DrawIndex = ReserveDrawIndex(Run);
 
     float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
-    uint Flags = Emitter.Keys.w;
+    uint Flags = Emitter.Flags;
     float3 Radiance = Color.rgb * Emitter.SizeAndEmissive.z;
     if ((Flags & ParticleFlagLit) != 0u) {
         Radiance += Color.rgb * ParticleLight(Position);
@@ -387,11 +376,11 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Particle.PositionAndSize = float4(Position, Size);
     Particle.RadianceAndOpacity = float4(Radiance, Color.a);
     Particle.StretchAndRotation = float4(Velocity * Emitter.SizeAndEmissive.w, State.SizeBlendAndRotation.z);
-    Particle.Sprite = uint4(Emitter.Texture.x,
-                            Emitter.Texture.y | (Emitter.Texture.z << 16u),
+    Particle.Sprite = uint4(Emitter.TextureBindless,
+                            Emitter.FlipbookColumns | (Emitter.FlipbookRows << 16u),
                             asuint(FlipbookFrame(Emitter, State.OffsetAndAge.w, LifeFraction, Lifetime, Slot)),
                             Flags);
-    Particle.Material = float4(EvaluatePairCurve(Emitter.DissolveKeys, Emitter.Masks.z, 0.0, LifeFraction),
+    Particle.Material = float4(EvaluatePairCurve(Emitter.DissolveKeys, Emitter.DissolveKeyCount, 0.0, LifeFraction),
                                State.OffsetAndAge.w,
                                float(HashUint(asuint(Lifetime) ^ HashUint(Slot + 7u)) >> 8u) * (1.0 / 16777216.0),
                                asfloat(EmitterIndex));
@@ -427,10 +416,10 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
     GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
     uint Local = DispatchThreadId.x;
-    if (Local >= Emitter.Slots.y || !IsMeshEmitter(Emitter)) {
+    if (Local >= Emitter.Capacity || !IsMeshEmitter(Emitter)) {
         return;
     }
-    uint Slot = Emitter.Slots.x + Local;
+    uint Slot = Emitter.SlotOffset + Local;
     GpuParticleState State = StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot];
     float Lifetime = State.VelocityAndLifetime.w;
     float DeltaSec = Push.DeltaSec;
@@ -447,10 +436,10 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Alive = State.OffsetAndAge.w < Lifetime;
     }
     if (Alive) {
-        InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + EmitterIndex], 1u);
+        CountLiveParticle(EmitterIndex);
     }
-    uint PerParticle = Emitter.MeshInstances.y;
-    uint First = Emitter.MeshInstances.x + Local * PerParticle;
+    uint PerParticle = Emitter.InstancesPerParticle;
+    uint First = Emitter.FirstMeshInstance + Local * PerParticle;
     float LifeFraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
     float Size = max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, LifeFraction), 0.0);
     if (!Alive || !(Size > 0.0)) {
@@ -483,10 +472,10 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 }
 
 struct RibbonPoint {
-    float3 Position;            // camera-relative
-    float3 Side;                // half the width across the strip, facing the camera
-    float4 RadianceAndOpacity;  // pre-exposed
-    float Coordinate;           // texture u: the life fraction
+    float3 Position;
+    float3 Side;
+    float4 RadianceAndOpacity;
+    float Coordinate;
 };
 
 bool IsAlive(GpuParticleState State) {
@@ -494,12 +483,12 @@ bool IsAlive(GpuParticleState State) {
 }
 
 GpuParticleState LoadRibbonState(GpuParticleEmitter Emitter, uint Local) {
-    return StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Emitter.Slots.x + Local];
+    return StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Emitter.SlotOffset + Local];
 }
 
 bool RibbonLinked(GpuParticleEmitter Emitter, uint Older) {
-    uint Capacity = Emitter.Slots.y;
-    uint Newest = (Emitter.Slots.z + Emitter.Slots.w + Capacity - 1u) % Capacity;
+    uint Capacity = Emitter.Capacity;
+    uint Newest = (Emitter.SpawnCursor + Emitter.SpawnCount + Capacity - 1u) % Capacity;
     return Capacity > 1u && Older != Newest && IsAlive(LoadRibbonState(Emitter, Older)) &&
         IsAlive(LoadRibbonState(Emitter, (Older + 1u) % Capacity));
 }
@@ -509,7 +498,7 @@ float3 RibbonPosition(GpuParticleEmitter Emitter, GpuParticleState State) {
 }
 
 RibbonPoint MakeRibbonPoint(GpuParticleEmitter Emitter, uint Local) {
-    uint Capacity = Emitter.Slots.y;
+    uint Capacity = Emitter.Capacity;
     GpuParticleState State = LoadRibbonState(Emitter, Local);
     RibbonPoint Point;
     Point.Position = RibbonPosition(Emitter, State);
@@ -533,7 +522,7 @@ RibbonPoint MakeRibbonPoint(GpuParticleEmitter Emitter, uint Local) {
     float4 Color = lerp(Emitter.ColorMin, Emitter.ColorMax, State.SizeBlendAndRotation.y) *
         EvaluateColorGradient(Emitter, LifeFraction);
     float3 Radiance = Color.rgb * Emitter.SizeAndEmissive.z;
-    if ((Emitter.Keys.w & ParticleFlagLit) != 0u) {
+    if ((Emitter.Flags & ParticleFlagLit) != 0u) {
         Radiance += Color.rgb * ParticleLight(Point.Position);
     }
     Point.RadianceAndOpacity = float4(Radiance, max(Color.a, 0.0));
@@ -549,9 +538,9 @@ void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
-    uint Capacity = Emitter.Slots.y;
+    uint Capacity = Emitter.Capacity;
     uint Local = DispatchThreadId.x;
-    if ((Emitter.Keys.w & ParticleFlagRibbon) == 0u || Local >= Capacity) {
+    if ((Emitter.Flags & ParticleFlagRibbon) == 0u || Local >= Capacity) {
         return;
     }
     uint OlderLocal = (Local + Capacity - 1u) % Capacity;
@@ -563,10 +552,8 @@ void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (!(Newer.RadianceAndOpacity.a > 0.0) && !(Older.RadianceAndOpacity.a > 0.0)) {
         return;
     }
-    uint DrawIndex = 0u;
-    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][0], 1u, DrawIndex);
-    uint Run = Emitter.Texture.w;
-    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + Push.EmitterCount + Run], 1u);
+    uint Run = Emitter.DrawRun;
+    uint DrawIndex = ReserveDrawIndex(Run);
 
     GpuParticleRibbonSegment Segment;
     Segment.NewerAndCoordinate = float4(Newer.Position, Newer.Coordinate);
@@ -575,7 +562,7 @@ void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Segment.OlderSide = float4(Older.Side, 0.0);
     Segment.NewerRadianceAndOpacity = Newer.RadianceAndOpacity;
     Segment.OlderRadianceAndOpacity = Older.RadianceAndOpacity;
-    Segment.Texture = uint4(Emitter.Texture.x, Emitter.Keys.w, 0u, 0u);
+    Segment.Texture = uint4(Emitter.TextureBindless, Emitter.Flags, 0u, 0u);
     RibbonBuffers[NonUniformResourceIndex(Push.RibbonBufferBindless)][DrawIndex] = Segment;
     float3 Middle = (Newer.Position + Older.Position) * 0.5;
     SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
@@ -585,15 +572,14 @@ void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void RunRangesMain() {
-    uint CountWord = 1u + Push.EmitterCount;
     uint First = 0u;
     for (uint Run = 0u; Run < Push.RunCount; ++Run) {
-        StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][CountWord + Push.RunCount + Run] = First;
-        First += StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][CountWord + Run];
+        StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][RunFirstDrawWord(Run)] = First;
+        First += StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][RunDrawCountWord(Run)];
     }
 }
 
-groupshared uint2 SortShared[1024];
+groupshared uint2 SortShared[SortLocalSize];
 
 void CompareAndSwapShared(uint Left, uint Right, bool Ascending) {
     uint2 A = SortShared[Left];
@@ -609,13 +595,13 @@ uint BitonicPairStart(uint Thread, uint Distance) {
 }
 
 [shader("compute")]
-[numthreads(512, 1, 1)]
+[numthreads(SortThreadCount, 1, 1)]
 void SortLocalMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThreadID) {
     uint Base = GroupId.x * SortLocalSize;
     uint Thread = GroupThreadId.x;
     SortShared[Thread] = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread];
-    SortShared[Thread + 512u] =
-        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + 512u];
+    SortShared[Thread + SortThreadCount] =
+        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + SortThreadCount];
     for (uint BlockSize = 2u; BlockSize <= SortLocalSize; BlockSize <<= 1u) {
         for (uint Distance = BlockSize >> 1u; Distance > 0u; Distance >>= 1u) {
             GroupMemoryBarrierWithGroupSync();
@@ -625,8 +611,8 @@ void SortLocalMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThr
     }
     GroupMemoryBarrierWithGroupSync();
     SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread] = SortShared[Thread];
-    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + 512u] =
-        SortShared[Thread + 512u];
+    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + SortThreadCount] =
+        SortShared[Thread + SortThreadCount];
 }
 
 [shader("compute")]
@@ -649,13 +635,13 @@ void SortStepMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 }
 
 [shader("compute")]
-[numthreads(512, 1, 1)]
+[numthreads(SortThreadCount, 1, 1)]
 void SortMergeMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThreadID) {
     uint Base = GroupId.x * SortLocalSize;
     uint Thread = GroupThreadId.x;
     SortShared[Thread] = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread];
-    SortShared[Thread + 512u] =
-        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + 512u];
+    SortShared[Thread + SortThreadCount] =
+        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + SortThreadCount];
     for (uint Distance = SortLocalSize >> 1u; Distance > 0u; Distance >>= 1u) {
         GroupMemoryBarrierWithGroupSync();
         uint Left = BitonicPairStart(Thread, Distance);
@@ -663,6 +649,6 @@ void SortMergeMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThr
     }
     GroupMemoryBarrierWithGroupSync();
     SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread] = SortShared[Thread];
-    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + 512u] =
-        SortShared[Thread + 512u];
+    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + SortThreadCount] =
+        SortShared[Thread + SortThreadCount];
 }

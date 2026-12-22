@@ -16,12 +16,8 @@ namespace plana::runtime {
 
 class Runtime;
 
-// The game module of a development build (CMake option PLANA_GAME_MODULE_DLL), loaded from a DLL beside the executable.
-// It loads a copy, so a build can write the DLL while the game runs.
-// Outlives every Runtime that runs its module.
 class GameLibrary final {
 public:
-    // FileName: the DLL the build writes beside the executable.
     [[nodiscard]] static core::Result<GameLibrary> Load(std::string_view FileName);
 
     GameLibrary(GameLibrary&&) noexcept;
@@ -32,9 +28,6 @@ public:
 
     [[nodiscard]] gameplay::IGameModule& GetModule() const noexcept;
 
-    // Goes on with the DLL as the last build wrote it: Engine, which runs this library's module, swaps to the new one
-    // (Runtime::SwapGameModule), and the old DLL is unloaded. Returns what the new code could not take over. When the
-    // new DLL does not load, the game goes on with the old one.
     [[nodiscard]] core::Result<std::vector<std::string>> Reload(Runtime& Engine);
 
 private:

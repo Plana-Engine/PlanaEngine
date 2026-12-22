@@ -7,7 +7,7 @@ struct TaaPushConstants {
     float BlendFactor;
     uint ReactiveBindless;
     float ReactiveCurrentWeight;
-    float MotionCurrentWeight; // added to BlendFactor where the image moves 20 pixels or more per frame
+    float MotionCurrentWeight;
     float HistoryClampScale;
 };
 

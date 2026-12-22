@@ -1,5 +1,3 @@
-// render_extract.extract: extracts the world into a render::RenderScene (RenderExtract.h).
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -40,8 +38,6 @@ u64 MakeCameraCutKey(world::EntityId Entity, u32 CutSerial) noexcept {
     return Key != 0ULL ? Key : 1ULL;
 }
 
-// The game camera's history key changes only when its drawn view jumps, so a blended camera switch keeps TAA, fog and
-// exposure history. The salt keeps it apart from the viewer camera's keys.
 u64 MakeGameCameraCutKey(u32 ViewCutSerial) noexcept {
     constexpr u64 GameCameraSalt = 0x5851F42D4C957F2DULL;
     const u64 Key = MakeCameraCutKey(world::EntityId{}, ViewCutSerial) ^ GameCameraSalt;
@@ -968,7 +964,7 @@ void ExtractCameraPreviews(
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
-            const world::CameraComponent& /*Camera*/,
+            const world::CameraComponent&,
             const world::GlobalVisibilityComponent& Visibility) {
             if (!Visibility.Visible || (!ViewerCameraActive && Entity == ActiveViewCamera) ||
                 Context.ActiveWorld.Has<world::MeshComponent>(Entity) ||

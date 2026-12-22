@@ -18,8 +18,10 @@
 #include "plana/platform/Process.h"
 
 #if defined(_WIN32)
+// clang-format off
 #include <Windows.h>
-// After Windows.h, which they need.
+// clang-format on
+
 #include <DbgHelp.h>
 #include <crtdbg.h>
 
@@ -44,7 +46,6 @@
 #endif
 
 #if defined(PLANA_COVERAGE)
-// gcov runtime: writes the coverage counters now. A crashing process never reaches the exit hook that normally does.
 // NOLINTNEXTLINE(readability-identifier-naming,bugprone-reserved-identifier): name fixed by the gcov runtime.
 extern "C" void __gcov_dump();
 #endif
@@ -162,7 +163,6 @@ std::string FormatFrames(const std::vector<DWORD64>& Frames) {
     return Text;
 }
 
-// Frames of the thread that raised the exception, walked from its saved registers.
 std::vector<DWORD64> WalkStack(const CONTEXT& FaultContext) {
     CONTEXT Context = FaultContext;
     STACKFRAME64 Frame{};
@@ -256,7 +256,6 @@ core::Result<void> WriteMinidumpFile(const std::filesystem::path& Path, EXCEPTIO
     return {};
 }
 
-// SEH code of every `throw` in MSVC-built code ("msc" in ASCII); one nobody catches reaches OnUnhandledException.
 constexpr DWORD MsvcCppExceptionCode = 0xE06D7363;
 
 std::string DescribeException(const EXCEPTION_RECORD& Record) {
@@ -324,7 +323,7 @@ LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* Exception) {
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
-void OnAbortSignal(i32 /*Signal*/) {
+void OnAbortSignal(i32) {
     if (GetGlobals().Handling.exchange(true)) {
         TerminateProcess(GetCurrentProcess(), 3);
     }
@@ -333,13 +332,7 @@ void OnAbortSignal(i32 /*Signal*/) {
     ReportCrash(Reason, CaptureFrames(1), nullptr);
 }
 
-void OnInvalidParameter(
-    const wchar_t* /*Expression*/,
-    const wchar_t* /*Function*/,
-    const wchar_t* /*File*/,
-    u32 /*Line*/,
-    uintptr_t /*Reserved*/
-) {
+void OnInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, u32, uintptr_t) {
     if (GetGlobals().Handling.exchange(true)) {
         TerminateProcess(GetCurrentProcess(), 3);
     }
@@ -348,13 +341,11 @@ void OnInvalidParameter(
 }
 
 void InstallOsHandlers() {
-    // The stack overflow handler needs stack left to run on.
     ULONG StackGuaranteeBytes = 64 * 1024;
     SetThreadStackGuarantee(&StackGuaranteeBytes);
     SetUnhandledExceptionFilter(OnUnhandledException);
     std::signal(SIGABRT, OnAbortSignal);
     _set_invalid_parameter_handler(OnInvalidParameter);
-    // No "abort() has been called" or Windows Error Reporting dialog: nobody may be at the machine to close it.
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #if defined(_DEBUG)
     if (IsDebuggerPresent() == FALSE) {
@@ -366,7 +357,7 @@ void InstallOsHandlers() {
 #endif
 }
 
-#else  // POSIX
+#else
 
 constexpr std::array<i32, 5> HandledSignals = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
 
@@ -439,7 +430,6 @@ void OnFatalSignal(i32 Signal) {
 }
 
 void InstallOsHandlers() {
-    // An alternate stack lets the handler run after a stack overflow.
     static std::array<char, 65536> AlternateStack{};
     stack_t Stack{};
     Stack.ss_sp = AlternateStack.data();

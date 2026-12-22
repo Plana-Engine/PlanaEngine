@@ -83,42 +83,54 @@ public static const uint WorldPatternPeriodM = 1024u;
 public struct GpuMaterialData {
     public float4 BaseColorFactor;
     public float4 EmissiveAndNormalScale;
-    public float4 PbrFactors;  // x=Metallic, y=Roughness, z=OcclusionStrength, w=AlphaCutoff
+    public float4 PbrFactors;
     public uint AlbedoBindlessIndex;
     public uint NormalBindlessIndex;
     public uint OrmBindlessIndex;
     public uint EmissiveBindlessIndex;
-    public uint CustomBindlessIndex; // Toon: MToon shade-multiply texture
-    public uint ShadingModel;        // ShadingModel*
-    public uint MaterialFlags;       // MaterialFlag* bits
-    public uint PartRole;            // PartRole* (Toon sub-profile)
-    public float4 CustomParams;      // Toon: x=ShadingShift, y=ShadingToony, z=ShadeLuminance
-    public float4 ToonParams;        // x=OutlineWidthScale, y=RimScale, z=SpecularScale, w=ShadowScale
-    public float4 ShadeColorFactor;  // rgb = MToon shade color (ToonFlagHasShadeColor)
-    public float4 OutlineColor;      // rgb = outline tint, a = blend toward tint
-    public uint RampBindlessIndex;   // 0xFFFFFFFF = use the global Toon ramp atlas row
-    public uint FaceSdfBindlessIndex; // 0xFFFFFFFF = spherical-normal fallback
-    public uint MatCapBindlessIndex; // 0xFFFFFFFF = global procedural MatCap
+    public uint CustomBindlessIndex;
+    public uint ShadingModel;
+    public uint MaterialFlags;
+    public uint PartRole;
+    public float4 CustomParams;
+    public float4 ToonParams;
+    public float4 ShadeColorFactor;
+    public float4 OutlineColor;
+    public uint RampBindlessIndex;
+    public uint FaceSdfBindlessIndex;
+    public uint MatCapBindlessIndex;
     public uint ToonFlags;
-    public float4 DielectricSpecular; // Lit PBR: rgb = dielectric F0, a = dielectric F90
-    public float4 ClearcoatParams;    // Lit PBR: x = clearcoat factor, y = clearcoat roughness
-    public uint DetailNormalBindlessIndex; // Lit PBR: 0xFFFFFFFF = no detail normal map
+    public float4 DielectricSpecular;
+    public float4 ClearcoatParams;
+    public uint DetailNormalBindlessIndex;
     public float DetailUvScale;
     public float DetailNormalScale;
-    public uint ToonControlBindlessIndex;  // Toon: 0xFFFFFFFF = neutral per-pixel NPR control
+    public uint ToonControlBindlessIndex;
+
+    public float GetMetallicFactor() { return PbrFactors.x; }
+    public float GetRoughnessFactor() { return PbrFactors.y; }
+    public float GetOcclusionStrength() { return PbrFactors.z; }
+    public float GetAlphaCutoff() { return PbrFactors.w; }
+    public float GetOutlineWidthScale() { return ToonParams.x; }
+    public float GetRimScale() { return ToonParams.y; }
+    public float GetSpecularScale() { return ToonParams.z; }
+    public float GetShadowScale() { return ToonParams.w; }
+    public float GetShadingShift() { return CustomParams.x; }
+    public float GetClearcoatFactor() { return ClearcoatParams.x; }
+    public float GetClearcoatRoughness() { return ClearcoatParams.y; }
 };
 
 public struct GpuInstanceData {
     public float4x4 CameraRelativeModel;
     public float4x4 PreviousCameraRelativeModel;
-    public float4 BoundingSphere; // xyz=CameraRelativeCenter, w=Radius
+    public float4 BoundingSphere;
     public float4 TintColor;
     public uint FirstIndex;
     public uint IndexCount;
     public int BaseVertex;
     public uint MaterialIndex;
     public float2 UvScale;
-    public uint Flags; // InstanceFlag* bits (bits 5..6 = override shading model)
+    public uint Flags;
     public uint ExtraVertexBase;
     public uint SkinVertexBase;
     public uint BonePaletteOffset;
@@ -128,10 +140,10 @@ public struct GpuInstanceData {
     public uint MorphVertexStride;
     public uint ActiveMorphOffset;
     public uint ActiveMorphCount;
-    public float4 FaceCenterAndRadius; // xyz = camera-relative head center, w = radius (0 = no frame)
-    public float4 FaceForward;         // xyz = world-space face forward
-    public float4 FaceRight;           // xyz = world-space face right
-    public float4 ShaderParams;        // per-entity custom shader parameters
+    public float4 FaceCenterAndRadius;
+    public float4 FaceForward;
+    public float4 FaceRight;
+    public float4 ShaderParams;
 };
 
 public struct GpuExtraVertex {
@@ -191,55 +203,55 @@ public struct GpuSceneGlobals {
     public uint MaterialBufferBindless;
     public float ShadowNormalBias;
     public float ShadowPcfRadius;
-    public uint VisualizationMode; // VisualizationMode*
+    public uint VisualizationMode;
     public uint SkinVertexBufferBindless;
     public uint BonePaletteBufferBindless;
     public uint MorphDeltaBufferBindless;
     public uint ActiveMorphBufferBindless;
-    public uint ScreenOcclusionBindless;   // r = AO visibility, g = sun contact shadow (0xFFFFFFFF = off)
+    public uint ScreenOcclusionBindless;
 
     public float4x4 CameraRelativeView;
-    public float4 ViewportSizeAndInverse;      // x=Width, y=Height, z=1/Width, w=1/Height
-    public float4 CameraParams;            // x=Near, y=Far, z=HalfFovSlopeY, w=Aspect
-    public float4 ToonLightParams;         // x=DirectScale, y=AmbientScale, z=IblFlatten, w=MinShadowLight
-    public float4 ToonSssTintAndStrength;  // rgb=SSS warm tint, w=Strength
-    public float4 ToonRimColorAndStrength; // rgb=Rim color, w=Strength
-    public float4 ToonRimParams;           // x=WidthPixels, y=DepthThresholdM, z=ShadowSideScale, w=Enabled
-    public float4 ToonFaceParams;          // x=SdfSoftness, y=SphericalNormalBlend
-    public float4 ToonHairShadowParams;    // x=OffsetPixels, y=Strength, z=MaxDepthM, w=Enabled
-    public float4 ToonHairSpecularParams;      // x=Strength, y=Exponent, z=Shift
-    public float4 ToonHairSpecularParams2;     // x=Strength, y=Exponent, z=Shift (secondary lobe)
+    public float4 ViewportSizeAndInverse;
+    public float4 CameraParams;
+    public float4 ToonLightParams;
+    public float4 ToonSssTintAndStrength;
+    public float4 ToonRimColorAndStrength;
+    public float4 ToonRimParams;
+    public float4 ToonFaceParams;
+    public float4 ToonHairShadowParams;
+    public float4 ToonHairSpecularParams;
+    public float4 ToonHairSpecularParams2;
     public float4 ToonEyeParams;
-    public float4 ToonSpecularParams;          // x=SpecularStrength, y=MatCapStrength
-    public float4 ToonOutlineParams;       // x=WidthPixels, y=MaxWidthM, z=FadeStartM, w=FadeEndM
-    public float4 ToonOutlineColorAndBias; // rgb=Dark tint, w=DepthBias
+    public float4 ToonSpecularParams;
+    public float4 ToonOutlineParams;
+    public float4 ToonOutlineColorAndBias;
     public uint ToonRampAtlasBindless;
     public uint ToonMatCapBindless;
     public uint PrepassDepthBindless;
     public float ToonScreenAoStrength;
 
     public uint LocalLightBufferBindless;
-    public uint ClusterGridBindless;       // uint pairs per cluster: offset, count
-    public uint ClusterLightIndexBindless; // uint light indices
+    public uint ClusterGridBindless;
+    public uint ClusterLightIndexBindless;
     public uint LocalLightCount;
     public uint ClusterTilesX;
     public uint ClusterTilesY;
     public uint ClusterSlices;
-    public uint ToonKeyLightIndex;         // 0xFFFFFFFF = Toon key light is the sun
-    public float4 ClusterZParams;          // slice = floor(log(viewDepth) * x + y)
+    public uint ToonKeyLightIndex;
+    public float4 ClusterZParams;
 
     public uint LocalShadowBufferBindless;
-    public uint LocalShadowAtlasBindless;  // Sampler2DArrayShadow, layer 0
+    public uint LocalShadowAtlasBindless;
     public uint LocalShadowCount;
-    public float LocalShadowAtlasTexel;    // 1 / atlas resolution
+    public float LocalShadowAtlasTexel;
 
-    public float4 ToonIndirectParams;      // x=CameraPull, y=HeadSpherical, z=MaxSaturation, w=SkinSaturation
-    public float4 ToonIndirectRangeAndSelfShadow; // x=MinRatio, y=MaxRatio, z=SelfShadowSkipM, w=OutlineFlattenViewZ
+    public float4 ToonIndirectParams;
+    public float4 ToonIndirectRangeAndSelfShadow;
 
-    public float4 ToonLightLimitParams;    // x=LightMax, y=RimLightFacing, z=RimFresnelPower, w=RimDarkStrength
-    public float4 ToonCoolTintAndBlend;    // rgb=ShadowCoolTint, w=ShadowCoolBlend
-    public float4 ToonSeeThroughParams;    // x=MaxDepthM, y=HorizontalCosSpan, z=VerticalCosSpan, w=LocalValueKeep
-    public float4 ToonFabricParams;        // x=FabricSheenStrength, y=FabricRimDarkening
+    public float4 ToonLightLimitParams;
+    public float4 ToonCoolTintAndBlend;
+    public float4 ToonSeeThroughParams;
+    public float4 ToonFabricParams;
 
     public uint ReflectionProbeBufferBindless;
     public uint ReflectionProbeCount;
@@ -249,8 +261,8 @@ public struct GpuSceneGlobals {
 
     public uint FogParamsBindless;
     public uint FogIntegratedBindless;
-    public uint CameraOrthographic;            // 1 = orthographic projection (see ViewShape)
-    public float CameraOrthographicHalfHeight; // half the view height in meters (orthographic)
+    public uint CameraOrthographic;
+    public float CameraOrthographicHalfHeight;
     public uint DecalBufferBindless;
     public uint DecalClusterGridBindless;
     public uint DecalClusterIndexBindless;
@@ -261,18 +273,28 @@ public struct GpuSceneGlobals {
     public uint GiIrradianceBindless;
     public uint GiDistanceBindless;
     public uint GiProbeStateBindless;
-    public float GiSurfaceBias;            // GI lookup offset from the surface, as a fraction of the probe spacing
+    public float GiSurfaceBias;
     public float LocalShadowFilterScale;
     public uint GiReserved0;
 
-    public float4 PatternOriginAndTime;    // xyz = world position of the camera-relative origin, wrapped to
-                                           // WorldPatternPeriodM per axis; w = elapsed seconds
+    public float4 PatternOriginAndTime;
+
+    public float GetFaceSdfSoftness() { return ToonFaceParams.x; }
+    public float GetFaceSphericalNormalBlend() { return ToonFaceParams.y; }
+    public float GetFaceNoseLineStrength() { return ToonFaceParams.z; }
+    public float GetEyeAlwaysLitRatio() { return ToonFaceParams.w; }
+    public float GetSeeThroughMaxDepthM() { return ToonSeeThroughParams.x; }
+    public float GetSeeThroughHorizontalCosSpan() { return ToonSeeThroughParams.y; }
+    public float GetSeeThroughVerticalCosSpan() { return ToonSeeThroughParams.z; }
+    public float GetLocalValueKeep() { return ToonSeeThroughParams.w; }
+    public float GetFabricSheenStrength() { return ToonFabricParams.x; }
+    public float GetFabricRimDarkening() { return ToonFabricParams.y; }
 };
 
 public struct GpuGiVolume {
-    public float4 Origin;       // xyz = camera-relative position of probe (0, 0, 0)
-    public float4 Spacing;      // xyz = distance between neighboring probes along each axis in meters
-    public uint4 CountsAndFirst; // xyz = probes per axis, w = index of probe (0, 0, 0) in the probe buffers
+    public float4 Origin;
+    public float4 Spacing;
+    public uint4 CountsAndFirst;
 };
 
 public struct GpuOcclusionCullParams {
@@ -289,35 +311,35 @@ public struct GpuOcclusionCullParams {
 };
 
 public struct GpuReflectionProbe {
-    public float4 CenterAndBlendDistance;     // xyz = camera-relative box center (= capture point), w = blend (m)
-    public float4 HalfExtentsAndIntensity;    // xyz = box half extents (m), w = brightness relative to the sky IBL
-    public uint PrefilteredCubeBindless;      // GGX prefiltered radiance, ReflectionProbePrefilterMips mips
-    public uint IrradianceCubeBindless;       // cosine-convolved irradiance (E / Pi)
+    public float4 CenterAndBlendDistance;
+    public float4 HalfExtentsAndIntensity;
+    public uint PrefilteredCubeBindless;
+    public uint IrradianceCubeBindless;
     public uint Reserved0;
     public uint Reserved1;
 };
 
 public struct GpuLocalLight {
     public float4 PositionAndRange;
-    public float4 RadianceAndType;      // rgb = Color * Intensity, w = 0 point / 1 spot / 2 spot drawn as a beam
-    public float4 DirectionAndCosOuter; // xyz = spot direction, w = cos(outer half-angle)
+    public float4 RadianceAndType;
+    public float4 DirectionAndCosOuter;
     public float4 SpotParams;
     public float4 CookieRightAndTexture;
     public float4 IesProfile;
 };
 
 public struct GpuDecal {
-    public float4 RightAndTexture; // xyz = +X / half width, w = base color bindless index + 1 (0 = whole box)
-    public float4 Up;              // xyz = +Y / half height
-    public float4 Forward;         // xyz = projection direction / half depth
-    public float4 Center;          // xyz = box center
+    public float4 RightAndTexture;
+    public float4 Up;
+    public float4 Forward;
+    public float4 Center;
     public float4 ColorAndOpacity;
-    public float4 Params;          // x = roughness, y = roughness blend, z = cos fade start, w = cos fade end
+    public float4 Params;
 };
 
 public struct GpuLocalShadow {
     public float4x4 CameraRelativeViewProj;
-    public float4 AtlasRect; // xy = tile origin, zw = tile size (atlas UV)
+    public float4 AtlasRect;
 };
 
 public bool IsPointLocalLight(GpuLocalLight Light) {
@@ -354,10 +376,6 @@ public float LocalShadowTangentHalfFov(GpuLocalLight Light, float TileTexels) {
     return sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
 }
 
-// Texture coordinates of a surface point before the instance's UV scale: the mesh UV, or for a world-grid material
-// (MaterialFlagWorldGrid) the world position on the axis plane the normal faces most, one checker square per meter,
-// so the squares keep their size whatever the object's scale. From above, the axes run like the built-in plane's own UV
-// (-x, +z), so a centered plane keeps its pattern when it moves from the checker to the grid.
 public float2 SurfaceUv(GpuSceneGlobals Globals, GpuMaterialData Material, float2 MeshUv, float3 CameraRelativePosition,
                         float3 WorldNormal) {
     if ((Material.MaterialFlags & MaterialFlagWorldGrid) == 0u) {
@@ -383,7 +401,6 @@ public float3 DecodeOctahedralNormal(uint Packed) {
     return normalize(N);
 }
 
-// Converts a Vulkan [0, 1] depth sample into positive view-space depth; an orthographic projection stores it linearly.
 public float LinearizeViewDepth(float DeviceDepth, float NearPlane, float FarPlane, bool Orthographic) {
     if (Orthographic) {
         return NearPlane + DeviceDepth * (FarPlane - NearPlane);
@@ -396,8 +413,6 @@ public float LinearizeSceneDepth(GpuSceneGlobals Globals, float DeviceDepth) {
                               Globals.CameraOrthographic != 0u);
 }
 
-// The view's visible half-size at a view depth: HalfSlope * Depth + HalfOffset (a perspective view has only the
-// slope, an orthographic one only the offset; see render::ViewShape).
 public float2 SceneViewHalfExtentAt(GpuSceneGlobals Globals, float Depth) {
     if (Globals.CameraOrthographic != 0u) {
         float HalfHeight = Globals.CameraOrthographicHalfHeight;
@@ -488,9 +503,6 @@ public struct PbrSurface {
     public float3 F0;
     public float F90;
     public float Roughness;
-    // Single-scattering GGX loses the light that bounces more than once between microfacets, so rough metals come
-    // out too dark. 1 + F0 (1 / Ess - 1) adds it back to every specular lobe (Fdez-Aguera 2019 "A Multiple-
-    // Scattering Microfacet Model for Real-Time Image-based Lighting"; Filament's energy compensation).
     public float3 EnergyCompensation;
     public float ClearcoatFactor;
     public float ClearcoatRoughness;
@@ -499,8 +511,8 @@ public struct PbrSurface {
 };
 
 public float3 ComputeEnergyCompensation(float3 F0, float2 EnvironmentBrdf) {
-    float Ess = max(EnvironmentBrdf.x + EnvironmentBrdf.y, 1e-3);
-    return 1.0 + F0 * (1.0 / Ess - 1.0);
+    float SingleScatteringEnergy = max(EnvironmentBrdf.x + EnvironmentBrdf.y, 1e-3);
+    return 1.0 + F0 * (1.0 / SingleScatteringEnergy - 1.0);
 }
 
 public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radiance) {

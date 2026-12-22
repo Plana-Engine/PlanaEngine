@@ -1,13 +1,5 @@
 #pragma once
 
-// Kinematic movers: doors, lids, lifts and platforms that move between poses when the game asks. An entity with
-// KinematicMoverComponent rests where the scene puts it; a MoverMoveRequest moves its Transform (relative to its
-// ChildOf parent) to a pose given as an offset from that rest pose, at constant speed over MoveDurationSec, and a
-// MoverReachedMessage says when it arrives. The mover is the only writer of that Transform (AGENTS.md rule
-// `write-owner`), so give it no dynamic rigid body; a kinematic RigidBody follows it and pushes what it meets.
-//   Open:  MoverMoveRequest{.Mover = Door, .RotationOffset = glm::angleAxis(OpenYawRad, core::Axis::Up)}
-//   Close: MoverMoveRequest{.Mover = Door}  (offset zero: back to rest)
-
 #include <type_traits>
 
 #include "plana/core/Math.h"

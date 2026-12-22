@@ -78,8 +78,6 @@ struct ParticleSourceState {
     bool Despawn = false;
 };
 
-// Seed of one emitter's spawns this frame, from the entity's uuid, the emitter's name and how many it spawned before:
-// an effect played again (saved file, reloaded scene) spawns the same particles.
 [[nodiscard]] u32 MakeParticleSpawnSeed(const ParticleEffectInstance& Instance, usize EmitterIndex) noexcept;
 
 class ParticleSimulation {
@@ -104,8 +102,6 @@ public:
     [[nodiscard]] core::Json Inspect(const ParticleInstances& Instances) const;
 
 private:
-    // Takes the effect file's current description; true when the file changed since the instance read it and the
-    // instance started again.
     [[nodiscard]] bool RefreshInstance(ParticleEffectInstance& Instance);
 
     ParticleEffectLibrary Effects;

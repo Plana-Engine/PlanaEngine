@@ -1,20 +1,5 @@
 #pragma once
 
-// Reader for JSON objects: a value of the wrong type, a non-finite number or an out-of-range integer is an error, and
-// in the default UnknownKeys::Reject mode so is every key the parser does not read. A missing key keeps the value the
-// caller passed in (its default). Foreign formats (glTF, VRM extensions, external protocols) pass UnknownKeys::Allow.
-// The first error wins and carries the full path ("graph.states[2].clip: must be a string").
-//
-//   core::JsonObjectReader Reader(Object, "turn_around");
-//   Reader.Read("duration_sec", Parsed.DurationSec);
-//   Reader.Read("mode", Parsed.Mode);                                     // enum by enumerator name
-//   Reader.ReadObject("blend", [&](core::JsonObjectReader& Blend) { Blend.Read("half_life_sec", Parsed.HalfLife); });
-//   Reader.ReadArray("samples", Parsed.Samples, [](core::JsonObjectReader& Item, Sample& Out) {
-//       Item.ReadRequired("clip", Out.Clip);
-//   });
-//   if (core::Result<void> Read = Reader.Finish(); !Read) { return core::Fail(std::move(Read).error()); }
-//   // InvalidData "turn_around: unknown key 'duraton_sec' (known: ...)"
-
 #include <format>
 #include <optional>
 #include <span>
@@ -73,7 +58,6 @@ public:
         }
     }
 
-    // A content path must name its root and match its kind's form (core::CheckAssetPathForm); "" is an error.
     template <AssetPathKind Kind>
     void Read(std::string_view Key, AssetPath<Kind>& InOutValue) {
         if (const std::string* Text = TakeString(Key)) {

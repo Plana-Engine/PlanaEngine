@@ -26,42 +26,25 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Push-Location $RepoRoot
 
-# Pbr scene: the local Sponza scene from scripts/capture/fetch_sponza.ps1 when present (gitignored), otherwise a
-# generated Sponza-scale colonnade.
+# Pbr scene: a 16x16 colonnade of glTF PBR models (512 PBR submeshes, >140K tris), written to scratch/.
 function Get-PbrScenePath {
-    $SponzaScene = "local/scenes/sponza/sponza_benchmark.scene.json"
-    if (Test-Path (Join-Path "content" $SponzaScene)) {
-        return "engine://$SponzaScene"
-    }
-    # Generate a Sponza-scale 16x16 glTF PBR colonnade stress scene (512 PBR submeshes, >140K tris)
     $GeneratedScene = "scratch/pbr_colonnade_stress.scene.json"
     $Entities = [System.Collections.Generic.List[object]]::new()
     $Entities.Add(@{
-        uuid = "00000000-0000-4000-8000-000000009001"
+        name = "BenchCamera"
         components = @{
-            Name = @{ name = "BenchCamera" }
             Camera = @{ is_active = $true }
             Projection = @{ fov_y_deg = 60.0; near_plane_m = 0.1; far_plane_m = 1000.0 }
             Exposure = @{ ev100 = 14.5 }
             FreeFlyCamera = @{}
-            Transform = @{
-                position = @(0.0, 7.5, 22.0)
-                rotation = @(0.0, 0.0, 0.9807853, -0.1950903)
-                scale = @(1.0, 1.0, 1.0)
-            }
+            Transform = @{ position = @(0.0, 7.5, -22.0); rotation = @(-22.5, 180.0, 0.0) }
         }
     })
     $Entities.Add(@{
-        uuid = "00000000-0000-4000-8000-000000009002"
+        name = "BenchSunAndSky"
         components = @{
-            Name = @{ name = "BenchSunAndSky" }
-            Tag = @{ tag = "Environment" }
-            # The light shines along its entity's forward, away from the sun at (0.52, 0.78, 0.34).
-            Transform = @{
-                position = @(0.0, 0.0, 0.0)
-                rotation = @(0.7923448, -0.3818565, 0.4286113, 0.2065616)
-                scale = @(1.0, 1.0, 1.0)
-            }
+            # The light shines along its entity's forward, away from the sun at (-0.52, 0.78, -0.34).
+            Transform = @{ rotation = @(-51.4618, -123.1785, 0.0) }
             DirectionalLight = @{
                 color = @(1.0, 0.96, 0.89)
                 illuminance_lux = 100000.0
@@ -78,44 +61,30 @@ function Get-PbrScenePath {
         }
     })
     $Entities.Add(@{
-        uuid = "00000000-0000-4000-8000-000000009003"
+        name = "BenchFloor"
         components = @{
-            Name = @{ name = "BenchFloor" }
-            Tag = @{ tag = "Environment" }
             Mesh = @{ mesh_asset_path = "engine://primitives/plane"; cast_shadows = $true }
             MaterialOverride = @{ material_asset_path = "engine://materials/checker"; tint_color = @(0.82, 0.84, 0.86, 1.0); uv_scale = @(24.0, 24.0); shading_model = "FromMaterial" }
-            Transform = @{ position = @(0.0, 0.0, 0.0); rotation = @(1.0, 0.0, 0.0, 0.0); scale = @(80.0, 1.0, 80.0) }
+            Transform = @{ scale = @(80.0, 1.0, 80.0) }
         }
     })
 
-    $IdCounter = 1
     for ($Gz = 0; $Gz -lt 16; $Gz++) {
         for ($Gx = 0; $Gx -lt 16; $Gx++) {
             $Px = ($Gx - 7.5) * 2.8
             $Pz = ($Gz - 7.5) * 2.8
-            $Uuid = ("00000000-0000-4000-9000-{0:x12}" -f $IdCounter)
-            $IdCounter++
             $Entities.Add(@{
-                uuid = $Uuid
+                name = "Colonnade_${Gx}_${Gz}"
                 components = @{
-                    Name = @{ name = "Colonnade_$IdCounter" }
-                    Tag = @{ tag = "PbrColonnade" }
-                    Mesh = @{
-                        mesh_asset_path = "engine://models/pbr_test_kit"
-                        cast_shadows = $true
-                    }
-                    Transform = @{
-                        position = @([double]$Px, 0.0, [double]$Pz)
-                        rotation = @(1.0, 0.0, 0.0, 0.0)
-                        scale = @(1.0, 1.0, 1.0)
-                    }
+                    Mesh = @{ mesh_asset_path = "engine://models/pbr_test_kit"; cast_shadows = $true }
+                    Transform = @{ position = @([double]$Px, 0.0, [double]$Pz) }
                 }
             })
         }
     }
 
     $RootObj = @{
-        schema_version = 4
+        schema_version = 5
         scene_name = "pbr_colonnade_stress"
         entities = $Entities
     }

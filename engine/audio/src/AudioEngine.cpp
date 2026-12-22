@@ -19,9 +19,6 @@
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 
-// AudioEngine reads and writes miniaudio's private ma_sound fields processingCacheFramesRemaining and seekTarget
-// (SeekToFrame, GetStreamCursorFrames, the mix loop): no public API exposes them. A miniaudio update can rename them
-// or change what they mean, so a version change stops here: check those three places, then update the version.
 static_assert(
     MA_VERSION_MAJOR == 0 && MA_VERSION_MINOR == 11 && MA_VERSION_REVISION == 26,
     "miniaudio version changed: re-check the private ma_sound fields AudioEngine.cpp uses"
@@ -37,8 +34,6 @@ enum class StreamSource : u8 {
     Paudio,
 };
 
-// One open stream. Heap-allocated so the miniaudio objects, which point at each other and at the source bytes,
-// never move.
 struct StreamState {
     std::string Name;
     StreamSource Source = StreamSource::Pcm;
@@ -54,7 +49,6 @@ struct StreamState {
     bool SoundReady = false;
     bool LowPassReady = false;
     bool ToEffects = false;
-    // A seek miniaudio applies on the next read; the cursor reports it until then.
     std::optional<u64> PendingSeek;
 
     StreamState() = default;
@@ -92,21 +86,13 @@ struct StreamState {
     }
 };
 
-// The effects bus: a miniaudio node (ma_node_base first, as miniaudio requires) that adds the room reverb.
 struct EffectsNode {
     ma_node_base Base{};
     Reverb* Room = nullptr;
 };
 
-void ProcessEffects(
-    ma_node* Node,
-    const float** FramesIn,
-    ma_uint32* /*FrameCountIn*/,
-    float** FramesOut,
-    ma_uint32* FrameCountOut
-) {
+void ProcessEffects(ma_node* Node, const float** FramesIn, ma_uint32*, float** FramesOut, ma_uint32* FrameCountOut) {
     auto* const Effects = static_cast<EffectsNode*>(Node);
-    // With nothing attached miniaudio passes no input (MA_NODE_FLAG_ALLOW_NULL_INPUT).
     Effects->Room->Process(FramesIn != nullptr ? FramesIn[0] : nullptr, FramesOut[0], *FrameCountOut);
 }
 
@@ -135,7 +121,6 @@ struct AudioEngine::Impl {
     EffectsNode Effects{};
     bool EffectsReady = false;
 
-    // Output ring. The counters other than OverflowFrames are written by the consumer thread.
     OutputRing Ring;
     bool RingEnabled = false;
     std::atomic<u64> PlayedFrames{0};
@@ -200,7 +185,6 @@ core::Result<void> AudioEngine::Initialize(const AudioEngineConfig& Config) {
         );
     }
     ma_engine_config EngineConfig = ma_engine_config_init();
-    // Offline: the caller pulls every frame (ReadFrames). No device, no resource manager, no threads.
     EngineConfig.noDevice = MA_TRUE;
     EngineConfig.noAutoStart = MA_TRUE;
     EngineConfig.channels = Config.Channels;
@@ -373,9 +357,6 @@ bool AudioEngine::SeekToFrame(AudioStreamHandle Stream, u64 Frame) {
     if (Found == nullptr || ma_sound_seek_to_pcm_frame(&Found->Sound, Frame) != MA_SUCCESS) {
         return false;
     }
-    // ma_sound reads its source in blocks and keeps the unplayed rest of a block in a processing cache, which a
-    // seek does not drop (miniaudio 0.11). Drop it here, or up to one block of the old position would play
-    // after the seek. Mixing runs on the caller's thread only, so nothing reads the cache concurrently.
     Found->Sound.processingCacheFramesRemaining = 0;
     Found->PendingSeek = Frame;
     return true;
@@ -494,7 +475,6 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
             ma_engine_get_time_in_pcm_frames(&Self->Engine) + (FrameCount - FramesRead)
         );
     }
-    // miniaudio applies a seek when it next processes the sound; a sound waiting for its start time keeps it pending.
     for (auto& [Id, Entry] : Self->Streams) {
         if (Entry->Sound.seekTarget == ~ma_uint64{0}) {
             Entry->PendingSeek.reset();
@@ -509,7 +489,7 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
 
 void AudioEngine::EnableOutputRing(u32 CapacityFrames) {
     if (Self->DeviceRunning) {
-        return;  // The callback is reading the ring; StopDevice first.
+        return;
     }
     Self->Ring.Reset(CapacityFrames, Self->Config.Channels);
     Self->RingEnabled = true;
@@ -583,7 +563,7 @@ u64 AudioEngine::GetOutputRefillFrames() const noexcept {
 #if !defined(MA_NO_DEVICE_IO)
 namespace {
 
-void DeviceDataCallback(ma_device* Device, void* Output, const void* /*Input*/, ma_uint32 FrameCount) {
+void DeviceDataCallback(ma_device* Device, void* Output, const void*, ma_uint32 FrameCount) {
     auto* const Engine = static_cast<AudioEngine*>(Device->pUserData);
     const usize Samples = static_cast<usize>(FrameCount) * Device->playback.channels;
     (void)Engine->PullOutputFrames(FrameCount, std::span<f32>(static_cast<f32*>(Output), Samples));

@@ -126,7 +126,6 @@ core::Vec2 ClipTravelShown(const MotionRoot& From, const MotionRoot& To, f32 Sho
     };
 }
 
-// Ground (x, z) position in float64: the tick-to-tick moves taken from it stay exact far from the world origin.
 [[nodiscard]] core::DVec2 GroundOf(const core::WorldPosition64& Position) noexcept {
     return core::DVec2{Position.X, Position.Z};
 }
@@ -1049,7 +1048,7 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
     SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.MeshRun->LocalPoses, Scratch);
     Item.Carried->PoseOutput.ClipContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
-    Item.Carried->PoseOutput.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping
+    Item.Carried->PoseOutput.ClipSpeedMps = 0.0f;
 }
 
 }  // namespace

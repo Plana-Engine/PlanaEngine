@@ -67,12 +67,19 @@ using core::SafeNormalizeQuat;
     return SafeNormalizeQuat(core::Quat{Normalized.GetW(), Normalized.GetX(), Normalized.GetY(), Normalized.GetZ()});
 }
 
+struct BroadPhaseLayers {
+    static constexpr JPH::BroadPhaseLayer NonMoving{0};
+    static constexpr JPH::BroadPhaseLayer Moving{1};
+    static constexpr JPH::uint Count = 2;
+};
+
 inline constexpr JPH::ObjectLayer ObjectLayerIndexMask = 0x1Fu;
 inline constexpr JPH::ObjectLayer ObjectLayerMovingBit = 0x20u;
 
-[[nodiscard]] constexpr JPH::ObjectLayer EncodeObjectLayer(u8 LayerIndex, bool IsMoving) noexcept {
+[[nodiscard]] constexpr JPH::ObjectLayer EncodeObjectLayer(u8 LayerIndex, JPH::BroadPhaseLayer BroadPhase) noexcept {
     return static_cast<JPH::ObjectLayer>(
-        (static_cast<JPH::ObjectLayer>(LayerIndex) & ObjectLayerIndexMask) | (IsMoving ? ObjectLayerMovingBit : 0u)
+        (static_cast<JPH::ObjectLayer>(LayerIndex) & ObjectLayerIndexMask) |
+        (BroadPhase == BroadPhaseLayers::Moving ? ObjectLayerMovingBit : 0u)
     );
 }
 
@@ -137,17 +144,10 @@ public:
         : Surface(InSurface) {}
 
     [[nodiscard]] const char* GetDebugName() const override {
-        // Jolt keeps the pointer; core::EnumName always views a static, null-terminated string.
         return core::EnumName(Surface).data();
     }
 
     SurfaceType Surface = SurfaceType::Default;
-};
-
-struct BroadPhaseLayers {
-    static constexpr JPH::BroadPhaseLayer NonMoving{0};
-    static constexpr JPH::BroadPhaseLayer Moving{1};
-    static constexpr JPH::uint Count = 2;
 };
 
 class BroadPhaseLayerMap final : public JPH::BroadPhaseLayerInterface {
@@ -334,8 +334,8 @@ private:
 class CharacterPushContactListener final : public JPH::CharacterContactListener {
 public:
     void OnContactAdded(
-        const JPH::CharacterVirtual* /*InCharacter*/,
-        const JPH::CharacterContact& /*InContact*/,
+        const JPH::CharacterVirtual*,
+        const JPH::CharacterContact&,
         JPH::CharacterContactSettings& IoSettings
     ) override {
         IoSettings.mCanPushCharacter = true;
@@ -343,8 +343,8 @@ public:
     }
 
     void OnContactPersisted(
-        const JPH::CharacterVirtual* /*InCharacter*/,
-        const JPH::CharacterContact& /*InContact*/,
+        const JPH::CharacterVirtual*,
+        const JPH::CharacterContact&,
         JPH::CharacterContactSettings& IoSettings
     ) override {
         IoSettings.mCanPushCharacter = true;
@@ -381,8 +381,6 @@ struct TrackedRagdollRecord {
     std::array<RagdollLimbPose, RagdollLimbCount> LimbPoses{};
 };
 
-// Active Jolt Physics simulation state whose lifetime is strictly bounded between
-// AcquireJoltGlobalTypes() in Initialize() and ReleaseJoltGlobalTypes() in Shutdown().
 struct JoltSimulationState {
     core::JobSystem* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
@@ -410,10 +408,6 @@ struct JoltSimulationState {
     JoltJobSystemAdapter JobAdapter;
     JPH::PhysicsSystem JoltSystem;
 
-    // The Jolt objects made for entities (bodies, characters, ragdolls): backend handles that cannot live in a
-    // component, so they stay here, keyed by the entity they were made for. The world is the source: each sync builds
-    // them from the entity's components and destroys the ones whose entity or component is gone (no despawn hook), so
-    // dropping these tables only rebuilds the objects. Jolt's body user data is the EntityId (Pack64) the other way.
     std::map<world::EntityId, TrackedBodyRecord> BodiesByEntity;
     std::map<world::EntityId, std::unique_ptr<TrackedCharacterRecord>> CharactersByEntity;
     std::map<world::EntityId, std::unique_ptr<TrackedRagdollRecord>> RagdollsByEntity;
@@ -422,7 +416,6 @@ struct JoltSimulationState {
     f64 LastStepDurationMs = 0.0;
     f32 LastFixedDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     u64 StepsExecuted = 0;
-    // WarnNearCapacity has logged the body count / these Jolt update errors.
     bool WarnedBodyCapacity = false;
     u32 WarnedUpdateErrors = 0;
 
