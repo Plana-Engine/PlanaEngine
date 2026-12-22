@@ -502,8 +502,8 @@ TEST_CASE(
     REQUIRE(Session.Initialize(Commands, editor::EditorConfig{.StartPaused = true}));
 
     const auto HasScheduledPass = [&Engine](std::string_view PassName) {
-        for (const core::Json& Pass :
-             Engine.TryGetRenderer()->Inspect()["render_graph"]["scheduled_passes"].Elements()) {
+        const core::Json Inspected = Engine.TryGetRenderer()->Inspect();
+        for (const core::Json& Pass : Inspected["render_graph"]["scheduled_passes"].Elements()) {
             if (Pass["name"] == PassName) {
                 return true;
             }

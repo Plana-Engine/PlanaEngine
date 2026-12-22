@@ -407,6 +407,15 @@ void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
 
 using LayoutEntry = UiLayoutService::Entry;
 
+// Kept free inside the right border whether the bar shows or not, so rows do not change width when it comes and goes.
+f32 ScrollBarRoomPixels(LayoutWorld& World, world::EntityId Entity, const NodeComponent& Style, f32 Factor) {
+    const auto* Scroll = World.TryGet<ScrollPositionComponent>(Entity);
+    const UiScrollBarStyle* Bar = Scroll != nullptr && Style.OverflowY == UiOverflow::Scroll
+        ? World.GetResource<UiStyles>().FindScrollBar(Scroll->Bar)
+        : nullptr;
+    return Bar != nullptr ? Bar->WidthPixels * Factor : 0.0f;
+}
+
 bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
     const auto* Page = World.TryGet<TabPageComponent>(Entity);
     const auto* Parent = Page != nullptr ? World.TryGet<world::ChildOfComponent>(Entity) : nullptr;
@@ -442,8 +451,12 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
         if (IsUnselectedPage(World, Entity)) {
             Style.Display = UiDisplay::None;
         }
-        if (Item.StyleFactor != Factor || !(Item.Style == Style)) {
+        const f32 BarPixels = ScrollBarRoomPixels(World, Entity, Style, Factor);
+        if (Item.StyleFactor != Factor || Item.ScrollBarPixels != BarPixels || !(Item.Style == Style)) {
             ApplyStyle(Item.Node, Style, Factor);
+            // A Yoga border, because it also holds absolute children (a virtual list's rows) back; padding does not.
+            YGNodeStyleSetBorder(Item.Node, YGEdgeRight, (Style.Border.RightPixels * Factor) + BarPixels);
+            Item.ScrollBarPixels = BarPixels;
             Item.Style = Style;
             Item.StyleFactor = Factor;
         }
@@ -705,11 +718,14 @@ void PlaceTree(LayoutWorld& World, const LayoutEntry* Root, core::Vec2 Origin, c
                 Position = *Seen - (Placed->SizePixels * 0.5f);
             }
         }
+        if (World.Has<TooltipComponent>(Entity)) {
+            Position = glm::max(glm::min(Position, DisplayPixels - Placed->SizePixels), core::Vec2{0.0f, 0.0f});
+        }
         Placed->PositionPixels = Position;
         Placed->BorderPixels = core::Vec4{
             YGNodeLayoutGetBorder(Node, YGEdgeLeft),
             YGNodeLayoutGetBorder(Node, YGEdgeTop),
-            YGNodeLayoutGetBorder(Node, YGEdgeRight),
+            YGNodeLayoutGetBorder(Node, YGEdgeRight) - Frame.Item->ScrollBarPixels,
             YGNodeLayoutGetBorder(Node, YGEdgeBottom),
         };
         Placed->PaddingPixels = core::Vec4{
