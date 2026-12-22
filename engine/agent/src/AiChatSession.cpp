@@ -292,6 +292,7 @@ struct AiChatSession::ImplState {
     bool CanResumeSession = false;
     std::vector<std::string> LoginMethodIds;
     bool LoginTried = false;
+    bool ResumesShownConversation = false;
     bool Ready = false;
     bool InstructionsPending = false;
     struct QueuedTurn {
@@ -442,15 +443,23 @@ struct AiChatSession::ImplState {
         );
     }
 
+    [[nodiscard]] bool IsReplayingShownConversation() const {
+        return ResumesShownConversation && !Ready;
+    }
+
     void FailOpening(const std::string& Message) {
         Push(AiChatEntryKind::Error, Message, {}, true);
         if (!Config.Agent.SetupHint.empty()) {
             Push(AiChatEntryKind::Status, Config.Agent.SetupHint);
         }
+        ReportUnsentMessages();
+        Shutdown();
+    }
+
+    void ReportUnsentMessages() {
         if (!PromptQueue.empty()) {
             Push(AiChatEntryKind::Error, "The message was not sent", {}, true);
         }
-        Shutdown();
     }
 
     void Shutdown() {
@@ -741,6 +750,8 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
         Impl->Push(AiChatEntryKind::Error, Started.error().Message, {}, true);
         return Started;
     }
+    Impl->ResumesShownConversation =
+        !Impl->Entries.empty() && !Config.ResumeSessionId.empty() && Impl->SessionId == Config.ResumeSessionId;
     Impl->Running = true;
     Impl->Ready = false;
     Impl->PromptInFlight = false;
@@ -895,11 +906,12 @@ u32 AiChatSession::Poll() {
             ApplyOutputLine(Line);
             ++Handled;
         }
-        Impl->Shutdown();
         Impl->Push(
             AiChatEntryKind::Status,
             std::format("{} exited (code {}). Send a message to start it again.", Impl->AgentName(), *ExitCode)
         );
+        Impl->ReportUnsentMessages();
+        Impl->Shutdown();
         if (!Impl->StderrTail.empty()) {
             std::string Tail;
             for (const std::string& Line : Impl->StderrTail) {
@@ -928,7 +940,7 @@ void AiChatSession::ApplyOutputLine(std::string_view Line) {
     if (Message.Contains("method")) {
         if (HasId) {
             Impl->ApplyAgentRequest(Message);
-        } else if (StringField(Message, "method") == "session/update") {
+        } else if (StringField(Message, "method") == "session/update" && !Impl->IsReplayingShownConversation()) {
             Impl->ApplySessionUpdate(Message["params"]);
         }
     } else if (HasId) {
