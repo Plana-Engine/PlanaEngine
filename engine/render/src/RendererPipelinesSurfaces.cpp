@@ -41,6 +41,16 @@ namespace {
     };
 }
 
+[[nodiscard]] rhi::GraphicsPipelineDescription PbrWithoutToonDescription(
+    const Shaders& S,
+    rhi::CullMode Cull,
+    std::string_view Name
+) {
+    rhi::GraphicsPipelineDescription Description = PbrOpaqueDescription(S, Cull, Name);
+    Description.FragmentShader = S.PbrWithoutToonFs;
+    return Description;
+}
+
 [[nodiscard]] rhi::GraphicsPipelineDescription PbrTransparentDescription(
     const Shaders& S,
     rhi::CullMode Cull,
@@ -125,6 +135,14 @@ std::vector<ShaderRecipe> SurfacesShaderRecipes() {
         Stage(
             "PbrLit",
             "PbrLit.slang",
+            "FragmentMainWithoutToon",
+            ShaderStage::Fragment,
+            "PbrWithoutToonFS",
+            &Shaders::PbrWithoutToonFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
             "FragmentMainTransparent",
             ShaderStage::Fragment,
             "PbrTransparentFS",
@@ -175,6 +193,16 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
     Out.push_back(Graphics("PbrDoubleSidedPipeline", &Pipes::PbrDoubleSidedPipeline, [](const Shaders& S) {
         return PbrOpaqueDescription(S, CullMode::None, "PbrDoubleSidedPipeline");
     }));
+    Out.push_back(
+        Graphics("PbrWithoutToonSingleSidedPipeline", &Pipes::PbrWithoutToonSingleSidedPipeline, [](const Shaders& S) {
+            return PbrWithoutToonDescription(S, CullMode::Back, "PbrWithoutToonSingleSidedPipeline");
+        })
+    );
+    Out.push_back(
+        Graphics("PbrWithoutToonDoubleSidedPipeline", &Pipes::PbrWithoutToonDoubleSidedPipeline, [](const Shaders& S) {
+            return PbrWithoutToonDescription(S, CullMode::None, "PbrWithoutToonDoubleSidedPipeline");
+        })
+    );
     Out.push_back(Graphics(
         "PbrWireframePipeline",
         &Pipes::PbrWireframePipeline,

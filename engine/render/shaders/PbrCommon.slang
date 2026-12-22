@@ -71,6 +71,7 @@ public static const uint InstanceFlagOutlineNormal = 16384u;
 public static const uint InstanceLodLevelShift = 15u;
 public static const uint InstanceLodLevelMask = 3u;
 public static const uint InstanceFlagCustomShader = 131072u;
+public static const uint InstanceFlagToon = 262144u;
 
 public static const uint MaterialFlagAlphaMask = 1u;
 public static const uint MaterialFlagDoubleSided = 2u;
@@ -306,7 +307,9 @@ public struct GpuOcclusionCullParams {
     public uint Reserved0;
     public float2 DepthSize;
     public uint2 DepthPyramidBaseSize;
-    public uint4 Slots;
+    public uint FirstEarlyView;
+    public uint FirstLateView;
+    public uint2 Reserved1;
     public uint4 DepthPyramidLevelOffsets[4];
 };
 
