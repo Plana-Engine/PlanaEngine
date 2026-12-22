@@ -360,3 +360,20 @@ TEST_CASE("sim_set_paused holds the simulation, and commands refuse unknown targ
         Yard.RefusalOf("entity_duplicate", {{"uuid", "018f3a10-0000-4000-8000-0000000000ff"}}, Yard.Chat).size() > 0u
     );
 }
+
+TEST_CASE("Taking an entity off its parent moves its world pose in the same edit", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Move(PostUuid, 5.0, Yard.Person);
+    core::Uuid Lamp;
+    REQUIRE(core::Uuid::TryParse(LampUuid, Lamp));
+    const world::World& World = Yard.Engine.GetWorld();
+    const auto GlobalX = [&] {
+        return World.Get<world::GlobalTransformComponent>(World.FindEntityByUuid(Lamp)).Position.X;
+    };
+    REQUIRE(GlobalX() == 5.0);
+
+    (void)Yard.Run("entity_patch", {{"uuid", LampUuid}, {"remove_components", {"ChildOf"}}}, Yard.Person);
+    CHECK(GlobalX() == 0.0);
+    (void)Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    CHECK(GlobalX() == 5.0);
+}
