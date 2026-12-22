@@ -8,6 +8,7 @@
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
@@ -141,5 +142,10 @@ TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps 
     REQUIRE(SavedA != nullptr);
     CHECK(SavedA->Name == "Renamed");
     CHECK(Reloaded.IsAlive(Reloaded.FindEntityByUuid(UuidB)));
+
+    REQUIRE(Engine.StepFrame());
+    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    REQUIRE(Recording);
+    CHECK(core::ToCompactJsonText((*Recording)["start_scene"]).find("Renamed") != std::string::npos);
     Engine.Shutdown();
 }

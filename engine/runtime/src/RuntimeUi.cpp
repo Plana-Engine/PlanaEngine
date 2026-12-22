@@ -77,6 +77,18 @@ void Runtime::SetUiTextInput(const platform::TextInputRequest& Request) {
     Self->UiTextEditing = Request.On;
 }
 
+void Runtime::SendUiAction(const gameplay::UiActionRequest& Request) {
+    // A replay sends the recorded actions itself.
+    if (Self->Replay.Active) {
+        return;
+    }
+    const core::TypeDescriptor& Type = gameplay::UiActionRequest::DescribeType();
+    if (const core::Result<void> Sent = SendRequestJson(Type.Name, Type.ToJson(&Request, core::FieldFilter::Saved));
+        !Sent) {
+        PLANA_LOG_ERROR("UI action '{}' was not sent: {}", Request.Action.GetText(), Sent.error().Message);
+    }
+}
+
 void Runtime::HandleUiInput(platform::InputFrame& Input) {
     if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
         return;
@@ -130,7 +142,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         }
     }
     for (const ui::UiRequestedAction& Action : Used.Actions) {
-        Self->ActiveWorld.SendRequest(
+        SendUiAction(
             gameplay::UiActionRequest{
                 .Action = Action.Action,
                 .Input = Action.Input,
@@ -187,7 +199,7 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
         return;
     }
     for (const core::StringId Action : Self->UiVideos->EndFrame()) {
-        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
+        SendUiAction(gameplay::UiActionRequest{.Action = Action});
     }
     if (const ui::UiGlyphAtlasInfo Atlas = Self->Ui->GetGlyphAtlas();
         Atlas.Revision != Self->UploadedGlyphAtlasRevision) {

@@ -475,6 +475,10 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     core::Json Broken = Recording;
     Broken["repeated_changes"] = "none";
     CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken, -1.0)).find("repeated_changes") != std::string::npos);
+    Broken = Recording;
+    Broken["start_scene"] = core::Json{{"entities", "none"}};
+    CHECK_FALSE(Engine.StartReplay(Broken, -1.0));
+    CHECK(Distance() == StartDistance + 12.0f);
 }
 
 TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[runtime][replay][slow]") {

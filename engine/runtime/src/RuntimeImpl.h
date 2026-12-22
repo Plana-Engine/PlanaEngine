@@ -198,6 +198,7 @@ struct Runtime::Impl {
         std::string ScenePath;
         core::Json StartScene;
         core::Json StartSave;
+        core::Json StartUiScreens = core::Json::MakeArray();
         core::StringId StartGameState;
         core::Json StartInstanceEdits;
         core::Json Tuning;

@@ -200,3 +200,34 @@ TEST_CASE("GraphicsSettingsRequest changes the quality and the next run starts w
         CHECK(QualityOf(Engine) == GraphicsQuality::High);
     }
 }
+
+TEST_CASE("Rewinding keeps the graphics quality the player chose last", "[render_extract][runtime][rewind]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Saves("plana_graphics_settings_rewind");
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-graphics-rewind", "engine://scenes/default_sandbox.scene.json");
+    Config.SaveDirectory = Saves.Path.string();
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    const auto Choose = [&Engine](const char* Quality) {
+        REQUIRE(Engine.SendRequestJson("GraphicsSettingsRequest", {{"quality", Quality}}));
+    };
+    const f64 TickSec = Config.GetFixedTimestepSec();
+    REQUIRE(Engine.StepFrames(140) == 140u);
+    Choose("Low");
+    REQUIRE(Engine.StepFrames(10) == 10u);
+    Choose("Medium");
+    REQUIRE(Engine.StepFrames(10) == 10u);
+
+    for (const u32 Tick : {145u, 130u, 60u}) {
+        INFO("rewind to tick " << Tick);
+        REQUIRE(Engine.RewindTo(Tick * TickSec));
+        for (u32 Frame = 0; Frame < 100 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+            REQUIRE(Engine.StepFrame());
+        }
+        REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
+        CHECK(QualityOf(Engine) == GraphicsQuality::Medium);
+        CHECK(ReadJsonFile(Saves.Path / "settings.json")["graphics"]["quality"] == "Medium");
+    }
+}

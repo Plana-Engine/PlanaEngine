@@ -58,6 +58,7 @@ class PhysicsWorld;
 namespace plana::gameplay {
 class IGameModule;
 struct SaveGameContents;
+struct UiActionRequest;
 }  // namespace plana::gameplay
 
 namespace plana::audio {
@@ -399,6 +400,7 @@ private:
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
+    void SendUiAction(const gameplay::UiActionRequest& Request);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);
     void SetUiTextInput(const platform::TextInputRequest& Request);
@@ -460,6 +462,7 @@ private:
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
+    [[nodiscard]] core::Result<void> RestoreUiScreens(const std::vector<std::string>& Paths);
     void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadUiScreenFile(std::string_view Path);
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
