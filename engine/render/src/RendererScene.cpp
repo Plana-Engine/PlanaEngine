@@ -508,9 +508,6 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     AssetCache.BeginFrameUploads();
     AssetCache.SetMaterialSampler(EnsureMaterialSampler(ActiveScene.PostProcess.TextureMaxAnisotropy));
     AssetCache.SetMaterialOverrides(ActiveScene.MaterialOverrides);
-    if (Assets != nullptr) {
-        (void)AssetCache.EvictUnreferenced(*Assets);
-    }
 
     if (!EnsureShadowMapArray(ActiveScene.Environment.ShadowMapResolution)) {
         return false;

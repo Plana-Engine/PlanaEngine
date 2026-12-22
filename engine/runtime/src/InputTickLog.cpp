@@ -162,6 +162,25 @@ bool InputTickLog::Append(const platform::ResolvedInputActions& Actions, f64 Sim
     return true;
 }
 
+void InputTickLog::KeepFirst(u64 Ticks) {
+    if (Ticks >= TickCount) {
+        return;
+    }
+    while (!Runs.empty() && Runs.back().FirstTick >= Ticks) {
+        Runs.pop_back();
+    }
+    if (Runs.empty()) {
+        NameList.clear();
+        AxisList.clear();
+    } else {
+        Run& Last = Runs.back();
+        Last.Count = Ticks - Last.FirstTick;
+        NameList.resize(Last.FirstPressed + Last.PressedCount);
+        AxisList.resize(Last.FirstAxis + Last.AxisCount);
+    }
+    TickCount = Ticks;
+}
+
 void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const {
     const auto Found = std::ranges::upper_bound(Runs, Index, {}, &Run::FirstTick);
     OutActions.ActionDown.clear();

@@ -170,6 +170,9 @@ struct UiInputUse {
     bool TextEditing = false;
     core::Vec2 TextAreaMinPixels{0.0f, 0.0f};
     core::Vec2 TextAreaSizePixels{0.0f, 0.0f};
+    f32 TextCaretOffsetPixels = 0.0f;
+    // The field took the IME's unfinished text as typed, so the IME must drop its copy.
+    bool CompositionKept = false;
     std::optional<std::string> CopiedText;
 };
 
@@ -294,6 +297,8 @@ struct UiFrameOptions {
     u32 DisplayHeightPixels = 0;
     UiSafeArea SafeArea{};
     UiWorldView WorldView{};
+    // Images are resolved again when this changes, because a swapped image has a new texture.
+    u64 ImageRevision = 0;
 };
 
 class UiWorld {

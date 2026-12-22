@@ -139,6 +139,12 @@ core::Result<core::Json> EditorCommandRegistry::HandleLogRead(const LogReadParam
     };
 }
 
+core::Json EditorCommandRegistry::ReadNewProblems(u64 AfterSequence) {
+    constexpr u32 MaxLines = 5;
+    core::Result<core::Json> Read = HandleLogRead(LogReadParams{.AfterSequence = AfterSequence, .Limit = MaxLines});
+    return Read ? *std::move(Read) : core::Json{};
+}
+
 core::Result<core::Json> EditorCommandRegistry::HandleLogSetLevel(const LogSetLevelParams& Params) {
     core::LogLevel Level = core::LogLevel::Info;
     (void)core::TryParseLogLevel(Params.Level, Level);
