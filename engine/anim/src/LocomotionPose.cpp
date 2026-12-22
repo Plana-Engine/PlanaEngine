@@ -1055,158 +1055,164 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     Item.Carried->PoseOutput.ClipSpeedMps = 0.0f;
 }
 
-}  // namespace
+[[nodiscard]] core::Vec2 BlendedClipVelocity(const EvaluationWorkItem& Item, std::span<const f32> Weights) {
+    core::Vec2 Velocity{0.0f, 0.0f};
+    for (usize Index = 0; Index < std::min(Weights.size(), Item.GraphSamples2D.size()); ++Index) {
+        Velocity += Weights[Index] * Item.GraphSamples2D[Index].VelocityLocal;
+    }
+    return Velocity;
+}
 
-void SampleAnimationGraphPose(
-    EvaluationWorkItem& Item,
-    f32 PlaybackDeltaSec,
-    bool& ExtractRootThisTick,
-    ResolvedClipRef& RootMotionClipRef,
-    f32& RootPreviousEvaluationTime,
-    f32& RootCurrentEvaluationTime,
-    bool& RootLooping,
-    bool& CheckActionFinish
-) {
+[[nodiscard]] bool IsStanding(const EvaluateSampleInput& Sample) {
+    return glm::length(Sample.VelocityLocal) <= 0.1f;
+}
+
+[[nodiscard]] f32 BlendedCycleSec(const EvaluationWorkItem& Item, std::span<const f32> Weights) {
+    f32 WeightedDuration = 0.0f;
+    f32 MovingWeight = 0.0f;
+    for (usize Index = 0; Index < std::min(Weights.size(), Item.GraphSamples2D.size()); ++Index) {
+        const EvaluateSampleInput& Sample = Item.GraphSamples2D[Index];
+        if (Weights[Index] > 1e-4f && Sample.Ref.Clip && !IsStanding(Sample) && Sample.Ref.Clip->DurationSec > 0.05f) {
+            WeightedDuration += Weights[Index] * (Sample.Ref.Clip->DurationSec / std::max(0.1f, Sample.PlaybackScale));
+            MovingWeight += Weights[Index];
+        }
+    }
+    return (MovingWeight > 1e-3f) ? (WeightedDuration / MovingWeight) : 1.0f;
+}
+
+void SendLocomotionNotifies(EvaluationWorkItem& Item, f32 PreviousPhase, f32 PlanarSpeedMps) {
+    const f32 Phase = Item.Carried->NormalizedPhase;
+    for (const AnimationNotifyTriggerDescription& Notify : Item.Graph->LocomotionNotifies) {
+        if (PlanarSpeedMps >= Notify.MinSpeedMps &&
+            DidPhaseCrossThreshold(PreviousPhase, Phase, Notify.NormalizedPhase)) {
+            Item.State->LocalNotifies.push_back(
+                AnimationNotifyMessage{
+                    .Source = {},
+                    .EventName = Notify.EventName,
+                    .NormalizedPhase = Phase,
+                    .LocomotionSpeedMps = PlanarSpeedMps,
+                }
+            );
+        }
+    }
+}
+
+void BlendSamplePoses(EvaluationWorkItem& Item, std::span<const f32> Weights) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
+    std::vector<JointLocalTransform>& Pose = Item.MeshRun->LocalPoses;
+    f32 BlendedWeight = 0.0f;
+    for (usize Index = 0; Index < std::min(Weights.size(), Item.GraphSamples2D.size()); ++Index) {
+        const f32 Weight = Weights[Index];
+        if (Weight <= 1e-4f) {
+            continue;
+        }
+        const EvaluateSampleInput& Sample = Item.GraphSamples2D[Index];
+        const f32 TimeSec = (IsStanding(Sample) || !Sample.Ref.Clip)
+            ? Run.CurrentTimeSec
+            : (Run.NormalizedPhase * Sample.Ref.Clip->DurationSec);
+        if (BlendedWeight == 0.0f) {
+            SampleResolvedClip(*Item.Skeleton, Sample.Ref, TimeSec, true, Pose, Scratch, &Item.State->ClipMorphs);
+            BlendedWeight = Weight;
+            continue;
+        }
+        SampleResolvedClip(*Item.Skeleton, Sample.Ref, TimeSec, true, Scratch.PoseA, Scratch);
+        BlendedWeight += Weight;
+        BlendLocalPoses(Pose, Scratch.PoseA, Weight / BlendedWeight, Scratch.PoseB);
+        Pose.swap(Scratch.PoseB);
+    }
+    if (BlendedWeight == 0.0f) {
+        InitializeBindPose(*Item.Skeleton, Pose);
+    }
+}
+
+void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    std::vector<f32>& Weights = WorkerScratch().BlendWeights;
+    if (Run.MotionMatching.SteadyGaitBlend) {
+        FadeMotionRootOffset(Item, PlaybackDeltaSec);
+    }
+    const core::Vec2 QueryVelocity = BlendSpaceVelocity(*Item.Input);
+    MatchFirstStep(Item, QueryVelocity, PlaybackDeltaSec);
+    EvaluateBlendSpace2DWeights(Item.Graph->LocomotionSamples2D, QueryVelocity, Weights);
+    SmoothBlendWeights(Item.Graph->BlendWeightHalfLifeSec, PlaybackDeltaSec, Run, Weights);
+    State.LastBlendWeights2D = Weights;
+    State.LastBlendClips2D.reserve(Item.Graph->LocomotionSamples2D.size());
+    for (const BlendSpaceSample2D& Sample : Item.Graph->LocomotionSamples2D) {
+        State.LastBlendClips2D.push_back(Sample.ClipPath.GetPath());
+    }
 
+    const core::Vec2 ClipVelocity = BlendedClipVelocity(Item, Weights);
+    Run.PoseOutput.ClipSpeedMps = glm::length(ClipVelocity);
+    if (Run.PoseOutput.ClipSpeedMps > 0.1f) {
+        Run.PoseOutput.ClipDirection = ClipVelocity / Run.PoseOutput.ClipSpeedMps;
+    }
+
+    const f32 PreviousPhase = Run.NormalizedPhase;
+    const f32 CycleSec = BlendedCycleSec(Item, Weights);
+    if (CycleSec > 1e-4f && std::abs(PlaybackDeltaSec) > 0.0f) {
+        Run.NormalizedPhase = std::fmod(Run.NormalizedPhase + (PlaybackDeltaSec / CycleSec), 1.0f);
+        if (Run.NormalizedPhase < 0.0f) {
+            Run.NormalizedPhase += 1.0f;
+        }
+    }
+    if (PlaybackDeltaSec > 0.0f) {
+        const f32 PlanarSpeedMps = std::max(Item.Input->LocomotionSpeedMps, glm::length(QueryVelocity));
+        SendLocomotionNotifies(Item, PreviousPhase, PlanarSpeedMps);
+    }
+    BlendSamplePoses(Item, Weights);
+    ApplyTurnAroundPose(Item);
+}
+
+[[nodiscard]] std::optional<RootMotionSpan> SampleActiveStatePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
+    SampleResolvedClip(
+        *Item.Skeleton,
+        Item.ActiveStateClip,
+        Run.StateLocalTimeSec,
+        Item.ActiveStateLooping,
+        Item.MeshRun->LocalPoses,
+        WorkerScratch(),
+        &Item.State->ClipMorphs
+    );
+    BlendAirPose(Item);
+    if (!Item.ActiveStateClip.Clip) {
+        return std::nullopt;
+    }
+    Item.State->LastActiveClipPath = Item.ActiveStateClip.Clip->LogicalPath;
+    if (!Item.Animator->EnableRootMotion && !Item.ActiveStateExtractsRootMotion) {
+        return std::nullopt;
+    }
+    return RootMotionSpan{
+        .Clip = Item.ActiveStateClip,
+        .PreviousTimeSec = std::max(0.0f, Run.StateLocalTimeSec - PlaybackDeltaSec),
+        .CurrentTimeSec = Run.StateLocalTimeSec,
+        .Looping = Item.ActiveStateLooping,
+    };
+}
+
+}  // namespace
+
+std::optional<RootMotionSpan> SampleAnimationGraphPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
         FadeMotionRootOffset(Item, PlaybackDeltaSec);
         Run.MotionMatching.Active = false;
         Run.MotionMatching.History = MotionRootHistory{};
         Run.BlendWeights.clear();
-    } else if (
-        Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr &&
-        !Run.MotionMatching.SteadyGaitBlend
-    ) {
+        return SampleActiveStatePose(Item, PlaybackDeltaSec);
+    }
+    if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr &&
+        !Run.MotionMatching.SteadyGaitBlend) {
         SampleMotionMatchingPose(Item, PlaybackDeltaSec);
-        return;
+        return std::nullopt;
     }
-    if (Run.ActiveState == LocomotionAnimationState::Grounded && !Item.GraphSamples2D.empty()) {
-        if (Run.MotionMatching.SteadyGaitBlend) {
-            FadeMotionRootOffset(Item, PlaybackDeltaSec);
-        }
-        const core::Vec2 QueryVelocity = BlendSpaceVelocity(*Item.Input);
-        MatchFirstStep(Item, QueryVelocity, PlaybackDeltaSec);
-        EvaluateBlendSpace2DWeights(Item.Graph->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
-        SmoothBlendWeights(Item.Graph->BlendWeightHalfLifeSec, PlaybackDeltaSec, Run, Scratch.BlendWeights);
-        State.LastBlendWeights2D = Scratch.BlendWeights;
-        State.LastBlendClips2D.reserve(Item.Graph->LocomotionSamples2D.size());
-        for (const BlendSpaceSample2D& SampleDescription : Item.Graph->LocomotionSamples2D) {
-            State.LastBlendClips2D.push_back(SampleDescription.ClipPath.GetPath());
-        }
-
-        core::Vec2 BlendedClipVelocity{0.0f, 0.0f};
-        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
-            BlendedClipVelocity += Scratch.BlendWeights[SIndex] * Item.GraphSamples2D[SIndex].VelocityLocal;
-        }
-        Item.Carried->PoseOutput.ClipSpeedMps = glm::length(BlendedClipVelocity);
-        if (Item.Carried->PoseOutput.ClipSpeedMps > 0.1f) {
-            Item.Carried->PoseOutput.ClipDirection = BlendedClipVelocity / Item.Carried->PoseOutput.ClipSpeedMps;
-        }
-
-        f32 WeightedDuration = 0.0f;
-        f32 MovingWeightSum = 0.0f;
-        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
-            const f32 W = Scratch.BlendWeights[SIndex];
-            const EvaluateSampleInput& SIn = Item.GraphSamples2D[SIndex];
-            if (W > 1e-4f && SIn.Ref.Clip && glm::length(SIn.VelocityLocal) > 0.1f &&
-                SIn.Ref.Clip->DurationSec > 0.05f) {
-                WeightedDuration += W * (SIn.Ref.Clip->DurationSec / std::max(0.1f, SIn.PlaybackScale));
-                MovingWeightSum += W;
-            }
-        }
-        const f32 EffectiveDuration = (MovingWeightSum > 1e-3f) ? (WeightedDuration / MovingWeightSum) : 1.0f;
-        const f32 PreviousNormalizedPhase = Run.NormalizedPhase;
-        if (EffectiveDuration > 1e-4f && std::abs(PlaybackDeltaSec) > 0.0f) {
-            Run.NormalizedPhase = std::fmod(Run.NormalizedPhase + (PlaybackDeltaSec / EffectiveDuration), 1.0f);
-            if (Run.NormalizedPhase < 0.0f) {
-                Run.NormalizedPhase += 1.0f;
-            }
-        }
-
-        const f32 PlanarSpeed = std::max(Item.Input->LocomotionSpeedMps, glm::length(QueryVelocity));
-        if (PlaybackDeltaSec > 0.0f) {
-            for (const AnimationNotifyTriggerDescription& Notify : Item.Graph->LocomotionNotifies) {
-                if (PlanarSpeed >= Notify.MinSpeedMps &&
-                    DidPhaseCrossThreshold(PreviousNormalizedPhase, Run.NormalizedPhase, Notify.NormalizedPhase)) {
-                    State.LocalNotifies.push_back(
-                        AnimationNotifyMessage{
-                            .Source = {},
-                            .EventName = Notify.EventName,
-                            .NormalizedPhase = Run.NormalizedPhase,
-                            .LocomotionSpeedMps = PlanarSpeed,
-                        }
-                    );
-                }
-            }
-        }
-
-        bool InitializedAccumulated = false;
-        f32 AccumulatedWeight = 0.0f;
-        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
-            const f32 W = Scratch.BlendWeights[SIndex];
-            if (W <= 1e-4f) {
-                continue;
-            }
-            const EvaluateSampleInput& SIn = Item.GraphSamples2D[SIndex];
-            const bool IsStationary = glm::length(SIn.VelocityLocal) <= 0.1f;
-            const f32 SampleTime = (IsStationary || !SIn.Ref.Clip) ? Run.CurrentTimeSec
-                                                                   : (Run.NormalizedPhase * SIn.Ref.Clip->DurationSec);
-
-            if (!InitializedAccumulated) {
-                SampleResolvedClip(
-                    Skeleton,
-                    SIn.Ref,
-                    SampleTime,
-                    true,
-                    Item.MeshRun->LocalPoses,
-                    Scratch,
-                    &Item.State->ClipMorphs
-                );
-                AccumulatedWeight = W;
-                InitializedAccumulated = true;
-            } else {
-                SampleResolvedClip(Skeleton, SIn.Ref, SampleTime, true, Scratch.PoseA, Scratch, nullptr);
-                const f32 NewAccumulated = AccumulatedWeight + W;
-                const f32 Alpha = W / std::max(1e-6f, NewAccumulated);
-                BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, Alpha, Scratch.PoseB);
-                Item.MeshRun->LocalPoses.swap(Scratch.PoseB);
-                AccumulatedWeight = NewAccumulated;
-            }
-        }
-        if (!InitializedAccumulated) {
-            InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
-        }
-        ApplyTurnAroundPose(Item);
-    } else {
-        const f32 PreviousStateTime = std::max(0.0f, Run.StateLocalTimeSec - PlaybackDeltaSec);
-        SampleResolvedClip(
-            Skeleton,
-            Item.ActiveStateClip,
-            Run.StateLocalTimeSec,
-            Item.ActiveStateLooping,
-            Item.MeshRun->LocalPoses,
-            Scratch,
-            &Item.State->ClipMorphs
-        );
-        if (Item.ActiveStateExtractsRootMotion) {
-            ExtractRootThisTick = true;
-        }
-        BlendAirPose(Item);
-        RootMotionClipRef = Item.ActiveStateClip;
-        RootPreviousEvaluationTime = PreviousStateTime;
-        RootCurrentEvaluationTime = Run.StateLocalTimeSec;
-        RootLooping = Item.ActiveStateLooping;
-        CheckActionFinish = !Item.ActiveStateLooping && !Run.ActionStateName.IsEmpty() &&
-            Run.ActiveState == LocomotionAnimationState::CustomState &&
-            Run.ActiveCustomStateName == Run.ActionStateName;
-        if (Item.ActiveStateClip.Clip) {
-            State.LastActiveClipPath = Item.ActiveStateClip.Clip->LogicalPath;
-        }
+    if (Item.GraphSamples2D.empty()) {
+        return SampleActiveStatePose(Item, PlaybackDeltaSec);
     }
+    SampleBlendSpacePose(Item, PlaybackDeltaSec);
+    return std::nullopt;
 }
 
 }  // namespace plana::anim

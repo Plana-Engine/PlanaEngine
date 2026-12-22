@@ -348,25 +348,17 @@ void PredictLocomotionTrajectory(EvaluationWorkItem& Item);
 
 void SearchMotionMatching(EvaluationWorkItem& Item);
 
-void SampleAnimationGraphPose(
-    EvaluationWorkItem& Item,
-    f32 PlaybackDeltaSec,
-    bool& ExtractRootThisTick,
-    ResolvedClipRef& RootMotionClipRef,
-    f32& RootPreviousEvaluationTime,
-    f32& RootCurrentEvaluationTime,
-    bool& RootLooping,
-    bool& CheckActionFinish
-);
+// The clip span one tick played, for a clip whose hips motion moves the entity.
+struct RootMotionSpan {
+    ResolvedClipRef Clip;
+    f32 PreviousTimeSec = 0.0f;
+    f32 CurrentTimeSec = 0.0f;
+    bool Looping = false;
+};
 
-void ExtractRootMotion(
-    EvaluationWorkItem& Item,
-    f32 PlaybackDeltaSec,
-    ResolvedClipRef& RootMotionClipRef,
-    f32& RootPreviousEvaluationTime,
-    f32& RootCurrentEvaluationTime,
-    bool& RootLooping
-);
+[[nodiscard]] std::optional<RootMotionSpan> SampleAnimationGraphPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
+
+void ExtractRootMotion(EvaluationWorkItem& Item, const RootMotionSpan& Span, f32 PlaybackDeltaSec);
 
 void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 

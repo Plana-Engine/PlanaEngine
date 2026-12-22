@@ -114,22 +114,72 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     ApplyPoseInertialization(Run.Inertialization, Item.MeshRun->LocalPoses);
 }
 
+namespace {
+
+[[nodiscard]] std::optional<RootMotionSpan> SamplePlayerPose(EvaluationWorkItem& Item, f32 PreviousTimeSec) {
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    const f32 TimeSec = Item.Carried->CurrentTimeSec;
+    const bool Looping = Item.ClipPlayer->Looping;
+    if (!Skeleton.MmdRig.IkChains.empty() && Item.PlayerClip.Clip && !Item.PlayerClip.RigPair) {
+        const asset::AnimationAssetData& Clip = *Item.PlayerClip.Clip;
+        SampleMmdIkEnabled(Skeleton.MmdRig, Clip, ResolveClipTime(Clip, TimeSec, Looping), MmdIkEnabledScratch());
+    }
+    SampleResolvedClip(
+        Skeleton,
+        Item.PlayerClip,
+        TimeSec,
+        Looping,
+        Item.MeshRun->LocalPoses,
+        WorkerScratch(),
+        &Item.State->ClipMorphs
+    );
+    if (!Item.PlayerClip.Clip) {
+        return std::nullopt;
+    }
+    Item.State->LastActiveClipPath = Item.PlayerClip.Clip->LogicalPath;
+    if (!Item.Animator->EnableRootMotion) {
+        return std::nullopt;
+    }
+    return RootMotionSpan{
+        .Clip = Item.PlayerClip,
+        .PreviousTimeSec = PreviousTimeSec,
+        .CurrentTimeSec = TimeSec,
+        .Looping = Looping,
+    };
+}
+
+void FinishActionState(EvaluationWorkItem& Item) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    const bool PlaysAction = Item.Graph != nullptr && !Run.ActionStateName.IsEmpty() &&
+        Run.ActiveState == LocomotionAnimationState::CustomState && Run.ActiveCustomStateName == Run.ActionStateName;
+    if (!PlaysAction || Item.ActiveStateLooping || !Item.ActiveStateClip.Clip) {
+        return;
+    }
+    const f32 DurationSec = Item.ActiveStateClip.Clip->DurationSec;
+    if (DurationSec <= 1e-4f || Run.StateLocalTimeSec < DurationSec) {
+        return;
+    }
+    Item.State->LocalNotifies.push_back(
+        AnimationNotifyMessage{
+            .Source = {},
+            .EventName = core::StringId::FromText(std::format("StateFinished:{}", Run.ActionStateName.GetText())),
+            .NormalizedPhase = 1.0f,
+            .LocomotionSpeedMps = Item.Input->LocomotionSpeedMps,
+        }
+    );
+    Run.ActionStateName = Item.ActiveStateOnFinish;
+}
+
+}  // namespace
+
 void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 PreviousGlobalTime) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    const AnimatorComponent& Animation = *Item.Animator;
     Run.PoseOutput.ClipSpeedMps = 0.0f;
     Run.PoseOutput.ClipDirection = core::Vec2{0.0f, 0.0f};
     Run.PoseOutput.ClipContacts = {false, false};
-
-    bool ExtractRootThisTick = Animation.EnableRootMotion;
-    ResolvedClipRef RootMotionClipRef{};
-    f32 RootPreviousEvaluationTime = PreviousGlobalTime;
-    f32 RootCurrentEvaluationTime = Run.CurrentTimeSec;
-    bool RootLooping = Item.ClipPlayer != nullptr && Item.ClipPlayer->Looping;
-    bool CheckActionFinish = false;
 
     State.LastBlendWeights2D.clear();
     State.LastBlendClips2D.clear();
@@ -137,66 +187,20 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
 
     MmdIkEnabledScratch().assign(Skeleton.MmdRig.IkChains.size(), 1u);
     Scratch.SampledRetargetedClip = false;
+    std::optional<RootMotionSpan> RootMotion;
     if (Item.ClipPlayer != nullptr) {
-        if (!Skeleton.MmdRig.IkChains.empty() && Item.PlayerClip.Clip && !Item.PlayerClip.RigPair) {
-            const asset::AnimationAssetData& Clip = *Item.PlayerClip.Clip;
-            const f32 IkTime = ResolveClipTime(Clip, Run.CurrentTimeSec, Item.ClipPlayer->Looping);
-            SampleMmdIkEnabled(Skeleton.MmdRig, Clip, IkTime, MmdIkEnabledScratch());
-        }
-        SampleResolvedClip(
-            Skeleton,
-            Item.PlayerClip,
-            Run.CurrentTimeSec,
-            Item.ClipPlayer->Looping,
-            Item.MeshRun->LocalPoses,
-            Scratch,
-            &Item.State->ClipMorphs
-        );
-        RootMotionClipRef = Item.PlayerClip;
-        if (Item.PlayerClip.Clip) {
-            State.LastActiveClipPath = Item.PlayerClip.Clip->LogicalPath;
-        }
+        RootMotion = SamplePlayerPose(Item, PreviousGlobalTime);
     } else if (Item.Graph != nullptr) {
-        SampleAnimationGraphPose(
-            Item,
-            PlaybackDeltaSec,
-            ExtractRootThisTick,
-            RootMotionClipRef,
-            RootPreviousEvaluationTime,
-            RootCurrentEvaluationTime,
-            RootLooping,
-            CheckActionFinish
-        );
+        RootMotion = SampleAnimationGraphPose(Item, PlaybackDeltaSec);
         BlendLandPose(Item, PlaybackDeltaSec);
     } else {
         InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
     }
-
-    if (ExtractRootThisTick && RootMotionClipRef.Clip) {
-        ExtractRootMotion(
-            Item,
-            PlaybackDeltaSec,
-            RootMotionClipRef,
-            RootPreviousEvaluationTime,
-            RootCurrentEvaluationTime,
-            RootLooping
-        );
+    if (RootMotion.has_value()) {
+        ExtractRootMotion(Item, *RootMotion, PlaybackDeltaSec);
     }
-
-    if (CheckActionFinish && Item.ActiveStateClip.Clip && PlaybackDeltaSec > 0.0f) {
-        const f32 ClipDuration = std::max(0.0f, Item.ActiveStateClip.Clip->DurationSec);
-        if (ClipDuration > 1e-4f && Run.StateLocalTimeSec >= ClipDuration) {
-            State.LocalNotifies.push_back(
-                AnimationNotifyMessage{
-                    .Source = {},
-                    .EventName =
-                        core::StringId::FromText(std::format("StateFinished:{}", Run.ActionStateName.GetText())),
-                    .NormalizedPhase = 1.0f,
-                    .LocomotionSpeedMps = Item.Input->LocomotionSpeedMps,
-                }
-            );
-            Run.ActionStateName = Item.ActiveStateOnFinish;
-        }
+    if (Item.ClipPlayer == nullptr && PlaybackDeltaSec > 0.0f) {
+        FinishActionState(Item);
     }
 
     BlendStateTransition(Item, PlaybackDeltaSec);

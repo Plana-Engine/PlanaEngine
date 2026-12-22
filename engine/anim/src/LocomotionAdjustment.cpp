@@ -181,14 +181,247 @@ bool HasLeg(const LegJoints& Leg, usize Count) noexcept {
         IsValidJointIndex(Leg.Foot, Count);
 }
 
+struct AnimatedFoot {
+    usize Side = 0;
+    bool BodyStanding = false;
+    bool OtherFootPlanted = false;
+    bool HasBall = false;
+    core::Vec3 AnkleModel{0.0f};
+    core::Vec3 SupportModel{0.0f};
+    core::WorldPosition64 World;
+    f64 FloorWorldY = 0.0;
+    f32 HeightM = 0.0f;
+    f32 SpeedMps = std::numeric_limits<f32>::max();
+};
+
+[[nodiscard]] AnimatedFoot MeasureAnimatedFoot(
+    const LegJoints& Leg,
+    const LocomotionFrameInfo& Frame,
+    usize Side,
+    const FootLockFootState& Foot,
+    const std::vector<core::Mat4>& ModelMatrices
+) {
+    AnimatedFoot Animated;
+    Animated.Side = Side;
+    Animated.HasBall = IsValidJointIndex(Leg.Toes, ModelMatrices.size());
+    Animated.AnkleModel = JointModelPosition(ModelMatrices, Leg.Foot);
+    Animated.SupportModel = Animated.HasBall ? JointModelPosition(ModelMatrices, Leg.Toes) : Animated.AnkleModel;
+    Animated.World = ModelToWorld(Frame, Animated.SupportModel);
+    Animated.HeightM = Animated.SupportModel.y - Frame.FootFloorM[Side];
+    Animated.FloorWorldY =
+        Frame.EntityWorldPosition.Y + static_cast<f64>(Frame.FootFloorM[Side] * Frame.EntityWorldScale.y);
+    if (Foot.HasPrevious && Frame.DeltaSec > 0.0f) {
+        Animated.SpeedMps = glm::length(PlanarOffset(Animated.World, Foot.PreviousAnimatedWorld)) / Frame.DeltaSec;
+    }
+    return Animated;
+}
+
+[[nodiscard]] bool TouchesGround(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const AnimatedFoot& Animated,
+    const FootLockFootState& Foot
+) {
+    if (!Frame.Grounded) {
+        return false;
+    }
+    if (Frame.UsesClipContacts) {
+        return Frame.ClipContacts[Animated.Side];
+    }
+    const f32 ContactHeightM = Animated.HasBall ? Settings.BallContactHeightM : Settings.ContactHeightM;
+    const f32 MaxSpeedMps = Settings.ContactSpeedMps * (Foot.Locked ? Settings.LockedSpeedRatio : 1.0f);
+    return Animated.HeightM <= ContactHeightM && (Animated.BodyStanding || Animated.SpeedMps <= MaxSpeedMps);
+}
+
+// Returns true while the lock holds only because the pose just jumped, not because the foot touches the ground.
+[[nodiscard]] bool KeepOrReleaseLock(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const AnimatedFoot& Animated,
+    bool Contact,
+    FootLockFootState& Foot
+) {
+    const core::Vec3 Offset = PlanarOffset(Foot.LockWorld, Animated.World);
+    if (Frame.PoseJumpCount != Foot.LockPoseJumpCount) {
+        Foot.LockPoseJumpCount = Frame.PoseJumpCount;
+        const bool JustLanded = Foot.LockedSec < Settings.MinStanceSec;
+        Foot.JumpHoldSec = JustLanded ? Settings.MinStanceSec - Foot.LockedSec
+                                      : (Animated.OtherFootPlanted ? Settings.JumpHoldSec : 0.0f);
+        Foot.JumpHoldReachM = JustLanded ? std::numeric_limits<f32>::max() : Settings.JumpHoldReachM;
+    }
+    const bool HeldAfterJump = Foot.JumpHoldSec > 1e-4f && glm::length(Offset) < Foot.JumpHoldReachM;
+    Foot.JumpHoldSec = std::max(0.0f, Foot.JumpHoldSec - Frame.DeltaSec);
+    Foot.LockedSec += Frame.DeltaSec;
+
+    const f32 UnlockDistanceM = Animated.BodyStanding
+        ? std::numeric_limits<f32>::max()
+        : Settings.UnlockDistanceM * (Frame.UsesClipContacts ? Settings.ClipContactReachRatio : 1.0f);
+    if ((!Contact && !HeldAfterJump) || glm::length(Offset) > UnlockDistanceM) {
+        Foot.Locked = false;
+        Foot.ReleaseOffsetM = Foot.HasPrevious ? PlanarOffset(Foot.LockWorld, Foot.PreviousAnimatedWorld) : Offset;
+        Foot.ReleaseVelocityMps = (Offset - Foot.ReleaseOffsetM) / Frame.DeltaSec;
+        Foot.ReleaseOffsetM.y = static_cast<f32>(Foot.LockFloorWorldY - Animated.FloorWorldY);
+        Foot.ReleaseVelocityMps.y = 0.0f;
+    }
+    return !Contact && HeldAfterJump;
+}
+
+void LockWhereShown(const LocomotionFrameInfo& Frame, const AnimatedFoot& Animated, FootLockFootState& Foot) {
+    Foot.Locked = true;
+    Foot.LockedSec = 0.0f;
+    Foot.LockPoseJumpCount = Frame.PoseJumpCount;
+    Foot.JumpHoldSec = 0.0f;
+    Foot.LockWorld = Animated.World.Translated(Foot.ReleaseOffsetM);
+    Foot.PinVelocityMps = core::Vec3{0.0f};
+    if (Animated.BodyStanding && Foot.HasPrevious) {
+        Foot.LockWorld = Foot.PreviousShownWorld;
+        Foot.PinVelocityMps = Foot.ShownVelocityMps;
+    }
+    Foot.LockFloorWorldY = Animated.FloorWorldY + static_cast<f64>(Foot.ReleaseOffsetM.y);
+    Foot.LockHeightM = Animated.HeightM;
+    Foot.ReleaseOffsetM = core::Vec3{0.0f};
+    Foot.ReleaseVelocityMps = core::Vec3{0.0f};
+}
+
+void AdvanceSettlingStep(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const AnimatedFoot& Animated,
+    FootLockFootState& Foot
+) {
+    if (Foot.SettleProgress <= 0.0f) {
+        const f32 DistanceM = glm::length(PlanarOffset(Foot.LockWorld, Animated.World));
+        Foot.SettleDurationSec = Settings.SettleBaseSec + (Settings.SettleSecPerM * DistanceM);
+        Foot.SettleHeightM = Settings.SwingClearanceM;
+    }
+    Foot.SettleProgress = std::min(1.0f, Foot.SettleProgress + (Frame.DeltaSec / Foot.SettleDurationSec));
+    const core::Vec3 PreviousOffsetM = Foot.ReleaseOffsetM;
+    Foot.ReleaseOffsetM =
+        PlanarOffset(Foot.LockWorld, Animated.World) * (1.0f - SettleTravel(Foot.SettleProgress, Settings));
+    Foot.ReleaseVelocityMps = (Foot.ReleaseOffsetM - PreviousOffsetM) / Frame.DeltaSec;
+    Foot.LiftM = std::max(
+        Foot.SettleHeightM * SettleHeight(Foot.SettleProgress, Settings.SettleLiftFraction),
+        -Animated.HeightM
+    );
+    Foot.LiftVelocityMps = Foot.SettleHeightM * SettleHeightRate(Foot.SettleProgress, Settings.SettleLiftFraction) /
+        Foot.SettleDurationSec;
+    Foot.Settling = Foot.SettleProgress < 1.0f;
+    if (!Foot.Settling) {
+        Foot.Locked = true;
+        Foot.LockWorld = Animated.World;
+        Foot.LockFloorWorldY = Animated.FloorWorldY;
+        Foot.LockHeightM = Animated.HeightM;
+        Foot.PinVelocityMps = core::Vec3{0.0f};
+        Foot.ReleaseOffsetM = core::Vec3{0.0f};
+        Foot.ReleaseVelocityMps = core::Vec3{0.0f};
+    }
+}
+
+[[nodiscard]] f32 FindSwingLift(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const AnimatedFoot& Animated,
+    const FootLockFootState& Foot
+) {
+    const core::Vec3 ReleasePlanarMps{Foot.ReleaseVelocityMps.x, 0.0f, Foot.ReleaseVelocityMps.z};
+    const core::Vec3 AnimatedPlanarMps = PlanarOffset(Animated.World, Foot.PreviousAnimatedWorld) / Frame.DeltaSec;
+    const f32 ShownSpeedMps = std::max(Animated.SpeedMps, glm::length(AnimatedPlanarMps + ReleasePlanarMps));
+    const f32 Swing = glm::smoothstep(
+        Settings.ContactSpeedMps,
+        Settings.ContactSpeedMps * Settings.FullSwingSpeedRatio,
+        ShownSpeedMps
+    );
+    const f32 SinkMps = std::min(0.0f, Animated.HeightM - Foot.PreviousHeightM) / Frame.DeltaSec;
+    const f32 HeightAheadM = std::max(0.0f, Animated.HeightM + (SinkMps * Settings.LiftLookaheadSec));
+    return std::max(0.0f, (Settings.SwingClearanceM * Swing) - std::min(Animated.HeightM, HeightAheadM));
+}
+
+void DampLift(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const AnimatedFoot& Animated,
+    f32 SwingLiftM,
+    FootLockFootState& Foot
+) {
+    const f32 GoalM = Frame.Grounded ? std::max(SwingLiftM, -Animated.HeightM) : SwingLiftM;
+    const bool BelowFloor = Frame.Grounded && Animated.HeightM + Foot.LiftM < 0.0f;
+    const f32 HalfLifeSec = BelowFloor ? Settings.OutOfFloorHalfLifeSec : Settings.LiftHalfLifeSec;
+    core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
+    core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
+    DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, GoalM, 0.0f}, HalfLifeSec, Frame.DeltaSec);
+    Foot.LiftM = std::max(0.0f, Lift.y);
+    Foot.LiftVelocityMps = LiftVelocity.y;
+}
+
+void RememberShownFoot(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const AnimatedFoot& Animated,
+    FootLockFootState& Foot
+) {
+    const core::WorldPosition64 ShownWorld =
+        Foot.Locked ? Foot.LockWorld : Animated.World.Translated(Foot.ReleaseOffsetM);
+    Foot.ShownVelocityMps =
+        Foot.HasPrevious ? PlanarOffset(ShownWorld, Foot.PreviousShownWorld) / Frame.DeltaSec : core::Vec3{0.0f};
+    Foot.PreviousShownWorld = ShownWorld;
+    Foot.PreviousAnimatedWorld = Animated.World;
+    Foot.PreviousHeightM = Animated.HeightM;
+    Foot.HasPrevious = true;
+    const f32 FlattenGoal = Foot.Locked && Animated.BodyStanding && Animated.HasBall ? 1.0f : 0.0f;
+    Foot.FlattenWeight =
+        glm::mix(FlattenGoal, Foot.FlattenWeight, std::exp2(-Frame.DeltaSec / Settings.FlattenHalfLifeSec));
+}
+
+void AdvanceFootLock(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const AnimatedFoot& Animated,
+    FootLockFootState& Foot
+) {
+    const bool Contact = TouchesGround(Settings, Frame, Animated, Foot);
+    bool HeldOffGround = false;
+    if (Foot.Locked) {
+        HeldOffGround = KeepOrReleaseLock(Settings, Frame, Animated, Contact, Foot);
+    } else if (Contact && !Foot.Settling) {
+        LockWhereShown(Frame, Animated, Foot);
+    }
+    if (Foot.Locked) {
+        Foot.PinVelocityMps *= std::exp2(-Frame.DeltaSec / Settings.PinStopHalfLifeSec);
+        Foot.LockWorld = Foot.LockWorld.Translated(Foot.PinVelocityMps * Frame.DeltaSec);
+    }
+
+    if (!Foot.Locked && Foot.Settling) {
+        AdvanceSettlingStep(Settings, Frame, Animated, Foot);
+    } else {
+        if (!Foot.Locked) {
+            DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, Settings.ReleaseHalfLifeSec, Frame.DeltaSec);
+        }
+        const bool Swings = Frame.Grounded && (!Foot.Locked || HeldOffGround) && Foot.HasPrevious;
+        DampLift(Settings, Frame, Animated, Swings ? FindSwingLift(Settings, Frame, Animated, Foot) : 0.0f, Foot);
+    }
+    RememberShownFoot(Settings, Frame, Animated, Foot);
+}
+
+[[nodiscard]] f32 FindHipsDrop(
+    const FootLockComponent& Settings,
+    const LegJoints& Leg,
+    const core::Vec3& AnkleModel,
+    const core::Vec3& AnkleTarget,
+    const std::vector<core::Mat4>& ModelMatrices
+) {
+    const core::Vec3 Thigh = JointModelPosition(ModelMatrices, Leg.Thigh);
+    const core::Vec3 Calf = JointModelPosition(ModelMatrices, Leg.Calf);
+    const f32 ReachM = (glm::distance(Thigh, Calf) + glm::distance(Calf, AnkleModel)) * Settings.PinnedReachRatio;
+    const f32 PlanarM = std::hypot(AnkleTarget.x - Thigh.x, AnkleTarget.z - Thigh.z);
+    return (Thigh.y - AnkleTarget.y) - std::sqrt(std::max(0.0f, (ReachM * ReachM) - (PlanarM * PlanarM)));
+}
+
 void UpdateFootLock(
     const asset::SkeletonAssetData& Skeleton,
     const LegJoints& Leg,
     const FootLockComponent& Settings,
     const LocomotionFrameInfo& Frame,
-    usize Side,
-    bool BodyStanding,
-    bool OtherFootPlanted,
+    const AnimatedFoot& Animated,
     FootLockFootState& Foot,
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
@@ -196,176 +429,36 @@ void UpdateFootLock(
     std::vector<u8>& VisitState,
     f32& OutHipsDropM
 ) {
-    const bool HasBall = IsValidJointIndex(Leg.Toes, ModelMatrices.size());
-    const core::Vec3 AnkleModel = JointModelPosition(ModelMatrices, Leg.Foot);
-    const core::Vec3 SupportModel = HasBall ? JointModelPosition(ModelMatrices, Leg.Toes) : AnkleModel;
-    const f32 ContactHeightM = HasBall ? Settings.BallContactHeightM : Settings.ContactHeightM;
-    const core::WorldPosition64 AnimatedWorld = ModelToWorld(Frame, SupportModel);
-    const f32 SupportHeightM = SupportModel.y - Frame.FootFloorM[Side];
-    const f64 FloorWorldY =
-        Frame.EntityWorldPosition.Y + static_cast<f64>(Frame.FootFloorM[Side] * Frame.EntityWorldScale.y);
-
     if (Frame.DeltaSec > 0.0f) {
-        bool HeldOff = false;
-        f32 SpeedMps = std::numeric_limits<f32>::max();
-        if (Foot.HasPrevious) {
-            SpeedMps = glm::length(PlanarOffset(AnimatedWorld, Foot.PreviousAnimatedWorld)) / Frame.DeltaSec;
-        }
-        const f32 MaxSpeedMps = BodyStanding
-            ? std::numeric_limits<f32>::max()
-            : Settings.ContactSpeedMps * (Foot.Locked ? Settings.LockedSpeedRatio : 1.0f);
-        const bool Contact = Frame.Grounded &&
-            (Frame.UsesClipContacts ? Frame.ClipContacts[Side]
-                                    : SupportHeightM <= ContactHeightM && SpeedMps <= MaxSpeedMps);
-        const f32 UnlockDistanceM = BodyStanding
-            ? std::numeric_limits<f32>::max()
-            : Settings.UnlockDistanceM * (Frame.UsesClipContacts ? Settings.ClipContactReachRatio : 1.0f);
-
-        if (Foot.Locked) {
-            const core::Vec3 Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
-            if (Frame.PoseJumpCount != Foot.LockPoseJumpCount) {
-                Foot.LockPoseJumpCount = Frame.PoseJumpCount;
-                const bool JustLanded = Foot.LockedSec < Settings.MinStanceSec;
-                Foot.JumpHoldSec = JustLanded ? Settings.MinStanceSec - Foot.LockedSec
-                                              : (OtherFootPlanted ? Settings.JumpHoldSec : 0.0f);
-                Foot.JumpHoldReachM = JustLanded ? std::numeric_limits<f32>::max() : Settings.JumpHoldReachM;
-            }
-            const bool HeldAfterJump = Foot.JumpHoldSec > 1e-4f && glm::length(Offset) < Foot.JumpHoldReachM;
-            Foot.JumpHoldSec = std::max(0.0f, Foot.JumpHoldSec - Frame.DeltaSec);
-            Foot.LockedSec += Frame.DeltaSec;
-            HeldOff = !Contact && HeldAfterJump;
-            if ((!Contact && !HeldAfterJump) || glm::length(Offset) > UnlockDistanceM) {
-                Foot.Locked = false;
-                Foot.ReleaseOffsetM =
-                    Foot.HasPrevious ? PlanarOffset(Foot.LockWorld, Foot.PreviousAnimatedWorld) : Offset;
-                Foot.ReleaseVelocityMps = (Offset - Foot.ReleaseOffsetM) / Frame.DeltaSec;
-                Foot.ReleaseOffsetM.y = static_cast<f32>(Foot.LockFloorWorldY - FloorWorldY);
-                Foot.ReleaseVelocityMps.y = 0.0f;
-            }
-        } else if (Contact && !Foot.Settling) {
-            Foot.Locked = true;
-            Foot.LockedSec = 0.0f;
-            Foot.LockPoseJumpCount = Frame.PoseJumpCount;
-            Foot.JumpHoldSec = 0.0f;
-            Foot.LockWorld = AnimatedWorld.Translated(Foot.ReleaseOffsetM);
-            Foot.PinVelocityMps = core::Vec3{0.0f};
-            if (BodyStanding && Foot.HasPrevious) {
-                Foot.LockWorld = Foot.PreviousShownWorld;
-                Foot.PinVelocityMps = Foot.ShownVelocityMps;
-            }
-            Foot.LockFloorWorldY = FloorWorldY + static_cast<f64>(Foot.ReleaseOffsetM.y);
-            Foot.LockHeightM = SupportHeightM;
-            Foot.ReleaseOffsetM = core::Vec3{0.0f};
-            Foot.ReleaseVelocityMps = core::Vec3{0.0f};
-        }
-        if (Foot.Locked) {
-            Foot.PinVelocityMps *= std::exp2(-Frame.DeltaSec / Settings.PinStopHalfLifeSec);
-            Foot.LockWorld = Foot.LockWorld.Translated(Foot.PinVelocityMps * Frame.DeltaSec);
-        }
-        const bool SettleStep = !Foot.Locked && Foot.Settling;
-        if (SettleStep) {
-            if (Foot.SettleProgress <= 0.0f) {
-                const f32 DistanceM = glm::length(PlanarOffset(Foot.LockWorld, AnimatedWorld));
-                Foot.SettleDurationSec = Settings.SettleBaseSec + (Settings.SettleSecPerM * DistanceM);
-                Foot.SettleHeightM = Settings.SwingClearanceM;
-            }
-            Foot.SettleProgress = std::min(1.0f, Foot.SettleProgress + (Frame.DeltaSec / Foot.SettleDurationSec));
-            const f32 Progress = Foot.SettleProgress;
-            const core::Vec3 PreviousOffsetM = Foot.ReleaseOffsetM;
-            Foot.ReleaseOffsetM =
-                PlanarOffset(Foot.LockWorld, AnimatedWorld) * (1.0f - SettleTravel(Progress, Settings));
-            Foot.ReleaseVelocityMps = (Foot.ReleaseOffsetM - PreviousOffsetM) / Frame.DeltaSec;
-            Foot.Settling = Progress < 1.0f;
-            if (!Foot.Settling) {
-                Foot.Locked = true;
-                Foot.LockWorld = AnimatedWorld;
-                Foot.LockFloorWorldY = FloorWorldY;
-                Foot.LockHeightM = SupportHeightM;
-                Foot.PinVelocityMps = core::Vec3{0.0f};
-                Foot.ReleaseOffsetM = core::Vec3{0.0f};
-                Foot.ReleaseVelocityMps = core::Vec3{0.0f};
-            }
-        } else if (!Foot.Locked) {
-            DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, Settings.ReleaseHalfLifeSec, Frame.DeltaSec);
-        }
-        f32 LiftGoalM = 0.0f;
-        if (Frame.Grounded && (!Foot.Locked || HeldOff) && Foot.HasPrevious) {
-            const core::Vec3 ReleasePlanarMps{Foot.ReleaseVelocityMps.x, 0.0f, Foot.ReleaseVelocityMps.z};
-            const core::Vec3 AnimatedPlanarMps =
-                PlanarOffset(AnimatedWorld, Foot.PreviousAnimatedWorld) / Frame.DeltaSec;
-            const f32 ShownSpeedMps = std::max(SpeedMps, glm::length(AnimatedPlanarMps + ReleasePlanarMps));
-            const f32 Swing = glm::smoothstep(
-                Settings.ContactSpeedMps,
-                Settings.ContactSpeedMps * Settings.FullSwingSpeedRatio,
-                ShownSpeedMps
-            );
-            const f32 SinkMps = std::min(0.0f, SupportHeightM - Foot.PreviousHeightM) / Frame.DeltaSec;
-            const f32 HeightAheadM = std::max(0.0f, SupportHeightM + (SinkMps * Settings.LiftLookaheadSec));
-            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - std::min(SupportHeightM, HeightAheadM));
-        }
-        if (Frame.Grounded) {
-            LiftGoalM = std::max(LiftGoalM, -SupportHeightM);
-        }
-        if (SettleStep) {
-            Foot.LiftM = std::max(
-                Foot.SettleHeightM * SettleHeight(Foot.SettleProgress, Settings.SettleLiftFraction),
-                -SupportHeightM
-            );
-            Foot.LiftVelocityMps = Foot.SettleHeightM *
-                SettleHeightRate(Foot.SettleProgress, Settings.SettleLiftFraction) / Foot.SettleDurationSec;
-        } else {
-            core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
-            core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
-            const bool BelowFloor = Frame.Grounded && SupportHeightM + Foot.LiftM < 0.0f;
-            const f32 LiftRateHalfLifeSec = BelowFloor ? Settings.OutOfFloorHalfLifeSec : Settings.LiftHalfLifeSec;
-            DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, LiftGoalM, 0.0f}, LiftRateHalfLifeSec, Frame.DeltaSec);
-            Foot.LiftM = std::max(0.0f, Lift.y);
-            Foot.LiftVelocityMps = LiftVelocity.y;
-        }
-        const core::WorldPosition64 ShownWorld =
-            Foot.Locked ? Foot.LockWorld : AnimatedWorld.Translated(Foot.ReleaseOffsetM);
-        Foot.ShownVelocityMps =
-            Foot.HasPrevious ? PlanarOffset(ShownWorld, Foot.PreviousShownWorld) / Frame.DeltaSec : core::Vec3{0.0f};
-        Foot.PreviousShownWorld = ShownWorld;
-        Foot.PreviousAnimatedWorld = AnimatedWorld;
-        Foot.PreviousHeightM = SupportHeightM;
-        Foot.HasPrevious = true;
-        const f32 FlattenGoal = Foot.Locked && BodyStanding && HasBall ? 1.0f : 0.0f;
-        Foot.FlattenWeight =
-            glm::mix(FlattenGoal, Foot.FlattenWeight, std::exp2(-Frame.DeltaSec / Settings.FlattenHalfLifeSec));
+        AdvanceFootLock(Settings, Frame, Animated, Foot);
     }
 
-    const bool Flattens = HasBall && Foot.FlattenWeight > 1e-3f;
+    const bool Flattens = Animated.HasBall && Foot.FlattenWeight > 1e-3f;
     if (!Foot.Locked && !Flattens && glm::length(Foot.ReleaseOffsetM) < 1e-4f && Foot.LiftM < 1e-4f) {
         return;
     }
     core::Vec3 Offset = Foot.ReleaseOffsetM;
     if (Foot.Locked) {
-        Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
-        Offset.y = static_cast<f32>(Foot.LockFloorWorldY - FloorWorldY);
+        Offset = PlanarOffset(Foot.LockWorld, Animated.World);
+        Offset.y = static_cast<f32>(Foot.LockFloorWorldY - Animated.FloorWorldY);
     }
     Offset.y += Foot.LiftM;
-    const core::WorldPosition64 AnkleWorld = ModelToWorld(Frame, AnkleModel).Translated(Offset);
-    core::Vec3 AnkleTarget = WorldToModel(Frame, AnkleWorld);
+    core::Vec3 AnkleTarget = WorldToModel(Frame, ModelToWorld(Frame, Animated.AnkleModel).Translated(Offset));
     core::Quat FootRotation = core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)]);
     if (Flattens) {
-        const core::Vec3 AnkleToBall = SupportModel - AnkleModel;
+        const core::Vec3 AnkleToBall = Animated.SupportModel - Animated.AnkleModel;
         const core::Quat Flat = glm::slerp(
             core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
             FlatFootRotation(Skeleton, Leg, AnkleToBall),
             std::min(1.0f, Foot.FlattenWeight)
         );
         core::Vec3 BallTarget = AnkleTarget + AnkleToBall;
-        BallTarget.y -= std::min(1.0f, Foot.FlattenWeight) * std::max(0.0f, SupportHeightM - Foot.LockHeightM);
+        BallTarget.y -= std::min(1.0f, Foot.FlattenWeight) * std::max(0.0f, Animated.HeightM - Foot.LockHeightM);
         AnkleTarget = BallTarget - (Flat * AnkleToBall);
         FootRotation = Flat * FootRotation;
     }
-    if (Foot.Locked && BodyStanding) {
-        const core::Vec3 Thigh = JointModelPosition(ModelMatrices, Leg.Thigh);
-        const core::Vec3 Calf = JointModelPosition(ModelMatrices, Leg.Calf);
-        const f32 ReachM = (glm::distance(Thigh, Calf) + glm::distance(Calf, AnkleModel)) * Settings.PinnedReachRatio;
-        const f32 PlanarM = std::hypot(AnkleTarget.x - Thigh.x, AnkleTarget.z - Thigh.z);
-        OutHipsDropM = (Thigh.y - AnkleTarget.y) - std::sqrt(std::max(0.0f, (ReachM * ReachM) - (PlanarM * PlanarM)));
+    if (Foot.Locked && Animated.BodyStanding) {
+        OutHipsDropM = FindHipsDrop(Settings, Leg, Animated.AnkleModel, AnkleTarget, ModelMatrices);
     }
     SolveLegTo(Skeleton, Leg, AnkleTarget, FootRotation, Pose, ModelMatrices, SkinningMatrices, VisitState);
 }
@@ -804,40 +897,29 @@ void ApplyFootLock(
         );
     }
     std::array<f32, 2> HipsDropM{std::numeric_limits<f32>::lowest(), std::numeric_limits<f32>::lowest()};
-    if (HasLeg(Left, Count)) {
+    const auto UpdateLeg = [&](const LegJoints& Leg, usize Side, FootLockFootState& Foot, bool OtherFootPlanted) {
+        if (!HasLeg(Leg, Count)) {
+            return;
+        }
+        AnimatedFoot Animated = MeasureAnimatedFoot(Leg, Frame, Side, Foot, InOutModelMatrices);
+        Animated.BodyStanding = BodyStanding;
+        Animated.OtherFootPlanted = OtherFootPlanted;
         UpdateFootLock(
             Skeleton,
-            Left,
+            Leg,
             Settings,
             Frame,
-            0,
-            BodyStanding,
-            State.RightFoot.Locked,
-            State.LeftFoot,
+            Animated,
+            Foot,
             InOutLocalPoses,
             InOutModelMatrices,
             InOutSkinningMatrices,
             ScratchVisitState,
-            HipsDropM[0]
+            HipsDropM[Side]
         );
-    }
-    if (HasLeg(Right, Count)) {
-        UpdateFootLock(
-            Skeleton,
-            Right,
-            Settings,
-            Frame,
-            1,
-            BodyStanding,
-            State.LeftFoot.Locked,
-            State.RightFoot,
-            InOutLocalPoses,
-            InOutModelMatrices,
-            InOutSkinningMatrices,
-            ScratchVisitState,
-            HipsDropM[1]
-        );
-    }
+    };
+    UpdateLeg(Left, 0, State.LeftFoot, State.RightFoot.Locked);
+    UpdateLeg(Right, 1, State.RightFoot, State.LeftFoot.Locked);
     if (Frame.DeltaSec > 0.0f) {
         const f32 NeededM = State.PinnedHipsDropM + std::max(HipsDropM[0], HipsDropM[1]);
         const f32 GoalM = BodyStanding ? std::max(0.0f, NeededM) : 0.0f;
