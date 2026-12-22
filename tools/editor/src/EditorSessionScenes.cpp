@@ -172,6 +172,7 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
         Selected.push_back(World.GetUuid(Entity));
     }
     std::vector<std::string> Unsaved;
+    Unsaved.reserve(DirtyTuningDomains.size());
     for (const std::string& Domain : DirtyTuningDomains) {
         Unsaved.push_back(std::format("unsaved tuning '{}'", Domain));
     }
