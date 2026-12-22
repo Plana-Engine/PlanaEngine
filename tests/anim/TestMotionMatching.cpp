@@ -584,7 +584,10 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
     CHECK(anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, WithoutBest).FrameIndex == -1);
 }
 
-TEST_CASE("Removing the motion root puts the hips at the origin facing forward (-Z)", "[anim][motionmatching]") {
+TEST_CASE(
+    "Removing the motion root puts the hips at the origin facing forward (-Z), applying it puts them back",
+    "[anim][motionmatching]"
+) {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     std::vector<anim::JointLocalTransform> Pose;
     SampleWalker(Skeleton, WalkerClip{.SpeedMps = 1.5f, .TurnRateRadPerSec = 1.2f}, 2.0f, Pose);
@@ -600,6 +603,13 @@ TEST_CASE("Removing the motion root puts the hips at the origin facing forward (
     CHECK(Model[1][3].z == Approx(0.0f).margin(1e-4f));
     const anim::MotionRoot After = anim::ComputeMotionRoot(Model[1], core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     CHECK(After.YawRad == Approx(0.0f).margin(1e-4f));
+
+    anim::ApplyMotionRoot(Skeleton, 1, Root, Model, Pose);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    const anim::MotionRoot Applied = anim::ComputeMotionRoot(Model[1], core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    CHECK(glm::distance(Applied.PositionM, Root.PositionM) < 1e-4f);
+    CHECK(Applied.YawRad == Approx(Root.YawRad).margin(1e-4f));
+    CHECK(glm::length(Root.PositionM) > 0.1f);
 }
 
 TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {

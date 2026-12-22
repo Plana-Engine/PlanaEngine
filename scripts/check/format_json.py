@@ -150,6 +150,11 @@ def write_canonical(path: Path | str, value) -> None:
     Path(path).write_text(to_canonical_text(value), encoding="utf-8", newline="\n")
 
 
+def is_formatted(name: str) -> bool:
+    """Whether the canonical form is asked of a file, by its repository path."""
+    return name.endswith(".json") and name.startswith(INCLUDE_PREFIXES) and not name.startswith(EXCLUDE_PREFIXES)
+
+
 def _default_files() -> list[str]:
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--", "*.json"],
@@ -157,11 +162,7 @@ def _default_files() -> list[str]:
         check=True,
         capture_output=True,
     ).stdout.decode("utf-8")
-    return [
-        name
-        for name in listed.split("\0")
-        if name.startswith(INCLUDE_PREFIXES) and not name.startswith(EXCLUDE_PREFIXES)
-    ]
+    return [name for name in listed.split("\0") if is_formatted(name)]
 
 
 def main(argv: list[str]) -> int:

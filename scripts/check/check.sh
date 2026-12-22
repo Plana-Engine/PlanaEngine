@@ -14,7 +14,7 @@ TOOLS="${PWD}/build/check_tools/venv/bin"
 
 scripts/ci/repository_checks.sh
 CLANG_FORMAT="${TOOLS}/clang-format" RUFF="${TOOLS}/ruff" scripts/check/format.sh --check
-if [ ! -f build/headless-debug/CMakeCache.txt ]; then
+if [ ! -f build/headless-debug/build.ninja ]; then # a failed configure leaves a CMakeCache.txt
     scripts/cloud/vcpkg.sh cmake --preset headless-debug -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
 fi
 cmake --build --preset headless-debug

@@ -721,6 +721,10 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         const auto TurnModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), TurnEntity);
         REQUIRE(TurnModelMatrices.size() == 2u);
         CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.74f).margin(0.02f));
+        // The entity turned, so the hips no longer turn inside it.
+        const core::Quat HipsRotation = core::ExtractRotation(TurnModelMatrices[1]);
+        const core::Quat UnturnedHips = core::ExtractRotation(TurnModelMatrices[0]) * StartLocalRotation;
+        CHECK(std::abs(glm::dot(HipsRotation, UnturnedHips)) == Catch::Approx(1.0f).margin(1e-3f));
         REQUIRE(WorldRef.Despawn(TurnEntity));
     }
 

@@ -62,7 +62,7 @@ void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, 
     core::Mat3 Rotation3{Column0 / Sx, Column1 / Sy, Column2 / Sz};
     if (glm::determinant(Rotation3) < 0.0f) {
         Sx = -Sx;
-        Rotation3[0] = -Rotation3[0];
+        Rotation3[0] = Column0 / Sx;
     }
     OutS = core::Vec3{Sx, Sy, Sz};
     OutR = glm::normalize(glm::quat_cast(Rotation3));

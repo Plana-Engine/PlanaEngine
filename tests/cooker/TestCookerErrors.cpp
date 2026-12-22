@@ -14,6 +14,7 @@
 #include "plana/core/Types.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "plana/asset/AssetManager.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/CookerApp.h"
@@ -328,6 +329,38 @@ TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it c
 
     WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 1}])", "", 7u);
     CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "out of vertex bounds");
+}
+
+TEST_CASE("A mesh without UVs still gets unit tangents along its surface", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_no_uv_tangents");
+    WriteTriangleGltf(Temporary.Path);
+    REQUIRE(
+        cooker::CookGltfFile(
+            (Temporary.Path / "triangle.gltf").string(),
+            (Temporary.Path / "cooked").string(),
+            cooker::GltfCookOptions{
+                .GenerateLods = false,
+                .GenerateMipmaps = false,
+                .LogicalPrefix = "engine://models/triangle"
+            }
+        )
+    );
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    const asset::MeshLease Lease = Assets.LoadMeshSync("engine://models/triangle/mesh_0");
+    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+    REQUIRE(Mesh != nullptr);
+    REQUIRE(Mesh->Vertices.size() == 3u);
+    for (const asset::PbrStaticVertex& Vertex : Mesh->Vertices) {
+        CHECK(Vertex.Normal == std::array<f32, 3>{0.0f, 0.0f, -1.0f});
+        CHECK(Vertex.Tangent == std::array<f32, 4>{-1.0f, 0.0f, 0.0f, 1.0f});
+    }
+    Assets.Shutdown();
+    Jobs.Shutdown();
 }
 
 TEST_CASE("Clips that share a name each keep their own cooked file", "[cooker][anim]") {

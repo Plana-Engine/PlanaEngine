@@ -58,13 +58,20 @@ class Responses(unittest.TestCase):
         )
         responses = playtests.read_responses(stdout)
         self.assertEqual(sorted(responses), [1, 2])
-        self.assertTrue(playtests.report_from(responses)["passed"])
+        self.assertTrue(playtests.report_from(responses, 0)["passed"])
 
     def test_a_missing_or_failed_call_is_a_failed_report(self) -> None:
-        self.assertFalse(playtests.report_from({})["passed"])
-        self.assertIn("crash", playtests.report_from({})["failure"]["reason"])
-        errored = playtests.report_from({1: {"id": 1, "error": {"code": -32602, "message": "no such scenario"}}})
+        self.assertFalse(playtests.report_from({}, 1)["passed"])
+        self.assertIn("crash", playtests.report_from({}, 1)["failure"]["reason"])
+        errored = playtests.report_from({1: {"id": 1, "error": {"code": -32602, "message": "no such scenario"}}}, 1)
         self.assertEqual(errored, {"passed": False, "failure": {"reason": "no such scenario"}})
+
+    def test_a_game_that_dies_after_its_answer_fails(self) -> None:
+        report = playtests.report_from({1: {"id": 1, "result": PASSED}}, -11)
+        self.assertFalse(report["passed"])
+        self.assertIn("exit code -11", report["failure"]["reason"])
+        failed = playtests.report_from({1: {"id": 1, "result": FAILED}}, 1)
+        self.assertEqual(failed["failure"], FAILED["failure"])
 
 
 class Report(unittest.TestCase):

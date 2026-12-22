@@ -39,8 +39,7 @@
                    changes): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
                    (scripts/ci/mutation_changed_lines.py, CI's nightly Mutation job); not needed for a pull request
     A docs-only change (every changed file under docs/ or a .md file, CI's rule in .github/workflows/ci.yml `changes`)
-    stops after step 4 with what CI runs for it, the repository checks (cmake/Check*.cmake), plus the windows-debug
-    configure when docs/ARCHITECTURE.md changes (cmake/VerifyModuleDag.cmake reads its module table then).
+    stops after step 4 with what CI runs for it, the repository checks (cmake/Check*.cmake).
     Steps 4, 6 and 8 are scripts/check/check_changed_files.py; steps 8 to 11 run in scripts/check/wsl_checks.sh, which checks the
     committed HEAD only, in WSL distros on the CI jobs' Ubuntu releases. They are SKIP on a PC without them: make them
     once with scripts/check/setup_wsl_checks.ps1.
@@ -158,9 +157,6 @@ try {
                 cmake "-DSOURCE_ROOT=$RepoRoot" -P $Check.FullName
                 if ($LASTEXITCODE -ne 0) { return }
             }
-        }
-        if ($Changed -contains "docs/ARCHITECTURE.md") {
-            $null = Invoke-Step "configure" { cmake --preset $Preset }
         }
         exit (Write-Summary)
     }

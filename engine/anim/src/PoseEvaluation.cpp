@@ -209,14 +209,9 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
             Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
         );
-        const f32 Yaw = Item.RootYawOffsetRad;
-        const core::Vec3 Offset = Item.RootOffsetModelM;
-        const MotionRoot Shift{
-            .PositionM = glm::angleAxis(-Yaw, core::Axis::Up) * -Offset,
-            .YawRad = -Yaw,
-        };
-        RemoveMotionRoot(Skeleton, State.Joints.Hips, Shift, Scratch.SourceModelMatrices, Item.MeshRun->LocalPoses);
-        LeadTorsoTowardFacing(Item, Yaw);
+        const MotionRoot Offset{.PositionM = Item.RootOffsetModelM, .YawRad = Item.RootYawOffsetRad};
+        ApplyMotionRoot(Skeleton, State.Joints.Hips, Offset, Scratch.SourceModelMatrices, Item.MeshRun->LocalPoses);
+        LeadTorsoTowardFacing(Item, Item.RootYawOffsetRad);
     }
 
     ApplyUpperBodyLayer(Item, PlaybackDeltaSec);

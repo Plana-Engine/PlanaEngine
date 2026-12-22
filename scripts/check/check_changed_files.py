@@ -27,6 +27,8 @@ import sys
 import venv
 from pathlib import Path
 
+import format_json
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIRECTORY = REPO_ROOT / "build" / "check_tools"
 VENV_DIRECTORY = TOOLS_DIRECTORY / "venv"
@@ -85,7 +87,7 @@ def run_status(command: list[str]) -> int:
 
 def check_format(files: list[str]) -> bool:
     cpp_files = [file for file in files if file.endswith(CPP_SUFFIXES)]
-    json_files = [file for file in files if file.endswith(".json") and file.startswith(("content/", "games/"))]
+    json_files = [file for file in files if format_json.is_formatted(file)]
     python_files = [file for file in files if file.endswith(".py")]
     markdown_files = [file for file in files if file.endswith(".md")]
     passed = True
@@ -154,8 +156,8 @@ def run_tidy(file: str, command: list[str]) -> tuple[str, str, list[str]]:
     if missing is not None:
         return "skip", file, [f"needs {missing}, not in this build; CI checks it"]
     diagnostics = [line for line in lines if DIAGNOSTIC_LINE.search(line)]
-    if result.returncode != 0 and diagnostics:
-        return "fail", file, diagnostics
+    if result.returncode != 0:
+        return "fail", file, diagnostics or [f"clang-tidy ended with {result.returncode}", *lines[-10:]]
     return "ok", file, []
 
 

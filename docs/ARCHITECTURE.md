@@ -79,7 +79,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ### 2.1 모듈 의존성 표
 
-원본은 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)이고, 이 표와 실제 링크가 목록과 다르면 CMake 구성이 실패합니다.
+원본은 [cmake/ModuleDependencies.cmake](../cmake/ModuleDependencies.cmake)입니다.
+실제 링크가 목록과 다르면 CMake 구성이 실패하고, 이 표나 위 그림이 목록과 다르면 아키텍처 검사(CI의 Lint)가 실패합니다.
 소스는 `engine/<모듈>`, 쿠커·Editor·CLI는 `tools/`에 있습니다.
 표의 칸은 영어로 적습니다(CMake가 한글이 든 줄을 읽지 못함).
 

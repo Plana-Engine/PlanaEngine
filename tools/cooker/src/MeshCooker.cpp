@@ -111,7 +111,7 @@ core::Vec3 DecodeOctahedralNormal(u32 Packed) noexcept {
     const f32 OctX = (static_cast<f32>(Packed & 0xFFFFu) / 65535.0f) * 2.0f - 1.0f;
     const f32 OctY = (static_cast<f32>((Packed >> 16u) & 0xFFFFu) / 65535.0f) * 2.0f - 1.0f;
     core::Vec3 N{OctX, OctY, 1.0f - std::abs(OctX) - std::abs(OctY)};
-    const f32 Fold = std::max(-N.z, 0.0f);
+    const f32 Fold = std::max(std::abs(OctX) + std::abs(OctY) - 1.0f, 0.0f);
     N.x += (N.x >= 0.0f) ? -Fold : Fold;
     N.y += (N.y >= 0.0f) ? -Fold : Fold;
     return glm::normalize(N);
