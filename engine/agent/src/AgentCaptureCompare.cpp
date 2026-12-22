@@ -105,9 +105,13 @@ constexpr i32 VisibleChannelDelta = 8;
     }
 
     if (!Before["drawn_camera"].IsObject() || !After["drawn_camera"].IsObject()) {
-        Unlike.emplace_back("camera: a capture does not say where it was drawn from; take it again with render_capture");
-    } else if (!NearlyEqual(Before["drawn_camera"], After["drawn_camera"], CameraTolerance) ||
-               Before.Contains("view") != After.Contains("view")) {
+        Unlike.emplace_back(
+            "camera: a capture does not say where it was drawn from; take it again with render_capture"
+        );
+    } else if (
+        !NearlyEqual(Before["drawn_camera"], After["drawn_camera"], CameraTolerance) ||
+        Before.Contains("view") != After.Contains("view")
+    ) {
         Unlike.push_back(
             Before.Contains("view")
                 ? "camera: pass render_capture the same view: " + core::ToCompactJsonText(Before["view"])
@@ -295,8 +299,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureCompare(const Captu
     const std::vector<std::string> Unlike =
         FindUnlikeConditions(Before->Metadata, After->Metadata, Before->Image, After->Image);
     if (!Unlike.empty()) {
-        std::string Message = "the two captures were not taken under the same conditions, so their difference would "
-                              "not show the edit alone. Capture 'after' again with these the same (before vs after):";
+        std::string Message =
+            "the two captures were not taken under the same conditions, so their difference would "
+            "not show the edit alone. Capture 'after' again with these the same (before vs after):";
         for (const std::string& Line : Unlike) {
             Message += "\n- " + Line;
         }
@@ -335,8 +340,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureCompare(const Captu
         {"changed_settings", ListChangedSettings(Before->Metadata, After->Metadata)},
     };
     if (Change.Pixels == 0u) {
-        Response["warning"] = "no visible change: the edit did not reach this picture (not applied, hidden or out of "
-                              "view)";
+        Response["warning"] =
+            "no visible change: the edit did not reach this picture (not applied, hidden or out of "
+            "view)";
     }
     return Response;
 }
