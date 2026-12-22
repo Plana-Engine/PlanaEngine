@@ -226,6 +226,9 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
 
+    REQUIRE(RuntimeWorld.Remove<world::FreeFlyCameraComponent>(Camera));
+    CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ, platform::KeyCode::KeyW}) == Catch::Approx(0.0));
+
     EngineRuntime.Shutdown();
 }
 

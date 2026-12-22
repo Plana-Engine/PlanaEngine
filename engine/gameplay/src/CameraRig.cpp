@@ -216,6 +216,7 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
                 "unset = the target"
             )
             .Field("LockMouse", &ThirdPersonCameraComponent::LockMouse)
+            .Describe("Click locks the mouse; mouse movement turns the camera only while it is locked")
             .Field("StartYawDeg", &ThirdPersonCameraComponent::StartYawDeg)
             .Field("StartPitchDeg", &ThirdPersonCameraComponent::StartPitchDeg)
             .Field("ArmLengthM", &ThirdPersonCameraComponent::ArmLengthM)
@@ -267,6 +268,7 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
             .Field("Target", &FirstPersonCameraComponent::Target)
             .Describe("Uuid of a character to ride on instead of the player's character (cutscene, spectating)")
             .Field("LockMouse", &FirstPersonCameraComponent::LockMouse)
+            .Describe("Click locks the mouse; mouse movement turns the camera only while it is locked")
             .Field("EyeOffsetM", &FirstPersonCameraComponent::EyeOffsetM)
             .Field("StartYawDeg", &FirstPersonCameraComponent::StartYawDeg)
             .Field("StartPitchDeg", &FirstPersonCameraComponent::StartPitchDeg)

@@ -272,6 +272,7 @@ struct EditorSession::ImplState {
     void UpdateViewportFocus(const platform::InputFrame& Input);
     // Keys type into a text field, so they are not shortcuts or game input.
     [[nodiscard]] bool IsTyping() const noexcept;
+    [[nodiscard]] bool GameHasInput() const;
 };
 
 }  // namespace plana::editor

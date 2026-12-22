@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds a before/after comparison page from two lookdev_capture.py runs (docs/LOOKDEV.md).
+"""Builds a before/after comparison page from two lookdev_capture.py runs.
 
     python scripts/capture/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
     python scripts/capture/lookdev_compare.py --after scratch/lookdev/chisa            # one run: a plain contact sheet

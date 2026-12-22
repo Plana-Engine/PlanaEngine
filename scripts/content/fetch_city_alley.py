@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Downloads CC0 scanned models and materials (2K) and builds the city alley level, by day and by night, from them
-(docs/LOOKDEV.md).
+"""Downloads CC0 scanned models and materials (2K) and builds the city alley level, by day and by night, from them:
+the scene for judging the renderer on a picture close to a real game.
 
     python scripts/content/fetch_city_alley.py  # needs a built plana_cooker and Pillow (pip install pillow)
     python scripts/content/fetch_city_alley.py --scenes-only  # after a layout edit: writes only the two scenes
     python scripts/capture/lookdev_capture.py --label alley --presets day,night \\
-        --scene-dir engine://local/scenes/city_alley
+        --scene-dir engine://local/scenes/city_alley \\
+        --patch render '{"screen_reflection_quality":"High"}'  # reflections are a World tuning, not in the scene
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/city_alley/              the downloaded files, checked against their sha256 and reused

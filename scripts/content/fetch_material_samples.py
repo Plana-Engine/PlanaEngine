@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Downloads CC0 scanned PBR materials (2K) and HDR skies (4K) and builds the material sample level from them
-(docs/LOOKDEV.md).
+"""Downloads CC0 scanned PBR materials (2K) and HDR skies (4K) and builds the material sample level from them:
+for checking how a shader or lighting change looks on real surfaces.
 
     python scripts/content/fetch_material_samples.py  # needs a built plana_cooker and Pillow (pip install pillow)
     python scripts/capture/lookdev_capture.py --label samples --presets material_samples
@@ -127,7 +127,8 @@ MATERIALS = (
 )
 # fmt: on
 
-# The level opens under the first sky; docs/LOOKDEV.md says how to change to the second one in the Editor.
+# The level opens under the first sky. For the second one, change SkyTexturePath in the Environment of the SunAndSky
+# entity in the Editor and disable its DirectionalLight, which stands for the sun of the first sky.
 OUTDOOR_SKY = PolyHavenSky("rural_asphalt_road", "325e8626aefa9cfdf66026bdfd669209d44cba1a32536e172db215e0e21a22d7")
 STUDIO_SKY = PolyHavenSky("studio_small_09", "71a876b4315e691cc095e7340228dc9bc48417c26a681b4fc30938161fc85e39")
 OUTDOOR_EV100 = 14.0

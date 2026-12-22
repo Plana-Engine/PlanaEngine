@@ -117,7 +117,9 @@ void RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddOnExit(HorrorState::Playing, {.Name = "horror_sample.stop_characters"}, StopCharacters);
     Systems.AddInState(
         HorrorState::Title,
-        {.Name = "horror_sample.start_round", .Stage = world::SystemStage::Input},
+        {.Name = "horror_sample.start_round",
+         .Stage = world::SystemStage::Input,
+         .After = {"horror_sample.spawn_player"}},
         StartRound
     );
     Systems.AddInState(
