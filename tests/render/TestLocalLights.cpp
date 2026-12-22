@@ -97,9 +97,10 @@ TEST_CASE("Local lights: a scene with 100+ lights submits them all", "[render][l
     world::World& SimWorld = Engine.GetWorld();
     for (u32 Index = 0; Index < 100u; ++Index) {
         const world::EntityId Entity = SimWorld.Spawn("GridLight");
+        const u32 Column = Index % 10u;
+        const u32 Row = Index / 10u;
         world::TransformComponent Transform{};
-        Transform.Position =
-            core::WorldPosition64{static_cast<f64>(Index % 10u) - 4.5, 1.0, static_cast<f64>(Index / 10u) - 4.5};
+        Transform.Position = core::WorldPosition64{static_cast<f64>(Column) - 4.5, 1.0, static_cast<f64>(Row) - 4.5};
         SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
         SimWorld.AddOrReplace<world::PointLightComponent>(Entity);
     }
