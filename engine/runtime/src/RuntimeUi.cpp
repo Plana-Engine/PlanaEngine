@@ -60,11 +60,21 @@ void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
     }
 }
 
-void Runtime::SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) {
-    if (Editing || Self->UiTextEditing) {
-        Self->PlatformLayer.SetTextInput(Editing, AreaMinPixels, AreaSizePixels);
+platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow) {
+    return platform::TextInputRequest{
+        .On = Used.TextEditing,
+        .AreaMinPixels = Used.TextAreaMinPixels * ToWindow,
+        .AreaSizePixels = Used.TextAreaSizePixels * ToWindow,
+        .CaretOffsetPixels = Used.TextCaretOffsetPixels * ToWindow.x,
+        .DropComposition = Used.CompositionKept,
+    };
+}
+
+void Runtime::SetUiTextInput(const platform::TextInputRequest& Request) {
+    if (Request.On || Self->UiTextEditing) {
+        Self->PlatformLayer.SetTextInput(Request);
     }
-    Self->UiTextEditing = Editing;
+    Self->UiTextEditing = Request.On;
 }
 
 void Runtime::HandleUiInput(platform::InputFrame& Input) {
@@ -74,7 +84,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         (void)Self->Ui->HandleInput(ui::UiInput{});
         Self->UiTakesAllInput = false;
-        SetUiTextInput(false, {}, {});
+        SetUiTextInput({});
         return;
     }
     using platform::KeyCode;
@@ -98,7 +108,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     };
     TakeUiTextInput(Self->PlatformLayer, UiFrameInput);
     const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
-    SetUiTextInput(Used.TextEditing, Used.TextAreaMinPixels, Used.TextAreaSizePixels);
+    SetUiTextInput(MakeTextInputRequest(Used, core::Vec2{1.0f, 1.0f}));
     if (Used.CopiedText.has_value()) {
         Self->PlatformLayer.SetClipboardText(*Used.CopiedText);
     }

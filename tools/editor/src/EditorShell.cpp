@@ -395,7 +395,7 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     const ui::UiInputUse Used = Self->Ui->HandleInput(Frame);
     if (Used.TextEditing || Self->TextEditing) {
         const core::Vec2 ToWindow{1.0f / std::max(ScaleX, 0.001f), 1.0f / std::max(ScaleY, 0.001f)};
-        Window.SetTextInput(Used.TextEditing, Used.TextAreaMinPixels * ToWindow, Used.TextAreaSizePixels * ToWindow);
+        Window.SetTextInput(runtime::MakeTextInputRequest(Used, ToWindow));
     }
     Self->TextEditing = Used.TextEditing;
     if (Used.CopiedText.has_value()) {
