@@ -16,6 +16,19 @@
 
 static const float ReflectionTextureLod = 2.0;
 
+// A ray only tells whether the sky is visible. Its colour is the baked reflection every other surface uses, which is
+// already averaged over the roughness and leaves the sun to the sun light.
+float3 SampleReflectedSky(GpuSceneGlobals Globals, ReflectionRay Reflection, float3 RayDirection) {
+    if (Globals.PrefilteredCubeBindless == 0xFFFFFFFFu) {
+        return SampleSkyRadiance(Globals, RayDirection);
+    }
+    const float3 Mirror = normalize(CameraRelativeFromViewPosition(Globals, Reflection.MirrorDirection));
+    return BindlessCubemaps[NonUniformResourceIndex(Globals.PrefilteredCubeBindless)]
+               .SampleLevel(Mirror, Reflection.Roughness * PrefilteredCubeMaxLod)
+               .rgb *
+           Globals.SunColorAndIblIntensity.w;
+}
+
 ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Reflection) {
     RayDesc Ray;
     Ray.Origin = CameraRelativeFromViewPosition(Globals, Reflection.Start);
@@ -28,7 +41,7 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     }
     if (Query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
         ReflectionOutput Sky;
-        Sky.Color = float4(SampleSkyRadiance(Globals, Ray.Direction), 1.0);
+        Sky.Color = float4(SampleReflectedSky(Globals, Reflection, Ray.Direction), 1.0);
         Sky.HitDistance = GiMissDistance;
         return Sky;
     }

@@ -208,6 +208,8 @@ struct ReflectionRay {
     float3 Direction;
     float Noise;
     float RoughnessFade;
+    float3 MirrorDirection;
+    float Roughness;
 };
 
 ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
@@ -217,6 +219,8 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     Ray.Direction = float3(0.0, 0.0, 1.0);
     Ray.Noise = 0.0;
     Ray.RoughnessFade = 0.0;
+    Ray.MirrorDirection = float3(0.0, 0.0, 1.0);
+    Ray.Roughness = 1.0;
     float2 Uv = (float2(Pixel) + 0.5) * Push.OutputInverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
@@ -244,6 +248,8 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     Ray.Start = P + N * (0.002 * P.z);
     Ray.Direction = R;
     Ray.Noise = frac(Noise.x + Noise.y);
+    Ray.MirrorDirection = reflect(-V, N);
+    Ray.Roughness = Roughness;
     Ray.RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
     return Ray;
 }
@@ -362,6 +368,7 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float4 CenterNormalRoughness = SampleNormalRoughness(Uv);
     // A mirror has no noise, so it takes neither neighbours nor history.
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);
+    const float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
     const float4 Current = FilterTrace(Uv, CenterZ, CenterNormalRoughness, Spread);
     AccumulatedReflection Out;
     Out.Color = Current;
@@ -403,7 +410,7 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float3 Range = sqrt(max(SquareSum / WeightSum - Mean * Mean, float3(0.0, 0.0, 0.0))) * RecentClampSigma;
     float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
     History.rgb = clamp(History.rgb, Mean - Range, Mean + Range);
-    Out.Color = lerp(Current, History, AccumulatedShare * Spread);
-    Out.RecentAndDepth.rgb = lerp(Current.rgb, PreviousRecent.rgb, RecentShare * Spread);
+    Out.Color = lerp(Current, History, AccumulatedShare * HistoryShare);
+    Out.RecentAndDepth.rgb = lerp(Current.rgb, PreviousRecent.rgb, RecentShare * HistoryShare);
     return Out;
 }
