@@ -10,15 +10,10 @@
 #include <vector>
 
 #include "EditorSessionState.h"
-#include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
-#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
-#include "plana/physics/PhysicsWorld.h"
-#include "plana/platform/InputActionMap.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -60,6 +55,23 @@ bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
         }
     }
     return true;
+}
+
+std::string_view FileName(std::string_view Path) {
+    return Path.substr(Path.find_last_of('/') + 1u);
+}
+
+// What a person calls the entity: its name, or its index while it has none.
+std::string EntityLabel(const world::World& WorldRef, world::EntityId Entity) {
+    const auto* Name = WorldRef.TryGet<world::NameComponent>(Entity);
+    return Name != nullptr && !Name->Name.empty() ? Name->Name : std::format("Entity #{}", Entity.Index);
+}
+
+// False for a component that only holds what the engine or the game computes while it runs; agents read those values
+// with entity_inspect.
+bool IsEditedByPeople(const world::IComponentPool& Pool) {
+    const std::vector<core::FieldDescriptor>& Fields = Pool.GetTypeDescriptor().Fields;
+    return !Pool.HasWriteOwner() && (Fields.empty() || std::ranges::any_of(Fields, IsShownField));
 }
 
 // Whether Entity is Ancestor or under it.
@@ -155,9 +167,7 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
     for (const world::EntityId Entity : Entities) {
         const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
         const std::string_view Name = EntityName != nullptr ? std::string_view(EntityName->Name) : std::string_view{};
-        // The search matches the name or the index as listed ("#12" or "12").
-        if (!OutlinerSearch.empty() && !MatchesSearch(Name, OutlinerSearch) &&
-            !MatchesSearch(std::format("#{}", Entity.Index), OutlinerSearch)) {
+        if (!MatchesSearch(EntityLabel(WorldRef, Entity), OutlinerSearch)) {
             continue;
         }
         if (Shown == Rows.size()) {
@@ -167,8 +177,7 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
         if (Row.Target.Entity != Entity || Row.Name != Name) {
             Row.Target = WorldRef.MakeRef(Entity);
             Row.Name = Name;
-            Row.Text =
-                Name.empty() ? std::format("Entity #{}", Entity.Index) : std::format("{} [{}]", Name, Entity.Index);
+            Row.Text = EntityLabel(WorldRef, Entity);
         }
         Row.Style = Entity == SelectedEntity ? "editor_selected" : "row";
         const auto* Visibility = WorldRef.TryGet<world::VisibilityComponent>(Entity);
@@ -177,9 +186,7 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
     }
     Rows.resize(Shown);
     const std::string& ScenePath = RuntimePtr->GetLoadedScenePath();
-    const std::string_view Scene = ScenePath.empty()
-        ? std::string_view("No scene")
-        : std::string_view(ScenePath).substr(ScenePath.find_last_of('/') + 1u);
+    const std::string_view Scene = ScenePath.empty() ? std::string_view("No scene") : FileName(ScenePath);
     State.OutlinerCount = OutlinerSearch.empty()
         ? std::format("{}  ·  {} entities", Scene, Entities.size())
         : std::format("{}  ·  {} of {} entities", Scene, Shown, Entities.size());
@@ -195,25 +202,19 @@ void EditorSession::ImplState::UpdateInspectorRows() {
         State.InspectorRows.clear();
         return;
     }
-    State.InspectorTitle = std::format(
-        "Entity #{} (gen {})  {}",
-        SelectedEntity.Index,
-        SelectedEntity.Generation,
-        WorldRef.GetUuid(SelectedEntity).ToString()
-    );
+    State.InspectorTitle = EntityLabel(WorldRef, SelectedEntity);
     State.InspectorNote.clear();
     if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
-        State.InspectorNote = std::format(
-            "Prefab instance of '{}'. Save writes edits made here into the prefab, so all {} live instance{} take "
-            "them (the root's placement and name stay in the scene).",
-            Instance.Prefab.GetPath(),
-            Instance.LiveInstanceCount,
-            Instance.LiveInstanceCount == 1u ? "" : "s"
-        );
+        const std::string_view Prefab = FileName(Instance.Prefab.GetPath());
+        State.InspectorNote = Instance.LiveInstanceCount > 1u
+            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance.LiveInstanceCount)
+            : std::string(Prefab);
     }
     for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(SelectedEntity)) {
         const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-        // A component another module writes shows its values but takes no edits.
+        if (!IsEditedByPeople(*Pool)) {
+            continue;
+        }
         (void)InspectorRows.AddSection(
             FieldSection{
                 .Section = Component.Name,
@@ -224,59 +225,12 @@ void EditorSession::ImplState::UpdateInspectorRows() {
             },
             Component,
             Pool->GetRaw(SelectedEntity),
-            !Pool->HasWriteOwner(),
             Sections
         );
-    }
-    if (WorldRef.Has<anim::SkinnedMeshComponent>(SelectedEntity)) {
-        AddMotionMatchingRows(WorldRef);
     }
     AddMaterialRows();
     InspectorRows.KeepMatching(DetailsSearch);
     State.InspectorRows = std::move(InspectorRows.Items);
-}
-
-void EditorSession::ImplState::AddMotionMatchingRows(const world::World& WorldRef) {
-    const core::Json Inspect = RuntimePtr->GetAnimationEngine().InspectEntity(WorldRef, SelectedEntity);
-    const core::Json& Motion = Inspect["motion_matching"];
-    if (!Motion["active"].AsBool().value_or(false) || !Motion.Contains("last_search")) {
-        return;
-    }
-    constexpr std::string_view Section = "Motion matching search";
-    if (!InspectorRows.AddHeader(Section, Section, Sections)) {
-        return;
-    }
-    InspectorRows.AddNote(
-        "Jumps, database frames",
-        std::format("{}, {}", Motion["jump_count"].AsU32().value_or(0u), Motion["database_frames"].AsU32().value_or(0u))
-    );
-    const core::Json& Search = Motion["last_search"];
-    constexpr std::array<std::pair<const char*, const char*>, 8> Parts{{
-        {"foot_position", "Foot position"},
-        {"foot_velocity", "Foot velocity"},
-        {"hips_velocity", "Hips velocity"},
-        {"trajectory_position", "Trajectory position"},
-        {"trajectory_direction", "Trajectory direction"},
-        {"past_trajectory_position", "Past trajectory position"},
-        {"past_trajectory_direction", "Past trajectory direction"},
-        {"gait_mismatch", "Gait mismatch"},
-    }};
-    for (const auto& [Which, Label] : std::array<std::pair<const char*, const char*>, 2>{
-             {{"current", "Playing clip"}, {"best", "Best other frame"}}
-         }) {
-        if (!Search.Contains(Which) || !Search[Which].IsObject()) {
-            InspectorRows.AddNote(Label, "none");
-            continue;
-        }
-        const core::Json& Costs = Search[Which];
-        InspectorRows.AddNote(Label, std::format("{:.3f}", Costs["total"].AsF32().value_or(0.0f)));
-        for (const auto& [Key, PartLabel] : Parts) {
-            InspectorRows.AddNote(
-                std::format("  {}", PartLabel),
-                std::format("{:.3f}", Costs[Key].AsF32().value_or(0.0f))
-            );
-        }
-    }
 }
 
 void EditorSession::ImplState::UpdateWorldSettingsRows() {
@@ -309,7 +263,6 @@ void EditorSession::ImplState::AddSceneLookRows() {
         if (!WorldRef.IsAlive(Entity)) {
             continue;
         }
-        const auto* Name = WorldRef.TryGet<world::NameComponent>(Entity);
         for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(Entity)) {
             const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
             if (!std::ranges::contains(Components, Component.Name)) {
@@ -318,18 +271,13 @@ void EditorSession::ImplState::AddSceneLookRows() {
             (void)WorldSettingsRows.AddSection(
                 FieldSection{
                     .Section = std::format("Scene Look/{}", Component.Name),
-                    .Label = std::format(
-                        "Scene Look: {} ({})",
-                        Component.Name,
-                        Name != nullptr ? Name->Name : std::format("Entity #{}", Entity.Index)
-                    ),
+                    .Label = std::format("Scene Look: {} ({})", Component.Name, EntityLabel(WorldRef, Entity)),
                     .OwnerKind = FieldOwnerKind::Component,
                     .Owner = Component.Name,
                     .Entity = WorldRef.GetUuid(Entity),
                 },
                 Component,
                 Pool->GetRaw(Entity),
-                !Pool->HasWriteOwner(),
                 Sections
             );
         }
@@ -350,7 +298,7 @@ void EditorSession::ImplState::UpdateTuningRows() {
     for (const world::TuningSlot& Slot : Slots) {
         const std::string Name(Slot.Name);
         const FieldSection Section{.Section = Name, .Label = Name, .Owner = Name};
-        if (TuningRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), true, Sections)) {
+        if (TuningRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections)) {
             TuningRows.AddButton(
                 FieldOwnerKind::Tuning,
                 Slot.Name,
@@ -456,9 +404,9 @@ void EditorSession::ImplState::AddMaterialRows() {
             const auto Found = Overrides->find(Path);
             Live = Found != Overrides->end() ? &Found->second : nullptr;
         }
-        const std::string_view Slot = std::string_view(Path).substr(Path.find_last_of('/') + 1u);
-        const std::string_view Name = Material->SourceName.empty() ? Slot : std::string_view(Material->SourceName);
-        const std::string Label = std::format("{} ({}){}", Name, Slot, Live != nullptr ? "  · changed" : "");
+        const std::string_view Name =
+            Material->SourceName.empty() ? FileName(Path) : std::string_view(Material->SourceName);
+        const std::string Label = std::format("{}{}", Name, Live != nullptr ? "  ·  changed" : "");
         if (!InspectorRows.AddGroup(std::format("{}/{}", Header, Path), Label, Sections)) {
             continue;
         }
@@ -466,8 +414,7 @@ void EditorSession::ImplState::AddMaterialRows() {
         InspectorRows.AddFields(
             FieldSection{.Section = std::string(Header), .OwnerKind = FieldOwnerKind::Material, .Owner = Path},
             asset::MaterialLook::DescribeType(),
-            &Look,
-            true
+            &Look
         );
         if (Live != nullptr) {
             InspectorRows.AddButton(FieldOwnerKind::Material, Path, FieldButton::Save, "Save to the cook file");
@@ -491,59 +438,6 @@ void EditorSession::ImplState::EndSliderDrag() {
     }
 }
 
-void EditorSession::ImplState::UpdateDiagnosticsRows() {
-    std::vector<EditorReportItem>& Rows = Shell.GetResource().DiagnosticsRows;
-    Rows.clear();
-    const auto Line = [&Rows](std::string Text) {
-        Rows.push_back(EditorReportItem{.Label = std::move(Text)});
-    };
-    Line(std::format("Hot-Reloads: {}", RuntimePtr->GetStats().HotReloadEventsApplied));
-    const render::Renderer& TargetRenderer = *RuntimePtr->TryGetRenderer();
-    const render::RenderFrameStats& FStats = TargetRenderer.GetLastFrameStats();
-    const rhi::Device& Device = TargetRenderer.GetDevice();
-    Line(
-        std::format(
-            "Draws: {} | Instances: {} | Triangles: {} | CSM Cascades: {}",
-            FStats.DrawCalls,
-            FStats.InstancesSubmitted,
-            FStats.TrianglesSubmitted,
-            FStats.ShadowCascadesRendered
-        )
-    );
-    Line(
-        std::format(
-            "RHI Pending Deletions: {} | Free Bindless Texture Slots: {} | Async Jobs: {}",
-            Device.GetPendingDeletionCount(),
-            Device.GetFreeBindlessTextureSlotCount(),
-            RuntimePtr->GetAssetManager().GetPendingAsyncCount()
-        )
-    );
-    const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysicsWorld();
-    Line(
-        std::format(
-            "Input Context: {} | Jolt Bodies: {} active / {} total | Contacts: {}",
-            RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>().ActiveContext.GetText(),
-            PhysicsRef.GetActiveBodyCount(),
-            PhysicsRef.GetTotalBodyCount(),
-            PhysicsRef.GetLastStepContactCount()
-        )
-    );
-    std::as_const(RuntimePtr->GetWorld())
-        .Each<physics::CharacterControllerRuntimeComponent>(
-            [&](world::EntityId CharacterEntity, const physics::CharacterControllerRuntimeComponent& Character) {
-                Line(
-                    std::format(
-                        "Character #{} : State={} | HorizontalSpeed={:.2f} m/s | Grounded={}",
-                        CharacterEntity.Index,
-                        core::EnumName(Character.State),
-                        Character.HorizontalSpeedMps,
-                        Character.IsGrounded ? "Yes" : "No"
-                    )
-                );
-            }
-        );
-}
-
 void EditorSession::ImplState::UpdateOutputLogRows() {
     const core::LogHistory& History = RuntimePtr->GetLogHistory();
     const u64 Last = History.GetLastSequence();
@@ -565,8 +459,7 @@ void EditorSession::ImplState::UpdateOutputLogRows() {
         State.OutputLogRows.push_back(EditorReportItem{.Label = std::move(Line), .Style = Style});
     }
     const u64 Older = Read.OmittedCount + Read.DroppedCount;
-    State.OutputLogNote = Older > 0u ? std::format("Newest {} lines (info and above)", State.OutputLogRows.size())
-                                     : std::string("Info and above");
+    State.OutputLogNote = Older > 0u ? std::format("Newest {} lines", State.OutputLogRows.size()) : std::string();
 }
 
 void EditorSession::ImplState::ToggleVisibility(const ui::UiRequestedAction& Action) {

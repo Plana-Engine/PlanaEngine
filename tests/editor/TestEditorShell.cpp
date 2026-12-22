@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestDetailsRows.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -411,15 +412,15 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
 
     Test.Click(ShellTestEditor::Center(Test.Node("tab_profiler")));
     CHECK(Test.Session.FindShellNode("page_profiler").has_value());
-    CHECK_FALSE(Test.Session.FindShellNode("page_diagnostics").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_output_log").has_value());
 
     Test.Session.BringContentBrowserToFront();
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK(Test.Session.IsContentBrowserShown());
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_diagnostics")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_output_log")));
     CHECK_FALSE(Test.Session.IsContentBrowserShown());
-    CHECK(Test.Session.FindShellNode("diagnostics_rows").has_value());
+    CHECK(Test.Session.FindShellNode("output_log_rows").has_value());
 
     Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
     CHECK(Test.Session.FindShellNode("page_world_settings").has_value());
@@ -443,19 +444,20 @@ TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it 
 
     const f32 ViewHeight = Test.Node("viewport_image").SizePixels.y;
     CHECK(Test.Session.FindShellNode("page_ai_chat").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("status_ai_chat").has_value());
     Test.Click(ShellTestEditor::Center(Test.Node("bottom_hide")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK_FALSE(Test.Session.FindShellNode("page_ai_chat").has_value());
     CHECK(Test.Node("viewport_image").SizePixels.y > ViewHeight + 200.0f);
 
-    // A status bar button opens the panel on its page; the button of the page in front closes it again.
+    // The status bar shows its buttons only while the panel is hidden; one opens the panel on its page.
     Test.Click(ShellTestEditor::Center(Test.Node("status_profiler")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Session.FindShellNode("page_profiler").has_value());
     CHECK(Test.Node("viewport_image").SizePixels.y == ViewHeight);
-    Test.Click(ShellTestEditor::Center(Test.Node("status_profiler")));
+    CHECK_FALSE(Test.Session.FindShellNode("status_profiler").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("bottom_hide")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
     Test.Click(ShellTestEditor::Center(Test.Node("status_ai_chat")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Session.FindShellNode("page_ai_chat").has_value());
@@ -562,7 +564,7 @@ TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "
     }
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    Test.Click(ShellTestEditor::Center(Test.Node("status_output_log")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_output_log")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.Click(ShellTestEditor::Center(Test.Node("output_log_clear")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
@@ -611,16 +613,7 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     // The rows as the Inspector lists them: per component a header, then one row per field.
-    u32 HeaderRow = 0;
-    u32 Row = 0;
-    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Probe)) {
-        const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-        if (Component.Name == world::VisibilityComponent::DescribeType().Name) {
-            HeaderRow = Row;
-            break;
-        }
-        Row += 1u + static_cast<u32>(Component.Fields.size());
-    }
+    const u32 HeaderRow = test::FindDetailsHeaderRow(World, Probe, world::VisibilityComponent::DescribeType().Name);
     // Rows are 24 px tall. The enum row's dropdown fills its right part, 20 px tall in the middle of the row; its
     // options open under it, 22 px each, after the popup's 1 px border and 2 px padding.
     const ui::UiNodeRect List = Test.Node("inspector_rows");
@@ -644,6 +637,33 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
 }
 
+TEST_CASE("plana::editor Details lists only the fields a save keeps", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Box = World.Spawn("box");
+    World.AddOrReplace<world::TransformComponent>(Box);
+    // Whether a new Editor session's Details search finds anything: a match keeps at least its component's header.
+    const auto Finds = [&](std::string_view Search) {
+        REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+        Test.Session.SelectEntity(Box);
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+        Test.Engine.GetPlatform().InjectTextInput(Search);
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        const bool Found = Test.Session.FindShellNode("arrow").has_value();
+        Test.Session.Shutdown();
+        return Found;
+    };
+    CHECK(Finds("Position"));
+    CHECK_FALSE(Finds("TeleportSerial"));
+    CHECK_FALSE(Finds("GlobalTransform"));
+    CHECK(World.Has<world::GlobalTransformComponent>(Box));
+}
+
 TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the entity", "[editor][shell][undo]") {
     ShellTestEditor Test;
     if (!Test.Started) {
@@ -658,14 +678,8 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     Test.Session.SelectEntity(Probe);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    u32 ExposureRow = 1;  // under the component's header
-    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Probe)) {
-        const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-        if (Component.Name == world::ExposureComponent::DescribeType().Name) {
-            break;
-        }
-        ExposureRow += 1u + static_cast<u32>(Component.Fields.size());
-    }
+    const u32 ExposureRow =
+        1u + test::FindDetailsHeaderRow(World, Probe, world::ExposureComponent::DescribeType().Name);
     // Make the Details list taller so the Exposure row is on screen at this window size.
     const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_outliner"));
     Test.Pointer(Grip, true, true);
@@ -804,7 +818,7 @@ TEST_CASE("plana::editor Profiler graph bars pick a frame to break down", "[edit
     Test.Click(Graph.MinPixels + core::Vec2{3.0f, Graph.SizePixels.y * 0.5f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     REQUIRE(Test.Session.FindShellNode("report_button").has_value());
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_diagnostics")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_output_log")));
     CHECK_FALSE(Test.Session.FindShellNode("frame_graph").has_value());
     Test.Click(ShellTestEditor::Center(Test.Node("tab_profiler")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);

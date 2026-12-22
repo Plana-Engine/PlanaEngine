@@ -39,7 +39,6 @@ target_link_libraries(plana_editor_lib
         plana::asset
         plana::render
         plana::physics
-        plana::anim
         plana::gameplay
         plana::render_extract
         plana::agent

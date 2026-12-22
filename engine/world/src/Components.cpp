@@ -439,6 +439,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .AtLeast(0.0)
             .Step(0.05)
             .Field("RecaptureSerial", &ReflectionProbeComponent::RecaptureSerial)
+            .Transient()
             .Describe("Bumped by MarkRecapture(); a change forces a recapture")
             .Build();
     return Description;

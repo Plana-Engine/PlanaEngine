@@ -45,7 +45,6 @@ enum class FieldRowKind : u8 {
     Group,
     Field,
     Button,
-    Note,
 };
 
 // What a section's edits go to: a tuning (tuning_patch), an entity's component (entity_patch) or a cooked material's
@@ -91,7 +90,7 @@ struct FieldSection {
 // Header and Group rows; Field and Current are set on Field rows, with Entity when the field is a component's, and
 // Button on Button rows.
 struct FieldRowSource {
-    FieldRowKind Kind = FieldRowKind::Note;
+    FieldRowKind Kind = FieldRowKind::Field;
     FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
     std::string Owner;
     std::optional<core::Uuid> Entity;
@@ -107,21 +106,19 @@ struct FieldRows {
     // Adds a section's header and returns whether its rows are to follow.
     [[nodiscard]] bool AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections);
     // Adds a section's header and, when it is open, one row per field of Instance: first the plain fields, then the
-    // "Group.Field" ones under a closable row per group (no such row when all fields are in one group). The rows are
-    // read-only when Editable is false or the field is not editable. Returns whether the section is open.
+    // "Group.Field" ones under a closable row per group (no such row when all fields are in one group). Returns
+    // whether the section is open.
     [[nodiscard]] bool AddSection(
         const FieldSection& Section,
         const core::TypeDescriptor& Type,
         const void* Instance,
-        bool Editable,
         const FieldSections& Sections
     );
     // Adds a closable group row (closed until a person opens it) and returns whether its rows are to follow.
     [[nodiscard]] bool AddGroup(std::string_view Group, std::string_view Label, const FieldSections& Sections);
     // Adds one row per field of Instance, all in the current section or group.
-    void AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance, bool Editable);
+    void AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance);
     void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
-    void AddNote(std::string Label, std::string Value);
 
     void Append(const FieldRows& Other);
 
@@ -132,8 +129,11 @@ struct FieldRows {
     [[nodiscard]] const FieldRowSource* Find(const ui::UiRequestedAction& Action) const;
 
 private:
-    void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance, bool Editable);
+    void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance);
 };
+
+// Only fields a save keeps get a row: a transient or read-only one holds what the running game computes.
+[[nodiscard]] bool IsShownField(const core::FieldDescriptor& Field);
 
 // True when Text contains Search, ignoring ASCII case; an empty Search matches everything.
 [[nodiscard]] bool MatchesSearch(std::string_view Text, std::string_view Search);

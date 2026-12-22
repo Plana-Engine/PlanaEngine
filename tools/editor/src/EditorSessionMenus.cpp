@@ -292,9 +292,7 @@ void EditorSession::ImplState::UpdateShellState() {
     UpdateWorldSettingsRows();
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Shell.GetSelectedTab("tools");
-    if (Tool == "diagnostics"_id) {
-        UpdateDiagnosticsRows();
-    } else if (Tool == "timeline"_id) {
+    if (Tool == "timeline"_id) {
         Timeline.Update(DescribeRewindTimeline(), State);
     } else if (Tool == "profiler"_id) {
         constexpr f32 PagePaddingPixels = 12.0f;
@@ -342,22 +340,24 @@ void EditorSession::ImplState::UpdateShellState() {
             State.PlayStateStyle = "editor_paused";
             break;
     }
-    State.Status = std::format("{}  |  Tick {}", StatusBanner, RuntimePtr->GetStats().SimTicksExecuted);
+    State.StatusButtonsShown = !State.BottomPanelShown;
+    State.Status = StatusBanner;
+    const auto AddStatus = [&State](std::string_view Part) {
+        State.Status += State.Status.empty() ? "" : "  |  ";
+        State.Status += Part;
+    };
     if (const char* ModeBadge = GetVisualizationModeBadge(*RuntimePtr); ModeBadge[0] != '\0') {
-        State.Status += std::format("  |  View: {}", ModeBadge);
+        AddStatus(std::format("View: {}", ModeBadge));
     }
     if (RuntimePtr->GetPlaySpeed() != 1.0) {
-        State.Status += std::format(
-            "  |  Speed {:.2g}x ({}/{})",
-            RuntimePtr->GetPlaySpeed(),
-            ShortcutLabel(ShortcutCommand::PlaySlower),
-            ShortcutLabel(ShortcutCommand::PlayFaster)
-        );
+        AddStatus(std::format("Speed {:.2g}x", RuntimePtr->GetPlaySpeed()));
     }
     if (RuntimePtr->IsSceneGameModuleMismatched()) {
-        State.Status += std::format(
-            "  |  Scene needs game module '{}' (interactions inactive in this executable)",
-            RuntimePtr->GetWorld().GetRequiredGameModule()
+        AddStatus(
+            std::format(
+                "Scene needs game module '{}' (interactions inactive in this executable)",
+                RuntimePtr->GetWorld().GetRequiredGameModule()
+            )
         );
     }
 }

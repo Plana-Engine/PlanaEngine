@@ -176,16 +176,11 @@ std::string_view NameInGroup(const core::FieldDescriptor& Field) {
     return Dot == std::string_view::npos ? Name : Name.substr(Dot + 1u);
 }
 
-EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Json& Current, bool Editable) {
+EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Json& Current) {
     EditorFieldItem Item{
         .Label = std::string(NameInGroup(Field)),
         .Tip = Field.Description.empty() ? Field.JsonKey : Field.Description,
     };
-    if (!Editable) {
-        Item.Template = RowFile("readonly");
-        Item.Value = Current.IsString() ? *Current.AsString() : core::ToCompactJsonText(Current);
-        return Item;
-    }
     if (const usize Size = VectorSize(Field.Kind); Size > 0) {
         Item.Template = RowFile(std::format("vector{}", Size));
         std::array<std::string*, 4> Parts = {&Item.X, &Item.Y, &Item.Z, &Item.W};
@@ -301,7 +296,6 @@ bool FieldRows::AddSection(
     const FieldSection& Section,
     const core::TypeDescriptor& Type,
     const void* Instance,
-    bool Editable,
     const FieldSections& Sections
 ) {
     if (!AddHeader(Section.Section, Section.Label, Sections)) {
@@ -309,14 +303,14 @@ bool FieldRows::AddSection(
     }
     const auto AddGroupFields = [&](std::string_view Group) {
         for (const core::FieldDescriptor& Field : Type.Fields) {
-            if (GroupOf(Field) == Group) {
-                AddField(Section, Field, Instance, Editable);
+            if (IsShownField(Field) && GroupOf(Field) == Group) {
+                AddField(Section, Field, Instance);
             }
         }
     };
     std::vector<std::string_view> Groups;
     for (const core::FieldDescriptor& Field : Type.Fields) {
-        if (!std::ranges::contains(Groups, GroupOf(Field))) {
+        if (IsShownField(Field) && !std::ranges::contains(Groups, GroupOf(Field))) {
             Groups.push_back(GroupOf(Field));
         }
     }
@@ -345,25 +339,17 @@ bool FieldRows::AddGroup(std::string_view Group, std::string_view Label, const F
     return Open;
 }
 
-void FieldRows::AddFields(
-    const FieldSection& Section,
-    const core::TypeDescriptor& Type,
-    const void* Instance,
-    bool Editable
-) {
+void FieldRows::AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance) {
     for (const core::FieldDescriptor& Field : Type.Fields) {
-        AddField(Section, Field, Instance, Editable);
+        if (IsShownField(Field)) {
+            AddField(Section, Field, Instance);
+        }
     }
 }
 
-void FieldRows::AddField(
-    const FieldSection& Section,
-    const core::FieldDescriptor& Field,
-    const void* Instance,
-    bool Editable
-) {
+void FieldRows::AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance) {
     core::Json Current = Field.ReadJson(Instance);
-    Items.push_back(MakeFieldItem(Field, Current, Editable && Field.PassesFilter(core::FieldFilter::Editable)));
+    Items.push_back(MakeFieldItem(Field, Current));
     Sources.push_back(
         FieldRowSource{
             .Kind = FieldRowKind::Field,
@@ -388,11 +374,8 @@ void FieldRows::AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, Fiel
     );
 }
 
-void FieldRows::AddNote(std::string Label, std::string Value) {
-    Items.push_back(
-        EditorFieldItem{.Template = RowFile("readonly"), .Label = std::move(Label), .Value = std::move(Value)}
-    );
-    Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Note});
+bool IsShownField(const core::FieldDescriptor& Field) {
+    return Field.PassesFilter(core::FieldFilter::Saved);
 }
 
 bool MatchesSearch(std::string_view Text, std::string_view Search) {
