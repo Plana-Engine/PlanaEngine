@@ -57,16 +57,17 @@ std::vector<world::EntityId> EntitySelection::ListTopmost(const world::World& Wo
     return Topmost;
 }
 
+world::EntityId ParentOf(const world::World& World, world::EntityId Entity) {
+    const auto* ChildOf = World.TryGet<world::ChildOfComponent>(Entity);
+    return ChildOf != nullptr ? World.Resolve(ChildOf->Parent) : world::EntityId{};
+}
+
 bool IsUnder(const world::World& World, world::EntityId Entity, world::EntityId Ancestor) {
     for (u32 Depth = 0; Depth <= world::World::MaxTransformParentDepth && World.IsAlive(Entity); ++Depth) {
         if (Entity == Ancestor) {
             return true;
         }
-        const auto* ChildOf = World.TryGet<world::ChildOfComponent>(Entity);
-        if (ChildOf == nullptr) {
-            return false;
-        }
-        Entity = World.Resolve(ChildOf->Parent);
+        Entity = ParentOf(World, Entity);
     }
     return false;
 }
