@@ -3708,7 +3708,7 @@
         "Node": {
           "flex_shrink_factor": 0,
           "padding_left": "4px",
-          "width": "140px"
+          "width": "200px"
         },
         "Text": {
           "key": "editor.timeline.track",
@@ -3764,6 +3764,7 @@
           "flex_direction": "Column",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
+          "margin_bottom": "14px",
           "margin_left": "6px",
           "margin_right": "6px",
           "overflow_y": "Clip"
@@ -3782,7 +3783,7 @@
         },
         "Node": {
           "height": "22px",
-          "left": "147px",
+          "left": "207px",
           "position_type": "Absolute",
           "right": "7px",
           "top": "28px"
@@ -3800,8 +3801,8 @@
           "parent": "page_timeline"
         },
         "Node": {
-          "bottom": "0px",
-          "left": "147px",
+          "bottom": "14px",
+          "left": "207px",
           "overflow_y": "Clip",
           "position_type": "Absolute",
           "right": "7px",
@@ -3815,14 +3816,56 @@
       }
     },
     {
+      "name": "timeline_scroll",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "page_timeline"
+        },
+        "Node": {
+          "bottom": "2px",
+          "height": "10px",
+          "left": "206px",
+          "position_type": "Absolute",
+          "right": "6px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "Slider": {
+          "max": 1,
+          "min": 0,
+          "style": "editor_timeline_scroll"
+        },
+        "UiAction": {
+          "name": "editor.timeline_scroll"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.timeline_scroll_shown",
+              "to": "Node.display"
+            },
+            {
+              "from": "EditorShell.timeline_scroll",
+              "to": "Slider.value"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "timeline_playhead_area",
       "components": {
         "ChildOf": {
           "parent": "page_timeline"
         },
         "Node": {
-          "bottom": "0px",
-          "left": "147px",
+          "bottom": "14px",
+          "left": "207px",
+          "overflow_x": "Clip",
           "position_type": "Absolute",
           "right": "7px",
           "top": "28px"

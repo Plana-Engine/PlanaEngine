@@ -194,6 +194,8 @@ struct EditorSession::ImplState {
     // The Timeline page over the play a rewind goes back over; its requests rewind, pause or step.
     [[nodiscard]] TimelineView DescribeRewindTimeline() const;
     void RunTimelineRequest(const TimelineRequest& Request);
+    // The mouse wheel over the Timeline page moves its window sideways.
+    void ScrollTimeline(const platform::InputFrame& Input);
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
     [[nodiscard]] core::Json SelectedEntityParams() const;

@@ -58,6 +58,13 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
     const platform::InputMoveBinding Move = Walk->Move.value_or(platform::InputMoveBinding{});
     CHECK(Move.Forward.Keys == std::vector<KeyCode>{KeyCode::KeyW});
     CHECK(Move.Right.Keys == std::vector<KeyCode>{KeyCode::KeyD});
+    CHECK(Bindings.ListActionKeys("jump"_id) == std::vector<KeyCode>{KeyCode::Space, KeyCode::GamepadSouth});
+    // An action only another context binds is looked up there; an unbound one has no keys.
+    CHECK(
+        Bindings.ListActionKeys(platform::UiConfirmAction) ==
+        std::vector<KeyCode>{KeyCode::Enter, KeyCode::Space, KeyCode::GamepadSouth}
+    );
+    CHECK(Bindings.ListActionKeys("not_bound"_id).empty());
     CHECK(Walk->Actions.at("jump"_id).Keys == std::vector<KeyCode>{KeyCode::Space, KeyCode::GamepadSouth});
     const platform::InputAxisBinding& Zoom = Walk->Axes.at("zoom"_id);
     CHECK(Zoom.PositiveKeys.Keys == std::vector<KeyCode>{KeyCode::Equals});

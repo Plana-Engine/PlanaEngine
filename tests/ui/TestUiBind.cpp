@@ -283,6 +283,34 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == ScreenEntities);
 }
 
+TEST_CASE("A UiList lays its rows out in item order when a new row takes a freed entity", "[ui][bind]") {
+    BindTestWorld Test;
+    constexpr const char* Banner = R"({
+      "schema_version": 5,
+      "screen": "banner",
+      "entities": [
+        {"name": "banner", "components": {"Node": {"height": "10px"}}},
+        {"name": "banner_line", "components": {"Node": {"height": "10px"}, "ChildOf": {"parent": "banner"}}}
+      ]
+    })";
+    REQUIRE(Test.Ui.OpenScreen("game://ui/banner.ui.json", Parse(Banner)));
+    REQUIRE(Test.Ui.OpenScreen("game://ui/hud.ui.json", Parse(HudScreen)));
+    Test.Hud().Items = {"sword"};
+    Test.Update();
+    // The banner's entities go first, so the next row spawned reuses an entity older than the sword's row.
+    REQUIRE(Test.Ui.CloseScreen("game://ui/banner.ui.json"));
+    Test.Hud().Items = {"sword", "shield"};
+    Test.Update();
+    REQUIRE(Test.ItemKeys() == std::vector<std::string>{"sword", "shield"});
+    const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryName));
+    REQUIRE(Items != nullptr);
+    const auto RowTop = [&](usize Row) {
+        const world::EntityId Entity = Test.Ui.GetWorld().Resolve(Items->Items[Row]);
+        return Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Entity).PositionPixels.y;
+    };
+    CHECK(RowTop(1) == RowTop(0) + 40.0f);
+}
+
 TEST_CASE("A control in a list row asks for its action with the row's UiList item", "[ui][bind]") {
     BindTestWorld Test;
     Test.Template = R"({

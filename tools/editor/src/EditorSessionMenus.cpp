@@ -294,6 +294,9 @@ void EditorSession::ImplState::UpdateShellState() {
     const core::StringId Tool = Shell.GetSelectedTab("tools");
     if (Tool == "timeline"_id) {
         Timeline.Update(DescribeRewindTimeline(), State);
+        if (const std::optional<TimelineRequest> Seek = Timeline.TakeSeek()) {
+            RunTimelineRequest(*Seek);
+        }
     } else if (Tool == "profiler"_id) {
         constexpr f32 PagePaddingPixels = 12.0f;
         const std::optional<ui::UiNodeRect> Graph = Shell.FindNode("frame_graph");
