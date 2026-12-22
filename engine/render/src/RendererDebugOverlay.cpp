@@ -133,7 +133,6 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
     core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
-    RenderGraphTextureHandle& RenderGraphViewportColor = F.RenderGraphViewportColor;
     RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
     RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
     RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
@@ -141,15 +140,11 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
     RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
     RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
-    RenderGraphTextureHandle& RenderGraphSelectionMask = F.RenderGraphSelectionMask;
-
-    RenderGraphSelectionMask =
-        Graph.ImportTexture("SelectionMask", Targets.SelectionMaskTexture, Targets.SelectionMaskState);
 
     Graph.AddPass(
         "SelectionMaskPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(RenderGraphSelectionMask, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.WriteColor(Targets.SelectionMask, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
             if (RenderGraphGlobals.IsValid()) {
                 Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             }
@@ -201,24 +196,23 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
     Graph.AddPass(
         "SelectionOutlinePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(RenderGraphSelectionMask, rhi::ResourceState::ShaderRead);
-            Builder.WriteColor(RenderGraphViewportColor, false);
-            if (!HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain()) {
-                Builder.MarkSideEffect();
-            }
-        },
-        [this, ViewW, ViewH](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
-            PassCommand.BindGraphicsPipeline(Pipelines.SelectionOutlinePipeline);
-
             SelectionOutlinePushConstants Push{};
             Push.OutlineColor = core::Vec4{1.0f, 0.58f, 0.10f, 0.95f};
             Push.InverseResolution = core::Vec2{
                 1.0f / static_cast<f32>(std::max(1u, ViewW)),
                 1.0f / static_cast<f32>(std::max(1u, ViewH)),
             };
-            Push.MaskTextureBindless = Targets.SelectionMaskBindless;
+            Push.MaskTextureBindless = Builder.ReadTexture(Targets.SelectionMask);
             Push.ThicknessPixels = 2.25f;
+            Builder.WriteColor(*F.ViewportColor, false);
+            if (!HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain()) {
+                Builder.MarkSideEffect();
+            }
+            return Push;
+        },
+        [this, ViewW, ViewH](rhi::CommandList& PassCommand, const SelectionOutlinePushConstants& Push) {
+            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.BindGraphicsPipeline(Pipelines.SelectionOutlinePipeline);
             PassCommand.PushConstants(Pipelines.SelectionOutlinePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
             ++LastStats.DrawCalls;
@@ -235,8 +229,6 @@ void Renderer::ImplState::AddDebugLinePass(FrameState& F) {
     u32& ViewH = F.ViewH;
     CameraData& Camera = F.Camera;
     rhi::BufferHandle& ActiveLineBuffer = F.ActiveLineBuffer;
-    RenderGraphTextureHandle& RenderGraphViewportColor = F.RenderGraphViewportColor;
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
 
     const RenderGraphBufferHandle RenderGraphDebugVb =
         Graph.ImportBuffer("DebugLineVB", ActiveLineBuffer, rhi::ResourceState::VertexAndIndexBuffer);
@@ -244,8 +236,8 @@ void Renderer::ImplState::AddDebugLinePass(FrameState& F) {
     Graph.AddPass(
         "DebugLinePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(RenderGraphViewportColor, false);
-            Builder.WriteDepth(RenderGraphViewportDepth, false);
+            Builder.WriteColor(*F.ViewportColor, false);
+            Builder.WriteDepth(*F.ViewportDepth, false);
             Builder.ReadBuffer(RenderGraphDebugVb, rhi::ResourceState::VertexAndIndexBuffer);
             if (!HasOverlay && !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain()) {
                 Builder.MarkSideEffect();
@@ -282,8 +274,6 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
     bool& HasOverlay = F.HasOverlay;
     rhi::BufferHandle& ActiveOverlayVb = F.ActiveOverlayVb;
     rhi::BufferHandle& ActiveOverlayIb = F.ActiveOverlayIb;
-    RenderGraphTextureHandle& RenderGraphSceneColor = F.RenderGraphSceneColor;
-    RenderGraphTextureHandle& RenderGraphViewportColor = F.RenderGraphViewportColor;
 
     const u32 OutW = TargetWidth;
     const u32 OutH = TargetHeight;
@@ -317,7 +307,7 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.ReadBuffer(RenderGraphOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.ReadBuffer(RenderGraphOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
-                Builder.WriteColor(RenderGraphViewportColor, false, core::Vec4{0.0f});
+                Builder.WriteColor(*F.ViewportColor, false, core::Vec4{0.0f});
             },
             [this,
              ViewW,
@@ -340,13 +330,13 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
         "Overlay2DPass",
         [&](RenderGraph::PassBuilder& Builder) {
             if (ViewportCompositionMode) {
-                Builder.ReadTexture(RenderGraphViewportColor, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(*F.ViewportColor);
             }
             if (HasOverlay) {
                 Builder.ReadBuffer(RenderGraphOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.ReadBuffer(RenderGraphOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
             }
-            Builder.WriteColor(RenderGraphSceneColor, ClearBg, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
+            Builder.WriteColor(Targets.SceneColor, ClearBg, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
             if (!DoCapture && !RhiDevice.HasSwapchain()) {
                 Builder.MarkSideEffect();
             }

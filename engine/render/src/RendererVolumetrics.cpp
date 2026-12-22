@@ -163,14 +163,9 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     u32& RingSlot = F.RingSlot;
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
     RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
-    RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
-    RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
-    RenderGraphTextureHandle& RenderGraphLocalShadowAtlas = F.RenderGraphLocalShadowAtlas;
 
-    const u32 FogDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
-    if (VolumetricFog.FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
+    if (VolumetricFog.FogActive) {
         const u32 CurrentIndex = VolumetricFog.FogCurrentIndex;
         const u32 PreviousIndex = 1u - CurrentIndex;
         const RenderGraphBufferHandle RenderGraphFogCurrent = Graph.ImportBuffer(
@@ -197,7 +192,6 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
         FogPush.ScatterCurrentBindless = VolumetricFog.FogScatterBindless[CurrentIndex];
         FogPush.ScatterPreviousBindless = VolumetricFog.FogScatterBindless[PreviousIndex];
         FogPush.IntegratedBindless = VolumetricFog.FogIntegratedBindless;
-        FogPush.DepthTextureBindless = FogDepthBindless;
         FogPush.RawBindless = VolumetricFog.FogRawBindless;
         const RenderGraphBufferHandle RenderGraphFogRaw =
             Graph.ImportBuffer("FogRaw", VolumetricFog.FogRaw, VolumetricFog.FogRawState);
@@ -210,9 +204,9 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
-                Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
-                if (RenderGraphLocalShadowAtlas.IsValid()) {
-                    Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(Shadows.ShadowArray);
+                if (F.LocalShadowAtlas != nullptr) {
+                    Builder.ReadTexture(*F.LocalShadowAtlas);
                 }
                 Builder.WriteBuffer(RenderGraphFogRaw, rhi::ResourceState::StorageReadWrite);
             },
@@ -254,20 +248,22 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
         Graph.AddPass(
             "FogApplyPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(RenderGraphHdrColor, false);
-                Builder.ReadTexture(RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
-                Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
-                if (RenderGraphLocalShadowAtlas.IsValid()) {
-                    Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                VolumetricPushConstants Push = FogPush;
+                Builder.WriteColor(Targets.HdrSceneColor, false);
+                Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
+                Builder.ReadTexture(Shadows.ShadowArray);
+                if (F.LocalShadowAtlas != nullptr) {
+                    Builder.ReadTexture(*F.LocalShadowAtlas);
                 }
                 Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphFogIntegrated, rhi::ResourceState::ShaderRead);
+                return Push;
             },
-            [this, FogPush, ViewW, ViewH](rhi::CommandList& PassCommand) {
+            [this, ViewW, ViewH](rhi::CommandList& PassCommand, const VolumetricPushConstants& Push) {
                 PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
                 PassCommand.BindGraphicsPipeline(Pipelines.FogApplyPipeline);
-                PassCommand.PushConstants(Pipelines.FogApplyPipeline, &FogPush, sizeof(FogPush), 0);
+                PassCommand.PushConstants(Pipelines.FogApplyPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
                 ++LastStats.DrawCalls;
             }

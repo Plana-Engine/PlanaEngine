@@ -2,6 +2,28 @@
 
 namespace plana::render {
 
+namespace {
+
+rhi::TextureDescription ScreenTargetDescription(u32 Width, u32 Height, rhi::Format Format, const char* DebugName) {
+    return rhi::TextureDescription{
+        .Width = Width,
+        .Height = Height,
+        .PixelFormat = Format,
+        .Usage = rhi::TextureUsage::Sampled |
+            (rhi::IsDepthFormat(Format) ? rhi::TextureUsage::DepthStencilAttachment
+                                        : rhi::TextureUsage::ColorAttachment),
+        .DebugName = DebugName,
+    };
+}
+
+rhi::TextureDescription CopyableColorTargetDescription(u32 Width, u32 Height, const char* DebugName) {
+    rhi::TextureDescription Description = ScreenTargetDescription(Width, Height, rhi::Format::RGBA8Unorm, DebugName);
+    Description.Usage = Description.Usage | rhi::TextureUsage::TransferSource;
+    return Description;
+}
+
+}  // namespace
+
 bool Renderer::ImplState::ReplaceLutTexture(
     rhi::TextureHandle& Texture,
     u32& BindlessSlot,
@@ -398,114 +420,6 @@ bool Renderer::ImplState::EnsureActiveMorphCapacity(usize NeededChannels) {
     return true;
 }
 
-void Renderer::ImplState::DestroyViewportTargets() {
-    if (Targets.ViewportColor.IsValid() || Targets.HdrSceneColor.IsValid()) {
-        RhiDevice.WaitIdle();
-    }
-    if (Targets.ViewportColor.IsValid()) {
-        RhiDevice.DestroyTexture(Targets.ViewportColor);
-        Targets.ViewportColor = {};
-    }
-    if (Targets.ViewportDepth.IsValid()) {
-        RhiDevice.DestroyTexture(Targets.ViewportDepth);
-        Targets.ViewportDepth = {};
-    }
-    UnregisterAndDestroyTexture(Targets.HdrSceneColor, Targets.HdrSceneBindless);
-    UnregisterAndDestroyTexture(Targets.VelocityTexture, Targets.VelocityBindless);
-    UnregisterAndDestroyTexture(Targets.LdrPostTemporary, Targets.LdrPostTemporaryBindless);
-    UnregisterAndDestroyTexture(Targets.SelectionMaskTexture, Targets.SelectionMaskBindless);
-    UnregisterAndDestroyTexture(Targets.ParticleReactiveTexture, Targets.ParticleReactiveBindless);
-    UnregisterAndDestroyTexture(Targets.ParticleRefractionShift, Targets.ParticleRefractionShiftBindless);
-    UnregisterAndDestroyTexture(Targets.RefractedHdrColor, Targets.RefractedHdrBindless);
-    for (u32 Index = 0; Index < 2u; ++Index) {
-        UnregisterAndDestroyTexture(Targets.TaaHistory[Index], Targets.TaaHistoryBindless[Index]);
-        Targets.TaaHistoryStates[Index] = rhi::ResourceState::Undefined;
-    }
-    UnregisterAndDestroyTexture(Targets.PrepassDepth, Targets.PrepassDepthBindless);
-    UnregisterAndDestroyTexture(Targets.ToonHairDepth, Targets.ToonHairDepthBindless);
-    UnregisterAndDestroyTexture(Targets.PrepassNormalRoughness, Targets.PrepassNormalRoughnessBindless);
-    Targets.PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
-    DestroyScreenReflectionTargets();
-    for (u32 Index = 0; Index < 2u; ++Index) {
-        UnregisterAndDestroyTexture(Targets.ScreenOcclusion[Index], Targets.ScreenOcclusionBindless[Index]);
-        Targets.ScreenOcclusionStates[Index] = rhi::ResourceState::Undefined;
-    }
-    UnregisterAndDestroyTexture(Targets.DofColor, Targets.DofColorBindless);
-    UnregisterAndDestroyTexture(Targets.MotionBlurColor, Targets.MotionBlurColorBindless);
-    DestroyBloomChain(Targets.BloomChain);
-    DestroyBloomChain(Targets.DiffusionChain);
-    Targets.PrepassDepthState = rhi::ResourceState::Undefined;
-    Targets.ToonHairDepthState = rhi::ResourceState::Undefined;
-    Targets.DofColorState = rhi::ResourceState::Undefined;
-    Targets.MotionBlurColorState = rhi::ResourceState::Undefined;
-    Targets.ViewportColorState = rhi::ResourceState::Undefined;
-    Targets.ViewportDepthState = rhi::ResourceState::Undefined;
-    Targets.HdrColorState = rhi::ResourceState::Undefined;
-    Targets.VelocityState = rhi::ResourceState::Undefined;
-    Targets.LdrTemporaryState = rhi::ResourceState::Undefined;
-    Targets.SelectionMaskState = rhi::ResourceState::Undefined;
-    Targets.ParticleReactiveState = rhi::ResourceState::Undefined;
-    Targets.ParticleRefractionShiftState = rhi::ResourceState::Undefined;
-    Targets.RefractedHdrColorState = rhi::ResourceState::Undefined;
-    Targets.TaaHistoryValid = false;
-    CameraHistory.HasPreviousCamera = false;
-}
-
-void Renderer::ImplState::CreateViewportPrepassTargets(u32 NewViewW, u32 NewViewH) {
-    Targets.PrepassDepth = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::D32FloatS8Uint,
-            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "DepthStencilPrepassTarget",
-        }
-    );
-    if (Targets.PrepassDepth.IsValid()) {
-        Targets.PrepassDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.PrepassDepth, NearestClampSampler);
-    }
-    Targets.ToonHairDepth = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::D32Float,
-            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "ToonHairDepthTarget",
-        }
-    );
-    if (Targets.ToonHairDepth.IsValid()) {
-        Targets.ToonHairDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.ToonHairDepth, NearestClampSampler);
-    }
-    Targets.PrepassNormalRoughness = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = PrepassNormalRoughnessFormat,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "PrepassNormalRoughnessTarget",
-        }
-    );
-    if (Targets.PrepassNormalRoughness.IsValid()) {
-        Targets.PrepassNormalRoughnessBindless =
-            RhiDevice.RegisterBindlessTexture(Targets.PrepassNormalRoughness, NearestClampSampler);
-    }
-    for (u32 Index = 0; Index < 2u; ++Index) {
-        Targets.ScreenOcclusion[Index] = RhiDevice.CreateTexture(
-            rhi::TextureDescription{
-                .Width = NewViewW,
-                .Height = NewViewH,
-                .PixelFormat = rhi::Format::RG16Float,
-                .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-                .DebugName = (Index == 0u) ? "ScreenOcclusionRawTarget" : "ScreenOcclusionTarget",
-            }
-        );
-        if (Targets.ScreenOcclusion[Index].IsValid()) {
-            Targets.ScreenOcclusionBindless[Index] =
-                RhiDevice.RegisterBindlessTexture(Targets.ScreenOcclusion[Index], NearestClampSampler);
-        }
-    }
-}
-
 bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     NewViewW = std::max(1u, NewViewW);
     NewViewH = std::max(1u, NewViewH);
@@ -513,161 +427,55 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::RecreateViewportTargets");
-    DestroyViewportTargets();
+    RhiDevice.WaitIdle();
+    DestroyScreenReflectionTargets();
+    DestroyBloomChain(Targets.BloomChain);
+    DestroyBloomChain(Targets.DiffusionChain);
+    Targets.TaaHistoryValid = false;
+    CameraHistory.HasPreviousCamera = false;
 
-    Targets.ViewportColor = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RGBA8Unorm,
-            .Usage =
-                rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferSource,
-            .DebugName = "ViewportColorTarget",
-        }
+    bool AllCreated = Targets.ViewportColor.Create(
+        RhiDevice,
+        CopyableColorTargetDescription(NewViewW, NewViewH, "ViewportColorTarget"),
+        LinearClampSampler
     );
-    Targets.ViewportDepth = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::D32Float,
-            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "ViewportDepthTarget",
-        }
+    const auto Create =
+        [&](GraphTexture& Target, rhi::Format Format, rhi::SamplerHandle Sampler, const char* DebugName) {
+            AllCreated &=
+                Target.Create(RhiDevice, ScreenTargetDescription(NewViewW, NewViewH, Format, DebugName), Sampler);
+        };
+    Create(Targets.ViewportDepth, rhi::Format::D32Float, NearestClampSampler, "ViewportDepthTarget");
+    Create(Targets.PrepassDepth, rhi::Format::D32FloatS8Uint, NearestClampSampler, "DepthStencilPrepassTarget");
+    Create(Targets.ToonHairDepth, rhi::Format::D32Float, NearestClampSampler, "ToonHairDepthTarget");
+    Create(
+        Targets.PrepassNormalRoughness,
+        PrepassNormalRoughnessFormat,
+        NearestClampSampler,
+        "PrepassNormalRoughnessTarget"
     );
-    if (Targets.ViewportDepthBindless == rhi::Device::InvalidBindlessIndex) {
-        Targets.ViewportDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.ViewportDepth, NearestClampSampler);
-    } else {
-        RhiDevice.UpdateBindlessTexture(Targets.ViewportDepthBindless, Targets.ViewportDepth, NearestClampSampler);
-    }
-
-    CreateViewportPrepassTargets(NewViewW, NewViewH);
-    Targets.DofColor = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "BokehDofColorTarget",
-        }
+    Create(Targets.ScreenOcclusion[0], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionRawTarget");
+    Create(Targets.ScreenOcclusion[1], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionTarget");
+    Create(Targets.DofColor, rhi::Format::RGBA16Float, LinearClampSampler, "BokehDofColorTarget");
+    Create(Targets.MotionBlurColor, rhi::Format::RGBA16Float, LinearClampSampler, "MotionBlurColorTarget");
+    Create(Targets.HdrSceneColor, rhi::Format::RGBA16Float, LinearClampSampler, "HdrSceneColorTarget");
+    Create(Targets.Velocity, rhi::Format::RG16Float, LinearClampSampler, "VelocityBufferTarget");
+    Create(Targets.LdrPostTemporary, rhi::Format::RGBA8Unorm, LinearClampSampler, "LdrToneMappedTemporary");
+    Create(Targets.SelectionMask, rhi::Format::R8Unorm, LinearClampSampler, "SelectionMaskTarget");
+    Create(Targets.ParticleReactive, rhi::Format::R8Unorm, LinearClampSampler, "ParticleReactiveTarget");
+    Create(
+        Targets.ParticleRefractionShift,
+        rhi::Format::RG16Float,
+        LinearClampSampler,
+        "ParticleRefractionShiftTarget"
     );
-    if (Targets.DofColor.IsValid()) {
-        Targets.DofColorBindless = RhiDevice.RegisterBindlessTexture(Targets.DofColor, LinearClampSampler);
-    }
-    Targets.MotionBlurColor = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "MotionBlurColorTarget",
-        }
-    );
-    if (Targets.MotionBlurColor.IsValid()) {
-        Targets.MotionBlurColorBindless =
-            RhiDevice.RegisterBindlessTexture(Targets.MotionBlurColor, LinearClampSampler);
-    }
+    Create(Targets.RefractedHdrColor, rhi::Format::RGBA16Float, LinearClampSampler, "RefractedHdrColorTarget");
+    Create(Targets.TaaHistory[0], rhi::Format::RGBA16Float, LinearClampSampler, "TaaHistoryA");
+    Create(Targets.TaaHistory[1], rhi::Format::RGBA16Float, LinearClampSampler, "TaaHistoryB");
     CreateBloomChain(Targets.BloomChain, "Bloom", NewViewW, NewViewH);
-    Targets.HdrSceneColor = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "HdrSceneColorTarget",
-        }
-    );
-    Targets.VelocityTexture = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RG16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "VelocityBufferTarget",
-        }
-    );
-    Targets.LdrPostTemporary = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RGBA8Unorm,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "LdrToneMappedTemporary",
-        }
-    );
-    Targets.SelectionMaskTexture = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::R8Unorm,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "SelectionMaskTarget",
-        }
-    );
-    Targets.ParticleReactiveTexture = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::R8Unorm,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "ParticleReactiveTarget",
-        }
-    );
-    Targets.ParticleRefractionShift = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RG16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "ParticleRefractionShiftTarget",
-        }
-    );
-    Targets.RefractedHdrColor = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewViewW,
-            .Height = NewViewH,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "RefractedHdrColorTarget",
-        }
-    );
-
-    for (u32 Index = 0; Index < 2u; ++Index) {
-        Targets.TaaHistory[Index] = RhiDevice.CreateTexture(
-            rhi::TextureDescription{
-                .Width = NewViewW,
-                .Height = NewViewH,
-                .PixelFormat = rhi::Format::RGBA16Float,
-                .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-                .DebugName = Index == 0u ? "TaaHistoryA" : "TaaHistoryB",
-            }
-        );
-        Targets.TaaHistoryBindless[Index] =
-            RhiDevice.RegisterBindlessTexture(Targets.TaaHistory[Index], LinearClampSampler);
-    }
-
-    if (Targets.ViewportColorBindless == rhi::Device::InvalidBindlessIndex) {
-        Targets.ViewportColorBindless = RhiDevice.RegisterBindlessTexture(Targets.ViewportColor, LinearClampSampler);
-    } else {
-        RhiDevice.UpdateBindlessTexture(Targets.ViewportColorBindless, Targets.ViewportColor, LinearClampSampler);
-    }
-    Targets.HdrSceneBindless = RhiDevice.RegisterBindlessTexture(Targets.HdrSceneColor, LinearClampSampler);
-    Targets.VelocityBindless = RhiDevice.RegisterBindlessTexture(Targets.VelocityTexture, LinearClampSampler);
-    Targets.LdrPostTemporaryBindless = RhiDevice.RegisterBindlessTexture(Targets.LdrPostTemporary, LinearClampSampler);
-    Targets.SelectionMaskBindless = RhiDevice.RegisterBindlessTexture(Targets.SelectionMaskTexture, LinearClampSampler);
-    Targets.ParticleReactiveBindless =
-        RhiDevice.RegisterBindlessTexture(Targets.ParticleReactiveTexture, LinearClampSampler);
-    Targets.ParticleRefractionShiftBindless =
-        RhiDevice.RegisterBindlessTexture(Targets.ParticleRefractionShift, LinearClampSampler);
-    Targets.RefractedHdrBindless = RhiDevice.RegisterBindlessTexture(Targets.RefractedHdrColor, LinearClampSampler);
 
     ViewportWidth = NewViewW;
     ViewportHeight = NewViewH;
-
-    return Targets.ViewportColor.IsValid() && Targets.ViewportDepth.IsValid() && Targets.HdrSceneColor.IsValid() &&
-        Targets.VelocityTexture.IsValid() && Targets.LdrPostTemporary.IsValid() &&
-        Targets.SelectionMaskTexture.IsValid() && Targets.ParticleReactiveTexture.IsValid() &&
-        Targets.ParticleRefractionShift.IsValid() && Targets.RefractedHdrColor.IsValid() &&
-        Targets.TaaHistory[0].IsValid() && Targets.TaaHistory[1].IsValid();
+    return AllCreated;
 }
 
 bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
@@ -679,50 +487,20 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
     }
 
     RhiDevice.WaitIdle();
-    if (Targets.SceneColor.IsValid()) {
-        RhiDevice.DestroyTexture(Targets.SceneColor);
-        Targets.SceneColor = {};
-    }
-    if (Targets.SceneDepth.IsValid()) {
-        RhiDevice.DestroyTexture(Targets.SceneDepth);
-        Targets.SceneDepth = {};
-    }
     if (Targets.ReadbackBuffer.IsValid()) {
         RhiDevice.DestroyBuffer(Targets.ReadbackBuffer);
         Targets.ReadbackBuffer = {};
     }
-    Targets.SceneColorState = rhi::ResourceState::Undefined;
-    Targets.SceneDepthState = rhi::ResourceState::Undefined;
-
-    Targets.SceneColor = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewWidth,
-            .Height = NewHeight,
-            .PixelFormat = rhi::Format::RGBA8Unorm,
-            .Usage =
-                rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::TransferSource | rhi::TextureUsage::Sampled,
-            .DebugName = "SceneColorTarget",
-        }
+    const bool SceneColorCreated = Targets.SceneColor.Create(
+        RhiDevice,
+        CopyableColorTargetDescription(NewWidth, NewHeight, "SceneColorTarget"),
+        LinearClampSampler
     );
-    Targets.SceneDepth = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = NewWidth,
-            .Height = NewHeight,
-            .PixelFormat = rhi::Format::D32Float,
-            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "SceneDepthTarget",
-        }
+    const bool SceneDepthCreated = Targets.SceneDepth.Create(
+        RhiDevice,
+        ScreenTargetDescription(NewWidth, NewHeight, rhi::Format::D32Float, "SceneDepthTarget"),
+        NearestClampSampler
     );
-    if (Targets.SceneDepthBindless == rhi::Device::InvalidBindlessIndex) {
-        Targets.SceneDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.SceneDepth, NearestClampSampler);
-    } else {
-        RhiDevice.UpdateBindlessTexture(Targets.SceneDepthBindless, Targets.SceneDepth, NearestClampSampler);
-    }
-    if (Targets.SceneColorBindless == rhi::Device::InvalidBindlessIndex) {
-        Targets.SceneColorBindless = RhiDevice.RegisterBindlessTexture(Targets.SceneColor, LinearClampSampler);
-    } else {
-        RhiDevice.UpdateBindlessTexture(Targets.SceneColorBindless, Targets.SceneColor, LinearClampSampler);
-    }
 
     const u64 ReadbackBytes = static_cast<u64>(NewWidth) * static_cast<u64>(NewHeight) * 4ULL;
     Targets.ReadbackBuffer = RhiDevice.CreateBuffer(
@@ -745,7 +523,7 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
         return false;
     }
 
-    return Targets.SceneColor.IsValid() && Targets.SceneDepth.IsValid() && Targets.ReadbackBuffer.IsValid();
+    return SceneColorCreated && SceneDepthCreated && Targets.ReadbackBuffer.IsValid();
 }
 
 bool Renderer::ImplState::EnsureGpuStorageBuffer(
