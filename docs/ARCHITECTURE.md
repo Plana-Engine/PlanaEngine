@@ -149,7 +149,7 @@ flowchart TD
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table, shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge, AI chat |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio`, video -> AV1 + Opus (ffmpeg at cook time) |
-| `plana::editor` | `tools/editor` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` | Editor: every panel and dialog in `plana::ui`, shortcuts from `platform::InputFrame` (`PLANA_BUILD_EDITOR`) |
+| `plana::editor` | `tools/editor` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` | Editor: every panel and dialog in `plana::ui`, shortcuts from `platform::InputFrame` (`PLANA_BUILD_EDITOR`) |
 | `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` (`PLANA_BUILD_EDITOR`) | Development entry point of `plana` and game executables |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person sample |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person sample |

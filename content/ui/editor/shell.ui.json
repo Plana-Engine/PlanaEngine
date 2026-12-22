@@ -2135,77 +2135,6 @@
       }
     },
     {
-      "name": "tab_diagnostics",
-      "components": {
-        "Button": {
-          "style": "editor_tab"
-        },
-        "ChildOf": {
-          "parent": "tools_tab_row"
-        },
-        "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "flex_shrink_factor": 1,
-          "justify_content": "Center",
-          "overflow_x": "Clip",
-          "padding_left": "8px",
-          "padding_right": "8px"
-        },
-        "Panel": {
-          "style": "editor_tab_row"
-        },
-        "TabButton": {
-          "page": "diagnostics"
-        }
-      }
-    },
-    {
-      "name": "tab_diagnostics_icon_box",
-      "components": {
-        "ChildOf": {
-          "parent": "tab_diagnostics"
-        },
-        "Node": {
-          "flex_shrink_factor": 0,
-          "margin_right": "6px"
-        }
-      }
-    },
-    {
-      "name": "tab_diagnostics_icon",
-      "components": {
-        "ChildOf": {
-          "parent": "tab_diagnostics_icon_box"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.icon.diagnostics",
-          "style": "editor_icon_muted"
-        }
-      }
-    },
-    {
-      "name": "tab_diagnostics_label",
-      "components": {
-        "ChildOf": {
-          "parent": "tab_diagnostics"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.panel.diagnostics",
-          "style": "editor_body"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        }
-      }
-    },
-    {
       "name": "tools_tab_gap",
       "components": {
         "ChildOf": {
@@ -2510,10 +2439,6 @@
             {
               "from": "EditorShell.chat_status_style",
               "to": "Text.style"
-            },
-            {
-              "from": "EditorShell.chat_status_text",
-              "to": "Text.args.text"
             }
           ]
         }
@@ -2959,24 +2884,6 @@
         },
         "TextLayout": {
           "line_break": "NoWrap"
-        }
-      }
-    },
-    {
-      "name": "page_diagnostics",
-      "components": {
-        "ChildOf": {
-          "parent": "tools"
-        },
-        "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "padding_left": "6px",
-          "padding_right": "6px",
-          "padding_top": "4px"
-        },
-        "TabPage": {
-          "name": "diagnostics"
         }
       }
     },
@@ -4047,13 +3954,34 @@
       }
     },
     {
+      "name": "status_buttons",
+      "components": {
+        "ChildOf": {
+          "parent": "status_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.status_buttons_shown",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "status_ai_chat",
       "components": {
         "Button": {
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "status_bar"
+          "parent": "status_buttons"
         },
         "Node": {
           "align_items": "Center",
@@ -4125,7 +4053,7 @@
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "status_bar"
+          "parent": "status_buttons"
         },
         "Node": {
           "align_items": "Center",
@@ -4197,7 +4125,7 @@
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "status_bar"
+          "parent": "status_buttons"
         },
         "Node": {
           "align_items": "Center",
@@ -4269,7 +4197,7 @@
           "style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "status_bar"
+          "parent": "status_buttons"
         },
         "Node": {
           "align_items": "Center",
@@ -4327,78 +4255,6 @@
         },
         "Text": {
           "key": "editor.panel.profiler",
-          "style": "editor_body"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        }
-      }
-    },
-    {
-      "name": "status_diagnostics",
-      "components": {
-        "Button": {
-          "style": "editor_tool"
-        },
-        "ChildOf": {
-          "parent": "status_bar"
-        },
-        "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "margin_right": "4px",
-          "padding_left": "10px",
-          "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
-        },
-        "UiAction": {
-          "name": "editor.bottom_panel_diagnostics"
-        }
-      }
-    },
-    {
-      "name": "status_diagnostics_icon_box",
-      "components": {
-        "ChildOf": {
-          "parent": "status_diagnostics"
-        },
-        "Node": {
-          "flex_shrink_factor": 0,
-          "margin_right": "6px"
-        }
-      }
-    },
-    {
-      "name": "status_diagnostics_icon",
-      "components": {
-        "ChildOf": {
-          "parent": "status_diagnostics_icon_box"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.icon.diagnostics",
-          "style": "editor_icon_muted"
-        }
-      }
-    },
-    {
-      "name": "status_diagnostics_label",
-      "components": {
-        "ChildOf": {
-          "parent": "status_diagnostics"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.panel.diagnostics",
           "style": "editor_body"
         },
         "TextLayout": {
@@ -4480,10 +4336,6 @@
             {
               "from": "EditorShell.chat_status",
               "to": "Text.key"
-            },
-            {
-              "from": "EditorShell.chat_status_text",
-              "to": "Text.args.text"
             },
             {
               "from": "EditorShell.chat_status_style",
@@ -5129,7 +4981,7 @@
         },
         "UiList": {
           "from": "EditorShell.inspector_rows",
-          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
+          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
           "template": "engine://ui/editor/field_rows/text.ui.json",
           "virtual": true
         }
@@ -5153,32 +5005,8 @@
         },
         "UiList": {
           "from": "EditorShell.world_settings_rows",
-          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/readonly.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
+          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
           "template": "engine://ui/editor/field_rows/text.ui.json",
-          "virtual": true
-        }
-      }
-    },
-    {
-      "name": "diagnostics_rows",
-      "components": {
-        "ChildOf": {
-          "parent": "page_diagnostics"
-        },
-        "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1,
-          "overflow_x": "Clip",
-          "overflow_y": "Scroll"
-        },
-        "ScrollPosition": {
-          "bar": "editor_scroll_bar"
-        },
-        "UiList": {
-          "from": "EditorShell.diagnostics_rows",
-          "item_templates": ["engine://ui/editor/report_rows/meter.ui.json", "engine://ui/editor/report_rows/columns.ui.json", "engine://ui/editor/report_rows/button.ui.json"],
-          "template": "engine://ui/editor/report_rows/line.ui.json",
           "virtual": true
         }
       }

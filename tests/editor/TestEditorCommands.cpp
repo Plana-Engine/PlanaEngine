@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "TestAgentTools.h"
+#include "TestDetailsRows.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -110,14 +111,8 @@ struct CommandTestEditor {
     // A point on the slider of the selected entity's Exposure.ev100 in the Inspector: it lies between the label (40% of
     // the row) and the number field at the row's right end.
     [[nodiscard]] core::Vec2 OnExposureSlider(world::EntityId Entity, f32 Part) {
-        u32 Row = 1;  // under the component's header
-        for (const world::IComponentPool* Pool : Engine.GetWorld().GetEntityComponentPools(Entity)) {
-            const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-            if (Component.Name == world::ExposureComponent::DescribeType().Name) {
-                break;
-            }
-            Row += 1u + static_cast<u32>(Component.Fields.size());
-        }
+        const u32 Row =
+            1u + test::FindDetailsHeaderRow(Engine.GetWorld(), Entity, world::ExposureComponent::DescribeType().Name);
         const ui::UiNodeRect List = Node("inspector_rows");
         return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * static_cast<f32>(Row)) + 12.0f};
     }

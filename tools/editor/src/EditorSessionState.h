@@ -4,7 +4,7 @@
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
 // shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Outliner, Details, World
-// Settings, Diagnostics and Output Log rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources
+// Settings and Output Log rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources
 // include this.
 
 #include <array>
@@ -81,7 +81,7 @@ struct EditorSession::ImplState {
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
-    std::string StatusBanner = "Ready";
+    std::string StatusBanner;
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
     // The frame's keys, taken before the ticks and run as shortcuts with the frame's UI (OnBeforeRender).
@@ -140,7 +140,7 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 10> ShellPages = {{
+    static constexpr std::array<ShellPage, 9> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
@@ -150,7 +150,6 @@ struct EditorSession::ImplState {
         {.Label = "editor.panel.activity", .Page = "page_activity"},
         {.Label = "editor.panel.timeline", .Page = "page_timeline"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},
-        {.Label = "editor.panel.diagnostics", .Page = "page_diagnostics"},
     }};
 
     // Frame hooks (EditorApp.cpp).
@@ -233,13 +232,12 @@ struct EditorSession::ImplState {
     // File > Import...: the OS dialog that picks files to import.
     void PickFilesToImport();
 
-    // Outliner, Details, World Settings, Diagnostics and Output Log rows (EditorSessionPanels.cpp).
+    // Outliner, Details, World Settings and Output Log rows (EditorSessionPanels.cpp).
     // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
     void UpdateHierarchyRows();
     void UpdateInspectorRows();
-    void AddMotionMatchingRows(const world::World& WorldRef);
     void AddMaterialRows();
     void RunFieldButton(const FieldRowSource& Row);
     // World Settings: the Scene Look sections, then the tunings.
@@ -254,7 +252,6 @@ struct EditorSession::ImplState {
     // A slider drag is one undo step, and agents cannot edit the entity until the pointer lets go.
     void BeginSliderDrag(const std::optional<core::Uuid>& Entity);
     void EndSliderDrag();
-    void UpdateDiagnosticsRows();
     // The newest log lines while the Output Log page is shown.
     void UpdateOutputLogRows();
     // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.

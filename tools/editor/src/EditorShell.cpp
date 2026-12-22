@@ -147,7 +147,6 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorNote", &EditorShellResource::InspectorNote)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
-            .Field("DiagnosticsRows", &EditorShellResource::DiagnosticsRows)
             .Field("FrameBars", &EditorShellResource::FrameBars)
             .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
             .Field("OutputLogRows", &EditorShellResource::OutputLogRows)
@@ -162,6 +161,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("ImmersiveKeys", &EditorShellResource::ImmersiveKeys)
             .Field("Immersive", &EditorShellResource::Immersive)
             .Field("BottomPanelShown", &EditorShellResource::BottomPanelShown)
+            .Field("StatusButtonsShown", &EditorShellResource::StatusButtonsShown)
             .Field("ContentTiles", &EditorShellResource::ContentTiles)
             .Field("ContentNote", &EditorShellResource::ContentNote)
             .Field("ContentStatus", &EditorShellResource::ContentStatus)
@@ -171,7 +171,6 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("ChatMode", &EditorShellResource::ChatMode)
             .Field("ChatShowMode", &EditorShellResource::ChatShowMode)
             .Field("ChatStatus", &EditorShellResource::ChatStatus)
-            .Field("ChatStatusText", &EditorShellResource::ChatStatusText)
             .Field("ChatStatusStyle", &EditorShellResource::ChatStatusStyle)
             .Field("ChatButton", &EditorShellResource::ChatButton)
             .Field("ChatButtonTip", &EditorShellResource::ChatButtonTip)
@@ -265,7 +264,6 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.bottom_panel_content_browser"_id,
         "editor.bottom_panel_output_log"_id,
         "editor.bottom_panel_profiler"_id,
-        "editor.bottom_panel_diagnostics"_id,
         "editor.outliner_search"_id,
         "editor.details_search"_id,
         "editor.output_log_clear"_id,
@@ -523,12 +521,11 @@ void EditorShell::SelectPage(std::string_view Page) {
 }
 
 bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, std::string_view>, 5> PanelButtons = {{
+    static constexpr std::array<std::pair<core::StringId, std::string_view>, 4> PanelButtons = {{
         {"editor.bottom_panel_ai_chat"_id, "page_ai_chat"},
         {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
         {"editor.bottom_panel_output_log"_id, "page_output_log"},
         {"editor.bottom_panel_profiler"_id, "page_profiler"},
-        {"editor.bottom_panel_diagnostics"_id, "page_diagnostics"},
     }};
     EditorShellResource& State = GetResource();
     if (Action.Action == "editor.bottom_panel_hide"_id) {
@@ -539,12 +536,7 @@ bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
         if (Action.Action != Name) {
             continue;
         }
-        // Like a drawer: the button of the page in front closes the panel, any other opens it on its page.
-        if (State.BottomPanelShown && FindNode(Page).has_value()) {
-            State.BottomPanelShown = false;
-        } else {
-            SelectPage(Page);
-        }
+        SelectPage(Page);
         return true;
     }
     return false;
