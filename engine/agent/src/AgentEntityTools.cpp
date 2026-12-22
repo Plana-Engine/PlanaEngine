@@ -195,7 +195,12 @@ const core::TypeDescriptor& EntityPatchParams::DescribeType() {
                                                        .Required()
                                                        .Field("SetName", &EntityPatchParams::SetName)
                                                        .Field("Components", &EntityPatchParams::Components)
+                                                       .Describe(
+                                                           "Fields to change by component name; a component the entity "
+                                                           "does not have is added ({} adds it with its defaults)"
+                                                       )
                                                        .Field("RemoveComponents", &EntityPatchParams::RemoveComponents)
+                                                       .Describe("Names of the components to take off the entity")
                                                        .Field("LookAt", &EntityPatchParams::LookAt)
                                                        .Build();
     return Descriptor;

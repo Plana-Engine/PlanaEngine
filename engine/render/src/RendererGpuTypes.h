@@ -367,7 +367,27 @@ struct ExposurePushConstants {
     f32 MaxExposureScale = 4.0f;
     f32 MinMeteredLuminance = 0.04f;
     f32 MaxMeteredLuminance = 16.0f;
+    f32 MeteredLowFraction = 0.1f;
+    f32 MeteredHighFraction = 0.9f;
+    f32 CompensatedFraction = 0.5f;
 };
+
+inline constexpr std::array<u32, 3> LocalExposureGridSize{32, 18, 32};
+inline constexpr usize LocalExposureGridCells =
+    static_cast<usize>(LocalExposureGridSize[0]) * LocalExposureGridSize[1] * (LocalExposureGridSize[2] + 1);
+
+struct LocalExposurePushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 ExposureBufferBindless = 0;
+    u32 LuminanceGridBindless = 0;
+    u32 OffsetGridBindless = 0;
+    f32 HighlightContrastScale = 1.0f;
+    f32 ShadowContrastScale = 1.0f;
+    f32 SurroundingsFraction = 0.0f;
+    f32 MinExposureEv = 0.0f;
+    f32 MaxExposureEv = 0.0f;
+};
+static_assert(sizeof(LocalExposurePushConstants) == 36, "LocalExposurePushConstants must be 36 bytes");
 
 struct GpuFogParams {
     core::Mat4 ViewToCameraRelative{1.0f};
@@ -540,7 +560,7 @@ struct ToneMapPushConstants {
     u32 ExposureBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ToneMapOperator = 0;
     u32 ToneCurveBufferBindless = rhi::Device::InvalidBindlessIndex;
-    f32 ManualExposureScale = 1.0f;
+    u32 LocalExposureGridBindless = rhi::Device::InvalidBindlessIndex;
     f32 BloomIntensity = 0.0f;
     u32 BloomTextureBindless = rhi::Device::InvalidBindlessIndex;
     u32 LutTextureBindless = rhi::Device::InvalidBindlessIndex;

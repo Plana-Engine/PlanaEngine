@@ -25,7 +25,12 @@ namespace {
     const core::Json& PropertySchema
 ) {
     core::Json Schema = Params.BuildJsonSchema();
-    Schema["properties"][Key] = PropertySchema;
+    core::Json& Property = Schema["properties"][Key];
+    core::Json Described = PropertySchema;
+    if (Property.Contains("description")) {
+        Described["description"] = Property["description"];
+    }
+    Property = std::move(Described);
     return Schema;
 }
 

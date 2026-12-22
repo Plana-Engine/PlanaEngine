@@ -1,9 +1,11 @@
+#include "LocalExposureGrid.slang"
+
 struct ToneMapPushConstants {
     uint HdrTextureBindless;
     uint ExposureBufferBindless;
     uint ToneMapOperator;
     uint ToneCurveBufferBindless;
-    float ManualExposureScale;
+    uint LocalExposureGridBindless;
     float BloomIntensity;
     uint BloomTextureBindless;
     uint LutTextureBindless;
@@ -46,6 +48,7 @@ struct ToneCurveSettings {
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<float2> LocalExposureGrids[];
 [[vk::binding(1, 0)]] StructuredBuffer<ToneCurveSettings> ToneCurveBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ToneMapPushConstants> Push;
@@ -61,6 +64,23 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
     Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
     return Out;
+}
+
+float SampleLocalExposure(float2 Uv, float Ev) {
+    const float3 Position = float3(Uv * float2(LocalExposureGridSize.xy) - 0.5, EvToLocalExposureSlice(Ev));
+    const float3 Lower = floor(Position);
+    const float3 Fraction = Position - Lower;
+    float2 Sum = float2(0.0, 0.0);
+    [unroll]
+    for (uint Corner = 0u; Corner < 8u; ++Corner) {
+        const uint3 Bits = uint3(Corner & 1u, (Corner >> 1u) & 1u, (Corner >> 2u) & 1u);
+        const uint3 Cell = uint3(clamp(int3(Lower) + int3(Bits), int3(0, 0, 0), int3(LocalExposureGridSize) - 1));
+        const float3 Weights = lerp(1.0 - Fraction, Fraction, float3(Bits));
+        Sum += LocalExposureGrids[NonUniformResourceIndex(Push.LocalExposureGridBindless)][LocalExposureCell(
+                   Cell.xy, Cell.z)] *
+               (Weights.x * Weights.y * Weights.z);
+    }
+    return exp2(Sum.x / max(Sum.y, 1e-6));
 }
 
 ToneCurveSettings LoadToneCurve() {
@@ -337,9 +357,12 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Hdr =
         BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(Input.Uv, 0.0).rgb;
 
-    float Exposure = Push.ManualExposureScale;
+    float Exposure = 1.0;
     if (Push.ExposureBufferBindless != 0xFFFFFFFFu) {
         Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
+    }
+    if (Push.LocalExposureGridBindless != 0xFFFFFFFFu) {
+        Hdr *= SampleLocalExposure(Input.Uv, ExposedEv(Hdr * Exposure));
     }
 
     if (Push.DiffusionTextureBindless != 0xFFFFFFFFu) {
