@@ -343,7 +343,8 @@ struct GpuDeformedVertex {
     u32 OutlineNormal = 0;
 };
 
-// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex buffer.
+// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex
+// buffer.
 struct DeformPushConstants {
     u32 VertexBufferBindless = InvalidBindlessIndex;
     u32 DeformedVertexBufferBindless = InvalidBindlessIndex;

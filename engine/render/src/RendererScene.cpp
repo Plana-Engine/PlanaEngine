@@ -243,6 +243,23 @@ std::vector<GpuActiveMorphChannel> MergeMorphChannels(
     return core::Vec3{Wrap(Position.X), Wrap(Position.Y), Wrap(Position.Z)};
 }
 
+// A mesh of many small submeshes is deformed in one dispatch when its vertices lie next to each other.
+[[nodiscard]] bool ContinuesDeformJob(const DeformPushConstants& Previous, const DeformPushConstants& Next) {
+    const u32 Count = Previous.VertexCount;
+    return Next.SourceVertexBase == Previous.SourceVertexBase + Count &&
+        Next.DeformedVertexBase == Previous.DeformedVertexBase + Count &&
+        Next.HasOutlineNormal == Previous.HasOutlineNormal &&
+        (Next.HasOutlineNormal == 0u || Next.ExtraVertexBase == Previous.ExtraVertexBase + Count) &&
+        Next.BoneCount == Previous.BoneCount && Next.BonePaletteOffset == Previous.BonePaletteOffset &&
+        Next.PreviousBonePaletteOffset == Previous.PreviousBonePaletteOffset &&
+        (Next.BoneCount == 0u || Next.SkinVertexBase == Previous.SkinVertexBase + Count) &&
+        Next.ActiveMorphCount == Previous.ActiveMorphCount &&
+        (Next.ActiveMorphCount == 0u ||
+         (Next.ActiveMorphOffset == Previous.ActiveMorphOffset &&
+          Next.MorphVertexStride == Previous.MorphVertexStride &&
+          Next.MorphDeltaBase == Previous.MorphDeltaBase + Count));
+}
+
 }  // namespace
 
 bool Renderer::ImplState::ResolveObjectSlices(
@@ -402,8 +419,12 @@ void Renderer::ImplState::AppendDeformJob(
     Job.MorphVertexStride = Slice.MorphVertexStride;
     Job.ActiveMorphOffset = Morphs.Offset;
     Job.ActiveMorphCount = Morphs.Count;
-    F.DeformJobs.push_back(Job);
     F.DeformedVertexCount += Slice.VertexCount;
+    if (F.DeformJobs.empty() || !ContinuesDeformJob(F.DeformJobs.back(), Job)) {
+        F.DeformJobs.push_back(Job);
+    } else {
+        F.DeformJobs.back().VertexCount += Job.VertexCount;
+    }
 }
 
 void Renderer::ImplState::AppendObjectInstances(
