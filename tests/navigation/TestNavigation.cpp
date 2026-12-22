@@ -24,7 +24,7 @@ void SpawnLevel(world::World& World, f64 WallEndZ) {
     const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Position, core::Vec3 HalfExtents) {
         const world::EntityId Entity = World.Spawn(Name);
         World.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{.Position = Position});
-        World.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtents = HalfExtents;
+        World.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtentsM = HalfExtents;
     };
     SpawnBox("Floor", {0.0, -0.1, 0.0}, {6.0f, 0.1f, 6.0f});
     World.AddOrReplace<navigation::NavigationSurfaceComponent>(World.Spawn("NavigationSurface"));
@@ -83,7 +83,7 @@ TEST_CASE(
     const core::Vec3 To{3.0f, 0.0f, -3.0f};
     const world::EntityId Block = World.Spawn("Block");
     World.AddOrReplace<world::TransformComponent>(Block, world::TransformComponent{.Position = {0.0, 1.0, 4.5}});
-    World.AddOrReplace<physics::ColliderComponent>(Block).HalfExtents = {0.25f, 1.0f, 1.5f};
+    World.AddOrReplace<physics::ColliderComponent>(Block).HalfExtentsM = {0.25f, 1.0f, 1.5f};
     World.SendRequest(navigation::NavigationRebuildRequest{});
     World.SendRequest(navigation::NavigationRebuildRequest{});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -211,7 +211,7 @@ TEST_CASE(
     SpawnLevel(World, 3.0);
     const world::EntityId Door = World.Spawn("Door");
     World.AddOrReplace<world::TransformComponent>(Door, world::TransformComponent{.Position = {3.0, 0.0, 0.0}});
-    World.AddOrReplace<physics::ColliderComponent>(Door).HalfExtents = {0.03f, 1.0f, 1.0f};
+    World.AddOrReplace<physics::ColliderComponent>(Door).HalfExtentsM = {0.03f, 1.0f, 1.0f};
     World.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     REQUIRE(Navigation.TryGetMesh() != nullptr);
@@ -224,7 +224,7 @@ TEST_CASE(
     }
     const world::EntityId Crate = World.Spawn("Crate");
     World.AddOrReplace<world::TransformComponent>(Crate, world::TransformComponent{.Position = {-3.0, 0.5, 3.0}});
-    World.AddOrReplace<physics::ColliderComponent>(Crate).HalfExtents = {0.5f, 0.5f, 0.5f};
+    World.AddOrReplace<physics::ColliderComponent>(Crate).HalfExtentsM = {0.5f, 0.5f, 0.5f};
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     CHECK(Navigation.GetMeshVersion() == BuiltVersion);
 

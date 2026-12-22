@@ -48,8 +48,8 @@ struct RagdollComponent {
     bool AutoRecoverWhenSettled = true;
 
     f32 TotalMassKg = 75.0f;
-    f32 LinearDamping = 0.28f;
-    f32 AngularDamping = 0.90f;
+    f32 LinearDampingPerSec = 0.28f;
+    f32 AngularDampingPerSec = 0.90f;
     f32 Friction = 0.68f;
     f32 Restitution = 0.06f;
     f32 JointMaxFrictionTorqueNm = 9.0f;

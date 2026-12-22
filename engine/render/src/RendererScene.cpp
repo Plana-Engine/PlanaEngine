@@ -650,12 +650,12 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
     Globals.ToonLightParams = core::Vec4{
         ToonConfig.Shading.DirectLightScale,
         ToonConfig.Shading.AmbientScale,
-        ToonConfig.Shading.IblFlatten,
-        ToonConfig.Shading.MinShadowLight,
+        ToonConfig.Shading.IblFlattenBlend,
+        ToonConfig.Shading.MinShadowLightRatio,
     };
     Globals.ToonIndirectParams = core::Vec4{
-        ToonConfig.Shading.IndirectCameraPull,
-        ToonConfig.Shading.IndirectHeadSpherical,
+        ToonConfig.Shading.IndirectCameraPullBlend,
+        ToonConfig.Shading.IndirectHeadSphericalBlend,
         ToonConfig.Shading.IndirectMaxSaturation,
         ToonConfig.Shading.IndirectSkinSaturation,
     };
@@ -666,8 +666,8 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
         ToonConfig.Shading.OutlineFlattenViewZBlend,
     };
     Globals.ToonLightLimitParams = core::Vec4{
-        ToonConfig.Shading.LightMax,
-        ToonConfig.Shading.RimLightFacing,
+        ToonConfig.Shading.LightMaxRatio,
+        ToonConfig.Shading.RimLightFacingBlend,
         ToonConfig.Shading.RimFresnelExponent,
         ToonConfig.Shading.RimDarkStrength,
     };
@@ -701,7 +701,7 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
         ToonConfig.Shading.RimEnabled ? 1.0f : 0.0f,
     };
     Globals.ToonFaceParams = core::Vec4{
-        ToonConfig.Shading.FaceSdfSoftness,
+        ToonConfig.Shading.FaceSdfSoftnessRatio,
         ToonConfig.Shading.FaceSphericalNormalBlend,
         ToonConfig.Shading.FaceNoseLineStrength,
         ToonConfig.Shading.EyeAlwaysLitRatio,
@@ -715,17 +715,17 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
     Globals.ToonHairSpecularParams = core::Vec4{
         ToonConfig.Shading.HairSpecularStrength,
         ToonConfig.Shading.HairSpecularExponent,
-        ToonConfig.Shading.HairSpecularShift,
+        ToonConfig.Shading.HairSpecularShiftRatio,
         ToonConfig.Shading.HairSphericalBlend,
     };
     Globals.ToonHairSpecularParams2 = core::Vec4{
         ToonConfig.Shading.HairSecondaryStrength,
         ToonConfig.Shading.HairSecondaryExponent,
-        ToonConfig.Shading.HairSecondaryShift,
+        ToonConfig.Shading.HairSecondaryShiftRatio,
         ToonConfig.Shading.HairViewLockBlend,
     };
     Globals.ToonEyeParams = core::Vec4{
-        ToonConfig.Shading.EyeParallaxDepth,
+        ToonConfig.Shading.EyeParallaxDepthUv,
         ToonConfig.Shading.EyeHighlightStrength,
         ToonConfig.Shading.EyeHighlightExponent,
         ToonConfig.Shading.SeeThroughOpacity,
@@ -743,7 +743,7 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
         ToonConfig.Shading.OutlineFadeStartM + ToonConfig.Shading.OutlineFadeLengthM,
     };
     Globals.ToonOutlineColorAndBias =
-        core::Vec4{ToonConfig.Shading.OutlineDarkTint, ToonConfig.Shading.OutlineDepthBias};
+        core::Vec4{ToonConfig.Shading.OutlineDarkTint, ToonConfig.Shading.OutlineDepthBiasNdc};
     Globals.ToonRampAtlasBindless = LookTextures.ToonRampAtlasBindless;
     Globals.ToonMatCapBindless = LookTextures.ToonMatCapBindless;
     Globals.PrepassDepthBindless = F.RunDepthPrepass ? Targets.PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
@@ -816,7 +816,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.CascadeCount = ActiveCascadeCount;
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
-    Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBias;
+    Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBiasM;
     Globals.ShadowPcfRadius = ActiveScene.PostProcess.Advanced.SunShadowFilterScale /
         static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;

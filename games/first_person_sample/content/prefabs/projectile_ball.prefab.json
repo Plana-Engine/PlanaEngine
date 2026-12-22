@@ -19,7 +19,7 @@
         },
         "RigidBody": {
           "continuous_collision_detection": true,
-          "linear_damping": 0.02
+          "linear_damping_per_sec": 0.02
         }
       }
     }

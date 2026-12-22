@@ -95,7 +95,7 @@ TEST_CASE(
     WorldRef.AddOrReplace<world::TransformComponent>(CameraWall, CameraWallTransform);
     auto& CameraWallCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(CameraWall);
     CameraWallCollider.Shape = physics::ColliderShapeKind::Box;
-    CameraWallCollider.HalfExtents = core::Vec3{0.9f, 0.6f, 0.15f};
+    CameraWallCollider.HalfExtentsM = core::Vec3{0.9f, 0.6f, 0.15f};
 
     f64 MaxPlayerDriftSquared = 0.0;
     auto StepAndTrackDrift = [&](plana::i32 Frames) {

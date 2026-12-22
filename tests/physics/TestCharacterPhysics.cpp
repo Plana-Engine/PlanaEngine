@@ -227,7 +227,7 @@ TEST_CASE(
     );
     auto& FloorCollider = World.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
-    FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+    FloorCollider.HalfExtentsM = core::Vec3{200.0f, 0.5f, 200.0f};
 
     const world::EntityId Driver = World.Spawn("TestDriver");
     World.AddOrReplace<world::TransformComponent>(
@@ -262,7 +262,7 @@ TEST_CASE(
     );
     auto& TriggerCollider = World.AddOrReplace<physics::ColliderComponent>(ZoneTrigger);
     TriggerCollider.Shape = physics::ColliderShapeKind::Box;
-    TriggerCollider.HalfExtents = core::Vec3{1.0f, 1.0f, 1.0f};
+    TriggerCollider.HalfExtentsM = core::Vec3{1.0f, 1.0f, 1.0f};
     World.AddOrReplace<physics::SensorComponent>(ZoneTrigger);
 
     World.ClearMessages();

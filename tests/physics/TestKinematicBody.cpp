@@ -31,7 +31,7 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Platform).MotionKind = physics::BodyMotionKind::Kinematic;
     auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Platform);
     Collider.Shape = physics::ColliderShapeKind::Sphere;
-    Collider.Radius = 0.25f;
+    Collider.RadiusM = 0.25f;
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTick = [&]() {

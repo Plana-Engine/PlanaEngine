@@ -320,7 +320,7 @@ struct DirectionalLightComponent {
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
     f32 IlluminanceLux = 100000.0f;
     f32 ShadowMaxDistanceM = 85.0f;
-    f32 ShadowNormalBias = 0.025f;
+    f32 ShadowNormalBiasM = 0.025f;
     u32 ShadowCascadeCount = 4;
     f32 ContactShadowLengthM = 0.0f;
 

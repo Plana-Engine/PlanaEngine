@@ -18,7 +18,7 @@
           "color": [0.62, 0.7, 1.0],
           "illuminance_lux": 40.0,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.02
+          "shadow_normal_bias_m": 0.02
         },
         "Environment": {
           "ground_color": [0.03, 0.03, 0.035],

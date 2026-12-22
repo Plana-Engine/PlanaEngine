@@ -281,7 +281,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     auto& HitboxCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(HitboxEntity);
     HitboxCollider.Shape = physics::ColliderShapeKind::Sphere;
     HitboxCollider.Layer = physics::HitboxPhysicsLayer;
-    HitboxCollider.Radius = 0.35f;
+    HitboxCollider.RadiusM = 0.35f;
 
     const world::EntityId FallingProp = WorldRef.Spawn("FallingPropThroughHitbox");
     WorldRef.AddOrReplace<world::TransformComponent>(
@@ -292,7 +292,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     PropRigidBody.MotionKind = physics::BodyMotionKind::Dynamic;
     auto& PropCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(FallingProp);
     PropCollider.Shape = physics::ColliderShapeKind::Sphere;
-    PropCollider.Radius = 0.25f;
+    PropCollider.RadiusM = 0.25f;
 
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
@@ -387,7 +387,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         Hero,
-        core::Json{{"Ragdoll", {{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}}}
+        core::Json{{"Ragdoll", {{"linear_damping_per_sec", 0.65f}, {"total_mass_kg", 88.0f}}}}
     ));
     REQUIRE(Engine.StepFrame());
     CHECK(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());

@@ -531,8 +531,8 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
         core::Json{
             {"shading_indirect_max_saturation", 0.3},
             {"shading_indirect_max_value_ratio", 1.5},
-            {"ramp_cloth_shadow_threshold", 0.42},
-            {"ramp_metal_shadow_softness", 0.02},
+            {"ramp_cloth_shadow_threshold_ratio", 0.42},
+            {"ramp_metal_shadow_softness_ratio", 0.02},
             {"shading_shadow_cool_blend", 0.65},
             {"shading_hair_spherical_blend", 0.8},
             {"shading_see_through_max_depth_m", 0.22},
@@ -541,18 +541,18 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     ));
     CHECK(Toon.Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
     CHECK(Toon.Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
-    CHECK(Toon.RampCloth.ShadowThreshold == Catch::Approx(0.42f));
-    CHECK(Toon.RampMetal.ShadowSoftness == Catch::Approx(0.02f));
+    CHECK(Toon.RampCloth.ShadowThresholdRatio == Catch::Approx(0.42f));
+    CHECK(Toon.RampMetal.ShadowSoftnessRatio == Catch::Approx(0.02f));
     CHECK(Toon.Shading.ShadowCoolBlend == Catch::Approx(0.65f));
 
     const render_extract::ToonComponent Before = Toon;
     for (const core::Json& Bad : {
-             core::Json{{"ramp_skin_shadow_threshold", 1.5}},
-             core::Json{{"ramp_cloth_shadow_threshold", -0.1}},
+             core::Json{{"ramp_skin_shadow_threshold_ratio", 1.5}},
+             core::Json{{"ramp_cloth_shadow_threshold_ratio", -0.1}},
              core::Json{{"shading_indirect_max_saturation", 1.5}},
              core::Json{{"shading_self_shadow_skip_m", -0.1}},
-             core::Json{{"shading_light_max", 0.0}},
-             core::Json{{"shading_rim_light_facing", 1.5}},
+             core::Json{{"shading_light_max_ratio", 0.0}},
+             core::Json{{"shading_rim_light_facing_blend", 1.5}},
              core::Json{{"shading_rim_fresnel_exponent", 0.1}},
              core::Json{{"shading_shadow_cool_blend", 1.2}},
              core::Json{{"shading_see_through_max_depth_m", 0.0}},
@@ -574,16 +574,16 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
         Catch::Approx(Toon.RampSkin.ShadowTint.x)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].ShadowThreshold ==
-        Catch::Approx(Toon.RampHair.ShadowThreshold)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].ShadowThresholdRatio ==
+        Catch::Approx(Toon.RampHair.ShadowThresholdRatio)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Cloth)].ShadowThreshold ==
-        Catch::Approx(Toon.RampCloth.ShadowThreshold)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Cloth)].ShadowThresholdRatio ==
+        Catch::Approx(Toon.RampCloth.ShadowThresholdRatio)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Metal)].ShadowSoftness ==
-        Catch::Approx(Toon.RampMetal.ShadowSoftness)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Metal)].ShadowSoftnessRatio ==
+        Catch::Approx(Toon.RampMetal.ShadowSoftnessRatio)
     );
     CHECK(Settings.Shading.OutlineFadeLengthM == Catch::Approx(Toon.Shading.OutlineFadeLengthM));
 
@@ -928,7 +928,7 @@ TEST_CASE(
         core::Json{
             {"DirectionalLight", {{"illuminance_lux", 0.0}}},
             {"Environment", {{"sky_luminance_nits", 0.0}}},
-            {"Toon", {{"shading_light_max", 10.0}, {"shading_local_light_value_preserve_blend", 0.0}}},
+            {"Toon", {{"shading_light_max_ratio", 10.0}, {"shading_local_light_value_preserve_blend", 0.0}}},
         }
     ));
     const world::EntityId TargetSphere = WorldRef.Spawn("LocalLightToonSphere");

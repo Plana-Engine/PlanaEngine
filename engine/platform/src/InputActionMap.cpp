@@ -79,7 +79,8 @@ void SortByText(std::vector<core::StringId>& Names) {
     }
     constexpr f32 LookReferenceHz = 60.0f;
     const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * LookReferenceHz) : 1.0f;
-    core::Vec2 CombinedLook = Frame.LookDelta + ShapedRightStick * (Curve.GamepadLookSensitivity * 12.0f * DeltaScale);
+    core::Vec2 CombinedLook =
+        Frame.LookDelta + ShapedRightStick * (Curve.GamepadLookSensitivityScale * 12.0f * DeltaScale);
     if (Curve.InvertLookY) {
         CombinedLook.y = -CombinedLook.y;
     }
@@ -157,7 +158,7 @@ const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
             .Field("SignedAxisResponseExponent", &GamepadCurveParams::SignedAxisResponseExponent)
             .Describe("Non-linear response curve exponent for signed 1D analog axes")
             .Range(0.25, 4.0)
-            .Field("GamepadLookSensitivity", &GamepadCurveParams::GamepadLookSensitivity)
+            .Field("GamepadLookSensitivityScale", &GamepadCurveParams::GamepadLookSensitivityScale)
             .Describe("Right-stick camera look speed multiplier")
             .Range(0.05, 20.0)
             .Field("InvertLookY", &GamepadCurveParams::InvertLookY)

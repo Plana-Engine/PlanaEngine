@@ -568,13 +568,13 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     REQUIRE(SavedHero["components"].Contains("FootPlacement"));
     CHECK(SavedHero["components"]["FootPlacement"].Contains("sole_height_m"));
     CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("active"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("left_foot_target_model"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("left_foot_target_model_m"));
     CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("weight"));
     CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("pelvis_height_offset_m"));
 
     const core::Json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::All);
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("active"));
-    CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model"));
+    CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model_m"));
     CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
 
     agent::EditorCommandRegistry Commands(Engine);
@@ -600,7 +600,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     const auto* HeroRagdoll = WorldRef.TryGet<physics::RagdollComponent>(Hero);
     REQUIRE(HeroExpression != nullptr);
     REQUIRE(HeroRagdoll != nullptr);
-    HeroExpression->Happy = 0.85f;
+    HeroExpression->HappyWeight = 0.85f;
     HeroExpression->AutoBlinkEnabled = true;
     HeroExpression->BlinkIntervalSec = 0.50f;
     HeroExpression->BlinkDurationSec = 0.20f;

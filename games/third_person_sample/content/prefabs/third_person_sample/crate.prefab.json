@@ -17,8 +17,8 @@
           "mesh_asset_path": "engine://primitives/box"
         },
         "RigidBody": {
-          "angular_damping": 0.15,
-          "linear_damping": 0.08,
+          "angular_damping_per_sec": 0.15,
+          "linear_damping_per_sec": 0.08,
           "mass_kg": 18.0
         },
         "Tag": {

@@ -305,7 +305,7 @@ def shot(name, position, target, fov_y_deg, is_active=False):
         "Camera": {} if is_active else {"is_active": False},
         "DepthOfField": {"aperture_f_stop": 64.0, "focus_distance_m": round(math.hypot(*offset), 4)},
         "Exposure": {"ev100": OUTDOOR_EV100},
-        "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity": 0.05},
+        "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity_scale": 0.05},
         "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
         "Transform": {"position": position, "rotation": [round(pitch, 4), round(yaw, 4), 0.0]},
     }
@@ -331,7 +331,7 @@ def sky_and_sun():
                 "contact_shadow_length_m": 0.15,
                 "illuminance_lux": 94000.0,
                 "shadow_max_distance_m": 40.0,
-                "shadow_normal_bias": 0.012,
+                "shadow_normal_bias_m": 0.012,
             },
             "Environment": {
                 "sky_luminance_nits": 15000.0,

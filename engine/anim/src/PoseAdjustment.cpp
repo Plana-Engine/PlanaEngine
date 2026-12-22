@@ -344,14 +344,14 @@ std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item
         {.Thigh = Joints.LeftThigh,
          .Calf = Joints.LeftCalf,
          .Foot = Joints.LeftFoot,
-         .TargetModel = {Foot.LeftFootTargetModel.x, GroundM[0], Foot.LeftFootTargetModel.z},
-         .NormalModel = Foot.LeftFootNormalModel,
+         .TargetModel = {Foot.LeftFootTargetModelM.x, GroundM[0], Foot.LeftFootTargetModelM.z},
+         .NormalModel = Foot.LeftFootModelNormal,
          .OutwardSign = 1.0f},
         {.Thigh = Joints.RightThigh,
          .Calf = Joints.RightCalf,
          .Foot = Joints.RightFoot,
-         .TargetModel = {Foot.RightFootTargetModel.x, GroundM[1], Foot.RightFootTargetModel.z},
-         .NormalModel = Foot.RightFootNormalModel,
+         .TargetModel = {Foot.RightFootTargetModelM.x, GroundM[1], Foot.RightFootTargetModelM.z},
+         .NormalModel = Foot.RightFootModelNormal,
          .OutwardSign = -1.0f},
     }};
 }
@@ -364,8 +364,8 @@ void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
     }
     const FootPlacementComponent& Settings = *Item.FootComponent;
     const std::array<f32, 2> TargetM{
-        Item.FootRun->LeftFootTargetModel.y,
-        Item.FootRun->RightFootTargetModel.y,
+        Item.FootRun->LeftFootTargetModelM.y,
+        Item.FootRun->RightFootTargetModelM.y,
     };
     const f32 DeltaSec = MakeLocomotionFrame(Item).DeltaSec;
     const f32 RiseM = VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y));
@@ -607,12 +607,12 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     }
 
     if (const HandIkComponent* Hand = Item.HandComponent; Hand != nullptr && Hand->Enabled && Hand->Weight > 1e-3f) {
-        const f32 LPoleLength = glm::length(Hand->LeftPoleModel);
-        const core::Vec3 LPoleUnit = (LPoleLength > 1e-4f) ? (Hand->LeftPoleModel / LPoleLength)
-                                                           : glm::normalize(HandIkComponent{}.LeftPoleModel);
-        const f32 RPoleLength = glm::length(Hand->RightPoleModel);
-        const core::Vec3 RPoleUnit = (RPoleLength > 1e-4f) ? (Hand->RightPoleModel / RPoleLength)
-                                                           : glm::normalize(HandIkComponent{}.RightPoleModel);
+        const f32 LPoleLength = glm::length(Hand->LeftPoleModelDirection);
+        const core::Vec3 LPoleUnit = (LPoleLength > 1e-4f) ? (Hand->LeftPoleModelDirection / LPoleLength)
+                                                           : glm::normalize(HandIkComponent{}.LeftPoleModelDirection);
+        const f32 RPoleLength = glm::length(Hand->RightPoleModelDirection);
+        const core::Vec3 RPoleUnit = (RPoleLength > 1e-4f) ? (Hand->RightPoleModelDirection / RPoleLength)
+                                                           : glm::normalize(HandIkComponent{}.RightPoleModelDirection);
 
         if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
             (void)SolveTwoBoneIk(
@@ -625,7 +625,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                     .RootJointIndex = State.Joints.LeftUpperArm,
                     .MidJointIndex = State.Joints.LeftLowerArm,
                     .EndJointIndex = State.Joints.LeftHand,
-                    .TargetModelPosition = Hand->LeftTargetModel,
+                    .TargetModelPosition = Hand->LeftTargetModelM,
                     .PoleVectorModelDirection = LPoleUnit,
                     .Weight = Hand->Weight,
                 },
@@ -643,7 +643,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                     .RootJointIndex = State.Joints.RightUpperArm,
                     .MidJointIndex = State.Joints.RightLowerArm,
                     .EndJointIndex = State.Joints.RightHand,
-                    .TargetModelPosition = Hand->RightTargetModel,
+                    .TargetModelPosition = Hand->RightTargetModelM,
                     .PoleVectorModelDirection = RPoleUnit,
                     .Weight = Hand->Weight,
                 },

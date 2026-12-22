@@ -13,7 +13,7 @@
         "PostProcess": {
           "ao_enabled": true,
           "bloom_enabled": true,
-          "bloom_intensity": 0.08,
+          "bloom_intensity_scale": 0.08,
           "color_grading_enabled": true,
           "color_grading_highlight_tint": [1.04, 1.01, 0.96],
           "color_grading_saturation": 1.06,

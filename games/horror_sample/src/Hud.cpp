@@ -42,7 +42,7 @@ core::WorldPosition64 PromptPositionOf(UpdateHudWorld& World, world::EntityId Ta
     if (Collider == nullptr) {
         return Place->Position;
     }
-    return Place->TransformPoint(Collider->LocalOffset);
+    return Place->TransformPoint(Collider->LocalOffsetM);
 }
 
 void UpdateHud(UpdateHudWorld& World) {

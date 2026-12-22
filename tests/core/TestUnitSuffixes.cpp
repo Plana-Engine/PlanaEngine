@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -20,100 +19,18 @@
 
 namespace {
 
-constexpr std::array<std::string_view, 28> UnitSuffixes{
-    "M",   "Mm", "Kg",    "Sec", "Ms", "Deg",  "Rad",    "Mps",    "Mps2",  "Kmh",    "Hz",   "Nm",     "N",     "Ns",
-    "Rpm", "Ev", "Ev100", "Lux", "Lm", "Nits", "Pixels", "Frames", "Ticks", "PerSec", "PerM", "PerMps", "FStop", "Db",
+constexpr std::array<std::string_view, 31> UnitSuffixes{
+    "M",     "Mm",     "Kg",   "Sec",    "Ms",    "Deg",   "Rad", "Mps", "Mps2",       "Kmh",    "Hz",
+    "Nm",    "N",      "Ns",   "Rpm",    "Ev",    "Ev100", "Lux", "Lm",  "Nits",       "Pixels", "Frames",
+    "Ticks", "PerSec", "PerM", "PerMps", "FStop", "Db",    "Uv",  "Ndc", "DegPerUnit",
 };
 
-constexpr std::array<std::string_view, 29> UnitlessSuffixes{
+constexpr std::array<std::string_view, 30> UnitlessSuffixes{
     "Scale",    "Ratio", "Strength",  "Factor",     "Multiplier", "Coefficient", "Weight",   "Fraction",
     "Blend",    "Alpha", "Exponent",  "Saturation", "Tint",       "Color",       "Opacity",  "Albedo",
     "Phase",    "Input", "Direction", "Axis",       "Normal",     "Contrast",    "Friction", "Restitution",
-    "Deadzone", "Pivot", "Split",     "Roughness",  "Params",
+    "Deadzone", "Pivot", "Split",     "Roughness",  "Params",     "Anisotropy",
 };
-
-constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
-    "Toon.RampDefault.ShadowThreshold",
-    "Toon.RampDefault.ShadowSoftness",
-    "Toon.RampDefault.DeepShadowThreshold",
-    "Toon.RampDefault.DeepShadowSoftness",
-    "Toon.RampSkin.ShadowThreshold",
-    "Toon.RampSkin.ShadowSoftness",
-    "Toon.RampSkin.DeepShadowThreshold",
-    "Toon.RampSkin.DeepShadowSoftness",
-    "Toon.RampHair.ShadowThreshold",
-    "Toon.RampHair.ShadowSoftness",
-    "Toon.RampHair.DeepShadowThreshold",
-    "Toon.RampHair.DeepShadowSoftness",
-    "Toon.RampCloth.ShadowThreshold",
-    "Toon.RampCloth.ShadowSoftness",
-    "Toon.RampCloth.DeepShadowThreshold",
-    "Toon.RampCloth.DeepShadowSoftness",
-    "Toon.RampMetal.ShadowThreshold",
-    "Toon.RampMetal.ShadowSoftness",
-    "Toon.RampMetal.DeepShadowThreshold",
-    "Toon.RampMetal.DeepShadowSoftness",
-    "Toon.Shading.IblFlatten",
-    "Toon.Shading.MinShadowLight",
-    "Toon.Shading.LightMax",
-    "Toon.Shading.RimLightFacing",
-    "Toon.Shading.IndirectCameraPull",
-    "Toon.Shading.IndirectHeadSpherical",
-    "Toon.Shading.FaceSdfSoftness",
-    "Toon.Shading.HairSpecularShift",
-    "Toon.Shading.HairSecondaryShift",
-    "Toon.Shading.EyeParallaxDepth",
-    "Toon.Shading.OutlineDepthBias",
-    "PostProcess.Bloom.Threshold",
-    "PostProcess.Bloom.SoftKnee",
-    "PostProcess.Bloom.Intensity",
-    "PostProcess.Bloom.Scatter",
-    "PostProcess.Ao.FalloffRange",
-    "PostProcess.Ao.Power",
-    "Fog.Fog.Density",
-    "Fog.Fog.HeightDensity",
-    "Fog.Fog.HeightBaseY",
-    "Fog.Fog.HeightFalloff",
-    "Fog.Fog.Anisotropy",
-    "Fog.Fog.AmbientRadiance",
-    "ThirdPersonCamera.LookSensitivityDegPerUnit",
-    "FirstPersonCamera.LookSensitivityDegPerUnit",
-    "GamepadCurveParams.GamepadLookSensitivity",
-    "DirectionalLight.ShadowNormalBias",
-    "RenderTuningParams.ExposureAdaptationSpeed",
-    "RigidBody.LinearDamping",
-    "RigidBody.AngularDamping",
-    "Collider.HalfExtents",
-    "Collider.Radius",
-    "Collider.HalfHeight",
-    "Collider.LocalOffset",
-    "Collider.FrictionOverride",
-    "Collider.RestitutionOverride",
-    "Ragdoll.LinearDamping",
-    "Ragdoll.AngularDamping",
-    "Animator.PlaybackSpeed",
-    "FootPlacement.PelvisInterpSpeed",
-    "FootPlacement.BlendOutSpeed",
-    "FootPlacementRuntime.LeftFootTargetModel",
-    "FootPlacementRuntime.RightFootTargetModel",
-    "FootPlacementRuntime.LeftFootNormalModel",
-    "FootPlacementRuntime.RightFootNormalModel",
-    "HandIk.LeftTargetModel",
-    "HandIk.RightTargetModel",
-    "HandIk.LeftPoleModel",
-    "HandIk.RightPoleModel",
-    "Expression.Happy",
-    "Expression.Angry",
-    "Expression.Sad",
-    "Expression.Relaxed",
-    "Expression.Surprised",
-    "Expression.Blink",
-    "Expression.Aa",
-    "Expression.Ih",
-    "Expression.Ou",
-    "Expression.Ee",
-    "Expression.Oh",
-});
 
 std::vector<std::string> SplitWords(std::string_view Name) {
     const plana::usize Dot = Name.rfind('.');
@@ -188,7 +105,6 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
 
     std::set<std::string, std::less<>> Seen;
     std::ostringstream Missing;
-    std::set<std::string, std::less<>> LegacySeen;
     for (const core::TypeDescriptor* Type : Types) {
         REQUIRE(Type != nullptr);
         if (!Seen.insert(Type->Name).second) {
@@ -198,33 +114,15 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
             if (!IsMeasuredKind(Field.Kind) || EndsWithKnownSuffix(Field.CppName)) {
                 continue;
             }
-            const std::string FullName = Type->Name + "." + Field.CppName;
-            if (std::ranges::find(LegacyFieldsWithoutUnit, FullName) != LegacyFieldsWithoutUnit.end()) {
-                LegacySeen.insert(FullName);
-            } else {
-                Missing << "\n  " << FullName;
-            }
+            Missing << "\n  " << Type->Name << "." << Field.CppName;
         }
     }
-    std::ostringstream Stale;
-    for (const std::string_view Legacy : LegacyFieldsWithoutUnit) {
-        if (!LegacySeen.contains(Legacy)) {
-            Stale << "\n  " << Legacy;
-        }
-    }
-
     INFO(
         "Name the unit at the end of each field (AGENTS.md rule `names`; allowed: M, Kg, Sec, Deg, Rad, Mps, "
         "Kmh, Hz, ... or a unitless word such as Scale/Ratio/Weight, see TestUnitSuffixes.cpp):"
         << Missing.str()
     );
     CHECK(Missing.str().empty());
-    INFO(
-        "These legacy entries now have a unit (or no longer exist); delete their lines from "
-        "LegacyFieldsWithoutUnit:"
-        << Stale.str()
-    );
-    CHECK(Stale.str().empty());
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);

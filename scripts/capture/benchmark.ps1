@@ -50,7 +50,7 @@ function Get-PbrScenePath {
                 illuminance_lux = 100000.0
                 shadow_cascade_count = 4
                 shadow_max_distance_m = 85.0
-                shadow_normal_bias = 0.025
+                shadow_normal_bias_m = 0.025
             }
             Environment = @{
                 sky_zenith_color = @(0.09, 0.26, 0.68)
