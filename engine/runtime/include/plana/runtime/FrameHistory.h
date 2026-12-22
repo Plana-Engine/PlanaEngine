@@ -46,4 +46,4 @@ private:
     usize Count = 0;
 };
 
-}
+}  // namespace plana::runtime

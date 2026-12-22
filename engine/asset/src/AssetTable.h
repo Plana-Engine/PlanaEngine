@@ -245,4 +245,4 @@ private:
     std::unordered_map<std::string, HandleType> ByKey;
 };
 
-}
+}  // namespace plana::asset

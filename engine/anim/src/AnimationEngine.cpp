@@ -84,7 +84,7 @@ bool ApplyTickRequests(
     return ExternalDrive;
 }
 
-}
+}  // namespace
 
 struct AnimationEngine::ImplState {
     std::map<world::EntityId, EntityAnimationCache> CachesByEntity;
@@ -702,7 +702,7 @@ namespace {
     };
 }
 
-}
+}  // namespace
 
 void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<AnimationTuningParams>();
@@ -1281,7 +1281,7 @@ core::Json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
     };
 }
 
-}
+}  // namespace
 
 core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
     if (!Impl || !TargetWorld.IsAlive(Entity)) {
@@ -1475,4 +1475,4 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
     return Out;
 }
 
-}
+}  // namespace plana::anim

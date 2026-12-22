@@ -230,7 +230,7 @@ constexpr u32 MaxClipWaitFrames = 120;
     };
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -493,4 +493,4 @@ core::Result<core::Json> EditorCommandRegistry::HandlePerformanceSnapshot(const 
     );
 }
 
-}
+}  // namespace plana::agent

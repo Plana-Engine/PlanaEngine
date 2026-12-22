@@ -105,7 +105,7 @@ void BlendOutFootPlacement(
     }
 }
 
-}
+}  // namespace
 
 void UpdateFootPlacement(
     const FootPlacementComponent& Foot,
@@ -148,4 +148,4 @@ void UpdateFootPlacement(
     FootRun.Weight = glm::mix(FootRun.Weight, 1.0f, InterpAlpha);
 }
 
-}
+}  // namespace plana::anim

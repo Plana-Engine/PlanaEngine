@@ -105,4 +105,4 @@ private:
 
 [[nodiscard]] core::Result<void> AddTextSystems(UiScheduler& Systems);
 
-}
+}  // namespace plana::ui

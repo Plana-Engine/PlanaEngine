@@ -182,4 +182,4 @@ private:
     std::string Error;
 };
 
-}
+}  // namespace plana::core

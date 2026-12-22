@@ -775,4 +775,4 @@ bool Renderer::ImplState::EnsureGpuStorageBuffer(
     return true;
 }
 
-}
+}  // namespace plana::render

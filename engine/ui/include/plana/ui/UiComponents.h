@@ -626,7 +626,7 @@ struct UiListRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}
+}  // namespace plana::ui
 
 namespace plana::core {
 
@@ -670,4 +670,4 @@ struct FieldCodec<ui::UiTextArgs> {
     [[nodiscard]] static Result<ui::UiTextArgs> FromJson(const Json& Value);
 };
 
-}
+}  // namespace plana::core

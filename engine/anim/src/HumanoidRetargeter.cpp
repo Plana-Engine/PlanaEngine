@@ -101,7 +101,7 @@ void SampleMorphWeightChannels(
     }
 }
 
-}
+}  // namespace
 
 RetargetRigPair BuildRetargetRigPair(
     const asset::SkeletonAssetData* OptionalSourceSkeleton,
@@ -277,4 +277,4 @@ void SampleClipRetargeted(
     }
 }
 
-}
+}  // namespace plana::anim

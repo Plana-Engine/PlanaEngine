@@ -26,4 +26,4 @@ f32 DecibelsToGain(f32 VolumeDb) {
     return std::pow(10.0f, VolumeDb / 20.0f);
 }
 
-}
+}  // namespace plana::audio

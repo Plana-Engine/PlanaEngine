@@ -92,4 +92,4 @@ template <typename SourceType>
                             : std::span<const ActiveMorphWeightEntry>{};
 }
 
-}
+}  // namespace plana::anim

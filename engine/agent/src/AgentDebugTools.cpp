@@ -79,7 +79,7 @@ core::Json LogMinLevelsJson() {
     return MinLevels;
 }
 
-}
+}  // namespace
 
 core::Result<core::Json> EditorCommandRegistry::HandleLogRead(const LogReadParams& Params) {
     const u64 AfterSequence = Params.AfterSequence;
@@ -182,4 +182,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleDebugDraw(const DebugDrawP
     return Debug.Inspect();
 }
 
-}
+}  // namespace plana::agent

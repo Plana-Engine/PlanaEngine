@@ -92,4 +92,4 @@ core::Json ShaderLoader::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::render

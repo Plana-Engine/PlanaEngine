@@ -720,4 +720,4 @@ static_assert(
     "SelectionOutlinePushConstants must fit within 128-byte push constant limit"
 );
 
-}
+}  // namespace plana::render

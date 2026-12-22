@@ -188,7 +188,7 @@ namespace {
     return Out;
 }
 
-}
+}  // namespace
 
 std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(GetCurrentProcessId());
@@ -331,4 +331,4 @@ std::string ReadEnvironmentVariable(std::string_view Name) {
 #endif
 }
 
-}
+}  // namespace plana::platform

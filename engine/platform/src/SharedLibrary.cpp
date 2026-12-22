@@ -65,4 +65,4 @@ void* SharedLibrary::FindFunction(const char* Name) const noexcept {
 
 #endif
 
-}
+}  // namespace plana::platform

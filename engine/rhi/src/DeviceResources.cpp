@@ -664,4 +664,4 @@ void Device::DestroyShader(ShaderHandle Handle) {
     }
 }
 
-}
+}  // namespace plana::rhi

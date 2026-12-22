@@ -220,4 +220,4 @@ bool Device::ResizeSwapchain(u32 Width, u32 Height) {
     return CreateOrRecreateSwapchain(*Impl, Width, Height);
 }
 
-}
+}  // namespace plana::rhi

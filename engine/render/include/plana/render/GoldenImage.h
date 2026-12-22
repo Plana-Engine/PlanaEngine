@@ -57,4 +57,4 @@ inline constexpr std::string_view CaptureMetadataPngKey = "plana_capture";
     ImageRgba8* OutDiffHeatmap = nullptr
 );
 
-}
+}  // namespace plana::render

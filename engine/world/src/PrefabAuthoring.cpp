@@ -231,7 +231,7 @@ void IndexInstances(
     });
 }
 
-}
+}  // namespace
 
 core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId Root) {
     if (!Source.IsAlive(Root)) {
@@ -555,4 +555,4 @@ core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceE
     return {};
 }
 
-}
+}  // namespace plana::world

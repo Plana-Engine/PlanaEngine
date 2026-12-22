@@ -182,4 +182,4 @@ template <typename ElementType, usize Count>
 Json::Json(const std::array<ElementType, Count>& Elements)
     : Storage(ArrayStorage(Elements.begin(), Elements.end())) {}
 
-}
+}  // namespace plana::core

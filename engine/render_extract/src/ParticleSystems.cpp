@@ -90,7 +90,7 @@ void AdvanceParticleFrame(ParticleFrameSystemWorld& World) {
     );
 }
 
-}
+}  // namespace
 
 void StepWorldParticles(world::World& TargetWorld, particles::ParticleSimulation& Particles) {
     ParticlesStepView View(TargetWorld, RenderExtractWrite);
@@ -123,4 +123,4 @@ core::Result<void> AddParticleSystems(
     );
 }
 
-}
+}  // namespace plana::render_extract

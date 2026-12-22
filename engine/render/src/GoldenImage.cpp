@@ -88,7 +88,7 @@ f64 ComputeMeanSsim(const ImageRgba8& ImageA, const ImageRgba8& ImageB) noexcept
     return BlockCount > 0 ? (SsimAccumulated / static_cast<f64>(BlockCount)) : 0.0;
 }
 
-}
+}  // namespace
 
 core::Json ImageDiffResult::ToJson() const {
     return core::Json{
@@ -294,4 +294,4 @@ ImageDiffResult CompareGoldenImage(
     return Result;
 }
 
-}
+}  // namespace plana::render

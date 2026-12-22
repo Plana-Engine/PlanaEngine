@@ -29,4 +29,4 @@ struct AudioClock {
     }
 };
 
-}
+}  // namespace plana::world

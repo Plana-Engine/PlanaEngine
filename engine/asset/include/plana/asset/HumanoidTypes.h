@@ -241,4 +241,4 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
     const SkeletonAssetData* OptionalSkeleton = nullptr
 );
 
-}
+}  // namespace plana::asset

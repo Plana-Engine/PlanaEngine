@@ -634,4 +634,4 @@ void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
     );
 }
 
-}
+}  // namespace plana::render

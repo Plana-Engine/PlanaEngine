@@ -221,4 +221,4 @@ struct Runtime::Impl {
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 
-}
+}  // namespace plana::runtime

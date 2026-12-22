@@ -24,4 +24,4 @@ inline constexpr u32 ReflectionProbeFaceCount = 6u;
 
 [[nodiscard]] core::Mat4 BuildCubeFaceView(u32 Face, const core::Vec3& Eye) noexcept;
 
-}
+}  // namespace plana::render

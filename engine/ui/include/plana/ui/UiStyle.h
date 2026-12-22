@@ -115,4 +115,4 @@ struct UiStyles {
     [[nodiscard]] static core::Result<UiStyles> FromJson(std::span<const core::Json> Files);
 };
 
-}
+}  // namespace plana::ui

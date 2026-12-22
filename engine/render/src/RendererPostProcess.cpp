@@ -593,4 +593,4 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     CameraHistory.HasPreviousCamera = true;
 }
 
-}
+}  // namespace plana::render

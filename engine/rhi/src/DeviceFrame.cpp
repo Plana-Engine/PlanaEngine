@@ -71,7 +71,7 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame)
     State.SwapchainNeedsRecreate = true;
 }
 
-}
+}  // namespace
 
 bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction) {
     PLANA_PROFILE_SCOPE("Rhi::ImmediateSubmit");
@@ -446,4 +446,4 @@ std::span<const GpuPassTiming> Device::GetLastGpuPassTimings() const noexcept {
     return Impl->LastGpuPassTimings;
 }
 
-}
+}  // namespace plana::rhi

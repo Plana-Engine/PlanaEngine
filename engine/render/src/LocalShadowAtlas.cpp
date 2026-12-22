@@ -17,7 +17,7 @@ constexpr u32 MinTileDivisor = 16u;
     return Value;
 }
 
-}
+}  // namespace
 
 u32 ChooseLocalShadowTileSize(f32 Priority, u32 AtlasResolution) noexcept {
     u32 Divisor = MinTileDivisor;
@@ -97,4 +97,4 @@ void AllocateLocalShadowTiles(
     }
 }
 
-}
+}  // namespace plana::render

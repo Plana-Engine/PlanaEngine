@@ -282,7 +282,7 @@ BuiltinPrimitiveMesh BuildRamp() {
     return Mesh;
 }
 
-}
+}  // namespace
 
 bool IsBuiltinPrimitiveMeshPath(std::string_view MeshAssetPath) noexcept {
     for (const std::string_view Path : BuiltinPrimitiveMeshPaths) {
@@ -320,7 +320,7 @@ BuiltinPrimitiveMesh BuildFacingPositiveZ(std::string_view MeshAssetPath) {
     return {};
 }
 
-}
+}  // namespace
 
 BuiltinPrimitiveMesh BuildBuiltinPrimitiveMesh(std::string_view MeshAssetPath) {
     BuiltinPrimitiveMesh Mesh = BuildFacingPositiveZ(MeshAssetPath);
@@ -331,4 +331,4 @@ BuiltinPrimitiveMesh BuildBuiltinPrimitiveMesh(std::string_view MeshAssetPath) {
     return Mesh;
 }
 
-}
+}  // namespace plana::asset

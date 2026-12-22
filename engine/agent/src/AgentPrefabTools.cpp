@@ -107,7 +107,7 @@ WorldBox ComputeVisibleBounds(
     return Box;
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& PrefabSpawnParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -382,4 +382,4 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(const PrefabC
     };
 }
 
-}
+}  // namespace plana::agent

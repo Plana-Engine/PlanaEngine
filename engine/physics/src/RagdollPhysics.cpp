@@ -270,7 +270,7 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
     return core::SafeNormalize(Candidate, core::Axis::Up);
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& RagdollComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -644,7 +644,7 @@ void ApplyActivationImpulse(
     Instance.AddImpulse(PerLimbImpulse);
 }
 
-}
+}  // namespace
 
 bool PhysicsWorld::ActivateRagdoll(
     RagdollActivationWorld TargetWorld,
@@ -1148,4 +1148,4 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* O
     return Array;
 }
 
-}
+}  // namespace plana::physics

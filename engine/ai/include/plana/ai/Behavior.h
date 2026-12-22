@@ -15,7 +15,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::ai {
 
@@ -105,4 +105,4 @@ void RegisterBehaviorTypes(world::World& TargetWorld);
     BehaviorService& Behaviors
 );
 
-}
+}  // namespace plana::ai

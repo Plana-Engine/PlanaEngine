@@ -81,4 +81,4 @@ struct Radians {
     return Radians{WrapSignedRad(Angle.Value)};
 }
 
-}
+}  // namespace plana::core

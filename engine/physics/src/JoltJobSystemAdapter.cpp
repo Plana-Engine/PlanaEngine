@@ -194,4 +194,4 @@ void JoltJobSystemAdapter::FreeJob(Job* TargetJob) {
     }
 }
 
-}
+}  // namespace plana::physics

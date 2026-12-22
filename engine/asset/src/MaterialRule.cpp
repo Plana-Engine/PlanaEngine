@@ -123,7 +123,7 @@ bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span
     return true;
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& MaterialLook::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -332,4 +332,4 @@ core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Descripti
     return Out;
 }
 
-}
+}  // namespace plana::asset

@@ -25,4 +25,4 @@ void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
     });
 }
 
-}
+}  // namespace plana::gameplay

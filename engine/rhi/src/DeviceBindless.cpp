@@ -269,4 +269,4 @@ u32 Device::GetFreeBindlessTextureSlotCount() const noexcept {
     return Impl ? static_cast<u32>(Impl->FreeBindlessTextureSlots.size()) : 0u;
 }
 
-}
+}  // namespace plana::rhi

@@ -79,7 +79,7 @@ struct FileHeader {
     return Parsed;
 }
 
-}
+}  // namespace
 
 u64 HashText(std::string_view Text) noexcept {
     return core::HashString64(Text);
@@ -157,4 +157,4 @@ core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value) 
     return platform::WriteFileAtomic(Path, Bytes);
 }
 
-}
+}  // namespace plana::rhi::shader_cache

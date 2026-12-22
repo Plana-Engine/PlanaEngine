@@ -67,9 +67,9 @@ struct StringIdLiteralText {
 template <StringIdLiteralText Text>
 inline const StringId RecordedStringIdLiteral = StringId::FromText(Text.View());
 
-}
+}  // namespace detail
 
-}
+}  // namespace plana::core
 
 namespace plana {
 
@@ -82,4 +82,4 @@ constexpr core::StringId operator""_id() noexcept {
     return Id;
 }
 
-}
+}  // namespace plana

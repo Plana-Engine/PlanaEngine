@@ -281,4 +281,4 @@ VkImageUsageFlags ToVkImageUsage(TextureUsage Usage) noexcept {
     return Flags;
 }
 
-}
+}  // namespace plana::rhi

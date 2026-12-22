@@ -33,4 +33,4 @@ struct PakIndex {
 
 [[nodiscard]] core::Result<PakIndex> ReadPakIndex(std::string_view PakPath);
 
-}
+}  // namespace plana::platform

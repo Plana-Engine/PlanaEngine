@@ -10,4 +10,4 @@ namespace plana::core {
 
 [[nodiscard]] std::string ToCompactJsonText(const Json& Value);
 
-}
+}  // namespace plana::core

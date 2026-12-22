@@ -18,7 +18,7 @@ namespace {
 
 constexpr std::array<core::SchemaUpgradeStep, 0> TuningFileUpgradeSteps{};
 
-}
+}  // namespace
 
 std::span<const core::SchemaUpgradeStep> GetTuningFileUpgradeSteps() noexcept {
     return TuningFileUpgradeSteps;
@@ -121,4 +121,4 @@ core::Json InspectTuning(const World& Source, std::string_view Name) {
     };
 }
 
-}
+}  // namespace plana::world

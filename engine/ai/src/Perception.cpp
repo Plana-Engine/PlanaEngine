@@ -284,7 +284,7 @@ void Perceive(PerceiveWorld& World) {
     );
 }
 
-}
+}  // namespace
 
 core::Result<void> AddPerceptionSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
@@ -292,4 +292,4 @@ core::Result<void> AddPerceptionSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::ai

@@ -122,4 +122,4 @@ private:
 
 [[nodiscard]] std::vector<u8> EncodeBmpRgb24(u32 Width, u32 Height, std::span<const u8> Rgba8);
 
-}
+}  // namespace plana::platform

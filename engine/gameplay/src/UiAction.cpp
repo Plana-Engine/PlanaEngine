@@ -98,7 +98,7 @@ void RelayUiActions(UiActionWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 core::Result<void> AddUiActionSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
@@ -106,4 +106,4 @@ core::Result<void> AddUiActionSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::gameplay

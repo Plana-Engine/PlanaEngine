@@ -7,7 +7,7 @@
 
 namespace plana::render_extract {
 struct RenderExtractWriteKey;
-}
+}  // namespace plana::render_extract
 
 namespace plana::world {
 
@@ -35,4 +35,4 @@ struct ParticleBurstRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}
+}  // namespace plana::world

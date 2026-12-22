@@ -334,7 +334,7 @@ void PlaySounds(PlaySoundsWorld& World) {
     });
 }
 
-}
+}  // namespace
 
 u32 SoundPlayer::NextDraw() noexcept {
     u32 Value = ++DrawCount;
@@ -393,4 +393,4 @@ core::Result<void> AddAudioSystems(
     );
 }
 
-}
+}  // namespace plana::runtime

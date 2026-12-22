@@ -7,7 +7,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::physics {
 
@@ -19,4 +19,4 @@ class PhysicsWorld;
     PhysicsWorld& Physics
 );
 
-}
+}  // namespace plana::physics

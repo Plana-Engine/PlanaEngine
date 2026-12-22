@@ -183,7 +183,7 @@ void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
     Drawn.AheadOfTicks = Drawn.Pose.Position != Blended.Position || Drawn.Pose.Rotation != Blended.Rotation;
 }
 
-}
+}  // namespace
 
 core::Result<void> AddCameraRigSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -205,4 +205,4 @@ core::Result<void> AddCameraRigSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::gameplay

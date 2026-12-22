@@ -28,4 +28,4 @@ void InstallCrashHandler(const CrashHandlerConfig& Config = {});
 
 [[nodiscard]] core::Result<void> WriteMinidump(std::string_view Path);
 
-}
+}  // namespace plana::platform

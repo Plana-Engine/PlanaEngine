@@ -252,4 +252,4 @@ struct RenderScene {
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 
-}
+}  // namespace plana::render

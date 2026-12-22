@@ -134,7 +134,7 @@ void ReadQuatWxyz(core::JsonObjectReader& Reader, std::string_view Key, core::Qu
     return Value >= 0.0f ? Value : Fallback;
 }
 
-}
+}  // namespace
 
 const char* HumanoidBoneIdToVrmName(HumanoidBoneId Bone) noexcept {
     const auto Index = static_cast<usize>(Bone);
@@ -905,7 +905,7 @@ void MeasureAvatarHeights(const std::vector<core::Mat4>& BindModel, HumanoidAvat
     }
 }
 
-}
+}  // namespace
 
 HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton) {
     HumanoidAvatarData Avatar{};
@@ -1099,7 +1099,7 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
     OutSet = std::move(Set);
 }
 
-}
+}  // namespace
 
 std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar) {
     core::Json BonesObject = core::Json::MakeObject();
@@ -1266,4 +1266,4 @@ core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     return Parsed;
 }
 
-}
+}  // namespace plana::asset

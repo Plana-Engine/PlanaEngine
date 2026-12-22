@@ -184,7 +184,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana Editor";
     return Agent;
 }
 
-}
+}  // namespace
 
 std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents() {
     return {
@@ -999,4 +999,4 @@ void AiChatSession::ClearEntries() noexcept {
     Impl->PermissionRequestIds.clear();
 }
 
-}
+}  // namespace plana::agent

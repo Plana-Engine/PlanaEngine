@@ -383,7 +383,7 @@ void TextInputViewSystem(TextInputViewWorld& World) {
     );
 }
 
-}
+}  // namespace
 
 f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte) {
     f32 X = 0.0f;
@@ -428,4 +428,4 @@ core::Result<void> AddTextInputSystems(UiScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::ui

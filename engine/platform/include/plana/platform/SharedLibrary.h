@@ -25,4 +25,4 @@ private:
     void* Handle = nullptr;
 };
 
-}
+}  // namespace plana::platform

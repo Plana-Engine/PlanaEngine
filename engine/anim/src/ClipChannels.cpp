@@ -111,4 +111,4 @@ u32 CountClipCutsCrossed(const asset::AnimationAssetData& Clip, f32 From, f32 To
     return Count;
 }
 
-}
+}  // namespace plana::anim

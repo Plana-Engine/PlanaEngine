@@ -30,7 +30,7 @@ bool ReadWholeFile(const std::filesystem::path& Path, std::string& OutContent) {
     return true;
 }
 
-}
+}  // namespace
 
 struct WatchedSlot {
     std::string LogicalPath;
@@ -188,4 +188,4 @@ core::Json FileWatcher::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::platform

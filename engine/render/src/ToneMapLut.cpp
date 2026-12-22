@@ -18,7 +18,7 @@ constexpr u32 DdsDimensionTexture3D = 4u;
 constexpr usize DdsHeaderBytes = 4 + 124;
 constexpr usize Dx10HeaderBytes = 20;
 
-}
+}  // namespace
 
 core::Result<DecodedLut3D> DecodeRgb9e5DdsLut(std::span<const u8> Bytes) {
     const auto ReadU32 = [Bytes](usize Offset) {
@@ -92,4 +92,4 @@ std::vector<u16> BuildLutStripRgba16F(const DecodedLut3D& Lut) {
     return Strip;
 }
 
-}
+}  // namespace plana::render

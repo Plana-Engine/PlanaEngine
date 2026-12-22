@@ -59,4 +59,4 @@ struct AiChatCodeUndoResult {
     const std::vector<AiChatCodeCheckpoint>& Checkpoints
 );
 
-}
+}  // namespace plana::agent

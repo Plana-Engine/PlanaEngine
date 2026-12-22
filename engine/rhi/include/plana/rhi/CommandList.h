@@ -101,4 +101,4 @@ private:
     void* NativeCommand = nullptr;
 };
 
-}
+}  // namespace plana::rhi

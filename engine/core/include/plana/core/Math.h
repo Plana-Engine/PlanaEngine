@@ -215,4 +215,4 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return glm::normalize(glm::quat_cast(Rotation));
 }
 
-}
+}  // namespace plana::core

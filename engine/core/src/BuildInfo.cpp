@@ -16,4 +16,4 @@ BuildInfo GetBuildInfo() noexcept {
     };
 }
 
-}
+}  // namespace plana::core

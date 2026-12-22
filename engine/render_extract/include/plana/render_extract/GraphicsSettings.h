@@ -7,7 +7,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::render_extract {
 
@@ -16,4 +16,4 @@ namespace plana::render_extract {
 void RegisterGraphicsSettingsTypes(world::World& TargetWorld);
 [[nodiscard]] core::Result<void> AddGraphicsSettingsSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::render_extract

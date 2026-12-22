@@ -130,4 +130,4 @@ struct UiDrawList {
     void AddSdfText(const UiSdfTextDrawOptions& Options);
 };
 
-}
+}  // namespace plana::core

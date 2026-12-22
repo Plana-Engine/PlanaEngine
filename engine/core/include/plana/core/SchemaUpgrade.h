@@ -16,4 +16,4 @@ using SchemaUpgradeStep = Result<void> (*)(Json& Root);
 
 [[nodiscard]] Result<void> UpgradeSchemaVersion(Json& Root, std::span<const SchemaUpgradeStep> Steps);
 
-}
+}  // namespace plana::core

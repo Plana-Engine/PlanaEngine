@@ -75,7 +75,7 @@ std::vector<std::vector<u8>> BuildCheckerMipChain() {
     return Mips;
 }
 
-}
+}  // namespace
 
 template <typename MeshPredicate, typename MaterialPredicate, typename TexturePredicate>
 u32 GpuAssetCache::ImplState::RetireWhere(
@@ -666,4 +666,4 @@ core::Json GpuAssetCache::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::render

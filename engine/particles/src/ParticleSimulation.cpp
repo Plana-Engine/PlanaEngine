@@ -130,7 +130,7 @@ void AdvanceInstance(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     };
 }
 
-}
+}  // namespace
 
 usize ParticleEffectInstance::GetLiveParticleCount() const noexcept {
     usize Count = 0;
@@ -312,4 +312,4 @@ u32 MakeParticleSpawnSeed(const ParticleEffectInstance& Instance, usize EmitterI
     return static_cast<u32>(Random.NextU64() >> 32U);
 }
 
-}
+}  // namespace plana::particles

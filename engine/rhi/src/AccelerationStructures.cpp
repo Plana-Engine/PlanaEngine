@@ -168,7 +168,7 @@ void RecordMemoryBarrier(
     return AccelerationStructureHandle{.Index = SlotIndex, .Generation = Generation};
 }
 
-}
+}  // namespace
 
 AccelerationStructureHandle Device::CreateBottomLevelAccelerationStructure(
     const BottomLevelGeometryDescription& Description
@@ -381,4 +381,4 @@ void CommandList::BuildTopLevelAccelerationStructure(
     );
 }
 
-}
+}  // namespace plana::rhi

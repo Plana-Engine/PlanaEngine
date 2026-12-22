@@ -111,7 +111,7 @@ struct AtlasShelf {
     u32 NextX = 0;
 };
 
-}
+}  // namespace
 
 struct UiTextService::Impl {
     UiFileReader ReadFile;
@@ -804,7 +804,7 @@ void TextLayoutSystem(TextLayoutWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 core::Result<void> AddTextSystems(UiScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -822,4 +822,4 @@ core::Result<void> AddTextSystems(UiScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::ui

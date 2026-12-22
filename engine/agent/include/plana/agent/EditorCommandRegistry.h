@@ -272,4 +272,4 @@ private:
     usize CachedComponentCount = 0;
 };
 
-}
+}  // namespace plana::agent

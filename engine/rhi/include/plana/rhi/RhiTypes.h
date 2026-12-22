@@ -454,4 +454,4 @@ struct GpuPassTiming {
     f64 DurationMs = 0.0;
 };
 
-}
+}  // namespace plana::rhi

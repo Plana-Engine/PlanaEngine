@@ -252,7 +252,7 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     return std::pair{std::move(Polygons), std::move(Detail)};
 }
 
-}
+}  // namespace
 
 struct NavigationMesh::Impl {
     NavigationMeshConfig Config;
@@ -629,7 +629,7 @@ core::Result<u32> BakeChanges(
     }
     return Count;
 }
-}
+}  // namespace
 
 core::Result<void> NavigationMesh::Impl::Open() {
     dtNavMeshParams Params{};
@@ -874,4 +874,4 @@ u32 NavigationMesh::GetPolygonCount() const noexcept {
     return Self->PolygonCount;
 }
 
-}
+}  // namespace plana::navigation

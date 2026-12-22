@@ -43,4 +43,4 @@ struct PaudioSource {
 
 [[nodiscard]] core::Result<void> InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource);
 
-}
+}  // namespace plana::audio

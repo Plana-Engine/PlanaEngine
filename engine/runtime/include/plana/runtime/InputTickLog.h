@@ -75,4 +75,4 @@ private:
     std::vector<std::pair<core::StringId, f32>> PendingAxes;
 };
 
-}
+}  // namespace plana::runtime

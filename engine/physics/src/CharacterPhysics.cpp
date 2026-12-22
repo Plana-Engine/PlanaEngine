@@ -49,7 +49,7 @@ namespace {
     return OffsetSettings.Create().Get();
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -290,7 +290,7 @@ void SyncCharacterPresence(JoltSimulationState& Sim, TrackedCharacterRecord& Rec
     }
 }
 
-}
+}  // namespace
 
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity) {
     if (!Entity.IsValid()) {
@@ -883,7 +883,7 @@ void MoveCharacter(
         HasGroundWithinStepDown(Sim, Record, Tuning, ObjectFilter, BodyFilter);
 }
 
-}
+}  // namespace
 
 void StepCharacters(
     PhysicsWorld&,
@@ -1078,4 +1078,4 @@ void TeleportTrackedCharacter(
     }
 }
 
-}
+}  // namespace plana::physics

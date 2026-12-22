@@ -28,7 +28,7 @@ class JobSystem;
 namespace plana::world {
 class DebugDrawBuffer;
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::physics {
 
@@ -194,4 +194,4 @@ private:
 
 void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity);
 
-}
+}  // namespace plana::physics

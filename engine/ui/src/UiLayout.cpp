@@ -756,7 +756,7 @@ void LayoutSystem(LayoutWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 core::Result<void> AddLayoutSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
@@ -764,4 +764,4 @@ core::Result<void> AddLayoutSystems(UiScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::ui

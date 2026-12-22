@@ -38,4 +38,4 @@ void AllocateLocalShadowTiles(
     std::vector<LocalShadowTile>& OutTiles
 );
 
-}
+}  // namespace plana::render

@@ -62,7 +62,7 @@ void TakeGraphicsSettings(GraphicsSettingsWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 RenderTuningParams WithGraphicsQuality(RenderTuningParams Developer, world::GraphicsQuality Quality) {
     switch (Quality) {
@@ -91,4 +91,4 @@ core::Result<void> AddGraphicsSettingsSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::render_extract

@@ -220,4 +220,4 @@ private:
     bool Compiled = false;
 };
 
-}
+}  // namespace plana::render

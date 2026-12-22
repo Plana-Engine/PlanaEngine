@@ -69,7 +69,7 @@ core::Result<void> RestoreFile(const std::string& Path, const std::optional<std:
     return {};
 }
 
-}
+}  // namespace
 
 std::string UndoResult::Describe() const {
     std::vector<std::string> Done;
@@ -632,4 +632,4 @@ UndoResult UndoStack::RestoreNewest(
     return Result;
 }
 
-}
+}  // namespace plana::agent

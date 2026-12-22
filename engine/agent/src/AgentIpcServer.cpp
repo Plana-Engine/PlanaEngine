@@ -193,7 +193,7 @@ struct QueuedRpcItem {
     std::promise<std::string> ResponsePromise;
 };
 
-}
+}  // namespace
 
 struct AgentIpcServer::ImplState {
     runtime::Runtime& OwnerRuntime;
@@ -616,4 +616,4 @@ core::Json AgentIpcServer::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::agent

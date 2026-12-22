@@ -41,4 +41,4 @@ void ComputeModelAndSkinningMatrices(
     std::vector<u8>* OptionalVisitScratch = nullptr
 );
 
-}
+}  // namespace plana::anim

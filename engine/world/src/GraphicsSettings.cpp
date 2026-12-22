@@ -13,7 +13,7 @@ namespace {
 
 constexpr std::array<core::SchemaUpgradeStep, 0> PlayerSettingsUpgradeSteps{};
 
-}
+}  // namespace
 
 const core::TypeDescriptor& GraphicsSettingsResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -99,4 +99,4 @@ core::Result<PlayerSettings> PlayerSettingsFromJson(core::Json Root) {
     return PlayerSettingsFromJson(std::move(Root), GetPlayerSettingsUpgradeSteps());
 }
 
-}
+}  // namespace plana::world

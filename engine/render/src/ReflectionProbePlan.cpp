@@ -15,7 +15,7 @@ namespace {
     return Hash * 0x100000001B3ULL;
 }
 
-}
+}  // namespace
 
 std::vector<u32> OrderReflectionProbes(std::span<const RenderReflectionProbe> Probes) {
     std::vector<u32> Order(Probes.size());
@@ -86,4 +86,4 @@ core::Mat4 BuildCubeFaceView(u32 Face, const core::Vec3& Eye) noexcept {
     return glm::lookAtRH(Eye, Eye + Direction, Up);
 }
 
-}
+}  // namespace plana::render

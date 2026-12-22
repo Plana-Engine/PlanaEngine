@@ -307,7 +307,7 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     return Root;
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& SavedComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -461,4 +461,4 @@ void RegisterSaveGameTypes(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<LoadGameRequest>();
 }
 
-}
+}  // namespace plana::gameplay

@@ -16,7 +16,7 @@ namespace {
 
 constexpr u64 MicrosecondsPerSecond = 1'000'000;
 
-}
+}  // namespace
 
 struct UiVideoPlayers::Player {
     std::string Video;
@@ -169,4 +169,4 @@ usize UiVideoPlayers::GetPlayingCount() const noexcept {
     return Players.size();
 }
 
-}
+}  // namespace plana::runtime

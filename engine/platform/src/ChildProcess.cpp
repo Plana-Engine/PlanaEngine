@@ -86,7 +86,7 @@ private:
     std::atomic<bool> Closed{false};
 };
 
-}
+}  // namespace
 
 std::string FindExecutableOnPath(std::string_view Name) {
     if (Name.empty()) {
@@ -143,7 +143,7 @@ void CloseHandleIfValid(HANDLE& Handle) noexcept {
     return CreatePipe(&OutRead, &OutWrite, nullptr, 0) != FALSE;
 }
 
-}
+}  // namespace
 
 struct ChildProcess::ImplState {
     HANDLE Process = nullptr;
@@ -313,7 +313,7 @@ void CloseFileIfOpen(i32& Descriptor) noexcept {
     Descriptor = -1;
 }
 
-}
+}  // namespace
 
 struct ChildProcess::ImplState {
     pid_t ProcessId = -1;
@@ -548,4 +548,4 @@ void ChildProcess::Terminate() {
     Impl->Release();
 }
 
-}
+}  // namespace plana::platform

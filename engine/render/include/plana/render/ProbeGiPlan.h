@@ -35,4 +35,4 @@ struct GiProbeUpdateRange {
 
 [[nodiscard]] GiProbeUpdateRange ScheduleGiProbeUpdates(u32 TotalProbes, u32 ProbesPerFrame, u64 FrameIndex) noexcept;
 
-}
+}  // namespace plana::render

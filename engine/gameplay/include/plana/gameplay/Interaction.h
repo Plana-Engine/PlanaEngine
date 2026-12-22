@@ -16,7 +16,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::gameplay {
 
@@ -284,4 +284,4 @@ void RegisterInteractionTypes(world::World& TargetWorld);
 
 [[nodiscard]] core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::gameplay

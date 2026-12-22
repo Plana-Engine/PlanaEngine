@@ -294,7 +294,7 @@ void RegisterToneCurve(core::TypeBuilder<RenderTuningParams>& Builder) {
     return Builder.Build();
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& RenderTuningParams::DescribeType() {
     using Self = RenderTuningParams;
@@ -639,7 +639,7 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint);
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& ToonComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor = []() {
@@ -973,4 +973,4 @@ core::Json RenderLookLutCache::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::render_extract

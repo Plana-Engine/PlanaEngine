@@ -158,7 +158,7 @@ struct StagedFrame {
     return Staged;
 }
 
-}
+}  // namespace
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParams& Params) {
     const u64 Frames = Params.Frames;
@@ -320,4 +320,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimSetSpeed(const SimSetSp
     };
 }
 
-}
+}  // namespace plana::agent

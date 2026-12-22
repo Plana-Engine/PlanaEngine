@@ -47,10 +47,10 @@ i32 RunShippingGame(
     return 0;
 }
 
-}
+}  // namespace
 
 i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runtime::GameProjectConfig& Project) {
     return RunShippingGame(Argc, Argv, GameModule, Project);
 }
 
-}
+}  // namespace plana::launch

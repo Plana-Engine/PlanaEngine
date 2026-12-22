@@ -12,4 +12,4 @@ struct BuildInfo {
 
 [[nodiscard]] BuildInfo GetBuildInfo() noexcept;
 
-}
+}  // namespace plana::core

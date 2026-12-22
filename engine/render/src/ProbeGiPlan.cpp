@@ -67,4 +67,4 @@ GiProbeUpdateRange ScheduleGiProbeUpdates(u32 TotalProbes, u32 ProbesPerFrame, u
     };
 }
 
-}
+}  // namespace plana::render

@@ -21,7 +21,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::render_extract {
 
@@ -107,4 +107,4 @@ private:
 
 [[nodiscard]] core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::render_extract

@@ -444,4 +444,4 @@ void Renderer::ImplState::DrawUiCommands(
     }
 }
 
-}
+}  // namespace plana::render

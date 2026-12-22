@@ -89,4 +89,4 @@ struct SensorRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}
+}  // namespace plana::physics

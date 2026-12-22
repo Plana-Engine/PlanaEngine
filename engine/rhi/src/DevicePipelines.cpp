@@ -103,7 +103,7 @@ namespace {
     return BlendAttachment;
 }
 
-}
+}  // namespace
 
 GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDescription& Description) {
     if (!IsInitialized()) {
@@ -386,4 +386,4 @@ void Device::DestroyComputePipeline(ComputePipelineHandle Handle) {
     }
 }
 
-}
+}  // namespace plana::rhi

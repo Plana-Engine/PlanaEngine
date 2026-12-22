@@ -11,4 +11,4 @@ class BasicSystemScheduler;
 
 using SystemScheduler = BasicSystemScheduler<SystemStage>;
 
-}
+}  // namespace plana::world

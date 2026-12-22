@@ -39,4 +39,4 @@ struct ClipKeySegment {
 
 [[nodiscard]] u32 CountClipCutsCrossed(const asset::AnimationAssetData& Clip, f32 From, f32 To) noexcept;
 
-}
+}  // namespace plana::anim

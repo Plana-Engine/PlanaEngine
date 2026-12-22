@@ -458,7 +458,7 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
     }
 }
 
-}
+}  // namespace
 
 void RunStateStage(EvaluationWorkItem& Item) {
     EntityAnimationCache& State = *Item.State;
@@ -610,4 +610,4 @@ void CacheHumanoidJointIndices(
     }
 }
 
-}
+}  // namespace plana::anim

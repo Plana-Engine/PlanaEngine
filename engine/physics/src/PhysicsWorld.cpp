@@ -360,7 +360,7 @@ void DrawWireCircle(
     }
 }
 
-}
+}  // namespace
 
 SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept {
     if (Material == nullptr || Material == JPH::PhysicsMaterial::sDefault.GetPtr()) {
@@ -918,7 +918,7 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
     return true;
 }
 
-}
+}  // namespace
 
 bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity) {
     return IsMovedByPhysics(TargetWorld, Entity);
@@ -1147,7 +1147,7 @@ bool SyncStandaloneCollider(
     return false;
 }
 
-}
+}  // namespace
 
 void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncFromWorld");
@@ -1192,7 +1192,7 @@ i32 JoltCollisionSteps(f32 StepSec) noexcept {
     );
 }
 
-}
+}  // namespace
 
 namespace {
 
@@ -1305,7 +1305,7 @@ void UpdateSensors(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, Phy
     );
 }
 
-}
+}  // namespace
 
 void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::Step");
@@ -1791,7 +1791,7 @@ namespace {
     return Deduped;
 }
 
-}
+}  // namespace
 
 SweepHit PhysicsWorld::SweepSphereClosest(const SphereSweepQuery& Query) const {
     if (!IsInitialized() || !IsFiniteWorldPosition(Query.Start) || !IsFiniteWorldPosition(Query.End) ||
@@ -2225,4 +2225,4 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
     return Out;
 }
 
-}
+}  // namespace plana::physics

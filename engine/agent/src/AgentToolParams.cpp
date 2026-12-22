@@ -74,4 +74,4 @@ core::Result<std::string> ResolveAgentCapturePngPath(const runtime::Runtime& Eng
     return ResolveAgentWritePath(Engine, LogicalPath);
 }
 
-}
+}  // namespace plana::agent

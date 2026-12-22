@@ -12,7 +12,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::ai {
 
@@ -59,4 +59,4 @@ void RegisterPerceptionTypes(world::World& TargetWorld);
 
 [[nodiscard]] core::Result<void> AddPerceptionSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::ai

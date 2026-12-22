@@ -130,4 +130,4 @@ private:
     std::atomic<u32> WorkerCount{0};
 };
 
-}
+}  // namespace plana::core

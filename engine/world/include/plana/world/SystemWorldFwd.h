@@ -14,4 +14,4 @@ struct Takes {};
 template <typename ReadList, typename WriteList, typename SendList = Sends<>, typename TakeList = Takes<>>
 class SystemWorld;
 
-}
+}  // namespace plana::world

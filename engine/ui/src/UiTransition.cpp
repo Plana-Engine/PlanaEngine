@@ -122,7 +122,7 @@ void TransitionSystem(TransitionWorld& World) {
     });
 }
 
-}
+}  // namespace
 
 core::Result<void> AddTransitionSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
@@ -130,4 +130,4 @@ core::Result<void> AddTransitionSystems(UiScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::ui

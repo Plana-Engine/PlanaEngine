@@ -135,7 +135,7 @@ void SortByText(std::vector<core::StringId>& Names) {
     return Joined;
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -677,7 +677,7 @@ core::Json InputActionMap::InspectLastResolved() const {
     };
 }
 
-}
+}  // namespace plana::platform
 
 namespace plana::core {
 
@@ -728,4 +728,4 @@ Json FieldCodec<platform::InputKeyList>::Schema() {
     return Json{{"type", "array"}, {"items", Json{{"type", "string"}, {"enum", std::move(Names)}}}};
 }
 
-}
+}  // namespace plana::core

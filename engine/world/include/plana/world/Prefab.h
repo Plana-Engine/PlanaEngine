@@ -153,4 +153,4 @@ inline constexpr std::array<std::string_view, 3> PrefabInstanceRootComponents = 
 [[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey);
 [[nodiscard]] core::Json TakeSceneReferences(core::Json& Components);
 [[nodiscard]] std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root);
-}
+}  // namespace plana::world

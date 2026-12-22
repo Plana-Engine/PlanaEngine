@@ -31,4 +31,4 @@ template <typename SourceType>
     return Active != nullptr ? Active->Entity : EntityId{};
 }
 
-}
+}  // namespace plana::world

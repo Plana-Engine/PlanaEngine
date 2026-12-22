@@ -10,7 +10,7 @@
 
 namespace plana::core {
 class TypeDescriptor;
-}
+}  // namespace plana::core
 
 namespace plana::world {
 
@@ -120,4 +120,4 @@ private:
     core::WorldPosition64 ViewOrigin{};
 };
 
-}
+}  // namespace plana::world

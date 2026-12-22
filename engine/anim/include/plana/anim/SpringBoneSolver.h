@@ -171,4 +171,4 @@ void StepSpringBones(
     SpringBoneSimState& Sim
 ) noexcept;
 
-}
+}  // namespace plana::anim

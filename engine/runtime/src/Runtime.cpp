@@ -1207,7 +1207,7 @@ std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Pre
     return std::nullopt;
 }
 
-}
+}  // namespace
 
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
     platform::TextInputFrame Typed = Platform.TakeTextInput();
@@ -1364,4 +1364,4 @@ void Runtime::RunFrameHooks(FrameHookPoint Point, const FrameContext& Context) {
     Self->InRenderSync = WasInRenderSync;
 }
 
-}
+}  // namespace plana::runtime

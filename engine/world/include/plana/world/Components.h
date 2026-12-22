@@ -16,10 +16,10 @@
 
 namespace plana::runtime {
 struct RuntimeWriteKey;
-}
+}  // namespace plana::runtime
 namespace plana::render_extract {
 struct RenderExtractWriteKey;
-}
+}  // namespace plana::render_extract
 
 namespace plana::world {
 
@@ -47,11 +47,11 @@ struct ChildOfComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}
+}  // namespace plana::world
 
 namespace plana::anim {
 struct AnimationWriteKey;
-}
+}  // namespace plana::anim
 
 namespace plana::world {
 
@@ -402,4 +402,4 @@ struct GiVolumeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}
+}  // namespace plana::world

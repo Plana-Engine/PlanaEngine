@@ -21,4 +21,4 @@ struct SpatialMix {
 
 [[nodiscard]] f32 DecibelsToGain(f32 VolumeDb);
 
-}
+}  // namespace plana::audio

@@ -59,4 +59,4 @@ struct MaterialLook {
 [[nodiscard]] bool ParseMaterialPartRole(std::string_view Name, MaterialPartRole& OutRole) noexcept;
 [[nodiscard]] const char* MaterialPartRoleName(MaterialPartRole Role) noexcept;
 
-}
+}  // namespace plana::asset

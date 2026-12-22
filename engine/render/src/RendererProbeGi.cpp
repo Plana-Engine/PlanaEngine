@@ -30,7 +30,7 @@ constexpr u32 GiSkippedInstanceFlags = interop::InstanceFlagHasSkinning | intero
     };
 }
 
-}
+}  // namespace
 
 bool Renderer::ImplState::EnsureProbeGiBuffer(ProbeGiBuffer& Target, usize SizeBytes, const char* Name) {
     if (Target.Buffer.IsValid() && Target.SizeBytes >= SizeBytes) {
@@ -315,4 +315,4 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     ProbeGi.Rays.State = rhi::ResourceState::ShaderRead;
 }
 
-}
+}  // namespace plana::render

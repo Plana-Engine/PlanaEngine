@@ -122,7 +122,7 @@ core::Result<void> ValidateTransformParenting(
     return {};
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& WorldQueryParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldQueryParams>()
@@ -659,7 +659,7 @@ core::Error WithKnownMessageTypes(const world::World& WorldRef, core::Error Fail
     return Failure;
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& WorldReadMessagesParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -677,4 +677,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldReadMessages(const Wo
     return core::Json{{"type", TypeName}, {"messages", std::move(Messages).value()}};
 }
 
-}
+}  // namespace plana::agent

@@ -39,4 +39,4 @@ private:
     std::unique_ptr<LoadedCopy> Current;
 };
 
-}
+}  // namespace plana::runtime

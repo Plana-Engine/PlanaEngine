@@ -12,4 +12,4 @@ namespace plana::asset {
 
 [[nodiscard]] core::Result<MmdRigData> MmdRigFromJsonText(std::string_view Text, u32 JointCount);
 
-}
+}  // namespace plana::asset

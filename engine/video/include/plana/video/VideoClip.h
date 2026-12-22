@@ -31,4 +31,4 @@ private:
     u64 SoundSize = 0;
 };
 
-}
+}  // namespace plana::video

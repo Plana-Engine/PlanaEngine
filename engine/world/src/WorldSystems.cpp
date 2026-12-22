@@ -20,7 +20,7 @@ void SyncAnimatedTransformsSystem(TransformSyncWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSyncPoint("world.apply_commands", SystemStage::PrePhysics); !Added) {
@@ -73,4 +73,4 @@ core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
     ));
 }
 
-}
+}  // namespace plana::world

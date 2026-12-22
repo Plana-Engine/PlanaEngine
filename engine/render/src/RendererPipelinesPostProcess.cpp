@@ -239,4 +239,4 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
     return Out;
 }
 
-}
+}  // namespace plana::render::pipeline_recipes

@@ -53,7 +53,7 @@ void RecomputeMatricesWithOptionalScratch(
     }
 }
 
-}
+}  // namespace
 
 void ComputeModelAndSkinningMatrices(
     const asset::SkeletonAssetData& Skeleton,
@@ -429,4 +429,4 @@ bool SolveLookAtIk(
     return true;
 }
 
-}
+}  // namespace plana::anim

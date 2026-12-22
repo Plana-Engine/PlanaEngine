@@ -55,7 +55,7 @@ std::vector<std::string> CollectWorldAssetPaths(const world::World& SourceWorld)
     return Paths;
 }
 
-}
+}  // namespace
 
 struct Runtime::FrameClock {
     f64 FrameDeltaSec = 0.0;
@@ -687,4 +687,4 @@ void Runtime::RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool
     }
 }
 
-}
+}  // namespace plana::runtime

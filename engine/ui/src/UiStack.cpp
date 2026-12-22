@@ -680,7 +680,7 @@ void StackSystem(StackWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale) {
     const core::Vec2 ContentMin = Placed.PositionPixels +
@@ -754,4 +754,4 @@ core::Result<void> AddStackSystems(UiScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::ui

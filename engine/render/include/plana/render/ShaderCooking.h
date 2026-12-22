@@ -10,4 +10,4 @@ namespace plana::render {
 
 [[nodiscard]] core::Result<u32> CookShaders(std::string_view OutDirectory, const std::string& ShaderDirectory = {});
 
-}
+}  // namespace plana::render

@@ -21,4 +21,4 @@ enum class ContentLengthHeader : u8 {
 
 [[nodiscard]] bool ExtractJsonRpcMessage(std::string& Buffer, std::string& OutPayload, bool& OutUsedHeaders);
 
-}
+}  // namespace plana::agent

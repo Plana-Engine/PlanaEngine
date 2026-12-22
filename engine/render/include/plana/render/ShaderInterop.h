@@ -92,4 +92,4 @@ inline constexpr u32 GiMaxVolumes = 8u;
 inline constexpr u32 GiMaxProbes = 16384u;
 inline constexpr u32 GiMaxProbesPerAxis = 64u;
 
-}
+}  // namespace plana::render::interop

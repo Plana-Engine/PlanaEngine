@@ -84,4 +84,4 @@ void MotionHistoryCache::Clear() {
     NextMorphWeights.clear();
 }
 
-}
+}  // namespace plana::render

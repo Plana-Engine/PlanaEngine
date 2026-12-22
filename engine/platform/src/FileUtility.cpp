@@ -24,7 +24,7 @@ namespace {
 
 std::atomic<u64> TemporaryFileCounter{1};
 
-}
+}  // namespace
 
 std::filesystem::path Utf8ToPath(std::string_view Utf8) {
     const std::u8string_view U8View(reinterpret_cast<const char8_t*>(Utf8.data()), Utf8.size());
@@ -161,4 +161,4 @@ ExclusiveFileLock::~ExclusiveFileLock() {
 
 #endif
 
-}
+}  // namespace plana::platform

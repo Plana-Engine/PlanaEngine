@@ -28,7 +28,7 @@ namespace detail {
     return Array;
 }
 
-}
+}  // namespace detail
 
 template <typename StageType>
 core::Result<void> BasicSystemScheduler<StageType>::AddSystem(DescriptionType Description) {
@@ -563,4 +563,4 @@ const typename BasicSystemScheduler<StageType>::SystemEntry* BasicSystemSchedule
     return nullptr;
 }
 
-}
+}  // namespace plana::world

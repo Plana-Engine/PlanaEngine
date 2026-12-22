@@ -67,4 +67,4 @@ using rhi::ShaderStage;
 [[nodiscard]] std::vector<ShaderRecipe> OverlayShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> OverlayPipelineRecipes();
 
-}
+}  // namespace plana::render::pipeline_recipes

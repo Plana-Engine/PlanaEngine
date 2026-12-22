@@ -160,7 +160,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     return VK_FALSE;
 }
 
-}
+}  // namespace
 
 namespace {
 
@@ -811,7 +811,7 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-}
+}  // namespace
 
 Device::Device()
     : Impl(std::make_unique<ImplState>()) {}
@@ -1158,4 +1158,4 @@ core::Json Device::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::rhi

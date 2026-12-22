@@ -120,7 +120,7 @@ void LogFormatted(
     Logger::Log(Level, Category, Formatted, Location);
 }
 
-}
+}  // namespace plana::core
 
 #define PLANA_LOG_IN_CATEGORY(Level, Category, Format, ...) \
     ::plana::core::LogFormatted( \

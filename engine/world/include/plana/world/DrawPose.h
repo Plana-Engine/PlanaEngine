@@ -12,7 +12,7 @@
 
 namespace plana::gameplay {
 struct GameplayWriteKey;
-}
+}  // namespace plana::gameplay
 
 namespace plana::world {
 
@@ -105,4 +105,4 @@ template <typename SourceType>
     return Drawn;
 }
 
-}
+}  // namespace plana::world

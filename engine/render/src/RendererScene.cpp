@@ -226,7 +226,7 @@ std::vector<GpuActiveMorphChannel> MergeMorphChannels(
     return core::Vec3{Wrap(Position.X), Wrap(Position.Y), Wrap(Position.Z)};
 }
 
-}
+}  // namespace
 
 bool Renderer::ImplState::ResolveObjectSlices(
     const RenderObject& Object,
@@ -1129,4 +1129,4 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
     return true;
 }
 
-}
+}  // namespace plana::render

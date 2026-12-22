@@ -62,4 +62,4 @@ f64 FrameHistory::GetWallMsPercentile(f64 Fraction) const {
     return WallMs[Nth];
 }
 
-}
+}  // namespace plana::runtime

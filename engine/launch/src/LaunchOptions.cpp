@@ -598,7 +598,7 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
     return {};
 }
 
-}
+}  // namespace
 
 std::span<const LaunchFlag> GetLaunchFlags() {
     return LaunchFlagTable;
@@ -786,4 +786,4 @@ core::Result<void> StartRuntime(
     return {};
 }
 
-}
+}  // namespace plana::launch

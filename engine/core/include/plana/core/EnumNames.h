@@ -39,7 +39,7 @@ consteval auto BuildNamedEnumValues() {
     return Values;
 }
 
-}
+}  // namespace detail
 
 template <typename EnumType>
     requires std::is_enum_v<EnumType>
@@ -61,4 +61,4 @@ template <typename EnumType>
     return magic_enum::enum_cast<EnumType>(Name);
 }
 
-}
+}  // namespace plana::core

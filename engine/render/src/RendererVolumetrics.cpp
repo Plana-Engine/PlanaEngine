@@ -283,4 +283,4 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     }
 }
 
-}
+}  // namespace plana::render

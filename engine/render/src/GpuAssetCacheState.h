@@ -350,4 +350,4 @@ struct GpuAssetCache::ImplState {
     u32 ResolveMaterialIndex(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
 };
 
-}
+}  // namespace plana::render

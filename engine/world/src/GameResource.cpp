@@ -47,4 +47,4 @@ core::Result<std::vector<GameResourceSetter>> World::ReadGameResources(
     return Setters;
 }
 
-}
+}  // namespace plana::world

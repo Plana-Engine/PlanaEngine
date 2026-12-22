@@ -971,4 +971,4 @@ void Renderer::ImplState::StoreReflectionProbeStates(const FrameState& F) {
     }
 }
 
-}
+}  // namespace plana::render

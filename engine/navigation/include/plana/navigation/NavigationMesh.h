@@ -68,4 +68,4 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
-}
+}  // namespace plana::navigation

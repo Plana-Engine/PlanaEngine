@@ -51,7 +51,7 @@ std::filesystem::path ResolveShaderDirectory(const std::string& ConfiguredDirect
     return {};
 }
 
-}
+}  // namespace
 
 struct ShaderLoader::ImplState {
     rhi::ShaderCompiler Compiler;
@@ -269,7 +269,7 @@ namespace {
     return Written;
 }
 
-}
+}  // namespace
 
 std::vector<u32> ShaderLoader::LoadCustomSurface(
     std::string_view CustomShaderPath,
@@ -355,4 +355,4 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const std::string& 
     return Written;
 }
 
-}
+}  // namespace plana::render

@@ -229,4 +229,4 @@ const core::TypeDescriptor& SensorExitedMessage::DescribeType() {
     return Descriptor;
 }
 
-}
+}  // namespace plana::physics

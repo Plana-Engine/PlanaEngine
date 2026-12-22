@@ -390,4 +390,4 @@ void CacheHumanoidJointIndices(
     CachedHumanoidJoints& Out
 );
 
-}
+}  // namespace plana::anim

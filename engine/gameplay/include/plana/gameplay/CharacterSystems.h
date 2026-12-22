@@ -7,4 +7,4 @@ namespace plana::gameplay {
 
 [[nodiscard]] core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::gameplay

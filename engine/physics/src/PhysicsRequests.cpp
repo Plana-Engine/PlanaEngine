@@ -93,4 +93,4 @@ const core::TypeDescriptor& SetVelocityRequest::DescribeType() {
     return Descriptor;
 }
 
-}
+}  // namespace plana::physics

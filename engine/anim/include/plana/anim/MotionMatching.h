@@ -315,4 +315,4 @@ void RemoveMotionRoot(
     std::vector<JointLocalTransform>& InOutLocalPoses
 );
 
-}
+}  // namespace plana::anim

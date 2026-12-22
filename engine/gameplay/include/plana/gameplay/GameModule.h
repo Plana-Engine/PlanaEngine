@@ -35,7 +35,7 @@
 
 namespace plana::physics {
 class PhysicsWorld;
-}
+}  // namespace plana::physics
 
 namespace plana::gameplay {
 
@@ -332,4 +332,4 @@ public:
     }
 };
 
-}
+}  // namespace plana::gameplay

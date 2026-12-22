@@ -247,4 +247,4 @@ struct ScrollBarPlace {
 [[nodiscard]] core::Result<void> AddTransitionSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddClipSystems(UiScheduler& Systems);
 
-}
+}  // namespace plana::ui

@@ -7,7 +7,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::anim {
 
@@ -19,4 +19,4 @@ class AnimationEngine;
     AnimationEngine& Animation
 );
 
-}
+}  // namespace plana::anim

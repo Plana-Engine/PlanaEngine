@@ -158,4 +158,4 @@ struct ParticleEffectFormat {
 
 using ParticleEffectLibrary = platform::JsonFileLibrary<ParticleEffectFormat>;
 
-}
+}  // namespace plana::particles

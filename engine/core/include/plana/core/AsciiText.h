@@ -34,4 +34,4 @@ namespace plana::core {
     return Lower;
 }
 
-}
+}  // namespace plana::core

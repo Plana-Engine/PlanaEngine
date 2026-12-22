@@ -16,7 +16,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::gameplay {
 
@@ -101,4 +101,4 @@ struct SaveGameContents {
 
 void RegisterSaveGameTypes(world::World& TargetWorld);
 
-}
+}  // namespace plana::gameplay

@@ -5,7 +5,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::gameplay {
 
@@ -23,4 +23,4 @@ struct CloseScreenRequest {
 
 void RegisterUiScreenTypes(world::World& TargetWorld);
 
-}
+}  // namespace plana::gameplay

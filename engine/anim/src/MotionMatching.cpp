@@ -330,7 +330,7 @@ core::Vec2 SpringPosition(const core::Vec2& V0, const core::Vec2& Goal, f32 Half
     return Goal * TimeSec + J0 * IntegralE + J0 * (Y * IntegralTE);
 }
 
-}
+}  // namespace
 
 core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint) noexcept {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -738,7 +738,7 @@ f32 GaitCost(const MotionDatabase& Database, usize FrameIndex, const MotionGaitQ
     return Cost;
 }
 
-}
+}  // namespace
 
 f32 MotionFrameCost(
     const MotionDatabase& Database,
@@ -895,4 +895,4 @@ void RemoveMotionRoot(
     Local.Rotation = core::SafeNormalizeQuat(glm::inverse(core::ExtractRotation(ParentModel)) * NewRotation);
 }
 
-}
+}  // namespace plana::anim

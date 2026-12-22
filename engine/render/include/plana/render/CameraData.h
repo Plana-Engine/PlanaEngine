@@ -65,4 +65,4 @@ struct CameraData {
     }
 };
 
-}
+}  // namespace plana::render

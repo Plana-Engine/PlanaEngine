@@ -55,4 +55,4 @@ private:
 
 [[nodiscard]] bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel);
 
-}
+}  // namespace plana::core

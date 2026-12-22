@@ -42,4 +42,4 @@ struct BuiltinPrimitiveMesh {
 
 [[nodiscard]] BuiltinPrimitiveMesh BuildBuiltinPrimitiveMesh(std::string_view MeshAssetPath);
 
-}
+}  // namespace plana::asset

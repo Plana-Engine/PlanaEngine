@@ -933,4 +933,4 @@ private:
     DebugDrawBuffer DebugDraws;
 };
 
-}
+}  // namespace plana::world

@@ -111,7 +111,7 @@ void ClipSystem(ClipWorld& World) {
     });
 }
 
-}
+}  // namespace
 
 core::Result<void> AddClipSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
@@ -119,4 +119,4 @@ core::Result<void> AddClipSystems(UiScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::ui

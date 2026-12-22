@@ -22,4 +22,4 @@ using SkeletonDebugDrawWorld = world::SystemWorld<
 
 void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld);
 
-}
+}  // namespace plana::anim

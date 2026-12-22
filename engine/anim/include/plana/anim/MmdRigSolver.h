@@ -41,4 +41,4 @@ void SampleMmdIkEnabled(
     std::vector<u8>& OutEnabled
 );
 
-}
+}  // namespace plana::anim

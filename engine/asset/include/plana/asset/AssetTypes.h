@@ -231,4 +231,4 @@ using MaterialAssetPtr = std::shared_ptr<const MaterialAssetData>;
 using SkeletonAssetPtr = std::shared_ptr<const SkeletonAssetData>;
 using AnimationAssetPtr = std::shared_ptr<const AnimationAssetData>;
 
-}
+}  // namespace plana::asset

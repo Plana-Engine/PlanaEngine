@@ -24,4 +24,4 @@ u32 SelectMeshLod(f32 DistanceM, f32 LodBias, u32 LodCount) {
     return std::min(Lod, LodCount - 1u);
 }
 
-}
+}  // namespace plana::render

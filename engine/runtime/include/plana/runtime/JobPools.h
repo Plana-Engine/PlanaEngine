@@ -11,4 +11,4 @@ struct JobPoolSizes {
 
 [[nodiscard]] JobPoolSizes ChooseJobPoolSizes(u32 HardwareThreads, u32 RequestedFrameWorkers) noexcept;
 
-}
+}  // namespace plana::runtime

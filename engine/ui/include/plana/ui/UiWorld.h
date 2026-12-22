@@ -22,7 +22,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::ui {
 
@@ -47,11 +47,11 @@ enum class UiStage : u8 {
     return world::StageRules{};
 }
 
-}
+}  // namespace plana::ui
 
 namespace plana::world {
 extern template class BasicSystemScheduler<ui::UiStage>;
-}
+}  // namespace plana::world
 
 namespace plana::ui {
 
@@ -349,4 +349,4 @@ private:
 
 core::Result<void> RegisterUi(UiWorld& Ui);
 
-}
+}  // namespace plana::ui

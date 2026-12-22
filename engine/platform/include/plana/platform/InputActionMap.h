@@ -36,7 +36,7 @@ struct InputKeyList {
     [[nodiscard]] bool operator==(const InputKeyList&) const = default;
 };
 
-}
+}  // namespace plana::platform
 
 namespace plana::core {
 
@@ -50,7 +50,7 @@ struct FieldCodec<platform::InputKeyList> {
     [[nodiscard]] static Json Schema();
 };
 
-}
+}  // namespace plana::core
 
 namespace plana::platform {
 
@@ -218,4 +218,4 @@ private:
     u64 NameCatalogRevision = 0;
 };
 
-}
+}  // namespace plana::platform

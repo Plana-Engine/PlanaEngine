@@ -391,7 +391,7 @@ core::Result<void> CheckBindingSource(
     return {};
 }
 
-}
+}  // namespace
 
 core::Result<void> AddBindSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
@@ -605,7 +605,7 @@ u32 PickTemplate(const UiListComponent& List, const core::Json& Item) {
     return Found != List.ItemTemplates.end() ? static_cast<u32>(Found - List.ItemTemplates.begin()) + 1u : 0u;
 }
 
-}
+}  // namespace
 
 std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
     for (const core::Json& Entity : Template["entities"].Elements()) {
@@ -807,7 +807,7 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
     Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, std::move(Items));
 }
 
-}
+}  // namespace
 
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame) {
     PLANA_PROFILE_SCOPE("ui.list");
@@ -863,4 +863,4 @@ world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, worl
     return Root;
 }
 
-}
+}  // namespace plana::ui

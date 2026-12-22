@@ -24,7 +24,7 @@
 
 namespace plana::world {
 template class BasicSystemScheduler<ui::UiStage>;
-}
+}  // namespace plana::world
 
 namespace plana::ui {
 
@@ -83,7 +83,7 @@ struct ScreenFile {
     UiListTemplates Templates;
 };
 
-}
+}  // namespace
 
 struct UiWorld::Impl {
     explicit Impl(UiWorldConfig Config)
@@ -725,7 +725,7 @@ core::Result<UiListTemplates> ReadListTemplates(
     return Templates;
 }
 
-}
+}  // namespace
 
 UiWorld::UiWorld(UiWorldConfig Config)
     : Self(std::make_unique<Impl>(std::move(Config))) {}
@@ -1358,4 +1358,4 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     return Systems.Build();
 }
 
-}
+}  // namespace plana::ui

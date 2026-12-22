@@ -77,4 +77,4 @@ private:
     u64 FileRevision = 0;
 };
 
-}
+}  // namespace plana::world

@@ -700,4 +700,4 @@ core::Json Renderer::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::render

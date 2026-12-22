@@ -69,7 +69,7 @@ void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, cor
     }
 }
 
-}
+}  // namespace
 
 std::string Runtime::ComputeSimulationStateHash() const {
     const world::World& SimWorld = Self->ActiveWorld;
@@ -609,4 +609,4 @@ bool Runtime::HasRewindTimeline() const noexcept {
     return Self->Rewind.Timeline.IsObject() && Self->Rewind.SceneGeneration == Self->SceneGeneration;
 }
 
-}
+}  // namespace plana::runtime

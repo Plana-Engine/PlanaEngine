@@ -90,4 +90,4 @@ void ResolveTargetState(
     return Run;
 }
 
-}
+}  // namespace plana::anim

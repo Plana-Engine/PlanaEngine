@@ -107,7 +107,7 @@ namespace {
     return false;
 }
 
-}
+}  // namespace
 
 Json FieldDescriptor::BuildJsonSchema() const {
     Json Schema = ValueSchema ? ValueSchema() : BuildKindSchema(Kind, ElementKind, EnumOptions);
@@ -217,7 +217,7 @@ template <typename NumberType>
     return AllFinite ? NumberArrayRead::Ok : NumberArrayRead::NotFinite;
 }
 
-}
+}  // namespace
 
 NumberArrayRead ReadNumberArray(const Json& Value, std::span<f32> Out) {
     return ReadNumbers(Value, Out);
@@ -384,4 +384,4 @@ Json TypeDescriptor::BuildJsonSchema() const {
     return Schema;
 }
 
-}
+}  // namespace plana::core

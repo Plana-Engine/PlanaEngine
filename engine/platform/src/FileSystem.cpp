@@ -139,7 +139,7 @@ bool IsUnsafeMountSubpath(std::string_view PathText) {
     return Alias == "engine" || Alias == "game";
 }
 
-}
+}  // namespace
 
 struct VirtualFileSystem::ImplState {
     mutable std::shared_mutex MountMutex;
@@ -861,4 +861,4 @@ core::Json VirtualFileSystem::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::platform

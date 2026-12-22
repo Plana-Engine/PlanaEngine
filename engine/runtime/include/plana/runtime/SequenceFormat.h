@@ -64,4 +64,4 @@ struct SampledKey {
 
 [[nodiscard]] u32 CountSequenceKeyCutsCrossed(const std::vector<SequenceKey>& Keys, f32 FromSec, f32 ToSec);
 
-}
+}  // namespace plana::runtime

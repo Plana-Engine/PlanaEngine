@@ -37,4 +37,4 @@ struct Entry {
 
 [[nodiscard]] std::optional<u64> HashFile(const std::filesystem::path& Path);
 
-}
+}  // namespace plana::rhi::shader_cache

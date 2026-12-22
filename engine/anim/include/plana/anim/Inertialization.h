@@ -51,4 +51,4 @@ void StepPoseInertialization(
 
 void ApplyPoseInertialization(const PoseInertializationState& State, std::span<JointLocalTransform> InOutPose);
 
-}
+}  // namespace plana::anim

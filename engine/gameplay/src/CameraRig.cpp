@@ -194,7 +194,7 @@ void StepFixedAngleCameras(CameraRigStepWorld& TargetWorld) {
     );
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -550,4 +550,4 @@ core::Json InspectCameraRigs(const world::World& SourceWorld) {
     };
 }
 
-}
+}  // namespace plana::gameplay

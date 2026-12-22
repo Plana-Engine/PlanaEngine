@@ -494,7 +494,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
     );
 }
 
-}
+}  // namespace
 
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
@@ -653,4 +653,4 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     }
 }
 
-}
+}  // namespace plana::anim

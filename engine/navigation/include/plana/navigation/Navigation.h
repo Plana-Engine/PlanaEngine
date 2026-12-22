@@ -15,7 +15,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::navigation {
 
@@ -119,4 +119,4 @@ void RegisterNavigationTypes(world::World& TargetWorld);
     NavigationService& Navigation
 );
 
-}
+}  // namespace plana::navigation

@@ -38,7 +38,7 @@ void SpanRange(f32 Ndc0, f32 Ndc1, f32 HalfAtNear, f32 HalfAtFar, f32& OutMin, f
     return glm::dot(Delta, Delta) <= Sphere.Radius * Sphere.Radius;
 }
 
-}
+}  // namespace
 
 LightClusterSphere ComputeSpotBoundingSphere(
     const core::Vec3& Position,
@@ -195,4 +195,4 @@ u32 ComputeLightClusterIndex(
     return (((Slice * Grid.TilesY) + TileY) * Grid.TilesX) + TileX;
 }
 
-}
+}  // namespace plana::render

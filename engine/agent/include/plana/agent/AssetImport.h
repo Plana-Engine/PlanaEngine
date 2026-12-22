@@ -22,4 +22,4 @@ enum class AssetImportKind : u8 {
 [[nodiscard]] std::string MakeDefaultImportTarget(std::string_view SourcePath, AssetImportKind Kind);
 [[nodiscard]] std::string_view AssetImportKindName(AssetImportKind Kind) noexcept;
 
-}
+}  // namespace plana::agent

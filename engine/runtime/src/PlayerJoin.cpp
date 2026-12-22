@@ -32,7 +32,7 @@ namespace {
     return Entity;
 }
 
-}
+}  // namespace
 
 world::EntityId JoinPlayer(world::World& TargetWorld, u32 Slot) {
     PLANA_VERIFY(Slot < gameplay::MaxPlayerSlots, "JoinPlayer: slot {} is below MaxPlayerSlots", Slot);
@@ -64,4 +64,4 @@ world::EntityId RestorePlayer(world::World& TargetWorld, u32 Slot, world::Entity
     return Entity;
 }
 
-}
+}  // namespace plana::runtime

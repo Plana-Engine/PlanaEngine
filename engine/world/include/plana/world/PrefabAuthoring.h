@@ -47,4 +47,4 @@ struct PrefabPatchBack {
 [[nodiscard]] core::Json TakeInstanceEdits(const World& Source, SceneEditSet& Edits);
 [[nodiscard]] core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceEdits);
 
-}
+}  // namespace plana::world

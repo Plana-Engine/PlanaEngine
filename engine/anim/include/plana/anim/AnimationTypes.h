@@ -121,4 +121,4 @@ struct AnimationWorkerScratch {
     bool SampledRetargetedClip = false;
 };
 
-}
+}  // namespace plana::anim

@@ -20,7 +20,7 @@ AssertionState& GetAssertionState() {
     return State;
 }
 
-}
+}  // namespace
 
 void SetAssertionHandler(AssertionHandler Handler) {
     auto& State = GetAssertionState();
@@ -79,4 +79,4 @@ AssertionAction ReportAssertionFailure(
     return AssertionAction::Abort;
 }
 
-}
+}  // namespace plana::core

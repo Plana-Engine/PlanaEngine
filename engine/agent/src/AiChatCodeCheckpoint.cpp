@@ -182,7 +182,7 @@ constexpr std::chrono::seconds GitTimeout{30};
     return AiChatFileOrigin::Committed;
 }
 
-}
+}  // namespace
 
 bool IsRebuildFile(std::string_view RepositoryRelativePath) {
     const std::filesystem::path Path = platform::Utf8ToPath(RepositoryRelativePath);
@@ -426,4 +426,4 @@ core::Result<void> WriteAiChatCodeCheckpoints(
     return {};
 }
 
-}
+}  // namespace plana::agent

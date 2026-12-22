@@ -22,7 +22,7 @@ template <typename AngleType>
     return AngleType{*Candidate};
 }
 
-}
+}  // namespace
 
 Json FieldCodec<bool>::ToJson(const bool& Value) {
     return Value;
@@ -280,4 +280,4 @@ Result<Uuid> FieldCodec<Uuid>::FromJson(const Json& Value) {
     return Parsed;
 }
 
-}
+}  // namespace plana::core

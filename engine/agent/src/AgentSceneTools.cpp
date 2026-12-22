@@ -277,4 +277,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleMaterialSave(const Materia
     return SaveMaterial(TargetRuntime, Params.Path);
 }
 
-}
+}  // namespace plana::agent

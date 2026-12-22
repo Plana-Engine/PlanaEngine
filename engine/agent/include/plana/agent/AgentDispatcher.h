@@ -34,4 +34,4 @@ private:
     EditSource Source;
 };
 
-}
+}  // namespace plana::agent

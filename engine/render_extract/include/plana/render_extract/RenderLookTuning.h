@@ -150,4 +150,4 @@ private:
     std::string LastError;
 };
 
-}
+}  // namespace plana::render_extract

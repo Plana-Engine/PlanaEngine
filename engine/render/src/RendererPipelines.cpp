@@ -93,7 +93,7 @@ PipelineRecipe Compute(
     };
 }
 
-}
+}  // namespace pipeline_recipes
 
 namespace {
 
@@ -106,7 +106,7 @@ template <typename Recipe>
     return Out;
 }
 
-}
+}  // namespace
 
 PipelineRegistry::PipelineRegistry()
     : Shaders(
@@ -224,4 +224,4 @@ void PipelineRegistry::DestroyPipelines(rhi::Device& Device, RendererPipelines& 
     }
 }
 
-}
+}  // namespace plana::render

@@ -60,4 +60,4 @@ template <typename SourceType>
     return true;
 }
 
-}
+}  // namespace plana::render_extract

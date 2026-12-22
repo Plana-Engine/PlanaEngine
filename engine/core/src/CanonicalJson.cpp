@@ -262,7 +262,7 @@ void WriteValue(const Json& Value, usize Indent, std::string& Out) {
     Out += '}';
 }
 
-}
+}  // namespace
 
 std::string ToCanonicalJsonText(const Json& Value) {
     std::string Out;
@@ -277,4 +277,4 @@ std::string ToCompactJsonText(const Json& Value) {
     return Out;
 }
 
-}
+}  // namespace plana::core

@@ -51,4 +51,4 @@ private:
     u64 State = 0;
 };
 
-}
+}  // namespace plana::core

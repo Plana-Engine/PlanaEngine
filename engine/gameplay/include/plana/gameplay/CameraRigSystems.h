@@ -7,4 +7,4 @@ namespace plana::gameplay {
 
 [[nodiscard]] core::Result<void> AddCameraRigSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::gameplay

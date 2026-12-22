@@ -25,7 +25,7 @@ namespace {
     };
 }
 
-}
+}  // namespace
 
 void SceneEditSet::RecordSpawn(const World& SourceWorld, EntityId Entity) {
     ++RecordCount;
@@ -291,4 +291,4 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
     return Set;
 }
 
-}
+}  // namespace plana::world

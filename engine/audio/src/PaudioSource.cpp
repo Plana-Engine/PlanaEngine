@@ -130,7 +130,7 @@ constexpr ma_data_source_vtable PaudioVtable = {
     .flags = 0,
 };
 
-}
+}  // namespace
 
 bool IsAssetContainer(std::span<const u8> Bytes) noexcept {
     return core::ReadPod<u32>(Bytes) == asset::AssetContainerMagic;
@@ -238,4 +238,4 @@ core::Result<void> InitializePaudioSource(std::vector<u8> ContainerBytes, Paudio
     return {};
 }
 
-}
+}  // namespace plana::audio

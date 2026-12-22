@@ -38,4 +38,4 @@ using PlayerStartWorld =
 
 [[nodiscard]] core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::gameplay

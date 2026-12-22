@@ -108,7 +108,7 @@ ma_node_vtable EffectsVtable{
     return std::format("{} ({})", ma_result_description(Result), static_cast<i32>(Result));
 }
 
-}
+}  // namespace
 
 struct AudioEngine::Impl {
     AudioEngineConfig Config{};
@@ -569,7 +569,7 @@ void DeviceDataCallback(ma_device* Device, void* Output, const void*, ma_uint32 
     (void)Engine->PullOutputFrames(FrameCount, std::span<f32>(static_cast<f32*>(Output), Samples));
 }
 
-}
+}  // namespace
 #endif
 
 core::Result<void> AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames) {
@@ -686,4 +686,4 @@ core::Json AudioEngine::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::audio

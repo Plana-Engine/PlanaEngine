@@ -46,7 +46,7 @@ template <typename SourceType>
     return Choice.Entity;
 }
 
-}
+}  // namespace
 
 ActiveCameraChoice SelectActiveCamera(const World& TargetWorld) {
     return ChooseActiveCamera(TargetWorld);
@@ -63,4 +63,4 @@ void SelectActiveCameraSystem(ActiveCameraWorld& TargetWorld) {
     Active.Entity = PickActiveCamera(TargetWorld, Active.Entity);
 }
 
-}
+}  // namespace plana::world

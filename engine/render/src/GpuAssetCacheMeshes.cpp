@@ -245,7 +245,7 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
     return Slices;
 }
 
-}
+}  // namespace
 
 bool GpuAssetCache::ImplState::AllocateGrowing(
     LinearWithFreeListAllocator& Arena,
@@ -511,4 +511,4 @@ bool GpuAssetCache::ResolveCookedMesh(
     return true;
 }
 
-}
+}  // namespace plana::render

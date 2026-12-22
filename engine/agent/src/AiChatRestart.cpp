@@ -103,7 +103,7 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
     return Text;
 }
 
-}
+}  // namespace
 
 core::Result<void> AiChatRebuild::Start(
     const std::filesystem::path& RepositoryRoot,
@@ -390,4 +390,4 @@ std::string BuildAiChatRestartMessage(const AiChatRestartInfo& Info) {
     );
 }
 
-}
+}  // namespace plana::agent

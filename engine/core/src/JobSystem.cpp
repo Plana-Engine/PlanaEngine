@@ -29,7 +29,7 @@ struct RunningJobsContext {
 
 thread_local RunningJobsContext RunningJobs{};
 
-}
+}  // namespace
 
 JobSystem::~JobSystem() {
     Shutdown();
@@ -396,4 +396,4 @@ void JobSystem::ExecuteJob(JobItem& Job) {
     }
 }
 
-}
+}  // namespace plana::core

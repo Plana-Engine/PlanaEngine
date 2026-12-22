@@ -20,4 +20,4 @@ concept ReflectableMessage =
 template <typename MessageType>
 concept GameMessage = ReflectableMessage<MessageType> && std::same_as<typename MessageType::IsMessage, GameMessageTag>;
 
-}
+}  // namespace plana::world

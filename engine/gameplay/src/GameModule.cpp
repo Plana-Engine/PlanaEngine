@@ -209,4 +209,4 @@ core::Result<void> GameSystemRegistrar::AddErased(
     return Systems->AddSystem(std::move(EngineDescription));
 }
 
-}
+}  // namespace plana::gameplay

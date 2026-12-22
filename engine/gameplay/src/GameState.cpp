@@ -177,7 +177,7 @@ void DespawnOnExit(DespawnOnExitWorld& World) {
     });
 }
 
-}
+}  // namespace
 
 core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -201,4 +201,4 @@ core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
     return Systems.AddSyncPoint("gameplay.apply_state_exit", world::SystemStage::StateTransition);
 }
 
-}
+}  // namespace plana::gameplay

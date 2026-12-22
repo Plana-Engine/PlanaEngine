@@ -33,7 +33,7 @@ core::Json MakeSuccessResponse(const core::Json& Id, core::Json Result) {
     };
 }
 
-}
+}  // namespace
 
 AgentDispatcher::AgentDispatcher(EditorCommandRegistry& InCommands, std::string InSessionId)
     : Commands(InCommands)
@@ -110,4 +110,4 @@ core::Result<core::Json> AgentDispatcher::InvokeMethod(
     return Result;
 }
 
-}
+}  // namespace plana::agent

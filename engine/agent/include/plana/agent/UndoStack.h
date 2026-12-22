@@ -173,4 +173,4 @@ private:
     std::vector<UndoStep> Undone;
 };
 
-}
+}  // namespace plana::agent

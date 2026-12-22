@@ -199,4 +199,4 @@ core::Result<void> Renderer::ImplState::LoadShadersAndPipelines() {
     return PipelineRecipes.CreatePipelines(RhiDevice, Shaders, Pipelines);
 }
 
-}
+}  // namespace plana::render

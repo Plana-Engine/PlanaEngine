@@ -360,7 +360,7 @@ void FollowPaths(FollowPathsWorld& World) {
     );
 }
 
-}
+}  // namespace
 
 core::Result<void> AddNavigationSystems(
     world::SystemScheduler& Systems,
@@ -386,4 +386,4 @@ core::Result<void> AddNavigationSystems(
     );
 }
 
-}
+}  // namespace plana::navigation

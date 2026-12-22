@@ -57,4 +57,4 @@ using RenderExtractWorld = world::SystemWorld<
         particles::ParticleInstances>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, RenderExtractor>>;
 
-}
+}  // namespace plana::render_extract

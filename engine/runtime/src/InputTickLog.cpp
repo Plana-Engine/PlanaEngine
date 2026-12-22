@@ -61,7 +61,7 @@ namespace {
     return core::Vec2{WithoutNegativeZero(Value.x), WithoutNegativeZero(Value.y)};
 }
 
-}
+}  // namespace
 
 void InputTickLog::ClearNegativeZeros(platform::ResolvedInputActions& Actions) noexcept {
     Actions.MoveVector = WithoutNegativeZero(Actions.MoveVector);
@@ -386,4 +386,4 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
     return {};
 }
 
-}
+}  // namespace plana::runtime

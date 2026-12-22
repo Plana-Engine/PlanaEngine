@@ -47,4 +47,4 @@ struct TuningSlot;
 
 [[nodiscard]] core::Json InspectTuning(const World& Source, std::string_view Name);
 
-}
+}  // namespace plana::world

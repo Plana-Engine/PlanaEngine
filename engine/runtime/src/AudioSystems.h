@@ -16,11 +16,11 @@
 
 namespace plana::platform {
 class VirtualFileSystem;
-}
+}  // namespace plana::platform
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::runtime {
 
@@ -96,4 +96,4 @@ private:
     SoundPlayer& Sounds
 );
 
-}
+}  // namespace plana::runtime

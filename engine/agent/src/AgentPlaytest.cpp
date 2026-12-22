@@ -821,7 +821,7 @@ private:
     const std::vector<PlaytestCheck>* FailIf = nullptr;
 };
 
-}
+}  // namespace
 
 const core::TypeDescriptor& PlaytestRunParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -872,4 +872,4 @@ core::Result<core::Json> EditorCommandRegistry::HandlePlaytestRun(const Playtest
     return Report;
 }
 
-}
+}  // namespace plana::agent

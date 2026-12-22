@@ -35,4 +35,4 @@ const TypeDescriptor& GameTimer::DescribeType() {
     return Descriptor;
 }
 
-}
+}  // namespace plana::core

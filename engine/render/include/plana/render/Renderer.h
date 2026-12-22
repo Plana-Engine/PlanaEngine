@@ -23,7 +23,7 @@ class AssetManager;
 namespace plana::platform {
 class Platform;
 class VirtualFileSystem;
-}
+}  // namespace plana::platform
 
 namespace plana::rhi {
 class Device;
@@ -163,4 +163,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-}
+}  // namespace plana::render

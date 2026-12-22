@@ -24,4 +24,4 @@ u32 ResetMaterialOverrides(runtime::Runtime& TargetRuntime, std::string_view Mat
 [[nodiscard]] core::Json CaptureMaterialOverrides(const runtime::Runtime& SourceRuntime);
 [[nodiscard]] core::Result<void> RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, const core::Json& Overrides);
 
-}
+}  // namespace plana::agent

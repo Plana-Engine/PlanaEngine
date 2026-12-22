@@ -159,7 +159,7 @@ bool ClampSwingAngle(
     return true;
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
@@ -600,7 +600,7 @@ void ComputeColliderAllowances(const std::vector<core::Mat4>& BindModel, SpringB
     }
 }
 
-}
+}  // namespace
 
 void BuildSpringBoneRig(
     const asset::SkeletonAssetData& Skeleton,
@@ -1287,7 +1287,7 @@ private:
         Sim.PreviousAnchorRotations.size() == Rig.AnchorJoints.size();
 }
 
-}
+}  // namespace
 
 void StepSpringBones(
     const asset::SkeletonAssetData& Skeleton,
@@ -1349,4 +1349,4 @@ void StepSpringBones(
     Sim.LastSubsteps = Timing.StepCount;
 }
 
-}
+}  // namespace plana::anim

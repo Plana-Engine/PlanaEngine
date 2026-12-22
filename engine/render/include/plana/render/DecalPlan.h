@@ -15,4 +15,4 @@ namespace plana::render {
     u32 MaxDecals
 );
 
-}
+}  // namespace plana::render

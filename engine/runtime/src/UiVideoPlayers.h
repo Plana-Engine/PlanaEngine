@@ -14,7 +14,7 @@
 
 namespace plana::audio {
 class AudioEngine;
-}
+}  // namespace plana::audio
 
 namespace plana::runtime {
 
@@ -52,4 +52,4 @@ private:
     std::vector<core::StringId> FinishedActions;
 };
 
-}
+}  // namespace plana::runtime

@@ -515,4 +515,4 @@ void EmitRagdollDebugDraw(
 );
 [[nodiscard]] core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* OptionalWorld = nullptr);
 
-}
+}  // namespace plana::physics

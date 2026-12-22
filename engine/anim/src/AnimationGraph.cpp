@@ -286,7 +286,7 @@ core::Result<void> ParseUpperBodyLayers(const core::Json& Object, const std::str
     return {};
 }
 
-}
+}  // namespace
 
 core::Result<AnimationGraph> ParseAnimationGraph(const core::Json& Root) {
     core::JsonObjectReader Reader(Root, "");
@@ -577,4 +577,4 @@ void ApplyUpperBodyLayerBlend(
     }
 }
 
-}
+}  // namespace plana::anim

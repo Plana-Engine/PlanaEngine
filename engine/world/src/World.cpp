@@ -282,7 +282,7 @@ core::Result<void> WriteTuning(
     return {};
 }
 
-}
+}  // namespace
 
 core::Result<void> World::PatchTuning(std::string_view Name, const core::Json& Values) {
     return WriteTuning(*this, Tunings, Name, Values, false);
@@ -318,7 +318,7 @@ template <typename QueueMap>
     return Types;
 }
 
-}
+}  // namespace
 
 std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
@@ -1070,4 +1070,4 @@ World::IterationGuard::~IterationGuard() noexcept {
     --LockedWorld.IterationLockDepth;
 }
 
-}
+}  // namespace plana::world

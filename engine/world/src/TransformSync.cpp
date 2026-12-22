@@ -59,7 +59,7 @@ void UpdateGlobal(
     }
 }
 
-}
+}  // namespace
 
 void SyncTransforms(TransformSyncWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("world::SyncTransforms");
@@ -121,4 +121,4 @@ void SyncTransforms(TransformSyncWorld TargetWorld) {
     );
 }
 
-}
+}  // namespace plana::world

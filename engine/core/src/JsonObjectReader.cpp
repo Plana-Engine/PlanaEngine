@@ -42,7 +42,7 @@ template <typename ElementType, typename ConvertFunction>
     return true;
 }
 
-}
+}  // namespace
 
 JsonObjectReader::JsonObjectReader(const Json& InObject, std::string InPath, UnknownKeys InUnknownKeys)
     : Object(InObject)
@@ -340,4 +340,4 @@ Result<void> JsonObjectReader::Finish() {
     return core::Fail(ErrorCode::InvalidData, Error);
 }
 
-}
+}  // namespace plana::core

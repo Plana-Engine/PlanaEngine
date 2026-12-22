@@ -32,7 +32,7 @@ void EndPlayerJoins(EndPlayerJoinsWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& PlayerStartComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -92,4 +92,4 @@ core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::gameplay

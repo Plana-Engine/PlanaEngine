@@ -32,4 +32,4 @@ inline constexpr std::string_view AgentTokenDirectoryEnvironmentVar = "PLANA_AGE
 
 [[nodiscard]] bool LooksLikeHttpRequest(std::string_view Buffer) noexcept;
 
-}
+}  // namespace plana::agent

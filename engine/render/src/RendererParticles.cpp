@@ -116,7 +116,7 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
     }
 }
 
-}
+}  // namespace
 
 void Renderer::ImplState::ReadParticleLiveCounts(u32 RingSlot) {
     ParticleGpuState& State = Particles;
@@ -725,4 +725,4 @@ void Renderer::ImplState::AddParticleRefractionPass(FrameState& F) {
     );
 }
 
-}
+}  // namespace plana::render

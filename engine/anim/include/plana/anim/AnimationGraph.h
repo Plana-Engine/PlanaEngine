@@ -157,4 +157,4 @@ void ApplyUpperBodyLayerBlend(
     std::span<const JointLocalTransform> OptionalAdditiveRefPose = {}
 );
 
-}
+}  // namespace plana::anim

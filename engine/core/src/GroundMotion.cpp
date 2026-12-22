@@ -50,4 +50,4 @@ f32 FacingTurnStepRad(f32 RemainingRad, f32 TurnRateRadPerSec, f32 DeltaSec) {
     return std::clamp(RemainingRad * EaseFraction, -MaxStepRad, MaxStepRad);
 }
 
-}
+}  // namespace plana::core

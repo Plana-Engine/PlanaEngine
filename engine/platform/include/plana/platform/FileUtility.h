@@ -34,4 +34,4 @@ private:
     i32 Descriptor = -1;
 };
 
-}
+}  // namespace plana::platform

@@ -17,7 +17,7 @@
 
 namespace plana::render_extract {
 struct RenderExtractWriteKey;
-}
+}  // namespace plana::render_extract
 
 namespace plana::particles {
 
@@ -109,4 +109,4 @@ private:
     std::set<std::string, std::less<>> OverfullEffects;
 };
 
-}
+}  // namespace plana::particles

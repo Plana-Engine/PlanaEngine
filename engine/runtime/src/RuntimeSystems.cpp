@@ -103,7 +103,7 @@ namespace {
     return EngineOrder;
 }
 
-}
+}  // namespace
 
 core::Result<void> Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
@@ -170,4 +170,4 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     return {};
 }
 
-}
+}  // namespace plana::runtime

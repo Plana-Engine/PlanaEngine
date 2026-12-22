@@ -125,7 +125,7 @@ inline constexpr auto TypeNameStorage = MakeTypeName<Type>();
 template <typename Type>
 inline constexpr auto ReflectedNameStorage = MakeReflectedName<Type>();
 
-}
+}  // namespace detail
 
 template <typename Type>
 [[nodiscard]] constexpr std::string_view TypeName() noexcept {
@@ -137,4 +137,4 @@ template <typename Type>
     return detail::ReflectedNameStorage<Type>.View();
 }
 
-}
+}  // namespace plana::core

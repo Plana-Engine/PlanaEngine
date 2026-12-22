@@ -31,7 +31,7 @@ constexpr bool IsWriteResourceState(rhi::ResourceState State) noexcept {
     return false;
 }
 
-}
+}  // namespace
 
 void RenderGraph::PassBuilder::WriteColor(RenderGraphTextureHandle Target, bool LoadClear, core::Vec4 ClearColor) {
     PLANA_ASSERT(
@@ -343,7 +343,7 @@ private:
     std::vector<std::vector<u32>> DeferredFirstWriteReaders;
 };
 
-}
+}  // namespace
 
 struct RenderGraph::PassEdges {
     std::vector<std::vector<u32>> Forward;
@@ -848,4 +848,4 @@ core::Json RenderGraph::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::render

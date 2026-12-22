@@ -160,4 +160,4 @@ private:
     std::expected<T, Error> Storage;
 };
 
-}
+}  // namespace plana::core

@@ -415,4 +415,4 @@ private:
     mutable u32 ActiveIterationLocks = 0;
 };
 
-}
+}  // namespace plana::world

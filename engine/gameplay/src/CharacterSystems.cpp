@@ -338,7 +338,7 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
     );
 }
 
-}
+}  // namespace
 
 core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -377,4 +377,4 @@ core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::gameplay

@@ -1255,4 +1255,4 @@ struct Renderer::ImplState {
     void DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) const;
 };
 
-}
+}  // namespace plana::render

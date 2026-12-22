@@ -27,4 +27,4 @@ private:
     u32 Capacity = 0;
 };
 
-}
+}  // namespace plana::render

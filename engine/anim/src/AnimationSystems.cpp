@@ -175,7 +175,7 @@ template <AnimationStage Stage>
     return Systems.AddSystem(world::MakeSystem(PlacementOf(Stage), &RunStage<Stage>, AnimationWrite));
 }
 
-}
+}  // namespace
 
 core::Result<void> AddAnimationSystems(
     world::SystemScheduler& Systems,
@@ -229,4 +229,4 @@ core::Result<void> AddAnimationSystems(
     );
 }
 
-}
+}  // namespace plana::anim

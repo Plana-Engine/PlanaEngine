@@ -276,4 +276,4 @@ private:
 
 extern template class BasicSystemScheduler<SystemStage>;
 
-}
+}  // namespace plana::world

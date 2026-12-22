@@ -467,4 +467,4 @@ struct AssetContainerDirectory {
     u32 OptionalParam0 = 0xFFFFFFFFu
 ) noexcept;
 
-}
+}  // namespace plana::asset

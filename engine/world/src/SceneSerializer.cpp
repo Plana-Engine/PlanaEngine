@@ -233,7 +233,7 @@ using SceneReferenceMap = std::unordered_map<core::Uuid, core::Json, core::UuidH
     return Members;
 }
 
-}
+}  // namespace
 
 core::Json SceneSerializer::ToJson(const World& SourceWorld) {
     struct SortedEntityRecord {
@@ -380,7 +380,7 @@ void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFun
                               : core::Uuid::FromName(std::format("{}{}", NamePrefix, Name));
 }
 
-}
+}  // namespace
 
 void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix) {
     core::Json* const Entities = Document.Find("entities");
@@ -827,4 +827,4 @@ core::Result<void> SceneSerializer::LoadSceneFile(
     return FromJson(TargetWorld, *ParsedText);
 }
 
-}
+}  // namespace plana::world

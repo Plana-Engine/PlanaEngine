@@ -45,4 +45,4 @@ private:
     std::vector<Channel> ChannelStates;
 };
 
-}
+}  // namespace plana::audio

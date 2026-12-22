@@ -984,7 +984,7 @@ void ButtonLookSystem(ButtonLookWorld& World) {
     );
 }
 
-}
+}  // namespace
 
 core::Result<void> AddFocusSystems(UiScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -1001,4 +1001,4 @@ core::Result<void> AddFocusSystems(UiScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::ui

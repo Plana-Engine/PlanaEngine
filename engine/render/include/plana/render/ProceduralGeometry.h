@@ -42,4 +42,4 @@ inline constexpr std::string_view BuiltinGridMaterialPath = "engine://materials/
 
 [[nodiscard]] std::optional<RenderMeshKind> FindBuiltinMesh(std::string_view MeshAssetPath) noexcept;
 
-}
+}  // namespace plana::render

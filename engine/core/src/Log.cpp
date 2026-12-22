@@ -48,7 +48,7 @@ usize CategoryIndex(LogCategory Category) noexcept {
 
 thread_local LogContext CurrentLogContext{};
 
-}
+}  // namespace
 
 LogContextScope::LogContextScope(std::string_view SystemName, u64 SimTick) noexcept
     : Previous(CurrentLogContext) {
@@ -175,4 +175,4 @@ std::string_view Logger::CategoryToString(LogCategory Category) noexcept {
     return EnumName(Category);
 }
 
-}
+}  // namespace plana::core

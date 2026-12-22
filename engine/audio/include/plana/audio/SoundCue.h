@@ -39,4 +39,4 @@ struct SoundCueFormat {
 
 using SoundCueLibrary = platform::JsonFileLibrary<SoundCueFormat>;
 
-}
+}  // namespace plana::audio

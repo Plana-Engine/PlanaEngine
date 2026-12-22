@@ -760,7 +760,7 @@ void ReadManifestModels(core::JsonObjectReader& Models, std::unordered_map<std::
     }
 }
 
-}
+}  // namespace
 
 struct AssetManager::ImplState {
     platform::VirtualFileSystem* Vfs = nullptr;
@@ -1648,4 +1648,4 @@ template class AssetLease<MaterialAssetHandle>;
 template class AssetLease<SkeletonAssetHandle>;
 template class AssetLease<AnimationAssetHandle>;
 
-}
+}  // namespace plana::asset

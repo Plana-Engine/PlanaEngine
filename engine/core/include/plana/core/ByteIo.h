@@ -85,4 +85,4 @@ inline void WriteBytes(std::span<u8> Destination, usize Offset, std::span<const 
     return {reinterpret_cast<const char*>(Bytes.data()), Bytes.size()};
 }
 
-}
+}  // namespace plana::core

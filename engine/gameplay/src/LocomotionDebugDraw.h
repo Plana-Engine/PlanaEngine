@@ -21,4 +21,4 @@ using LocomotionDebugDrawWorld = world::SystemWorld<
 
 void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld);
 
-}
+}  // namespace plana::gameplay

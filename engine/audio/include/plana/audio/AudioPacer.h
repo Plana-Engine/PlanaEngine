@@ -30,4 +30,4 @@ struct AudioPacerConfig {
     return 1.0 + std::clamp(Error * Config.Gain, -Config.MaxAdjust, Config.MaxAdjust);
 }
 
-}
+}  // namespace plana::audio

@@ -7,7 +7,7 @@
 
 namespace plana::runtime {
 struct RuntimeWriteKey;
-}
+}  // namespace plana::runtime
 
 namespace plana::world {
 
@@ -44,4 +44,4 @@ struct FrameTime {
     bool SceneStarted = false;
 };
 
-}
+}  // namespace plana::world

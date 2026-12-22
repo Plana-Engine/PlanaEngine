@@ -151,7 +151,7 @@ struct MaterialSource {
     return Sidecar;
 }
 
-}
+}  // namespace
 
 core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
     const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
@@ -349,4 +349,4 @@ core::Result<void> RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, con
     return {};
 }
 
-}
+}  // namespace plana::agent

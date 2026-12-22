@@ -363,4 +363,4 @@ struct RenderVolumetricSettings {
     SpotBeamMethod BeamMethod = SpotBeamMethod::Analytic;
 };
 
-}
+}  // namespace plana::render

@@ -188,7 +188,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     TargetWorld.SyncTransforms();
 }
 
-}
+}  // namespace
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath) {
     if (const core::Result<void> Watched = Watcher.WatchFile(LogicalPath, PhysicalPath); !Watched) {
@@ -330,7 +330,7 @@ namespace {
 
 constexpr std::string_view PlayerSettingsPath = "save://settings.json";
 
-}
+}  // namespace
 
 void Runtime::LoadPlayerSettings() {
     if (!Self->Vfs.Exists(PlayerSettingsPath)) {
@@ -989,4 +989,4 @@ u32 Runtime::PollHotReload() {
     return Reloaded;
 }
 
-}
+}  // namespace plana::runtime

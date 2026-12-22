@@ -29,7 +29,7 @@ struct PlaneBuffer {
     }
 };
 
-}
+}  // namespace
 
 struct VideoDecoder::Impl {
     const VideoClip* Clip = nullptr;
@@ -196,4 +196,4 @@ usize VideoDecoder::GetNextFrameIndex() const noexcept {
     return Self->NextFrame;
 }
 
-}
+}  // namespace plana::video

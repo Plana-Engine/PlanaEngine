@@ -222,4 +222,4 @@ struct PhysicsWorldConfig {
     bool Deterministic = true;
 };
 
-}
+}  // namespace plana::physics

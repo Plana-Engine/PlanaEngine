@@ -79,4 +79,4 @@ void BuildLightClusters(
     f32 ViewDepth
 ) noexcept;
 
-}
+}  // namespace plana::render

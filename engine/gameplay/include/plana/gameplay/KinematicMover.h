@@ -10,7 +10,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::gameplay {
 
@@ -59,4 +59,4 @@ void RegisterKinematicMoverTypes(world::World& TargetWorld);
 
 [[nodiscard]] core::Result<void> AddKinematicMoverSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::gameplay

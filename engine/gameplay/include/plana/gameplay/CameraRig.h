@@ -202,4 +202,4 @@ void StepCameraRigs(CameraRigStepWorld TargetWorld);
 
 [[nodiscard]] core::Json InspectCameraRigs(const world::World& SourceWorld);
 
-}
+}  // namespace plana::gameplay

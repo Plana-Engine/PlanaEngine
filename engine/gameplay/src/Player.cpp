@@ -27,4 +27,4 @@ void RegisterPlayerComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PlayerStartComponent>();
 }
 
-}
+}  // namespace plana::gameplay

@@ -1084,7 +1084,7 @@ void ExtractForRenderer(RenderExtractWorld& World) {
     Extractor.SubmitToRenderer(std::move(Built));
 }
 
-}
+}  // namespace
 
 void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<RenderTuningParams>();
@@ -1244,6 +1244,6 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     return Scene;
 }
 
-}
+}  // namespace
 
-}
+}  // namespace plana::render_extract

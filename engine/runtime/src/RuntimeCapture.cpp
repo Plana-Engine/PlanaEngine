@@ -19,7 +19,7 @@ namespace {
 constexpr std::array<std::string_view, 5>
     CameraViewComponents{"Transform", "Camera", "Projection", "Exposure", "DepthOfField"};
 
-}
+}  // namespace
 
 core::Json Runtime::BuildCaptureMetadata() {
     const core::BuildInfo Build = core::GetBuildInfo();
@@ -84,4 +84,4 @@ core::Json Runtime::BuildCaptureMetadata() {
     };
 }
 
-}
+}  // namespace plana::runtime

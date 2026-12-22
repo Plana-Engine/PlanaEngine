@@ -11,7 +11,7 @@
 
 namespace plana::render_extract {
 struct RenderExtractWriteKey;
-}
+}  // namespace plana::render_extract
 
 namespace plana::world {
 
@@ -52,4 +52,4 @@ struct PlayerSettings {
 );
 [[nodiscard]] core::Result<PlayerSettings> PlayerSettingsFromJson(core::Json Root);
 
-}
+}  // namespace plana::world

@@ -51,7 +51,7 @@ inline AssertionAction ReportAssertionFailureFormatted(
     return ReportAssertionFailure(Expression, {}, Location);
 }
 
-}
+}  // namespace plana::core
 
 #if defined(_MSC_VER)
 #define PLANA_DEBUG_BREAK() __debugbreak()

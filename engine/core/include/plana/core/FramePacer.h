@@ -21,4 +21,4 @@ private:
     f64 SmoothedOwedSec = 0.0;
 };
 
-}
+}  // namespace plana::core

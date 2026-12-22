@@ -447,7 +447,7 @@ void InstallOsHandlers() {
 
 #endif
 
-}
+}  // namespace
 
 std::string DefaultCrashReportDirectory(std::string_view ExecutableDirectory, std::string_view AppFolderName) {
     const std::filesystem::path Executable = Utf8ToPath(ExecutableDirectory);
@@ -535,4 +535,4 @@ core::Result<void> WriteMinidump(std::string_view Path) {
 #endif
 }
 
-}
+}  // namespace plana::platform

@@ -57,4 +57,4 @@ private:
     std::unordered_map<u64, std::vector<MotionMorphWeight>> NextMorphWeights;
 };
 
-}
+}  // namespace plana::render

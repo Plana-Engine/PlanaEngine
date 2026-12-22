@@ -155,4 +155,4 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     );
 }
 
-}
+}  // namespace plana::render

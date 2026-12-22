@@ -17,7 +17,7 @@
 
 namespace plana::gameplay {
 struct GameplayWriteKey;
-}
+}  // namespace plana::gameplay
 
 namespace plana::anim {
 
@@ -210,4 +210,4 @@ struct SpringBoneComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}
+}  // namespace plana::anim

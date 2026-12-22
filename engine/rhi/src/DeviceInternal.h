@@ -422,4 +422,4 @@ void DestroySwapchainResources(DeviceImplState& State);
 void DestroyDeferredEntryNow(DeviceImplState& State, DeferredDeletionEntry& Entry);
 u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, bool ForceAll);
 
-}
+}  // namespace plana::rhi

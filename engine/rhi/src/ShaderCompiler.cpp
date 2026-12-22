@@ -228,7 +228,7 @@ void ReadStructField(core::JsonObjectReader& Item, ReflectedStructField& Out) {
     Item.ReadRequired("size_bytes", Out.SizeBytes);
 }
 
-}
+}  // namespace
 
 core::Json ShaderReflection::ToJson() const {
     core::Json BindingsJson = core::Json::MakeArray();
@@ -595,7 +595,7 @@ void ReflectProgramLayout(
     }
 }
 
-}
+}  // namespace
 
 CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) {
     CompiledShaderBlob Result{};
@@ -669,4 +669,4 @@ core::Json ShaderCompiler::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::rhi

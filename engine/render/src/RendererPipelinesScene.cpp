@@ -170,4 +170,4 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
     return Out;
 }
 
-}
+}  // namespace plana::render::pipeline_recipes

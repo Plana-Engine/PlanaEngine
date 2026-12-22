@@ -16,7 +16,7 @@ namespace {
 std::mutex SocketSubsystemMutex;
 u32 SocketSubsystemUsers = 0;
 
-}
+}  // namespace
 
 bool AcquireSocketSubsystem() {
     std::scoped_lock Lock(SocketSubsystemMutex);
@@ -47,4 +47,4 @@ bool AcquireSocketSubsystem() {
 void ReleaseSocketSubsystem() {}
 #endif
 
-}
+}  // namespace plana::agent

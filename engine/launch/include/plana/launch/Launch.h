@@ -136,4 +136,4 @@ void ApplyLogLevels(const LaunchOptions& Options);
     const runtime::GameProjectConfig& Project
 );
 
-}
+}  // namespace plana::launch

@@ -724,4 +724,4 @@ const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
     return Description;
 }
 
-}
+}  // namespace plana::world

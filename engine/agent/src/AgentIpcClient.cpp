@@ -41,7 +41,7 @@ void CloseClientSocket(NativeClientSocket& Socket) noexcept {
     Socket = InvalidClientSocket;
 }
 
-}
+}  // namespace
 
 struct AgentIpcClient::ImplState {
     NativeClientSocket Socket = InvalidClientSocket;
@@ -276,4 +276,4 @@ core::Result<core::Json> AgentIpcClient::Call(std::string_view Method, const cor
     return *std::move(ParsedResponse);
 }
 
-}
+}  // namespace plana::agent

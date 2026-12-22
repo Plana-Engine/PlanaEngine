@@ -28,17 +28,17 @@
 namespace plana::core {
 class JobSystem;
 class LogHistory;
-}
+}  // namespace plana::core
 
 namespace plana::platform {
 class VirtualFileSystem;
 class InputActionMap;
 struct ResolvedInputActions;
-}
+}  // namespace plana::platform
 
 namespace plana::asset {
 class AssetManager;
-}
+}  // namespace plana::asset
 
 namespace plana::world {
 class World;
@@ -48,29 +48,29 @@ struct GlobalTransformComponent;
 struct TransformComponent;
 struct FreeFlyCameraComponent;
 struct DepthOfFieldComponent;
-}
+}  // namespace plana::world
 
 namespace plana::physics {
 class PhysicsWorld;
-}
+}  // namespace plana::physics
 
 namespace plana::gameplay {
 class IGameModule;
 struct SaveGameContents;
-}
+}  // namespace plana::gameplay
 
 namespace plana::audio {
 class AudioEngine;
-}
+}  // namespace plana::audio
 
 namespace plana::anim {
 class AnimationEngine;
-}
+}  // namespace plana::anim
 
 namespace plana::ui {
 class UiWorld;
 struct UiInput;
-}
+}  // namespace plana::ui
 
 namespace plana::runtime {
 
@@ -495,4 +495,4 @@ private:
 
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
 
-}
+}  // namespace plana::runtime

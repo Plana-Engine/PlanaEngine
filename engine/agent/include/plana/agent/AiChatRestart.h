@@ -97,4 +97,4 @@ struct AiChatRestartInfo {
 
 [[nodiscard]] std::string BuildAiChatRestartMessage(const AiChatRestartInfo& Info);
 
-}
+}  // namespace plana::agent

@@ -24,4 +24,4 @@ struct ProcessLaunchRequest {
 
 [[nodiscard]] core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request);
 
-}
+}  // namespace plana::platform

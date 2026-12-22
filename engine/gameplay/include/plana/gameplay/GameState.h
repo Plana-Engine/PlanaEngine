@@ -14,7 +14,7 @@
 
 namespace plana::world {
 class World;
-}
+}  // namespace plana::world
 
 namespace plana::gameplay {
 
@@ -81,4 +81,4 @@ void RegisterGameStateTypes(world::World& TargetWorld);
 
 [[nodiscard]] core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems);
 
-}
+}  // namespace plana::gameplay

@@ -133,7 +133,7 @@ private:
     return ToF64(Lhs) == ToF64(Rhs);
 }
 
-}
+}  // namespace
 
 Json::Json(std::initializer_list<JsonListItem> Items) {
     const bool LooksLikeObject = std::ranges::all_of(Items, [](const JsonListItem& Item) {
@@ -422,4 +422,4 @@ bool Json::operator==(const Json& Other) const {
     return false;
 }
 
-}
+}  // namespace plana::core

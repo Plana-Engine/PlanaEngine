@@ -269,7 +269,7 @@ bool IsTextEditKey(KeyCode Key) {
 }
 #endif
 
-}
+}  // namespace
 
 struct Platform::ImplState {
     PlatformConfig Config{};
@@ -749,7 +749,7 @@ void SDLCALL ReleaseClipboardImage(void* UserData) {
     delete static_cast<ClipboardImage*>(UserData);
 }
 
-}
+}  // namespace
 #endif
 
 core::Result<void> Platform::CopyImageToClipboard(
@@ -1101,4 +1101,4 @@ core::Json Platform::Inspect() const {
     };
 }
 
-}
+}  // namespace plana::platform

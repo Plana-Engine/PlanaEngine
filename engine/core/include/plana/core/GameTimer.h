@@ -17,4 +17,4 @@ struct GameTimer {
     [[nodiscard]] static const TypeDescriptor& DescribeType();
 };
 
-}
+}  // namespace plana::core

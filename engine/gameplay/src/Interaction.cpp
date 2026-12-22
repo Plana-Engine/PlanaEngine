@@ -1376,7 +1376,7 @@ void StepInteraction(InteractionWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -1398,4 +1398,4 @@ core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}
+}  // namespace plana::gameplay

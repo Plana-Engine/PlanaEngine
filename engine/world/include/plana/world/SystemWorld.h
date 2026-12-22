@@ -319,4 +319,4 @@ template <SchedulerStage StageType = SystemStage, typename ViewType, typename...
     };
 }
 
-}
+}  // namespace plana::world

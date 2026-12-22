@@ -9,11 +9,11 @@
 
 namespace plana::asset {
 struct HumanoidAvatarData;
-}
+}  // namespace plana::asset
 
 namespace plana::world {
 struct TransformComponent;
-}
+}  // namespace plana::world
 
 namespace plana::anim {
 
@@ -40,4 +40,4 @@ void UpdateFootPlacement(
     FootPlacementRuntimeComponent& FootRun
 );
 
-}
+}  // namespace plana::anim

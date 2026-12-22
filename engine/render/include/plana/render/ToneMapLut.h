@@ -20,4 +20,4 @@ struct DecodedLut3D {
 
 [[nodiscard]] std::vector<u16> BuildLutStripRgba16F(const DecodedLut3D& Lut);
 
-}
+}  // namespace plana::render

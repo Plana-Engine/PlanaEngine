@@ -291,7 +291,7 @@ private:
     bool Kept = false;
 };
 
-}
+}  // namespace
 
 std::optional<AssetImportKind> FindAssetImportKind(std::string_view Extension) {
     const std::string Lower = core::ToLowerAscii(Extension);
@@ -534,7 +534,7 @@ core::Result<void> WriteModelPrefab(
     return {};
 }
 
-}
+}  // namespace
 
 core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImportParams& Params) {
     core::Result<AssetImportJob> Planned = PlanAssetImport(TargetRuntime.GetVfs(), Params);
@@ -578,4 +578,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
     return Result;
 }
 
-}
+}  // namespace plana::agent

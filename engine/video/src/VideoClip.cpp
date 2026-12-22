@@ -14,7 +14,7 @@ namespace {
     return Chunk.OffsetBytes <= TotalBytes && Chunk.SizeBytes <= TotalBytes - Chunk.OffsetBytes;
 }
 
-}
+}  // namespace
 
 core::Result<VideoClip> VideoClip::Read(std::vector<u8> ContainerBytes) {
     const core::Result<asset::AssetContainerDirectory> Directory = asset::ParseAssetContainerDirectory(ContainerBytes);
@@ -78,4 +78,4 @@ std::span<const u8> VideoClip::GetSoundBytes() const noexcept {
     return std::span<const u8>(Bytes).subspan(SoundOffset, SoundSize);
 }
 
-}
+}  // namespace plana::video

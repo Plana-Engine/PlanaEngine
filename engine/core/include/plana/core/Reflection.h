@@ -850,4 +850,4 @@ Json FieldCodec<ValueType>::Schema() {
     return ValueType::DescribeType().BuildJsonSchema();
 }
 
-}
+}  // namespace plana::core

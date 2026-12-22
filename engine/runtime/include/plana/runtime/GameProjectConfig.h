@@ -27,4 +27,4 @@ struct GameProjectConfig {
 inline constexpr u32 MinFixedTickHz = 10;
 inline constexpr u32 MaxFixedTickHz = 240;
 
-}
+}  // namespace plana::runtime

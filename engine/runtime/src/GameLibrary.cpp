@@ -43,7 +43,7 @@ void RemoveLeftoverCopies(const std::filesystem::path& CopiesFolder, const std::
     }
 }
 
-}
+}  // namespace
 
 core::Result<std::unique_ptr<GameLibrary::LoadedCopy>> GameLibrary::LoadCopy(const std::filesystem::path& BuiltFile) {
     static u32 NextCopyNumber = 0;
@@ -121,4 +121,4 @@ core::Result<std::vector<std::string>> GameLibrary::Reload(Runtime& Engine) {
     return Dropped;
 }
 
-}
+}  // namespace plana::runtime

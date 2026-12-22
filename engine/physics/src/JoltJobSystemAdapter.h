@@ -58,4 +58,4 @@ private:
     bool Initialized = false;
 };
 
-}
+}  // namespace plana::physics

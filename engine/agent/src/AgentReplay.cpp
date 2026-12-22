@@ -57,7 +57,7 @@ std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
     return Text.size() >= Suffix.size() && Text.substr(Text.size() - Suffix.size()) == Suffix;
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& ReplaySaveParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -188,4 +188,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleReplayPlay(const ReplayPla
     return Response;
 }
 
-}
+}  // namespace plana::agent

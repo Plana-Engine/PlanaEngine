@@ -36,4 +36,4 @@ private:
     std::string SessionId;
 };
 
-}
+}  // namespace plana::agent

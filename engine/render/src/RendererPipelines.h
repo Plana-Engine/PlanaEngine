@@ -198,4 +198,4 @@ private:
     std::vector<PipelineRecipe> Pipelines;
 };
 
-}
+}  // namespace plana::render

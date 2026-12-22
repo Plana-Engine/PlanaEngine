@@ -20,4 +20,4 @@ struct ViewShape {
     }
 };
 
-}
+}  // namespace plana::render

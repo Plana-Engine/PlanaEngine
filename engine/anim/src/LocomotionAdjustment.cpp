@@ -481,7 +481,7 @@ void MoveHipsOverFeet(
     );
 }
 
-}
+}  // namespace
 
 void TrackLocomotionVelocity(
     const LocomotionFrameInfo& Frame,
@@ -554,7 +554,7 @@ void TiltBodyAboutFloor(
     RotateJointInModelSpace(Skeleton, HipsIndex, ModelTilt, Pose);
 }
 
-}
+}  // namespace
 
 void ApplyLocomotionLean(
     const asset::SkeletonAssetData& Skeleton,
@@ -1057,4 +1057,4 @@ void ResetLocomotionAdjustment(LocomotionAdjustmentState& State) {
     State = LocomotionAdjustmentState{};
 }
 
-}
+}  // namespace plana::anim

@@ -290,7 +290,7 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
     return Sorted;
 }
 
-}
+}  // namespace
 
 core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
@@ -497,7 +497,7 @@ void DespawnInReverse(World& Target, const std::vector<EntityId>& Created) {
     }
 }
 
-}
+}  // namespace
 
 core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn) {
     core::Result<std::shared_ptr<const PrefabTemplate>> Found = Target.GetPrefabs().Get(Target, Spawn.Prefab);
@@ -683,4 +683,4 @@ EntityRef Commands::SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptio
     );
     return EntityRef{.Id = RootUuid, .Entity = EntityId{}};
 }
-}
+}  // namespace plana::world

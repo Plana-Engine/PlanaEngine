@@ -40,4 +40,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-}
+}  // namespace plana::platform

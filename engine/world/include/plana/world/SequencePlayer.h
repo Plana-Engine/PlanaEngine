@@ -13,7 +13,7 @@
 
 namespace plana::runtime {
 struct RuntimeWriteKey;
-}
+}  // namespace plana::runtime
 
 namespace plana::world {
 
@@ -68,4 +68,4 @@ struct SequenceFinishedMessage {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}
+}  // namespace plana::world

@@ -77,7 +77,7 @@ namespace {
     return {};
 }
 
-}
+}  // namespace
 
 core::Result<SequenceDescription> SequenceFormat::Parse(const core::Json& Root, std::string_view Path) {
     core::JsonObjectReader Reader(Root, std::string(Path));
@@ -730,7 +730,7 @@ void StepSequences(SequenceWorld& World) {
     }
 }
 
-}
+}  // namespace
 
 void SequenceService::Release(audio::AudioEngine& Audio) {
     for (auto& [Entity, Player] : Players) {
@@ -776,4 +776,4 @@ core::Result<void> AddSequenceSystems(
     );
 }
 
-}
+}  // namespace plana::runtime

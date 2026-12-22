@@ -29,7 +29,7 @@ namespace {
     return Schema;
 }
 
-}
+}  // namespace
 
 void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Table) {
     core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
@@ -881,7 +881,7 @@ namespace {
     return core::Json{{"summary", Result.Describe()}, {"problems", std::move(Problems)}};
 }
 
-}
+}  // namespace
 
 const core::TypeDescriptor& EditUndoParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditUndoParams>().Build();
@@ -1006,4 +1006,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleEngineRebuildRestart(const
     };
 }
 
-}
+}  // namespace plana::agent

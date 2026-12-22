@@ -18,7 +18,7 @@ struct RigLookYaw {
     core::Radians Yaw{0.0f};
 };
 
-}
+}  // namespace
 
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
     std::vector<RigLookYaw> LookYaws;
@@ -81,4 +81,4 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
     });
 }
 
-}
+}  // namespace plana::gameplay

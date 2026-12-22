@@ -98,4 +98,4 @@ ProfileScopeGuard::~ProfileScopeGuard() noexcept {
 
 #endif
 
-}
+}  // namespace plana::core
