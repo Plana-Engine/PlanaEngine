@@ -131,6 +131,23 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
         return {};
     }
 
+    std::vector<VkSpecializationMapEntry> ConstantEntries;
+    for (u32 Id = 0; Id < Description.FragmentConstants.size(); ++Id) {
+        ConstantEntries.push_back(
+            VkSpecializationMapEntry{
+                .constantID = Id,
+                .offset = Id * static_cast<u32>(sizeof(u32)),
+                .size = sizeof(u32),
+            }
+        );
+    }
+    const VkSpecializationInfo FragmentSpecialization{
+        .mapEntryCount = static_cast<u32>(ConstantEntries.size()),
+        .pMapEntries = ConstantEntries.data(),
+        .dataSize = Description.FragmentConstants.size() * sizeof(u32),
+        .pData = Description.FragmentConstants.data(),
+    };
+
     std::vector<VkPipelineShaderStageCreateInfo> Stages;
     Stages.reserve(2);
     Stages.push_back(
@@ -148,6 +165,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
                 .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
                 .module = Fs->Module,
                 .pName = Fs->EntryPoint.c_str(),
+                .pSpecializationInfo = ConstantEntries.empty() ? nullptr : &FragmentSpecialization,
             }
         );
     }
