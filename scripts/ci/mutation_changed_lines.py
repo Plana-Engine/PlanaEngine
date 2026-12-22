@@ -1,4 +1,4 @@
-"""Mutation testing of the lines a pull request changes (CI only, Linux `Mutation (changed lines)` job).
+"""Mutation testing of the lines changed since a base commit (CI only, nightly Linux `Mutation (changed lines)` job).
 
 Mull plants small faults (mutants: `<` -> `<=`, `+` -> `-`, a removed call, ...) in the engine, tools and games
 lines the pull request changes, then runs the tests that cover those files once per mutant. A mutant the tests do

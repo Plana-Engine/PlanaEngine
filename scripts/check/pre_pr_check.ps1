@@ -6,8 +6,8 @@
         powershell -ExecutionPolicy Bypass -File scripts/check/pre_pr_check.ps1 -FullTests   # the whole suite in step 7
         powershell -ExecutionPolicy Bypass -File scripts/check/pre_pr_check.ps1 -Linux       # steps 9 and 10 too
         powershell -ExecutionPolicy Bypass -File scripts/check/pre_pr_check.ps1 -Mutation    # step 11 too
-    By default it checks only what breaks fast on a PC (steps 0 to 8, step 7 on the changed modules); CI runs every
-    step on every pull request, so the switches only bring a CI result forward.
+    By default it checks only what breaks fast on a PC (steps 0 to 8, step 7 on the changed modules). -FullTests and
+    -Linux bring a pull request CI result forward; -Mutation runs what CI only reports nightly.
 .DESCRIPTION
     Steps, in order; each prints one PASS/FAIL/SKIP line with its time in the summary, and the script exits 1 when any
     step fails:
@@ -35,17 +35,18 @@
                    Lavapipe, which renders the golden images CI compares
      10. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
                    (scripts/ci/coverage.sh, CI's Linux headless-debug build job)
-     11. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
-                   request): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
-                   (scripts/ci/mutation_changed_lines.py, CI's Mutation job)
+     11. mutation  only with -Mutation (SKIP otherwise: it takes long; CI's nightly Mutation job reports the day's
+                   changes): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
+                   (scripts/ci/mutation_changed_lines.py, CI's nightly Mutation job); not needed for a pull request
     A docs-only change (every changed file under docs/ or a .md file, CI's rule in .github/workflows/ci.yml `changes`)
     stops after step 4 with what CI runs for it, the repository checks (cmake/Check*.cmake), plus the windows-debug
     configure when docs/ARCHITECTURE.md changes (cmake/VerifyModuleDag.cmake reads its module table then).
     Steps 4, 6 and 8 are scripts/check/check_changed_files.py; steps 8 to 11 run in scripts/check/wsl_checks.sh, which checks the
     committed HEAD only, in WSL distros on the CI jobs' Ubuntu releases. They are SKIP on a PC without them: make them
     once with scripts/check/setup_wsl_checks.ps1.
-    CI still runs: Release builds (Windows and Linux), the sanitizers, the shipping games, clang-tidy on every file,
-    and the motion quality measurement and review movies of animation changes.
+    CI still runs: clang-tidy on every file (windows-debug and headless-debug), the shipping games, and the motion
+    quality measurement and review movies of animation changes; the merge queue also runs windows-release (build and
+    tests) and the sanitizers.
 #>
 param([switch]$FullTests, [switch]$Linux, [switch]$Mutation)
 
@@ -205,7 +206,7 @@ try {
     $LinuxSkip = "CI's Linux build job runs it; -Linux runs it here"
     $MutationProcess = $null
     if (-not $Mutation) {
-        $MutationSkip = "CI's Mutation job runs it; -Mutation runs it here"
+        $MutationSkip = "CI's nightly Mutation job reports it; -Mutation runs it here"
     } elseif (-not (Test-WslDistro $PlanaWslDistros.mutation.Name)) {
         $MutationSkip = "no WSL distro $($PlanaWslDistros.mutation.Name); $SetupHint"
     } else {
