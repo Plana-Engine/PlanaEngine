@@ -2,6 +2,19 @@
 
 namespace plana::render {
 
+namespace {
+
+constexpr std::array<const char*, ScreenReflectionTargetCount> ScreenReflectionTargetNames{
+    "ScreenReflectionTraced",
+    "ScreenReflectionHitDistance",
+    "ScreenReflectionAccumulatedEven",
+    "ScreenReflectionAccumulatedOdd",
+    "ScreenReflectionRecentEven",
+    "ScreenReflectionRecentOdd",
+};
+
+}  // namespace
+
 PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
     if (F.RunScreenReflections) {
         return PrepassPipelineSet{
@@ -21,19 +34,20 @@ bool Renderer::ImplState::EnsureScreenReflectionTargets(u32 Width, u32 Height) {
     Width = std::max(1u, Width);
     Height = std::max(1u, Height);
     if (Targets.ScreenReflectionWidth == Width && Targets.ScreenReflectionHeight == Height &&
-        Targets.ScreenReflection[0].IsValid() && Targets.ScreenReflection[1].IsValid()) {
+        std::ranges::all_of(Targets.ScreenReflection, &GraphTexture::IsValid)) {
         return true;
     }
     DestroyScreenReflectionTargets();
-    for (u32 Index = 0; Index < 2u; ++Index) {
+    for (u32 Index = 0; Index < ScreenReflectionTargetCount; ++Index) {
         const bool Created = Targets.ScreenReflection[Index].Create(
             RhiDevice,
             rhi::TextureDescription{
                 .Width = Width,
                 .Height = Height,
-                .PixelFormat = ScreenReflectionFormat,
+                .PixelFormat =
+                    Index == ReflectionHitDistanceIndex ? ScreenReflectionHitDistanceFormat : ScreenReflectionFormat,
                 .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-                .DebugName = (Index == 0u) ? "ScreenReflectionRawTarget" : "ScreenReflectionTarget",
+                .DebugName = ScreenReflectionTargetNames[Index],
             },
             LinearClampSampler
         );
@@ -53,6 +67,7 @@ void Renderer::ImplState::DestroyScreenReflectionTargets() {
     }
     Targets.ScreenReflectionWidth = 0;
     Targets.ScreenReflectionHeight = 0;
+    Targets.ScreenReflectionAccumulatedFrame.reset();
 }
 
 void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
@@ -66,6 +81,9 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     const CameraData& Camera = F.Camera;
 
     const u32 PreviousIndex = 1u - static_cast<u32>(RenderedFrames % 2ULL);
+    const bool HasAccumulated =
+        RenderedFrames > 0u && Targets.ScreenReflectionAccumulatedFrame == std::optional{RenderedFrames - 1u};
+    Targets.ScreenReflectionAccumulatedFrame = RenderedFrames;
     LastStats.ScreenReflectionsRendered = true;
 
     ScreenReflectionPushConstants Shared{};
@@ -99,6 +117,8 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
+    const rhi::GraphicsPipelineHandle TracePipeline =
+        RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
     Graph.AddPass(
         "ScreenReflectionTracePass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -107,13 +127,23 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.HistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.WriteOverColor(Targets.ScreenReflection[0]);
+            if (RayScene.Active) {
+                Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
+                ReadProbeGi(F, Builder);
+            }
+            Builder.WriteOverColor(Targets.ScreenReflection[TracedReflectionIndex]);
+            Builder.WriteOverColor(Targets.ScreenReflection[ReflectionHitDistanceIndex]);
             return Push;
         },
-        [this, OutputW, OutputH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
+        [this,
+         OutputW,
+         OutputH,
+         TracePipeline](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
             PassCommand.SetFullscreenViewport(OutputW, OutputH);
-            PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionTracePipeline);
-            PassCommand.PushConstants(Pipelines.ScreenReflectionTracePipeline, &Push, sizeof(Push), 0);
+            PassCommand.BindGraphicsPipeline(TracePipeline);
+            PassCommand.PushConstants(TracePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
             ++LastStats.DrawCalls;
         }
@@ -124,8 +154,18 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             ScreenReflectionPushConstants Push = Shared;
             Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
-            Push.SourceBindless = Builder.ReadTexture(Targets.ScreenReflection[0]);
-            Builder.WriteOverColor(Targets.ScreenReflection[1]);
+            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+            Push.SourceBindless = Builder.ReadTexture(Targets.ScreenReflection[TracedReflectionIndex]);
+            Push.HitDistanceBindless = Builder.ReadTexture(Targets.ScreenReflection[ReflectionHitDistanceIndex]);
+            Push.HistoryBindless = rhi::Device::InvalidBindlessIndex;
+            if (HasAccumulated) {
+                Push.HistoryBindless =
+                    Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames + 1u)]);
+                Push.RecentBindless =
+                    Builder.ReadTexture(Targets.ScreenReflection[RecentReflectionIndex(RenderedFrames + 1u)]);
+            }
+            Builder.WriteOverColor(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);
+            Builder.WriteOverColor(Targets.ScreenReflection[RecentReflectionIndex(RenderedFrames)]);
             return Push;
         },
         [this, OutputW, OutputH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {

@@ -248,6 +248,9 @@ public float4 UnpackRgba8Unorm(uint Packed) {
         float((Packed >> 24u) & 0xFFu) / 255.0);
 }
 
+// The roughness 1 level of the baked reflection cubes.
+public static const float PrefilteredCubeMaxLod = 4.0;
+
 public float DistributionGgx(float NdotH, float Roughness) {
     float A = Roughness * Roughness;
     float A2 = A * A;

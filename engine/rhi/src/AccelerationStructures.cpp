@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -27,7 +28,8 @@ namespace {
 
 [[nodiscard]] VkAccelerationStructureGeometryKHR MakeTriangleGeometry(
     const DeviceImplState& State,
-    const BottomLevelGeometryDescription& Geometry
+    const BottomLevelDescription& Description,
+    const BottomLevelGeometry& Geometry
 ) noexcept {
     VkAccelerationStructureGeometryKHR Result{};
     Result.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
@@ -36,11 +38,23 @@ namespace {
     VkAccelerationStructureGeometryTrianglesDataKHR& Triangles = Result.geometry.triangles;
     Triangles.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
     Triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
-    Triangles.vertexData.deviceAddress = GetBufferAddress(State, Geometry.VertexBuffer) + Geometry.VertexOffsetBytes;
-    Triangles.vertexStride = Geometry.VertexStrideBytes;
+    Triangles.vertexData.deviceAddress = GetBufferAddress(State, Description.VertexBuffer) + Geometry.VertexOffsetBytes;
+    Triangles.vertexStride = Description.VertexStrideBytes;
     Triangles.maxVertex = Geometry.VertexCount > 0u ? Geometry.VertexCount - 1u : 0u;
     Triangles.indexType = VK_INDEX_TYPE_UINT32;
-    Triangles.indexData.deviceAddress = GetBufferAddress(State, Geometry.IndexBuffer) + Geometry.IndexOffsetBytes;
+    Triangles.indexData.deviceAddress = GetBufferAddress(State, Description.IndexBuffer) + Geometry.IndexOffsetBytes;
+    return Result;
+}
+
+[[nodiscard]] std::vector<VkAccelerationStructureGeometryKHR> MakeTriangleGeometries(
+    const DeviceImplState& State,
+    const BottomLevelDescription& Description
+) {
+    std::vector<VkAccelerationStructureGeometryKHR> Result;
+    Result.reserve(Description.Geometries.size());
+    for (const BottomLevelGeometry& Geometry : Description.Geometries) {
+        Result.push_back(MakeTriangleGeometry(State, Description, Geometry));
+    }
     return Result;
 }
 
@@ -57,15 +71,19 @@ namespace {
 
 [[nodiscard]] VkAccelerationStructureBuildGeometryInfoKHR MakeBuildInfo(
     VkAccelerationStructureTypeKHR Type,
-    const VkAccelerationStructureGeometryKHR* Geometry
+    std::span<const VkAccelerationStructureGeometryKHR> Geometries,
+    bool AllowRefit
 ) noexcept {
     VkAccelerationStructureBuildGeometryInfoKHR Info{};
     Info.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
     Info.type = Type;
     Info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
     Info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
-    Info.geometryCount = 1;
-    Info.pGeometries = Geometry;
+    if (AllowRefit) {
+        Info.flags |= VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
+    }
+    Info.geometryCount = static_cast<u32>(Geometries.size());
+    Info.pGeometries = Geometries.data();
     return Info;
 }
 
@@ -74,7 +92,7 @@ namespace {
     AccelerationStructureSlot& Slot,
     VkAccelerationStructureTypeKHR Type,
     const VkAccelerationStructureBuildGeometryInfoKHR& BuildInfo,
-    u32 PrimitiveCount,
+    std::span<const u32> PrimitiveCounts,
     const std::string& DebugName
 ) {
     VkAccelerationStructureBuildSizesInfoKHR Sizes{};
@@ -83,7 +101,7 @@ namespace {
         State.LogicalDevice,
         VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
         &BuildInfo,
-        &PrimitiveCount,
+        PrimitiveCounts.data(),
         &Sizes
     );
     Slot.StorageBuffer = CreateBufferWithUsage(
@@ -170,25 +188,29 @@ void RecordMemoryBarrier(
 
 }  // namespace
 
-AccelerationStructureHandle Device::CreateBottomLevelAccelerationStructure(
-    const BottomLevelGeometryDescription& Description
-) {
-    if (!IsInitialized() || !Impl->Properties.SupportsRayQuery || Description.IndexCount < 3u ||
-        Description.VertexCount == 0u || Description.VertexStrideBytes < 12u ||
+AccelerationStructureHandle Device::CreateBottomLevelAccelerationStructure(const BottomLevelDescription& Description) {
+    const auto HasTriangles = [](const BottomLevelGeometry& Geometry) {
+        return Geometry.IndexCount >= 3u && Geometry.VertexCount > 0u;
+    };
+    if (!IsInitialized() || !Impl->Properties.SupportsRayQuery || Description.Geometries.empty() ||
+        !std::ranges::all_of(Description.Geometries, HasTriangles) || Description.VertexStrideBytes < 12u ||
         Impl->FindBuffer(Description.VertexBuffer) == nullptr || Impl->FindBuffer(Description.IndexBuffer) == nullptr) {
         return {};
     }
     AccelerationStructureSlot Slot{};
-    Slot.Geometry = Description;
-    const VkAccelerationStructureGeometryKHR Geometry = MakeTriangleGeometry(*Impl, Description);
-    const VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
-        MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, &Geometry);
+    Slot.BottomLevel = Description;
+    const std::vector<VkAccelerationStructureGeometryKHR> Geometries = MakeTriangleGeometries(*Impl, Description);
+    std::vector<u32> TriangleCounts;
+    TriangleCounts.reserve(Description.Geometries.size());
+    for (const BottomLevelGeometry& Geometry : Description.Geometries) {
+        TriangleCounts.push_back(Geometry.IndexCount / 3u);
+    }
     if (!CreateStructureStorage(
             *Impl,
             Slot,
             VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
-            BuildInfo,
-            Description.IndexCount / 3u,
+            MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, Geometries, Description.AllowRefit),
+            TriangleCounts,
             Description.DebugName.empty() ? std::string("BottomLevel") : Description.DebugName
         )) {
         DestroyBuffer(Slot.StorageBuffer);
@@ -223,14 +245,14 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
     }
     const VkAccelerationStructureGeometryKHR Geometry = MakeInstanceGeometry(0);
     const VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
-        MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, &Geometry);
+        MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, {&Geometry, 1u}, false);
     if (!Created ||
         !CreateStructureStorage(
             *Impl,
             Slot,
             VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
             BuildInfo,
-            MaxInstances,
+            {&MaxInstances, 1u},
             Name
         )) {
         for (BufferHandle Buffer : Slot.InstanceBuffers) {
@@ -291,11 +313,42 @@ void Device::SetSceneAccelerationStructure(AccelerationStructureHandle TopLevel)
     vkUpdateDescriptorSets(Impl->LogicalDevice, 1, &Write, 0, nullptr);
 }
 
-void CommandList::BuildBottomLevelAccelerationStructure(AccelerationStructureHandle BottomLevel) {
+void CommandList::BuildBottomLevelAccelerationStructures(std::span<const BottomLevelBuild> Builds) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
+    if (!IsValid() || Builds.empty()) {
+        return;
+    }
     const DeviceImplState& State = *OwnerDevice->Impl;
-    const AccelerationStructureSlot* Slot = State.FindAccelerationStructure(BottomLevel);
-    if (!IsValid() || Slot == nullptr || Slot->IsTopLevel) {
+    std::vector<std::vector<VkAccelerationStructureGeometryKHR>> Geometries;
+    std::vector<std::vector<VkAccelerationStructureBuildRangeInfoKHR>> Ranges;
+    std::vector<VkAccelerationStructureBuildGeometryInfoKHR> Infos;
+    std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> RangePointers;
+    Geometries.reserve(Builds.size());
+    Ranges.reserve(Builds.size());
+    for (const BottomLevelBuild& Build : Builds) {
+        const AccelerationStructureSlot* Slot = State.FindAccelerationStructure(Build.BottomLevel);
+        if (Slot == nullptr || Slot->IsTopLevel) {
+            continue;
+        }
+        Geometries.push_back(MakeTriangleGeometries(State, Slot->BottomLevel));
+        std::vector<VkAccelerationStructureBuildRangeInfoKHR>& SlotRanges = Ranges.emplace_back();
+        for (const BottomLevelGeometry& Geometry : Slot->BottomLevel.Geometries) {
+            SlotRanges.push_back(VkAccelerationStructureBuildRangeInfoKHR{.primitiveCount = Geometry.IndexCount / 3u});
+        }
+        VkAccelerationStructureBuildGeometryInfoKHR& Info = Infos.emplace_back(MakeBuildInfo(
+            VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
+            Geometries.back(),
+            Slot->BottomLevel.AllowRefit
+        ));
+        if (Build.Refit) {
+            Info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
+            Info.srcAccelerationStructure = Slot->Structure;
+        }
+        Info.dstAccelerationStructure = Slot->Structure;
+        Info.scratchData.deviceAddress = GetAlignedScratchAddress(State, Slot->ScratchBuffer);
+        RangePointers.push_back(SlotRanges.data());
+    }
+    if (Infos.empty()) {
         return;
     }
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
@@ -304,17 +357,10 @@ void CommandList::BuildBottomLevelAccelerationStructure(AccelerationStructureHan
         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
         VK_ACCESS_2_MEMORY_WRITE_BIT,
         VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
-        VK_ACCESS_2_SHADER_READ_BIT
+        VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR |
+            VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR
     );
-    const VkAccelerationStructureGeometryKHR Geometry = MakeTriangleGeometry(State, Slot->Geometry);
-    VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
-        MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, &Geometry);
-    BuildInfo.dstAccelerationStructure = Slot->Structure;
-    BuildInfo.scratchData.deviceAddress = GetAlignedScratchAddress(State, Slot->ScratchBuffer);
-    VkAccelerationStructureBuildRangeInfoKHR Range{};
-    Range.primitiveCount = Slot->Geometry.IndexCount / 3u;
-    const VkAccelerationStructureBuildRangeInfoKHR* Ranges = &Range;
-    vkCmdBuildAccelerationStructuresKHR(Command, 1, &BuildInfo, &Ranges);
+    vkCmdBuildAccelerationStructuresKHR(Command, static_cast<u32>(Infos.size()), Infos.data(), RangePointers.data());
 }
 
 void CommandList::BuildTopLevelAccelerationStructure(
@@ -365,7 +411,7 @@ void CommandList::BuildTopLevelAccelerationStructure(
     );
     const VkAccelerationStructureGeometryKHR Geometry = MakeInstanceGeometry(Records->DeviceAddress);
     VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
-        MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, &Geometry);
+        MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, {&Geometry, 1u}, false);
     BuildInfo.dstAccelerationStructure = Slot->Structure;
     BuildInfo.scratchData.deviceAddress = GetAlignedScratchAddress(State, Slot->ScratchBuffer);
     VkAccelerationStructureBuildRangeInfoKHR Range{};

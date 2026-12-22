@@ -356,15 +356,26 @@ struct GraphicsPipelineDescription {
     std::string DebugName;
 };
 
-struct BottomLevelGeometryDescription {
-    BufferHandle VertexBuffer{};
+struct BottomLevelGeometry {
     u64 VertexOffsetBytes = 0;
-    u32 VertexStrideBytes = 0;
     u32 VertexCount = 0;
-    BufferHandle IndexBuffer{};
     u64 IndexOffsetBytes = 0;
     u32 IndexCount = 0;
+};
+
+struct BottomLevelDescription {
+    BufferHandle VertexBuffer{};
+    u32 VertexStrideBytes = 0;
+    BufferHandle IndexBuffer{};
+    std::vector<BottomLevelGeometry> Geometries;
+    bool AllowRefit = false;
     std::string DebugName;
+};
+
+// A refit keeps the tree of the last build and only moves its boxes to the vertices' new positions.
+struct BottomLevelBuild {
+    AccelerationStructureHandle BottomLevel{};
+    bool Refit = false;
 };
 
 struct AccelerationStructureInstance {

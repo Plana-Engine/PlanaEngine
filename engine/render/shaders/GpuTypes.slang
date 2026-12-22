@@ -40,6 +40,9 @@ static const u32 ParticleFlagMaterial = 16u;
 static const u32 ParticleFlagRefraction = 32u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
+static const u32 RayMaskStatic = 1u;
+static const u32 RayMaskDeformed = 2u;
+
 static const u32 ScreenOcclusionFlagAo = 1u;
 static const u32 ScreenOcclusionFlagContact = 2u;
 
@@ -212,6 +215,10 @@ struct GpuSceneGlobals {
     u32 GiIrradianceAtlasBindless = InvalidBindlessIndex;
     u32 GiDistanceAtlasBindless = InvalidBindlessIndex;
     u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
+    u32 VertexBufferBindless = InvalidBindlessIndex;
+    u32 IndexBufferBindless = InvalidBindlessIndex;
+    u32 InstanceBufferBindless = InvalidBindlessIndex;
+    u32 Reserved0 = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -225,17 +232,13 @@ struct GpuGiVolume {
 struct GiPushConstants {
     u32 GlobalsBufferBindless = InvalidBindlessIndex;
     u32 RayBufferBindless = InvalidBindlessIndex;
-    u32 InstanceBufferBindless = InvalidBindlessIndex;
-    u32 VertexBufferBindless = InvalidBindlessIndex;
-    u32 IndexBufferBindless = InvalidBindlessIndex;
     u32 TotalProbes = 0;
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
-    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
+    u32 RaysPerProbe = 128;
     f32 HistoryWeight = 0.95f;
     f32 FastHistoryWeight = 0.8f;
-    u32 RaysPerProbe = 128;
-    u32 Reserved0 = 0;
+    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
 };
 
 struct GpuReflectionProbe {
@@ -688,6 +691,7 @@ struct ScreenReflectionPushConstants {
     u32 GlobalsBindless = 0;
     u32 DepthBindless = 0;
     u32 NormalRoughnessBindless = 0;
+    // What the pass reads from the frame before: the image for the trace, the reflections for the resolve.
     u32 HistoryBindless = 0;
     u32 SourceBindless = 0;
     u32 StepCount = 32;
@@ -709,8 +713,8 @@ struct ScreenReflectionPushConstants {
     u32 Orthographic = 0;
     f32 HalfOffsetX = 0.0f;
     f32 HalfOffsetY = 0.0f;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
+    u32 RecentBindless = InvalidBindlessIndex;
+    u32 HitDistanceBindless = InvalidBindlessIndex;
 };
 
 struct BloomPushConstants {

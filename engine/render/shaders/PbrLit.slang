@@ -624,9 +624,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, N);
 
         float3 R = reflect(-V, N);
-        float MaxReflectionLod = 4.0;
         float3 PrefilteredSpecular =
-            SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * MaxReflectionLod,
+            SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * PrefilteredCubeMaxLod,
                                   Irradiance);
 
         float HorizonOcclusion = saturate(1.0 + dot(R, GeomN));
@@ -656,7 +655,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
             float3 CoatR = reflect(-V, Surface.ClearcoatN);
             float3 CoatProbe =
                 SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, CoatR,
-                                      Surface.ClearcoatRoughness * MaxReflectionLod, Irradiance) *
+                                      Surface.ClearcoatRoughness * PrefilteredCubeMaxLod, Irradiance) *
                 ComputeSpecularOcclusion(Surface.ClearcoatNdotV, ScreenAo, Surface.ClearcoatRoughness);
             float3 Coat = (CoatProbe * ((1.0 - ScreenReflection.a) * IblIntensity) +
                            ScreenReflection.rgb * ScreenReflection.a) *

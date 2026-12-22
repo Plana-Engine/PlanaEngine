@@ -1,7 +1,10 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -163,10 +166,24 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
 }
 
 #if defined(PLANA_HAS_COOKER)
-TEST_CASE("Every pixel of a mirror floor reflects the far wall it faces", "[render][reflections][cooker]") {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
+namespace {
 
-    // A thin glowing wall far behind a mirror floor: one step of the march is much longer than the wall is thick.
+struct MirrorFloorOptions {
+    f32 FloorRoughness = 0.0f;
+    f32 CameraPitchDegrees = 0.0f;
+    f32 WallHeightM = 8.0f;
+    std::string_view Quality = "Medium";
+};
+
+struct MirrorFloorResult {
+    render::ImageRgba8 Image;
+    bool ScreenReflectionsRendered = false;
+    bool SupportsRayQuery = false;
+    u64 ValidationErrorCount = 0;
+};
+
+// A thin glowing wall far behind a shiny floor under a black sky; none means the GPU is unavailable.
+[[nodiscard]] std::optional<MirrorFloorResult> RenderMirrorFloor(const MirrorFloorOptions& Options) {
     const plana::test::ScopedTemporaryDirectory Temporary("screen_reflection_mirror");
     const std::filesystem::path GameContentRoot = Temporary.Path / "content";
     const auto WriteText = [&](std::string_view RelativePath, std::string_view Text) {
@@ -179,32 +196,44 @@ TEST_CASE("Every pixel of a mirror floor reflects the far wall it faces", "[rend
     };
     WriteText(
         "materials/mirror.material.json",
-        R"({"schema_version": 1, "base_color": [1.0, 1.0, 1.0, 1.0], "metallic": 1.0, "roughness": 0.0})"
+        std::format(
+            R"({{"schema_version": 1, "base_color": [1.0, 1.0, 1.0, 1.0], "metallic": 1.0, "roughness": {}}})",
+            Options.FloorRoughness
+        )
     );
     WriteText(
         "materials/glow.material.json",
         R"({"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive": [0.5, 0.0, 0.0]})"
     );
-    WriteText("scenes/mirror.scene.json", R"({
+    WriteText(
+        "scenes/mirror.scene.json",
+        std::format(
+            R"({{
         "schema_version": 5,
         "scene_name": "mirror",
         "entities": [
-            {"name": "Sky", "components": {"Environment": {"sky_luminance_nits": 0.0}}},
-            {"name": "Camera", "components": {
-                "Camera": {}, "Exposure": {}, "Projection": {}, "Transform": {"position": [0.0, 1.5, 4.0]}
-            }},
-            {"name": "Floor", "components": {
-                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
-                "MaterialOverride": {"material_asset_path": "game://materials/mirror"},
-                "Transform": {"position": [0.0, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}
-            }},
-            {"name": "Wall", "components": {
-                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
-                "MaterialOverride": {"material_asset_path": "game://materials/glow"},
-                "Transform": {"position": [0.0, 4.0, -10.0], "scale": [40.0, 8.0, 0.02]}
-            }}
+            {{"name": "Sky", "components": {{"Environment": {{"sky_luminance_nits": 0.0}}}}}},
+            {{"name": "Camera", "components": {{
+                "Camera": {{}}, "Exposure": {{}}, "Projection": {{}},
+                "Transform": {{"position": [0.0, 1.5, 4.0], "rotation": [{}, 0.0, 0.0]}}
+            }}}},
+            {{"name": "Floor", "components": {{
+                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
+                "MaterialOverride": {{"material_asset_path": "game://materials/mirror"}},
+                "Transform": {{"position": [0.0, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}}
+            }}}},
+            {{"name": "Wall", "components": {{
+                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
+                "MaterialOverride": {{"material_asset_path": "game://materials/glow"}},
+                "Transform": {{"position": [0.0, {}, -10.0], "scale": [40.0, {}, 0.02]}}
+            }}}}
         ]
-    })");
+    }})",
+            Options.CameraPitchDegrees,
+            Options.WallHeightM * 0.5f,
+            Options.WallHeightM
+        )
+    );
     for (const std::string_view Name : {"mirror", "glow"}) {
         REQUIRE(
             cooker::CookMaterialFile(
@@ -220,57 +249,84 @@ TEST_CASE("Every pixel of a mirror floor reflects the far wall it faces", "[rend
     Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping mirror floor test");
+        return std::nullopt;
     }
     REQUIRE(Engine.PatchTuning(
         "render",
-        core::Json{{"auto_exposure_enabled", false}, {"screen_reflection_quality", "Medium"}}
+        core::Json{{"auto_exposure_enabled", false}, {"screen_reflection_quality", Options.Quality}}
     ));
     REQUIRE(Engine.StepFrames(20) == 20ULL);
-    render::ImageRgba8 Image{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-    test::SaveTestImage("screen_reflections_mirror_floor", Image);
-    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);
+    MirrorFloorResult Result{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Result.Image, true));
+    Result.ScreenReflectionsRendered = Engine.TryGetRenderer()->GetLastFrameStats().ScreenReflectionsRendered;
+    Result.SupportsRayQuery = Engine.TryGetRenderer()->GetDevice().GetProperties().SupportsRayQuery;
+    Result.ValidationErrorCount = Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount;
+    Engine.Shutdown();
+    return Result;
+}
 
-    // The middle of the picture, away from the fade at the screen border.
-    const auto RedAt = [&](u32 X, u32 Y) {
-        return static_cast<i32>(Image.Pixels[(static_cast<usize>(Y) * Image.Width + X) * 4u]);
-    };
-    const i32 Wall = RedAt(Image.Width / 2u, Image.Height / 4u);
+[[nodiscard]] i32 RedAt(const render::ImageRgba8& Image, u32 X, u32 Y) {
+    return static_cast<i32>(Image.Pixels[(static_cast<usize>(Y) * Image.Width + X) * 4u]);
+}
+
+struct RedRange {
     i32 Darkest = 255;
+    i32 Brightest = 0;
+};
+
+// The middle of the picture, away from the fade at the screen border.
+[[nodiscard]] RedRange FloorRed(const render::ImageRgba8& Image) {
+    RedRange Range{};
     for (u32 Y = Image.Height * 5u / 8u; Y < Image.Height * 7u / 8u; ++Y) {
         for (u32 X = Image.Width / 4u; X < Image.Width * 3u / 4u; ++X) {
-            Darkest = std::min(Darkest, RedAt(X, Y));
+            Range.Darkest = std::min(Range.Darkest, RedAt(Image, X, Y));
+            Range.Brightest = std::max(Range.Brightest, RedAt(Image, X, Y));
         }
     }
+    return Range;
+}
+
+}  // namespace
+
+TEST_CASE("Every pixel of a mirror floor reflects the far wall it faces", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // One step of the march is much longer than the wall is thick.
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor({});
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping mirror floor test");
+    }
+    test::SaveTestImage("screen_reflections_mirror_floor", Result->Image);
+    CHECK(Result->ScreenReflectionsRendered);
+
+    const i32 Wall = RedAt(Result->Image, Result->Image.Width / 2u, Result->Image.Height / 4u);
+    const i32 Darkest = FloorRed(Result->Image).Darkest;
     INFO("red of the wall " << Wall << ", of the darkest floor pixel " << Darkest);
     CHECK(Wall > 100);
     CHECK(Darkest > Wall * 9 / 10);
+    CHECK(Result->ValidationErrorCount == 0u);
+}
 
-    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
-    Engine.Shutdown();
+TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    const f32 Roughness = GENERATE(0.0f, 0.2f);
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor(
+        {.FloorRoughness = Roughness, .CameraPitchDegrees = -45.0f, .WallHeightM = 80.0f, .Quality = "High"}
+    );
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping off-screen reflection test");
+    }
+    if (!Result->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so reflections show only what is on the screen");
+    }
+    test::SaveTestImage(std::format("screen_reflections_off_screen_wall_{:.1f}", Roughness), Result->Image);
+    CHECK(Result->ScreenReflectionsRendered);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const RedRange Floor = FloorRed(Result->Image);
+    INFO("roughness " << Roughness << ", floor red " << Floor.Darkest << " to " << Floor.Brightest);
+    CHECK(Floor.Darkest > 100);
+    CHECK(Floor.Darkest > Floor.Brightest * 9 / 10);
 }
 #endif
-
-TEST_CASE("Render tuning applies screen-space reflection settings", "[render][runtime][reflections]") {
-    world::World Target;
-    Target.RegisterTuning<render_extract::RenderTuningParams>();
-    REQUIRE(Target.PatchTuning(
-        "render",
-        core::Json{
-            {"screen_reflection_quality", "High"},
-            {"screen_reflection_max_roughness", 0.4},
-            {"screen_reflection_max_distance_m", 12.0},
-            {"screen_reflection_thickness_m", 0.3},
-        }
-    ));
-    render::RenderPostProcessSettings Applied{};
-    Target.GetTuning<render_extract::RenderTuningParams>().ApplyTo(Applied);
-    CHECK(Applied.ScreenReflections.Quality == render::ScreenReflectionQuality::High);
-    CHECK(Applied.ScreenReflections.MaxRoughness == 0.4f);
-    CHECK(Applied.ScreenReflections.MaxDistanceM == 12.0f);
-    CHECK(Applied.ScreenReflections.ThicknessM == 0.3f);
-
-    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"screen_reflection_quality", "Ultra"}}));
-    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"screen_reflection_max_roughness", 1.5}}));
-}

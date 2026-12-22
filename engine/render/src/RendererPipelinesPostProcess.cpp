@@ -74,6 +74,14 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "ScreenReflectionTraceFS",
             &Shaders::ScreenReflectionTraceFs
         ),
+        RayQueryStage(
+            "ScreenReflectionRays",
+            "ScreenReflectionRays.slang",
+            "TraceWithRaysMain",
+            ShaderStage::Fragment,
+            "ScreenReflectionTraceWithRaysFS",
+            &Shaders::ScreenReflectionTraceWithRaysFs
+        ),
         Stage(
             "ScreenReflections",
             "ScreenReflections.slang",
@@ -206,27 +214,48 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         "ScreenReflectionTracePipeline",
         &Pipes::ScreenReflectionTracePipeline,
         [](const Shaders& S) {
-            return FullscreenDescription(
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
                 S.ScreenReflectionVs,
                 S.ScreenReflectionTraceFs,
                 ScreenReflectionFormat,
                 sizeof(ScreenReflectionPushConstants),
                 "ScreenReflectionTracePipeline"
             );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
+            return Description;
         },
         false
     ));
     Out.push_back(Graphics(
+        "ScreenReflectionTraceWithRaysPipeline",
+        &Pipes::ScreenReflectionTraceWithRaysPipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionTraceWithRaysFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionTraceWithRaysPipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
+            return Description;
+        },
+        false
+    ));
+    Out.back().NeedsRayQuery = true;
+    Out.push_back(Graphics(
         "ScreenReflectionResolvePipeline",
         &Pipes::ScreenReflectionResolvePipeline,
         [](const Shaders& S) {
-            return FullscreenDescription(
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
                 S.ScreenReflectionVs,
                 S.ScreenReflectionResolveFs,
                 ScreenReflectionFormat,
                 sizeof(ScreenReflectionPushConstants),
                 "ScreenReflectionResolvePipeline"
             );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionFormat);
+            return Description;
         },
         false
     ));
