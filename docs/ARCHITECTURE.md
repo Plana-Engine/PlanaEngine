@@ -125,7 +125,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ### 3.2 `plana::rhi`, `plana::render`, `plana::particles`
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
-  C++과 셰이더가 함께 쓰는 상수와 구조체는 `plana/render/ShaderInterop.h`에 한 번만 정의합니다.
+  C++과 셰이더가 함께 쓰는 상수는 `plana/render/ShaderInterop.h`에 두고 테스트가 셰이더 쪽과 대조합니다.
+  GPU 구조체는 C++과 `.slang`에 따로 적혀 있고 C++ 크기만 검사하므로, 필드를 바꾸면 양쪽 순서를 직접 맞춥니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
 - **렌더러는 월드를 모름**: `render`는 `render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
@@ -152,6 +153,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   JSON 함수는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·되감기·복제에 들어가지 않습니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
+  `.ReadOnly()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르거나 동시에 켤 수 있는 기능이면 나누고, 여럿 중 하나는 enum 필드입니다.
   골라 켜는 기능은 컴포넌트가 있으면 켜지고, 기본으로 켜진 성질만 bool 필드를 둡니다(`NotShadowCaster` 대신 `CastShadows`).
@@ -169,7 +171,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고르면 어느 쪽이 이겼는지 따져야 합니다.
 - **씬·프리팹·UI 파일**: 기본값과 `uuid`는 적지 않습니다.
   uuid는 이름에서 나오므로 같은 파일의 엔티티는 이름으로, 다른 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
-  이름을 바꾼 엔티티에는 옛 `uuid`를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
+  이름을 바꾼 엔티티에는 옛 `uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
 - **대규모 좌표계** (AGENTS.md 규칙 `world-position-float64`): 월드와 물리는 `double`이고 렌더링·오디오 직전에만 카메라·리스너 기준 `float`가 됩니다.
   셰이더의 월드 좌표 무늬는 `WorldPatternPeriodM`마다 되풀이되는 값을 받고, 내비게이션 메시는 가까운 격자 원점(`physics::NavigationGeometry`)에서 잰 `float`입니다.
 - **축** (AGENTS.md 규칙 `axis-convention`): 외부 모델은 쿠커가 한 번만 돌리고, 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.
@@ -182,6 +184,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   편집기 뷰어 카메라는 엔티티가 아니라 씬·시뮬레이션·리플레이에 나타나지 않습니다.
 - **광원 물리 단위**: 방향광 lux, 점·스포트 루멘, 하늘 cd/m², 노출은 카메라 EV100입니다.
   장면이 어둡거나 밝으면 광원 값이 아니라 카메라 노출을 고칩니다.
+  자동 노출(기본 켜짐)은 한도 안에서 `Exposure`의 EV100 변경을 상쇄하므로, 이때는 `PostProcess`의 노출 보정(`exposure_compensation_ev`)을 고칩니다.
   전후 비교: [LOOKDEV.md](LOOKDEV.md).
 - **에셋** (`plana::asset`): CPU 쪽 로딩만 하고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
 - **디버그 드로우**: 시뮬레이션 모듈은 `render`를 부르지 않고 `world::DebugDrawBuffer`를 채웁니다.
@@ -264,7 +267,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   시뮬레이션이 바꾼 것은 사라지고, 플레이 중에 명령으로 한 편집은 남습니다.
 - **되감기와 리플레이** (`sim_rewind`, `replay_play`): 스냅샷 없이 기록한 입력을 씬 시작부터 다시 돌립니다.
   그래서 시뮬레이션에 들어오는 튜닝 변경과 요청은 모두 기록되는 길(`Runtime`)로만 넣습니다.
-- **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 진단, 피킹·기즈모, 복제·삭제, Content Browser, 되돌리기까지입니다.
+- **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류별 프리뷰, 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.

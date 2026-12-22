@@ -25,7 +25,7 @@ powershell -ExecutionPolicy Bypass -File scripts/check/pre_pr_check.ps1  # after
 # Claude cloud / Linux
 scripts/cloud/vcpkg.sh cmake --preset headless-debug  # cloud configure (needs PLANA_PACKAGES_TOKEN)
 cmake --workflow --preset headless-debug
-scripts/check/format.sh  # before committing
+scripts/check/format.sh  # before committing (clang-format 22)
 ```
 
 Everything else: [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음).
@@ -35,7 +35,7 @@ Everything else: [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음).
 Hold every change against these; cite rules by slug.
 
 - **Module DAG**: Link modules `PRIVATE` unless a public header includes them; a new dependency also goes in [cmake/VerifyModuleDag.cmake](cmake/VerifyModuleDag.cmake) and the ARCHITECTURE 2.1 table.
-- **Docs** (`single-source-of-truth`): Update ARCHITECTURE (boundaries and reasons, no how-tos) and ROADMAP in the change that alters them.
+- **Docs** (`single-source-of-truth`): Update ARCHITECTURE (boundaries, reasons) and ROADMAP in the change that alters them.
   Rule details go in check messages; dropping a rule means fixing every citation of its slug.
   `docs/research/` never decides anything.
 - **One Command for People and Agents** (`shared-editor-commands`): Every engine command is one `EditorCommand` that both Editor and MCP call (ARCHITECTURE 3.7).
