@@ -201,7 +201,8 @@ struct Renderer::ImplState {
     [[nodiscard]] bool LayOutParticleSlots();
     [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
     [[nodiscard]] bool EnsureParticleRibbonBuffer();
-    void BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot);
+    void BuildParticleEmitters(const CameraData& Camera, u32 RingSlot);
+    void BuildParticleSteps(bool Simulate);
     [[nodiscard]] u32 ResolveParticleTexture(const std::string& TexturePath);
     [[nodiscard]] core::Vec4 MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction);
     [[nodiscard]] f32 ResolveLightTextureSlot(const std::string& TexturePath);
@@ -328,6 +329,11 @@ struct Renderer::ImplState {
     void HideIdleParticleMeshInstances(FrameState& F);
     void AddParticleStepPasses(FrameState& F);
     [[nodiscard]] ParticleSimulatePushConstants MakeParticleSimulatePush(const FrameState& F) const;
+    void RecordParticleSteps(
+        rhi::CommandList& PassCommand,
+        ParticleSimulatePushConstants Push,
+        rhi::ComputePipelineHandle UpdatePipeline
+    ) const;
     void AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);

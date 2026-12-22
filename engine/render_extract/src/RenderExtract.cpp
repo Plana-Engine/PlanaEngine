@@ -353,14 +353,10 @@ void ExtractInstanceParticles(
 ) {
     for (usize Index = 0; Index < Instance.States.size(); ++Index) {
         const particles::ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
-        const particles::ParticleEmitterState& State = Instance.States[Index];
         render::RenderParticleEmitter Out{
-            .Key = State.RenderKey,
+            .Key = Instance.States[Index].RenderKey,
             .MaxParticles = Emitter.MaxParticles,
-            .SpawnCount = State.FrameSpawnCount,
-            .SpawnSeed = particles::MakeParticleSpawnSeed(Instance, Index),
             .Origin = Instance.Origin,
-            .Axis = Instance.Axis,
             .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeAngleDeg).Value,
             .SpawnSphereRadiusM = std::max(Emitter.SpawnSphereRadiusM, 0.0f),
             .SpeedMps = core::Vec2{Emitter.SpeedMps.Min, Emitter.SpeedMps.Max},
@@ -432,8 +428,24 @@ void ExtractInstanceParticles(
 }
 
 void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInstances& Particles, f32 Exposure) {
-    Scene.ParticleDeltaSec = Particles.FrameDeltaSec;
-    Scene.ParticleFrameSerial = Particles.FrameSerial;
+    Scene.ParticleFrame = Particles.Frame;
+    Scene.ParticleSteps.reserve(Particles.FrameSteps.size());
+    for (const particles::ParticleStep& Step : Particles.FrameSteps) {
+        render::RenderParticleStep& Out =
+            Scene.ParticleSteps.emplace_back(render::RenderParticleStep{.DeltaSec = Step.DeltaSec});
+        Out.Spawns.reserve(Step.Spawns.size());
+        for (const particles::ParticleSpawn& Spawn : Step.Spawns) {
+            Out.Spawns.push_back(
+                render::RenderParticleSpawn{
+                    .EmitterKey = Spawn.RenderKey,
+                    .Count = Spawn.Count,
+                    .Seed = Spawn.Seed,
+                    .Origin = Spawn.Origin,
+                    .Axis = Spawn.Axis,
+                }
+            );
+        }
+    }
     for (const auto& [Id, Instance] : Particles.EntityInstances) {
         if (Instance.Source == nullptr ||
             glm::length(Instance.Origin.ToCameraRelative(Scene.Camera.WorldOrigin)) > Instance.Source->CullDistanceM) {

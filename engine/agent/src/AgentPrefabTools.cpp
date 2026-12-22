@@ -242,7 +242,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     WorldRef.SyncTransforms();
 
     render::ImageRgba8 Image{};
-    const bool Captured = TargetRuntime.RenderAndCaptureOffscreen(Image);
+    const bool Captured = TargetRuntime.RenderAndCaptureSettled(Image);
 
     WorldRef.Set(Camera, SavedCamera);
     (void)WorldRef.Despawn(Root);

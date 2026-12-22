@@ -144,6 +144,7 @@ struct Runtime::Impl {
     u32 PendingSimulationSteps = 0;
     f64 PlaySpeed = 1.0;
     bool InRenderSync = false;
+    u64 CapturesTaken = 0;
 
     render_extract::RenderExtractConfig ExtractConfig;
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{

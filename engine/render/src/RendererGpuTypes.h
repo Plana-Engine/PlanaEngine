@@ -456,8 +456,6 @@ inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
 struct GpuParticleEmitter {
     core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 AxisAndConeAngle{0.0f, 0.0f, -1.0f, 0.0f};
     core::Vec4 SpeedAndLifetime{0.0f, 0.0f, 1.0f, 1.0f};
     core::Vec4 SizeAndEmissive{0.1f, 0.1f, 0.0f, 0.0f};
     core::Vec4 ColorMin{1.0f, 1.0f, 1.0f, 1.0f};
@@ -465,9 +463,9 @@ struct GpuParticleEmitter {
     core::Vec4 Acceleration{0.0f, 0.0f, 0.0f, 0.0f};
     u32 SlotOffset = 0u;
     u32 Capacity = 0u;
-    u32 SpawnCursor = 0u;
-    u32 SpawnCount = 0u;
-    u32 SpawnSeed = 0u;
+    u32 NextParticle = 0u;
+    f32 SpawnRadiusM = 0.0f;
+    f32 ConeHalfAngleRadians = 0.0f;
     u32 SizeKeyCount = 0u;
     u32 ColorKeyCount = 0u;
     u32 Flags = 0u;
@@ -480,7 +478,6 @@ struct GpuParticleEmitter {
     u32 FlipbookColumns = 1u;
     u32 FlipbookRows = 1u;
     u32 DrawRun = 0u;
-    core::Vec4 PreviousSpawnOffset{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 DepthCollision{0.0f, 0.0f, 0.0f, 0.0f};
     u32 FirstMeshInstance = 0u;
     u32 InstancesPerParticle = 0u;
@@ -495,7 +492,18 @@ struct GpuParticleEmitter {
     core::Vec4 UvMotion{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 Distortion{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuParticleEmitter) == 608, "GpuParticleEmitter must be 608 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 560, "GpuParticleEmitter must be 560 bytes");
+
+struct GpuParticleSpawn {
+    core::Vec4 Offset{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 PreviousOffset{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 Axis{0.0f, 0.0f, -1.0f, 0.0f};
+    u32 EmitterIndex = 0u;
+    u32 FirstParticle = 0u;
+    u32 Count = 0u;
+    u32 Seed = 0u;
+};
+static_assert(sizeof(GpuParticleSpawn) == 64, "GpuParticleSpawn must be 64 bytes");
 
 struct GpuParticleState {
     core::Vec4 OffsetAndAge{0.0f, 0.0f, 0.0f, 0.0f};
@@ -524,8 +532,11 @@ struct ParticleSimulatePushConstants {
     f32 CameraMoveX = 0.0f;
     f32 CameraMoveY = 0.0f;
     f32 CameraMoveZ = 0.0f;
+    u32 SpawnBufferBindless = 0xFFFFFFFFu;
+    u32 FirstSpawn = 0;
+    u32 LastStep = 1;
 };
-static_assert(sizeof(ParticleSimulatePushConstants) == 76, "ParticleSimulatePushConstants must be 76 bytes");
+static_assert(sizeof(ParticleSimulatePushConstants) == 88, "ParticleSimulatePushConstants must be 88 bytes");
 
 struct ParticlePushConstants {
     u32 GlobalsBufferBindless = 0;

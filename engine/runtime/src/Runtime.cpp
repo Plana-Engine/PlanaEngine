@@ -358,11 +358,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
 }
 
 bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets) {
-    if (!IsGraphicsActive()) {
-        return false;
-    }
-
-    if (!RunAnimationWithoutTick(WaitForAssets)) {
+    if (!IsGraphicsActive() || !RunAnimationWithoutTick(WaitForAssets)) {
         return false;
     }
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
@@ -370,22 +366,34 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
         Scene.PostProcess.ForceInstantExposure = true;
     }
     Self->RendererLayer->SetRenderScene(std::move(Scene));
-    if (!Self->InRenderSync) {
-        const FrameContext CaptureContext{
-            .FrameIndex = Self->Stats.FramesExecuted,
-            .SimTick = Self->Stats.SimTicksExecuted,
-            .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
-            .FrameDeltaSec = Self->Config.GetFixedTimestepSec(),
-            .InterpolationAlpha = 1.0,
-            .RandomSeed = Self->Config.RandomSeed,
-        };
-        RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
-        RunUiFrame(0.0);
+    RunCaptureHooksAndUi();
+    return Self->RendererLayer->RenderFrame(true) && Self->RendererLayer->CaptureOffscreenImage(OutImage);
+}
+
+void Runtime::RunCaptureHooksAndUi() {
+    if (Self->InRenderSync) {
+        return;
     }
-    if (!Self->RendererLayer->RenderFrame(true)) {
+    const FrameContext CaptureContext{
+        .FrameIndex = Self->Stats.FramesExecuted,
+        .SimTick = Self->Stats.SimTicksExecuted,
+        .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
+        .FrameDeltaSec = Self->Config.GetFixedTimestepSec(),
+        .InterpolationAlpha = 1.0,
+        .RandomSeed = Self->Config.RandomSeed,
+    };
+    RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
+    RunUiFrame(0.0);
+}
+
+bool Runtime::RenderAndCaptureSettled(render::ImageRgba8& OutImage) {
+    if (!IsGraphicsActive() || !RunAnimationWithoutTick(true)) {
         return false;
     }
-    return Self->RendererLayer->CaptureOffscreenImage(OutImage);
+    render::RenderScene Still = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
+    render::RenderScene Shown = BuildWorldRenderScene({.WaitForAssets = true});
+    RunCaptureHooksAndUi();
+    return CaptureSettled(OutImage, std::move(Still), std::move(Shown));
 }
 
 bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View) {
@@ -397,23 +405,31 @@ bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world
     Viewer.Enabled = true;
     Viewer.Placed = true;
     Viewer.Pose = View;
-    const u32 CaptureCutSerial = ++Viewer.CutSerial;
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     Viewer = Saved;
-    // The next frame drawn from the viewer camera is a cut back to it.
-    Viewer.CutSerial = CaptureCutSerial + 1U;
+    Self->RendererLayer->SetUiDrawList(render::UiDrawLayer::Game, {});
+    render::RenderScene Shown = Scene;
+    return CaptureSettled(OutImage, std::move(Scene), std::move(Shown));
+}
 
-    Scene.PostProcess.ForceInstantExposure = true;
-    render::Renderer& Target = *Self->RendererLayer;
-    Target.SetRenderScene(std::move(Scene));
-    Target.SetUiDrawList(render::UiDrawLayer::Game, {});
-    // A cut starts with no history: one full cycle of the anti-aliasing jitter gives the image a settled frame has.
+// The image depends on the scene alone, not on the frames drawn before: the capture is a cut, and one full cycle of
+// the anti-aliasing jitter gives it the image a settled frame has. The next live frame is a cut back.
+bool Runtime::CaptureSettled(render::ImageRgba8& OutImage, render::RenderScene Still, render::RenderScene Shown) {
     constexpr u32 SettleFrames = 7;
+    constexpr u64 CaptureCutSalt = 0x9E3779B97F4A7C15ULL;
+    const u64 CutKey = ++Self->CapturesTaken * CaptureCutSalt;
+    render::Renderer& Target = *Self->RendererLayer;
+    for (render::RenderScene* const Scene : {&Still, &Shown}) {
+        Scene->CameraCutKey = CutKey;
+        Scene->PostProcess.ForceInstantExposure = true;
+    }
+    Target.SetRenderScene(std::move(Still));
     for (u32 Frame = 0; Frame < SettleFrames; ++Frame) {
         if (!Target.RenderFrame(false)) {
             return false;
         }
     }
+    Target.SetRenderScene(std::move(Shown));
     return Target.RenderFrame(true) && Target.CaptureOffscreenImage(OutImage);
 }
 

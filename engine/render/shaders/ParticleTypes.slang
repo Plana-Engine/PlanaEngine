@@ -1,7 +1,5 @@
 struct GpuParticleEmitter {
     float4 AnchorAndDrag;
-    float4 SpawnOffsetAndRadius;
-    float4 AxisAndConeAngle;
     float4 SpeedAndLifetime;
     float4 SizeAndEmissive;
     float4 ColorMin;
@@ -9,9 +7,9 @@ struct GpuParticleEmitter {
     float4 Acceleration;
     uint SlotOffset;
     uint Capacity;
-    uint SpawnCursor;
-    uint SpawnCount;
-    uint SpawnSeed;
+    uint NextParticle;
+    float SpawnRadiusM;
+    float ConeHalfAngleRadians;
     uint SizeKeyCount;
     uint ColorKeyCount;
     uint Flags;
@@ -24,7 +22,6 @@ struct GpuParticleEmitter {
     uint FlipbookColumns;
     uint FlipbookRows;
     uint DrawRun;
-    float4 PreviousSpawnOffset;
     float4 DepthCollision;
     uint FirstMeshInstance;
     uint InstancesPerParticle;

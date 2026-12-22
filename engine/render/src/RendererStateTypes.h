@@ -139,7 +139,8 @@ struct LocalShadowView {
 struct ParticleSlotRange {
     u32 Offset = 0;
     u32 Capacity = 0;
-    u32 SpawnCursor = 0;
+    u32 NextParticle = 0;
+    u32 EmitterIndex = 0;
     core::WorldPosition64 Anchor{0.0, 0.0, 0.0};
     core::WorldPosition64 LastSpawnOrigin{0.0, 0.0, 0.0};
     bool HasSpawned = false;
@@ -150,6 +151,13 @@ struct ParticleMeshInstanceRange {
     u32 First = 0;
     u32 PerParticle = 0;
     u32 Particles = 0;
+};
+
+struct ParticleGpuStep {
+    f32 DeltaSec = 0.0f;
+    u32 FirstSpawn = 0;
+    u32 SpawnCount = 0;
+    u32 MaxSpawnedByOne = 0;
 };
 
 struct ParticleGpuState {
@@ -171,17 +179,18 @@ struct ParticleGpuState {
     rhi::ResourceState SortKeyBufferState = rhi::ResourceState::Undefined;
     u32 SortCapacity = 0;
     RingStorageBuffer<FrameRingSlots> Emitters;
+    RingStorageBuffer<FrameRingSlots> Spawns;
     RingStorageBuffer<FrameRingSlots> Stats;
     std::array<std::vector<u64>, FrameRingSlots> StatsKeys{};
     std::vector<RenderParticleLiveCount> LiveCounts;
     std::vector<GpuParticleEmitter> CpuEmitters;
-    u64 LastSimulatedSerial = ~0ULL;
+    std::vector<GpuParticleSpawn> CpuSpawns;
+    std::vector<ParticleGpuStep> FrameSteps;
+    u64 LastSimulatedFrame = ~0ULL;
     u32 FrameEmitterCount = 0;
-    u32 FrameMaxSpawn = 0;
     u32 FrameMaxCapacity = 0;
     u32 FrameSlotCount = 0;
     u32 FrameSortCount = 0;
-    f32 FrameDeltaSec = 0.0f;
     bool FrameHasRibbons = false;
     bool FrameHasMeshes = false;
     bool FrameHasRefraction = false;
@@ -548,6 +557,7 @@ struct FrameState {
     RenderGraphBufferHandle RenderGraphGlobals{};
     RenderGraphBufferHandle RenderGraphParticleState{};
     RenderGraphBufferHandle RenderGraphParticleEmitters{};
+    RenderGraphBufferHandle RenderGraphParticleSpawns{};
     RenderGraphBufferHandle RenderGraphParticleSprites{};
     RenderGraphBufferHandle RenderGraphParticleSortPairs{};
     RenderGraphBufferHandle RenderGraphParticleRibbons{};

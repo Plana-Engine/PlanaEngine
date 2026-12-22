@@ -110,6 +110,24 @@ void AdvanceInstance(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     }
 }
 
+void AppendSpawns(const ParticleEffectInstance& Instance, std::vector<ParticleSpawn>& OutSpawns) {
+    for (usize Index = 0; Index < Instance.States.size(); ++Index) {
+        const ParticleEmitterState& State = Instance.States[Index];
+        if (State.FrameSpawnCount == 0u) {
+            continue;
+        }
+        OutSpawns.push_back(
+            ParticleSpawn{
+                .RenderKey = State.RenderKey,
+                .Count = State.FrameSpawnCount,
+                .Seed = MakeParticleSpawnSeed(Instance, Index),
+                .Origin = Instance.Origin,
+                .Axis = Instance.Axis,
+            }
+        );
+    }
+}
+
 [[nodiscard]] core::Json InspectInstance(const ParticleEffectInstance& Instance) {
     core::Json Emitters = core::Json::MakeArray();
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
@@ -244,11 +262,15 @@ void ParticleSimulation::Step(
     }
 }
 
-void ParticleSimulation::AdvanceFrame(ParticleInstances& Instances, f32 FrameDeltaSec) {
-    Instances.FrameDeltaSec = std::max(FrameDeltaSec, 0.0f);
-    ++Instances.FrameSerial;
+void ParticleSimulation::AdvanceFrame(ParticleInstances& Instances, f32 FrameDeltaSec, u64 Frame) {
+    if (Instances.Frame != Frame) {
+        Instances.Frame = Frame;
+        Instances.FrameSteps.clear();
+    }
+    ParticleStep& Step = Instances.FrameSteps.emplace_back(ParticleStep{.DeltaSec = std::max(FrameDeltaSec, 0.0f)});
     for (auto& [Id, Instance] : Instances.EntityInstances) {
-        AdvanceInstance(Instance, Instances.FrameDeltaSec);
+        AdvanceInstance(Instance, Step.DeltaSec);
+        AppendSpawns(Instance, Step.Spawns);
     }
 
     std::erase_if(Instances.EntityInstances, [](const std::pair<const core::Uuid, ParticleEffectInstance>& Entry) {
@@ -279,6 +301,7 @@ void ParticleSimulation::SetLiveParticleCounts(
 
 void ParticleSimulation::Clear(ParticleInstances& Instances) {
     Instances.EntityInstances.clear();
+    Instances.FrameSteps.clear();
 }
 
 usize ParticleInstances::GetLiveParticleCount() const noexcept {
@@ -294,9 +317,13 @@ core::Json ParticleSimulation::Inspect(const ParticleInstances& Instances) const
     for (const auto& [Id, Instance] : Instances.EntityInstances) {
         Playing.PushBack(InspectInstance(Instance));
     }
+    f32 FrameDeltaSec = 0.0f;
+    for (const ParticleStep& Step : Instances.FrameSteps) {
+        FrameDeltaSec += Step.DeltaSec;
+    }
     return core::Json{
         {"live_particles", Instances.GetLiveParticleCount()},
-        {"frame_delta_sec", Instances.FrameDeltaSec},
+        {"frame_delta_sec", FrameDeltaSec},
         {"instances", std::move(Playing)},
         {"effects", Effects.Inspect()},
     };
