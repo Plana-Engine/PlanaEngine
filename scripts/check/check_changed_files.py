@@ -210,7 +210,7 @@ def sources_reached(headers: list[str], deps: str, entries: list[dict], build_di
     return sorted(sources)
 
 
-def check_tidy(files: list[str], build_directory: Path) -> bool:
+def check_tidy(files: list[str], build_directory: Path, with_dependents: bool) -> bool:
     tidy_files = [file for file in files if file.endswith(CPP_SUFFIXES) and file.startswith(TIDY_ROOTS)]
     if not (build_directory / "compile_commands.json").is_file():
         missing = build_directory / "compile_commands.json"
@@ -219,7 +219,7 @@ def check_tidy(files: list[str], build_directory: Path) -> bool:
     # The build compiles without clang-tidy (scripts/dev/build.ps1), so the sources a changed header reaches are checked
     # here too: a header change can make an unchanged file fail a check.
     changed_headers = [file for file in tidy_files if not file.endswith((".cpp", ".cc"))]
-    dependents = sources_including(changed_headers, build_directory)
+    dependents = sources_including(changed_headers, build_directory) if with_dependents else []
     tidy_files = sorted(set(tidy_files) | set(dependents))
     msvc = "cl.exe" in (build_directory / "compile_commands.json").read_text(encoding="utf-8")
     config = write_tidy_config()
@@ -249,6 +249,11 @@ def main() -> int:
     parser.add_argument("--base", default="origin/main", help="compare against this ref (default origin/main)")
     parser.add_argument("--step", action="append", choices=("format", "tidy"), default=[], help="repeatable")
     parser.add_argument("--build-directory", type=Path, help="clang-tidy reads compile_commands.json from here")
+    parser.add_argument(
+        "--skip-dependents",
+        action="store_true",
+        help="tidy: leave the unchanged sources a changed header reaches (often hundreds) to CI",
+    )
     parser.add_argument("--setup-only", action="store_true", help="install the pinned tools and stop")
     parser.add_argument("files", nargs="*", help="check only these files (after --)")
     options = parser.parse_args()
@@ -267,7 +272,7 @@ def main() -> int:
     if "format" in options.step:
         passed = check_format(files) and passed
     if "tidy" in options.step:
-        passed = check_tidy(files, options.build_directory.resolve()) and passed
+        passed = check_tidy(files, options.build_directory.resolve(), not options.skip_dependents) and passed
     return 0 if passed else 1
 
 

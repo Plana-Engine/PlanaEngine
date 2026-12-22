@@ -3,9 +3,13 @@
 the compile commands of each compiler and the source files a changed header reaches. Standard library only.
 """
 
+import contextlib
+import io
 import pathlib
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "check"))
@@ -82,6 +86,30 @@ class SourcesReached(unittest.TestCase):
 
     def test_header_no_object_read_reaches_nothing(self) -> None:
         self.assertEqual(reached("engine/core/include/plana/core/Log.h"), [])
+
+
+class SkipDependents(unittest.TestCase):
+    def checked(self, with_dependents: bool) -> list[str]:
+        files: list[str] = []
+        with (
+            tempfile.TemporaryDirectory() as build,
+            mock.patch.object(check_changed_files, "write_tidy_config", return_value=pathlib.Path("config.yaml")),
+            mock.patch.object(check_changed_files, "sources_including", return_value=["games/demo/src/Doors.cpp"]),
+            mock.patch.object(
+                check_changed_files, "run_tidy", side_effect=lambda file, _: (files.append(file), "ok", file, [])[1:]
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            (pathlib.Path(build) / "compile_commands.json").write_text("[]", encoding="utf-8")
+            passed = check_changed_files.check_tidy(
+                ["games/demo/include/Doors.h"], pathlib.Path(build), with_dependents
+            )
+        self.assertTrue(passed)
+        return sorted(files)
+
+    def test_unchanged_sources_a_header_reaches_are_checked_unless_skipped(self) -> None:
+        self.assertEqual(self.checked(True), ["games/demo/include/Doors.h", "games/demo/src/Doors.cpp"])
+        self.assertEqual(self.checked(False), ["games/demo/include/Doors.h"])
 
 
 if __name__ == "__main__":
