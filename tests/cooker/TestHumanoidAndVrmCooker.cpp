@@ -797,7 +797,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
           "engine://models/mpfb2_human/anim_Jump"}) {
         INFO("clip " << Clip);
         const asset::AnimationLease ClipHandle = Assets.LoadAnimationSync(Clip);
-        CHECK(ClipHandle.IsValid());
+        CHECK(Assets.GetAnimation(ClipHandle.Get()) != nullptr);
     }
 
     const physics::CharacterControllerComponent Character{};

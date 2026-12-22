@@ -187,6 +187,11 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     return {};
 }
 
+[[nodiscard]] std::filesystem::path EngineContentRootFor(const std::filesystem::path& ContentRoot) {
+    const std::filesystem::path Games = ContentRoot.parent_path().parent_path();
+    return Games.filename() == "games" ? Games.parent_path() / "content" : ContentRoot;
+}
+
 [[nodiscard]] core::Result<std::filesystem::path> ResolveParentMaterialPath(
     const std::filesystem::path& ChildPath,
     std::string_view ParentReference
@@ -218,7 +223,9 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
                 )
             );
         }
-        std::filesystem::path Candidate = ContentRoot / Utf8ToPath(Relative);
+        const std::filesystem::path NamedRoot =
+            ParentReference.starts_with(EnginePrefix) ? EngineContentRootFor(ContentRoot) : ContentRoot;
+        std::filesystem::path Candidate = NamedRoot / Utf8ToPath(Relative);
         if (!IsMaterialInstanceFileName(PathToUtf8(Candidate.filename()))) {
             Candidate += MaterialFileSuffix;
         }

@@ -261,17 +261,19 @@ i32 RunVideoCook(const CookerCliOptions& Options, const std::filesystem::path& I
     }
     const VideoCookSummary& Video = *Cooked;
     if (Options.PrintJson) {
-        const core::Json Report{
+        core::Json Report{
             {"ok", true},
             {"video_key", Video.LogicalKey},
             {"cooked_path", Video.CookedRelativePath},
-            {"width", Video.Width},
-            {"height", Video.Height},
-            {"frame_count", Video.FrameCount},
-            {"duration_us", Video.DurationMicroseconds},
             {"skipped_up_to_date", Video.SkippedUpToDate},
             {"manifest_path", Video.ManifestPath},
         };
+        if (!Video.SkippedUpToDate) {
+            Report["width"] = Video.Width;
+            Report["height"] = Video.Height;
+            Report["frame_count"] = Video.FrameCount;
+            Report["duration_us"] = Video.DurationMicroseconds;
+        }
         std::cout << core::ToCanonicalJsonText(Report);
     } else if (Video.SkippedUpToDate) {
         PLANA_LOG_INFO("Video '{}' is already cooked from this source", Video.LogicalKey);
@@ -341,21 +343,29 @@ struct GltfSource {
     std::string LogicalPrefix;
 };
 
-[[nodiscard]] std::vector<GltfSource> FindGltfSources(
+[[nodiscard]] core::Result<std::vector<GltfSource>> FindGltfSources(
     const std::filesystem::path& Directory,
     const std::string& LogicalPrefix
 ) {
     const std::string BasePrefix = LogicalPrefix.empty() ? std::string("engine://models") : LogicalPrefix;
     std::vector<GltfSource> Sources;
     std::error_code Ec;
-    for (const auto& Entry : std::filesystem::recursive_directory_iterator(Directory, Ec)) {
+    for (std::filesystem::recursive_directory_iterator It(Directory, Ec), End; !Ec && It != End; It.increment(Ec)) {
+        const std::filesystem::directory_entry& Entry = *It;
         const std::string Extension = ToLowerAscii(PathToUtf8(Entry.path().extension()));
-        if (!Entry.is_regular_file(Ec) || (Extension != ".gltf" && Extension != ".glb" && Extension != ".vrm")) {
+        std::error_code EntryEc;
+        if (!Entry.is_regular_file(EntryEc) || (Extension != ".gltf" && Extension != ".glb" && Extension != ".vrm")) {
             continue;
         }
         const std::filesystem::path Name = Entry.path().lexically_relative(Directory).replace_extension();
         Sources.push_back(
             GltfSource{.File = Entry.path(), .LogicalPrefix = std::format("{}/{}", BasePrefix, PathToUtf8(Name))}
+        );
+    }
+    if (Ec) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("cannot list the files in {}: {}", PathToUtf8(Directory), Ec.message())
         );
     }
     std::ranges::sort(Sources, {}, &GltfSource::File);
@@ -464,7 +474,12 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
         return RunPackage(Options);
     }
     if (std::filesystem::is_directory(Input, Ec)) {
-        return RunGltfCook(Options, FindGltfSources(Input, Options.LogicalPrefix));
+        const core::Result<std::vector<GltfSource>> Sources = FindGltfSources(Input, Options.LogicalPrefix);
+        if (!Sources) {
+            std::cerr << "Error: " << Sources.error().Message << "\n";
+            return 1;
+        }
+        return RunGltfCook(Options, *Sources);
     }
     return RunFileCook(Options, Input);
 }

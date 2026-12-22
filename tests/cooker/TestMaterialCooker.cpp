@@ -114,6 +114,17 @@ TEST_CASE(
     REQUIRE(Recooked);
     CHECK(Recooked->SkippedUpToDate);
 
+    const std::filesystem::path GameMaterials = Temporary.Path / "games" / "sample" / "content" / "materials";
+    WriteTextFile(GameMaterials / "neon_base.material.json", R"({"custom_shader": "game://shaders/Other.slang"})");
+    WriteTextFile(GameMaterials / "neon_game.material.json", R"({"parent": "engine://materials/neon_base"})");
+    const core::Result<cooker::MaterialCookSummary> FromEngineParent = cooker::CookMaterialFile(
+        platform::PathToUtf8(GameMaterials / "neon_game.material.json"),
+        platform::PathToUtf8(Temporary.Path / "game_cooked"),
+        cooker::MaterialCookOptions{.LogicalKey = "game://materials/neon_game"}
+    );
+    REQUIRE(FromEngineParent);
+    CHECK(FromEngineParent->CustomShaderPath == "game://shaders/NeonBlock.slang");
+
     platform::VirtualFileSystem Vfs;
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = platform::PathToUtf8(ContentRoot);

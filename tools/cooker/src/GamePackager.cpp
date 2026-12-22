@@ -55,19 +55,29 @@ core::Result<std::string> FindGameExecutable(const fs::path& BinDirectory, std::
     );
 }
 
-std::vector<fs::path> ListPackedFiles(const fs::path& Directory, const std::vector<std::string>& SkipFolders) {
+core::Result<std::vector<fs::path>> ListPackedFiles(
+    const fs::path& Directory,
+    const std::vector<std::string>& SkipFolders
+) {
     std::vector<fs::path> Files;
     std::error_code Ec;
     for (auto It = fs::recursive_directory_iterator(Directory, Ec); !Ec && It != fs::recursive_directory_iterator();
          It.increment(Ec)) {
-        if (It.depth() == 0 && It->is_directory(Ec) &&
+        std::error_code EntryEc;
+        if (It.depth() == 0 && It->is_directory(EntryEc) &&
             std::ranges::find(SkipFolders, PathToUtf8(It->path().filename())) != SkipFolders.end()) {
             It.disable_recursion_pending();
             continue;
         }
-        if (It->is_regular_file(Ec)) {
+        if (It->is_regular_file(EntryEc)) {
             Files.push_back(It->path());
         }
+    }
+    if (Ec) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("cannot list the files in {}: {}", PathToUtf8(Directory), Ec.message())
+        );
     }
     return Files;
 }
@@ -138,7 +148,11 @@ core::Result<GamePackageSummary> PackageGame(
                 std::format("the content folder {} is missing", Source.Directory)
             );
         }
-        for (const fs::path& File : ListPackedFiles(Root, Source.SkipFolders)) {
+        const core::Result<std::vector<fs::path>> Files = ListPackedFiles(Root, Source.SkipFolders);
+        if (!Files) {
+            return core::Fail(Files.error());
+        }
+        for (const fs::path& File : *Files) {
             ++PackedFileCount;
             const fs::path Relative = File.lexically_relative(Root);
             if (IsLicenseFile(File)) {
@@ -182,7 +196,11 @@ core::Result<GamePackageSummary> PackageGame(
     std::vector<std::pair<fs::path, fs::path>> Copies{{Bin / *Executable, *Executable}};
     // Third-party notices the build staged (CMakeLists.txt: shipping builds copy each library's copyright file).
     if (const fs::path Notices = Bin / "licenses"; fs::is_directory(Notices, Ec)) {
-        for (const fs::path& Notice : ListPackedFiles(Notices, {})) {
+        const core::Result<std::vector<fs::path>> StagedNotices = ListPackedFiles(Notices, {});
+        if (!StagedNotices) {
+            return core::Fail(StagedNotices.error());
+        }
+        for (const fs::path& Notice : *StagedNotices) {
             Copies.emplace_back(Notice, Licenses / Notice.lexically_relative(Notices));
         }
     }

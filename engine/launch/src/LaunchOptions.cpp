@@ -650,7 +650,7 @@ std::string GetUsageText(LaunchBuild Build) {
     std::string Text =
         "Usage: <executable> [options]\n"
         "\n"
-        "With no options at all (a double-click) the executable opens a maximized window:\n"
+        "With no options at all (a double-click) a build with a window opens it maximized:\n"
         "a game on its default scene, plana.exe on an empty world.\n";
     std::optional<LaunchFlagGroup> CurrentGroup;
     for (const LaunchFlag& Flag : GetLaunchFlags()) {

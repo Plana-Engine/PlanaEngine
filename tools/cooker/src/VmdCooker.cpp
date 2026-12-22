@@ -355,8 +355,8 @@ struct BakedTrack {
         const core::Quat Qb{B[3], B[0], B[1], B[2]};
         const core::Quat Qp{P[3], P[0], P[1], P[2]};
         const core::Quat Lerped = core::SlerpShortest(Qa, Qb, Alpha);
-        const f32 Dot = std::min(1.0f, std::abs(glm::dot(Lerped, Qp)));
-        return 2.0f * std::acos(Dot);
+        const core::Quat Between = glm::conjugate(Lerped) * Qp;
+        return 2.0f * std::asin(std::min(1.0f, glm::length(core::Vec3{Between.x, Between.y, Between.z})));
     }
     f32 Worst = 0.0f;
     for (usize Component = 0; Component < A.size(); ++Component) {

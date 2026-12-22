@@ -871,6 +871,10 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(LoadedOdd->Mips.size() >= 3u);
     REQUIRE(LoadedOdd->Mips.back().Pixels[0] > 30u);
 
+    RouteCookedFile("engine://textures/odd_alias", CookedRelative);
+    const plana::asset::TextureLease Alias = Assets.LoadTextureSync("engine://textures/odd_alias");
+    CHECK(Alias.Get() == H1.Get());
+
     H1.Reset();
 #endif
 
