@@ -21,6 +21,7 @@
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Types.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
@@ -198,8 +199,9 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
         });
     };
     for (const std::string_view Keys :
-         {"F1",    "F2",    "F3",     "F7", "F",  "Ctrl+Z", "Ctrl+Y", "Ctrl+D", "Delete", "Ctrl+S",   "F9", "F5",
-          "Alt+P", "Pause", "Escape", "F6", "F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1", "F11"}) {
+         {"F1",     "F2",       "F3",     "F7",     "F",      "Ctrl+Z", "Ctrl+Y",       "Ctrl+D",
+          "Delete", "Ctrl+S",   "F9",     "F5",     "Alt+P",  "Pause",  "Shift+Escape", "F6",
+          "F8",     "Shift+F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1",     "Alt+Enter"}) {
         INFO(Keys);
         REQUIRE(HasRow("Editor", Keys));
     }
@@ -212,13 +214,13 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
     REQUIRE(RowStartsWith("F6", "Debug drawing"));
     REQUIRE(RowStartsWith("F7", "Step back 1 tick"));
     REQUIRE(RowStartsWith("F8", "Play / pause"));
-    REQUIRE(RowStartsWith("Escape", "Stop"));
+    REQUIRE(RowStartsWith("Shift+Escape", "Stop"));
     REQUIRE(RowStartsWith("F9", "Step 1 tick"));
     for (const std::string_view Keys : {"Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7"}) {
         INFO(Keys);
         REQUIRE(HasRow("View", Keys));
     }
-    REQUIRE(HasRow("Window", "F12 / PrintScreen"));
+    REQUIRE(HasRow("Window", "PrintScreen"));
     REQUIRE(HasRow("Input: Default", "KeyW"));
     REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));
     REQUIRE(HasRow("Input: FreeCamera", "KeyQ"));
@@ -253,7 +255,7 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
     Engine.Shutdown();
 }
 
-TEST_CASE("plana::editor viewport focus: game input only after a viewport click, Esc takes it back", "[editor]") {
+TEST_CASE("plana::editor viewport focus: the game takes every key until Shift+F1 or Shift+Esc", "[editor]") {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-viewport-focus-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -286,12 +288,50 @@ TEST_CASE("plana::editor viewport focus: game input only after a viewport click,
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsViewportFocused());
 
+    REQUIRE(Session.GetPlayState() == plana::editor::EditorPlayState::Playing);
+    Session.FocusViewport();
+    for (const plana::platform::KeyCode Key : {plana::platform::KeyCode::F8, plana::platform::KeyCode::Escape}) {
+        INFO(plana::core::EnumName(Key));
+        plana::test::PressKey(Engine.GetPlatform(), Key);
+        REQUIRE(Engine.StepFrames(2) == 2);
+        CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Playing);
+        CHECK(Session.IsViewportFocused());
+    }
+    for (const plana::editor::EditorPlayState Expected :
+         {plana::editor::EditorPlayState::Paused, plana::editor::EditorPlayState::Playing}) {
+        plana::test::PressKey(
+            Engine.GetPlatform(),
+            plana::platform::KeyCode::F8,
+            {plana::platform::KeyCode::LeftShift}
+        );
+        REQUIRE(Engine.StepFrames(2) == 2);
+        CHECK(Session.GetPlayState() == Expected);
+        CHECK(Session.IsViewportFocused());
+    }
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F1, {plana::platform::KeyCode::LeftShift});
+    REQUIRE(Engine.StepFrames(2) == 2);
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F8);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Paused);
+
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F8);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    Session.FocusViewport();
+    plana::test::PressKey(
+        Engine.GetPlatform(),
+        plana::platform::KeyCode::Escape,
+        {plana::platform::KeyCode::LeftShift}
+    );
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
+    CHECK_FALSE(Session.IsViewportFocused());
+
     Session.Shutdown();
     Engine.Shutdown();
 }
 
 TEST_CASE(
-    "plana::editor F11 Immersive mode: the game view fills the window, F11 again brings Editor back",
+    "plana::editor Immersive mode: Alt+Enter fills the window with the game view, again brings Editor back",
     "[editor]"
 ) {
     plana::runtime::RuntimeConfig Config{};
@@ -318,7 +358,7 @@ TEST_CASE(
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
     REQUIRE(TargetRenderer.GetViewportHeight() < Config.Window.Height);
 
-    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F11);
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::Enter, {plana::platform::KeyCode::LeftAlt});
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE(Session.IsImmersive());
     REQUIRE(TargetRenderer.GetViewportWidth() == Config.Window.Width);
@@ -327,7 +367,7 @@ TEST_CASE(
     REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
     (void)plana::test::SaveTestImage("editor_immersive", Capture);
 
-    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F11);
+    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::Enter, {plana::platform::KeyCode::LeftAlt});
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsImmersive());
     REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
@@ -451,7 +491,11 @@ TEST_CASE("plana::editor StartPaused opens every scene paused until Play", "[edi
 
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
-    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::Escape);
+    plana::test::PressKey(
+        Engine.GetPlatform(),
+        plana::platform::KeyCode::Escape,
+        {plana::platform::KeyCode::LeftShift}
+    );
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
@@ -513,7 +557,11 @@ TEST_CASE(
     CHECK(MovingTicks(3) == 1);
     CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
 
-    plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::Escape);
+    plana::test::PressKey(
+        Engine.GetPlatform(),
+        plana::platform::KeyCode::Escape,
+        {plana::platform::KeyCode::LeftShift}
+    );
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
     CHECK(Engine.GetViewerCameraInfo().Enabled);

@@ -22,7 +22,15 @@ An effect file is played where it is, as game://<file> with its folder as the ga
 engine:// ones. An effect whose emitters only burst (no rate and no burst interval, or every emitter with a duration)
 plays once: the clip loops until --seconds is filled, and in a window the effect plays again once its last particle has
 died. --once / --looping overrides that guess.
-The steps an agent follows from a request to a picked effect: docs/PARTICLE_EFFECTS.md.
+
+From a request to a picked effect:
+1. Copy the closest content/particles/showcase/*.particle.json to scratch/fx/ and edit it there. Drafts never go to
+   content/. engine/particles/src/ParticleEffect.cpp holds every key and its range.
+2. Preview it, look at sheet.jpg, change one or two things, preview again. If it does not fit the picture, change the
+   camera (--distance, --target-height), not the effect.
+3. Show the user 2 or 3 candidates that go in different directions, side by side, and let them pick.
+4. Move the picked file to content/particles/ (of the game, if only that game uses it) and point the prefab at it.
+
 Needs a built plana (build/<preset>/bin) and ffmpeg on PATH. Standard library only.
 """
 

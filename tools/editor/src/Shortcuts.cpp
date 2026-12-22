@@ -157,7 +157,7 @@ std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& 
         );
     }
     AppendViewShortcuts(Rows);
-    Rows.push_back({.Group = "Window", .Keys = "F12 / PrintScreen", .Action = "Screenshot to captures/ and clipboard"});
+    Rows.push_back({.Group = "Window", .Keys = "PrintScreen", .Action = "Screenshot to captures/ and clipboard"});
     AppendInputBindings(Rows, Inputs);
     return Rows;
 }
