@@ -682,10 +682,8 @@ SHOTS = {  # position, target, vertical field of view
 
 def build_shots(level):
     for index, (name, (position, target, fov_y_deg)) in enumerate(SHOTS.items()):
-        distance = math.dist(position, target)
         components = {
             "Camera": {} if index == 0 else {"is_active": False},
-            "DepthOfField": {"aperture_f_stop": 64.0, "focus_distance_m": round(distance, 4)},
             "Exposure": {"ev100": NIGHT_EV100 if level.night else DAY_EV100.get(name, 14.2)},
             "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity": 0.05},
             "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
