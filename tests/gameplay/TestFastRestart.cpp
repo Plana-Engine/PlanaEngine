@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/Reflection.h"
@@ -14,6 +15,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -78,9 +80,29 @@ public:
     void OnRegisterSystems(gameplay::GameSystemRegistrar& /*Systems*/) override {}
 };
 
+using DoorWorld = gameplay::GameWorld<world::Reads<>, world::Writes<DoorV1Component>>;
+
+class UnorderedDoorModule final : public gameplay::IGameModule {
+public:
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "fast_restart_door";
+    }
+
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterComponent<DoorV1Component>();
+    }
+
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        for (const std::string_view Name : {"fast_restart_door.open", "fast_restart_door.close"}) {
+            Systems.Add({.Name = std::string(Name), .Stage = world::SystemStage::Gameplay}, +[](DoorWorld&) {});
+        }
+    }
+};
+
 }  // namespace
 
 TEST_CASE(
+
     "A Fast Restart into a build whose component changed keeps the rest and reports what it dropped",
     "[gameplay][runtime]"
 ) {
@@ -134,5 +156,40 @@ TEST_CASE(
     CHECK(Engine.IsSimulationPaused());
     CHECK(LiveWorld.FindEntityByName("Floor").IsValid());
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Game code whose systems do not build leaves the running game untouched", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    DoorModule<DoorV1Component> Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-swap-refused", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.StepFrame());
+    world::World& LiveWorld = Engine.GetWorld();
+    const world::EntityId Door = LiveWorld.Spawn("Door");
+    LiveWorld.AddOrReplace<DoorV1Component>(Door, DoorV1Component{.IsOpen = true, .AngleDeg = 80.0f, .Code = 1234});
+    const world::EntityId Renamed = LiveWorld.FindEntityByName("Props");
+    REQUIRE(Renamed.IsValid());
+    LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
+    Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
+    const u64 Tick = Engine.GetStats().SimTicksExecuted;
+    const std::string StateHash = Engine.ComputeSimulationStateHash();
+
+    UnorderedDoorModule Unordered;
+    const std::string Failure = test::FailureMessage(Engine.SwapGameModule(&Unordered));
+    CHECK(Failure.contains("fast_restart_door.open"));
+    CHECK(Failure.contains("fast_restart_door.close"));
+
+    CHECK(Engine.TryGetGameModule() == &Module);
+    CHECK(Engine.ComputeSimulationStateHash() == StateHash);
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+    REQUIRE(LiveWorld.IsAlive(Door));
+    CHECK(LiveWorld.Get<DoorV1Component>(Door).Code == 1234);
+    CHECK(Engine.StepFrame());
+    CHECK(Engine.GetStats().SimTicksExecuted == Tick + 1u);
     Engine.Shutdown();
 }

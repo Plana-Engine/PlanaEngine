@@ -395,11 +395,16 @@ private:
     [[nodiscard]] core::Result<void> StartGraphics();
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();
-    [[nodiscard]] core::Result<void> RegisterEngineSystems();
+    [[nodiscard]] core::Result<void> RegisterGameAndSystems(
+        world::World& TargetWorld,
+        world::SystemScheduler& Systems,
+        gameplay::IGameModule* Module
+    );
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
     [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const core::Json& InstanceEdits);
+    [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);

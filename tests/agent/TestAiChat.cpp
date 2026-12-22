@@ -713,6 +713,9 @@ TEST_CASE("The AI reads what a swap of game code kept and lost", "[agent][ai_cha
     const std::string Lost = plana::agent::BuildAiChatSwapMessage(Build, 471.0, {"unsaved tuning 'render'"});
     CHECK(Lost.find("could not take back") != std::string::npos);
     CHECK(Lost.find("\n- unsaved tuning 'render'\n") != std::string::npos);
+    const std::string Refused = plana::agent::BuildAiChatSwapFailedMessage("two systems have no order");
+    CHECK(Refused.find("two systems have no order") != std::string::npos);
+    CHECK(Refused.find("the game goes on with the code it had") != std::string::npos);
     CHECK(plana::agent::BuildAiChatBuildFailedMessage({.ExitCode = 3}).find("(no build output)") != std::string::npos);
 }
 
