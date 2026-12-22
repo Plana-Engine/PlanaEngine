@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
@@ -316,6 +317,21 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
         },
         false
     ));
+
+    constexpr std::array<rhi::GraphicsPipelineHandle Pipes::*, 9> DebugViewSlots{
+        &Pipes::PbrSingleSidedPipeline,
+        &Pipes::PbrDoubleSidedPipeline,
+        &Pipes::PbrWithoutToonSingleSidedPipeline,
+        &Pipes::PbrWithoutToonDoubleSidedPipeline,
+        &Pipes::PbrWireframePipeline,
+        &Pipes::PbrTransparentSingleSidedPipeline,
+        &Pipes::PbrTransparentDoubleSidedPipeline,
+        &Pipes::SeeThroughSingleSidedPipeline,
+        &Pipes::SeeThroughDoubleSidedPipeline,
+    };
+    for (PipelineRecipe& Recipe : Out) {
+        Recipe.ShowsDebugViews = std::ranges::contains(DebugViewSlots, Recipe.GraphicsSlot);
+    }
     return Out;
 }
 

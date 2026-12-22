@@ -93,7 +93,7 @@ void Renderer::Shutdown() {
         return;
     }
     Impl->RhiDevice.WaitIdle();
-    Impl->DestroyCustomSurfacePipelines();
+    Impl->DestroySurfaceVariants();
     Impl->AssetCache.Shutdown();
     Impl->Graph.Reset();
     Impl->ShaderFiles.Shutdown();
@@ -499,7 +499,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
         return Result;
     }
 
-    Impl->DestroyCustomSurfacePipelines();
+    Impl->DestroySurfaceVariants();
     Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, Impl->Pipelines);
     Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, Impl->Shaders);
     Impl->Shaders = FreshShaders;

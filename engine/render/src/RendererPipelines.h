@@ -174,6 +174,9 @@ struct ShaderRecipe {
     bool NeedsRayQuery = false;
 };
 
+// The fragment constants that turn on `HasDebugViews` in PbrLit.slang.
+inline const std::vector<u32> WithDebugViews{1u};
+
 struct PipelineRecipe {
     std::string_view Name;
     std::function<rhi::GraphicsPipelineDescription(const RendererShaders&)> MakeGraphicsDescription{};
@@ -182,6 +185,7 @@ struct PipelineRecipe {
     rhi::ComputePipelineHandle RendererPipelines::* ComputeSlot = nullptr;
     bool RequiredForInitialize = true;
     bool NeedsRayQuery = false;
+    bool ShowsDebugViews = false;
 };
 
 class ShaderLoader;
@@ -208,6 +212,13 @@ public:
         const RendererShaders& Shaders,
         RendererPipelines& OutPipelines,
         const RendererPipelines* MustCover = nullptr
+    ) const;
+
+    // The pipelines of the recipes that show debug views, with the debug view code in them.
+    [[nodiscard]] core::Result<void> CreateDebugViewPipelines(
+        rhi::Device& Device,
+        const RendererShaders& Shaders,
+        RendererPipelines& OutPipelines
     ) const;
 
     void DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const;
