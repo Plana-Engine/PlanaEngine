@@ -16,36 +16,7 @@
 
 namespace plana::render {
 
-struct GpuMaterialData {
-    core::Vec4 BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec4 EmissiveAndNormalScale{0.0f, 0.0f, 0.0f, 1.0f};
-    core::Vec4 PbrFactors{0.0f, 0.85f, 1.0f, 0.5f};
-    u32 AlbedoBindlessIndex = 0;
-    u32 NormalBindlessIndex = 0;
-    u32 OrmBindlessIndex = 0;
-    u32 EmissiveBindlessIndex = 0;
-    u32 CustomBindlessIndex = 0;
-    u32 ShadingModel = 0;
-    u32 MaterialFlags = 0;
-    u32 PartRole = 0;
-    core::Vec4 CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec4 ShadeColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec4 OutlineColor{0.0f, 0.0f, 0.0f, 0.0f};
-    u32 RampBindlessIndex = 0xFFFFFFFFu;
-    u32 FaceSdfBindlessIndex = 0xFFFFFFFFu;
-    u32 MatCapBindlessIndex = 0xFFFFFFFFu;
-    u32 ToonFlags = 0;
-    core::Vec4 DielectricSpecular{0.04f, 0.04f, 0.04f, 1.0f};
-    core::Vec4 ClearcoatParams{0.0f, 0.0f, 0.0f, 0.0f};
-    u32 DetailNormalBindlessIndex = 0xFFFFFFFFu;
-    f32 DetailUvScale = 8.0f;
-    f32 DetailNormalScale = 1.0f;
-    u32 ToonControlBindlessIndex = 0xFFFFFFFFu;
-
-    constexpr bool operator==(const GpuMaterialData&) const noexcept = default;
-};
-static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
+struct GpuMaterialData;
 
 [[nodiscard]] core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept;
 

@@ -1,16 +1,5 @@
+import GpuTypes;
 #include "LocalExposureGrid.slang"
-
-struct LocalExposurePushConstants {
-    uint HdrTextureBindless;
-    uint ExposureBufferBindless;
-    uint LuminanceGridBindless;
-    uint OffsetGridBindless;
-    float HighlightContrastScale;
-    float ShadowContrastScale;
-    float SurroundingsFraction;
-    float MinExposureEv;
-    float MaxExposureEv;
-};
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];

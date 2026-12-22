@@ -1,17 +1,5 @@
 import PbrCommon;
 
-struct CullPushConstants {
-    float4 FrustumPlanes[6];
-    uint InstanceCount;
-    uint InstanceBufferBindless;
-    uint IndirectBufferBindless;
-    uint CountBufferBindless;
-    uint CountElementIndex;
-    uint IndirectBaseOffset;
-    uint FilterFlags;
-    uint CullingEnabled;
-};
-
 static const uint CullFilterShadowCasters = 1u;
 static const uint CullFilterSingleSided = 2u;
 static const uint CullFilterDoubleSided = 4u;

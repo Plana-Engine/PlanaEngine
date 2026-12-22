@@ -3,35 +3,6 @@
 
 import PbrCommon;
 
-struct ScreenOcclusionPushConstants {
-    uint DepthBindless;
-    uint SourceBindless;
-    uint Flags;
-    uint NoiseFrame;
-    float2 InverseResolution;
-    float NearPlane;
-    float FarPlane;
-    float HalfSlopeX;
-    float HalfSlopeY;
-    float AoRadiusM;
-    float AoFalloffRange;
-    float AoPower;
-    uint AoSliceCount;
-    uint AoStepsPerSlice;
-    float ContactLengthM;
-    float4 SunDirectionView;
-    float2 JitterNdc;
-    float ContactThicknessM;
-    float ContactThicknessPerM;
-    uint ContactStepCount;
-    uint Orthographic;
-    float HalfOffsetX;
-    float HalfOffsetY;
-};
-
-static const uint ScreenOcclusionFlagAo = 1u;
-static const uint ScreenOcclusionFlagContact = 2u;
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
 [[vk::push_constant]] ConstantBuffer<ScreenOcclusionPushConstants> Push;

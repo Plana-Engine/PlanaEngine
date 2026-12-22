@@ -1,29 +1,5 @@
 import PbrCommon;
 
-struct OcclusionCullPushConstants {
-    uint ParamsBufferBindless;
-    uint InstanceBufferBindless;
-    uint IndirectBufferBindless;
-    uint CountBufferBindless;
-    uint VisibilityBufferBindless;
-    uint DepthPyramidBufferBindless;
-    uint StatsBufferBindless;
-    uint Phase;
-};
-
-struct DepthPyramidBuildPushConstants {
-    uint SourceDepthBindless;
-    uint DepthPyramidBufferBindless;
-    uint SourceOffset;
-    uint TargetOffset;
-    uint2 SourceSize;
-    uint2 TargetSize;
-    uint Mode;
-    uint Reserved0;
-    uint Reserved1;
-    uint Reserved2;
-};
-
 static const uint OcclusionPhaseEarly = 0u;
 static const uint OcclusionPhaseLate = 1u;
 static const uint OcclusionStatOccluded = 0u;
