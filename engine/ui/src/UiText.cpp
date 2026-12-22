@@ -17,6 +17,7 @@
 #include "UiWriteKey.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/ui/UiStyle.h"
 #include "plana/world/SystemWorld.h"
 
 namespace plana::ui {
@@ -297,7 +298,7 @@ struct UiTextService::Impl {
     void Reshape(Entry& Item) {
         Item.Shaped = UiShapedText{};
         const u32 Requested = FindOrLoadFont(Item.Font);
-        const u32 Fallback = FindOrLoadFont(DefaultFont);
+        const u32 Fallback = FindOrLoadFont(DefaultUiFont);
         std::vector<u32> Chain{Requested};
         if (Fallback != Requested) {
             Chain.push_back(Fallback);
