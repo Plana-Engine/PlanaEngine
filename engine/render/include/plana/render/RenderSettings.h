@@ -211,7 +211,7 @@ struct RenderToneCurveSettings {
 };
 
 struct RenderPostProcessSettings {
-    ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
+    ToneMapOperator ToneMapper = ToneMapOperator::Gt7;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Taa;
     f32 TaaReactiveCurrentWeight = 0.75f;
     bool AutoExposureEnabled = true;
@@ -253,7 +253,8 @@ inline constexpr u32 ToonRampRowCount = 8;
 
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;
-    f32 AmbientScale = 0.45f;
+    f32 AmbientScale = 1.0f;
+    // Most light a toon surface takes, as a share of the light the tone mapper shows as display white.
     f32 LightMaxRatio = 1.0f;
     f32 IblFlattenBlend = 0.75f;
     f32 MinShadowLightRatio = 0.0f;
@@ -263,7 +264,6 @@ struct ToonShadingParams {
     f32 IndirectSkinSaturation = 0.6f;
     f32 IndirectMinValueRatio = 0.6f;
     f32 IndirectMaxValueRatio = 1.25f;
-    f32 SelfShadowSkipM = 0.5f;
 
     core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
     f32 SssStrength = 0.22f;

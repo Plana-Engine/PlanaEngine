@@ -10,9 +10,10 @@ option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
 option(PLANA_SHIPPING "Build shipping game executables without agent, Editor, CLI and tests" OFF)
 # The Editor is a tool on top of the engine: turning it off still builds the windowed engine, games and every engine
-# test, so an Editor compile error never blocks them. It needs a window and no shipping, so those builds force it off.
+# test, so an Editor compile error never blocks them. Shipping builds force it off. It links
+# no window library, so headless builds have it too, and its tests run wherever the engine tests do.
 option(PLANA_BUILD_EDITOR "Build the Editor (tools/editor) into the CLI and the tests" ON)
-if(PLANA_HEADLESS_ONLY OR PLANA_SHIPPING)
+if(PLANA_SHIPPING)
     set(PLANA_BUILD_EDITOR OFF)
 endif()
 if(PLANA_SHIPPING AND PLANA_BUILD_TESTS)
@@ -573,7 +574,7 @@ plana_write_game_project_registry()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
 
 if(NOT PLANA_BUILD_EDITOR AND TARGET plana::editor)
-    message(FATAL_ERROR "Builds with PLANA_BUILD_EDITOR=OFF (headless and shipping included) must exclude the editor")
+    message(FATAL_ERROR "Builds with PLANA_BUILD_EDITOR=OFF (shipping included) must exclude the editor")
 endif()
 
 if(PLANA_BUILD_TESTS)

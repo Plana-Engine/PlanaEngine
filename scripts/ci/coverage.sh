@@ -4,7 +4,7 @@
 # in the job summary, ${BUILD_DIR}/coverage/engine_coverage.json); that part never fails.
 # With a base commit it also checks the change: it fails when the tests run less than
 # MIN_PERCENT of the engine/tools/games lines this pull request adds or changes. Lines in files the Linux build does
-# not compile (Windows-only, SDL3 window or Editor code) carry no coverage data and are not counted. A line that
+# not compile (Windows-only or SDL3 window code) carry no coverage data and are not counted. A line that
 # starts a PLANA_LOG_* call is not counted either: most log lines sit on error paths tests cannot reach (a Vulkan call
 # failing), and they hold no logic. Lines that only moved (a file split; git --color-moved) and `return core::Fail(...)`
 # statements in engine/rhi and engine/render (they run only when the driver or GPU fails) are not counted either; see

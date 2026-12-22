@@ -208,7 +208,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, LocalShadowCount),
             PLANA_CPP_FIELD(GpuSceneGlobals, LocalShadowAtlasTexel),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectParams),
-            PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectRangeAndSelfShadow),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectRangeAndOutline),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonLightLimitParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonCoolTintAndBlend),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonSeeThroughParams),
@@ -233,7 +233,12 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, GiProbeStateBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, GiSurfaceBias),
             PLANA_CPP_FIELD(GpuSceneGlobals, LocalShadowFilterScale),
-            PLANA_CPP_FIELD(GpuSceneGlobals, GiReserved0),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ExposureBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CascadeCasterMapBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, LocalCasterMapBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CasterReserved0),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CasterReserved1),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CasterReserved2),
             PLANA_CPP_FIELD(GpuSceneGlobals, PatternOriginAndTime),
         }
     );

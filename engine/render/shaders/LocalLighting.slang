@@ -1,3 +1,5 @@
+#include "ShadowTap.slang"
+
 uint ComputeLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float ViewDepth) {
     float2 TileUv = max(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, float2(0.0, 0.0));
     uint TileX = min(uint(TileUv.x * float(Globals.ClusterTilesX)), Globals.ClusterTilesX - 1u);
@@ -71,7 +73,8 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     return Attenuation > 0.0;
 }
 
-float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN) {
+float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN,
+                          uint ReceiverCharacter = NoCharacter) {
     uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
     if (Tile == 0xFFFFFFFFu) {
         return 1.0;
@@ -105,8 +108,8 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
         [unroll]
         for (int Dx = -1; Dx <= 1; ++Dx) {
             float2 SampleUv = clamp(AtlasUv + float2(float(Dx), float(Dy)) * (Texel * FilterRadius), TileMin, TileMax);
-            Sum += BindlessShadowArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
-                       .SampleCmpLevelZero(float3(SampleUv, 0.0), RefDepth);
+            Sum += SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, SampleUv, 0.0,
+                                   RefDepth, ReceiverCharacter);
         }
     }
     return Sum / 9.0;
@@ -164,7 +167,7 @@ float3 CombineToonLocalLight(float3 Accumulated, float3 Contribution, float Valu
 }
 
 float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 N, float3 GeomN,
-                               float3 V, float3 BaseColor, uint SkipLightIndex) {
+                               float3 V, float3 BaseColor, uint SkipLightIndex, float LightMax) {
     float3 Accumulated = float3(0.0, 0.0, 0.0);
     float NdotV = saturate(dot(N, V));
     float RimShape = pow(1.0 - NdotV, 4.0);
@@ -184,8 +187,8 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
         float Peak = max(Radiance.r, max(Radiance.g, Radiance.b)) * DiffuseScale;
-        if (Peak > Globals.ToonLightLimitParams.x) {
-            Radiance *= Globals.ToonLightLimitParams.x / Peak;
+        if (Peak > LightMax) {
+            Radiance *= LightMax / Peak;
         }
         float HalfLambert = dot(N, L) * 0.5 + 0.5;
         float Band = smoothstep(0.45, 0.65, HalfLambert);
