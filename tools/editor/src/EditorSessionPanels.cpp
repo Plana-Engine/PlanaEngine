@@ -343,7 +343,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         return;
     }
     if (Action.Action == "editor.field_slider"_id) {
-        BeginSliderDrag(Row->Entity);
+        BeginPointerDrag(Row->Entity);
     }
     core::Json Changed = core::Json::MakeObject();
     Changed[Row->Field->JsonKey] = std::move(*Value);
@@ -423,17 +423,17 @@ void EditorSession::ImplState::AddMaterialRows() {
     }
 }
 
-void EditorSession::ImplState::BeginSliderDrag(const std::optional<core::Uuid>& Entity) {
-    if (DraggingSlider) {
+void EditorSession::ImplState::BeginPointerDrag(const std::optional<core::Uuid>& Entity) {
+    if (PointerDragging) {
         return;
     }
-    DraggingSlider = true;
+    PointerDragging = true;
     Commands->GetUndoStack().BeginGroup(agent::EditSource::Human(), Entity);
 }
 
-void EditorSession::ImplState::EndSliderDrag() {
-    if (DraggingSlider) {
-        DraggingSlider = false;
+void EditorSession::ImplState::EndPointerDrag() {
+    if (PointerDragging) {
+        PointerDragging = false;
         Commands->GetUndoStack().EndGroup(agent::EditSource::Human());
     }
 }

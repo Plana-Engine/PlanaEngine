@@ -4,8 +4,8 @@
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
 // shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Outliner, Details, World
-// Settings and Output Log rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources
-// include this.
+// Settings and Output Log rows), EditorSessionViewport.cpp (the 3D view) and EditorSessionGizmo.cpp (selecting and
+// moving entities in it). Only the Editor's own sources include this.
 
 #include <array>
 #include <deque>
@@ -26,6 +26,8 @@
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
 #include "TimelinePanel.h"
+#include "TransformGizmo.h"
+#include "ViewportView.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
@@ -38,6 +40,7 @@
 #include "plana/rhi/RhiTypes.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/World.h"
 
@@ -77,7 +80,23 @@ struct EditorSession::ImplState {
     // Which sections of Details and World Settings a person opened or closed.
     FieldSections Sections;
     bool PointerDown = false;
-    bool DraggingSlider = false;
+    bool PointerDragging = false;
+    // The gizmo over the selected entity, and what it moves in while snapping.
+    TransformGizmo Gizmo;
+    GizmoSettings Handles;
+    std::optional<GizmoHandle> HoveredHandle;
+    bool SnapOn = false;
+    GizmoSnap Snap{.MoveM = 0.1f, .Rotate = core::Degrees{15.0f}, .Scale = 0.1f};
+    struct GizmoDragStart {
+        world::EntityId Entity{};
+        GizmoMode Mode = GizmoMode::Move;
+        GizmoPose World{};
+        world::TransformComponent Local{};
+        core::Mat3 ParentSpace{1.0f};
+    };
+    GizmoDragStart GizmoStart;
+    // The fields the drag sent last, so holding still sends nothing.
+    core::Json GizmoSent;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
@@ -113,6 +132,7 @@ struct EditorSession::ImplState {
         Window,
         Help,
         PlayOptions,
+        Snap,
         Count
     };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
@@ -217,6 +237,7 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::vector<ShellMenuRow> ListViewRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListSnapRows();
     void UpdateMenus(EditorShellResource& State);
     void UpdateShellState();
     void RunShellAction(const ui::UiRequestedAction& Action);
@@ -249,9 +270,9 @@ struct EditorSession::ImplState {
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
-    // A slider drag is one undo step, and agents cannot edit the entity until the pointer lets go.
-    void BeginSliderDrag(const std::optional<core::Uuid>& Entity);
-    void EndSliderDrag();
+    // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entity until the pointer lets go.
+    void BeginPointerDrag(const std::optional<core::Uuid>& Entity);
+    void EndPointerDrag();
     // The newest log lines while the Output Log page is shown.
     void UpdateOutputLogRows();
     // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
@@ -272,6 +293,18 @@ struct EditorSession::ImplState {
     void UpdateViewportFocus(const platform::InputFrame& Input);
     // Keys type into a text field, so they are not shortcuts or game input.
     [[nodiscard]] bool IsTyping() const noexcept;
+
+    // Selecting and moving entities in the 3D view (EditorSessionGizmo.cpp).
+    // A press of the left button drags the gizmo's handle under the pointer, or selects the entity there.
+    void UpdateViewportPointer(const platform::InputFrame& Input);
+    [[nodiscard]] std::optional<ViewportView> FindViewportView() const;
+    // Nothing while the gizmo is not shown.
+    [[nodiscard]] std::optional<GizmoPose> FindGizmoPose() const;
+    void BeginGizmoDrag(const ViewportView& View, const GizmoPose& Pose, GizmoHandle Handle, core::Vec2 Pointer);
+    void EndGizmoDrag();
+    void MoveSelectedTo(const GizmoPose& Pose);
+    void DrawGizmo(core::UiDrawList& Out) const;
+    void UpdateGizmoTools(EditorShellResource& State) const;
 };
 
 }  // namespace plana::editor

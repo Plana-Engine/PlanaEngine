@@ -229,6 +229,15 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
         case ShortcutCommand::FocusSelection:
             FocusSelection();
             return;
+        case ShortcutCommand::GizmoMove:
+            Handles.Mode = GizmoMode::Move;
+            return;
+        case ShortcutCommand::GizmoRotate:
+            Handles.Mode = GizmoMode::Rotate;
+            return;
+        case ShortcutCommand::GizmoScale:
+            Handles.Mode = GizmoMode::Scale;
+            return;
         case ShortcutCommand::StepBackOneTick:
             StepBackOneTick();
             return;

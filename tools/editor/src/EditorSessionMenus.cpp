@@ -254,6 +254,7 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
         CommandRow("editor.item.shortcuts", ShortcutCommand::ShowShortcuts)
     };
     ShellMenus[static_cast<usize>(ShellMenu::PlayOptions)] = ListPlayOptionsRows();
+    ShellMenus[static_cast<usize>(ShellMenu::Snap)] = ListSnapRows();
 
     const auto Items = [this](ShellMenu Menu) {
         std::vector<EditorMenuItem> Out;
@@ -272,6 +273,7 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     State.WindowMenu = Items(ShellMenu::Window);
     State.HelpMenu = Items(ShellMenu::Help);
     State.PlayOptionsMenu = Items(ShellMenu::PlayOptions);
+    State.SnapMenu = Items(ShellMenu::Snap);
 }
 
 void EditorSession::ImplState::UpdateShellState() {
@@ -315,6 +317,7 @@ void EditorSession::ImplState::UpdateShellState() {
     }
     UpdateDialog();
     UpdateShortcutRows();
+    UpdateGizmoTools(State);
 
     const EditorPlayState Play = CurrentPlayState();
     const bool Running = Play == EditorPlayState::Playing;
@@ -366,7 +369,7 @@ void EditorSession::ImplState::UpdateShellState() {
 }
 
 void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 10> MenuActions = {{
+    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 11> MenuActions = {{
         {"editor.file_menu"_id, ShellMenu::File},
         {"editor.load_scene"_id, ShellMenu::LoadScene},
         {"editor.edit_menu"_id, ShellMenu::Edit},
@@ -377,6 +380,7 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
         {"editor.window_menu"_id, ShellMenu::Window},
         {"editor.help_menu"_id, ShellMenu::Help},
         {"editor.play_options_menu"_id, ShellMenu::PlayOptions},
+        {"editor.snap_menu"_id, ShellMenu::Snap},
     }};
     const auto& Entities = Shell.GetResource().Entities;
     if (Action.Action == "editor.deselect"_id) {
@@ -398,6 +402,10 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     RunDialogAction(Action);
     if (Action.Action == "editor.shortcuts_close"_id) {
         ShowShortcuts = false;
+    } else if (Action.Action == "editor.gizmo_axes"_id) {
+        Handles.LocalAxes = !Handles.LocalAxes;
+    } else if (Action.Action == "editor.gizmo_snap"_id) {
+        SnapOn = !SnapOn;
     }
     if (ContentBrowser != nullptr) {
         ContentBrowser->RunAction(Action);
@@ -405,10 +413,13 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
             DropPrefabOnViewport(core::PrefabPath(Action.Text));
         }
     }
-    static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 6> ToolbarActions = {{
+    static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 9> ToolbarActions = {{
         {"editor.save"_id, ShortcutCommand::SaveScene},
         {"editor.undo"_id, ShortcutCommand::Undo},
         {"editor.redo"_id, ShortcutCommand::Redo},
+        {"editor.gizmo_move"_id, ShortcutCommand::GizmoMove},
+        {"editor.gizmo_rotate"_id, ShortcutCommand::GizmoRotate},
+        {"editor.gizmo_scale"_id, ShortcutCommand::GizmoScale},
         {"editor.play_pause"_id, ShortcutCommand::TogglePause},
         {"editor.stop"_id, ShortcutCommand::StopPlay},
         {"editor.step"_id, ShortcutCommand::StepOneTick},

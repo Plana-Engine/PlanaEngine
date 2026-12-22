@@ -117,11 +117,21 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("WindowMenu", &EditorShellResource::WindowMenu)
             .Field("HelpMenu", &EditorShellResource::HelpMenu)
             .Field("PlayOptionsMenu", &EditorShellResource::PlayOptionsMenu)
+            .Field("SnapMenu", &EditorShellResource::SnapMenu)
             .Field("SaveKeys", &EditorShellResource::SaveKeys)
             .Field("UndoKeys", &EditorShellResource::UndoKeys)
             .Field("RedoKeys", &EditorShellResource::RedoKeys)
             .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
             .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
+            .Field("GizmoMoveOn", &EditorShellResource::GizmoMoveOn)
+            .Field("GizmoRotateOn", &EditorShellResource::GizmoRotateOn)
+            .Field("GizmoScaleOn", &EditorShellResource::GizmoScaleOn)
+            .Field("GizmoMoveKeys", &EditorShellResource::GizmoMoveKeys)
+            .Field("GizmoRotateKeys", &EditorShellResource::GizmoRotateKeys)
+            .Field("GizmoScaleKeys", &EditorShellResource::GizmoScaleKeys)
+            .Field("GizmoAxesIcon", &EditorShellResource::GizmoAxesIcon)
+            .Field("GizmoAxesTip", &EditorShellResource::GizmoAxesTip)
+            .Field("SnapOn", &EditorShellResource::SnapOn)
             .Field("PlayIcon", &EditorShellResource::PlayIcon)
             .Field("PlayTip", &EditorShellResource::PlayTip)
             .Field("PlayKeys", &EditorShellResource::PlayKeys)
@@ -213,6 +223,12 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.window_menu"_id,
         "editor.help_menu"_id,
         "editor.play_options_menu"_id,
+        "editor.snap_menu"_id,
+        "editor.gizmo_move"_id,
+        "editor.gizmo_rotate"_id,
+        "editor.gizmo_scale"_id,
+        "editor.gizmo_axes"_id,
+        "editor.gizmo_snap"_id,
         "editor.save"_id,
         "editor.undo"_id,
         "editor.redo"_id,

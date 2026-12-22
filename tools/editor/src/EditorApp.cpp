@@ -33,7 +33,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         }
     }
     if (!PointerDown) {
-        EndSliderDrag();
+        EndPointerDrag();
         Timeline.EndDrag();
     }
     UpdateShellState();
@@ -46,10 +46,12 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
+    const bool Flying = Keys.IsKeyDown(platform::KeyCode::MouseRight);
     for (usize Index = 0; Index < EditorShortcuts.size(); ++Index) {
         const EditorShortcut& Shortcut = EditorShortcuts[Index];
         const bool Blocked = Typing || Dialog != EditorDialog::None;
-        const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput);
+        const bool Allowed =
+            !Shortcut.Planned && (!Blocked || Shortcut.InTextInput) && !(Flying && Shortcut.FliesCamera);
         const bool Fired = Shortcut.Repeat
             ? ShortcutRepeats[Index].Fires(Keys, Shortcut.Chord, FrameContext.FrameDeltaSec)
             : WasChordPressed(Keys, Shortcut.Chord);
@@ -86,7 +88,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         Shell.ScrollToEnd("output_log_rows");
     }
     PlaceViewport();
-    RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, Shell.GetDrawList());
+    core::UiDrawList DrawList = Shell.GetDrawList();
+    DrawGizmo(DrawList);
+    RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
     ++BuiltFrames;
 }
 
@@ -131,6 +135,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
+    UpdateViewportPointer(Frame.Input);
     const bool SaveChordHeld = IsChordHeld(Frame.Input, FindShortcut(ShortcutCommand::SaveScene).Chord);
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || SaveChordHeld;
     RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
@@ -250,7 +255,7 @@ void EditorSession::Shutdown() {
         return;
     }
 
-    Impl->EndSliderDrag();
+    Impl->EndPointerDrag();
     if (Impl->ChatPanel != nullptr) {
         Impl->ChatPanel->Shutdown();
         Impl->ChatPanel.reset();

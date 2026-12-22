@@ -144,12 +144,23 @@ struct EditorShellResource {
     std::vector<EditorMenuItem> WindowMenu;
     std::vector<EditorMenuItem> HelpMenu;
     std::vector<EditorMenuItem> PlayOptionsMenu;
+    std::vector<EditorMenuItem> SnapMenu;
     // Main Toolbar: the shortcut labels in its tooltips, and Undo / Redo greyed out when there is nothing to take back.
     std::string SaveKeys;
     std::string UndoKeys;
     std::string RedoKeys;
     bool UndoDisabled = true;
     bool RedoDisabled = true;
+    // The gizmo's buttons: which mode is on, the axes its handles follow, and snapping.
+    bool GizmoMoveOn = true;
+    bool GizmoRotateOn = false;
+    bool GizmoScaleOn = false;
+    std::string GizmoMoveKeys;
+    std::string GizmoRotateKeys;
+    std::string GizmoScaleKeys;
+    std::string GizmoAxesIcon = "editor.icon.axes_world";
+    std::string GizmoAxesTip = "editor.tip.axes_world";
+    bool SnapOn = false;
     std::string PlayIcon = "editor.icon.play";
     std::string PlayTip = "editor.tip.play";
     std::string PlayKeys;
