@@ -158,6 +158,58 @@ TEST_CASE("Auto exposure with a max of 0 EV keeps a dark room dark", "[render][p
     TargetRenderer.Shutdown();
 }
 
+TEST_CASE("Auto exposure makes up only its share of the gap to middle grey", "[render][post]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = ImageWidth;
+    Config.Height = ImageHeight;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping exposure metering test");
+    }
+
+    render::RenderScene Dark = MakeCubeScene();
+    Dark.Environment.SunIntensity = 0.05f;
+    Dark.Environment.IblIntensity = 0.05f;
+    Dark.PostProcess.AutoExposureEnabled = true;
+    Dark.PostProcess.ForceInstantExposure = true;
+
+    const auto LumaAt = [&](f32 LowFraction, f32 HighFraction, f32 CompensatedFraction) {
+        render::RenderScene Scene = Dark;
+        Scene.PostProcess.Advanced.ExposureMeteredLowFraction = LowFraction;
+        Scene.PostProcess.Advanced.ExposureMeteredHighFraction = HighFraction;
+        Scene.PostProcess.Advanced.ExposureCompensatedFraction = CompensatedFraction;
+        return test::MeanLuma(Draw(TargetRenderer, Scene), 0, 0, ImageWidth, ImageHeight);
+    };
+    render::RenderScene ManualScene = Dark;
+    ManualScene.PostProcess.AutoExposureEnabled = false;
+    const double ManualLuma = test::MeanLuma(Draw(TargetRenderer, ManualScene), 0, 0, ImageWidth, ImageHeight);
+
+    const double NoneLuma = LumaAt(0.1f, 0.9f, 0.0f);
+    const double HalfLuma = LumaAt(0.1f, 0.9f, 0.5f);
+    const double FullLuma = LumaAt(0.1f, 0.9f, 1.0f);
+    INFO("Mean luma manual=" << ManualLuma << " none=" << NoneLuma << " half=" << HalfLuma << " full=" << FullLuma);
+    CHECK(std::abs(NoneLuma - ManualLuma) < 0.004);
+    CHECK(HalfLuma > NoneLuma + 0.01);
+    CHECK(FullLuma > HalfLuma + 0.01);
+
+    Dark.PostProcess.Advanced.ExposureMinMeteredRatio = 0.0005f;
+    Dark.PostProcess.AutoExposureMaxCompensationEv = 8.0f;
+    const double DarkPixelsLuma = LumaAt(0.0f, 0.1f, 1.0f);
+    const double BrightPixelsLuma = LumaAt(0.9f, 1.0f, 1.0f);
+    INFO("Mean luma metering the darkest tenth=" << DarkPixelsLuma << " the brightest tenth=" << BrightPixelsLuma);
+    CHECK(DarkPixelsLuma > BrightPixelsLuma + 0.01);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+
+    TargetRenderer.Shutdown();
+}
+
 TEST_CASE("The PostProcess component holds the exposure range and screen effects", "[render][runtime][post]") {
     const core::TypeDescriptor& Descriptor = render_extract::PostProcessComponent::DescribeType();
     render_extract::PostProcessComponent Post{};

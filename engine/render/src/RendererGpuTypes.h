@@ -367,6 +367,9 @@ struct ExposurePushConstants {
     f32 MaxExposureScale = 4.0f;
     f32 MinMeteredLuminance = 0.04f;
     f32 MaxMeteredLuminance = 16.0f;
+    f32 MeteredLowFraction = 0.1f;
+    f32 MeteredHighFraction = 0.9f;
+    f32 CompensatedFraction = 0.5f;
 };
 
 struct GpuFogParams {

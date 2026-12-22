@@ -299,6 +299,9 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
             Push.ForceInstantAdapt = ForceInstant ? 1u : 0u;
             Push.MinMeteredLuminance = PostConfig.Advanced.ExposureMinMeteredRatio;
             Push.MaxMeteredLuminance = std::max(PostConfig.Advanced.ExposureMaxMeteredRatio, Push.MinMeteredLuminance);
+            Push.MeteredLowFraction = PostConfig.Advanced.ExposureMeteredLowFraction;
+            Push.MeteredHighFraction = PostConfig.Advanced.ExposureMeteredHighFraction;
+            Push.CompensatedFraction = PostConfig.Advanced.ExposureCompensatedFraction;
             PassCommand.PushComputeConstants(Pipelines.ExposureAdaptPipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(1u, 1u, 1u);
         }

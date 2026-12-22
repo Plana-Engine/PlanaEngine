@@ -149,6 +149,30 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
             "scenes stay brighter)"
         )
         .Range(1.0, 64.0)
+        .Field(
+            "Advanced.ExposureMeteredLowFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureMeteredLowFraction
+        )
+        .Describe("Share of the darkest pixels auto exposure ignores when it averages the picture")
+        .Range(0.0, 1.0)
+        .Field(
+            "Advanced.ExposureMeteredHighFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureMeteredHighFraction
+        )
+        .Describe("Share of the pixels, from the darkest up, auto exposure averages; the brighter rest is ignored")
+        .Range(0.0, 1.0)
+        .Field(
+            "Advanced.ExposureCompensatedFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureCompensatedFraction
+        )
+        .Describe(
+            "Share of the EV difference from middle grey auto exposure makes up (0 = the camera's EV100 alone, 1 = "
+            "every picture averages middle grey)"
+        )
+        .Range(0.0, 1.0)
         .Field("Advanced.FogHistoryClampScale", &Self::Advanced, &render::RenderAdvancedSettings::FogHistoryClampScale)
         .Describe(
             "How far fog history may differ from its neighborhood, in standard deviations (lower = less trailing, more "
