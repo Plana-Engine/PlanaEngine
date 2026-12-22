@@ -34,27 +34,15 @@ struct SkyCubeSizes {
 };
 
 struct BloomChainTargets {
-    static constexpr std::array<u32, MaxBloomMips> InvalidBindlessSlots() {
-        std::array<u32, MaxBloomMips> Slots{};
-        Slots.fill(rhi::Device::InvalidBindlessIndex);
-        return Slots;
-    }
-    std::array<rhi::TextureHandle, MaxBloomMips> Down{};
-    std::array<rhi::TextureHandle, MaxBloomMips> Up{};
-    std::array<rhi::ResourceState, MaxBloomMips> DownStates{};
-    std::array<rhi::ResourceState, MaxBloomMips> UpStates{};
-    std::array<u32, MaxBloomMips> DownBindless = InvalidBindlessSlots();
-    std::array<u32, MaxBloomMips> UpBindless = InvalidBindlessSlots();
+    std::array<GraphTexture, MaxBloomMips> Down{};
+    std::array<GraphTexture, MaxBloomMips> Up{};
     std::array<core::Vec2, MaxBloomMips> MipSize{};
     u32 MipCount = 0;
 };
 
 struct BloomChainFrame {
-    std::array<RenderGraphTextureHandle, MaxBloomMips> Down{};
-    std::array<RenderGraphTextureHandle, MaxBloomMips> Up{};
     u32 LevelsUsed{0};
-    RenderGraphTextureHandle Result{};
-    u32 ResultBindless{rhi::Device::InvalidBindlessIndex};
+    GraphTexture* Result = nullptr;
 };
 
 struct BloomChainRun {
@@ -66,12 +54,8 @@ struct BloomChainRun {
 };
 
 struct ReflectionProbeSlot {
-    rhi::TextureHandle Irradiance{};
-    rhi::TextureHandle Prefiltered{};
-    u32 IrradianceBindless = rhi::Device::InvalidBindlessIndex;
-    u32 PrefilteredBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState IrradianceState = rhi::ResourceState::Undefined;
-    rhi::ResourceState PrefilteredState = rhi::ResourceState::Undefined;
+    GraphTexture Irradiance;
+    GraphTexture Prefiltered;
     u64 CapturedKey = 0;
 };
 
@@ -88,19 +72,11 @@ struct ReflectionProbeState {
     u32 Resolution = 0;
     std::array<ReflectionProbeSlot, MaxReflectionProbes> Slots{};
     std::array<u64, MaxReflectionProbes> SlotEntityIds{};
-    rhi::TextureHandle FaceColor{};
-    rhi::TextureHandle FaceVelocity{};
-    rhi::TextureHandle FaceDepth{};
-    rhi::TextureHandle CaptureCube{};
-    rhi::TextureHandle SourceCube{};
-    u32 FaceColorBindless = rhi::Device::InvalidBindlessIndex;
-    u32 CaptureCubeBindless = rhi::Device::InvalidBindlessIndex;
-    u32 SourceCubeBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState FaceColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState FaceVelocityState = rhi::ResourceState::Undefined;
-    rhi::ResourceState FaceDepthState = rhi::ResourceState::Undefined;
-    rhi::ResourceState CaptureCubeState = rhi::ResourceState::Undefined;
-    rhi::ResourceState SourceCubeState = rhi::ResourceState::Undefined;
+    GraphTexture FaceColor;
+    GraphTexture FaceVelocity;
+    GraphTexture FaceDepth;
+    GraphTexture CaptureCube;
+    GraphTexture SourceCube;
     std::array<RingStorageBuffer<FrameRingSlots>, ReflectionProbeFaceCount> FaceGlobals{};
     RingStorageBuffer<FrameRingSlots> ProbeRing;
     std::vector<GpuReflectionProbe> CpuProbes;
@@ -192,79 +168,29 @@ struct ParticleGpuState {
 };
 
 struct RenderTargetState {
-    rhi::TextureHandle SceneColor{};
-    rhi::TextureHandle SceneDepth{};
+    GraphTexture SceneColor;
+    GraphTexture SceneDepth;
     rhi::BufferHandle ReadbackBuffer{};
-    u32 SceneColorBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState SceneColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState SceneDepthState = rhi::ResourceState::Undefined;
-    rhi::TextureHandle ViewportColor{};
-    rhi::TextureHandle ViewportDepth{};
-    rhi::TextureHandle HdrSceneColor{};
-    rhi::TextureHandle VelocityTexture{};
-    rhi::TextureHandle LdrPostTemporary{};
-    rhi::TextureHandle SelectionMaskTexture{};
-    rhi::TextureHandle ParticleReactiveTexture{};
-    rhi::TextureHandle ParticleRefractionShift{};
-    rhi::TextureHandle RefractedHdrColor{};
-    std::array<rhi::TextureHandle, 2> TaaHistory{};
-    std::array<rhi::ResourceState, 2> TaaHistoryStates{
-        rhi::ResourceState::Undefined,
-        rhi::ResourceState::Undefined,
-    };
-    rhi::ResourceState ViewportColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState ViewportDepthState = rhi::ResourceState::Undefined;
-    rhi::ResourceState HdrColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState VelocityState = rhi::ResourceState::Undefined;
-    rhi::ResourceState LdrTemporaryState = rhi::ResourceState::Undefined;
-    rhi::ResourceState SelectionMaskState = rhi::ResourceState::Undefined;
-    rhi::ResourceState ParticleReactiveState = rhi::ResourceState::Undefined;
-    rhi::ResourceState ParticleRefractionShiftState = rhi::ResourceState::Undefined;
-    rhi::ResourceState RefractedHdrColorState = rhi::ResourceState::Undefined;
-    u32 ViewportColorBindless = rhi::Device::InvalidBindlessIndex;
-    u32 HdrSceneBindless = rhi::Device::InvalidBindlessIndex;
-    u32 VelocityBindless = rhi::Device::InvalidBindlessIndex;
-    u32 LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
-    u32 SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ParticleRefractionShiftBindless = rhi::Device::InvalidBindlessIndex;
-    u32 RefractedHdrBindless = rhi::Device::InvalidBindlessIndex;
-    std::array<u32, 2> TaaHistoryBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
+    GraphTexture ViewportColor;
+    GraphTexture ViewportDepth;
+    GraphTexture HdrSceneColor;
+    GraphTexture Velocity;
+    GraphTexture LdrPostTemporary;
+    GraphTexture SelectionMask;
+    GraphTexture ParticleReactive;
+    GraphTexture ParticleRefractionShift;
+    GraphTexture RefractedHdrColor;
+    std::array<GraphTexture, 2> TaaHistory{};
     bool TaaHistoryValid = false;
-    rhi::TextureHandle PrepassDepth{};
-    rhi::TextureHandle DofColor{};
-    rhi::TextureHandle MotionBlurColor{};
-    rhi::ResourceState PrepassDepthState = rhi::ResourceState::Undefined;
-    rhi::ResourceState DofColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState MotionBlurColorState = rhi::ResourceState::Undefined;
-    std::array<rhi::TextureHandle, 2> ScreenOcclusion{};
-    std::array<rhi::ResourceState, 2> ScreenOcclusionStates{};
-    std::array<u32, 2> ScreenOcclusionBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::TextureHandle ToonHairDepth{};
-    rhi::ResourceState ToonHairDepthState = rhi::ResourceState::Undefined;
-    u32 ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::TextureHandle PrepassNormalRoughness{};
-    rhi::ResourceState PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
-    u32 PrepassNormalRoughnessBindless = rhi::Device::InvalidBindlessIndex;
-    std::array<rhi::TextureHandle, 2> ScreenReflection{};
-    std::array<rhi::ResourceState, 2> ScreenReflectionStates{};
-    std::array<u32, 2> ScreenReflectionBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
+    GraphTexture PrepassDepth;
+    GraphTexture PrepassNormalRoughness;
+    GraphTexture ToonHairDepth;
+    std::array<GraphTexture, 2> ScreenOcclusion{};
+    std::array<GraphTexture, 2> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
     u32 ScreenReflectionHeight = 0;
-    u32 DofColorBindless = rhi::Device::InvalidBindlessIndex;
-    u32 MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
-    u32 SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
+    GraphTexture DofColor;
+    GraphTexture MotionBlurColor;
     BloomChainTargets BloomChain{};
     BloomChainTargets DiffusionChain{};
 };
@@ -309,9 +235,7 @@ struct IblState {
 };
 
 struct CasterMap {
-    rhi::TextureHandle Texture{};
-    u32 Bindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState State = rhi::ResourceState::Undefined;
+    GraphTexture Texture;
     u32 Resolution = 0;
 };
 
@@ -319,14 +243,10 @@ struct ShadowState {
     std::array<CasterMap, MaxShadowCascades> CascadeCasterMaps{};
     CasterMap LocalCasterMap{};
     u32 ShadowMapResolution = 2048;
-    rhi::TextureHandle ShadowArrayTexture{};
-    u32 ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState ShadowArrayState = rhi::ResourceState::Undefined;
+    GraphTexture ShadowArray;
     std::array<f32, 4> LastCascadeSplits{12.0f, 28.0f, 55.0f, 85.0f};
-    rhi::TextureHandle LocalShadowAtlasTexture{};
-    u32 LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    GraphTexture LocalShadowAtlas;
     u32 LocalShadowAtlasResolution = 0;
-    rhi::ResourceState LocalShadowAtlasState = rhi::ResourceState::Undefined;
     RingStorageBuffer<FrameRingSlots> LocalShadowRing;
     std::vector<LocalShadowCandidate> ShadowCandidates;
     std::vector<LocalShadowTile> ShadowTiles;
@@ -550,11 +470,9 @@ struct FrameState {
     u32 ActiveCascadeCount{0};
     std::array<core::Mat4, 4> CascadeMatrices{};
     core::Mat4 UnjitteredViewProj{1.0f};
-    RenderGraphTextureHandle RenderGraphSceneColor{};
-    RenderGraphTextureHandle RenderGraphSceneDepth{};
     RenderGraphBufferHandle RenderGraphReadback{};
-    RenderGraphTextureHandle RenderGraphViewportColor{};
-    RenderGraphTextureHandle RenderGraphViewportDepth{};
+    GraphTexture* ViewportColor = nullptr;
+    GraphTexture* ViewportDepth = nullptr;
     bool HasSelectionOutline{false};
     RenderGraphBufferHandle RenderGraphGlobals{};
     RenderGraphBufferHandle RenderGraphParticleState{};
@@ -569,25 +487,9 @@ struct FrameState {
     RenderGraphBufferHandle RenderGraphBones{};
     RenderGraphBufferHandle RenderGraphMorphDeltas{};
     RenderGraphBufferHandle RenderGraphActiveMorphs{};
-    RenderGraphTextureHandle RenderGraphHdrColor{};
-    RenderGraphTextureHandle RenderGraphVelocity{};
-    RenderGraphTextureHandle RenderGraphShadowArray{};
-    RenderGraphTextureHandle RenderGraphLocalShadowAtlas{};
-    std::array<RenderGraphTextureHandle, MaxShadowCascades> RenderGraphCascadeCasterMaps{};
-    RenderGraphTextureHandle RenderGraphLocalCasterMap{};
-    RenderGraphTextureHandle RenderGraphLdrTemporary{};
-    RenderGraphTextureHandle RenderGraphSelectionMask{};
-    RenderGraphTextureHandle RenderGraphParticleReactive{};
-    RenderGraphTextureHandle RenderGraphParticleRefractionShift{};
-    RenderGraphTextureHandle RenderGraphRefractedHdr{};
-    RenderGraphTextureHandle RenderGraphPrepassDepth{};
-    RenderGraphTextureHandle RenderGraphToonHairDepth{};
-    std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
-    RenderGraphTextureHandle RenderGraphPrepassNormalRoughness{};
-    std::array<RenderGraphTextureHandle, 2> RenderGraphScreenReflection{};
-    RenderGraphTextureHandle RenderGraphTaaPrevious{};
-    RenderGraphTextureHandle RenderGraphDofColor{};
-    RenderGraphTextureHandle RenderGraphMotionBlurColor{};
+    GraphTexture* LocalShadowAtlas = nullptr;
+    GraphTexture* ParticleReactive = nullptr;
+    GraphTexture* PrepassDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     RenderGraphBufferHandle RenderGraphIndirect{};
@@ -599,20 +501,12 @@ struct FrameState {
     u32 IndirectSliceCapacity{0};
     std::vector<LocalShadowView> FrameLocalShadowViews{};
     bool GpuCullOn{false};
-    RenderGraphTextureHandle RenderGraphResolvedHdr{};
-    u32 ResolvedHdrBindless{0};
+    GraphTexture* ResolvedHdr = nullptr;
     AntiAliasingMode AaMode{};
     RenderPostProcessSettings PostConfig{};
     bool RawVisualizationMode{false};
     RenderGraphBufferHandle RenderGraphOcclusionVisibility{};
     RenderGraphBufferHandle RenderGraphDepthPyramid{};
-    RenderGraphTextureHandle RenderGraphProbeFaceColor{};
-    RenderGraphTextureHandle RenderGraphProbeFaceVelocity{};
-    RenderGraphTextureHandle RenderGraphProbeFaceDepth{};
-    RenderGraphTextureHandle RenderGraphProbeCaptureCube{};
-    RenderGraphTextureHandle RenderGraphProbeSourceCube{};
-    RenderGraphTextureHandle RenderGraphProbeIrradiance{};
-    RenderGraphTextureHandle RenderGraphProbePrefiltered{};
     RenderGraphBufferHandle RenderGraphGiIrradiance{};
     RenderGraphBufferHandle RenderGraphGiDistance{};
     RenderGraphBufferHandle RenderGraphGiProbeStates{};

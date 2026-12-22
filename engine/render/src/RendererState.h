@@ -101,35 +101,15 @@ struct Renderer::ImplState {
     bool LastFrameCaptured = false;
     bool Initialized = false;
 
-    void UnregisterAndDestroyTexture(rhi::TextureHandle& Texture, u32& BindlessSlot) {
-        if (BindlessSlot != rhi::Device::InvalidBindlessIndex) {
-            RhiDevice.UnregisterBindlessTexture(BindlessSlot);
-            BindlessSlot = rhi::Device::InvalidBindlessIndex;
-        }
-        if (Texture.IsValid()) {
-            RhiDevice.DestroyTexture(Texture);
-            Texture = {};
-        }
-    }
-
     void DestroyBloomChain(BloomChainTargets& Chain) {
         for (u32 Index = 0; Index < MaxBloomMips; ++Index) {
-            UnregisterAndDestroyTexture(Chain.Down[Index], Chain.DownBindless[Index]);
-            UnregisterAndDestroyTexture(Chain.Up[Index], Chain.UpBindless[Index]);
-            Chain.DownStates[Index] = rhi::ResourceState::Undefined;
-            Chain.UpStates[Index] = rhi::ResourceState::Undefined;
+            Chain.Down[Index].Destroy(RhiDevice);
+            Chain.Up[Index].Destroy(RhiDevice);
         }
         Chain.MipCount = 0;
     }
 
     void CreateBloomChain(BloomChainTargets& Chain, std::string_view DebugPrefix, u32 ViewWidth, u32 ViewHeight);
-
-    void StoreBloomChainStates(BloomChainTargets& Chain, const BloomChainFrame& Frame) {
-        for (u32 Level = 0; Level < Frame.LevelsUsed; ++Level) {
-            Chain.DownStates[Level] = Graph.GetFinalTextureState(Frame.Down[Level]);
-            Chain.UpStates[Level] = Graph.GetFinalTextureState(Frame.Up[Level]);
-        }
-    }
 
     [[nodiscard]] bool ReplaceLutTexture(
         rhi::TextureHandle& Texture,
@@ -208,8 +188,6 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 
-    void DestroyViewportTargets();
-    void CreateViewportPrepassTargets(u32 NewViewW, u32 NewViewH);
     [[nodiscard]] bool RecreateViewportTargets(u32 NewViewW, u32 NewViewH);
 
     [[nodiscard]] bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight);
@@ -278,7 +256,6 @@ struct Renderer::ImplState {
     void SetUpFrameView(FrameState& F);
     void BeginFrameGraph(FrameState& F);
     void AddFramePasses(FrameState& F);
-    void StoreFinalResourceStates(const FrameState& F);
 
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
     [[nodiscard]] bool PrepareDebugLinesAndOverlay(FrameState& F);
@@ -292,9 +269,7 @@ struct Renderer::ImplState {
 
     void AddReflectionProbeCapturePasses(FrameState& F);
 
-    void AddReflectionProbeFilterPasses(FrameState& F);
-
-    void StoreReflectionProbeStates(const FrameState& F);
+    void AddReflectionProbeFilterPasses();
 
     void PrepareOcclusionCulling(FrameState& F);
 
@@ -337,12 +312,7 @@ struct Renderer::ImplState {
     void AddMotionBlurPass(FrameState& F);
     void AddLocalExposurePasses(FrameState& F);
     void AddExposureAndBloomPasses(FrameState& F);
-    void AddBloomChainPasses(
-        FrameState& F,
-        const BloomChainTargets& Chain,
-        BloomChainFrame& Frame,
-        const BloomChainRun& Run
-    );
+    void AddBloomChainPasses(FrameState& F, BloomChainTargets& Chain, BloomChainFrame& Frame, const BloomChainRun& Run);
     void AddToneMapPasses(FrameState& F);
     void AddSelectionOutlinePass(FrameState& F);
     void AddDebugLinePass(FrameState& F);
@@ -356,7 +326,7 @@ struct Renderer::ImplState {
         u32 OutH,
         u64 UploadedIndexCount
     );
-    void DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) const;
+    void DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder);
 };
 
 }  // namespace plana::render
