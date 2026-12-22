@@ -542,15 +542,40 @@ void Runtime::CheckSceneGameModuleRequirement() {
     Self->SceneGameModuleMismatch = Mismatch;
 }
 
+core::Result<core::Json> Runtime::Impl::SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const {
+    if (ScenePath.empty()) {
+        core::Json Empty{
+            {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
+            {"scene_name", ActiveWorld.GetSceneName()},
+            {"entities", core::Json::MakeArray()},
+        };
+        if (!ActiveWorld.GetRequiredGameModule().empty()) {
+            Empty["required_game_module"] = ActiveWorld.GetRequiredGameModule();
+        }
+        return Empty;
+    }
+    std::optional<core::Json> Root = core::Json::Parse(Text);
+    if (!Root.has_value() || !Root->IsObject()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("scene file '{}' is no longer valid JSON; fix or reload it first", ScenePath)
+        );
+    }
+    if (core::Result<void> Resolved = world::SceneSerializer::ResolveFileNames(ActiveWorld, *Root); !Resolved) {
+        return core::Fail(std::move(Resolved).error().WithContext(ScenePath));
+    }
+    return *std::move(Root);
+}
+
 core::Result<void> Runtime::SaveScene(
     std::string_view LogicalOrPhysicalPath,
     std::vector<core::Uuid>* OutSkipped,
     std::vector<world::PrefabPatchBack>* OutPrefabs
 ) {
-    core::Json Root;
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
+    std::string LoadedText;
     if (!LoadedPath.empty()) {
-        const core::Result<std::string> BaseText = Self->Vfs.ReadText(LoadedPath);
+        core::Result<std::string> BaseText = Self->Vfs.ReadText(LoadedPath);
         if (!BaseText) {
             return core::Fail(
                 BaseText.error().Code,
@@ -560,27 +585,13 @@ core::Result<void> Runtime::SaveScene(
                 )
             );
         }
-        Root = core::Json::Parse(*BaseText).value_or(core::Json());
-        if (!Root.IsObject()) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("loaded scene file '{}' is no longer valid JSON; fix or reload it first", LoadedPath)
-            );
-        }
-        if (core::Result<void> Resolved = world::SceneSerializer::ResolveFileNames(Self->ActiveWorld, Root);
-            !Resolved) {
-            return core::Fail(std::move(Resolved).error().WithContext(LoadedPath));
-        }
-    } else {
-        Root = core::Json{
-            {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-            {"scene_name", Self->ActiveWorld.GetSceneName()},
-            {"entities", core::Json::MakeArray()},
-        };
-        if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
-            Root["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
-        }
+        LoadedText = *std::move(BaseText);
     }
+    core::Result<core::Json> Base = Self->SceneRootForEdits(LoadedPath, LoadedText);
+    if (!Base) {
+        return core::Fail(std::move(Base).error());
+    }
+    core::Json Root = *std::move(Base);
 
     world::SceneEditSet SceneOnlyEdits = Self->SceneEdits;
     core::Result<std::vector<world::PrefabPatchBack>> Taken =
@@ -648,31 +659,18 @@ core::Result<core::Json> Runtime::StopPlay() {
     const usize DiscardedEditedEntities = SameScene ? 0u : Self->SceneEdits.GetEntityCount();
 
     std::string FileText;
-    core::Json FileRoot;
     if (!ScenePath.empty()) {
         core::Result<std::string> Text = Self->Vfs.ReadText(ScenePath);
         if (!Text) {
             return core::Fail(Text.error().WithContext("stop: scene file"));
         }
-        std::optional<core::Json> Parsed = core::Json::Parse(*Text);
-        if (!Parsed.has_value() || !Parsed->IsObject()) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("stop: scene file '{}' is not valid JSON; fix it, then stop again", ScenePath)
-            );
-        }
-        FileRoot = *std::move(Parsed);
         FileText = *std::move(Text);
-    } else {
-        FileRoot = core::Json{
-            {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-            {"scene_name", Self->ActiveWorld.GetSceneName()},
-            {"entities", core::Json::MakeArray()},
-        };
-        if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
-            FileRoot["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
-        }
     }
+    core::Result<core::Json> Parsed = Self->SceneRootForEdits(ScenePath, FileText);
+    if (!Parsed) {
+        return core::Fail(std::move(Parsed).error().WithContext("stop"));
+    }
+    const core::Json FileRoot = *std::move(Parsed);
     if (core::Result<void> Loaded = LoadSceneJson(ScenePath, FileRoot, FileText); !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext("stop"));
     }

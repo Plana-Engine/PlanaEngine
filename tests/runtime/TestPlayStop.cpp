@@ -148,3 +148,41 @@ TEST_CASE("Stop keeps the edits made while playing and drops what the game chang
     CHECK(Engine.GetWorld().FindEntityByName("PlacedWhilePlaying").IsValid());
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 2u);
 }
+
+TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file names", "[runtime][agent][play_stop]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    REQUIRE(Session.Initialized);
+    runtime::Runtime& Engine = Session.Engine;
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const auto Move = [&](const std::string& Name, f64 Height) {
+        (void)Invoke(
+            Dispatcher,
+            "entity_patch",
+            {{"uuid", test::UuidOfNamed(Engine.GetWorld(), Name)},
+             {"components", {{"Transform", {{"position", {20.0, Height, 20.0}}}}}}}
+        );
+    };
+    const auto HeightOf = [&Engine](std::string_view Name) {
+        const world::World& World = Engine.GetWorld();
+        return World.Get<world::TransformComponent>(World.FindEntityByName(Name)).Position.Y;
+    };
+
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    Move("Riser1", 3.0);
+    Engine.SetSimulationPaused(false);
+    PlayFrames(Engine, 30);
+    (void)Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
+    CHECK(HeightOf("Riser1") == 3.0);
+
+    Engine.SetSimulationPaused(false);
+    PlayFrames(Engine, 5);
+    Move("Riser2", 4.0);
+    const core::Json Stopped = Invoke(Dispatcher, "sim_stop", core::Json::MakeObject());
+    CHECK(Stopped["skipped_edit_entities"].IsEmpty());
+    CHECK(HeightOf("Riser1") == 3.0);
+    CHECK(HeightOf("Riser2") == 4.0);
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 2u);
+}

@@ -18,6 +18,7 @@ add_library(plana_agent STATIC
     src/EditorCommandRegistry.cpp
     src/AgentToolParams.cpp
     src/UndoStack.cpp
+    src/WorldEditor.cpp
     src/JsonRpcFraming.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp

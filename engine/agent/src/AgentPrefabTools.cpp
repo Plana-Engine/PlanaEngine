@@ -11,10 +11,10 @@
 #include <vector>
 
 #include "AgentToolParams.h"
+#include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
-#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
@@ -25,9 +25,6 @@
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
-#include "plana/world/PrefabAuthoring.h"
-#include "plana/world/SceneEditSet.h"
-#include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -148,9 +145,10 @@ const core::TypeDescriptor& PrefabThumbnailParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(const PrefabSpawnParams& Params) {
-    world::World& WorldRef = TargetRuntime.GetWorld();
-
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(
+    WorldEditor& Editor,
+    const PrefabSpawnParams& Params
+) {
     world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(Params.Prefab)};
     if (Params.Uuid.empty()) {
         Spawn.RootUuid = core::Uuid::NewRandom();
@@ -170,29 +168,13 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(const PrefabSp
     if (Params.Position.has_value()) {
         Spawn.Options.Position = *Params.Position;
     }
-    const bool HasLookAt = Params.LookAt.has_value();
-    if (HasLookAt && Spawn.Options.Parent.IsSet()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "look_at cannot be combined with parent: the root's rotation is relative to its parent"
-        );
+    const core::Result<world::EntityId> Root = Editor.SpawnPrefab(Spawn, Params.LookAt);
+    if (!Root) {
+        return core::Fail(Root.error());
     }
-
-    if (core::Result<void> Spawned = world::SpawnPrefabNow(WorldRef, Spawn); !Spawned) {
-        return core::Fail(std::move(Spawned).error());
-    }
-    const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
-    if (HasLookAt) {
-        auto Transform = WorldRef.GetOrAdd<world::TransformComponent>(Root);
-        Transform.SetLookAt(*Params.LookAt);
-        WorldRef.Set(Root, Transform);
-    }
-    WorldRef.SyncTransforms();
-
-    RecordUndoStep().BeforeEntitySpawned(Spawn.RootUuid);
-    TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Root);
+    const world::World& WorldRef = Editor.GetWorld();
     core::Json EntityUuids = core::Json::MakeArray({Spawn.RootUuid.ToString()});
-    for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Root)) {
+    for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, *Root)) {
         EntityUuids.PushBack(Member.ToString());
     }
 
@@ -202,7 +184,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(const PrefabSp
         Spawn.RootUuid.ToString(),
         EntityUuids.Size()
     );
-    core::Json Response = WorldRef.SerializeEntity(Root, core::FieldFilter::All);
+    core::Json Response = WorldRef.SerializeEntity(*Root, core::FieldFilter::All);
     Response["prefab"] = Spawn.Prefab.GetPath();
     Response["entity_uuids"] = std::move(EntityUuids);
     return Response;
@@ -282,9 +264,11 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     };
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(const PrefabCreateParams& Params) {
-    world::World& WorldRef = TargetRuntime.GetWorld();
-    const std::string& PathText = Params.Path;
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(
+    WorldEditor& Editor,
+    const PrefabCreateParams& Params
+) {
+    const world::World& WorldRef = Editor.GetWorld();
     core::Uuid RootUuid{};
     if (!core::Uuid::TryParse(Params.Uuid, RootUuid) || !RootUuid.IsValid()) {
         return core::Fail(
@@ -292,91 +276,25 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(const PrefabC
             "'uuid' must be the uuid of the entity to save as a prefab (with its children)"
         );
     }
-    if (const std::string Problem = core::CheckAssetPathForm(core::AssetPathKind::Prefab, PathText); !Problem.empty()) {
+    if (const std::string Problem = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Params.Path);
+        !Problem.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, Problem);
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
     if (!WorldRef.IsAlive(Root)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", RootUuid.ToString()));
     }
-    const std::vector<world::EntityId> Selection = WorldRef.CollectWithDescendants(Root);
-    for (const world::EntityId Entity : Selection) {
-        if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
-            return core::Fail(std::move(Free).error());
-        }
+    const core::Result<world::EntityId> Instance = Editor.SaveAsPrefab(Root, core::PrefabPath(Params.Path));
+    if (!Instance) {
+        return core::Fail(Instance.error());
     }
-    const std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(PathText);
-    if (Physical.empty()) {
-        return core::Fail(core::ErrorCode::Refused, std::format("'{}' is not inside a writable VFS mount", PathText));
-    }
-    std::error_code FileError;
-    if (std::filesystem::exists(platform::Utf8ToPath(Physical), FileError)) {
-        return core::Fail(
-            core::ErrorCode::Refused,
-            std::format(
-                "'{}' already exists; pick a new path (an existing prefab is edited through its instances)",
-                PathText
-            )
-        );
-    }
-    core::Result<core::Json> Built = world::BuildPrefabFromEntities(WorldRef, Root);
-    if (!Built) {
-        return core::Fail(std::move(Built).error());
-    }
-    core::Json Prefab = *std::move(Built);
-
-    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(PathText), .RootUuid = RootUuid};
-    if (const auto* const Placement = WorldRef.TryGet<world::TransformComponent>(Root)) {
-        Spawn.Options.Position = Placement->Position;
-        Spawn.Options.Rotation = Placement->Rotation;
-        Spawn.Options.Scale = Placement->Scale;
-    }
-    if (const auto* const Parent = WorldRef.TryGet<world::ChildOfComponent>(Root)) {
-        Spawn.Options.Parent = Parent->Parent;
-    }
-    if (const auto* const Name = WorldRef.TryGet<world::NameComponent>(Root)) {
-        Spawn.Options.Name = Name->Name;
-    }
-
-    world::SceneSerializer::ToFileForm(WorldRef, Prefab);
-    UndoStep& Step = RecordUndoStep();
-    Step.BeforePrefabFileWrite(Physical);
-    if (core::Result<void> Written =
-            TargetRuntime.GetVfs().WriteTextAtomic(PathText, core::ToCanonicalJsonText(Prefab));
-        !Written) {
-        return core::Fail(std::move(Written).error().WithContext("prefab"));
-    }
-    if (const auto ReadBack = WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab); !ReadBack) {
-        std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
-        return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
-    }
-
-    for (const world::EntityId Entity : Selection) {
-        Step.BeforeEntityDestroyed(WorldRef, Entity);
-        TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Entity));
-    }
-    (void)WorldRef.Despawn(Root);
-    if (core::Result<void> Spawned = world::SpawnPrefabNow(WorldRef, Spawn); !Spawned) {
-        return core::Fail(
-            Spawned.error().Code,
-            std::format(
-                "'{}' was written but the instance could not replace the selection (undo to get it back): {}",
-                PathText,
-                Spawned.error().Message
-            )
-        );
-    }
-    const world::EntityId Instance = WorldRef.FindEntityByUuid(RootUuid);
-    WorldRef.SyncTransforms();
-    TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Instance);
-
     core::Json EntityUuids = core::Json::MakeArray({RootUuid.ToString()});
-    for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Instance)) {
+    for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, *Instance)) {
         EntityUuids.PushBack(Member.ToString());
     }
-    PLANA_LOG_INFO("Saved {} entities as prefab '{}'", Selection.size(), PathText);
+    PLANA_LOG_INFO("Saved {} entities as prefab '{}'", EntityUuids.Size(), Params.Path);
     return core::Json{
-        {"prefab", PathText},
+        {"prefab", Params.Path},
         {"uuid", RootUuid.ToString()},
         {"entity_uuids", std::move(EntityUuids)},
     };
