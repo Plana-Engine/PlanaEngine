@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -197,7 +198,7 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     Updated.ToonControlBindlessIndex = ToonControlIndex;
 
     GpuMaterialData& Destination = MaterialCpuTable[Entry.MaterialSlotIndex];
-    if (Destination != Updated) {
+    if (!std::ranges::equal(std::as_bytes(std::span(&Destination, 1)), std::as_bytes(std::span(&Updated, 1)))) {
         Destination = Updated;
         MaterialsDirty = true;
     }

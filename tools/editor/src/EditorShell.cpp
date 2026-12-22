@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -420,7 +421,7 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     const ui::UiInputUse Used = Self->Ui->HandleInput(Frame);
     if (Used.TextEditing || Self->TextEditing) {
         const core::Vec2 ToWindow{1.0f / std::max(ScaleX, 0.001f), 1.0f / std::max(ScaleY, 0.001f)};
-        Window.SetTextInput(Used.TextEditing, Used.TextAreaMinPixels * ToWindow, Used.TextAreaSizePixels * ToWindow);
+        Window.SetTextInput(runtime::MakeTextInputRequest(Used, ToWindow));
     }
     Self->TextEditing = Used.TextEditing;
     if (Used.CopiedText.has_value()) {
@@ -444,7 +445,12 @@ void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
         Scale->ReferenceHeightPixels = static_cast<f32>(std::max(Height, 1u));
     }
     if (!Ui.Update(
-            ui::UiFrameOptions{.DeltaSec = DeltaSec, .DisplayWidthPixels = Width, .DisplayHeightPixels = Height}
+            ui::UiFrameOptions{
+                .DeltaSec = DeltaSec,
+                .DisplayWidthPixels = Width,
+                .DisplayHeightPixels = Height,
+                .ImageRevision = Self->Engine->GetAssetManager().GetManifestRevision()
+            }
         )) {
         return;
     }

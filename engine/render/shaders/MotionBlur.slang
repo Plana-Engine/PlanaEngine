@@ -1,19 +1,4 @@
-struct MotionBlurPushConstants {
-    uint HdrTextureBindless;
-    uint VelocityBindless;
-    uint DepthTextureBindless;
-    uint SampleCount;
-    float2 Resolution;
-    float2 InverseResolution;
-    float NearPlane;
-    float FarPlane;
-    float ShutterFraction;
-    float MaxRadiusPixels;
-    uint FrameIndex;
-    float SoftDepthExtentM;
-    uint Orthographic;
-    float Reserved1;
-};
+import GpuTypes;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 

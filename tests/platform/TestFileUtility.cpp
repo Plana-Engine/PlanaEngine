@@ -116,10 +116,14 @@ TEST_CASE("Injected text reaches TakeTextInput only while text input is on", "[p
     Headless.InjectTextInput("ignored");
     CHECK(Headless.TakeTextInput().Typed.empty());
 
-    Headless.SetTextInput(true, plana::core::Vec2{0.0f, 0.0f}, plana::core::Vec2{10.0f, 10.0f});
+    Headless.SetTextInput(plana::platform::TextInputRequest{.On = true, .AreaSizePixels = {10.0f, 10.0f}});
     Headless.InjectTextInput("sun");
     Headless.InjectTextInput("light");
     CHECK(Headless.TakeTextInput().Typed == "sunlight");
+    CHECK(Headless.TakeTextInput().Typed.empty());
+
+    Headless.InjectTextInput("stale");
+    Headless.SetTextInput(plana::platform::TextInputRequest{.On = true, .DropComposition = true});
     CHECK(Headless.TakeTextInput().Typed.empty());
     Headless.Shutdown();
 }

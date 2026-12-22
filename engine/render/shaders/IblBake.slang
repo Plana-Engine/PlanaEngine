@@ -1,20 +1,5 @@
 import PbrCommon;
 
-struct IblBakePushConstants {
-    float4 SunDirectionAndRoughness;
-    float4 ZenithColor;
-    float4 HorizonColor;
-    float4 GroundColor;
-    uint Mode;
-    uint FaceIndex;
-    uint SourceCubeBindless;
-    uint SampleCount;
-    uint SkyTextureBindless;
-    float SkyYawRadians;
-    uint PanoramaCubeDimension;
-    uint Reserved0;
-};
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 

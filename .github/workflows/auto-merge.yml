@@ -3,8 +3,8 @@ name: Auto-merge
 # Turns on GitHub auto-merge for every pull request opened from a branch of this repository. main uses a merge
 # queue: once the pull request's required checks pass, GitHub puts it in the queue, CI runs again on the pull request
 # merged on top of main and the pull requests ahead of it (ci.yml `merge_group`), and the queue squash-merges it only
-# if that run passes too. This workflow only flips the auto-merge switch: the main ruleset (required checks, merge
-# queue) decides when the merge actually happens.
+# if that run passes too. This workflow only flips the auto-merge switch: main's branch protection (required check,
+# merge queue) decides when the merge actually happens.
 #
 # Uses `pull_request`, not `pull_request_target`: GitHub blocks `pull_request_target` on public repositories by
 # default. A same-repository PR still gets the write token and secrets under `pull_request`; fork PRs get neither,

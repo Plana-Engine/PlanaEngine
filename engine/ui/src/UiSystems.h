@@ -114,8 +114,16 @@ public:
         return Images.size();
     }
 
+    void ForgetSwapped(u64 InImageRevision) {
+        if (ImageRevision != InImageRevision) {
+            ImageRevision = InImageRevision;
+            Images.clear();
+        }
+    }
+
 private:
     UiImageResolver Resolve;
+    u64 ImageRevision = 0;
     std::unordered_map<std::string, UiImageInfo> Images;
 };
 

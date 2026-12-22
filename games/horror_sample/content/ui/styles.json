@@ -25,38 +25,31 @@
   "text_styles": {
     "horror_heading": {
       "color": "horror_text",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 56
     },
     "horror_hint": {
       "color": "horror_dim",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 32
     },
     "horror_keys": {
       "color": "horror_text",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 26
     },
     "horror_keys_heading": {
       "color": "horror_dim",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 22
     },
     "horror_memo": {
       "color": "memo_ink",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "line_height_factor": 1.5,
       "size_pixels": 30
     },
     "horror_prompt": {
       "color": "horror_text",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 28
     },
     "horror_title": {
       "color": "horror_blood",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 96
     }
   }

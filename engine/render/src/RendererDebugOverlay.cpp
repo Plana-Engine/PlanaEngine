@@ -256,7 +256,7 @@ void Renderer::ImplState::AddDebugLinePass(FrameState& F) {
         ) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
 
-            GpuLinePushConstants LinePush{};
+            LinePushConstants LinePush{};
             LinePush.CameraRelativeViewProj = Camera.ComputeCameraRelativeViewProj();
 
             PassCommand.BindVertexBuffer(ActiveLineBuffer);

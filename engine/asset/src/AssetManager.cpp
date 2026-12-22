@@ -762,6 +762,14 @@ void ReadManifestModels(core::JsonObjectReader& Models, std::unordered_map<std::
 
 }  // namespace
 
+struct AssetManager::MovedKeysInUse {
+    std::vector<std::string> Meshes;
+    std::vector<std::string> Textures;
+    std::vector<std::string> Materials;
+    std::vector<std::string> Skeletons;
+    std::vector<std::string> Animations;
+};
+
 struct AssetManager::ImplState {
     platform::VirtualFileSystem* Vfs = nullptr;
     core::JobSystem* Jobs = nullptr;
@@ -789,6 +797,17 @@ struct AssetManager::ImplState {
     std::atomic<u32> PendingAsyncLoads{0};
     std::atomic<u64> CompletedAsyncLoads{0};
     std::atomic<u64> FailedLoads{0};
+    std::atomic<u64> ManifestRevision{0};
+
+    [[nodiscard]] MovedKeysInUse FreeMoved(const std::vector<MovedAssetRoute>& Moved) {
+        return MovedKeysInUse{
+            .Meshes = Meshes.FreeMoved(Moved),
+            .Textures = Textures.FreeMoved(Moved),
+            .Materials = Materials.FreeMoved(Moved),
+            .Skeletons = Skeletons.FreeMoved(Moved),
+            .Animations = Animations.FreeMoved(Moved),
+        };
+    }
 
     [[nodiscard]] bool TryReservePendingLoad() noexcept {
         PendingAsyncLoads.fetch_add(1, std::memory_order_seq_cst);
@@ -1067,11 +1086,18 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         return core::Fail(Read.error().WithContext(std::format("malformed asset manifest '{}'", ManifestLogicalPath)));
     }
 
+    std::vector<MovedAssetRoute> Moved;
+    MovedKeysInUse InUse;
     {
         std::unique_lock Lock(Impl->TableMutex);
         for (auto& [Key, Cooked] : NewRoutes) {
-            Impl->LogicalToCookedPath[Key] = std::move(Cooked);
+            std::string& Route = Impl->LogicalToCookedPath[Key];
+            if (!Route.empty() && Route != Cooked) {
+                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Route)});
+            }
+            Route = std::move(Cooked);
         }
+        std::ranges::sort(Moved, {}, &MovedAssetRoute::Key);
         for (auto& [Key, Model] : NewModels) {
             std::unique_ptr<const CookedModelEntry>& Slot = Impl->ModelPrefabs[Key];
             if (Slot != nullptr) {
@@ -1080,6 +1106,8 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
             Slot = std::make_unique<const CookedModelEntry>(std::move(Model));
         }
         Impl->AvatarsByKey.clear();
+        Impl->UnresolvedAvatarsByKey.clear();
+        InUse = Impl->FreeMoved(Moved);
 
         Impl->Meshes.PurgeFailed();
         Impl->Textures.PurgeFailed();
@@ -1087,8 +1115,40 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         Impl->Skeletons.PurgeFailed();
         Impl->Animations.PurgeFailed();
     }
-
+    LoadMoved(InUse);
+    Impl->ManifestRevision.fetch_add(1, std::memory_order_release);
     return {};
+}
+
+// Every part of a changed model is ready before the next frame asks for it, so the frame never mixes old and new parts.
+void AssetManager::LoadMoved(const MovedKeysInUse& InUse) {
+    const auto LoadAll = [this](const std::vector<std::string>& Keys, auto LoadAsync) {
+        std::vector<decltype((this->*LoadAsync)(std::string_view{}))> Leases;
+        Leases.reserve(Keys.size());
+        for (const std::string& Key : Keys) {
+            Leases.push_back((this->*LoadAsync)(Key));
+        }
+        return Leases;
+    };
+    const auto WaitAll = [this](const auto& Leases) {
+        for (const auto& Lease : Leases) {
+            Wait(Lease.Get());
+        }
+    };
+    const auto Meshes = LoadAll(InUse.Meshes, &AssetManager::LoadMeshAsync);
+    const auto Textures = LoadAll(InUse.Textures, &AssetManager::LoadTextureAsync);
+    const auto Materials = LoadAll(InUse.Materials, &AssetManager::LoadMaterialAsync);
+    const auto Skeletons = LoadAll(InUse.Skeletons, &AssetManager::LoadSkeletonAsync);
+    const auto Animations = LoadAll(InUse.Animations, &AssetManager::LoadAnimationAsync);
+    WaitAll(Meshes);
+    WaitAll(Textures);
+    WaitAll(Materials);
+    WaitAll(Skeletons);
+    WaitAll(Animations);
+}
+
+u64 AssetManager::GetManifestRevision() const noexcept {
+    return Impl->ManifestRevision.load(std::memory_order_acquire);
 }
 
 core::JobHandle AssetManager::ReadChunkAsync(

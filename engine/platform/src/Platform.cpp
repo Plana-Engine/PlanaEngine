@@ -510,6 +510,8 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
 #if defined(PLANA_HEADLESS_ONLY)
     return core::Fail(core::ErrorCode::Unsupported, "window mode needs a build with PLANA_HEADLESS_ONLY=OFF");
 #else
+    // Without this Windows draws the unfinished Hangul in its own box and sends no SDL_EVENT_TEXT_EDITING.
+    (void)SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         return core::Fail(core::ErrorCode::DeviceLost, std::format("SDL video did not start: {}", SDL_GetError()));
     }
@@ -1075,32 +1077,32 @@ bool Platform::ShowOpenFileDialog(std::string_view FilterName, std::string_view 
 #endif
 }
 
-void Platform::SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept {
+void Platform::SetTextInput(const TextInputRequest& Request) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->SdlWindow != nullptr) {
-        if (On) {
+        if (Request.On) {
             const SDL_Rect Area{
-                .x = static_cast<i32>(AreaMinPixels.x),
-                .y = static_cast<i32>(AreaMinPixels.y),
-                .w = static_cast<i32>(AreaSizePixels.x),
-                .h = static_cast<i32>(AreaSizePixels.y),
+                .x = static_cast<i32>(Request.AreaMinPixels.x),
+                .y = static_cast<i32>(Request.AreaMinPixels.y),
+                .w = static_cast<i32>(Request.AreaSizePixels.x),
+                .h = static_cast<i32>(Request.AreaSizePixels.y),
             };
-            (void)SDL_SetTextInputArea(Impl->SdlWindow, &Area, 0);
+            (void)SDL_SetTextInputArea(Impl->SdlWindow, &Area, static_cast<i32>(Request.CaretOffsetPixels));
         }
-        if (On && !Impl->TextInputOn) {
+        if (Request.DropComposition) {
+            (void)SDL_ClearComposition(Impl->SdlWindow);
+        }
+        if (Request.On && !Impl->TextInputOn) {
             (void)SDL_StartTextInput(Impl->SdlWindow);
-        } else if (!On && Impl->TextInputOn) {
+        } else if (!Request.On && Impl->TextInputOn) {
             (void)SDL_StopTextInput(Impl->SdlWindow);
         }
     }
-#else
-    (void)AreaMinPixels;
-    (void)AreaSizePixels;
 #endif
-    if (!On) {
+    if (!Request.On || Request.DropComposition) {
         Impl->Text = TextInputFrame{};
     }
-    Impl->TextInputOn = On;
+    Impl->TextInputOn = Request.On;
 }
 
 std::string Platform::GetClipboardText() const {

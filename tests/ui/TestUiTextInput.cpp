@@ -280,6 +280,95 @@ TEST_CASE("Hangul being composed shows at the caret until the IME finishes it", 
     CHECK(Test.State().CaretByte == 6u);
 }
 
+TEST_CASE("An arrow key that ends a syllable also moves the caret", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    (void)Test.Input(ui::UiInput{.ComposingText = "가"});
+    // The IME finishes the syllable, then passes the key on, all in one frame.
+    (void)Test.Input(ui::UiInput{.TypedText = "가", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Left}}});
+    CHECK(Test.Text() == "가");
+    CHECK(Test.State().CaretByte == 0u);
+
+    (void)Test.Input(ui::UiInput{.ComposingText = "나"});
+    (void)Test.Input(ui::UiInput{.ComposingText = "나", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::End}}});
+    CHECK(Test.Shown() == "나가");
+}
+
+TEST_CASE("The caret stays lit while Hangul is composed", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    const f64 Before = Test.State().CaretMovedSec;
+    (void)Test.Input(ui::UiInput{.ComposingText = "ㅎ"});
+    const f64 First = Test.State().CaretMovedSec;
+    CHECK(First > Before);
+    (void)Test.Input(ui::UiInput{.ComposingText = "하"});
+    const f64 Second = Test.State().CaretMovedSec;
+    CHECK(Second > First);
+    (void)Test.Input(ui::UiInput{.ComposingText = "하"});
+    CHECK(Test.State().CaretMovedSec == Second);
+}
+
+TEST_CASE("The IME is told where the caret is, not only where the field is", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    const f32 Empty = Test.Input(ui::UiInput{}).TextCaretOffsetPixels;
+    CHECK(Empty >= 0.0f);
+    (void)Test.Type("가나");
+    const f32 Typed = Test.Input(ui::UiInput{}).TextCaretOffsetPixels;
+    CHECK(Typed > Empty);
+    (void)Test.Input(ui::UiInput{.ComposingText = "다"});
+    const f32 Composed = Test.Input(ui::UiInput{.ComposingText = "다"}).TextCaretOffsetPixels;
+    CHECK(Composed > Typed);
+}
+
+TEST_CASE("Leaving an unfinished syllable keeps it where it was typed", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    (void)Test.Type("나다");
+    (void)Test.Press(ui::UiEditKey::Home);
+    (void)Test.Input(ui::UiInput{.ComposingText = "가"});
+    Test.Actions.clear();
+    const auto PressAt = [&](core::Vec2 At) {
+        return Test.Input(
+            ui::UiInput{
+                .PointerPresent = true,
+                .PointerPixels = At,
+                .PointerPressed = true,
+                .PointerDown = true,
+                .ComposingText = "가",
+            }
+        );
+    };
+
+    SECTION("a click in the field moves only the caret") {
+        const core::Vec2 Right = Test.Center("name") + core::Vec2{150.0f, 0.0f};
+        const ui::UiInputUse Used = PressAt(Right);
+        CHECK(Used.CompositionKept);
+        CHECK(Used.TextEditing);
+        CHECK(Test.Text() == "가나다");
+        CHECK(Test.Shown() == "가나다");
+        CHECK(Test.State().CaretByte == 9u);
+    }
+
+    SECTION("a click on another button leaves the field with the syllable") {
+        const ui::UiInputUse Used = PressAt(Test.Center("ok"));
+        CHECK(Used.CompositionKept);
+        CHECK_FALSE(Used.TextEditing);
+        CHECK(std::ranges::any_of(Test.Actions, [](const ui::UiRequestedAction& Action) {
+            return Action.Input == 2.0f && Action.Text == "가나다";
+        }));
+    }
+
+    SECTION("Enter sends the syllable too") {
+        (void)Test.Input(
+            ui::UiInput{.ComposingText = "가", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Submit}}}
+        );
+        REQUIRE_FALSE(Test.Actions.empty());
+        CHECK(Test.Actions.back().Input == 1.0f);
+        CHECK(Test.Actions.back().Text == "가나다");
+    }
+}
+
 TEST_CASE("Edit keys move the caret, select, delete, copy and paste by character", "[ui][text_input]") {
     NameWorld Test;
     Test.Click(Test.Center("name"));

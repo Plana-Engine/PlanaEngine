@@ -3,17 +3,6 @@ module PbrLit;
 import PbrCommon;
 import SurfaceMaterial;
 
-struct PbrPushConstants {
-    uint GlobalsBufferBindless;
-    uint InstanceBufferBindless;
-    uint ExplicitInstanceIndex;
-    uint UseExplicitInstance;
-    uint PassFlags;
-    float PassAlphaScale;
-    uint Reserved0;
-    uint Reserved1;
-};
-
 static const uint PassFlagSeeThrough = 1u;
 static const uint PassFlagNoSceneDepth = 2u;
 static const uint PassFlagNoScreenSpaceTextures = 4u;

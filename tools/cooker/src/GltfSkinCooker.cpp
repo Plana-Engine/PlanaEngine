@@ -350,12 +350,12 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
         ++Summary.SkeletonsCooked;
 
         const std::string PrimarySkeletonKey = Prefix + "/skeleton";
-        ManifestJson["assets"][PrimarySkeletonKey] = ManifestJson["assets"][SkeletonData.LogicalPath];
+        CookedEntries["assets"][PrimarySkeletonKey] = CookedEntries["assets"][SkeletonData.LogicalPath];
         Summary.ModelPrefab.SkeletonLogicalPath = PrimarySkeletonKey;
 
         for (usize SkinIndex = 0; SkinIndex < Gltf.skins.size(); ++SkinIndex) {
             const std::string SkinAlias = std::format("{}/skeleton_{}", Prefix, SkinIndex);
-            ManifestJson["assets"][SkinAlias] = ManifestJson["assets"][SkeletonData.LogicalPath];
+            CookedEntries["assets"][SkinAlias] = CookedEntries["assets"][SkeletonData.LogicalPath];
             CookedSkinPaths[SkinIndex] = PrimarySkeletonKey;
         }
 
@@ -400,7 +400,7 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
             }
             const std::string AvatarLogicalKey = Prefix + "/avatar";
             const std::string AvatarCookedRelative = "cooked/" + AvatarFileName;
-            ManifestJson["assets"][AvatarLogicalKey] = AvatarCookedRelative;
+            CookedEntries["assets"][AvatarLogicalKey] = AvatarCookedRelative;
             Summary.ModelPrefab.AvatarLogicalPath = AvatarLogicalKey;
         }
     }

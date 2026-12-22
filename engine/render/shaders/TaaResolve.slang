@@ -1,15 +1,4 @@
-struct TaaPushConstants {
-    uint CurrentHdrBindless;
-    uint PreviousHistoryBindless;
-    uint VelocityBindless;
-    uint ResetHistory;
-    float2 InverseResolution;
-    float BlendFactor;
-    uint ReactiveBindless;
-    float ReactiveCurrentWeight;
-    float MotionCurrentWeight;
-    float HistoryClampScale;
-};
+import GpuTypes;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
